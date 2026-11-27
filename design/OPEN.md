@@ -12,6 +12,8 @@ When an item is done or dropped, delete its line here. New "for later" items go 
 
 | Item | Kind | Detail |
 |---|---|---|
+| Architecture step 2: split `core/` into kernel / wiring / views and move `*View.ts` up (pure file moves; fixtures + stateHash identical). Land when no branch is mid-flight in the engine | Later (refactor) | ARCHITECTURE.md "Plan" |
+| Architecture step 3: untangle engine folder pairs, biggest first (models↔safety, departments↔safety, models↔departments, models↔production); decide the order within the systems layer first | Later (refactor) | ARCHITECTURE.md "Plan"; `npm run metrics` |
 | TRAINING › Runs: restore the per-run training-share −/+ (designer 2026-11-27; 001865c2 made it read-only with a link) | Later (small UI task) | memory ai27-datacenter-redesign; archive/RD-AUDIT/UI-BUILD.md |
 | Economy shape (outside-world session, parked by the designer 2026-11-28): with no player, AI does 32–44% of US work by the end but US unemployment ends at ~6% (youth 24–30%) and AI revenue is only 2.5–5% of GDP. Check re-employment (sectors.ts openJobs, displaced pool), the automation measure and the AI share of income | Later | design/world/WORLD-TASKS.md (obs-quiet, obs-built); design/world/SESSION-HEAD.md §14 |
 | Plans A–D gaps after the outside-world build: AI Futures plan B (US sabotage of China: an "offensive options" beat at stage 3+) and plan A's handoff (a lift condition for the treaty cap). Parked by the refocus | Later | design/world/PLANS.md §5 |

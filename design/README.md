@@ -18,6 +18,7 @@
 | NPC labs | [npc/NPC-LABS.md](npc/NPC-LABS.md), sources [npc/CAST-2025.md](npc/CAST-2025.md), [npc/MISALIGNMENT.md](npc/MISALIGNMENT.md), [npc/TOOL-REQUIREMENTS.md](npc/TOOL-REQUIREMENTS.md) |
 | UI | [ux/IA.md](ux/IA.md), [ux/DESIGN-SYSTEM.md](ux/DESIGN-SYSTEM.md), [ux/GLOSSARY.md](ux/GLOSSARY.md) (generated), mockups in ux/mockups*, diagrams in diagrams/ |
 | Outside world (governments, public, economy) | [world/OUTSIDE-WORLD.md](world/OUTSIDE-WORLD.md), sources [world/SOURCES.md](world/SOURCES.md), plans [world/PLANS.md](world/PLANS.md), UI proposal [world/ui/](world/ui/) (map: [world/ui/IA-WORLD.md](world/ui/IA-WORLD.md)), balance handoff [world/HANDOFF-BAL.md](world/HANDOFF-BAL.md) |
+| Code architecture (layers, metrics guard, staged plan) | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | Vision (medium and far) | [vision/README.md](vision/README.md), build target [vision/MEDIUM.md](vision/MEDIUM.md) |
 
 ## Workstreams in progress
