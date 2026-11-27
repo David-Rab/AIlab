@@ -60,6 +60,7 @@ const JOBS: Job[] = [
   { id: 'effective', script: 'effective.ts', budget: { quick: 40, full: 120 }, ...S(ALL, 25) } as Job,
   { id: 'data', script: 'data.ts', budget: { quick: 25, full: 75 }, ...S(ALL, 20) } as Job,
   { id: 'suites', script: 'suites.ts', budget: { quick: 25, full: 75 }, ...S(ALL, 20) } as Job,
+  { id: 'metrics', script: 'metrics.ts', budget: { quick: 10, full: 10 }, ...S(ALL, 10) } as Job,
   { id: 'sites', script: 'sites.ts', args: { quick: SMOKE }, mode: { quick: 'SMOKE bot round' }, budget: { quick: 10, full: 30 }, ...S(ALL, 90) } as Job,
   { id: 'signals', script: 'signals.ts', budget: { quick: 10, full: 30 }, ...S(ALL, 20) } as Job,
   { id: 'successor', script: 'successor.ts', budget: { quick: 15, full: 45 }, ...S(ALL, 30) } as Job,
