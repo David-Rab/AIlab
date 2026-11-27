@@ -24,8 +24,13 @@ Each layer may import only from layers **below** it. Type-only imports (`import 
 | 1 | **Kernel**: depends on nothing in the engine | `core/time.ts`, `core/clock.ts`, `core/rng.ts`, `core/memo.ts`, `core/forcing.ts`, `core/causes.ts`, `core/certainty.ts`, `core/previewTick.ts`, `core/save.ts`, `engine/rng.ts` |
 | 0 | **Types and data** | `engine/v2/types.ts`, `data/` (data never imports engine code at runtime) |
 
-Today's biggest violation is that `core/` mixes layers 1, 3 and 4. `models/` → `core/time` combined with
-`core/hubView` → `models/` is a cycle, and the same pattern repeats for every system.
+Two different problems today:
+- **Folder level:** `core/` mixes layers 1, 3 and 4, so at folder level `models/` → `core/` (time) and `core/` →
+  `models/` (hubView) look like a two-way dependency. The same holds for every system. No file in `core/` is in a
+  runtime cycle, though, so this is a matter of clarity, not of cycles.
+- **File level, the real cycle:** the 88-file runtime cycle is made only of systems: safety (31 files), finance (11),
+  actors (10), models (10), npc (7), worldfx (5), departments (5), production (3), compute (2), security (2). Only
+  untangling the systems from each other (step 3) shrinks it.
 
 ## Rules for code between systems (layer 2)
 
@@ -62,12 +67,17 @@ changed: the best places to clean up.
 
 1. **Guard and baseline** (done with this doc). Stops things getting worse; demands nothing of existing code.
 2. **Split `core/`** into kernel, wiring and views, and move the `*View.ts` files to the views layer. This only moves
-   files and changes import paths. It's verified by fixtures and `stateHash` being identical, which a change that
-   doesn't alter behaviour must leave untouched. It touches import lines across the engine, so it lands when no other
-   branch is mid-flight in the engine.
-3. **Untangle the folder pairs one at a time**, biggest first: models ↔ safety (30/47 imports), departments ↔ safety
-   (10/38), models ↔ departments (19/26), models ↔ production (13/14). Each is a small task verified the same way,
-   followed by `--write`.
+   files and changes import paths, so behaviour can't change. `tsc` catches every broken path, and fixtures and
+   `stateHash` must stay identical. It's low-risk and merges easily alongside other work, because git follows renamed
+   files. It makes the layers visible and enforceable, but does **not** shrink the 88-file cycle. Default: do it as the
+   first move of the first step-3 task.
+3. **Untangle the systems, area by area, as work passes through.** When a workstream is working in an area anyway,
+   its cleanup task untangles that area's pairs. Biggest pairs: models ↔ safety (30/47 imports), departments ↔ safety
+   (10/38), models ↔ departments (19/26), models ↔ production (13/14). This is **not** just moving files. A shared
+   formula moves down, or a derived value is read from `ctx.memo` or state instead of being called. Watch tick order:
+   computing a value once per tick instead of on demand mid-day can change results. `stateHash` catches that, but
+   the cause then has to be found. Run `--write` after each untangling. Safety (31 files in the cycle) is the core of
+   it, so schedule it deliberately before any big new safety work.
 4. **Complexity hotspots on touch**: when a task works in one of the top functions (`refPlay`, `endingView`,
    `ration`, `computeMix`, `financeAutopilot`, …), it leaves that function split into named steps or a rule table.
    No big cleanup pass.
