@@ -252,3 +252,10 @@ All of C1–C7 and every open-question recommendation are approved (Q3: stars at
 4. World coverage placement (the NPC lead lab's early "research agent"): start coverage = the forecast's 2025 automation level.
 5. Confirm on all three timelines (forced, 12 seeds each) + observer runs; dashboard; re-check after the market's K2 tokens fit lands.
 6. Merge to master; refresh HANDOFF-CALIBRATION.md.
+
+## SETTLED PRINCIPLE (designer, 2026-11-28): the frontier path and models
+**The forecast's path is the continuous frontier: today's recipe on today's compute. Every model, the player's and every NPC lab's, is a snapshot of that path from when its training started, so models trail the path by their training time.**
+- Calibration compares the continuous measure (the player's recipe level, SWc) with the forecast (S_ref / G_ref), anchored on the player's current recipe at the start.
+- Milestones are reached by models, so they come about one training time after the forecast's smooth curve. That is real and is NOT fitted away.
+- NPC labs: their model level is the path one training time before their lag position (the same rule as the player), so player and NPC models compare like with like.
+Don't reopen this; derive answers from it.
