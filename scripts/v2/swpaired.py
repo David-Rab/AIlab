@@ -1,9 +1,10 @@
 # Total software level of the player's lab against the drawn run's S_ref, at the same dates (scripts/v2/swlevel.ts for the definitions).
 # Usage: py scripts/v2/swpaired.py [games.jsonl ...]   (default balance/runs/swsmoke/games.jsonl; forced runs of balrun, series with SW fields)
 # Per timeline: median SW - S_ref and SWc - S_ref at the dates below and at the game's SC, and each part's median (SWp, SWrl, SWsh, SWst: OOM
-# from the start; their sum is SW). S_ref of a game = TIMELINE_SOFTWARE[timeline][aifmDraw] (src/data/v2/timelineSeries.ts), read as refS does
+# from the anchor; their sum is SW; SWst is 0 for a leader start). SW and SWc are relative to the anchor G(V0) + anchorOffset, the leading start's
+# current recipe (designer 2026-11-28; swlevel.ts), so SWc - S_ref is 0 on day 0 for a leader. S_ref of a game = TIMELINE_SOFTWARE[timeline][aifmDraw] (src/data/v2/timelineSeries.ts), read as refS does
 # (npc/reference.ts: linear on the 0.1 yr grid from 2025.5, 0 at the 2025.445 anchor, extended at the last decade's pace).
-# Note SW leaves the compute difference in: SW removes the model's own physical FLOP, S_ref the AIFM's training compute (refG - G(V0) - S_ref).
+# Note SW leaves the compute difference in: SW removes the model's own physical FLOP, S_ref the AIFM's training compute (refG - G(V0) - anchorOffset - S_ref).
 import json, re, sys, datetime as dt
 import numpy as np
 ROOT = __file__.replace(chr(92), '/').rsplit('/scripts/v2/', 1)[0]
