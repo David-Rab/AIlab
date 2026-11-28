@@ -244,3 +244,11 @@ All of C1–C7 and every open-question recommendation are approved (Q3: stars at
 - Designer OK (2026-11-28): the research lines' return shares (rShare per line in src/data/v2/tree.ts; pretraining 0.8 : post-training 0.2 today) are fit values for the mix, sum kept at 1.0; RL_CURVE within its ranges for fine-tuning; if the total drops, compensate via post-training gain per recipe OOM, never the draws' r.
 - 2026-11-28: market session (ai27-d8, D19): one tokens-per-work-hour table for products and internal agents. Balance decision: internal agents follow as soon as the market's step 1 lands (expected small effect: internal research is coverage-bound); measure in the next sweep. F7 revenue re-anchoring (D22) → money session. Tooling to add: forced games also stop at a year cap (one slow draw held M6c for 2 h+).
 - Mix probe (single game): A (line shares 0.55:0.45) → mix 57:43 at 2028, total −0.07; B (+ larger RL scale gain) overshoots and steepens the size slope (wrong direction). Approved sweep after the anchor lands: (1) 0.55:0.45; (2) 0.50:0.50 + kMid 0.6; (3) 0.45:0.55 + kMid 0.7; central, 8 games each, plus a year cap for forced games.
+
+## Stage 1 checklist (2026-11-28; designer: finish Stage 1, stay focused)
+1. [done] Re-anchor on the current recipe (fit-anchor, merged).
+2. [running] Mix sweep MIX1 (4 settings × 8 central games, BAL_UNTIL 2036) → pick the setting (mix ~50:50, total on S_ref).
+3. Commit the setting; measure the pre-SC acceleration on the new baseline; fit it (RL scale gain within range; anything else proposed first).
+4. World coverage placement (the NPC lead lab's early "research agent"): start coverage = the forecast's 2025 automation level.
+5. Confirm on all three timelines (forced, 12 seeds each) + observer runs; dashboard; re-check after the market's K2 tokens fit lands.
+6. Merge to master; refresh HANDOFF-CALIBRATION.md.
