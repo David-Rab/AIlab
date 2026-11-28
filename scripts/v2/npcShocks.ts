@@ -7,7 +7,7 @@ import { newGame, defaultSetupV2 } from '../../src/engine/v2/core/init';
 import { decimalYear } from '../../src/engine/v2/core/time';
 import { RECIPE_LEAK_SHARE, TACIT_FIRM_SHARE } from '../../src/engine/v2/production/diffusion';
 import { PARTNER_TERMS } from '../../src/data/v2/deals';
-import { npcCapabilityDay, npcG, refGAt } from '../../src/engine/v2/npc/lab';
+import { npcTrainDays, npcCapabilityDay, npcG, refGAt } from '../../src/engine/v2/npc/lab';
 import { executeTheft } from '../../src/engine/v2/security/theft';
 import { playerRecipeG } from '../../src/engine/v2/models/stacks';
 import { bestG } from '../../src/engine/v2/models/labs';
@@ -39,10 +39,10 @@ console.log(`player position ${pp.toFixed(1)} d, know-how position ${kp.toFixed(
 // theft: China's d jumps to the victim's position + THEFT_INTEGRATION_DAYS, only ever shortening
 {
   const s = clone(base); const cn = s.china.lab; const d0 = cn.npc!.d;
-  const G = refGAt(s, y0(s) - 30 / 365.25); // a model 30 days behind the reference
+  const G = refGAt(s, y0(s) - (30 + npcTrainDays(s)) / 365.25); // the model of a lab 30 days behind the reference (a model trails its lag position by the training time)
   const got = sh.theft(s, G);
   check(near(cn.npc!.d, 30 + sh.THEFT_INTEGRATION_DAYS, 1e-4) && near(got, d0 - cn.npc!.d, 1e-9), `theft: China's d ${d0.toFixed(0)} -> ${cn.npc!.d.toFixed(1)} = 30 + ${sh.THEFT_INTEGRATION_DAYS} d (integration)`);
-  const s2 = clone(base); sh.theft(s2, refGAt(s2, y0(s2) - 300 / 365.25));
+  const s2 = clone(base); sh.theft(s2, refGAt(s2, y0(s2) - (300 + npcTrainDays(s2)) / 365.25));
   check(s2.china.lab.npc!.d === d0, 'theft of a model further behind than China moves nothing');
 }
 // F6: one integration rule for one theft. executeTheft sets China's lag once (position + integration delay) and its model
@@ -67,7 +67,7 @@ console.log(`player position ${pp.toFixed(1)} d, know-how position ${kp.toFixed(
   const s = clone(base); const before = dOf(s); const cn0 = before.get('china')!;
   s.knowledge.openWeightsG = -Infinity;
   const releaser = s.rivals.find((r) => r.core.status === 'active')!.core.id;
-  const G = refGAt(s, y0(s) - 100 / 365.25); // 100 d behind the reference
+  const G = refGAt(s, y0(s) - (100 + npcTrainDays(s)) / 365.25); // the model of a lab 100 d behind the reference
   const want = days(cn0, 100, RECIPE_LEAK_SHARE.openWeights);
   const mv = sh.openWeightsMoves(s, releaser, G);
   sh.openWeights(s, releaser, G);

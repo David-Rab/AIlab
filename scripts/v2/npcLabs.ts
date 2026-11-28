@@ -6,7 +6,7 @@ import { tick } from '../../src/engine/v2/core/loop';
 import { decimalYear } from '../../src/engine/v2/core/time';
 import { DIFFUSION_TAU_DAYS } from '../../src/data/v2/calibration';
 import { KINDS, REALISTIC_CAST, RELEASE_CADENCE_DAYS } from '../../src/data/v2/npcLabs';
-import { DAYS_PER_MONTH, npcCapabilityDay, npcTarget, refGAt, startLagDays } from '../../src/engine/v2/npc/lab';
+import { DAYS_PER_MONTH, npcCapabilityDay, npcTarget, npcTrainDays, refGAt, startLagDays } from '../../src/engine/v2/npc/lab';
 import type { GameStateV2, RivalLab } from '../../src/engine/v2/types';
 import { check, finish } from './lib';
 
@@ -22,7 +22,7 @@ for (const r of labs(s)) {
   const e = cast.get(r.core.id)!;
   const want = e.kind === 'leader' ? 0 : DAYS_PER_MONTH * (e.start.publicLagMonths ?? e.start.publicLagBandMonths ?? 0);
   check(!!r.npc && Math.abs(r.npc.d - want) <= 1 && Math.abs(startLagDays(e) - want) <= 1, `(c) ${r.core.name} start lag ${r.npc?.d.toFixed(1)} d = cast ${want.toFixed(1)} d`);
-  check(Math.abs(r.internal.G - refGAt(s, y0 - r.npc!.d / 365.25)) < 1e-9, `(c) ${r.core.name} start internal G on the reference at its lag`);
+  check(Math.abs(r.internal.G - refGAt(s, y0 - (r.npc!.d + npcTrainDays(s)) / 365.25)) < 1e-9, `(c) ${r.core.name} start internal G on the reference at its lag`);
 }
 check(s.rivals.some((r) => r.npc?.kind === 'leader'), '(c) the leader-kind lab is in a breakaway game');
 const sl = newGame(defaultSetupV2({ world: 'tl-central', labKind: 'leader', seed: 7, tutorial: false }));
@@ -54,7 +54,7 @@ check(!sl.rivals.some((r) => r.npc?.kind === 'leader') && sl.rivals.length === 5
 // (a) the game runs 900 days; record daily what (b), (f), (g) read.
 type Rec = { day: number; y: number; G: number; ref: number; short: number; pubId?: string; pubG?: number; d: number };
 const hist = new Map<string, Rec[]>();
-for (const r of labs(s)) hist.set(r.core.id, [{ day: 0, y: y0, G: r.internal.G, ref: refGAt(s, y0), short: 0, pubId: r.publicModel?.id, pubG: r.publicModel?.G, d: r.npc!.d }]);
+for (const r of labs(s)) hist.set(r.core.id, [{ day: 0, y: y0, G: r.internal.G, ref: refGAt(s, y0 - npcTrainDays(s) / 365.25), short: 0, pubId: r.publicModel?.id, pubG: r.publicModel?.G, d: r.npc!.d }]);
 let err: unknown;
 try {
   while (s.time.day < 900) {
@@ -62,7 +62,7 @@ try {
     for (const r of labs(s)) {
       if (r.core.status !== 'active' || !r.npc) continue;
       const y = decimalYear(s);
-      (hist.get(r.core.id) ?? hist.set(r.core.id, []).get(r.core.id)!).push({ day: s.time.day, y, G: r.internal.G, ref: refGAt(s, y), short: r.npc.short, pubId: r.publicModel?.id, pubG: r.publicModel?.G, d: r.npc.d });
+      (hist.get(r.core.id) ?? hist.set(r.core.id, []).get(r.core.id)!).push({ day: s.time.day, y, G: r.internal.G, ref: refGAt(s, y - npcTrainDays(s) / 365.25), short: r.npc.short, pubId: r.publicModel?.id, pubG: r.publicModel?.G, d: r.npc.d });
     }
   }
 } catch (e) { err = e; console.log(e); }
@@ -80,7 +80,7 @@ for (const r of labs(s)) {
   const first = h.findIndex((x) => x.short > 0);
   const clean = first < 0 ? h : h.slice(0, first);
   const worst = Math.max(0, ...clean.map((x) => Math.abs(x.G - x.ref)));
-  check(clean.length > 0 && worst < 0.01, `(b) leader-kind lab internal G = refG(t) within 0.01 OOM while no shortfall`, `${clean.length} days, worst ${worst.toFixed(4)}; first shortfall day ${first < 0 ? 'none' : h[first].day}`);
+  check(clean.length > 0 && worst < 0.01, `(b) leader-kind lab internal G = refG(t - training time) within 0.01 OOM while no shortfall`, `${clean.length} days, worst ${worst.toFixed(4)}; first shortfall day ${first < 0 ? 'none' : h[first].day}`);
   const sh = h.filter((x) => x.short > 0).length;
   console.log(`     leader-kind lab: ${sh} of ${h.length} days with a shortfall; max ${Math.max(0, ...h.map((x) => x.short)).toFixed(3)} OOM; max lag ${Math.max(...h.map((x) => x.d)).toFixed(1)} d`);
 }
@@ -106,8 +106,8 @@ for (const r of labs(s)) {
 {
   const r = s.china.lab;
   const h = hist.get('china')!;
-  const ok = h.every((x) => Math.abs(x.G - refGAt(s, x.y - x.d / 365.25)) < 1e-9);
-  check(ok, '(g) China: internal G = refG(t − d) every day');
+  const ok = h.every((x) => Math.abs(x.G - refGAt(s, x.y - (x.d + npcTrainDays(s)) / 365.25)) < 1e-9);
+  check(ok, '(g) China: internal G = refG(t − d − training time) every day');
   check(!!r.npc && r.npc.kind === 'china' && r.core.name === 'Xuanmu Lab', '(g) China\'s lab is the cast\'s Xuanmu Lab');
 }
 const rel = new Set(labs(s).map((r) => r.npc!.phase));

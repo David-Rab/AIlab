@@ -16,7 +16,7 @@ import { missionPowers } from '../finance/control';
 import { CHINA_ID, PLAYER_ID, activeRivals, bestG, versionById } from '../models/labs';
 import { playerRecipeG, startRecipeG } from '../models/stacks';
 import { decimalYear } from '../core/time';
-import { clockOfGAt, persOf } from './lab';
+import { clockOfGAt, npcTrainDays, persOf } from './lab';
 import { clockOfS, refS } from './reference';
 import type { GameStateV2, LabId, RivalLab } from '../types';
 
@@ -37,10 +37,11 @@ export const SPILL_DAYS = 7;
  *  the NPC labs' side of the treaty's compute cap). */
 export const refYear = (s: GameStateV2) => decimalYear(s) - (s.chinagov?.clockLostDays ?? 0) / 365.25;
 
-/** The lag (days behind the reference) of a lab whose model would be at G; undefined when G is not on the reference run. */
+/** The lag (days behind the reference) of a lab whose model would be at G: the model's place on the reference clock less the training time
+ *  (a model trails its lab's lag position by npcTrainDays, npc/lab.ts); undefined when G is not on the reference run. */
 export function posOf(s: GameStateV2, G: number): number | undefined {
   if (!Number.isFinite(G)) return undefined;
-  const d = (refYear(s) - clockOfGAt(s, G)) * 365.25;
+  const d = (refYear(s) - clockOfGAt(s, G)) * 365.25 - npcTrainDays(s);
   return Number.isFinite(d) ? d : undefined;
 }
 /** The player's position: where its best model is. */

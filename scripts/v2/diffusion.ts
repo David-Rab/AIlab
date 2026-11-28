@@ -8,7 +8,7 @@ import { act } from '../../src/engine/v2/core/loop';
 import { DIFFUSION_TAU_DAYS } from '../../src/data/v2/calibration';
 import { diffusionPerDay } from '../../src/engine/v2/production/production';
 import { addIdea, diffusedLift, ePreAt, ownKnowhowG, playerRecipeG, raiseDiffused, RECIPE_F, researchG, startRecipeG } from '../../src/engine/v2/models/stacks';
-import { persOf } from '../../src/engine/v2/npc/lab';
+import { npcTrainDays, persOf } from '../../src/engine/v2/npc/lab';
 import { refS } from '../../src/engine/v2/npc/reference';
 import * as sh from '../../src/engine/v2/npc/shocks';
 import { SERIES_ANCHOR } from '../../src/data/v2/timelineSeries';
@@ -28,13 +28,13 @@ const pubLag = (r: RivalLab) => persOf(r.npc).releaseLagDays;
 
 // Alignment: a lab on the reference path at the anchor (2025.445) has the leader's start recipe (the forecast's mid-2025 level is
 // the lab's current recipe, designer 2026-11-28); the start version V0 embodies the older recipe of its launch day, so the
-// leader's capability position is anchorOffset (at the pre-game pace) behind its know-how position.
+// leader's capability position is anchorOffset (at the pre-game pace) behind its know-how position, and a model's position on the lab-lag scale is the training time less than where it sits on the path (npcTrainDays).
 {
   const s = clone(base);
   const kPos = (decimalYear(s) - SERIES_ANCHOR) * 365.25, pos0 = sh.playerPos(s)!;
   const vintage = (anchorOffset(s.hidden.timeline) / PRE_GAME_G_PER_YEAR) * 365.25;
-  check(near(sh.knowhowAt(s, SERIES_ANCHOR), startRecipeG(s), 1e-6) && near(sh.playerKnowhowPos(s)!, kPos, 1e-6) && near(pos0, kPos + vintage, 1e-6),
-    'alignment: know-how at the anchor = the start recipe, the know-how position is the anchor, the capability position anchorOffset behind it',
+  check(near(sh.knowhowAt(s, SERIES_ANCHOR), startRecipeG(s), 1e-6) && near(sh.playerKnowhowPos(s)!, kPos, 1e-6) && near(pos0, kPos + vintage - npcTrainDays(s), 1e-6),
+    'alignment: know-how at the anchor = the start recipe, the know-how position is the anchor, the capability position anchorOffset behind it, less the training time (a model trails the lag position of its lab, npc/lab.ts npcTrainDays)',
     `know-how position ${kPos.toFixed(1)} d, capability position ${pos0.toFixed(1)} d, start recipe ${f(startRecipeG(s))}, D0 ${f(s.player.research.diffused)}`);
 }
 
