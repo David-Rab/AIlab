@@ -1,14 +1,17 @@
 // N1 (design/npc/NPC-LABS.md section 3): the reference frontier of a game: its timeline draw's own AI Futures Model run, as the game's G
-// (effective compute, OOM) on the draw's clock. G_ref(t) = G(V0) + progress(t) - progress(2025.445), the translation of
-// design/bal/FIXC-TRANSLATION.md section 2 (the one gSC of timelineDraws.ts is built on). Series: data/v2/timelineSeries.ts (generated).
-// S_ref (refS) is the run's SOFTWARE path: the know-how scale of production/diffusion.ts (F1).
+// (effective compute, OOM) on the draw's clock. G_ref(t) = G(V0) + anchorOffset + progress(t) - progress(2025.445), the translation of
+// design/bal/FIXC-TRANSLATION.md section 2 (the one gSC of timelineDraws.ts is built on, shifted by the same offset in world/hidden.ts) re-anchored
+// on the leading start's current recipe (designer 2026-11-28: "the forecast's mid-2025 software level = the lab's current recipe";
+// models/capability.ts anchorOffset, ≈ +0.38 OOM above V0). Series: data/v2/timelineSeries.ts (generated).
+// S_ref (refS) is the run's SOFTWARE path: the know-how scale of production/diffusion.ts (F1), 0 at the anchor = that same current recipe.
 import type { GameStateV2 } from '../types';
+import { anchorOffset } from '../models/capability';
 import { timelineOf } from '../../../data/v2/timelineWorlds';
 import { SERIES_ANCHOR, SERIES_FROM, SERIES_G0, SERIES_STEP, TIMELINE_PROGRESS, TIMELINE_SOFTWARE } from '../../../data/v2/timelineSeries';
 
 type Tl = 'fast' | 'central' | 'slow';
 
-/** The series of the game's drawn run, as [clock years, G values] on the grid, with the anchor point (2025.445, G(V0)) in front; undefined in a
+/** The series of the game's drawn run, as [clock years, G values] on the grid, with the anchor point (2025.445, G(V0) + anchorOffset) in front; undefined in a
  *  world without a draw (every world but tl-fast / tl-central / tl-slow, and a game built without a seed): its callers must handle that. */
 interface Ref { g0: number; p: readonly number[]; sw: readonly number[]; rm: Float64Array; tail: number; swTail: number }
 const cache = new Map<string, Ref>();
@@ -16,7 +19,8 @@ function refOf(s: Pick<GameStateV2, 'setup' | 'hidden'>): Ref | undefined {
   const tl: Tl | undefined = timelineOf(s.setup.world);
   const run = s.hidden.timeline.aifmRun;
   if (!tl || !run) return undefined;
-  const key = `${tl}:${run.index}`;
+  const off = anchorOffset(s.hidden.timeline);
+  const key = `${tl}:${run.index}:${off}`;
   let r = cache.get(key);
   if (!r) {
     const p = TIMELINE_PROGRESS[tl][run.index];
@@ -31,15 +35,15 @@ function refOf(s: Pick<GameStateV2, 'setup' | 'hidden'>): Ref | undefined {
     const tail = (rm[n] - rm[n - k]) / (k * SERIES_STEP) || rm[n] / span;
     // S_ref's tail: the same rule on the software table (itself a running maximum): its last decade's pace, or its whole-span mean if that
     // decade was flat. With the training compute extended at its own last-decade pace (log10 TC = progress − software), this is refG's tail
-    // less the compute part, so G_ref = G(V0) + S_ref + compute keeps holding past the run's end (exactly where progress has no dip there).
+    // less the compute part, so G_ref = G(V0) + anchorOffset + S_ref + compute keeps holding past the run's end (exactly where progress has no dip there).
     const swTail = (sw[n - 1] - (n - 1 - k >= 0 ? sw[n - 1 - k] : 0)) / (k * SERIES_STEP) || sw[n - 1] / span;
-    r = { g0: SERIES_G0[tl], p, sw, rm, tail, swTail: Math.max(0, swTail) };
+    r = { g0: SERIES_G0[tl] + off, p, sw, rm, tail, swTail: Math.max(0, swTail) };
     cache.set(key, r);
   }
   return r;
 }
 
-/** G of the reference frontier at clock year `clockYear` (decimal year): linear in time between the grid points (0.1 yr), G(V0) at and before 2025.445
+/** G of the reference frontier at clock year `clockYear` (decimal year): linear in time between the grid points (0.1 yr), G(V0) + anchorOffset at and before 2025.445
  *  (the anchor), extended linearly after the run's last grid point at the run's last-decade pace (see refOf). undefined: the game's world has no draw. */
 export function refG(s: Pick<GameStateV2, 'setup' | 'hidden'>, clockYear: number): number | undefined {
   const r = refOf(s);
@@ -47,7 +51,7 @@ export function refG(s: Pick<GameStateV2, 'setup' | 'hidden'>, clockYear: number
 }
 
 /** S_ref: the reference SOFTWARE level of the game's drawn run at clock year `clockYear` (OOM, 0 at and before 2025.445): the run's progress minus its
- *  training compute (log10 cumulative training FLOP), both relative to 2025.445, i.e. S_ref = G_ref - G(V0) - log10(TC(t) / TC(2025.445)); so the capability path is
+ *  training compute (log10 cumulative training FLOP), both relative to 2025.445, i.e. S_ref = G_ref - G(V0) - anchorOffset - log10(TC(t) / TC(2025.445)); so the capability path is
  *  the software path plus the compute path. Same clock handling as refG (pass refYear(s) to get the treaty-slowed reading), same linear interpolation between
  *  the 0.1 yr grid points; after the last point extended at the software table's last-decade pace (refOf swTail: refG's tail less the training
  *  compute's). Non-decreasing (the generated table is a running maximum). undefined: the game's world has no draw. The know-how scale of
@@ -84,7 +88,7 @@ function along(p: readonly number[], clockYear: number, tail = 0): number {
 }
 
 /** The inverse: the earliest clock year at which the reference frontier's G (its running maximum, in the runs where progress dips by up to
- *  0.8 OOM) reaches `G`. G(V0) or less: 2025.445 (the anchor). Above the run's last value: the year the linear extension of refG reaches it (always finite). undefined: no draw. */
+ *  0.8 OOM) reaches `G`. G(V0) + anchorOffset or less: 2025.445 (the anchor). Above the run's last value: the year the linear extension of refG reaches it (always finite). undefined: no draw. */
 export function clockOfG(s: Pick<GameStateV2, 'setup' | 'hidden'>, G: number): number | undefined {
   const r = refOf(s);
   if (!r) return undefined;

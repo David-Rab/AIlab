@@ -13,6 +13,7 @@ import { CONTROL } from '../../../data/v2/danger';
 import { hash32 } from '../core/rng';
 import { Rng, clamp } from '../../rng';
 import { cesFromAsymptotes } from '../production/ces';
+import { anchorOffset } from '../models/capability';
 import type {
   AgendaId, HiddenWorld, LabId, ProdParams, SafetyLatents, SafetyPosture, SetupV2, TimelineWorld, UModeId,
 } from '../types';
@@ -71,7 +72,12 @@ export function timelineFor(rng: Rng, setup: Pick<SetupV2, 'world' | 'alignment'
   if (v3.h50Accel === 0) delete (v3 as Partial<typeof v3>).h50Accel;
   if (v3.pace === 1) delete (v3 as Partial<typeof v3>).pace;
   if (v3.stockAgeYears === 0) delete (v3 as Partial<typeof v3>).stockAgeYears;
-  return { ...w1, prod, v3, ...(draw ? { aifmRun: { index: draw.index, id: draw.id } } : {}) };
+  const w: TimelineWorld = { ...w1, prod, v3, ...(draw ? { aifmRun: { index: draw.index, id: draw.id } } : {}) };
+  // The translation's anchor (designer 2026-11-28): the AIFM's 2025.445 level is the leading start's current recipe, not V0, so the
+  // drawn SC threshold (G(V0) + the run's progress to AC, timelineDraws.ts) moves up by the same offset as G_ref (npc/reference.ts);
+  // SAR, SIAR and ASI are Δ_bm steps past it and move with it.
+  v3.gSC += anchorOffset(w);
+  return w;
 }
 
 /** Hidden paradigm draws of deleted paradigms, keyed by the paradigm drawn right after them: the deleted ones' priors in

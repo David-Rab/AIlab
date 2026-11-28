@@ -2,7 +2,7 @@
 // §3.1.3–3.1.6; model v3 V1, V3b, F3: design/MODEL-V3.md §2, design/archive/V3-BUILD.md). Owner: WS1. Every lab's capability is its
 // effective compute G; model v3 F3 retired the progress coordinate pm = Φ(G) and the know-how readout pa.
 import { LEVEL_KNOTS, DOMAIN_IDS, START_STATE } from '../../../data/v2/calibration';
-import { PRE_GAME_G_PER_YEAR, RL_BUDGET } from '../../../data/v2/runDesign';
+import { E_START, PRE_GAME_G_PER_YEAR, REFERENCE_BASE, RL_BUDGET } from '../../../data/v2/runDesign';
 import { COGNITIVE_WORK, H50_BASE_FLOOR, H50_PER_OOM, H50_V0_MIN, SKILL_MARK_STANDINS, SKILL_TESTS, SKILL_TEST_CODE, TOP_SD, WORK_TYPES, refDelta, skillRefDelta } from '../../../data/v2/workTypes';
 import { labMilestones, milestonesOf, referenceProfileModel } from '../departments/workfit';
 import { clamp } from '../../rng';
@@ -10,7 +10,7 @@ import { START_DATE, decimalYearOf } from '../core/time';
 import { npcServeFpt } from '../npc/model';
 import type { BaseDesign, Day, DomainId, EngineSystem, GameStateV2, LabId, MilestoneIdx, ModelVersion, RivalLab, TimelineWorld, VersionBuild } from '../types';
 import { PLAYER_ID, bestG, labCore, otherLabs, publicG } from './labs';
-import { REF_RL_PROFILE, gPreOf, rlFamiliesAvailable, rlGains, rlWeights } from './effective';
+import { REF_RL_PROFILE, flopOfDesign, gPreOf, rlFamiliesAvailable, rlGains, rlWeights } from './effective';
 
 /** In-game milestone names (no canon tags, §3.1.6). */
 export const MILESTONE_NAMES = ['Agent', 'Reliable agent', 'Research agent', 'Superhuman coder', 'Superhuman AI researcher', 'Superintelligent AI researcher', 'Superintelligence'];
@@ -122,12 +122,36 @@ export interface StartLab { lag: number; ePre: number; eRL: number; gPre: number
 /** A start lab at a given recipe lag (startLab's parts without the solve; CP3g: the equilibrium-capped lag). */
 export function startLabAt(w: TimelineWorld, lag: number, inp: StartInputs): StartLab {
   const st = startStateOf(w);
+  return { lag, ...startVersionAt(inp, st.b0 - lag, st.v0 - lag) };
+}
+/** The start version on `inp` at pretraining recipe `ePre` and RL recipe `eRL` (B0's dates, the reference post-training run). */
+function startVersionAt(inp: StartInputs, ePre: number, eRL: number): Omit<StartLab, 'lag'> {
   const rlW = rlWeights('broad', rlFamiliesAvailable(() => false));
-  const ePre = st.b0 - lag;
-  const eRL = st.v0 - lag;
   const gPre = gPreOf({ flop: inp.flop, tpp: inp.tpp, recipe: ePre, shape: inp.shape, fData: 1, designDg: 0 }).total;
   const rl = rlGains(inp.flop, RL_BUDGET.standard * inp.flop, rlW, eRL);
-  return { lag, ePre, eRL, gPre, rl, G: gPre + rl.general };
+  return { ePre, eRL, gPre, rl, G: gPre + rl.general };
+}
+
+/** THE translation anchor offset (OOM; designer 2026-11-28: "the forecast's mid-2025 software level = the lab's current
+ *  recipe"): what the leading start's CURRENT recipe gives on the reference start base, less G(V0). B0 and V0 embody the
+ *  recipes of their own launch days (START_STATE b0, v0); the leader's day-0 recipe is newer (pretraining E_START, RL 0:
+ *  the zero of the recipe scale, models/stacks.ts recipeG), so a model made on day 0 on B0's inputs is this much above V0
+ *  (≈ +0.37, almost all of it the pretraining vintage E_START − b0). The AI Futures Model's 2025.445 level sits at
+ *  G(V0) + this: G_ref = G(V0) + offset + progress (npc/reference.ts refG; npc/lab.ts refGAt without a draw), and the drawn
+ *  milestone threshold gSC shifts by it (world/hidden.ts timelineFor; SAR, SIAR and ASI sit Δ_bm steps past gSC, so they
+ *  move with it). The know-how scale needs no shift: its zero is the player's start recipe already (npc/shocks.ts
+ *  knowhowAt). Derived from the start state; read live, so a START_STATE override moves it. */
+const anchorMemo = { g: NaN, b0: NaN, v0: NaN, x: 0 };
+export function anchorOffset(w: TimelineWorld): number {
+  const st = startStateOf(w);
+  if (st.g === anchorMemo.g && st.b0 === anchorMemo.b0 && st.v0 === anchorMemo.v0) return anchorMemo.x;
+  // The leader's start exactly as core/init.ts makes it: V0 at G(V0) on B0's inputs, its solved recipe lag k (the stacks
+  // start at −k, models/stacks.ts initialStacks); its current recipe is then E_START − k and RL −k.
+  const inp: StartInputs = { flop: flopOfDesign(REFERENCE_BASE), tpp: REFERENCE_BASE.tpp, shape: REFERENCE_BASE.shape };
+  const v0 = startLab(w, st.g, inp);
+  const x = startVersionAt(inp, E_START - v0.lag, -v0.lag).G - v0.G;
+  Object.assign(anchorMemo, { g: st.g, b0: st.b0, v0: st.v0, x });
+  return x;
 }
 export function startLab(w: TimelineWorld, G0: number, inp: StartInputs): StartLab {
   const at = (lag: number): StartLab => startLabAt(w, lag, inp);

@@ -632,6 +632,16 @@ export const PARAMS_CAPABILITY = defineParams([
     perPreset: true,
   },
   {
+    id: 'cap.anchorOffset',
+    ref: { kind: 'inline', file: 'src/engine/v2/models/capability.ts', anchor: 'const x = startVersionAt(inp, E_START - v0.lag, -v0.lag).G - v0.G;' },
+    value: 0.3803242567487146,
+    unit: 'OOM',
+    area: 'capability', layer: 'world',
+    kind: 'derived',
+    evidence: 'capability.ts anchorOffset "THE translation anchor offset (designer 2026-11-28: \\"the forecast\'s mid-2025 software level = the lab\'s current recipe\\"): what the leading start\'s CURRENT recipe gives on the reference start base, less G(V0)"',
+    notes: 'Computed live from START_STATE, E_START and B0 (value = snapshot): 0.3655 pretraining vintage E_START - b0 + 0.0148 RL (V0\'s v0). Anchors G_ref = G(V0) + this + progress (npc/reference.ts) and shifts the drawn gSC by it (world/hidden.ts timelineFor).',
+  },
+  {
     id: 'cap.PROD_DEFAULT.rc',
     ref: { kind: 'export', module: 'src/data/v2/calibration.ts', symbol: 'PROD_DEFAULT', path: ['rc'] },
     value: -2,

@@ -56,9 +56,11 @@ export function pullDays(r: Pick<RivalLab, 'npc'>, pos: number | undefined, shar
 // Know-how is SOFTWARE, never compute: a lab on the reference path at clock year y has the reference software level S_ref(y)
 // (npc/reference.ts refS). It is put on the player's recipe scale (recipe G at RECIPE_F, OOM over the leader's day-0 recipe;
 // models/stacks.ts) by one alignment: a lab on the reference path at the player's START position has the player's START
-// recipe. The start position is the player's day-0 model's place on the reference clock: the leader's V0 is the reference
-// at the anchor (2025.445, G_ref = G(V0)); a follower sits its start lag (data/v2/starts.ts startLagG, months at
-// PRE_GAME_G_PER_YEAR) before it. Before the anchor the scale runs back at PRE_GAME_G_PER_YEAR, the pace the start lags are
+// recipe. The start position is the player's day-0 RECIPE's place on the reference clock: the leader's current recipe is the
+// reference's at the anchor (2025.445; designer 2026-11-28: "the forecast's mid-2025 software level = the lab's current
+// recipe", so G_ref there is G(V0) + anchorOffset, models/capability.ts, and the leader's V0, which embodies its launch
+// day's older recipe, sits that offset behind in capability); a follower sits its start lag (data/v2/starts.ts startLagG,
+// months at PRE_GAME_G_PER_YEAR) before it. This alignment was on the start recipe already; the re-anchoring left it as it was. Before the anchor the scale runs back at PRE_GAME_G_PER_YEAR, the pace the start lags are
 // written in (a start lag is all recipe: core/init.ts solves it as one, RD-U06). So
 //   knowhowAt(y) = R0 + lagG + S_ext(y),  S_ext(y) = S_ref(y) after the anchor, −(anchor − y) × PRE_GAME_G_PER_YEAR before,
 // with R0 the player's start recipe (stacks.ts startRecipeG) and lagG its start lag: at the start position S_ext = −lagG, so
