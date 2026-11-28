@@ -151,12 +151,12 @@ const fix7 = (x: number | undefined) => (x !== undefined && Number.isFinite(x) ?
  * The game ends on the day the player reaches ASI (milestoneDays[6]), after one last sample on that day (its true date, off the
  * quarterly grid unless a grid sample was taken that tick): the open-loop runaway after ASI has G in the hundreds of OOM and a tick
  * costs minutes, and the scoring (calibscore.ts: milestones, intervals, series read at a date or at SC + tau) takes a date past the
- * last sample as the last sample, a lower bound flagged '*'. A game that never reaches ASI runs to `until` (2060) or the 20000-tick guard.
+ * last sample as the last sample, a lower bound flagged '*'. A game that never reaches ASI runs to `until` (2060) or the 20000-tick guard. Set BAL_UNTIL (decimal year) to stop earlier, e.g. a central sweep that only needs SC and SAR.
  */
 /** Years between samples after 2026 (R3.2: a quarter, so a date relative to SC or AC (SC+0.5 y) falls between samples a quarter apart, not a year). The first two samples stay 2025.5 and 2026. */
 export const SAMPLE_STEP = 0.25;
 export interface ForcedOpts { step?: number; spdM?: boolean }
-export function playForced(bot: BotPolicy, s: GameStateV2, until = 2060, o: ForcedOpts = {}): ForcedRun {
+export function playForced(bot: BotPolicy, s: GameStateV2, until = Number(process.env.BAL_UNTIL ?? 2060), o: ForcedOpts = {}): ForcedRun {
   const step = o.step ?? SAMPLE_STEP, withM = o.spdM ?? true;
   const M = matchedSpeedup();
   s.player.finance.cash = 1e6;
