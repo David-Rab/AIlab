@@ -8,7 +8,6 @@ import { dayOfDate } from '../../src/engine/v2/core/time';
 import { initialUsgov, stepUsgov, USGOV } from '../../src/engine/v2/world/usgov';
 import { attention } from '../../src/engine/v2/world/observe';
 import { versionById } from '../../src/engine/v2/models/labs';
-import { versionById } from '../../src/engine/v2/models/labs';
 import { lawIdsInForce, lawsInForce } from '../../src/data/v2/laws';
 import { endingsSystem } from '../../src/engine/v2/endings/endings';
 import { FIXTURE_DIR, check, finish } from './lib';
@@ -68,7 +67,7 @@ const clearMilestones = (s: GameStateV2) => {
     // The fixture's reference player is slower than the comment above says (milestone 1 on day 702, no milestone 2 by day 900),
     // so the case is built: the deployed version is half an OOM better (it shows milestone 2), live since day 819, and the
     // internal milestone was reached on day 588.
-    for (const v of new Set(s.player.deployments.map((d) => versionById(s, d.versionId)!))) { v.G += 0.5; v.build.gPre += 0.5; }
+    for (const v of new Set(s.player.deployments.map((d) => versionById(s, d.versionId)!))) { v.G += 0.5; if (v.build) v.build.gPre += 0.5; }
     for (const d of s.player.deployments) if (d.kind !== 'internal') d.versionSince = 819;
     s.player.milestoneDays[2 as 0] = 588;
     s.usgov = initialUsgov();
@@ -129,7 +128,7 @@ const clearMilestones = (s: GameStateV2) => {
   check(lawsInForce(s).exportPolicy === 'caseByCase', 'S7: stage falling below 2 with no recent theft returns case-by-case', lawsInForce(s).exportPolicy);
 }
 
-// Hard path: trust 15 held 90 days at stage 3 (a prominent player) -> nationalized, and the ending fires.
+// Hard path: trust 15 held 90 days at stage 3 (a prominent player) -> nationalized (state control or absorbed).
 {
   const s = load('day900.json');
   s.usgov = initialUsgov();
@@ -144,7 +143,7 @@ const clearMilestones = (s: GameStateV2) => {
   step(s, 10);
   check(s.usgov.consolidated === 'nationalized' && (s.usgov.stage as number) === 4, 'hard path: trust 15 held 90 days at stage 3 -> nationalized', `${s.usgov.consolidated}, stage ${s.usgov.stage}`);
   endingsSystem.run(s, makeCtx(s));
-  check(s.ending?.id === 'nationalized', 'hard path: the nationalized ending', String(s.ending?.id));
+  check(s.player.charter.stateControl ? !s.ending : s.ending?.id === 'absorbed', 'hard path: state control while leading (no ending), else the absorbed ending', String(s.ending?.id));
 }
 
 finish('worldUsgov');

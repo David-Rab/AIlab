@@ -33,7 +33,7 @@ const load = (n: string): GameStateV2 => {
  *  made half an OOM better: the player's public model leads the NPC labs and China (lead reads on public models, F7). */
 const loadLeading = (): GameStateV2 => {
   const s = load('day900.json');
-  for (const v of new Set(s.player.deployments.map((d) => versionById(s, d.versionId)!))) { v.G += 0.5; v.build.gPre += 0.5; }
+  for (const v of new Set(s.player.deployments.map((d) => versionById(s, d.versionId)!))) { v.G += 0.5; if (v.build) v.build.gPre += 0.5; }
   return s;
 };
 /** Set the US lead over China (months) by China's public report. */
@@ -77,9 +77,9 @@ const near = (a: number, b: number, tol = 1e-6) => Math.abs(a - b) <= tol * Math
   const w = load('day400.json');
   setLead(w, 0);
   w.chinagov.tension = 2;
-  w.usgov.stage = CHINAGOV.coerceStage;
+  w.usgov.stage = CHINAGOV.coerceStage as typeof w.usgov.stage;
   step(w, CHINAGOV.holdDays + 1);
-  check(w.chinagov.tension === 3, 'S5: US stage 3 at tension 2 -> tension 3', String(w.chinagov.tension));
+  check((w.chinagov.tension as number) === 3, 'S5: US stage 3 at tension 2 -> tension 3', String(w.chinagov.tension));
   // The smoothed lead: one noisy quarter does not swing it.
   const sm = load('day400.json');
   setLead(sm, 12);
@@ -215,6 +215,7 @@ const near = (a: number, b: number, tol = 1e-6) => Math.abs(a - b) <= tol * Math
     s.china.lab.publicModel!.G = publicG(s, 'player') - 1; // China's public model is a year behind the player's (the lead reads the public models, F7)
     s.chinagov.tension = tension;
     s.player.security.wsl = 1; // a lab at the industry floor (the security system raises it there)
+    s.rivals = []; // theft against the NPC labs is not under test, and its per-day hazard (frontier read per lab) was most of this loop's cost
     const h = theftHazardDaily(s);
     const a0 = s.player.security.theftAttempts;
     for (let i = 0; i < 3 * 365; i++) { s.time.day++; securitySystem.run(s, makeCtx(s)); }
