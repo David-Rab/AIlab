@@ -259,3 +259,4 @@ All of C1–C7 and every open-question recommendation are approved (Q3: stars at
 - Milestones are reached by models, so they come about one training time after the forecast's smooth curve. That is real and is NOT fitted away.
 - NPC labs: their model level is the path one training time before their lag position (the same rule as the player), so player and NPC models compare like with like.
 Don't reopen this; derive answers from it.
+- 2026-11-28: master has the estimates tool (`npx tsx scripts/v2/estimates.ts`, ~2 s, 76 back-of-envelope rows vs registry bands; 28 out of band, worklist in OPEN.md § Tests, reports design/estimates/). After MIX1: merge master + fit-npclag into bal, tell ai27-be that fit-npclag landed (they extract npc/lab.ts lag/relax after it). Open: danger KAPPA 0.8 anchors in balance/params/safety-data.ts.
