@@ -38,7 +38,8 @@ Owner: the balance session. Its live list is [bal/RECAP-2026-11-27.md](bal/RECAP
 | Successor-pull checks fail on master (pull grows with automation; steering act) — no owner | Bug (parked 11-27) | RECAP §2.7 |
 | Taste effects for unlock and safety projects; full safety candidate lifecycle (~700 lines) | Later (parked mechanism) | bal/SAFETY-UNIFY.md |
 | Release lumps (fix D) | Check (M4) | RECAP §2 |
-| Small-model size ceiling (M3), with the SCALE-DIAG S1–S4 settings | Parked (raise only if M4 shows it blocks calibration) | bal/SCALE-DIAG.md §5 |
+| Small-model size ceiling (M3), with the SCALE-DIAG S1–S4 settings | Later (own session; designer 2026-11-28: probably not crucial). Late students beat the loss-law floor by up to 3 OOM | bal/SCALE-DIAG.md §5 |
+| Data wall: synthetic data grows the token stock 310T → 18,700T by 2029, so data never limits pretraining; the synthetic volume and quality (SYN_Q untagged, SYN_OVERGEN fitted) have no source | Later (own session; designer: probably not crucial) | AI27-bal/.scratch/size/SIZE.md; bal/SOFTWARE-SHARES.md §6 |
 | Per-timeline horizon law (built, unused) | Parked (raise only if M4 shows it blocks calibration) | bal/FIXC-TRANSLATION.md §6 |
 | Idea diminishing returns within a project (R2.4 option D) | Parked (raise only if M4 shows it blocks calibration) | BAL-TASKS.md; bal/STAGE1-DESIGN.md |
 | Registry housekeeping: 9 comment/code mismatches (§B), 12 duplicated constants (§C), closure-held effects (§D), target re-triage (§E), one-offs (§F); the B6 target discussion | Parked | bal/B5-QUESTIONS.md; bal/B6-PREP.md |
