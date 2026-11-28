@@ -23,6 +23,7 @@ import { labSpeedRel } from '../../src/engine/v2/production/production';
 import { H50_V0_MIN, H80_OVER_H50 } from '../../src/data/v2/workTypes';
 import { cashFloorStub, refComputeStub } from './lib';
 import { matchedSpeedup } from './matched';
+import { swRead, swStart } from './swlevel';
 import type { PolicyId } from './policies';
 import type { AlignDiffId, BotPolicy, GameStateV2, StartType, TeamKey, TeamRole, TickOptions, WorldPresetId } from '../../src/engine/v2/types';
 
@@ -58,6 +59,8 @@ export function playBot(bot: BotPolicy, s: GameStateV2, onTick?: (s: GameStateV2
 /** One sample of a forced game (balrun GameRecord.series): arrays aligned to `year`. `spd` is labSpeedRel (the player's own research speed, a readout: it carries compute and staff growth, so it is not comparable with the AIFM multiplier); `spdM` is the matched speed-up (matched.ts), the quantity the AIFM progress multiplier measures. */
 export interface ForcedSeries {
   year: number[]; G: (number | null)[]; h50: (number | null)[]; h80: (number | null)[]; spd: (number | null)[]; spdM: (number | null)[]; ec: (number | null)[]; comp: number[]; staff: number[];
+  /** The player's total software level and its parts, OOM from the start (swlevel.ts: SW = best model's G less what its physical training FLOP gives = SWp + SWrl + SWsh + SWst; SWc = the same for today's recipe). 7 decimals, so the sum check holds to 1e-6. */
+  SW: (number | null)[]; SWp: (number | null)[]; SWrl: (number | null)[]; SWsh: (number | null)[]; SWst: (number | null)[]; SWc: (number | null)[];
 }
 /** Forced runs hire the AIFM staff path through the labour market (L19; LABOUR-ROUND 4.4). Only what a player can do: the
  *  hiring targets ('teams.target') and the pay premium ('hiring.premium'). No engine exception. */
@@ -135,6 +138,7 @@ class ForcedStaff {
 
 const sig3 = (x: number) => (!Number.isFinite(x) ? null : x === 0 ? 0 : Number(x.toPrecision(3)));
 const fix3 = (x: number) => (Number.isFinite(x) ? Math.round(x * 1000) / 1000 : null);
+const fix7 = (x: number | undefined) => (x !== undefined && Number.isFinite(x) ? Math.round(x * 1e7) / 1e7 : null);
 
 /**
  * A forced game (balrun --forced): the player's lab on the prescribed compute and staff paths (forcedInputs.ts installs the
@@ -158,7 +162,8 @@ export function playForced(bot: BotPolicy, s: GameStateV2, until = 2060, o: Forc
   s.player.finance.cash = 1e6;
   const opts: TickOptions = { extraSystems: [refComputeStub, cashFloorStub], skip: ['endings'] };
   const staff = new ForcedStaff(s);
-  const out: ForcedSeries = { year: [], G: [], h50: [], h80: [], spd: [], spdM: [], ec: [], comp: [], staff: [] };
+  const out: ForcedSeries = { year: [], G: [], h50: [], h80: [], spd: [], spdM: [], ec: [], comp: [], staff: [], SW: [], SWp: [], SWrl: [], SWsh: [], SWst: [], SWc: [] };
+  const sw0 = swStart(s); // the start version's terms, before the first tick
   const w = s.hidden.timeline;
   let next = 2025.5;
   const sample = (at = next) => {
@@ -174,6 +179,8 @@ export function playForced(bot: BotPolicy, s: GameStateV2, until = 2060, o: Forc
     out.ec.push(fix3(g - gV0(w)));
     out.comp.push(Math.round(s.player.computeOnline));
     out.staff.push(Math.round(s.player.staff.cap));
+    const sw = swRead(s, sw0);
+    for (const k of ['SW', 'SWp', 'SWrl', 'SWsh', 'SWst', 'SWc'] as const) out[k].push(fix7(sw?.[k]));
     staff.sample(s, at);
   };
   let guard = 0; // the first sample comes after the first tick, once the stub has set the compute
