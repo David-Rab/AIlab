@@ -42,7 +42,7 @@
 import { SECTORS, REGIONS, ECON } from '../../../data/v2/sectors';
 import { DOMAIN_IDS } from '../../../data/v2/calibration';
 import { CONSUMER_MKT, CUSTOMER_TAU, OPEN_PLAN_SHARE, consumerPlanPrice, MARKET_BANDS, MULTI_HOMING, PRICE_ELASTICITY, PRICE_TAU, SEATS, SEED_MARKUP, SHARE_SLOPE_G } from '../../../data/v2/serving';
-import { ASSIST } from '../../../data/v2/workTypes';
+import { ASSIST, FTE_HOURS_PER_YEAR } from '../../../data/v2/workTypes';
 import { memo } from '../core/memo';
 import { PUBLIC } from '../world/public';
 import { CHINA_ID } from '../models/labs';
@@ -1040,7 +1040,7 @@ function computeMix(s: GameStateV2): WorldMix {
       // A4: the demand ceiling on AI work; agent-hours beyond it are not bought (every provider's × fill).
       const st = s.world.sectors[r][t.id];
       const wh = workHoursOf(st, t.id);
-      const agentCeiling = agentCeilingOf(SECTORS[si], st.E0 * ECON.hours, wage, wh.adopted, wh.adopted * price, pCost, wh.supervising * kw, wh.supervising * kp, kw > 0 ? kb / kw : wage);
+      const agentCeiling = agentCeilingOf(SECTORS[si], st.E0 * FTE_HOURS_PER_YEAR, wage, wh.adopted, wh.adopted * price, pCost, wh.supervising * kw, wh.supervising * kp, kw > 0 ? kb / kw : wage);
       if (agentCeiling.fill < 1) for (let i = 0; i < n; i++) agentK[i] *= agentCeiling.fill;
       // MK-9 (M5): seat margin targets on the seat market (seatTargets): M*_i = μ_seat ÷ (1 − s_i) with μ_seat = p_i ÷ ε
       // (its own price; SEATS.elasticity), i.e. c_i ÷ (ε·(1 − s_i) − 1), ≤ SEATS.cap − c_i; s_i the seller's share of the

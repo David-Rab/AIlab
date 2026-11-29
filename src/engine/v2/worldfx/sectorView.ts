@@ -3,8 +3,8 @@
 // adoption A vs workers using AI W and hours of use U), feasibility F, cost gate K, friction R and the binding limit, who
 // pays for the hours, providers' coverage and prices vs the wage, and the sector's work type. No mechanism, no state.
 import { ECON, REGIONS, SECTORS, SECTOR_BY_ID, USE_ANCHORS, type UseAnchor } from '../../../data/v2/sectors';
-import { SECTOR_WORK, TOKENS } from '../../../data/v2/serving';
-import { ASSIST } from '../../../data/v2/workTypes';
+import { SECTOR_WORK } from '../../../data/v2/serving';
+import { ASSIST, TOKENS_PER_WORK_HOUR } from '../../../data/v2/workTypes';
 import type { DomainId, GameStateV2, RegionId, SectorId, SectorState } from '../types';
 import { worldMix, type WorldMix } from './mix';
 import { sectorSpendParts } from './revenue';
@@ -145,7 +145,7 @@ function readSector(s: GameStateV2, mix: WorldMix, r: RegionId, sid: SectorId): 
     price: m.price, buyerCost: m.pCost,
     work: {
       weights: SECTOR_COG[sid].w, physW, H: work.H, v: work.v, horizon: work.horizon, theta: sectorTheta(s.hidden.timeline, sid), bestFit: bestFit === -Infinity ? 0 : bestFit,
-      alpha: st.alpha, tokAdopted: tok(adoptedTokens(s, sid)), tokAssisted: tok(work.tokens), tokAgent: tok(TOKENS.autonomous),
+      alpha: st.alpha, tokAdopted: tok(adoptedTokens(s, sid)), tokAssisted: tok(work.tokens), tokAgent: tok(TOKENS_PER_WORK_HOUR),
     },
     providers,
     player: pl ? { share: pl.share, target: pl.target } : undefined,

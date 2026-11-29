@@ -1137,7 +1137,7 @@ async function b4Check(where) {
   ok(`B4 ${where}: the cash tooltip carries revenue (30-day average)`, /Revenue · 30-day average/.test(rev), rev.replace(/\n/g, ' ').slice(0, 220));
   await clearTips();
   // UB-A: customers live on the product cards only; the Overview hub's Products box gives a verdict, no customer numbers.
-  // UB-10: cost per hour of work is on the MODELS card (tooltip: per agent-hour, $ per H100e-hour); no "serve cost".
+  // UB-10: cost per hour of work is on the MODELS card (tooltip: the cost of a work-hour, $ per H100e-hour); no "serve cost".
   await nav('blueprint');
   await tabTo('next');
   const bpText = await page.locator('[data-panel=blueprint]').innerText();
@@ -1147,7 +1147,7 @@ async function b4Check(where) {
   await page.hover('[data-test=card-cost] b', { timeout: 3000 }).catch(() => {}); // a missing card already failed the check above
   await tipUp();
   const tt = await page.evaluate(() => document.querySelector('.tip')?.innerText ?? '');
-  ok(`B4 ${where}: cost tooltip: per agent-hour, $ per H100e-hour`, /Cost per agent-hour/.test(tt) && /per H100e-hour/.test(tt), tt.replace(/\n/g, ' ').slice(0, 160));
+  ok(`B4 ${where}: cost tooltip: cost of a work-hour, $ per H100e-hour`, /Cost per hour of work/.test(tt) && /per H100e-hour/.test(tt), tt.replace(/\n/g, ' ').slice(0, 160));
   await clearTips();
   await page.click('[data-test=card-trained]');
   await wait(100);

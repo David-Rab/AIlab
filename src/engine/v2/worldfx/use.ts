@@ -14,6 +14,7 @@
 //   A4 ceiling: adopted A-hours + agent-hours ≤ H* = E0·2000·(1 + η·CR), CR = 1 − c̄/wage (research/16 step 7 with the AI
 //   doing all the work at its current buyer's cost c̄), and their spend ≤ H*·wage; agent-hours fill what is left.
 import { ECON, REGION_SCALE, SECTORS, type SectorDef } from '../../../data/v2/sectors';
+import { FTE_HOURS_PER_YEAR } from '../../../data/v2/workTypes';
 import type { RegionId, SectorId, SectorState } from '../types';
 
 /** Employment-weighted mean of the sectors' relative use (normalises `use` to a US average of 1). */
@@ -57,14 +58,14 @@ export interface WorkHours {
 }
 type BillState = Pick<SectorState, 'A' | 'W' | 'alpha' | 'seat' | 'E' | 'E0'>;
 export function workHoursOf(st: BillState, sid: SectorId): WorkHours {
-  const adopted = st.A * st.E0 * ECON.hours;
-  const assisted = useIntensityOf(sid) * Math.max(0, (st.W ?? st.A) - st.A) * st.E0 * ECON.hours;
+  const adopted = st.A * st.E0 * FTE_HOURS_PER_YEAR;
+  const assisted = useIntensityOf(sid) * Math.max(0, (st.W ?? st.A) - st.A) * st.E0 * FTE_HOURS_PER_YEAR;
   const sigma = Math.max(0, Math.min(1, st.seat ?? 0));
   const seated = sigma * assisted;
   return { use: adopted + assisted, adopted, seated, unseated: assisted - seated, supervising: (1 - st.alpha) * adopted + seated, seats: sigma * (st.W ?? st.A) * st.E };
 }
 /** Assisted hours a month of one worker who uses AI in a sector (a seat-holder's use: h_s of a 2,000-hour year). */
-export const seatHoursPerMonth = (sid: SectorId) => (useIntensityOf(sid) * ECON.hours) / 12;
+export const seatHoursPerMonth = (sid: SectorId) => (useIntensityOf(sid) * FTE_HOURS_PER_YEAR) / 12;
 
 // ───────────── demand for a sector's work (research/16 step 7) and the ceiling on AI work (A4) ─────────────
 

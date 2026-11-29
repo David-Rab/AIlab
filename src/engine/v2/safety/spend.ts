@@ -10,6 +10,7 @@ import { DEFAULT_SAF_RE_ALLOC, SAF_RE_NEED_LABEL } from '../../../data/v2/resear
 import { monitorBudget } from '../departments/agents';
 import { teamPayroll } from '../departments/teams';
 import { dollarsPerH100eHour } from '../departments/workfit';
+import { CHIP_HOURS_PER_YEAR } from '../../../data/v2/workTypes';
 import type { GameStateV2, SafReNeed } from '../types';
 import { safAllocation } from './lineProjects';
 
@@ -33,15 +34,13 @@ export interface SafetySpend {
   perHead: number; perH100e: number;
 }
 
-const HOURS_PER_YEAR = 8766;
-
 export function safetySpend(s: GameStateV2): SafetySpend {
   const a = safAllocation(s);
   let payroll = 0;
   let q = 0;
   for (const t of s.player.teams) if (t.role === 're' && t.dept === 'saf') { payroll += teamPayroll(s.player, t); q += t.heads; }
   const perHead = q > 0 ? payroll / q : 0;
-  const perH100e = (dollarsPerH100eHour(s) * HOURS_PER_YEAR) / 1e9;
+  const perH100e = (dollarsPerH100eHour(s) * CHIP_HOURS_PER_YEAR) / 1e9;
   const eps = 1e-9;
   const rows: SafetyNeedRow[] = (s.player.research.safRe ?? DEFAULT_SAF_RE_ALLOC).order.map((k) => {
     const c = a.compute[k];

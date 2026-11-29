@@ -15,7 +15,8 @@ import { versionById } from '../models/labs';
 import { lineupVersions, serveDollarsPerHour } from './serving';
 import { flopPerToken, workFit } from '../departments/workfit';
 import { REFERENCE_BASE } from '../../../data/v2/runDesign';
-import { CONSUMER_MKT, CUSTOMER_TAU, SERVE_HOURS_PER_YEAR } from '../../../data/v2/serving';
+import { CONSUMER_MKT, CUSTOMER_TAU } from '../../../data/v2/serving';
+import { CHIP_HOURS_PER_YEAR } from '../../../data/v2/workTypes';
 import type { Deployment, GameStateV2, Money, RegionId, SectorId } from '../types';
 import { paidDeployments, worldMix, type TierKind, type WorldMix } from './mix';
 import { consumerSpend, consumerUsers, revenueReadout, sectorSpend, type DeploymentRevenue, type RevenueReadout, type TurnedAway } from './revenue';
@@ -365,7 +366,7 @@ function usersAtTarget(s: GameStateV2, mix: WorldMix, pi: number, users: number)
 /** Readouts of every product (paid deployments) from one revenue computation. */
 export function productReadouts(s: GameStateV2, mix: WorldMix = worldMix(s), rd: RevenueReadout = revenueReadout(s, mix)): Map<string, ProductRead> {
   const out = new Map<string, ProductRead>();
-  const tco = (serveDollarsPerHour(s) * SERVE_HOURS_PER_YEAR) / 1e9;
+  const tco = (serveDollarsPerHour(s) * CHIP_HOURS_PER_YEAR) / 1e9;
   const shareCache = new Map<string, ReturnType<typeof segmentShares>>();
   const pi = mix.providers.findIndex((p) => p.key === 'player');
   const going = goingPrice(s, mix);

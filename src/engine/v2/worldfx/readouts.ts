@@ -3,7 +3,8 @@
 import { ECON, REGIONS, SECTORS } from '../../../data/v2/sectors';
 import type { GameStateV2, Money, RegionId } from '../types';
 import { alphaUseOf, savedAt, useShareOf, workHoursOf } from './use';
-import { CONSUMER_MKT, SECTOR_WORK, TOKENS } from '../../../data/v2/serving';
+import { CONSUMER_MKT, SECTOR_WORK } from '../../../data/v2/serving';
+import { TOKENS_PER_WORK_HOUR } from '../../../data/v2/workTypes';
 import { worldMix, type WorldMix } from './mix';
 import { consumerSpend, consumerUsers, regionSubscribers, sectorSpendParts } from './revenue';
 import { adoptedTokens, lineupVersions, reachTarget, tokEff } from './serving';
@@ -148,7 +149,7 @@ export function workBilling(s: GameStateV2, mix: WorldMix = worldMix(s)): { regi
       const ta0 = adoptedTokens(s, def.id);
       const ta = { input: ta0.input, output: ta0.output * tauUse };
       const tas = { input: SECTOR_WORK[def.id].tokens.input, output: SECTOR_WORK[def.id].tokens.output * tauUse };
-      const tAg = outW(TOKENS.autonomous, tauAg);
+      const tAg = outW(TOKENS_PER_WORK_HOUR, tauAg);
       x.adopted += wh.adopted;
       x.seated += wh.seated;
       x.unseated += wh.unseated;

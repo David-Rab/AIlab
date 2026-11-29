@@ -469,7 +469,17 @@ export const PARAMS_CAPABILITY = defineParams([
     unit: 'hours/yr',
     area: 'capability', layer: 'world',
     kind: 'untagged',
-    evidence: 'no tag; workTypes.ts:182 "Hours a human FTE works per year."',
+    evidence: 'no tag; workTypes.ts:182 "Hours a human FTE works per year (the one conversion between a year of a person and work-hours)."',
+  },
+  {
+    id: 'cap.CHIP_HOURS_PER_YEAR',
+    ref: { kind: 'export', module: 'src/data/v2/workTypes.ts', symbol: 'CHIP_HOURS_PER_YEAR' },
+    value: 8766,
+    unit: 'hours/yr',
+    area: 'capability', layer: 'world',
+    kind: 'sourced',
+    evidence: 'workTypes.ts "Hours a chip runs per year, 24/7": 365.25 × 24',
+    source: 'calendar',
   },
   {
     id: 'cap.RE_LABOUR_UNIT',

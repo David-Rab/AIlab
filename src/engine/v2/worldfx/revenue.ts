@@ -46,8 +46,9 @@
 // in the same pass. They stay out of rationing and the customer stocks (MK-7: ration reads the product's own need).
 // Gov and trusted contract lump sums arrive through events/actions (WS4), not here.
 import { productSafeguardOverhead, productUsageMult } from '../safety/safeguards';
-import { REGIONS, ECON, SECTORS } from '../../../data/v2/sectors';
-import { CONSUMER_MKT, SERVE_HOURS_PER_YEAR, SHARE_SLOPE_G } from '../../../data/v2/serving';
+import { REGIONS, SECTORS } from '../../../data/v2/sectors';
+import { CONSUMER_MKT, SHARE_SLOPE_G } from '../../../data/v2/serving';
+import { CHIP_HOURS_PER_YEAR, FTE_HOURS_PER_YEAR } from '../../../data/v2/workTypes';
 import type { Channel, Deployment, EngineSystem, GameStateV2, LabId, Money, RegionId, SectorId, SystemCtx } from '../types';
 import { BUYER_GROUP_IDS, BUYER_LADDER_TEST, SECTOR_CHANNELS, advanceCustomers, paidDeployments, rerunChoice, worldMix, type BuyerGroupId, type ServedTargets, type WorldMix } from './mix';
 import type { Choice } from './choice';
@@ -174,7 +175,7 @@ export interface RevenueReadout {
  *    capacity = its online compute × the reference serving share (departments/split.ts shareRefAt: it serves as the
  *               reference lab does [D]);
  *    own      = Σ over sectors × regions of its share × (adopted hours × hph + agent-hours × hphAg + seated hours ×
- *               hphAs where it sells seats) ÷ SERVE_HOURS_PER_YEAR, hph its tier mix there (the mix's tier weights and
+ *               hphAs where it sells seats) ÷ CHIP_HOURS_PER_YEAR, hph its tier mix there (the mix's tier weights and
  *               offers: its served model's FLOP per token and decode utilisation, as its offers price cost), plus its
  *               chat users (users × its user share: subscribers on its model, free users on its cheapest tier, the
  *               player's usage per user-day);
@@ -227,7 +228,7 @@ export function sellerCaps(s: GameStateV2, mix: WorldMix): Map<string, SellerCap
         const ag = x * wh.supervising * m.agentK[j];
         const se = m.seatPrices[j] > 0 ? x * wh.seated : 0;
         secH += ad + ag + se;
-        sec += (ad * hph + ag * hAg + se * hAs) / SERVE_HOURS_PER_YEAR;
+        sec += (ad * hph + ag * hAg + se * hAs) / CHIP_HOURS_PER_YEAR;
       }
     }
     let chat = 0;
@@ -257,7 +258,7 @@ export function sellerRoom(s: GameStateV2, key: string, mix: WorldMix = worldMix
 /** Hours of AI use a year in one sector and region: U·E0·2000 (adopted task-hours plus workers' assisted use, A2a). */
 export function sectorHours(s: GameStateV2, r: RegionId, sid: SectorId): number {
   const st = s.world.sectors[r][sid];
-  return useShareOf(st, sid) * st.E0 * ECON.hours;
+  return useShareOf(st, sid) * st.E0 * FTE_HOURS_PER_YEAR;
 }
 /** AI spend of one sector in one region by stream ($B/yr, all providers; A2c): adopted task-hours × price per hour,
  *  agent-hours × price per agent-hour, seats × seat price × 12; the agent-hours a year and the seats sold (persons; open
@@ -407,7 +408,7 @@ const acc0 = (): Acc => ({
 function addTierNeed(a: Acc, line: readonly Offer[], tw: readonly number[] | undefined, x: number, hphOf: (t: Offer) => number) {
   for (let k = 0; k < line.length; k++) {
     const w = tw ? tw[k] ?? 0 : k === 0 ? 1 : 0;
-    if (w > 0) a.tN[k] = (a.tN[k] ?? 0) + (x * w * hphOf(line[k])) / SERVE_HOURS_PER_YEAR;
+    if (w > 0) a.tN[k] = (a.tN[k] ?? 0) + (x * w * hphOf(line[k])) / CHIP_HOURS_PER_YEAR;
   }
 }
 /** TIERS readout: add `x` billed hours at per-tier prices `priceOf(k)` split by the tier weights `tw` (main model alone
@@ -548,7 +549,7 @@ export function revenueReadout(s: GameStateV2, mix: WorldMix = worldMix(s), offe
           a.adopted += x;
           a.adoptedDem += (x * price) / 1e9;
           addTiers(a, line, tw, x, (t) => Math.max(t.cost, Math.min(t.price, value)));
-          a.need += (x * o.hph) / SERVE_HOURS_PER_YEAR;
+          a.need += (x * o.hph) / CHIP_HOURS_PER_YEAR;
           addTierNeed(a, line, tw, x, (t) => t.hph);
           a.cost += (x * o.cost) / 1e9;
           if (price >= value * (1 - 1e-9)) a.capped += (x * price) / 1e9;
@@ -566,7 +567,7 @@ export function revenueReadout(s: GameStateV2, mix: WorldMix = worldMix(s), offe
           a.agent += x;
           a.agentDem += (x * ag.price) / 1e9;
           addTiers(a, line, ag.tw, x, (t) => Math.max(t.costAg, Math.min(t.priceAg, wage)));
-          a.need += (x * ag.hphAg) / SERVE_HOURS_PER_YEAR;
+          a.need += (x * ag.hphAg) / CHIP_HOURS_PER_YEAR;
           addTierNeed(a, line, ag.tw, x, (t) => t.hphAg);
           a.cost += (x * ag.costAg) / 1e9;
           if (ag.capped) a.capped += (x * ag.price) / 1e9;
@@ -579,7 +580,7 @@ export function revenueReadout(s: GameStateV2, mix: WorldMix = worldMix(s), offe
           a.seats += n;
           a.seatHours += hs;
           a.seatDem += (n * o.seat * 12) / 1e9;
-          a.seatNeed += (hs * o.hphAs) / SERVE_HOURS_PER_YEAR;
+          a.seatNeed += (hs * o.hphAs) / CHIP_HOURS_PER_YEAR;
           addTierNeed(a, line, tw, hs, (t) => t.hphAs);
           a.seatCost += (hs * o.hphAs * rate) / 1e9;
           a.seatPrice = o.seat;
@@ -920,7 +921,7 @@ function ration(s: GameStateV2, mix: WorldMix, p: number, out: DeploymentRevenue
       const t = mix.sec[c.r][c.sid].tiers;
       let h = 0;
       t.weight[j]?.forEach((w, k) => (h += w * (t.offers[j][k]?.hph ?? 0)));
-      return h / SERVE_HOURS_PER_YEAR;
+      return h / CHIP_HOURS_PER_YEAR;
     };
     // Room: the share of what each finite-room destination is asked for that it can take.
     const wantP = new Map<string, number>();

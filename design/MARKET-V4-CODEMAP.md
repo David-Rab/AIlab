@@ -19,17 +19,18 @@ Line numbers drift; search by name.
    cost per agent-hour.
 5. **U = A + h(W − A)** (useShareOf): hours of use with the A part mixed; sectorHours (target A8.hoursRatio).
 
-## Token tables (two AI work-hours)
+## Token tables and hour conversions (after B1)
 
-- `wt` TOKENS_PER_WORK_HOUR 200k/40k [W]: internal agents (fteOfFpt, speedOfCopy, aiFte → teams, production, safety
-  agents, research view, Agents panel). Duplicated as `dserv` TOKENS.agentic (read by calreport/market.ts, balance
-  params).
-- `dserv` TOKENS.autonomous 375k/62k [W]: market agent-hours, the α part of adopted hours.
-- `dserv` TOKENS.assisted 30k/8k [P]: SECTOR_WORK.tokens, seat cost, useHourCost, **usage data for every channel**
-  (production/data.ts).
+- `wt` TOKENS_PER_WORK_HOUR 200k/40k [W]: the one table for agent work (internal agents, market agent-hours, the α part of
+  adopted hours, evals). The old `dserv` TOKENS.agentic and TOKENS.autonomous (375k/62k) are gone.
+- `dserv` TOKENS_PER_ASSISTED_HOUR 30k/8k [P]: SECTOR_WORK.tokens, seat cost, the (1 − α) part of adopted hours,
+  **usage data for every channel** (production/data.ts). B2/B3 remove the adopted/seat uses.
 - CONSUMER_MKT.perDay: a paid user-day = one assisted hour [P].
-- SERVE_HOURS_PER_YEAR 8766 duplicated (safety/spend.ts, fteOfFpt, dollarsPerH100eHour); FTE_HOURS_PER_YEAR = ECON.hours
-  = 2000 duplicated.
+- `wt` CHIP_HOURS_PER_YEAR (8766) and FTE_HOURS_PER_YEAR (2000): the one home of each (ECON.hours and
+  SERVE_HOURS_PER_YEAR are gone). Other 8760 literals (compute/market.ts, power.ts, orders.ts, finance, production.ts,
+  Compute.tsx) are a separate, slightly different convention.
+- `wf` computeHoursPerWorkHour (H100e-hours per work-hour), leverageOf (a × λ), lambdaOf (λ): the engine helpers.
+  `serv` offerOf reads them (hphAg, k, lam); useHourCost.workHour is the cost per work-hour (Models panel).
 
 ## Revenue and rationing (inherit [M])
 
@@ -42,8 +43,7 @@ revenueRun → economy aiRevenue, NPC reported revenue.
 
 workSoldOf and avgPrice (`mv`), econOf askedHours and lineup price per billed hour (`pv`), `sv` buyer cost / tokens per
 adopted hour, `ro` workUse / workBilling / automationShare; Products.tsx (Work sold, price /h, turned away h),
-WorldSectors.tsx, Models.tsx and Agents.tsx "cost per hour of work" (**useHourCost.hour is a [P] cost labelled per hour of
-work**, `gl`), glossary entries on hours, seats, markup, price tiers.
+WorldSectors.tsx, Models.tsx and Agents.tsx "cost per hour of work" (useHourCost.workHour is now a [W] cost, `gl`), glossary entries on hours, seats, markup, price tiers.
 
 ## Seats (removed by V7): where they live
 
@@ -63,4 +63,4 @@ F11 revenue.
 
 ## Dead code found
 
-`serv` buyerCost / costGateOf: exported, never called (and they omit the ÷ hf of the inline version at mix pCost).
+`serv` buyerCost / costGateOf: removed in B1 (never called; the inline version at mix pCost is the live one).

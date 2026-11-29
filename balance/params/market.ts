@@ -28,15 +28,9 @@ const SV = 'src/data/v2/serving.ts';
 
 // ---------- src/data/v2/serving.ts ----------
 const SERVING: Param[] = [
-  one(SV, 'TOKENS', ['agentic'], [2e5, 4e4], 'tokens per work-hour (input, output)', { ...W, kind: 'sourced',
-    evidence: 'serving.ts:11 "FLOP-bearing tokens per human work-hour of AI work (uncached input, output) [R20 D2]: agentic coding ≈ 2M input per hour, 90% cache reads"',
-    source: 'research/20 D2', notes: 'Array order = input, output (uncached, FLOP-bearing).' }),
-  one(SV, 'TOKENS', ['assisted'], [3e4, 8e3], 'tokens per work-hour (input, output)', { ...W, kind: 'designer',
-    evidence: 'serving.ts:13-16 "the human-attended assisted hour ... = 30k/8k ... [D; R22 §3: chat is 3.75 messages per weekly-user-day ...]"',
-    notes: 'Tagged [D] with R22 §3 as rationale; array order = input, output.', source: 'research/22 §3' }),
-  one(SV, 'TOKENS', ['autonomous'], [3.75e5, 6.2e4], 'tokens per work-hour (input, output)', { ...W, kind: 'sourced',
-    evidence: 'serving.ts:23-25 "a day-long agent task ≈ 30M input, 90% cache reads, and 0.5M output per 8 human-hours [R20 D2] → 375k uncached input and 62k output per work-hour"',
-    source: 'research/20 D2', notes: 'Array order = input, output.' }),
+  ...grp(SV, 'TOKENS_PER_ASSISTED_HOUR', [], { input: [3e4, 'tokens per person-hour'], output: [8e3, 'tokens per person-hour'] }, { ...W, kind: 'designer',
+    evidence: 'serving.ts:12-17 "Tokens per PERSON-hour of assisted use ... = 30k/8k ... [D; R22 §3: chat is 3.75 messages per weekly-user-day ...]"',
+    notes: 'Tagged [D] with R22 §3 as rationale. The agent-work table is cap.TOKENS_PER_WORK_HOUR.', source: 'research/22 §3' }),
   one(SV, 'SECTOR_WORK', ['*', 'H'], undefined, 'hours', { ...W, kind: 'designer',
     evidence: 'serving.ts:28-32 "a typical task length H (hours of a human\'s work), verifiability v ... and the token profile ... [D]"; records carry no per-record source',
     notes: 'Field family over 14 sectors.' }),
@@ -153,7 +147,6 @@ const SECTORS: Param[] = [
   one(SE, 'U_BASE', ['ROW'], 5.5, '% unemployment', { ...WFX, kind: 'untagged', evidence: 'no tag; sectors.ts:85' }),
   ...(['diffMult', 'frictionScale', 'sigma', 'robotFloorYears', 'nu'] as const).map((f, i) => one(SE, 'ADOPTION', [f], [1.0, 1.0, 0.5, 1, 0.3][i], ['multiplier', 'multiplier', 'dimensionless', 'years', 'dimensionless'][i], { ...W, kind: 'sourced', source: 'research/16 §4.6', evidence: 'sectors.ts "The one adoption setting (research/16 §4.6)"' })),
   one(SE, 'ECON', ['W0'], 35, 'USD per hour', { ...W, kind: 'designer', evidence: 'sectors.ts:97 "Average US wage per hour W0 ($), V2-SPEC §3.11.3 [D]."' }),
-  one(SE, 'ECON', ['hours'], 2000, 'hours per worker-year', { ...W, kind: 'untagged', evidence: 'no tag; sectors.ts:99 "Hours per worker-year."' }),
   one(SE, 'ECON', ['gAug'], 0.3, 'fraction', { ...W, kind: 'sourced', evidence: 'sectors.ts:101 "g_aug: productivity gain on augmented work (field RCT range 0.14–0.4). [R16]"', source: 'research/16', range: { lo: 0.14, hi: 0.4, from: 'sectors.ts:101 "field RCT range 0.14–0.4"' } }),
   one(SE, 'ECON', ['useW'], 0.37, 'fraction of workers', { ...W, kind: 'fitted', evidence: 'sectors.ts:108 "useW [fit to R22 1a]: 37% of US workers in Jul 2025"', fit: { targets: [], script: 'unnamed' }, notes: 'Fitted to research/22 1a (Bick, Blandin & Deming RPS).' }),
   one(SE, 'ECON', ['useH'], 0.115, 'fraction of hours', { ...W, kind: 'fitted', evidence: 'sectors.ts:109-110 "useH [fit to R22 1b–1c]: ≈6% of US work-hours in mid-2026 ... ≈0.15 of a user\'s hours"', fit: { targets: [], script: 'unnamed' }, notes: 'Fitted to research/22 1b-1c.' }),

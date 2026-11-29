@@ -92,8 +92,6 @@ export const ADOPTION = { diffMult: 1.0, frictionScale: 1.0, sigma: 0.5, robotFl
 export const ECON = {
   /** Average US wage per hour W0 ($), V2-SPEC §3.11.3 [D]. */
   W0: 35,
-  /** Hours per worker-year. */
-  hours: 2000,
   /** g_aug: productivity gain on augmented work (field RCT range 0.14–0.4). [R16] An hour of AI use saves
    *  α_use + (1 − α_use)·g_aug hours, α_use = α·A/U the substituted share of an hour of use (A2a; research/22 §1e:
    *  measured 0.35 in 2024–26, ≈0.33 by the authors). */

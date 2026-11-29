@@ -8,47 +8,38 @@
 // with tokens per work-hour by work type (× scaffolds), utilisation and peak from data/v2/workTypes.ts.
 import type { DomainId, RegionId, SectorId } from '../../engine/v2/types';
 
-/** FLOP-bearing tokens per human work-hour of AI work (uncached input, output) [R20 D2]: agentic coding ≈ 2M input per
- *  hour, 90% cache reads (bandwidth, not FLOP), 40k output — the internal SWE figure (workTypes TOKENS_PER_WORK_HOUR,
- *  kept here as the reference agentic profile).
- *  A2c: the human-attended assisted hour (a person working with an assistant) is ≈ 10 reasoning turns of R20 D2's
- *  3k/0.8k (prompt and context, answer) = 30k/8k, the paying consumer's daily budget in one hour of work [D; R22 §3:
- *  chat is 3.75 messages per weekly-user-day, ≈ 8–20k tokens; Claude Enterprise non-coding users spend < $75 a month
- *  incl. a $20 seat, R22 §4]. It replaces V4a's 100k/15k (knowledge) and 200k/40k (agentic) assisted profiles, which
- *  were 3–7× heavier than the measured chat use: the heavy token users (developers, agents) are now the agent-work term
- *  (agent-hours on the autonomous profile, AGENT_WORK), not every assisted hour. */
-export const TOKENS = {
-  agentic: { input: 2e5, output: 4e4 },
-  assisted: { input: 3e4, output: 8e3 },
-  /** Autonomous work (the substituted share α of adopted work, and agent-hours): a day-long agent task ≈ 30M input, 90%
-   *  cache reads, and 0.5M output per 8 human-hours [R20 D2] → 375k uncached input and 62k output per work-hour. */
-  autonomous: { input: 3.75e5, output: 6.2e4 },
-} as const;
+/** FLOP-bearing tokens (uncached input, output) of one hour of use (uncached input and output of a profile). */
 export type TokenProfile = { input: number; output: number };
+/** Tokens per PERSON-hour of assisted use (a person working with an assistant; not a work-hour): ≈ 10 reasoning turns of
+ *  R20 D2's 3k/0.8k (prompt and context, answer) = 30k/8k, the paying consumer's daily budget in one hour of use [D; R22
+ *  §3: chat is 3.75 messages per weekly-user-day, ≈ 8–20k tokens; Claude Enterprise non-coding users spend < $75 a month
+ *  incl. a $20 seat, R22 §4]. Agent work (a work-hour) is the other table, workTypes TOKENS_PER_WORK_HOUR: the heavy token
+ *  users (developers, agents) are the agent-work term (AGENT_WORK), not every assisted hour. */
+export const TOKENS_PER_ASSISTED_HOUR: TokenProfile = { input: 3e4, output: 8e3 };
 
 /** A sector as a work type (V4.1): research/16's task weights (data/v2/sectors.ts; PHYS stays robot-bound) plus a
  *  typical task length H (hours of a human's work), verifiability v (R20 E3 classes: code with tests 0.9, ML experiments
  *  0.7, design 0.5, physical/perception 0.4, taste/strategy 0.3, persuasion/management 0.2) and the token profile of an
- *  hour of assisted work (a person working with the AI) [D]. An adopted task-hour (A) mixes it with autonomous work by
- *  the sector's substitution share α (research/16 step 6): tokens = α·autonomous + (1 − α)·assisted, so token use (and
- *  the revenue per hour) rises as agents take whole tasks. A2c: every sector's assisted hour is TOKENS.assisted; the
+ *  hour of assisted work (a person working with the AI) [D]. An adopted task-hour (A) mixes it with agent work by
+ *  the sector's substitution share α (research/16 step 6): tokens = α·work-hour + (1 − α)·assisted, so token use (and
+ *  the revenue per hour) rises as agents take whole tasks. A2c: every sector's assisted hour is TOKENS_PER_ASSISTED_HOUR; the
  *  heavy agentic use of Software and Science comes through the agent-work term (their coverage is highest). */
 export interface SectorWork { H: number; v: number; horizon: DomainId; tokens: TokenProfile }
 export const SECTOR_WORK: Record<SectorId, SectorWork> = {
-  SOFT: { H: 2, v: 0.8, horizon: 'CODE', tokens: TOKENS.assisted },
-  OFFICE: { H: 0.5, v: 0.5, horizon: 'AGENCY', tokens: TOKENS.assisted },
-  FIN: { H: 2, v: 0.6, horizon: 'AGENCY', tokens: TOKENS.assisted },
-  LEGAL: { H: 4, v: 0.4, horizon: 'AGENCY', tokens: TOKENS.assisted },
-  MEDIA: { H: 2, v: 0.3, horizon: 'AGENCY', tokens: TOKENS.assisted },
-  SCI: { H: 8, v: 0.6, horizon: 'AGENCY', tokens: TOKENS.assisted },
-  HEALTH: { H: 1, v: 0.4, horizon: 'AGENCY', tokens: TOKENS.assisted },
-  EDU: { H: 1, v: 0.3, horizon: 'AGENCY', tokens: TOKENS.assisted },
-  GOV: { H: 2, v: 0.4, horizon: 'AGENCY', tokens: TOKENS.assisted },
-  MIL: { H: 4, v: 0.4, horizon: 'AGENCY', tokens: TOKENS.assisted },
-  MFG: { H: 1, v: 0.5, horizon: 'AGENCY', tokens: TOKENS.assisted },
-  LOG: { H: 1, v: 0.5, horizon: 'AGENCY', tokens: TOKENS.assisted },
-  ENGY: { H: 2, v: 0.5, horizon: 'AGENCY', tokens: TOKENS.assisted },
-  SERV: { H: 0.25, v: 0.3, horizon: 'AGENCY', tokens: TOKENS.assisted },
+  SOFT: { H: 2, v: 0.8, horizon: 'CODE', tokens: TOKENS_PER_ASSISTED_HOUR },
+  OFFICE: { H: 0.5, v: 0.5, horizon: 'AGENCY', tokens: TOKENS_PER_ASSISTED_HOUR },
+  FIN: { H: 2, v: 0.6, horizon: 'AGENCY', tokens: TOKENS_PER_ASSISTED_HOUR },
+  LEGAL: { H: 4, v: 0.4, horizon: 'AGENCY', tokens: TOKENS_PER_ASSISTED_HOUR },
+  MEDIA: { H: 2, v: 0.3, horizon: 'AGENCY', tokens: TOKENS_PER_ASSISTED_HOUR },
+  SCI: { H: 8, v: 0.6, horizon: 'AGENCY', tokens: TOKENS_PER_ASSISTED_HOUR },
+  HEALTH: { H: 1, v: 0.4, horizon: 'AGENCY', tokens: TOKENS_PER_ASSISTED_HOUR },
+  EDU: { H: 1, v: 0.3, horizon: 'AGENCY', tokens: TOKENS_PER_ASSISTED_HOUR },
+  GOV: { H: 2, v: 0.4, horizon: 'AGENCY', tokens: TOKENS_PER_ASSISTED_HOUR },
+  MIL: { H: 4, v: 0.4, horizon: 'AGENCY', tokens: TOKENS_PER_ASSISTED_HOUR },
+  MFG: { H: 1, v: 0.5, horizon: 'AGENCY', tokens: TOKENS_PER_ASSISTED_HOUR },
+  LOG: { H: 1, v: 0.5, horizon: 'AGENCY', tokens: TOKENS_PER_ASSISTED_HOUR },
+  ENGY: { H: 2, v: 0.5, horizon: 'AGENCY', tokens: TOKENS_PER_ASSISTED_HOUR },
+  SERV: { H: 0.25, v: 0.3, horizon: 'AGENCY', tokens: TOKENS_PER_ASSISTED_HOUR },
 };
 
 /** Who pays for work use (A2c; research/22 §4–6 [R22]). Hours of use U·E0·2000 (A2a) split into
@@ -95,7 +86,7 @@ export const SEATS = {
 
 /** Agent work (A2c; research/22 §3, §5–7): agent-hours not tied to one human hour. A human-attended billed hour of use
  *  (the (1 − α) augmented part of the A-hours and the seated hours) directs k agent work-hours (human-equivalent hours of
- *  the sector's work, on the autonomous token profile), billed per hour at cost-plus:
+ *  the sector's work, on the work-hour token table, TOKENS_PER_WORK_HOUR), billed per hour at cost-plus:
  *    k = a · λ · gate      a the model's coverage of the sector's work (the share an agent can take alone, V3's
  *                           work-type function: fit and p(H | h50))
  *    λ = 1 / (c/h80 + ρ·(1 − a) + m)   agent-hours one supervising hour sustains: a check-in c per autonomous stretch of
@@ -280,5 +271,3 @@ export const CONSUMER_MKT = {
  *  subscribers, worldfx/serving.ts paidShareTarget). */
 export const consumerPlanPrice = (cost: number, margin: number) => Math.max(cost, Math.min(CONSUMER_MKT.wtpMonth, cost + Math.max(0, margin)));
 
-/** Hours a served H100e runs per year (24/7). */
-export const SERVE_HOURS_PER_YEAR = 8766;

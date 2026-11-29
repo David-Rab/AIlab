@@ -244,7 +244,7 @@ Small, one concern each; own cheap check; no heavy runs without asking. Calibrat
 |---|---|---|
 | P0 | Prototype V4–V4c on today's engine | **done 2026-11-29**: P0a, P0b dropped; P0c passed, adopted by the designer |
 | R1 | Research above | **done**: research/MARKET-V4-sources.md; code map design/MARKET-V4-CODEMAP.md |
-| B1 | Units (see "Build plan") | old token tables gone; internal AI staff per H100e unchanged |
+| B1 | Units (see "Build plan") | **done 2026-11-29**: old token tables gone; internal AI staff per H100e unchanged. Left out of B1 on purpose: usage data still reads the assisted-hour profile for every channel |
 | B2 | Demand on work-hours (see "Build plan") | rule 5; sector readouts in one unit; unemployment path reported before/after |
 | B3 | Markets without the ladder; business billed per work-hour; seats deleted (see "Build plan") | no buyer reaches another rung; no seat code left |
 | B4 | Prices: P0c's rule rebuilt cleanly, with smoothing and the start-anchored markup | rules 1–3 |

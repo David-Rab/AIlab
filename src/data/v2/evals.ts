@@ -18,14 +18,14 @@
 // - research/20 §G (b) [G]: ≈$0.5k per model-benchmark for agentic suites, ×10 for frontier long-horizon suites → deep
 //   rollouts carry 2.5× the tokens of a full one (4× the rollouts × 2.5 = ×10 per benchmark).
 // - research/20 §D2 [G]: an agentic rollout of ≈ one human-hour is 2M input tokens, 90% cache reads (bandwidth, not FLOP),
-//   and 40k output → 200k FLOP-bearing input + 40k output (data/v2/serving.ts TOKENS.agentic). At the start model's
+//   and 40k output → 200k FLOP-bearing input + 40k output (data/v2/workTypes.ts TOKENS_PER_WORK_HOUR). At the start model's
 //   2·10¹² FLOP per token that is 0.63 H100e-hours per rollout, a full suite ≈ 4,000 H100e-hours ≈ $8k at $2/H100e-hour
 //   (HAL's API-priced ≈$12k for 25 benchmarks includes the providers' margins).
 // - Engineer time [D]: per suite, 0.01 / 0.02 / 0.05 team-weeks (1.5 / 3 / 7.5 engineer-weeks) to connect the version
 //   to the harness, its sandboxes and monitoring (HAL: "harness work cut evaluation time from weeks to hours": the
 //   standing harness is upkeep the lab already has; each new model needs a little).
 import type { EvalDepth } from '../../engine/v2/types';
-import { TOKENS } from './serving';
+import { TOKENS_PER_WORK_HOUR } from './workTypes';
 
 export interface EvalDepthDef {
   label: string;
@@ -54,7 +54,7 @@ export const EVAL_DEPTH_IDS = Object.keys(EVAL_DEPTHS) as EvalDepth[];
 export const FULL_ROLLOUTS = EVAL_DEPTHS.full.rollouts;
 
 /** FLOP-bearing tokens of an hour-long agentic rollout (research/20 D2). */
-export const EVAL_TOKENS = TOKENS.agentic;
+export const EVAL_TOKENS = TOKENS_PER_WORK_HOUR;
 
 /** Staff an external evaluator puts on one suite (their own people, not the lab's) [D: UK AISI tested 30+ models in two
  *  years with a team of this order per pass, research/20 §G]. The lab still gives engineer support and the compute. */

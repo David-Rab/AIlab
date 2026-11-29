@@ -16,7 +16,7 @@
 //                            state: buyers taken from your other products and rationing included)
 import { PRODUCT_DEFS } from '../../../data/v2/features';
 import { SECTOR_BY_ID } from '../../../data/v2/sectors';
-import { SERVE_HOURS_PER_YEAR } from '../../../data/v2/serving';
+import { CHIP_HOURS_PER_YEAR } from '../../../data/v2/workTypes';
 import { PRODUCT_TOOLS, PRODUCT_TOOL_BY_ID, toolCertSectors, type ProductToolDef, type ProductToolId, type ToolKind } from '../../../data/v2/tools';
 import type { Deployment, GameStateV2, Money, PriceStance, SectorId } from '../types';
 import { certDoneBy } from '../models/certs';
@@ -34,7 +34,7 @@ export const SELLS_NOTHING = 0.005;
 const isProduct = (d: Deployment) => d.kind === 'product' && d.status !== 'withdrawn' && d.channel !== 'internal' && d.channel !== 'open';
 const productName = (ch: Deployment['channel']) => PRODUCT_DEFS[ch]?.name ?? ch;
 /** Serving cost of an H100e-year at the rental rate ($B). */
-const h100eYear = (s: GameStateV2) => (serveDollarsPerHour(s) * SERVE_HOURS_PER_YEAR) / 1e9;
+const h100eYear = (s: GameStateV2) => (serveDollarsPerHour(s) * CHIP_HOURS_PER_YEAR) / 1e9;
 
 // ───────────────────────────── buyer groups (M1, M2) ─────────────────────────────
 

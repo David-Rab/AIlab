@@ -36,7 +36,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PRODUCT_TOOLS as FEATURES, PRODUCT_TOOL_BY_ID as FEATURE_BY_ID } from '../../src/data/v2/tools';
-import { AGENT_WORK, SEATS, TOKENS, CONSUMER_MKT } from '../../src/data/v2/serving';
+import { AGENT_WORK, SEATS, CONSUMER_MKT } from '../../src/data/v2/serving';
 import { TOOL_BY_ID } from '../../src/data/v2/features';
 /** MK-6: the old standard tier's markup (margin 0.6), kept here only as offer arithmetic for these checks (offerOf's
  *  markup); the game prices by competition (worldfx/mix.ts). */
@@ -54,10 +54,10 @@ import { appealOf, bandPaid, reachTargets, worldMix, type TierKind, type WorldMi
 import { adequacy, surplusChoice, type Tier } from '../../src/engine/v2/worldfx/choice';
 import { revenueReadout, sectorHours, sectorSpendParts, servingPool } from '../../src/engine/v2/worldfx/revenue';
 import { agentCeilingOf, workHoursOf } from '../../src/engine/v2/worldfx/use';
-import { ECON, REGION_SCALE, SECTORS } from '../../src/data/v2/sectors';
+import { REGION_SCALE, SECTORS } from '../../src/data/v2/sectors';
 import { LINEUP, MARKET_BANDS, SHARE_SLOPE_G } from '../../src/data/v2/serving';
 import {
-  adoptedTokens, agentDemandOf, agentMixOf, agentLeverage, blendTiers, lineupSizes, studentToHold, fxOn, h100eHoursPer, internalFx, offerOf, paidShareTarget, productOffer, reachTarget, sectorCover, sectorTheta, serveDollarsPerHour,
+  adoptedTokens, agentDemandOf, agentMixOf, blendTiers, lineupSizes, studentToHold, fxOn, h100eHoursPer, internalFx, offerOf, paidShareTarget, productOffer, reachTarget, sectorCover, sectorTheta, serveDollarsPerHour,
   subPrice, tokEff, valuePerHour, wagePerHour, chatFreeTier, labToolOpts,
 } from '../../src/engine/v2/worldfx/serving';
 import { CUSTOMER_TAU, MULTI_HOMING } from '../../src/data/v2/serving';
@@ -66,11 +66,11 @@ import { monitorOverhead } from '../../src/engine/v2/models/products';
 import { paramsOfVersion, planRun } from '../../src/engine/v2/models/runs';
 import { DISTILL } from '../../src/data/v2/runDesign';
 import { baseParams, fptOfParams, npcDecodeU, npcServeFpt, npcServeOom } from '../../src/engine/v2/npc/model';
-import { SERVE_FLOP_MAX, TOK_MIN, TOK_PER_RL_OOM, TOKENS_PER_WORK_HOUR, U_DECODE, U_DECODE_MAX, U_PREFILL } from '../../src/data/v2/workTypes';
+import { FTE_HOURS_PER_YEAR, SERVE_FLOP_MAX, TOK_MIN, TOK_PER_RL_OOM, TOKENS_PER_WORK_HOUR, U_DECODE, U_DECODE_MAX, U_PREFILL } from '../../src/data/v2/workTypes';
 import { SERVE_RATE0 } from '../../src/data/v2/npcLabs';
 import { decodeUtilNow, decodeUtilOf, rlGOfBuild, serveFlopOomOf, serveNow, SERVE_U_OOM } from '../../src/engine/v2/models/stacks';
 import { serveTechMult } from '../../src/engine/v2/models/runs';
-import { agentFpt, agentFptEq, h100eHoursPerWorkHour } from '../../src/engine/v2/departments/workfit';
+import { agentFpt, agentFptEq, computeHoursPerWorkHour, lambdaOf } from '../../src/engine/v2/departments/workfit';
 import type { Deployment, GameStateV2, ModelVersion, SectorId } from '../../src/engine/v2/types';
 import { FIXTURE_DIR, KNOWN, SMOKE, check, finish } from './lib';
 import { cheapestAt } from './cheapest';
@@ -107,7 +107,7 @@ function cloneVersion(s: GameStateV2, from: ModelVersion, id: string, over: Part
 
 // ───────── S1 cost ∝ N_active × tokens; a bigger model costs more per task ─────────
 {
-  const tok = TOKENS.agentic;
+  const tok = TOKENS_PER_WORK_HOUR;
   const h1 = h100eHoursPer(2e12, tok);
   check(near(h100eHoursPer(4e12, tok), 2 * h1) && near(h100eHoursPer(2e12, { input: 2 * tok.input, output: 2 * tok.output }), 2 * h1),
     'S1 H100e-hours per work-hour ∝ FLOP per token and ∝ tokens', `${h1.toFixed(3)} H100e-h per agentic work-hour at 1T active`);
@@ -501,7 +501,7 @@ for (const d of [400, 900]) {
 }
 {
   // B5 agent leverage λ rises with the horizon and with coverage; k = a·λ.
-  const l = (a: number, h50: number) => agentLeverage(a, h50);
+  const l = (a: number, h50: number) => lambdaOf(a, h50);
   check(l(0.2, 600) > l(0.2, 200) && l(0.5, 600) > l(0.2, 600) && l(1, 1e9) <= 1 / AGENT_WORK.floorH + 1e-9 && l(0.1, 203) > 1 && l(0.1, 203) < 3,
     'B5 agents per supervising hour λ = 1/(c/h80 + ρ(1 − a) + m) rises with the horizon and coverage, capped at 1/m',
     `start-like (a 0.1, h50 203 min) ${l(0.1, 203).toFixed(2)}; h50 10 h ${l(0.1, 600).toFixed(2)}; a 0.5 ${l(0.5, 600).toFixed(2)}; cap ${(1 / AGENT_WORK.floorH).toFixed(0)}`);
@@ -621,7 +621,7 @@ function hoursByKind(s: GameStateV2, mix: WorldMix): Record<TierKind, number> {
   const states = [fixture(0), fixture(400), fixture(900)];
   const s = states[0];
   const fixedG = workFit(s, s.player.models.versions[0], 'SWE').fit; // V0's capability, held fixed
-  const tok = TOKENS.agentic;
+  const tok = TOKENS_PER_WORK_HOUR;
   // D10: per task (one agentic work-hour: uncached input and τ × output tokens at the lab's decode utilisation), and per
   // million blended tokens of that task (price per task ÷ its tokens).
   const secPerFlop = (tau: number, ud: number) => tok.input / U_PREFILL + (tok.output * tau) / ud; // peak-seconds per FLOP per task
@@ -735,7 +735,7 @@ function hoursByKind(s: GameStateV2, mix: WorldMix): Record<TierKind, number> {
   const ud2 = decodeUtilNow(s);
   const cost2 = off().hph;
   const tm2 = serveTechMult(s);
-  const internal = near(h100eHoursPerWorkHour(agentFpt(s, v0)), (flopPerToken(s, v0) * (TOKENS_PER_WORK_HOUR.input / U_PREFILL + TOKENS_PER_WORK_HOUR.output / ud2)) / 1e15 / 3600, 1e-9);
+  const internal = near(computeHoursPerWorkHour(agentFpt(s, v0)), (flopPerToken(s, v0) * (TOKENS_PER_WORK_HOUR.input / U_PREFILL + TOKENS_PER_WORK_HOUR.output / ud2)) / 1e15 / 3600, 1e-9);
   check(sizes && near(ud1, 0.07 * Math.pow(10, 0.2)) && near(cost1 / cost0, at(ud1) / at(U_DECODE), 1e-6) && tm1 === 1
     && near(ud2, U_DECODE_MAX) && near(cost2 / cost0, at(U_DECODE_MAX) / at(U_DECODE), 1e-6) && near(tm2, Math.pow(10, -(0.5 - SERVE_U_OOM))) && internal,
     'V2 the serving stack\'s first 0.33 OOM raise decode utilisation 0.07 → 0.15 for every model the lab serves (products and internal agents); beyond it new versions\' FLOP per token fall 10^−(rest)',
@@ -758,7 +758,7 @@ function hoursByKind(s: GameStateV2, mix: WorldMix): Record<TierKind, number> {
   const tk = adoptedTokens(s, 'SOFT');
   const exp = (tk.input / U_PREFILL + (tk.output * tau) / U_DECODE) / (tk.input / U_PREFILL + tk.output / U_DECODE);
   check(g > 0 && near(tau, Math.max(TOK_MIN, Math.pow(10, -TOK_PER_RL_OOM * g))) && tokEff(v0) === 1 && near(fit1, fit0, 1e-12) && near(o(better).hph / o(v0).hph, exp, 1e-9)
-    && near(o(better).hphAg / o(v0).hphAg, (TOKENS.autonomous.input / U_PREFILL + (TOKENS.autonomous.output * tau) / U_DECODE) / (TOKENS.autonomous.input / U_PREFILL + TOKENS.autonomous.output / U_DECODE), 1e-9),
+    && near(o(better).hphAg / o(v0).hphAg, (TOKENS_PER_WORK_HOUR.input / U_PREFILL + (TOKENS_PER_WORK_HOUR.output * tau) / U_DECODE) / (TOKENS_PER_WORK_HOUR.input / U_PREFILL + TOKENS_PER_WORK_HOUR.output / U_DECODE), 1e-9),
     'V3 at the same fit a version with a better RL recipe needs fewer reasoning tokens for the same work: τ = 10^(−1·its RL G-equivalent) on output tokens (adopted, agent and seat profiles)',
     `RL G-equivalent +${g.toFixed(3)} OOM → τ ${tau.toFixed(3)}, cost per adopted hour ×${(o(better).hph / o(v0).hph).toFixed(3)}, fit ${fit0.toFixed(3)} = ${fit1.toFixed(3)}`);
   // the calendar alone: the same versions 200 days later (passive) keep their τ
@@ -804,7 +804,7 @@ function ceilingCells(s: GameStateV2): CellRead {
     const c = m.agentCeiling;
     const p = sectorSpendParts(s, r, def.id, mix);
     const wh = workHoursOf(st, def.id);
-    const bill = (st.E0 * ECON.hours * wagePerHour(def.id, r)) / 1e9;
+    const bill = (st.E0 * FTE_HOURS_PER_YEAR * wagePerHour(def.id, r)) / 1e9;
     // the player's agent-hours as its products bill them (revenue.ts) in place of its share of the mix's view
     const mixPlayer = pi >= 0 ? wh.supervising * m.share[pi] * m.agentK[pi] : 0;
     const billed = p.agentHours - mixPlayer + (rd.playerAgent[r][def.id] ?? 0);
@@ -815,7 +815,7 @@ function ceilingCells(s: GameStateV2): CellRead {
     if (c.bound !== 'none') out.bound++;
     out.worstHours = Math.max(out.worstHours, hr);
     out.worstSpend = Math.max(out.worstSpend, sr);
-    const okX = c.expansion >= 1 && c.expansion <= 1 + def.eta + 1e-12 && near(c.hours, st.E0 * ECON.hours * c.expansion, 1e-12);
+    const okX = c.expansion >= 1 && c.expansion <= 1 + def.eta + 1e-12 && near(c.hours, st.E0 * FTE_HOURS_PER_YEAR * c.expansion, 1e-12);
     // agent spend ≤ what the value of the work leaves after the adopted hours' spend
     const room = Math.max(0, bill * c.expansion - p.adopted);
     if (!okX || hr > 1 + 1e-9 || sr > 1 + 1e-9 || p.agent > room * (1 + 1e-9) + 1e-9) out.bad.push(`${r}/${def.id} hours ${hr.toFixed(3)} spend ${sr.toFixed(3)} X ${c.expansion.toFixed(3)}`);

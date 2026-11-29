@@ -764,7 +764,7 @@ export const PARAMS_CORE = defineParams([
   },
   {
     id: 'core.workfit.rentalPath',
-    ref: { kind: 'inline', file: 'src/engine/v2/departments/workfit.ts', anchor: '(14e3 * Math.pow(0.8, decimalYear(s) - 2025.5)) / 8766' },
+    ref: { kind: 'inline', file: 'src/engine/v2/departments/workfit.ts', anchor: '(14e3 * Math.pow(0.8, decimalYear(s) - 2025.5)) / CHIP_HOURS_PER_YEAR' },
     value: [14000, 0.8], unit: 'USD per H100e-year in 2025.5; yearly price factor', area: 'market', layer: 'world', kind: 'untagged',
     evidence: 'no tag; workfit.ts:150 "else the R11 TCO path\'s hourly equivalent" (used only when no market rental exists)',
   },

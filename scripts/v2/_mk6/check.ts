@@ -12,7 +12,8 @@ import { defaultSetupV2, newGame } from '../../../src/engine/v2/core/init';
 import { deserialize } from '../../../src/engine/v2/core/save';
 import { act, tick } from '../../../src/engine/v2/core/loop';
 import { REGIONS, SECTORS } from '../../../src/data/v2/sectors';
-import { PRICE_ELASTICITY, SERVE_HOURS_PER_YEAR } from '../../../src/data/v2/serving';
+import { PRICE_ELASTICITY } from '../../../src/data/v2/serving';
+import { CHIP_HOURS_PER_YEAR } from '../../../src/data/v2/workTypes';
 import { worldMix, type WorldMix } from '../../../src/engine/v2/worldfx/mix';
 import { workHoursOf } from '../../../src/engine/v2/worldfx/use';
 import { revenueReadout } from '../../../src/engine/v2/worldfx/revenue';
@@ -170,7 +171,7 @@ function econ(s: GameStateV2) {
   const rd = revenueReadout(s);
   const rate = serveDollarsPerHour(s);
   const per = rd.deps.map((x) => {
-    const cost = (Math.min(x.servingH100e, x.needH100e) * SERVE_HOURS_PER_YEAR * rate) / 1e9;
+    const cost = (Math.min(x.servingH100e, x.needH100e) * CHIP_HOURS_PER_YEAR * rate) / 1e9;
     return { id: x.id, ch: x.channel, rev: x.revenue, profit: x.revenue - cost, need: x.needH100e, served: x.servingH100e };
   });
   return { per, rev: per.reduce((a, x) => a + x.rev, 0), profit: per.reduce((a, x) => a + x.profit, 0), need: per.reduce((a, x) => a + x.need, 0) };

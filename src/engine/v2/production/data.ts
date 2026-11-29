@@ -24,7 +24,7 @@ import {
 import { DOMAIN_IDS, PHI_FLOP_PER_H100E_DAY } from '../../../data/v2/calibration';
 import { BASE_DATA, HAZARD_FILTER, QUALITY_FILTER, REFERENCE_BASE } from '../../../data/v2/runDesign';
 import { effectiveTokens, fDataEff } from '../models/effective';
-import { TOKENS } from '../../../data/v2/serving';
+import { TOKENS_PER_ASSISTED_HOUR } from '../../../data/v2/serving';
 import { chatFreeTier } from '../worldfx/serving';
 import { PEAK_FLOPS, U_DECODE, U_PREFILL } from '../../../data/v2/workTypes';
 import { gOfBuild, gV0, versionDomainG } from '../models/capability';
@@ -418,7 +418,7 @@ function generate(s: GameStateV2, t: ModelVersion | undefined, h100e: number) {
 /** Output tokens a product serves per H100e-day at `fpt` FLOP per token, on the assisted token profile (the serving
  *  model's cost chain, worldfx/serving.ts h100eHoursPer). */
 export function outputTokensPerH100eDay(fpt: number): number {
-  const tok = TOKENS.assisted;
+  const tok = TOKENS_PER_ASSISTED_HOUR;
   const h100eHoursPerHour = (Math.max(1, fpt) * (tok.input / U_PREFILL + tok.output / U_DECODE)) / PEAK_FLOPS / 3600;
   return (24 * tok.output) / h100eHoursPerHour;
 }
