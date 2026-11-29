@@ -75,6 +75,8 @@ const JOBS: Job[] = [
   { id: 'lint-structure', script: 'lint-structure.ts', budget: { quick: 10, full: 10 }, ...S(ALL, 10) } as Job,
   // Every KNOWN registration points at an existing OPEN.md row (TESTING.md §5).
   { id: 'lint-known', script: 'lint-known.ts', budget: { quick: 10, full: 10 }, ...S(ALL, 10) } as Job,
+  // Back-of-envelope estimates (TESTING.md §0): pure calculations vs registry targets; out of band WARNs, only NaN / ×10 fails.
+  { id: 'estimates', script: 'estimates.ts', budget: { quick: 10, full: 10 }, ...S(ALL, 5) } as Job,
   { id: 'safety', script: 'safety.ts', args: { quick: SMOKE }, mode: { quick: 'SMOKE' }, budget: { quick: 40, full: 40 }, ...S(ALL, 40) } as Job,
   { id: 'danger', script: 'danger.ts', budget: { quick: 20, full: 60 }, ...S(ALL, 60) } as Job,
   { id: 'oversight', script: 'oversight.ts', budget: { quick: 15, full: 45 }, ...S(ALL, 30) } as Job,
@@ -84,8 +86,8 @@ const JOBS: Job[] = [
   { id: 'control', script: 'control.ts', budget: { quick: 30, full: 30 }, ...S(ALL, 60) } as Job,
   // E13 (merged in M5).
   { id: 'safetyideas', script: 'safetyideas.ts', budget: { quick: 12, full: 12 }, ...S(ALL, 30) } as Job,
-  // E10: safety rates vs research/20 F on probe worlds (no game; its RefBot-game rates moved to calreport/safety.ts).
-  { id: 'safetyrates', script: 'safetyrates.ts', budget: { full: 30 }, ...S(['full'], 20) } as Job,
+  // E10: safety-rate mechanisms (directions and identities) on one typical probe world; the sourced bands are estimates (estimates/safety.ts).
+  { id: 'safetyrates', script: 'safetyrates.ts', budget: { quick: 10, full: 10 }, ...S(ALL, 3) } as Job,
   // Corporate structure (corp): constructed cases, no bands. Budgets from one measured run (7-9 s wall each).
   { id: 'corp', script: 'corp.ts', budget: { quick: 12, full: 12 }, ...S(ALL, 10) } as Job, // C1: control model (votes, controller, seats)
   { id: 'partners', script: 'partners.ts', budget: { quick: 15, full: 15 }, ...S(ALL, 12) } as Job, // C7a: partner deal shape (commitment in dollars, tranches, strings, rescue)
@@ -228,10 +230,13 @@ mkdirSync(LOG_DIR, { recursive: true });
 const pruned = pruneCache(3);
 const LAST = join(CACHE_DIR, 'last-run.json');
 const prevTimes: Record<string, number> = {};
+/** Each job's lowest cpu s seen in this checkout (tier:id), for the machine slowdown below. */
+const bestCpu: Record<string, number> = {};
 if (existsSync(LAST)) {
   try {
-    const prev = JSON.parse(readFileSync(LAST, 'utf8')) as { history?: Record<string, number> };
+    const prev = JSON.parse(readFileSync(LAST, 'utf8')) as { history?: Record<string, number>; bestCpu?: Record<string, number> };
     Object.assign(prevTimes, prev.history ?? {});
+    Object.assign(bestCpu, prev.bestCpu ?? {});
   } catch { /* ignore */ }
 }
 const keyOf = (j: Job) => `${tier}:${j.id}`;
@@ -347,7 +352,13 @@ for (const r of results) {
   console.log(`${pad(r.id, 17)} ${pad(r.mode, 10)} ${pad(r.pass, 5, true)} ${pad(r.fail, 5, true)} ${pad(r.warn, 5, true)} ${pad(r.smoke, 5, true)} ${pad(r.hits + r.misses ? `${r.hits}/${r.hits + r.misses}` : '', 7, true)} ${pad(r.wall.toFixed(1), 7, true)} ${pad(r.cpu.toFixed(1), 7, true)}  ${ok ? 'ok' : `FAIL (exit ${r.status})`}`);
 }
 const baseJob = (id: string) => JOBS.find((j) => j.id === id.split('#')[0]);
-const budgetOf = (id: string) => baseJob(id)?.budget?.[tier] ?? DEFAULT_BUDGET;
+// Machine slowdown: CPU seconds inflate when other sessions share the cores (×2 seen at 80% load). The median, over the
+// jobs with a recorded best, of cpu ÷ that job's best cpu is the machine's factor (one job that alone grew doesn't move a
+// median); every budget is scaled by it. Needs ≥ 5 jobs with a best, else ×1.
+const ratios = results.filter((r) => (bestCpu[`${tier}:${r.id}`] ?? 0) > 1).map((r) => r.cpu / bestCpu[`${tier}:${r.id}`]).sort((a, b) => a - b);
+const slowdown = ratios.length >= 5 ? Math.max(1, ratios[ratios.length >> 1]) : 1;
+const budgetOf = (id: string) => (baseJob(id)?.budget?.[tier] ?? DEFAULT_BUDGET) * slowdown;
+if (slowdown > 1.05) console.log(`machine slowdown ×${slowdown.toFixed(2)} (median job cpu vs its best over ${ratios.length} jobs): budgets scaled`);
 // TESTING.md §1: a job's cpu (its prefill shards included) over its budget warns; over twice its budget fails the run, so a
 // test that grows must be made cheaper or re-budgeted with a reason in the same change.
 const jobCpu = new Map<string, number>();
@@ -356,7 +367,7 @@ const overBudget: string[] = [];
 for (const [id, cpu] of jobCpu) {
   const b = budgetOf(id);
   if (cpu > 2 * b) overBudget.push(id);
-  if (cpu > b) console.log(`${cpu > 2 * b ? 'FAIL' : 'WARN'} over budget: ${id} used ${cpu.toFixed(1)} cpu s, budget ${b}${cpu > 2 * b ? ' (over twice its budget)' : ''}`);
+  if (cpu > b) console.log(`${cpu > 2 * b ? 'FAIL' : 'WARN'} over budget: ${id} used ${cpu.toFixed(1)} cpu s, budget ${b.toFixed(0)}${cpu > 2 * b ? ' (over twice its budget)' : ''}`);
 }
 const failed = results.filter((r) => r.status !== 0 || r.fail > 0 || overBudget.includes(r.id));
 const tot = results.reduce((a, r) => ({ pass: a.pass + r.pass, fail: a.fail + r.fail, cpu: a.cpu + r.cpu }), { pass: 0, fail: 0, cpu: 0 });
@@ -365,13 +376,14 @@ const shardNote = scripts.length < results.length ? ` (+ ${results.length - scri
 console.log(`\n${tier}: ${scripts.length - failed.filter((r) => !r.id.includes('#')).length}/${scripts.length} scripts ok${shardNote}, ${tot.pass} checks passed, ${tot.fail} failed; wall ${(wall / 60).toFixed(1)} min, cpu ${(tot.cpu / 60).toFixed(1)} min, machine load ${(load * 100).toFixed(0)}% (${os.cpus().length} cores, ${workers} workers)`);
 const tierBudget = TIER_BUDGET_MIN[tier];
 // The whole tier over its budget fails too (not with --only, which runs a part of it).
-const tierOver = tierBudget !== undefined && !only && tot.cpu / 60 > tierBudget;
-if (tierBudget !== undefined) console.log(`${tierOver ? 'FAIL over budget: ' : ''}total cpu ${(tot.cpu / 60).toFixed(1)} min vs the ${tier} tier budget of ${tierBudget} cpu-min`);
+const tierOver = tierBudget !== undefined && !only && tot.cpu / 60 > tierBudget * slowdown;
+if (tierBudget !== undefined) console.log(`${tierOver ? 'FAIL over budget: ' : ''}total cpu ${(tot.cpu / 60).toFixed(1)} min vs the ${tier} tier budget of ${tierBudget} cpu-min${slowdown > 1.05 ? ` × ${slowdown.toFixed(2)}` : ''}`);
 if (tierOver) failed.push({ id: `${tier} tier budget` } as Result);
 if (tier === 'quick') console.log('quick is a smoke gate: SMOKE lines are informational; run the full tier (npm run test:full) before a merge.');
 if (failed.length) console.log(`FAILED: ${failed.map((r) => r.id).join(', ')} (logs in ${LOG_DIR})`);
 
 const history = { ...prevTimes };
 for (const r of results) history[`${tier}:${r.id}`] = Math.round(r.wall);
-writeFileSync(LAST, JSON.stringify({ tier, date: new Date().toISOString(), workers, wall, load, simcache: process.env.SIMCACHE ?? 'on', results: results.map(({ failLines: _f, ...r }) => r), history }, null, 2));
+for (const r of results) if (r.status === 0) bestCpu[`${tier}:${r.id}`] = Math.min(bestCpu[`${tier}:${r.id}`] ?? Infinity, r.cpu);
+writeFileSync(LAST, JSON.stringify({ tier, date: new Date().toISOString(), workers, wall, load, simcache: process.env.SIMCACHE ?? 'on', results: results.map(({ failLines: _f, ...r }) => r), history, bestCpu }, null, 2));
 process.exit(failed.length ? 1 : 0);
