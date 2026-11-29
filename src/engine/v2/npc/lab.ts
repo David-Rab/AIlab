@@ -3,7 +3,7 @@
 // and a lag d (days behind the reference frontier G_ref, npc/reference.ts) that relaxes to its target:
 //   dd/dt = (d* − d) / τ_D,  τ_D = DIFFUSION_TAU_DAYS
 //   d* = d₀ + compute shortfall in days: max(0, log10(cPlan / C)) ÷ today's reference slope (OOM a day)
-//   internal model G = G_ref(t − d);  public model = the internal one a release lag ago, refreshed every
+//   internal model G = G_ref(t − d − npcTrainDays);  public model = the internal one a release lag ago, refreshed every
 //   RELEASE_CADENCE_DAYS (the labs' release days staggered by cast order).
 // The outward contract (Appendix A: core, internal, publicModel, lineup, tools, finance, ...) is kept.
 import { kindOf } from '../../../data/v2/starts';
@@ -37,6 +37,19 @@ export const DAYS_PER_MONTH = 30.4;
 export const SLOPE_FLOOR_PER_YEAR = 0.01;
 /** Window of the reference slope (years): one grid step of the series (data/v2/timelineSeries.ts SERIES_STEP). */
 export const SLOPE_WINDOW_YEARS = 0.1;
+/** Training time of a model (days): how far the leader's start model V0 sits behind the reference path at day 0, (day-0 year − the clock year at which
+ *  the path reaches G(V0)) × 365.25 (≈ 136 d in the central world; the same number as the reference base run's days, B0 started day −256 and finished −120,
+ *  data/v2/calibration.ts). Settled principle (designer 2026-11-28, design/BAL-TASKS.md): every model is a snapshot of the continuous frontier path
+ *  (today's recipe on today's compute) from when its training started, so it trails the path by its training time; the start shows that trail, so it is
+ *  the one training time of the game. Derived purely from the start state (G(V0), the drawn run, the start date), the same all game: no stored value, no
+ *  new number. A lab's KNOW-HOW (npc/shocks.ts npcKnowhow, the recipe) is not a model and stays at the lag position. */
+export function npcTrainDays(s: Pick<GameStateV2, 'setup' | 'hidden' | 'time'>): number {
+  const yr0 = decimalYear({ time: { day: 0, startDate: s.time.startDate } } as GameStateV2);
+  return (yr0 - clockOfGAt(s, gV0(s.hidden.timeline))) * 365.25;
+}
+/** Year on the reference clock of a model made by a lab with lag `d` days (plus `extra` days, a release lag): its lag position less the training time. */
+export const npcModelYear = (s: GameStateV2, d: number, extra = 0) => refYear(s) - (d + npcTrainDays(s) + extra) / 365.25;
+
 /** Capabilities staff per H100e: the leader's day-0 2,050 capabilities staff per 1e6 H100e (data/v2/calibration.ts
  *  H_REF_BASE, DAY0_REF) [D: one typical ratio, NPC-LABS Appendix A "staff from compute × one typical ratio"]. */
 export const STAFF_PER_H100E = 2050 / 1e6;
@@ -96,13 +109,13 @@ export function npcTarget(s: GameStateV2, r: RivalLab): { short: number; slope: 
   return { short, slope, dStar: n.d0 + short / slope };
 }
 /** G of the lab's internal model today. */
-export const npcG = (s: GameStateV2, r: RivalLab) => refGAt(s, refYear(s) - r.npc.d / 365.25);
+export const npcG = (s: GameStateV2, r: RivalLab) => refGAt(s, npcModelYear(s, r.npc.d));
 /** G of the internal model as it stood one release lag ago: its daily history (NpcLabState.hist); before the history
  *  is that long (the first weeks), the reference a release lag further back at today's lag. */
 export function npcPublicG(s: GameStateV2, r: RivalLab): number {
   const n = r.npc;
   const L = persOf(n).releaseLagDays;
-  return n.hist.length > L ? n.hist[n.hist.length - 1 - L] : refGAt(s, refYear(s) - (n.d + L) / 365.25);
+  return n.hist.length > L ? n.hist[n.hist.length - 1 - L] : refGAt(s, npcModelYear(s, n.d, L));
 }
 /** Training FLOP of a model the lab makes today: the reference base B0 scaled by its run budget (compute × the typical
  *  base-run share frontierRunShareAt) over the leader's day-0 run budget. Its size: baseParams (paramsForFlop). */
@@ -189,6 +202,7 @@ export function initialNpcLab(s: Pick<GameStateV2, 'setup' | 'hidden' | 'time'>,
   const id: LabId = china ? 'china' : e.id;
   const posture = china ? h.chinaPosture : postureOfKind(kind, undefined, k);
   const d0 = startLagDays(e);
+  const trainDays = npcTrainDays(s);
   const yr0 = decimalYear({ time: { day: 0, startDate: s.time.startDate } } as GameStateV2);
   const phase = 1 + Math.floor((RELEASE_CADENCE_DAYS * i) / Math.max(1, n));
   const npc: NpcLabState = { kind, family: e.family, d: d0, d0, c0: C0, phase, rel: 1, ...(p ? { pers: p } : {}), ...(e.owner ? { owner: e.owner } : {}), ...(e.backers ? { backers: { ...e.backers } } : {}), dStar: d0, short: 0, slope: refSlopePerDay(s, yr0), hist: [], m: 0, p: 0 };
@@ -196,17 +210,17 @@ export function initialNpcLab(s: Pick<GameStateV2, 'setup' | 'hidden' | 'time'>,
     id: mid, name, day, G: 0, Lg: 0, domains: {} as SimpleModel['domains'], isPublic, openWeights: false,
   });
   const internal = blank(`${id}-v2i`, `${e.family}-2`, phase - RELEASE_CADENCE_DAYS, false);
-  setNpcModel(w, internal, refGAt(s, yr0 - d0 / 365.25), C0, yr0);
+  setNpcModel(w, internal, refGAt(s, yr0 - (d0 + trainDays) / 365.25), C0, yr0);
   // The public model at the start: the internal one a release lag ago (none for a lab without a public model: the upstart).
   let publicModel: SimpleModel | undefined;
   if (e.start.publicLagMonths !== null) {
     publicModel = blank(`${id}-v1`, `${e.family}-1`, phase - RELEASE_CADENCE_DAYS, true);
-    setNpcModel(w, publicModel, refGAt(s, yr0 - (d0 + k.releaseLagDays) / 365.25), C0, yr0);
+    setNpcModel(w, publicModel, refGAt(s, yr0 - (d0 + trainDays + k.releaseLagDays) / 365.25), C0, yr0);
     publicModel.openWeights = k.openness.mode === 'open' || k.openness.mode === 'chinaRung';
   } else npc.rel = 0;
   if (npc.rel === 0) Object.assign(internal, { id: `${id}-v1i`, name: `${e.family}-1` });
-  // The internal model's history over the last release lag (the reference at its start lag before day 0).
-  for (let j = k.releaseLagDays; j >= 0; j--) npc.hist.push(refGAt(s, yr0 - (d0 + j) / 365.25));
+  // The internal model's history over the last release lag (the reference at its start lag, less the training time, before day 0).
+  for (let j = k.releaseLagDays; j >= 0; j--) npc.hist.push(refGAt(s, yr0 - (d0 + trainDays + j) / 365.25));
   const cap = Math.round(C0 * STAFF_PER_H100E);
   const staff: StaffByRole = { cap, saf: Math.round(cap * 0.15 * posture.safetyInvestment + 10) };
   const lab: RivalLab = {
