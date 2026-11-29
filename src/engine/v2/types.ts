@@ -723,8 +723,8 @@ export type Channel = 'consumer' | 'api' | 'enterprise' | 'vetted' | 'internal' 
 
 /** What a deployment is (R6): a product customers buy, the internal research fleet, or an open-weights release. */
 export type DeploymentKind = 'product' | 'internal' | 'open';
-/** MK-6 (design/MARKET.md M6): a product's price stance. 'profit': the seller's Nash–Bertrand margin M over each tier's
- *  serving cost; 'share': WIN_SHARE_FRACTION × M (data/v2/serving.ts). */
+/** A product's price stance (MARKET-V4 B4): 'profit': each tier at its list price (the going rate, worldfx/mix.ts);
+ *  'share': its serving cost + WIN_SHARE_FRACTION × (list price − cost) (data/v2/serving.ts). */
 export type PriceStance = 'profit' | 'share';
 /** MK-11 (design/MARKET.md M14): a product's certification in a sector that has one (data/v2/tools.ts CERT_SECTORS),
  *  started the first day the product carries a harness covering the sector (models/certs.ts certStep); `certDone` the
@@ -757,8 +757,7 @@ export interface Deployment {
   frameworkApplied?: string[];
   /** Day the current version went into this deployment (M4: a swap keeps startDay; set by swapDeployment). */
   versionSince?: Day;
-  /** MK-6 (M6): the price stance (worldfx/mix.ts: every tier at its serving cost + the lab's margin M, × WIN_SHARE_FRACTION
-   *  on 'share'). */
+  /** The price stance (PriceStance: each tier at its list price, or at cost + WIN_SHARE_FRACTION of its margin). */
   stance: PriceStance;
   /** Share of the serving pool: set by hand when the Auto serving policy is off; with Auto on it is written daily
    *  from the split (what this product actually gets). Internal uses the agents pool. */
@@ -2379,11 +2378,11 @@ export interface WorldFxState {
    *  access; provider keys as in `cust`). A stock toward MULTI_HOMING's target; absent entries start at the region's
    *  even spread (data/v2/serving.ts MULTI_HOMING). */
   secReach?: Record<RegionId, Record<string, number>>;
-  /** MK-6 (design/MARKET.md M5), MK-6b: per region, sector, closed seller (provider keys as in `cust`) and model (version
-   *  id), the margin M ($ per work-hour over each of that model's tiers' serving cost), a stock toward its
-   *  Nash–Bertrand target (PRICE_TAU); an absent model starts at the seller's stocked margin per $ of cost × its own
-   *  cost, an absent seller at today's cost-plus price (SEED_MARKUP). */
-  priceM?: Record<RegionId, Record<string, Record<string, Record<string, number>>>>;
+  /** MARKET-V4 B4: per sector, closed seller (provider keys as in `cust`) and tier (worldfx/mix.ts tier keys: a model's
+   *  version id; the player's `<product id>|<version id>`), the going rate it lists at ($ per work-hour, before the floor,
+   *  the cap and the stance), a stock moving toward the day's target (worldfx/prices.ts) with PRICE_TAU. Absent (a new
+   *  model or seller): the target. */
+  going?: Partial<Record<SectorId, Record<string, Record<string, number>>>>;
   /** MK-9 (design/MARKET.md M3, M5): per closed Chat seller (provider key), its plan margin ($ per subscriber-month over
    *  its serving cost), a stock toward μ_plan ÷ (1 − s_paid) ≤ wtp − cost (PRICE_TAU; worldfx/mix.ts). Absent: the
    *  margin that prices at the willingness to pay. */

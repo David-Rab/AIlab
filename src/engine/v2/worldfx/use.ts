@@ -12,7 +12,9 @@
 //                                         models can do where the buyer gains (coverage a_i × cost gate K_i), whichever is less
 //   A*      = Σ term_i ÷ H0              the target share of the sector's work AI does; A, a Bass stock, moves toward it
 //                                         (sectors.ts); AI work-hours A·H0, split between providers in proportion to term_i
-// AI work ≤ H* by construction (a_i·K_i·(1 − R) ≤ 1), and its spend ≤ H*·wage (every price per work-hour ≤ the wage).
+// AI work ≤ H* by construction (a_i·K_i·(1 − R) ≤ 1). A tier's price per work-hour is at most the value of an hour at its
+// own level (worldfx/mix.ts, MARKET-V4 B4), so spend per work-hour can exceed the wage once a model is above the sector's
+// median professional (rule 5 against the value of the hours it does: task T).
 import { ECON, REGION_SCALE, SECTORS, type SectorDef } from '../../../data/v2/sectors';
 import { FTE_HOURS_PER_YEAR } from '../../../data/v2/workTypes';
 import type { RegionId, SectorId, SectorState } from '../types';

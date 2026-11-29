@@ -57,7 +57,7 @@ choice.ts surplusChoice `reach`; now mix.ts GROUP_CHANNEL (one product per marke
 
 ## Checks and targets that assert on these hours
 
-scripts/v2: serving.ts (B1/B2 adopted + seated + unseated = use, B4, B6, B7, D2–D4, ceiling), _mk6/check.ts,
+scripts/v2: serving.ts (B1/B2 adopted + seated + unseated = use, B4, B6, B7, D2–D4, ceiling),
 products.ts P8, worktypes.ts, oversight.ts, safety.ts, calreport/world.ts, calreport/market.ts, calreport/milestones.ts,
 estimates/market.ts (setSourced2026Stocks), uitest.mjs (prod-hours / prod-price), lint-ux.ts, registry-lint.ts.
 balance/targets.ts: A2a hoursOfUse2026, hoursSaved2026, workers2026, savedPerHour, agencyRise, firmsBelowWorkers; A2c

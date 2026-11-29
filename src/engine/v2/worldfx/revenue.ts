@@ -3,12 +3,12 @@
 // design/MARKET-V4.md B2). Owner: WS5.
 //
 //   work_s,r,i  = provider i's AI work-hours a year in a sector × region (worldfx/mix.ts SectorMix.work: A·E0·2000 split
-//                 by each provider's term in A*, worldfx/use.ts aiWorkTerms), billed per work-hour at its price
-//                 min(cost per work-hour + M, wage), MK-6 the lab's Nash–Bertrand margin M per region (× the stance
-//                 factor; worldfx/mix.ts playerLines)
+//                 by each provider's term in A*, worldfx/use.ts aiWorkTerms), billed per work-hour at its list price
+//                 (MARKET-V4 B4: the going rate within the floor and the value of an hour at the tier's level, × the
+//                 stance; worldfx/mix.ts playerLines)
 //   business is billed per work-hour only (no seats, MARKET-V4 V7)
 //   player      = its work-hours here (SectorMix.work) × each product's part (RD-P03: the buyers' choice among the
-//                 player's products, each its own seller in the surplus choice, mix playerProdW: a product sells only in
+//                 player's products, each its own offer in the buyers' choice, mix playerProdW: a product sells only in
 //                 its own market, small firms API, large firms Enterprise, vetted buyers Vetted; a product's tools act in
 //                 its offer, RD-P07)
 //   demand $    = Σ work-hours × price;  need H100e = Σ work-hours × H100e-hours per work-hour ÷ 8766 (+ monitor)
@@ -22,8 +22,8 @@
 // MK-7 rationing (design/MARKET.md M7, research/MARKET-sources.md §4): a product short of serving compute keeps its list
 // price and serves the work-hours its compute allows (paying users before free ones); every buyer of it is served the
 // same fraction (proportional rationing [D]). The turned-away work-hours re-run their market's choice without it
-// (worldfx/mix.ts rerunChoice): they go to their next-best offer among those on sale in that market, or to no AI (choice
-// sets with nothing else they reach). One pass over the capped products in serving order
+// (worldfx/mix.ts rerunChoice): they go to their next-best offer among those on sale in that market, or to no AI (they
+// do the work by hand, MARKET-V4 B4). One pass over the capped products in serving order
 // (most revenue per H100e first): a receiving player product takes work-hours only into its spare serving compute, the
 // excess goes to the cell's other destinations with room, else no AI (not re-run). MK-8: a closed rival (and DeepCent)
 // takes work-hours into its room only, its serving capacity less its own buyers' serving (sellerCaps); one with no room is
@@ -63,6 +63,8 @@ import {
 import { decodeUtilNow } from '../models/stacks';
 import { kycDemandFactor } from '../models/deployments';
 import { PEAK_FLOPS } from '../../../data/v2/workTypes';
+import { levelValueG } from '../../../data/v2/market';
+import { levelOfCover } from './levels';
 
 // RD-P03 (DD-02): the player's sector work-hours split between its products by the buyers' choice (each product its own
 // seller in its own market, worldfx/mix.ts playerProdW), not by channel weights. Trusted access's ×3 price is in its offer
@@ -82,7 +84,8 @@ export interface DeploymentRevenue {
   needH100e: number;
   cutH100e: number;
   /** AI work-hours a year it is asked for (sector products) and the work-hours its served compute can do;
-   *  demand-weighted cost and price per work-hour ($) and the share of its demand $ sold at the value cap (the wage). */
+   *  demand-weighted cost and price per work-hour ($) and the share of its demand $ sold at the value cap (the value of
+   *  an hour at the tier's level). */
   hours: number;
   capHours: number;
   costPerHour: number;
@@ -371,30 +374,33 @@ const keptShareOf = (d: Deployment) => kycDemandFactor(d) * productUsageMult(d);
 interface Row { d: Deployment; o: Offer; line: Offer[] }
 /** The player's demand in one sector × region (MARKET-V4 B2, B3): its AI work-hours here (SectorMix.work, the A·H0 share its
  *  leverage and coverage earn) split between its products by the buyers' choice (playerProdW: a product's own market),
- *  each billed per work-hour at its lineup's prices here (cost + the lab's margin, ≤ the wage; mix playerLines) by its
- *  buyers' tier mix (playerTierW). Adds to each product's Acc and its MK-7 cell. */
+ *  each billed per work-hour at its lineup's list prices here (mix playerLines: within the floor and the value of an hour at
+ *  each tier's level) by its buyers' tier mix (playerTierW). Adds to each product's Acc and its MK-7 cell. */
 function playerSectorDemand(r: RegionId, sid: SectorId, m: SectorMix, pi: number, rows: readonly Row[], acc: Map<string, Acc>, cells: Map<string, Cell[]>) {
   const wage = wagePerHour(sid, r);
+  const g = levelValueG(sid);
   const ws = rows.map((x) => {
     const line = m.playerLines?.[x.d.id] ?? x.line;
     const tw = line.length > 1 ? m.playerTierW?.[x.d.id] : undefined;
     return { ...x, line, tw, o: tw ? blendTiers(line, tw) : line[0], w: m.playerProdW?.[x.d.id] ?? 0 };
   });
-  const capOf = (t: Offer) => Math.max(t.cost, Math.min(t.price, wage));
   for (const { d, w, o, line, tw } of ws) {
     if (!(w > 0)) continue;
     const a = acc.get(d.id)!;
     const c0 = { hours: a.hours, dem: a.dem, need: a.need };
-    // AI work-hours, billed per work-hour at the region's price (cost + M, ≤ the wage).
+    // AI work-hours, billed per work-hour at the region's list price.
     const x = m.work[pi] * w * keptShareOf(d);
-    const price = capOf(o);
-    a.dem += (x * price) / 1e9;
+    a.dem += (x * o.price) / 1e9;
     a.hours += x;
-    addTiers(a, line, tw, x, capOf);
+    addTiers(a, line, tw, x, (t) => t.price);
     a.need += (x * o.hph) / CHIP_HOURS_PER_YEAR;
     addTierNeed(a, line, tw, x);
     a.cost += (x * o.cost) / 1e9;
-    if (price >= wage * (1 - 1e-9)) a.capped += (x * price) / 1e9;
+    // The dollars of tiers at the value cap (the value of an hour at the tier's level).
+    for (let k = 0; k < line.length; k++) {
+      const wk = tw ? tw[k] ?? 0 : k === 0 ? 1 : 0;
+      if (wk > 0 && line[k].price >= wage * Math.pow(g, levelOfCover(line[k].a)) * (1 - 1e-9)) a.capped += (x * wk * line[k].price) / 1e9;
+    }
     // MK-7: this sector-region's part of the product's demand (rationing and spillover read it).
     const cell: Cell = { r, sid, work: a.hours - c0.hours, dem: a.dem - c0.dem, need: a.need - c0.need };
     if (cell.work > 0) (cells.get(d.id) ?? cells.set(d.id, []).get(d.id)!).push(cell);
@@ -594,45 +600,29 @@ interface CCell { r: RegionId; subs: number; dem: Money }
  *  player product the share of their hours; the rest buy no AI. */
 interface Divert { to: number[]; prod: Record<string, number>; none: number }
 
-/** MK-7: the diversion of product `dep`'s buyers from choice `base` (with it) to `alt` (the same without it), band by
- *  band: each other seller's gain (shares of all buyers: share × Choice.tot) over `dep`'s share there; the rest (sets
- *  with nothing else) no AI. A product the choice gives no share (its buyers come from the stock): the alternative's
- *  shares. */
+/** MK-7: the diversion of product `dep`'s buyers from choice `base` (with it) to `alt` (the same without it): each other
+ *  seller's gain (shares of all buyers: target × Choice.labs) over `dep`'s share; the rest (those who now do the work by
+ *  hand) no AI. A product the choice gives no share (its buyers come from the stock): the alternative's shares. */
 function divertOf(base: Choice, alt: Choice, p: number, tierDep: readonly string[], dep: string): Divert {
   const n = base.target.length;
-  const B = base.mu.length;
   const to: number[] = [];
   for (let i = 0; i < n; i++) to.push(0);
   const prod: Record<string, number> = {};
   const others = [...new Set(tierDep)].filter((id) => id !== dep);
-  const partOf = (ch: Choice, b: number, id: string) => {
-    const sb = ch.sub[p]?.[b];
+  const partOf = (ch: Choice, id: string) => {
+    const row = ch.tierW[p] ?? [];
     let x = 0;
-    if (sb && sb.length) {
-      for (let k = 0; k < tierDep.length; k++) if (tierDep[k] === id) x += sb[k] ?? 0;
-    } else {
-      const k = ch.pick[p]?.[b] ?? -1;
-      x = k >= 0 && tierDep[k] === id ? 1 : 0;
-    }
-    return (ch.share[p]?.[b] ?? 0) * x;
+    for (let k = 0; k < tierDep.length; k++) if (tierDep[k] === id) x += row[k] ?? 0;
+    return (ch.target[p] ?? 0) * x;
   };
-  let dm = 0;
-  for (let b = 0; b < B; b++) {
-    const t0 = base.tot?.[b] ?? 1;
-    const rb = t0 > 0 ? (alt.tot?.[b] ?? 1) / t0 : 0;
-    const x = partOf(base, b, dep);
-    if (!(x > 0)) continue;
-    dm += x;
-    for (let j = 0; j < n; j++) if (j !== p) to[j] += Math.max(0, alt.share[j][b] * rb - base.share[j][b]);
-    for (const id of others) prod[id] = (prod[id] ?? 0) + Math.max(0, partOf(alt, b, id) * rb - partOf(base, b, id));
-  }
-  if (!(dm > 0)) {
-    for (let b = 0; b < B; b++) {
-      const t0 = base.tot?.[b] ?? 1;
-      const rb = t0 > 0 ? (alt.tot?.[b] ?? 1) / t0 : 0;
-      for (let j = 0; j < n; j++) if (j !== p) to[j] += (alt.share[j][b] * rb) / B;
-      for (const id of others) prod[id] = (prod[id] ?? 0) + (partOf(alt, b, id) * rb) / B;
-    }
+  const rb = base.labs > 0 ? alt.labs / base.labs : 0;
+  let dm = partOf(base, dep);
+  if (dm > 0) {
+    for (let j = 0; j < n; j++) if (j !== p) to[j] = Math.max(0, alt.target[j] * rb - base.target[j]);
+    for (const id of others) prod[id] = Math.max(0, partOf(alt, id) * rb - partOf(base, id));
+  } else {
+    for (let j = 0; j < n; j++) if (j !== p) to[j] = alt.target[j] * rb;
+    for (const id of others) prod[id] = partOf(alt, id) * rb;
     dm = 1;
   }
   let sum = 0;

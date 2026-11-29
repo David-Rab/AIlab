@@ -382,7 +382,7 @@ function StanceSwitch({ s, d, base }: { s: GameStateV2; d: Deployment; base: Mar
     ? 'Buyers move over the following weeks: your [[customerStock|share of users]] and the [[paidShare|paid share]] adjust gradually, so what the stance does to them comes later than this.'
     : 'Buyers move over the following weeks: your [[customerStock|customer share]] adjusts gradually, so what the stance does to it comes later than this.';
   const optTip = (t: PriceStance) => () => {
-    if (t === d.stance) return <TipCard title={<Term id={t === 'profit' ? 'bestProfit' : 'winShare'}>{STANCE_LABEL[t]}</Term>} value="current">{t === 'profit' ? 'Each model at its serving cost plus its full margin, set by competition.' : `Each model at its serving cost plus ${F.pct(WIN_SHARE_FRACTION)} of that margin.`}</TipCard>;
+    if (t === d.stance) return <TipCard title={<Term id={t === 'profit' ? 'bestProfit' : 'winShare'}>{STANCE_LABEL[t]}</Term>} value="current">{t === 'profit' ? 'Each model at its list price, the going rate for the work it does.' :`Each model at its serving cost plus ${F.pct(WIN_SHARE_FRACTION)} of its list price's margin over that cost.`}</TipCard>;
     const pv = stancePreview(s, d.id, base);
     const dl = pv?.delta;
     return <TipCard title={<><Term id={t === 'profit' ? 'bestProfit' : 'winShare'}>{STANCE_LABEL[t]}</Term> from {fmtDate(dateOf(s, s.time.day + 1))}</>} value={dl && !dl.blocked ? <span className={dl.all.profit < 0 ? 'tone-neg' : 'tone-pos'}>{F.money(dl.all.profit, { signed: true, perYear: true })}</span> : undefined}

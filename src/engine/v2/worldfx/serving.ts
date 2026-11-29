@@ -5,10 +5,10 @@
 //   H100e-h per w-hour  = FLOP per token (2·N_active of the served version) × (input ÷ U_prefill + output ÷ U_decode)
 //                         ÷ peak FLOP/s ÷ 3600, tokens per work-hour by work type × scaffolds
 //   capacity            = serving H100e × CHIP_HOURS_PER_YEAR ÷ (H100e-hours per work-hour)   (work-hours per year)
-//   price               MK-6 (design/MARKET.md M5): set per region in worldfx/mix.ts, p = min(c + M, wage) per work-hour
-//                         (never below c), M the seller's Nash–Bertrand margin; a work-hour is worth the wage. The offer
-//                         here carries price = markup × c with markup 1 for those sellers (OPEN_MARKUP for open-weight
-//                         hosts, priced near cost)
+//   price               MARKET-V4 B4: set per region in worldfx/mix.ts, the going rate for the hours a tier does
+//                         (worldfx/prices.ts) within its cost × PRICE_FLOOR and the value of an hour at its level. The
+//                         offer here carries price = markup × c with markup 1 for those sellers (OPEN_MARKUP for
+//                         open-weight hosts, priced near cost)
 //   leverage            L = max(0, λ − 1) work-hours AI adds per person-hour of use (departments/workfit.ts leverageOf),
 //                         λ = 1/(c/h80 + ρ(1 − a) + m) the work-hours one person-hour keeps running less the person's own
 //                         hour, × the buyer's gate σ(ln(wage ÷ (price + wage/λ))/kSpread) (boughtLeverageOf); at
@@ -238,7 +238,7 @@ export interface Offer { fit: number; a: number; hph: number; cost: number; pric
 /** `attended`: a person attends every AI work-hour (no Agent mode or its gate failed, MK-11; the no-drop-in usage
  *  policy): leverage ≤ AGENT_WORK.attended. Unset: not capped (readouts of a model's own leverage). */
 /** `markup` (MK-6): the price over cost the offer carries before the seller's margin: 1 for the sellers that price by
- *  competition (mix.ts adds their margin M per region), OPEN_MARKUP for open-weight hosts. */
+ *  the going rate (mix.ts prices them per region), OPEN_MARKUP for open-weight hosts. */
 export interface OfferOpts { dG?: number; hMult?: number; tok?: number; markup: number; rate: number; ud?: number; tools?: readonly string[]; attended?: boolean }
 /** f: fit; au: coverage; lev: leverage (work-hours AI adds per person-hour, workfit leverageOf); l: its λ. */
 interface UseFit { f: number; au: number; lev: number; l: number }
@@ -315,8 +315,8 @@ export function boughtLeverageOf(o: Pick<Offer, 'lev' | 'lam'>, price: number, w
 }
 // ───────────────────────────── the player's products ─────────────────────────────
 
-/** MK-6 (design/MARKET.md M6): the share of the lab's margin M a product's stance takes (Best profit 1, Win share
- *  WIN_SHARE_FRACTION): its tiers sell at their serving cost + this × M (mix.ts). */
+/** The share of its margin a product's stance takes (Best profit 1, Win share WIN_SHARE_FRACTION): its tiers sell at
+ *  their serving cost + this × (list price − cost) (mix.ts pricedTiers; Chat: × the plan margin). */
 export const stanceFactor = (d: Pick<Deployment, 'stance'>) => (d.stance === 'share' ? WIN_SHARE_FRACTION : 1);
 
 /** The model a product's paying customers use: its main version. RD-B11 (B15) / RD-P01a: Chat's free users run its

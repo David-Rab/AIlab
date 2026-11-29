@@ -164,7 +164,7 @@ From the R&D UI phase follow-ups (archive/RD-AUDIT/UI-BUILD.md) unless noted.
 
 | Item | Kind | Detail |
 |---|---|---|
-| `scripts/v2/_mk6/`, `_w1b/` stay tracked only because balance/params/market.ts and worldfx.ts name them as `fit.script`; re-point to a committed script, then delete (the other `_*` dirs were removed 2026-11-28) | Parked (balance session) | test-audit/P1b-report.md |
+| `scripts/v2/_w1b/` stays tracked only because balance/params/worldfx.ts names it as `fit.script`; re-point to a committed script, then delete (the other `_*` dirs were removed 2026-11-28; `_mk6` went with the Nash prices in MARKET-V4 B4) | Parked (balance session) | test-audit/P1b-report.md |
 | Untracked scratch in the main checkout: `scripts/v2/_sabtmp/`, `design/ux/mockups/_icons-compute.txt`, `_render-compute.html` | Parked | — |
 | Leftover folders (not worktrees): AI27-npc (locked at removal), AI27-compute, AI27-rd, AI27-rf-s2, two `AI27-agent120-*.log` folders | Parked | — |
 | Balance docs still link to `../AI27-vision/...` and to docs now in archive/; fix when that session ends | Parked | BAL-TASKS.md; bal/HANDOFF-CALIBRATION.md |

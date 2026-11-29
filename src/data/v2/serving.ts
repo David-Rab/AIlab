@@ -71,18 +71,25 @@ export const CHAT_WORK = { w: { SOCIAL: 0.4, REASON: 0.4, MEDIA: 0.2 } as Partia
  *  job, not the best human's in the world (the internal work types' reference), so it automates before SC. */
 export const SECTOR_REF = { mid: 0.47, perTheta: 0.2 };
 
-/** MK-6 (design/MARKET.md M5, M6): prices set by competition. Every closed seller (the player, each rival, DeepCent) has
- *  a margin per work-hour M ($) per sector × region and (MK-6b) per model of its lineup, the multi-product logit
- *  Nash–Bertrand markup over the bands that model wins (worldfx/mix.ts, SectorMix.markupTarget); each of its tiers sells
- *  at its own serving cost + its model's M (≤ the wage, ≥ cost). M moves toward its target with PRICE_TAU (years) [D: list prices change about monthly]. A product on
- *  the 'share' stance prices at cost + WIN_SHARE_FRACTION × M [D]. */
+/** MARKET-V4 "Prices" (B4): going-rate prices, no equilibrium. Every closed seller's tier (the player's per product, each
+ *  rival's, DeepCent's) lists at the going rate for the hours it does: the density-weighted mean over them of GOING_MARKUP
+ *  × the going cost there, the median of the OTHER labs' cheapest capable serving cost per work-hour (worldfx/prices.ts),
+ *  floored at its own cost × PRICE_FLOOR [D] and capped at the value of an hour at its level (worldfx/mix.ts). The going
+ *  rate is recomputed daily and the listed one moves toward it with PRICE_TAU (years) [D: list prices change about
+ *  monthly], so a rival's release does not jump its neighbours' prices; a new model lists at the target its first day. A
+ *  product on the 'share' stance prices at cost + WIN_SHARE_FRACTION × (list price − cost) [D].
+ *  GOING_MARKUP [fit, rough; MARKET-V4 "Settled after R1"]: at the start (tl-central, seed 2027) the leader's frontier
+ *  model, the player's API main model, lists at ≈ $9 per M output tokens in US Software, the real leader's mid-2025 list
+ *  price (o3 / GPT-5: $1.25–2 in, $8–10 out per M; research/MARKET-V4-sources.md §3). Not from reported gross margins
+ *  (measured on labs' own cheaper compute). */
+export const GOING_MARKUP = 1.6;
+export const PRICE_FLOOR = 1.05;
 export const PRICE_TAU = 30 / 365;
 export const WIN_SHARE_FRACTION = 0.5;
-/** MK-6: a seller's M where it has none yet (a save from before MK-6, a new entrant in a sector): today's cost-plus price,
- *  M = (markup − 1) × the model's own cost (MK-6b; a seller with margins on other models seeds a new one at their M per $
- *  of cost instead), at the old standard markup (margin 0.6) and DeepCent's old budget one
- *  (margin 0.4); it then moves to its target at PRICE_TAU. A new game starts at the fixed point (mix.ts initPrices). */
-export const SEED_MARKUP = { closed: 1 / 0.4, china: 1 / 0.6 };
+/** MARKET-V4 "Buyers" (B4): the scale of the buyers' logit over offers, μ = BUY_THETA × the value of the sector's median
+ *  hour (worldfx/choice.ts): a gain of μ per hour of the sector's work multiplies an offer's odds by e [D: how strongly
+ *  buyers follow the best offer; to calibrate against how vendor shares spread with capability gaps, R1 §6]. */
+export const BUY_THETA = 0.02;
 /** MK-9: an open-weight host's consumer plan as a share of the willingness to pay (the old ×1.2-over-cost host against
  *  the old standard ×2.5: ×0.48; unchanged by MK-9, open hosts are not Nash sellers). Closed sellers price their plans by
  *  competition (worldfx/mix.ts plan margins, CONSUMER_MKT.wtpMonth the cap). */
@@ -93,22 +100,14 @@ export const OPEN_PLAN_SHARE = 1.2 * 0.4;
 export const SAFEGUARD_DG: Record<'minimal' | 'standard' | 'classifiers' | 'hardened', number> = { minimal: 0, standard: 0, classifiers: -0.0417, hardened: -0.1667 };
 export const CONTROL_LAYER_DG = -0.0833;
 
-/** Market share logit per segment (V4.2): weight ∝ exp(SHARE_SLOPE_G·(fit − best fit)) · price^−PRICE_ELASTICITY ·
- *  access · brand. v2's 2.1 per level at ≈ 2 levels per OOM before SC [D].
- *  PRICE_ELASTICITY ε: the buyers' price response in the sector choice (worldfx/choice.ts): MK-6c μ_b = c_min,b ÷ ε,
- *  c_min,b the cheapest adequate tier's serving cost (choice.ts bandMu), so a price c_min·(1 + δ) costs δ·ε in utility
- *  and the own-price elasticity at price p is ε·(1 − s)·p ÷ c_min (at the Nash margin 1 ÷ the margin: ≈ 1.2 at the
- *  start, near Demirer et al.'s −1.11). The old logits' price terms (mix.ts: the player's best offer per sector for the
- *  readouts, priceFactor) read the same ε. [fit, research/MARKET-sources.md §3] ε = 0.3 puts the start leader's
- *  hours-weighted Nash–Bertrand margin at ≈ 0.81–0.83 (seeds 2027, 7, 42; scripts/v2/_mk6/check.ts), inside the 0.8–0.9
- *  where the margin evidence (0.6–0.85 [P]) and the Demirer et al. bound overlap; final calibration at MK-CP. (MK-6 /
- *  MK-6b: 1.4 on μ_b = the band's average price ÷ ε; before MK-6: 1 on the cheapest adequate offer's PRICE ÷ ε.) */
+/** Quality logit (V4.2): weight ∝ exp(SHARE_SLOPE_G·(fit − best fit)) · access · brand, what Chat users choose an app on
+ *  and what firms rank labs by for their contracts (A8 reach targets). v2's 2.1 per level at ≈ 2 levels per OOM before
+ *  SC [D]. (The business markets choose by whole offer instead: worldfx/choice.ts, BUY_THETA.)
+ *  PRICE_ELASTICITY ε: the Chat side's price response, its player-product pick (worldfx/mix.ts, the consumer market;
+ *  MARKET-V4 B5 rebuilds it). [fit, research/MARKET-sources.md §3: once fitted on the old sector Nash margins, a rule B4
+ *  removed.] */
 export const SHARE_SLOPE_G = 4;
 export const PRICE_ELASTICITY = 0.3;
-/** A5: bands of equal work-hours a sector's buyers choose in (worldfx/choice.ts): the quadrature of the
- *  task-difficulty range. The cheapest adequate offer wins each band, so the hours a cheap model takes are its coverage
- *  ÷ the best coverage to within half a band [D: 8 bands; the share moves by ≤ 1/16 when one more band opens]. */
-export const MARKET_BANDS = 8;
 
 /** Customers are a stock (V4.2): each segment's provider shares move toward the target with this time constant (years):
  *  consumers switch in weeks; government and defence over contract cycles [D]. A8: sector buyers 0.65 y [D from P]: a
@@ -159,7 +158,7 @@ export const FREE_TIER = { oom: 1.2 } as const; // was 1 progress-year
  *  its model and distilled students of it at these sizes relative to the model's active parameters, so at these prices
  *  per token relative to the model's (serving cost ∝ active parameters at one markup [D]). Each student's fit follows
  *  the distillation rule (δ = DISTILL.a + DISTILL.b·log₁₀(1/r), N_S ≥ 1B active: worldfx/serving.ts lineupSizes; RD-P02: rivals' students are made by their distill step after RIVAL_DISTILL_LAG_DAYS, actors/rivalModel.ts); buyers
- *  choose among every tier on offer by band (worldfx/choice.ts). The rungs are the geometric means of the two four-tier
+ *  buy each level of the work from an offer's cheapest tier able to do it (worldfx/choice.ts). The rungs are the geometric means of the two four-tier
  *  lineups on the labs' pricing pages, Nov 2026 [P, fetched 2026-11-21; input / output $ per M tokens]:
  *  - Anthropic (platform.claude.com/docs/en/about-claude/pricing): Claude Fable 5.2 $8 / $40, Opus 5.5 $4 / $20,
  *    Sonnet 5.5 $2 / $10, Haiku 5.5 $0.10 / $0.50 (prompts ≤ 100k): 1, 1/2, 1/4, 1/80.

@@ -1,4 +1,5 @@
-// The business markets and their sizes (design/MARKET-V4.md V3 "No ladder", "Markets and products"; B3). Owner: market.
+// The business markets, their sizes and the value of an hour by level (design/MARKET-V4.md V3 "No ladder", "Markets and
+// products", "Work by level"; B3, B4). Owner: market.
 // Engine: worldfx/mix.ts (one buyer choice per market, each over its own offers). Tags: [P] primary source, [P-analogue]
 // primary source for a nearby quantity, [D] design value. Sources: research/MARKET-V4-sources.md §8 (R1: Census SUSB 2022
 // employment by firm size; BLS QCEW public share of whole industries), research/MARKET-sources.md §1–§2 (the finer
@@ -16,6 +17,7 @@
 // p_s PUBLIC_SHARE (same in every region), r_s REGULATED_FRACTION, so vetted scales by region and never exceeds the
 // public plus large-firm share. Shares of employment stand for shares of the sector's work-hours.
 import type { RegionId, SectorId } from '../../engine/v2/types';
+import { COVER } from './workTypes';
 
 /** L_s: US share of private employment in firms with ≥ 500 employees, 1 − ("<500" ÷ "Total") [Census SUSB 2022, enterprise
  *  employment size, released 10 Apr 2025: R1 §8a for the sectors named so, else the detailed NAICS rows of
@@ -133,3 +135,45 @@ export function buyerGroups(sector: SectorId, region: RegionId): BuyerGroups {
   const small = Math.max(0, 1 - vetted - large);
   return { small, large, vetted };
 }
+
+/** The value of an hour by the level it needs (MARKET-V4 "Work by level", B4; worldfx/levels.ts): v(ℓ) = wage × g_s^ℓ.
+ *  g_s maps the 90th/10th percentile ratio of hourly pay in the sector's occupations percentile to percentile onto the
+ *  level curve, whose 10th and 90th percentiles lie ±LEVEL_P90 = COVER.s·ln 9 ≈ 1.76 OOM from the median:
+ *  g_s = ratio^(1 ÷ (2 × LEVEL_P90)) (Software ≈ 1.31 per OOM). Ratios: BLS OEWS May 2025 national estimates
+ *  (research/MARKET-V4-sources.md §7), the employment-weighted geometric mean of the listed occupations [P]; sectors with
+ *  no occupation of their own in §7 take §7's "for the game" value of their kind, knowledge work 2.6 or routine service
+ *  2.0 [D]. Pay measures the people's wage, not the output value of harder hours (§7's weak point). */
+export const WAGE_RATIO_90_10: Record<SectorId, number> = {
+  /** [P] software developers 2.60, computer user support 2.45, data scientists 2.96, research scientists 2.81. */
+  SOFT: 2.59,
+  /** [P] customer service representatives 2.00, secretaries and administrative assistants 1.99. */
+  OFFICE: 2.0,
+  /** [P] accountants and auditors 2.57, financial and investment analysts 2.84. */
+  FIN: 2.62,
+  /** [P] lawyers 4.49, paralegals 2.27. */
+  LEGAL: 3.55,
+  /** [P] market research analysts and marketing specialists 3.58, writers and authors 3.16. */
+  MEDIA: 3.56,
+  /** [P] data scientists 2.96, computer and information research scientists 2.81. */
+  SCI: 2.94,
+  /** [P] registered nurses 1.99, physicians 6.31. */
+  HEALTH: 2.46,
+  /** [D] knowledge work. */
+  EDU: 2.6,
+  /** [D] knowledge work. */
+  GOV: 2.6,
+  /** [D] knowledge work. */
+  MIL: 2.6,
+  /** [D] knowledge work (the AI-doable part: planning, engineering, office). */
+  MFG: 2.6,
+  /** [D] routine service. */
+  LOG: 2.0,
+  /** [D] knowledge work (the AI-doable part: planning, engineering, office). */
+  ENGY: 2.6,
+  /** [D] routine service. */
+  SERV: 2.0,
+};
+/** The level curve's 90th percentile (OOM above the median professional): COVER.s·ln 9. */
+export const LEVEL_P90 = COVER.s * Math.log(9);
+/** g_s, the value of an hour per OOM of the level it needs, in a sector. */
+export const levelValueG = (sector: SectorId) => Math.pow(WAGE_RATIO_90_10[sector], 1 / (2 * LEVEL_P90));

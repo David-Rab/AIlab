@@ -1,56 +1,95 @@
-// Which model a sector's buyers choose for a task: a discrete choice on surplus over bands of task difficulty (task A5;
-// design/archive/V3-BUILD.md "A5 notes"). Owner: WS5. Pure: worldfx/mix.ts builds the lineups and reads the result.
+// Which offer each market's buyers choose (design/MARKET-V4.md "Work by level", "Buyers"; B4). Owner: WS5. Pure:
+// worldfx/mix.ts builds the priced tiers (worldfx/prices.ts) and reads the result.
 //
-//   tasks      the coverage function a = σ((fit − θ_s)/s)·p(H_s | h50) (V3) is the share of a sector's tasks a model does
-//              alone: tasks differ in difficulty around θ_s with the same spread s, so a model with coverage a does the
-//              easiest a of them (one difficulty index for fit and horizon [D]). AI work-hours lie on the tasks some
-//              model can do (research/16 step 4), spread evenly over u ∈ [0, a_top] [D], a_top the best coverage on
-//              offer; MARKET_BANDS bands of equal hours.
-//   adequacy   a tier with coverage a does x_b = clamp((a − u_{b−1}) ÷ (u_b − u_{b−1}), 0, 1) of band b's tasks adequately;
-//              the mean over bands is a ÷ a_top exactly, so the work-type coverage is unchanged.
-//   surplus    S_b = V·x_b − p per hour: V the value of a work-hour (the wage), p the tier's price
-//              (≤ V). A model with x 0.97 at a tenth of the price beats one with x 1 whenever V·0.03 < Δp.
-//   choice     each provider offers on band b its best tier; shares on b ∝ brand·exp(u) among the providers a buyer can
-//              reach (access = the share of buyers who can, independently per provider [D]), u = SHARE_SLOPE_G·fit +
-//              S_b ÷ μ_b, μ_b = c_min,b ÷ ε (MK-6c: c_min,b the lowest serving cost per work-hour among the region's
-//              tiers that do the whole band, x_b = 1; none: the most adequate tier's, the cheapest of those; bandMu).
-//              Cost-based, so μ does not move with prices (no μ → price → μ loop), and in a band a cheap tier does,
-//              buyers are as sensitive to price as that tier's cost makes them: a price δ·c_min above another costs
-//              δ·ε in utility. SHARE_SLOPE_G·fit is V4's quality term,
-//              kept: beyond adequacy a better model still does the task better. With equal prices and every offer
-//              adequate (and full access) the choice is the old logit exactly; where a cheap tier does the task too, the price difference
-//              in units of μ (≫ 1 for a tier 10× cheaper) decides; where it does not, V·(1 − x) ÷ μ keeps the work on the
-//              frontier.
-//   target     provider share = the mean of its band shares (sums to 1); its customers' tier mix = its band shares.
-import { MARKET_BANDS, PRICE_ELASTICITY, SHARE_SLOPE_G } from '../../../data/v2/serving';
+//   offer   a seller's tiers on sale in the market: another lab's lineup, or one of the player's products (each its own
+//           offer). Each level of the sector's work (worldfx/levels.ts) goes to the offer's cheapest-cost tier able to do
+//           it, and is bought only where that tier's price is below the hour's value v(ℓ) (the rest is done by hand).
+//   work    a buyer's AI work-hours from the offer per hour of the sector's human work, the per-buyer side of B2's term
+//           (worldfx/use.ts aiWorkTerms): w = min(att·L̄, Ḡ·M·room), att person-hours of use per work-hour, L̄ and Ḡ the
+//           bought leverage and cost gate of its tiers weighted by the levels they do, M the density mass of the levels
+//           bought, room = (1 − R) × the sector's cognitive share (the demand expansion H* ÷ H0 is left out: it follows
+//           from the choice). The work is spread pro rata over the bought levels, w·f(ℓ) ÷ M each [D: the simplest split;
+//           a buyer's attention does not go to the hardest or most valuable hours first].
+//   gain    w ÷ M × Σ_ℓ f(ℓ)·(v(ℓ) − p(ℓ)), $ per hour of the sector's human work.
+//   choice  shares ∝ brand·exp(gain ÷ μ), μ = BUY_THETA·V, among the offers a buyer can reach (access per provider,
+//           independently: a share of buyers, not a utility weight) and "all by hand" (gain 0, always reachable). No fit
+//           bonus. A provider is one nest: its gain is its best offer's, its share splits by e^(gain ÷ μ) among its offers.
+//   result  provider target shares among the buyers who buy from a lab (sum 1), the labs' share of all buyers, and per
+//           provider its tiers' parts of its buyers' work-hours.
+import { BUY_THETA } from '../../../data/v2/serving';
+import { LEVEL_MASS, levelOfCover, levelValues, nodeFrac, nodeRange } from './levels';
 
-/** One model a provider offers on a sector's work: its fit (OOM), coverage of the sector's tasks, price per work-hour
- *  ($, already value-capped) and (MK-6c) serving cost per work-hour ($; absent: the price), what μ_b reads. */
-export interface Tier { fit: number; a: number; price: number; cost?: number }
+/** One tier on sale: coverage a of the sector's cognitive work, price and serving cost per work-hour ($), the leverage
+ *  its buyers take (work-hours AI adds per person-hour, after the cost gate) and that gate (serving.ts boughtLeverageOf). */
+export interface Tier { a: number; price: number; cost: number; lev: number; gate: number }
+/** One market's buyers: V the value of the sector's median hour ($, the wage), g its value per OOM of level, att
+ *  person-hours of use per hour of the sector's human work, room the share of the work open to AI. */
+export interface MarketWork { V: number; g: number; att: number; room: number }
 
 export interface Choice {
-  /** Upper edge of the coverable range (the best coverage on offer) and the bands' upper edges. */
-  aTop: number;
-  /** Provider target shares (mean over bands; sum 1 over providers with w > 0). */
+  /** Provider target shares among the buyers who buy from a lab (sum 1 over the providers with a share). */
   target: number[];
-  /** share[i][b]: provider i's share of band b's hours; pick[i][b]: the index of its tier there. */
-  share: number[][];
-  pick: number[][];
-  /** μ_b ($): the band's price scale (bandMu). */
-  mu: number[];
-  /** RD-P03: for a provider with seller groups (`groups[i]`), sub[i][b][k] = tier k's part of its band-b share (each
-   *  group's best tier for the band, split by the logit among the groups); undefined for the others. */
-  sub: (number[][] | undefined)[];
-  /** MK-7: per band the share of the buyers whose choice set holds at least one offer they reach (the shares above are of
-   *  these buyers); the rest buy no AI here. Absent: 1. */
-  tot?: number[];
+  /** tierW[i][k]: tier k's part of provider i's buyers' work-hours here (sum 1; all 0 where it has nothing on sale). */
+  tierW: number[][];
+  /** The share of the market's buyers who buy from a lab (the rest do the work by hand). */
+  labs: number;
 }
 
-/** Share of band [lo, hi] of the tasks a tier with coverage a does adequately. */
-export const adequacy = (a: number, lo: number, hi: number) => (hi <= lo ? (a >= hi ? 1 : 0) : Math.max(0, Math.min(1, (a - lo) / (hi - lo))));
+/** The tiers `idx` cheapest serving cost first (ties by index). */
+const byCost = (tiers: readonly Tier[], idx: readonly number[]) => idx.slice().sort((x, y) => tiers[x].cost - tiers[y].cost || x - y);
 
-/** Utility of a tier on a band (without the provider's access·brand). */
-export const tierUtility = (t: Tier, x: number, V: number, mu: number) => SHARE_SLOPE_G * t.fit + (V * x - t.price) / mu;
+/** One offer (the tiers `idx` of `tiers`) to a buyer of market `m`: its gain (see the header) and, into `hrs` (indexed like
+ *  `tiers`, zeroed by the caller), each tier's part of the levels it buys (sum 1 when it buys any). */
+export function offerGain(tiers: readonly Tier[], idx: readonly number[], m: MarketWork, hrs: number[]): number {
+  const vn = levelValues(m.g);
+  let Lc = -Infinity;
+  let M = 0;
+  let net = 0;
+  let lev = 0;
+  let gate = 0;
+  for (const k of byCost(tiers, idx)) {
+    const t = tiers[k];
+    const L = levelOfCover(t.a);
+    if (!(L > Lc)) continue;
+    let mk = 0;
+    const [n0, n1] = nodeRange(Lc, L);
+    for (let n = n0; n <= n1; n++) {
+      const v = m.V * vn[n];
+      if (!(t.price < v)) continue;
+      const f = LEVEL_MASS[n] * nodeFrac(n, Lc, L);
+      mk += f;
+      net += f * (v - t.price);
+    }
+    hrs[k] = mk;
+    M += mk;
+    lev += mk * t.lev;
+    gate += mk * t.gate;
+    Lc = L;
+  }
+  if (!(M > 0)) return 0;
+  for (const k of idx) hrs[k] /= M;
+  const w = Math.min((m.att * lev) / M, gate * m.room);
+  return w > 0 ? (w * net) / M : 0;
+}
+
+/** The density mass of the levels in (lo, hi] an offer buys, by tier (indexed like `tiers`): the readouts' hours at a level. */
+export function offerHoursIn(tiers: readonly Tier[], idx: readonly number[], m: MarketWork, lo: number, hi: number): number[] {
+  const out = tiers.map(() => 0);
+  const vn = levelValues(m.g);
+  let Lc = -Infinity;
+  for (const k of byCost(tiers, idx)) {
+    const L = levelOfCover(tiers[k].a);
+    if (!(L > Lc)) continue;
+    const a = Math.max(Lc, lo);
+    const b = Math.min(L, hi);
+    if (b > a) {
+      const [n0, n1] = nodeRange(a, b);
+      for (let n = n0; n <= n1; n++) if (tiers[k].price < m.V * vn[n]) out[k] += LEVEL_MASS[n] * nodeFrac(n, a, b);
+    }
+    Lc = L;
+  }
+  return out;
+}
 
 /** A packed array of n copies of x (faster than new Array(n).fill(x), which is holey). */
 function packed(n: number, x: number): number[] {
@@ -62,8 +101,7 @@ const zeros = (n: number) => packed(n, 0);
 
 /** surplusChoice's scratch buffers (reused across calls; every entry it reads is written first in the same call). */
 const S = {
-  tq: new Float64Array(64), ta: new Float64Array(64), tp: new Float64Array(64), tr: new Uint8Array(64),
-  u: new Float64Array(16), e: new Float64Array(16), sh: new Float64Array(16), off: new Int32Array(17),
+  u: new Float64Array(16), e: new Float64Array(16), sh: new Float64Array(16),
   sums: new Float64Array(256), f: new Float64Array(256), gU: new Float64Array(256), gS: new Float64Array(256),
 };
 
@@ -131,9 +169,9 @@ function withK(cs: ChoiceSets, k: number): Int32Array {
   return (all[k] = a);
 }
 
-/** One band's shares by the definition (every set's sum over its members in member order, then each member's p·e ÷ Σ in
+/** One choice's shares by the definition (every set's sum over its members in member order, then each member's p·e ÷ Σ in
  *  set order), with the D10 overflow guard. sh is zeroed here; returns Σ p over the sets with Σ > 0. */
-function bandSharesPlain(cs: ChoiceSets, e: Float64Array, u: Float64Array, brand: readonly number[], sh: Float64Array, n: number): number {
+function sharesPlain(cs: ChoiceSets, e: Float64Array, u: Float64Array, brand: readonly number[], sh: Float64Array, n: number): number {
   for (let i = 0; i < n; i++) sh[i] = 0;
   let tot = 0;
   const sets = cs.sets;
@@ -146,8 +184,8 @@ function bandSharesPlain(cs: ChoiceSets, e: Float64Array, u: Float64Array, brand
     if (!(sum > 0)) continue;
     tot += set.p;
     if (sum < 1e-250) {
-      // D10: every member of this set is far below the band's best, so e is denormal and p ÷ Σ overflowed to Infinity
-      // (seen at day 900 once cheap tiers made μ_b tiny): renormalise on the set's own best utility. The same shares
+      // D10: every member of this set is far below the best offer of all, so e is denormal and p ÷ Σ overflowed to Infinity
+      // (seen at day 900 under the old banded choice): renormalise on the set's own best utility. The same shares
       // in exact arithmetic; the common path below is unchanged. (M5: this is the one overflow guard. It replaces
       // M3's divide-first fallback, c98f2ed, which fired only once f was infinite and kept the denormal weights, so
       // members that had underflowed to 0 got no share; renormalising also covers that. A set whose every weight
@@ -172,7 +210,7 @@ function bandSharesPlain(cs: ChoiceSets, e: Float64Array, u: Float64Array, brand
 }
 
 /**
- * P4: the same band shares with identical floating-point values, cheaper. (1) The per-set sums Σ e over the members in
+ * P4: the same shares with identical floating-point values, cheaper. (1) The per-set sums Σ e over the members in
  * ascending provider order share their prefixes: walking the providers in order, a provider every set contains adds its
  * e to every partial sum so far, a partial provider k doubles them (sums[m + 2^k] = sums[m] + e), so sums[m] is the same
  * left-to-right sum as the member loop's. (2) Each member's accumulation runs per provider over the sets that contain
@@ -180,15 +218,23 @@ function bandSharesPlain(cs: ChoiceSets, e: Float64Array, u: Float64Array, brand
  * which leaves sh[i] unchanged (e finite). Needs every e finite (else, or when a set needs the D10 guard, the plain loop
  * runs). Returns tot, or NaN to ask for the plain loop.
  */
-function bandSharesFast(cs: ChoiceSets, e: Float64Array, u: Float64Array, brand: readonly number[], sh: Float64Array, n: number): number {
-  const { sets, sig } = cs;
-  const K = sig.length;
-  const Q = sets.length;
+function sharesFast(cs: ChoiceSets, e: Float64Array, u: Float64Array, brand: readonly number[], sh: Float64Array, n: number): number {
+  const K = cs.sig.length;
+  const Q = cs.sets.length;
   if (S.sums.length < 1 << K) S.sums = new Float64Array(2 << K);
   if (S.f.length < Q) S.f = new Float64Array(2 * Q);
-  const sums = S.sums;
-  const f = S.f;
   for (let i = 0; i < n; i++) if (!Number.isFinite(e[i])) return NaN;
+  setSums(cs, e, n, S.sums);
+  const { tot, guarded } = setFactors(cs, S.sums, S.f);
+  if (guarded) return sharesGuarded(cs, e, u, brand, sh, n, tot);
+  accumulate(cs, e, S.f, sh, n);
+  return tot;
+}
+
+/** sharesFast (1): every set's Σ e over its members, by prefix (into `sums`, indexed by mask). */
+function setSums(cs: ChoiceSets, e: Float64Array, n: number, sums: Float64Array) {
+  const { sig } = cs;
+  const K = sig.length;
   sums[0] = 0;
   let size = 1;
   for (let i = 0, k = 0; i < n; i++) {
@@ -199,9 +245,15 @@ function bandSharesFast(cs: ChoiceSets, e: Float64Array, u: Float64Array, brand:
       k++;
     } else for (let m = 0; m < size; m++) sums[m] += ei;
   }
+}
+
+/** sharesFast: each set's factor p ÷ Σ into `f` (0 where Σ ≤ 0; NaN for a set that needs the D10 guard), Σ p over the
+ *  sets with Σ > 0, and whether any set needs the guard. */
+function setFactors(cs: ChoiceSets, sums: Float64Array, f: Float64Array): { tot: number; guarded: boolean } {
+  const { sets } = cs;
   let tot = 0;
   let guarded = false;
-  for (let q = 0; q < Q; q++) {
+  for (let q = 0; q < sets.length; q++) {
     const set = sets[q];
     const sum = sums[set.m];
     if (!(sum > 0)) {
@@ -211,12 +263,19 @@ function bandSharesFast(cs: ChoiceSets, e: Float64Array, u: Float64Array, brand:
     tot += set.p;
     if (sum < 1e-250) {
       guarded = true;
-      f[q] = NaN; // a D10 set: bandSharesGuarded
+      f[q] = NaN; // a D10 set: sharesGuarded
       continue;
     }
     f[q] = set.p / sum;
   }
-  if (guarded) return bandSharesGuarded(cs, e, u, brand, sh, n, tot);
+  return { tot, guarded };
+}
+
+/** sharesFast (2): each provider's share, over the sets that contain it in set order. */
+function accumulate(cs: ChoiceSets, e: Float64Array, f: Float64Array, sh: Float64Array, n: number) {
+  const { sets, sig } = cs;
+  const K = sig.length;
+  const Q = sets.length;
   // Every mask present (no set of probability 0, the usual case): set q is mask q, so the sets that contain partial k
   // are the blocks [base + 2^k, base + 2^(k+1)) in ascending order.
   const dense = Q === 1 << K;
@@ -237,14 +296,13 @@ function bandSharesFast(cs: ChoiceSets, e: Float64Array, u: Float64Array, brand:
     } else if (ei !== 0) for (let q = 0; q < Q; q++) x += f[q] * ei;
     sh[i] = x;
   }
-  return tot;
 }
 
-/** bandSharesFast's accumulation when some sets need the D10 guard (S.f[q] NaN): those sets' terms are the plain loop's
+/** sharesFast's accumulation when some sets need the D10 guard (S.f[q] NaN): those sets' terms are the plain loop's
  *  renormalised ones (uSet and Σ over the members in member order), the others f·e; per provider over its sets in set
  *  order, so every sh[i] receives the same additions in the same order. Providers with e = 0 are not skipped here (a
  *  guarded set can still give them a share). */
-function bandSharesGuarded(cs: ChoiceSets, e: Float64Array, u: Float64Array, brand: readonly number[], sh: Float64Array, n: number, tot: number): number {
+function sharesGuarded(cs: ChoiceSets, e: Float64Array, u: Float64Array, brand: readonly number[], sh: Float64Array, n: number, tot: number): number {
   const { sets, sig } = cs;
   const K = sig.length;
   const Q = sets.length;
@@ -252,17 +310,7 @@ function bandSharesGuarded(cs: ChoiceSets, e: Float64Array, u: Float64Array, bra
   if (S.gU.length < Q) S.gU = new Float64Array(2 * Q), S.gS = new Float64Array(2 * Q);
   const gU = S.gU;
   const gS = S.gS;
-  for (let q = 0; q < Q; q++) {
-    if (!Number.isNaN(f[q])) continue;
-    const ins = insOf(cs, sets[q]);
-    const ni = ins.length;
-    let uSet = -Infinity;
-    for (let j = 0; j < ni; j++) if (u[ins[j]] > uSet) uSet = u[ins[j]];
-    let sum2 = 0;
-    for (let j = 0; j < ni; j++) if (u[ins[j]] !== -Infinity) sum2 += brand[ins[j]] * Math.exp(u[ins[j]] - uSet);
-    gU[q] = uSet;
-    gS[q] = sum2;
-  }
+  guardSets(cs, u, brand, f, gU, gS);
   for (let i = 0, k = 0; i < n; i++) {
     const ei = e[i];
     const ui = u[i];
@@ -281,243 +329,141 @@ function bandSharesGuarded(cs: ChoiceSets, e: Float64Array, u: Float64Array, bra
   return tot;
 }
 
-/**
- * MK-6c (design/MARKET.md M5): the bands' price scales μ_b = c_min,b ÷ ε, c_min,b the lowest serving cost per work-
- * hour (Tier.cost, else its price) among every serving provider's tiers (acc > 0, brand > 0; every tier, whatever a
- * market sells: the sector's μ) that do band b's tasks adequately (coverage a ≥ the band's upper edge, x_b = 1); where
- * no tier does the whole band, the most adequate tier's cost (the highest a; the cheapest of those). Bands of
- * [0, aTop] in B equal parts (aTop default: the best coverage among the serving tiers). Independent of prices: the
- * same μ in the choice and in the sellers' Nash markups (mix.ts nashTargets), with no fixed point to solve.
- */
-export function bandMu(lineups: readonly (readonly Tier[])[], brand: readonly number[], acc: readonly number[], aTop?: number, B = MARKET_BANDS): number[] {
-  const mu = zeros(B);
-  let top = aTop ?? 0;
-  const ts: Tier[] = [];
-  for (let i = 0; i < lineups.length; i++) {
-    if (!(acc[i] > 0 && brand[i] > 0)) continue;
-    for (const t of lineups[i]) {
-      ts.push(t);
-      if (aTop === undefined && t.a > top) top = t.a;
-    }
+/** sharesGuarded: per guarded set (f NaN) its members' best utility and Σ brand·e^(u − best) (into gU, gS). */
+function guardSets(cs: ChoiceSets, u: Float64Array, brand: readonly number[], f: Float64Array, gU: Float64Array, gS: Float64Array) {
+  const { sets } = cs;
+  for (let q = 0; q < sets.length; q++) {
+    if (!Number.isNaN(f[q])) continue;
+    const ins = insOf(cs, sets[q]);
+    const ni = ins.length;
+    let uSet = -Infinity;
+    for (let j = 0; j < ni; j++) if (u[ins[j]] > uSet) uSet = u[ins[j]];
+    let sum2 = 0;
+    for (let j = 0; j < ni; j++) if (u[ins[j]] !== -Infinity) sum2 += brand[ins[j]] * Math.exp(u[ins[j]] - uSet);
+    gU[q] = uSet;
+    gS[q] = sum2;
   }
-  if (!(top > 0) || !ts.length) return mu;
-  for (let b = 0; b < B; b++) {
-    const hi = (top * (b + 1)) / B;
-    let cAd = Infinity;
-    let aBest = -Infinity;
-    let cBest = Infinity;
-    for (const t of ts) {
-      const c = t.cost ?? t.price;
-      if (t.a >= hi) {
-        if (c < cAd) cAd = c;
-      } else if (t.a > aBest || (t.a === aBest && c < cBest)) {
-        aBest = t.a;
-        cBest = c;
-      }
-    }
-    mu[b] = Math.max(1e-12, cAd < Infinity ? cAd : cBest) / PRICE_ELASTICITY;
+}
+
+
+/** The offers of one provider in a market: its tiers on sale (`sold`; absent: all), by seller group (`groups`: the player's
+ *  products; absent: one offer), each in lineup order. */
+export function offersOf(n: number, groups: readonly number[] | undefined, sold: readonly boolean[] | undefined): number[][] {
+  const by = new Map<number, number[]>();
+  for (let k = 0; k < n; k++) {
+    if (sold && !sold[k]) continue;
+    const g = groups ? groups[k] : 0;
+    const a = by.get(g);
+    if (a) a.push(k);
+    else by.set(g, [k]);
   }
-  return mu;
+  return [...by.values()];
+}
+
+/** A provider's best gain over its offers and, into `row`, its tiers' parts of its buyers' work-hours: each offer by its
+ *  nest weight e^((gain − best) ÷ μ), inside it by the levels each tier buys (an offer that buys no level: its first tier). */
+function providerOffer(L: readonly Tier[], offers: readonly number[][], m: MarketWork, mu: number, row: number[]): number {
+  const gains: number[] = [];
+  const parts: number[][] = [];
+  let best = -Infinity;
+  for (const idx of offers) {
+    const hrs = zeros(L.length);
+    const G = offerGain(L, idx, m, hrs);
+    if (!hrs.some((x) => x > 0)) hrs[idx[0]] = 1;
+    gains.push(G);
+    parts.push(hrs);
+    if (G > best) best = G;
+  }
+  let z = 0;
+  for (const G of gains) z += Math.exp((G - best) / mu);
+  parts.forEach((hrs, j) => {
+    const w = Math.exp((gains[j] - best) / mu) / z;
+    for (let k = 0; k < L.length; k++) row[k] += w * hrs[k];
+  });
+  return best;
+}
+
+/** The outside option ("all by hand") as one more provider: its placeholder lineup, and `acc` with it appended (access 1),
+ *  cached on the array's identity so the choice sets stay memoised. */
+const BY_HAND: readonly Tier[] = [{ a: 0, price: 0, cost: 0, lev: 0, gate: 0 }];
+const accXMemo = new WeakMap<readonly number[], number[]>();
+function withByHand(acc: readonly number[]): number[] {
+  let x = accXMemo.get(acc);
+  if (!x || x.length !== acc.length + 1) accXMemo.set(acc, (x = [...acc, 1]));
+  return x;
 }
 
 /**
- * The surplus choice of one sector's buyers in one region. `lineups[i]` provider i's tiers (empty: not serving),
- * `brand[i]` its brand weight, `acc[i]` the share of the region's buyers who can buy from it at all (access: export
- * controls, data rules, procurement; each provider independently), `V` the value of a work-hour ($: the wage), `aTop`
- * the coverable range (default: the best coverage among the serving providers' tiers). Access is a share of buyers, not
- * a utility weight: under the surplus choice a weight would be overwhelmed wherever one model does work no other can
- * (the old logit's weights and these shares agree for small shares) [D].
- * RD-P03 (DD-02): `groups[i][k]` (optional) puts provider i's tier k in seller group g. Each group is its own seller in
- * the logit (its best tier for the band), sharing the provider's brand and access (a buyer who can buy from the lab can
- * buy each of its products). RF-P5: the provider is one nest: its band utility is its best group's (as with one
- * product), so a second product with the same offer adds no share (the log-sum ln Σ_g e^u_g did: a duplicate-seller
- * artefact); its band share splits e^u_g ÷ Σ e^u among its products (Choice.sub).
- * MARKET-V4 V3: `sold[i][k]` (optional; absent = every tier) false leaves provider i's tier k out of this market's
- * choice (a market sells only its own product: a small firm cannot buy the player's Enterprise, nor a large firm its
+ * The choice of one market's buyers in one sector and region (see the header). `lineups[i]` provider i's tiers (empty: not
+ * serving), `brand[i]` its brand weight, `acc[i]` the share of the region's buyers who can buy from it at all (export
+ * controls, data rules, procurement, and the A8 reach), `m` the market's buyers. RD-P03 (DD-02): `groups[i][k]` (optional)
+ * puts provider i's tier k in seller group g, each group its own offer sharing the provider's brand and access (a buyer who
+ * can buy from the lab can buy each of its products); RF-P5: the provider is one nest, so a second product with the same
+ * offer adds no share. MARKET-V4 V3: `sold[i][k]` (optional; absent = every tier) false leaves provider i's tier k out of
+ * this market (a market sells only its own product: a small firm cannot buy the player's Enterprise, nor a large firm its
  * API). A provider with no tier on sale gets e = 0 but stays in the choice sets, so the sets (memoised on `acc`) are the
- * same for every market and its share is exactly as if it were absent. μ_b, a_top and the quality reference stay the
- * sector's (every tier's), so the markets' bands and price scales are the same and their shares add band by band [D].
- * MK-6c (design/MARKET.md M5): μ_b = bandMu (the cheapest adequate tier's cost ÷ ε); `muIn` (optional, length B)
- * sets it instead (mix.ts passes the sector's bandMu to every market and to the MK-7 re-run, whose dropped offers
- * stay in the market's μ).
+ * same for every market and its share is exactly as if it were absent.
  */
-export function surplusChoice(lineups: readonly (readonly Tier[])[], brand: readonly number[], acc: readonly number[], V: number, aTop?: number, B = MARKET_BANDS, groups?: readonly (readonly number[] | undefined)[], sold?: readonly (readonly boolean[] | undefined)[], muIn?: readonly number[]): Choice {
+export function surplusChoice(lineups: readonly (readonly Tier[])[], brand: readonly number[], acc: readonly number[], m: MarketWork, groups?: readonly (readonly number[] | undefined)[], sold?: readonly (readonly boolean[] | undefined)[]): Choice {
   const n = lineups.length;
-  // P3: the serving providers' tiers flattened once (offsets per provider), the band-independent parts hoisted (the
-  // quality term, the cheapest price), shares accumulated in a flat buffer per band; the same operations in the same
-  // order as before, so every value is identical.
-  const on: boolean[] = [];
-  let nt = 0;
-  for (let i = 0; i < n; i++) {
-    const ok = acc[i] > 0 && brand[i] > 0 && lineups[i].length > 0;
-    on.push(ok);
-    if (ok) nt += lineups[i].length;
-  }
-  let top = aTop ?? 0;
-  let fitMax = -Infinity;
-  for (let i = 0; i < n; i++) {
-    if (!on[i]) continue;
-    const L = lineups[i];
-    for (let k = 0; k < L.length; k++) {
-      const t = L[k];
-      if (aTop === undefined && t.a > top) top = t.a;
-      if (t.fit > fitMax) fitMax = t.fit;
-    }
-  }
   const target = zeros(n);
-  const share: number[][] = [];
-  const pick: number[][] = [];
+  const tierW = lineups.map((L) => zeros(L.length));
+  if (!(m.V > 0)) return { target, tierW, labs: 0 };
+  const mu = BUY_THETA * m.V;
+  const nX = n + 1;
+  if (S.u.length < nX) S.u = new Float64Array(2 * nX), S.e = new Float64Array(2 * nX), S.sh = new Float64Array(2 * nX);
+  const { u, e, sh } = S;
+  let uMax = 0;
   for (let i = 0; i < n; i++) {
-    share.push(zeros(B));
-    pick.push(packed(B, -1));
-  }
-  const mu = zeros(B);
-  const tots = zeros(B);
-  const sub: (number[][] | undefined)[] = [];
-  for (let i = 0; i < n; i++) sub.push(groups?.[i] ? [] : undefined);
-  if (!(top > 0) || fitMax === -Infinity) return { aTop: top, target, share, pick, mu, sub, tot: tots };
-  const cs = choiceSets(acc, lineups, brand);
-  if (S.tq.length < nt) S.tq = new Float64Array(2 * nt), S.ta = new Float64Array(2 * nt), S.tp = new Float64Array(2 * nt), S.tr = new Uint8Array(2 * nt);
-  if (S.u.length < n) S.u = new Float64Array(2 * n), S.e = new Float64Array(2 * n), S.sh = new Float64Array(2 * n), S.off = new Int32Array(2 * n + 1);
-  const { tq, ta, tp, tr, u, e, sh, off } = S;
-  for (let i = 0, j = 0; i < n; i++) {
-    off[i] = j;
-    if (!on[i]) continue;
+    u[i] = -Infinity;
     const L = lineups[i];
-    const ri = sold?.[i];
-    for (let k = 0; k < L.length; k++, j++) {
-      const t = L[k];
-      tr[j] = ri && !ri[k] ? 0 : 1;
-      tq[j] = SHARE_SLOPE_G * (t.fit - fitMax);
-      ta[j] = t.a;
-      tp[j] = t.price;
-    }
+    if (!(acc[i] > 0 && brand[i] > 0 && L.length > 0)) continue;
+    const offers = offersOf(L.length, groups?.[i], sold?.[i]);
+    if (!offers.length) continue;
+    u[i] = providerOffer(L, offers, m, mu, tierW[i]) / mu;
+    if (u[i] > uMax) uMax = u[i];
   }
-  off[n] = nt;
-  const muB = muIn && muIn.length === B ? muIn : bandMu(lineups, brand, acc, top, B);
-  for (let b = 0; b < B; b++) {
-    const lo = (top * b) / B;
-    const hi = (top * (b + 1)) / B;
-    const w = hi - lo;
-    // μ_b: MK-6c the market's bandMu (the caller's, else here).
-    const m = Math.max(1e-12, muB[b]);
-    mu[b] = m;
-    let uMax = -Infinity;
-    for (let i = 0; i < n; i++) {
-      u[i] = -Infinity;
-      if (!on[i]) continue;
-      const pk = pick[i];
-      const j0 = off[i];
-      const j1 = off[i + 1];
-      const gi = groups?.[i];
-      const gu: number[] = [];
-      const gk: number[] = [];
-      for (let j = j0; j < j1; j++) {
-        if (!tr[j]) continue; // not on sale in this market
-        const a = ta[j];
-        // tierUtility, adequacy (P4: a ≥ hi gives (a − lo)/w ≥ 1 and a ≤ lo gives ≤ 0 under rounding, so the clamp's
-        // value is taken without the division there)
-        const x = tq[j] + (V * (hi <= lo ? (a >= hi ? 1 : 0) : a >= hi ? 1 : a <= lo ? 0 : Math.max(0, Math.min(1, (a - lo) / w))) - tp[j]) / m;
-        if (x > u[i]) {
-          u[i] = x;
-          pk[b] = j - j0;
-        }
-        if (gi) {
-          const g = gi[j - j0];
-          if (gu[g] === undefined || x > gu[g]) {
-            gu[g] = x;
-            gk[g] = j - j0;
-          }
-        }
-      }
-      if (gi) {
-        // RD-P03 / RF-P5: one nest per provider: its utility stays its best group's (u1); the band's share splits by e^u_g.
-        const tw = packed(j1 - j0, 0);
-        const u1 = u[i];
-        if (u1 > -Infinity) {
-          let z = 0;
-          for (let g = 0; g < gu.length; g++) if (gu[g] > -Infinity) z += Math.exp(gu[g] - u1);
-          for (let g = 0; g < gu.length; g++) if (gu[g] > -Infinity) tw[gk[g]] += Math.exp(gu[g] - u1) / z;
-        }
-        sub[i]![b] = tw;
-      }
-      if (u[i] > uMax) uMax = u[i];
-    }
-    for (let i = 0; i < n; i++) e[i] = u[i] === -Infinity ? 0 : brand[i] * Math.exp(u[i] - uMax);
-    let tot = bandSharesFast(cs, e, u, brand, sh, n);
-    if (Number.isNaN(tot)) tot = bandSharesPlain(cs, e, u, brand, sh, n);
-    tots[b] = tot;
-    if (tot > 0) for (let i = 0; i < n; i++) {
-      const x = sh[i] / tot;
-      share[i][b] = x;
-      target[i] += x / B;
-    }
-  }
-  return { aTop: top, target, share, pick, mu, sub, tot: tots };
+  u[n] = 0;
+  for (let i = 0; i < n; i++) e[i] = u[i] === -Infinity ? 0 : brand[i] * Math.exp(u[i] - uMax);
+  e[n] = Math.exp(-uMax);
+  const brandX = [...brand, 1];
+  const cs = choiceSets(withByHand(acc), [...lineups, BY_HAND], brandX);
+  let tot = sharesFast(cs, e, u, brandX, sh, nX);
+  if (Number.isNaN(tot)) tot = sharesPlain(cs, e, u, brandX, sh, nX);
+  let labs = 0;
+  for (let i = 0; i < n; i++) labs += sh[i];
+  if (labs > 0) for (let i = 0; i < n; i++) target[i] = sh[i] / labs;
+  return { target, tierW, labs: tot > 0 ? labs / tot : 0 };
 }
 
 /**
- * One sector's choice from its markets' choices (`w` the market's share of the work; weights sum 1; every part on the
- * same bands and μ, as surplusChoice gives with `sold`): target and band shares are the
- * weighted sums; a provider's tier split per band (sub) is the groups' splits weighted by their hours there (by the
- * group weights where no group buys from it); pick is the tier of the group with the most of its hours on the band. A
- * single part is returned as is.
+ * One sector's choice from its markets' choices (`w` the market's share of the work; weights sum 1): target and the labs'
+ * share are the weighted sums; a provider's tier split is its markets' splits weighted by its hours there (by the market
+ * weights where no market buys from it). A single part is returned as is.
  */
 export function mergeChoices(parts: readonly { w: number; ch: Choice }[]): Choice {
   if (parts.length === 1) return parts[0].ch;
   const c0 = parts[0].ch;
-  const n = c0.target.length;
-  const B = c0.mu.length;
-  const target = zeros(n);
-  const share: number[][] = [];
-  const pick: number[][] = [];
-  const sub: (number[][] | undefined)[] = [];
-  const tot = zeros(B);
-  for (const { w, ch } of parts) for (let b = 0; b < B; b++) tot[b] += w * (ch.tot?.[b] ?? 1);
-  for (let i = 0; i < n; i++) {
-    for (const { w, ch } of parts) target[i] += w * ch.target[i];
-    const sh = zeros(B);
-    const pk = packed(B, -1);
-    const hasSub = (c0.sub[i]?.length ?? 0) > 0;
-    const sb: number[][] = [];
-    for (let b = 0; b < B; b++) {
-      let best = -1;
-      let tw: number[] | undefined;
-      let fb: number[] | undefined;
-      for (const { w, ch } of parts) {
-        const x = w * (ch.share[i]?.[b] ?? 0);
-        sh[b] += x;
-        if (ch.pick[i][b] >= 0 && (pk[b] < 0 || x > best)) {
-          best = x;
-          pk[b] = ch.pick[i][b];
-        }
-        const g = ch.sub[i]?.[b];
-        if (hasSub && g) {
-          tw ??= packed(g.length, 0);
-          fb ??= packed(g.length, 0);
-          for (let k = 0; k < g.length; k++) {
-            tw[k] += x * g[k];
-            fb[k] += w * g[k];
-          }
-        }
-      }
-      if (hasSub) {
-        let row = tw ?? [];
-        if (tw && fb) {
-          if (sh[b] > 0) for (let k = 0; k < tw.length; k++) tw[k] /= sh[b];
-          else {
-            let z = 0;
-            for (const x of fb) z += x;
-            for (let k = 0; k < fb.length; k++) fb[k] = z > 0 ? fb[k] / z : 0;
-            row = fb;
-          }
-        }
-        sb.push(row);
+  const target = zeros(c0.target.length);
+  let labs = 0;
+  for (const { w, ch } of parts) {
+    labs += w * ch.labs;
+    for (let i = 0; i < target.length; i++) target[i] += w * ch.target[i];
+  }
+  const tierW = c0.tierW.map((row0, i) => {
+    const by = zeros(row0.length);
+    const fb = zeros(row0.length);
+    for (const { w, ch } of parts) {
+      const x = w * ch.target[i];
+      for (let k = 0; k < row0.length; k++) {
+        by[k] += x * ch.tierW[i][k];
+        fb[k] += w * ch.tierW[i][k];
       }
     }
-    share.push(sh);
-    pick.push(pk);
-    sub.push(hasSub ? sb : c0.sub[i] ? [] : undefined);
-  }
-  return { aTop: c0.aTop, target, share, pick, mu: c0.mu, sub, tot };
+    const row = by.some((x) => x > 0) ? by : fb;
+    let z = 0;
+    for (const x of row) z += x;
+    return z > 0 ? row.map((x) => x / z) : row;
+  });
+  return { target, tierW, labs };
 }
