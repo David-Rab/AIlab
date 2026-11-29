@@ -2349,8 +2349,11 @@ export interface WorldFxState {
    *  subscribe. A stock toward (p0 + p1·coverage)·(wtp ÷ price)^ε; empty entries start at their target. */
   paid: Record<RegionId, Record<string, number>>;
   /** MK-7 (design/MARKET.md M7): revenue ($B/yr) other sellers (provider key) earned yesterday from the buyers the
-   *  player's capacity-short products turned away (worldfx/revenue.ts); rival finance adds it to their market revenue. */
+   *  capacity-short products and rivals turned away (worldfx/revenue.ts); rival finance adds it to their market revenue. */
   spillRev?: Record<string, number>;
+  /** B6: revenue ($B/yr, at its own price) a closed rival or China lost yesterday on the buyers its serving compute could
+   *  not serve (provider key; worldfx/revenue.ts ration); rival finance subtracts it from their market revenue. */
+  cutRev?: Record<string, number>;
   /** US employment of 22–25-year-olds vs counterfactual, by sector (Canaries, research/16 §1A.2 step 8). */
   youthRel: Record<SectorId, number>;
   /** Friction added by major incidents (+0.05 each) and court rulings; decays over a year. Per sector. */

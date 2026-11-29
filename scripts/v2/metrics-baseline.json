@@ -170,9 +170,8 @@
       "src/engine/v2/worldfx/mix.ts::computeMix": 30,
       "src/engine/v2/worldfx/mix.ts::providersOf": 22,
       "src/engine/v2/worldfx/productView.ts::productReadouts": 24,
-      "src/engine/v2/worldfx/revenue.ts::applyRevenue": 22,
-      "src/engine/v2/worldfx/revenue.ts::divertOf": 16,
-      "src/engine/v2/worldfx/revenue.ts::ration": 103,
+      "src/engine/v2/worldfx/revenue.ts::applyRevenue": 20,
+      "src/engine/v2/worldfx/revenue.ts::ration": 75,
       "src/engine/v2/worldfx/revenue.ts::revenueReadout": 25,
       "src/engine/v2/worldfx/revenue.ts::servingSplit": 16,
       "src/engine/v2/worldfx/robots.ts::advanceRobots": 18,
@@ -233,7 +232,7 @@
   "escapes": {
     "asUnknownAs": 9,
     "any": 0,
-    "nonNull": 258,
+    "nonNull": 257,
     "tsDirectives": 0
   }
 }

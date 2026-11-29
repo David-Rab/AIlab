@@ -17,6 +17,9 @@
 //       the physical price
 //   S6  features are typed (enabler / horizon / scaffold) and apply to products and to internal agents
 //   S7  lint: no revenue, price, cost or sector reader uses serveCost, multiplierRef or the M bridge
+//   S8  NPC sellers on the same chain (MARKET-V4 B6): an NPC model's size is a function of its capability alone, anchored
+//       on the player's start model; a rival short of serving compute turns the excess away, re-chosen and billed at the
+//       receivers' prices (revenue.ts ration)
 //   C1–C6 consumer demand (A2b, research/22 §2–3): reach and paid share are stocks moving toward their targets;
 //       subscribers × price × 12 is the consumer line, independent of work hours; free users' need uses ≈ 9k tokens a
 //       weekly-user-day (grown with the frontier, under an allowance) and is cut first; a better model than the free tier
@@ -58,7 +61,7 @@ import { OPEN_MARKUP, appealOf, levelPaid, worldMix, type TierKind, type WorldMi
 import { offerGain, ratioChoice, type MarketWork, type Tier } from '../../src/engine/v2/worldfx/choice';
 import { levelOfCover } from '../../src/engine/v2/worldfx/levels';
 import { levelValueG } from '../../src/data/v2/market';
-import { revenueReadout, sectorSpendParts, servingPool } from '../../src/engine/v2/worldfx/revenue';
+import { revenueReadout, sectorSpendParts, sellerCaps, servingPool } from '../../src/engine/v2/worldfx/revenue';
 import { aiWorkTargets, personHoursOf, sectorHoursOf } from '../../src/engine/v2/worldfx/use';
 import { REGION_SCALE, SECTORS } from '../../src/data/v2/sectors';
 import { BUY_BETA, CHAT_BETA, LINEUP, OPEN_PLAN_SHARE, PLAN_MARKUP, PRICE_FLOOR, PRICE_TAU, WIN_SHARE_FRACTION } from '../../src/data/v2/serving';
@@ -71,7 +74,9 @@ import { consumerUse, workBilling } from '../../src/engine/v2/worldfx/readouts';
 import { monitorOverhead } from '../../src/engine/v2/models/products';
 import { paramsOfVersion, planRun } from '../../src/engine/v2/models/runs';
 import { DISTILL } from '../../src/data/v2/runDesign';
-import { baseParams, fptOfParams, npcDecodeU, npcServeFpt, npcServeOom } from '../../src/engine/v2/npc/model';
+import { baseParams, fptOfParams, fptOfSimpleModel, npcDecodeU, npcServeFpt, npcServeOom } from '../../src/engine/v2/npc/model';
+import { npcModelFlop, setNpcModel } from '../../src/engine/v2/npc/lab';
+import { gV0 } from '../../src/engine/v2/models/capability';
 import { SERVE_FLOP_MAX, TOK_MIN, TOK_PER_RL_OOM, INTERNAL_TOKENS_PER_WORK_HOUR, U_DECODE, U_DECODE_MAX, U_PREFILL } from '../../src/data/v2/workTypes';
 import { SERVE_RATE0 } from '../../src/data/v2/npcLabs';
 import { decodeUtilNow, decodeUtilOf, rlGOfBuild, serveFlopOomOf, serveNow, SERVE_U_OOM } from '../../src/engine/v2/models/stacks';
@@ -124,10 +129,10 @@ function cloneVersion(s: GameStateV2, from: ModelVersion, id: string, over: Part
   check(near(o2.cost, 2 * o1.cost) && o2.price > o1.price, 'S1 a model with twice the active parameters costs twice as much per work-hour (and is priced higher)', `$${o1.cost.toFixed(2)} → $${o2.cost.toFixed(2)} per work-hour`);
   const g0 = workFit(s, v0, 'SWE').fit;
   void g0;
-  // Model v3 F1: a rival serves its own base: 10× the training FLOP at the same tokens per parameter is √10 × the active
+  // Model v3 F1: an NPC model serves its own base: 10× the training FLOP at the same tokens per parameter is √10 × the active
   // parameters and FLOP per token (N = √(FLOP/(6·tpp))), whatever its recipe.
   const rb = (flop: number, _e = 0) => fptOfParams(baseParams(flop));
-  check(near(rb(3e27, 0) / rb(3e26, 0), Math.sqrt(10)) && rb(3e26, 0) === rb(3e26, 2), 'S1 rivals: FLOP per token from their own base (×√10 per 10× training FLOP, not from G)', `${(rb(3e27, 0) / rb(3e26, 0)).toFixed(3)}×`);
+  check(near(rb(3e27, 0) / rb(3e26, 0), Math.sqrt(10)) && rb(3e26, 0) === rb(3e26, 2), 'S1 NPC models: FLOP per token from their own base (×√10 per 10× training FLOP)', `${(rb(3e27, 0) / rb(3e26, 0)).toFixed(3)}×`);
 }
 
 // ───────── S2 capacity ∝ H100e; revenue = min(demand, capacity) × price ─────────
@@ -1205,6 +1210,47 @@ for (const [label, s] of [['day 1', fresh()], ['day 400', fixture(400)], ['day 9
   const v = versionById(s, api.versionId)!;
   check(appealOf({ ...v, appeal: 0.7, design: { ...v.design, pref: 'minimal' } }) === 0.7 && appealOf({ ...v, appeal: undefined }) === 1,
     'RD-B11 B41 the consumer market reads a version\'s own appeal (minimal 0.7, as the Models card shows), not a second table');
+}
+
+// ───────── S8 (MARKET-V4 B6) NPC sellers on the same chain: size from capability; serving capacity binds ─────────
+{
+  const s = fixture(400);
+  const w = s.hidden.timeline;
+  // Size: one rule for every lab, a function of the model's capability G alone (npc/lab.ts npcModelFlop), anchored so the
+  // player's start model V0 has its own size; a bigger G is a bigger model; each public model sits on the rule.
+  const v0 = s.player.models.versions[0];
+  const probe = { ...s.rivals[0].publicModel!, id: 'probe', name: 'probe' };
+  setNpcModel(s, probe, gV0(w));
+  check(near(fptOfSimpleModel(probe), v0.fpt, 1e-9), 'S8 an NPC model at V0\'s capability is V0\'s size (the rule is anchored on the player\'s start model)', `${(fptOfSimpleModel(probe) / 1e9).toFixed(0)} vs ${(v0.fpt / 1e9).toFixed(0)} GFLOP per token`);
+  setNpcModel(s, probe, gV0(w) + 0.5);
+  const up = fptOfSimpleModel(probe);
+  setNpcModel(s, probe, gV0(w) + 1);
+  check(up > v0.fpt && fptOfSimpleModel(probe) > up, 'S8 a more capable NPC model is bigger (the frontier run grows along the reference path)');
+  const labs = [...s.rivals, s.china.lab].filter((r) => r.publicModel);
+  check(labs.length >= 5 && labs.every((r) => near(fptOfSimpleModel(r.publicModel!), fptOfParams(baseParams(npcModelFlop(s, r.publicModel!.G))), 1e-9)),
+    'S8 every NPC public model\'s FLOP per token is the rule\'s at its capability, whatever its lab\'s compute', labs.map((r) => `${r.core.id} ${(r.core.computeOnline / 1e3).toFixed(0)}k → ${(fptOfSimpleModel(r.publicModel!) / 1e9).toFixed(0)}G`).join(', '));
+  // Capacity: a closed rival with a twentieth of its compute serves only what that compute holds; the rest of its buyers are
+  // turned away, re-choose in their market and are billed at the receivers' prices; with ample compute nobody is turned away.
+  const mix0 = worldMix(s);
+  const caps0 = sellerCaps(s, mix0);
+  const key = mix0.providers.filter((q) => !q.open && q.key !== 'player' && (caps0.get(q.key)?.ownSec ?? 0) > 0).sort((a, b) => caps0.get(b.key)!.ownSec - caps0.get(a.key)!.ownSec)[0].key;
+  const labOf = (st: GameStateV2) => [...st.rivals, st.china.lab].find((r) => r.core.id === key)!;
+  const ample = structuredClone(s);
+  labOf(ample).core.computeOnline *= 20;
+  const short = structuredClone(s);
+  labOf(short).core.computeOnline /= 20;
+  const rdAmple = revenueReadout(ample);
+  const mixS = worldMix(short);
+  const capS = sellerCaps(short, mixS).get(key)!;
+  const rdS = revenueReadout(short, mixS);
+  const away = rdS.rivalAway[key];
+  const parts = away ? Object.values(away.to).reduce((a, x) => a + x.hours, 0) : 0;
+  check(!rdAmple.rivalAway[key] && !rdAmple.cutRev[key], 'S8 a rival with ample serving compute turns nobody away');
+  check(capS.frSec < 1 && !!away && away.hours > 0 && near(parts, away.hours, 1e-9) && rdS.cutRev[key] > 0 && near(rdS.cutRev[key], away.dollars, 1e-9),
+    'S8 a rival short of serving compute turns its excess work-hours away, every one of them to a destination or to no AI, and loses that revenue',
+    `${key}: serves ${(capS.frSec * 100).toFixed(0)}% of its paying buyers, turns away ${((away?.hours ?? 0) / 1e9).toFixed(2)}B work-hours ($${(rdS.cutRev[key] ?? 0).toFixed(2)}B/yr)`);
+  const got = Object.entries(away?.to ?? {}).filter(([k]) => k !== 'none').reduce((a, [, v]) => a + v.dollars, 0);
+  check(got > 0 && got < 2 * (away?.dollars ?? 0), 'S8 the turned-away work-hours are billed to the sellers that take them, at their own prices', `$${got.toFixed(3)}B/yr received for $${(away?.dollars ?? 0).toFixed(3)}B/yr turned away`);
 }
 
 finish('serving');

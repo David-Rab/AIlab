@@ -4,13 +4,12 @@
 // stocks at their sourced 2026 values (F7.revenue2026, the diagnostic of the RefBot economy collapse), plus the software
 // hire-rate date.
 import { REGIONS, SECTORS } from '../../../src/data/v2/sectors';
-import { RIVAL_GROWTH, rentalBase, spotRental } from '../../../src/engine/v2/compute/market';
+import { rentalBase, spotRental } from '../../../src/engine/v2/compute/market';
 import { defaultSetupV2, newGame } from '../../../src/engine/v2/core/init';
 import { dayOfDate } from '../../../src/engine/v2/core/time';
 import { storyNow } from '../../../src/engine/v2/finance/story';
-import { cPlanQ, setNpcModel } from '../../../src/engine/v2/npc/lab';
+import { setNpcModel } from '../../../src/engine/v2/npc/lab';
 import { refGAt } from '../../../src/engine/v2/npc/reference';
-import { refTotal } from '../../../src/engine/v2/production/ces';
 import { worldMix } from '../../../src/engine/v2/worldfx/mix';
 import { consumerUse, workUse } from '../../../src/engine/v2/worldfx/readouts';
 import { labMarketRevenue, revenueReadout, sectorSpendParts } from '../../../src/engine/v2/worldfx/revenue';
@@ -61,16 +60,13 @@ function setSourced2026Stocks(s: GameStateV2) {
 export function putLabsAtReference(s: GameStateV2, y: number) {
   const yr = Math.floor(y);
   s.time.day = dayOfDate(START, `${yr}-01-01`) + Math.round((y - yr) * 365.25);
-  const w = s.hidden.timeline;
   const lead = s.rivals.reduce((a, r) => (r.npc.d < a.npc.d ? r : a));
   for (const r of s.rivals) {
     const G = refGAt(s, r === lead ? y : y - r.npc.d / 365.25);
-    const C = r === lead ? refTotal(w, y) : cPlanQ(s, r, 0);
-    for (const m of [r.internal, r.publicModel]) if (m) setNpcModel(w, m, G, C, y);
+    for (const m of [r.internal, r.publicModel]) if (m) setNpcModel(s, m, G);
   }
   const cn = s.china.lab;
-  const cnC = cn.npc.c0 * Math.pow(RIVAL_GROWTH, y - 2025.5);
-  for (const m of [cn.internal, cn.publicModel]) if (m) setNpcModel(w, m, refGAt(s, y - cn.npc.d / 365.25), cnC, y);
+  for (const m of [cn.internal, cn.publicModel]) if (m) setNpcModel(s, m, refGAt(s, y - cn.npc.d / 365.25));
   for (const d of s.player.deployments) d.status = 'withdrawn';
 }
 
@@ -116,7 +112,7 @@ export function estimates(): Estimate[] {
   // ── revenue at reference capability: the diagnostic of the integrated economy collapse ──
   // The chain is long on purpose (every step an engine function or a field write):
   //   newGame → setSourced2026Stocks (readouts workUse steers the sector, reach and paid fields)
-  //   → putLabsAtReference (refGAt, refTotal, cPlanQ, setNpcModel on every lab; the player's products withdrawn)
+  //   → putLabsAtReference (refGAt, setNpcModel on every lab; the player's products withdrawn)
   //   → worldMix → labMarketRevenue per lab (sector hours × price × share, plus chat users × paid × price).
   {
     const s = newState();
@@ -132,7 +128,7 @@ export function estimates(): Estimate[] {
       : 'between the two: parameters are part of it';
     console.log(`  [diagnostic F7.revenue2026] labs at the reference frontier, sourced mid-2026 stocks: lead lab ${leader.key} $${leader.v.toFixed(1)}B/yr, all labs $${total.toFixed(1)}B/yr (${rev.map((r) => `${r.key} ${r.v.toFixed(1)}`).join(', ')}) → ${verdict}`);
     rows.push(estOf('F7.revenue2026', `lead lab $${leader.v.toFixed(1)}B/yr, all labs $${total.toFixed(1)}B/yr`, leader.v,
-      'newGame → setSourced2026Stocks(workUse, workBilling) → putLabsAtReference(refGAt, refTotal, cPlanQ, setNpcModel) → worldMix → labMarketRevenue (demand side: serving capacity not applied), mid-2026 run-rate', 'demand'));
+      'newGame → setSourced2026Stocks(workUse, workBilling) → putLabsAtReference(refGAt, setNpcModel) → worldMix → labMarketRevenue (demand side: serving capacity not applied), mid-2026 run-rate', 'demand'));
   }
 
   // ── W.hireRate10: the first year the software hire rate is at or below 10% with the labs at the reference ──

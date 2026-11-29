@@ -3,7 +3,6 @@ import { clamp } from '../../rng';
 import { lagDays } from '../models/capability';
 import { npcG, setNpcModel } from '../npc/lab';
 import { theft } from '../npc/shocks';
-import { decimalYear } from '../core/time';
 import { bestPlayerVersion, CHINA_ID } from '../models/labs';
 import type { GameStateV2, LabId, RivalLab, SecurityState, SystemCtx } from '../types';
 import { request } from '../events/request';
@@ -90,7 +89,7 @@ function chinaHoldsStolen(s: GameStateV2, ctx: SystemCtx, stolenG: number, id: s
   const cn = s.china.lab;
   if (!(theft(s, stolenG) > 0)) return false;
   cn.internal = { ...cn.internal, id, name, day: ctx.day, isPublic: false, openWeights: false, stolenFrom: from };
-  setNpcModel(s.hidden.timeline, cn.internal, npcG(s, cn), cn.core.computeOnline, decimalYear(s));
+  setNpcModel(s, cn.internal, npcG(s, cn));
   return true;
 }
 
