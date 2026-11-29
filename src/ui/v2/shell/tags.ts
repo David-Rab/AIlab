@@ -1,4 +1,4 @@
-// Tags: the one notification channel (design/ux/uifix/TAGS.md). A tag sits on one sub-tab (panel + tab) and is one of
+// Tags: the one notification channel (design/ux/TAGS.md). A tag sits on one sub-tab (panel + tab) and is one of
 // two kinds. NEW: a log entry the engine tagged at its call site (LogEntry.tag = a "new" type id below); it shows
 // while its day is after the day the player last looked at that sub-tab (GameStateV2.tagSeen), for at most 60 days.
 // NEEDS YOU: a live problem, a pure selector over visible state; it shows while the condition holds. This table is the

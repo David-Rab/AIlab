@@ -2,7 +2,7 @@
 
 Designer's list of 9 items (tags, tooltips, nav order, allocation locks, allocation group, run shares, distill sizes,
 race, compute charts). Evidence: SURVEY.md (alloc/runs/distill/charts), NOTIF-INVENTORY.md (notifications),
-RACE-DIAG.md (race). Spec for tags: TAGS.md.
+RACE-DIAG.md (race). Spec for tags: design/ux/TAGS.md (live spec).
 
 ## Designer decisions (2026-11-29)
 - Tags: catalog in TAGS.md approved; render a mockup before wiring.
