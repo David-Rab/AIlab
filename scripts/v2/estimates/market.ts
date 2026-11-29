@@ -8,7 +8,8 @@ import { RIVAL_GROWTH, rentalBase, spotRental } from '../../../src/engine/v2/com
 import { defaultSetupV2, newGame } from '../../../src/engine/v2/core/init';
 import { dayOfDate } from '../../../src/engine/v2/core/time';
 import { storyNow } from '../../../src/engine/v2/finance/story';
-import { cPlanQ, refGAt, setNpcModel } from '../../../src/engine/v2/npc/lab';
+import { cPlanQ, setNpcModel } from '../../../src/engine/v2/npc/lab';
+import { refGAt } from '../../../src/engine/v2/npc/reference';
 import { refTotal } from '../../../src/engine/v2/production/ces';
 import { worldMix } from '../../../src/engine/v2/worldfx/mix';
 import { consumerUse, workUse } from '../../../src/engine/v2/worldfx/readouts';

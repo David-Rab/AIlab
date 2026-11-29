@@ -1046,7 +1046,7 @@ async function b2Check(where) {
 }
 // ───────────────────────── B3: World › Sectors (day 1, 400, 900) ─────────────────────────
 // The sector card shows adoption in two units (W and the hours of use vs the work done by AI A, values equal to the
-// state), the limits attention / F / K / 1 − R with the binding one and the providers' cost of an AI work-hour vs the
+// state), the limits F / K / 1 − R with the binding one and the providers' cost of an AI work-hour vs the
 // wage; every row opens a tooltip; the work-type tooltip has the work data; a cell click selects the sector; every new
 // term is reached.
 const B3_TERMS = ['workersUsingAI', 'hoursOfUse', 'workLeverage', 'costGate', 'feasibility', 'aiWorkHourCost', 'verifiability'];
@@ -1088,7 +1088,7 @@ async function b3Check(where, shotName) {
   ok(`B3 ${where}: no providers table; a link to Finance › Story instead`, c.ref && !(await page.$('[data-provider]')), '');
   ok(`B3 ${where}: no clipped numbers on the sector card`, c.clipped.length === 0, c.clipped.join(' | '));
   // Tooltips on every row.
-  const rows = ['ws-W', 'ws-U', 'ws-A', 'ws-lim-attention', 'ws-lim-capability', 'ws-lim-cost', 'ws-lim-friction', 'ws-binding', 'ws-worktype'];
+  const rows = ['ws-W', 'ws-U', 'ws-A', 'ws-lim-capability', 'ws-lim-cost', 'ws-lim-friction', 'ws-binding', 'ws-worktype'];
   let tipped = 0;
   const miss = [];
   const texts = {};

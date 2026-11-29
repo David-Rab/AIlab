@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { CONSUMER_MKT } from '../../../src/data/v2/serving';
-import { TOKENS_PER_WORK_HOUR } from '../../../src/data/v2/workTypes';
+import { INTERNAL_TOKENS_PER_WORK_HOUR } from '../../../src/data/v2/workTypes';
 import { SECTORS } from '../../../src/data/v2/sectors';
 import { defaultSetupV2, newGame } from '../../../src/engine/v2/core/init';
 import { tick } from '../../../src/engine/v2/core/loop';
@@ -92,7 +92,7 @@ export function targets(): Target[] {
   {
     const states = [fixture(0), fixture(900)];
     const fixedG = workFit(states[0], states[0].player.models.versions[0], 'SWE').fit; // V0's capability, held fixed
-    const tok = TOKENS_PER_WORK_HOUR;
+    const tok = INTERNAL_TOKENS_PER_WORK_HOUR;
     const snaps = states.map((st) => {
       const c = cheapestAt(st, fixedG)!;
       const tau = tokEff(versionById(st, c.versionId)!); // a student reasons like its teacher (it learns from its traces)

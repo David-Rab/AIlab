@@ -12,7 +12,7 @@
 //    fits better than a flat bonus"), and certification in the sectors it covers that have one (M14: CERT_SECTORS,
 //    CERT_DAYS, CERT_CASH, CERT_FRICTION_CUT below).
 //  - General: one of today's feature forms (horizon ×, task enabler share, Chat appeal) or Agent mode (autonomous
-//    sessions: leverage above attended use, gated on the model's measured time horizon ≥ AGENT_TASK_HOURS).
+//    sessions, gated on the model's measured time horizon ≥ AGENT_TASK_HOURS; MARKET-V4 B5: no demand effect).
 //
 // Conversion of a benchmark gain to ΔG (stated per tool): coverage a_w = σ((F − θ)/s) × P(H) (data/v2/workTypes.ts
 // COVER, s = 0.8 OOM), so a success-rate change p0 → p1 on the same model is a logit shift Δℓ = logit p1 − logit p0 and
@@ -223,7 +223,7 @@ export const PRODUCT_TOOLS: ProductToolDef[] = [
     // afford +0.3 [D]: the deleted Agents channel's CHANNEL_AFFORD 0.8 over API's 0.5 (data/v2/danger.ts).
     // Build 8 TW, $0.05B [D] (two product launches' LAUNCH_TW).
     fx: [], agentGateH: AGENT_TASK_HOURS, afford: 0.3,
-    effect: `Buyers hand the model whole tasks it does alone, many at once (more than one work-hour per hour of use); needs a model with a time horizon of at least ${AGENT_TASK_HOURS} h`,
+    effect: `Buyers hand the model whole tasks it does alone, many at once; needs a model with a time horizon of at least ${AGENT_TASK_HOURS} h`,
     risk: 'Affordances +0.3 and half-day tasks run without a person (autonomy in its incident odds)',
     shipped: {
       leader: { date: '2025-07-17', checked: true, what: 'ChatGPT agent' },

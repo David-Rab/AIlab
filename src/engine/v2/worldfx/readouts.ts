@@ -5,10 +5,9 @@ import { ECON, REGIONS, SECTORS } from '../../../data/v2/sectors';
 import type { GameStateV2, Money, RegionId } from '../types';
 import { sectorHoursOf } from './use';
 import { CONSUMER_MKT } from '../../../data/v2/serving';
-import { TOKENS_PER_WORK_HOUR } from '../../../data/v2/workTypes';
 import { worldMix, type WorldMix } from './mix';
 import { consumerSpend, consumerUsers, regionSubscribers, sectorSpendParts } from './revenue';
-import { lineupVersions, reachTarget, tokEff } from './serving';
+import { billedTokensPerWorkHour, lineupVersions, reachTarget, tokEff, tokenGrowth } from './serving';
 import { versionById } from '../models/labs';
 
 /** Share of the work-hours of US remote-work (pure cognitive) sectors AI does (AI 2027 Oct 2027: 25% of remote-work
@@ -41,7 +40,7 @@ export function firmAdoption(s: GameStateV2): number {
 /** A2a, employment-weighted over a region's sectors: `use` the person-hours of AI use as a share of all work-hours (US:
  *  the RPS "hours with AI assistance", research/22 §1: 4.1% Q3 2024, 6.3% Q2 2026), `workers` the share of workers
  *  who use AI at work (RPS 39–41% in 2026), `ai` the share of the work-hours AI does (RPS "hours saved" 2.2% in 2026)
- *  and `perUse` the AI work-hours per person-hour of use (the realised leverage; RPS 0.35 saved per hour of use). Firm
+ *  and `perUse` the AI work-hours per person-hour of use (a readout; RPS 0.35 saved per hour of use). Firm
  *  adoption above stays a separate (firm-weighted) quantity. */
 export function workUse(s: GameStateV2, r: RegionId = 'US'): { use: number; workers: number; ai: number; perUse: number } {
   let p = 0;
@@ -92,21 +91,21 @@ export function consumerUse(s: GameStateV2, mix: WorldMix = worldMix(s)): { regi
 }
 
 export interface BillingRead {
-  /** Person-hours of use a year (P); AI work-hours a year (A·H0) and the work demand H* [work-hours]. */
-  person: number; ai: number; demand: number;
+  /** Person-hours of use a year (P); AI work-hours a year (A·H0) [work-hours]. */
+  person: number; ai: number;
   /** The workers who use AI (W·E). */
   workers: number;
   /** Business spend on AI work-hours ($B/yr, all providers). */
   spendWork: Money;
-  /** FLOP-bearing tokens a day of the AI work-hours (the work-hour token table). The rest of the workers' use runs on
-   *  consumer apps (counted there). */
+  /** Billed tokens a day of the AI work-hours (cache reads, uncached input, output × τ: BUSINESS_TOKENS). The rest of
+   *  the workers' use runs on consumer apps (counted there). */
   tokWork: number;
 }
 /** What business pays for work and what it costs in tokens, by region and in the world; consumer tokens a day (paying and
  *  free users, A2b budgets). Reported for the World panel (B3) and the serving tests. */
 export function workBilling(s: GameStateV2, mix: WorldMix = worldMix(s)): { regions: Record<RegionId, BillingRead>; world: BillingRead; consumerTokens: number } {
   const pi = mix.providers.findIndex((p) => p.key === 'player');
-  const z = (): BillingRead => ({ person: 0, ai: 0, demand: 0, workers: 0, spendWork: 0, tokWork: 0 });
+  const z = (): BillingRead => ({ person: 0, ai: 0, workers: 0, spendWork: 0, tokWork: 0 });
   const regions = { US: z(), CN: z(), ROW: z() } as Record<RegionId, BillingRead>;
   const world = z();
   // MKT (D10's open readout item): the tokens a day count the reasoning tokens of the models bought, τ on the output
@@ -125,6 +124,7 @@ export function workBilling(s: GameStateV2, mix: WorldMix = worldMix(s)): { regi
     return tau;
   };
   const outW = (tk: { input: number; output: number }, tau: number) => tk.input + tk.output * tau;
+  const growth = tokenGrowth(s);
   for (const r of REGIONS) {
     const x = regions[r];
     for (const def of SECTORS) {
@@ -137,11 +137,10 @@ export function workBilling(s: GameStateV2, mix: WorldMix = worldMix(s)): { regi
         const sh = m.share[i];
         if (!sh) continue;
         const tau = i === pi ? depTau(m.playerDep, m.playerDep ? m.playerTierW[m.playerDep] : undefined) : tauRival[i];
-        tokW += m.work[i] * outW(TOKENS_PER_WORK_HOUR, tau);
+        tokW += m.work[i] * billedTokensPerWorkHour(growth, tau);
       }
       x.person += h.person;
       x.ai += h.ai;
-      x.demand += m.Hstar;
       x.workers += st.W * st.E;
       x.spendWork += p.spend;
       x.tokWork += tokW / 365;

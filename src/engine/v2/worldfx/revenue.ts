@@ -3,7 +3,7 @@
 // design/MARKET-V4.md B2). Owner: WS5.
 //
 //   work_s,r,i  = provider i's AI work-hours a year in a sector × region (worldfx/mix.ts SectorMix.work: A·E0·2000 split
-//                 by each provider's term in A*, worldfx/use.ts aiWorkTerms), billed per work-hour at its list price
+//                 by each provider's part of A*, worldfx/use.ts aiWorkTargets), billed per work-hour at its list price
 //                 (MARKET-V4 B4: the going rate within the floor and the value of an hour at the tier's level, × the
 //                 stance; worldfx/mix.ts playerLines)
 //   business is billed per work-hour only (no seats, MARKET-V4 V7)
@@ -372,8 +372,8 @@ const keptShareOf = (d: Deployment) => kycDemandFactor(d) * productUsageMult(d);
 
 /** A player sector product on one sector: its main offer and its lineup. */
 interface Row { d: Deployment; o: Offer; line: Offer[] }
-/** The player's demand in one sector × region (MARKET-V4 B2, B3): its AI work-hours here (SectorMix.work, the A·H0 share its
- *  leverage and coverage earn) split between its products by the buyers' choice (playerProdW: a product's own market),
+/** The player's demand in one sector × region (MARKET-V4 B2, B3): its AI work-hours here (SectorMix.work, the part of A·H0 its
+ *  share, coverage, cost gate and autonomy earn) split between its products by the buyers' choice (playerProdW: a product's own market),
  *  each billed per work-hour at its lineup's list prices here (mix playerLines: within the floor and the value of an hour at
  *  each tier's level) by its buyers' tier mix (playerTierW). Adds to each product's Acc and its MK-7 cell. */
 function playerSectorDemand(r: RegionId, sid: SectorId, m: SectorMix, pi: number, rows: readonly Row[], acc: Map<string, Acc>, cells: Map<string, Cell[]>) {
@@ -601,8 +601,8 @@ interface CCell { r: RegionId; subs: number; dem: Money }
 interface Divert { to: number[]; prod: Record<string, number>; none: number }
 
 /** MK-7: the diversion of product `dep`'s buyers from choice `base` (with it) to `alt` (the same without it): each other
- *  seller's gain (shares of all buyers: target × Choice.labs) over `dep`'s share; the rest (those who now do the work by
- *  hand) no AI. A product the choice gives no share (its buyers come from the stock): the alternative's shares. */
+ *  seller's gain (shares of all buyers: target × Choice.labs) over `dep`'s share; the rest (where no other offer gains
+ *  anything) no AI. A product the choice gives no share (its buyers come from the stock): the alternative's shares. */
 function divertOf(base: Choice, alt: Choice, p: number, tierDep: readonly string[], dep: string): Divert {
   const n = base.target.length;
   const to: number[] = [];

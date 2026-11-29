@@ -13,9 +13,8 @@ import { SERIES_ANCHOR } from '../../../data/v2/timelineSeries';
 import { CHINA_POSTURE_BASE, KIND_CLAUSE, KIND_POSTURES } from '../../../data/v2/postures';
 import { PRE_GAME_G_PER_YEAR, REFERENCE_BASE } from '../../../data/v2/runDesign';
 import { flopOfDesign } from '../models/effective';
-import { clockOfG, refG } from './reference';
-import { refYear } from './shocks';
-import { anchorOffset, gV0 } from '../models/capability';
+import { clockOfG, refGAt, refYear } from './reference';
+import { gV0 } from '../models/capability';
 import { baseParams, setModelG } from './model';
 import { seedRivalLineup } from './market';
 import { referenceProfileModel } from '../departments/workfit';
@@ -61,18 +60,6 @@ const LEADER_DAY0_RUN = 1e6 * 0.4;
 
 // ───────────────────────────── the reference frontier, extended ─────────────────────────────
 
-/** G of the reference frontier at clock year `y`: refG on the game's draw; before the anchor (2025.445) it falls back
- *  at the stated pre-game pace PRE_GAME_G_PER_YEAR (the rate the start gaps in months were converted at, RD-L03); in a
- *  world without a draw (a game built without a seed), the anchor G(V0) + anchorOffset (models/capability.ts) + the pre-game
- *  pace × (y − anchor) [D stand-in]. */
-export function refGAt(s: Pick<GameStateV2, 'setup' | 'hidden'>, y: number): number {
-  const g0 = gV0(s.hidden.timeline) + anchorOffset(s.hidden.timeline);
-  if (y <= SERIES_ANCHOR) {
-    const a = refG(s, SERIES_ANCHOR) ?? g0;
-    return a - (SERIES_ANCHOR - y) * PRE_GAME_G_PER_YEAR;
-  }
-  return refG(s, y) ?? g0 + (y - SERIES_ANCHOR) * PRE_GAME_G_PER_YEAR;
-}
 /** The inverse of refGAt: the earliest clock year the reference reaches G (Infinity: never on this run). */
 export function clockOfGAt(s: Pick<GameStateV2, 'setup' | 'hidden'>, G: number): number {
   const a = refGAt(s, SERIES_ANCHOR);

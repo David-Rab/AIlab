@@ -1,15 +1,14 @@
 // B3: the World panel's sector view (design/archive/V3-BUILD.md "B3 notes"; design/MARKET-V4.md B2). Output-only readouts of
 // what the sector economics (worldfx/sectors.ts, mix.ts, serving.ts, use.ts, revenue.ts) already compute, in their units:
 // workers using AI W and their person-hours of use P, the share of the work-hours AI does A and its target A* (each
-// provider's attention side P·L vs its capability side), coverage F, cost gate K, friction R and the binding limit, who
-// pays, providers' leverage and prices vs the wage, and the sector's work type. No mechanism, no state.
+// provider's part of it), coverage F, cost gate K, friction R and the binding limit, who pays, providers' prices and
+// buyer's cost vs the wage, and the sector's work type. No mechanism, no state.
 import { ECON, REGIONS, SECTORS, SECTOR_BY_ID, USE_ANCHORS, type UseAnchor } from '../../../data/v2/sectors';
 import { SECTOR_WORK } from '../../../data/v2/serving';
-import { TOKENS_PER_WORK_HOUR } from '../../../data/v2/workTypes';
 import type { DomainId, GameStateV2, RegionId, SectorId, SectorState } from '../types';
 import { worldMix, type WorldMix } from './mix';
 import { sectorSpendParts } from './revenue';
-import { SECTOR_COG, sectorTheta, wagePerHour } from './serving';
+import { SECTOR_COG, billedTokensPerWorkHour, sectorTheta, tokenGrowth, wagePerHour } from './serving';
 import { sectorHoursOf, useIntensityOf, workerTarget } from './use';
 import { workBilling, workUse } from './readouts';
 
@@ -24,15 +23,13 @@ export interface SectorProviderRead {
   fit: number;
   cover: number;
   /** Price per work-hour ($); the buyer's cost per AI work-hour (price + wage ÷ λ) and its cost gate
-   *  σ(ln(wage ÷ cost)/0.7); leverage L (work-hours per person-hour of use, after the gate). */
+   *  σ(ln(wage ÷ cost)/0.7); its autonomy (1, or ATTENDED_AI_SHARE where a person attends every AI work-hour). */
   price: number;
   buyerCost: number;
   gate: number;
-  lev: number;
-  /** Its two sides of A* (work-hours a year, before its share): what its users' attention drives (P·L) and what its
-   *  models can do where the buyer gains (coverage × gate × (1 − R) × H*); and its AI work-hours a year here. */
-  attention: number;
-  capability: number;
+  autonomy: number;
+  /** Its part of the target A* (share × coverage × gate × (1 − R) × autonomy) and its AI work-hours a year here. */
+  part: number;
   aiHours: number;
 }
 
@@ -60,16 +57,14 @@ export interface SectorRead {
   K: number;
   R: number;
   binding: SectorState['binding'];
-  /** Hours a year: person-hours of use [person-hours]; AI work-hours and the work demand H* [work-hours], with its
-   *  expansion factor 1 + η·CR; spend on the AI work-hours ($B/yr). */
-  hours: { person: number; ai: number; demand: number };
-  expansion: number;
+  /** Hours a year: person-hours of use [person-hours]; AI work-hours [work-hours]; spend on the AI work-hours ($B/yr). */
+  hours: { person: number; ai: number };
   spend: number;
   /** Share-weighted price per work-hour and buyer's cost per AI work-hour ($). */
   price: number;
   buyerCost: number;
   /** Work type: cognitive domain weights (renormalised without PHYS), PHYS share, task length (h), verifiability,
-   *  horizon domain; median professional θ vs the best offer's fit (OOM); tokens per work-hour. */
+   *  horizon domain; median professional θ vs the best offer's fit (OOM); billed tokens per work-hour today (τ 1). */
   work: { weights: [DomainId, number][]; physW: number; H: number; v: number; horizon: DomainId; theta: number; bestFit: number; tokWork: number };
   providers: SectorProviderRead[];
   /** The player's customer stock and target here (0 without a product in this sector). */
@@ -85,19 +80,15 @@ export interface RegionWorkRead {
   workers: number;
   ai: number;
   perUse: number;
-  /** AI work-hours a year and the work demand H*, all sectors. */
+  /** AI work-hours a year, all sectors. */
   aiHours: number;
-  demand: number;
 }
-
-const tok = (t: { input: number; output: number }) => t.input + t.output;
 
 function readSector(s: GameStateV2, mix: WorldMix, r: RegionId, sid: SectorId): SectorRead {
   const def = SECTOR_BY_ID[sid];
   const st = s.world.sectors[r][sid];
   const m = mix.sec[r][sid];
   const wage = wagePerHour(sid, r);
-  const room = Math.max(0, 1 - st.R) * m.Hstar;
   const providers: SectorProviderRead[] = [];
   let bestFit = -Infinity;
   let aCog = 0;
@@ -112,7 +103,7 @@ function readSector(s: GameStateV2, mix: WorldMix, r: RegionId, sid: SectorId): 
     if (m.fit[i] > bestFit) bestFit = m.fit[i];
     providers.push({
       key: p.key, open: p.open, share: m.share[i], target: m.target[i], fit: m.fit[i], cover: m.cover[i], price: m.prices[i],
-      buyerCost: m.buyerCost[i], gate: m.gate[i], lev: m.lev[i], attention: m.person * m.lev[i], capability: m.cap[i] * room, aiHours: m.work[i],
+      buyerCost: m.buyerCost[i], gate: m.gate[i], autonomy: m.autonomy[i], part: m.term[i], aiHours: m.work[i],
     });
   });
   providers.sort((a, b) => b.share - a.share || b.target - a.target);
@@ -127,12 +118,12 @@ function readSector(s: GameStateV2, mix: WorldMix, r: RegionId, sid: SectorId): 
     A: st.A, Astar: st.Astar, firms: 1 - Math.exp(-ECON.firmK * st.A),
     W: st.W, Wstar: workerTarget(def, r, st.F), use: h.H0 > 0 ? h.person / h.H0 : 0, h: useIntensityOf(sid), perUse: h.person > 0 ? h.ai / h.person : 0,
     F: st.F, Fcog, Fphys: physW > 0 ? Math.max(0, (st.F - (1 - physW) * Fcog) / physW) : 0, K: st.K, R: st.R, binding: st.binding,
-    hours: { person: h.person, ai: h.ai, demand: m.Hstar }, expansion: m.expansion,
+    hours: { person: h.person, ai: h.ai },
     spend: sp.spend,
     price: m.price, buyerCost: m.pCost,
     work: {
       weights: SECTOR_COG[sid].w, physW, H: work.H, v: work.v, horizon: work.horizon, theta: sectorTheta(s.hidden.timeline, sid), bestFit: bestFit === -Infinity ? 0 : bestFit,
-      tokWork: tok(TOKENS_PER_WORK_HOUR),
+      tokWork: billedTokensPerWorkHour(tokenGrowth(s)),
     },
     providers,
     player: pl ? { share: pl.share, target: pl.target } : undefined,
@@ -149,7 +140,7 @@ export function sectorsView(s: GameStateV2, mix: WorldMix = worldMix(s)): { regi
     const b = bill.regions[r];
     const sectors = {} as Record<SectorId, SectorRead>;
     for (const def of SECTORS) sectors[def.id] = readSector(s, mix, r, def.id);
-    regions[r] = { work: { use: u.use, workers: u.workers, ai: u.ai, perUse: u.perUse, aiHours: b.ai, demand: b.demand }, sectors };
+    regions[r] = { work: { use: u.use, workers: u.workers, ai: u.ai, perUse: u.perUse, aiHours: b.ai }, sectors };
   }
   return { regions, providers: mix.providers.map((p) => ({ key: p.key, open: p.open })) };
 }

@@ -13,11 +13,6 @@ export interface SectorDef {
   tasks: Partial<Record<DomainId, number>>;
   /** θ difficulty offset, R0 friction, Bass p/q per year, η demand elasticity. [R16] */
   theta: number; R0: number; p: number; q: number; eta: number;
-  /** Start share of the sector's work-hours AI does (0..1) at Jul 2025, US (worldfx/use.ts: A, AI work-hours ÷ E0·2000).
-   *  [fit] to Census BTOS firm use (research/16 §6, N2a) when A was the share of tasks handed to AI; B2 (design/MARKET-V4.md)
-   *  kept the values as the start of the work-hour share, not refit: the measured anchor is the survey's 2.2% of US
-   *  work-hours saved in 2026 (research/22 §1; target A2a.hoursSaved2026). */
-  A0: number;
   /** A2a: relative AI use of the sector's workers vs the US average (hours assisted per work-hour), from the RPS by
    *  industry (research/22 §1: information 14% and leisure 2.3% of hours vs ≈5.4% for all, 2024; professional,
    *  scientific and technical 11.4%, finance 9.7% and production occupations 4.6% vs 6.3%, Q2 2026); sectors the
@@ -38,20 +33,20 @@ export interface SectorDef {
 }
 
 export const SECTORS: SectorDef[] = [
-  { id: 'SOFT', name: 'Software and IT', empPct: 3, wage: 1.9, tasks: { CODE: 0.55, REASON: 0.2, AGENCY: 0.15, SOCIAL: 0.1 }, theta: 0, R0: 0.05, p: 0.1, q: 2.0, eta: 0.8, A0: 0.04, use: 2.6, floor: 0.03, remote: true, youthExposed: true, econWeight: 1, robotBias: 0 },
-  { id: 'OFFICE', name: 'Admin, clerical, customer service', empPct: 12, wage: 0.8, tasks: { REASON: 0.35, SOCIAL: 0.35, MEDIA: 0.1, AGENCY: 0.2 }, theta: 0, R0: 0.1, p: 0.06, q: 1.4, eta: 0.1, A0: 0.025, use: 1.2, floor: 0.03, remote: true, youthExposed: true, econWeight: 1, robotBias: 0 },
-  { id: 'FIN', name: 'Finance, insurance, accounting', empPct: 6, wage: 1.6, tasks: { REASON: 0.55, CODE: 0.1, SOCIAL: 0.2, AGENCY: 0.15 }, theta: 0.3, R0: 0.25, p: 0.05, q: 1.2, eta: 0.3, A0: 0.022, use: 1.55, floor: 0.03, remote: true, youthExposed: false, econWeight: 1.5, robotBias: 0 },
-  { id: 'LEGAL', name: 'Legal and compliance', empPct: 1, wage: 1.8, tasks: { REASON: 0.6, SOCIAL: 0.25, AGENCY: 0.15 }, theta: 0.5, R0: 0.4, p: 0.04, q: 1.0, eta: 0.4, A0: 0.016, use: 1.8, floor: 0.05, remote: true, youthExposed: false, econWeight: 1, robotBias: 0 },
-  { id: 'MEDIA', name: 'Creative, media, marketing', empPct: 2, wage: 1.2, tasks: { MEDIA: 0.5, SOCIAL: 0.25, REASON: 0.25 }, theta: 0, R0: 0.1, p: 0.08, q: 1.6, eta: 0.6, A0: 0.035, use: 2.0, floor: 0.05, remote: true, youthExposed: false, econWeight: 1, robotBias: 0 },
-  { id: 'SCI', name: 'Science and engineering R&D', empPct: 3, wage: 1.7, tasks: { REASON: 0.5, CODE: 0.2, AGENCY: 0.1, PHYS: 0.2 }, theta: 0.5, R0: 0.15, p: 0.06, q: 1.4, eta: 1.0, A0: 0.015, use: 1.8, floor: 0.05, remote: false, youthExposed: false, econWeight: 1, robotBias: 1 },
-  { id: 'HEALTH', name: 'Healthcare', empPct: 13, wage: 1.1, tasks: { REASON: 0.3, SOCIAL: 0.25, PHYS: 0.45 }, theta: 1.5, R0: 0.55, p: 0.03, q: 0.8, eta: 0.6, A0: 0.003, use: 0.5, floor: 0.1, remote: false, youthExposed: false, econWeight: 1, robotBias: 0.5 },
-  { id: 'EDU', name: 'Education', empPct: 9, wage: 0.9, tasks: { SOCIAL: 0.45, REASON: 0.35, MEDIA: 0.2 }, theta: 0.5, R0: 0.45, p: 0.04, q: 0.9, eta: 0.3, A0: 0.013, use: 1.2, floor: 0.1, remote: false, youthExposed: false, econWeight: 0, robotBias: 0 },
-  { id: 'GOV', name: 'Government administration', empPct: 6, wage: 1.0, tasks: { REASON: 0.45, SOCIAL: 0.3, AGENCY: 0.25 }, theta: 0.5, R0: 0.5, p: 0.03, q: 0.8, eta: 0.1, A0: 0.01, use: 0.8, floor: 0.1, remote: false, youthExposed: false, econWeight: 0, robotBias: 0 },
-  { id: 'MIL', name: 'Military and defense industry', empPct: 2, wage: 1.1, tasks: { REASON: 0.25, CYBER: 0.15, AGENCY: 0.2, PHYS: 0.4 }, theta: 1.0, R0: 0.4, p: 0.03, q: 1.0, eta: 0.2, A0: 0.003, use: 0.6, floor: 0.1, remote: false, youthExposed: false, econWeight: 0, robotBias: 1 },
-  { id: 'MFG', name: 'Manufacturing', empPct: 8, wage: 1.0, tasks: { PHYS: 0.7, REASON: 0.15, CODE: 0.15 }, theta: 0.5, R0: 0.15, p: 0.04, q: 1.0, eta: 0.3, A0: 0.003, use: 0.75, floor: 0.03, remote: false, youthExposed: false, econWeight: 1, robotBias: 4 },
-  { id: 'LOG', name: 'Transport, logistics, warehousing', empPct: 6, wage: 0.9, tasks: { PHYS: 0.75, REASON: 0.15, AGENCY: 0.1 }, theta: 1.0, R0: 0.4, p: 0.03, q: 0.9, eta: 0.2, A0: 0.001, use: 0.5, floor: 0.03, remote: false, youthExposed: false, econWeight: 1, robotBias: 1.5 },
-  { id: 'ENGY', name: 'Energy, utilities, construction', empPct: 7, wage: 1.1, tasks: { PHYS: 0.75, REASON: 0.15, AGENCY: 0.1 }, theta: 1.0, R0: 0.35, p: 0.02, q: 0.8, eta: 0.5, A0: 0.001, use: 0.5, floor: 0.03, remote: false, youthExposed: false, econWeight: 1, robotBias: 1 },
-  { id: 'SERV', name: 'Retail, hospitality, personal services', empPct: 22, wage: 0.6, tasks: { PHYS: 0.55, SOCIAL: 0.35, REASON: 0.1 }, theta: 0.5, R0: 0.15, p: 0.03, q: 0.8, eta: 0.1, A0: 0.003, use: 0.45, floor: 0.03, remote: false, youthExposed: false, econWeight: 1, robotBias: 0.5 },
+  { id: 'SOFT', name: 'Software and IT', empPct: 3, wage: 1.9, tasks: { CODE: 0.55, REASON: 0.2, AGENCY: 0.15, SOCIAL: 0.1 }, theta: 0, R0: 0.05, p: 0.1, q: 2.0, eta: 0.8, use: 2.6, floor: 0.03, remote: true, youthExposed: true, econWeight: 1, robotBias: 0 },
+  { id: 'OFFICE', name: 'Admin, clerical, customer service', empPct: 12, wage: 0.8, tasks: { REASON: 0.35, SOCIAL: 0.35, MEDIA: 0.1, AGENCY: 0.2 }, theta: 0, R0: 0.1, p: 0.06, q: 1.4, eta: 0.1, use: 1.2, floor: 0.03, remote: true, youthExposed: true, econWeight: 1, robotBias: 0 },
+  { id: 'FIN', name: 'Finance, insurance, accounting', empPct: 6, wage: 1.6, tasks: { REASON: 0.55, CODE: 0.1, SOCIAL: 0.2, AGENCY: 0.15 }, theta: 0.3, R0: 0.25, p: 0.05, q: 1.2, eta: 0.3, use: 1.55, floor: 0.03, remote: true, youthExposed: false, econWeight: 1.5, robotBias: 0 },
+  { id: 'LEGAL', name: 'Legal and compliance', empPct: 1, wage: 1.8, tasks: { REASON: 0.6, SOCIAL: 0.25, AGENCY: 0.15 }, theta: 0.5, R0: 0.4, p: 0.04, q: 1.0, eta: 0.4, use: 1.8, floor: 0.05, remote: true, youthExposed: false, econWeight: 1, robotBias: 0 },
+  { id: 'MEDIA', name: 'Creative, media, marketing', empPct: 2, wage: 1.2, tasks: { MEDIA: 0.5, SOCIAL: 0.25, REASON: 0.25 }, theta: 0, R0: 0.1, p: 0.08, q: 1.6, eta: 0.6, use: 2.0, floor: 0.05, remote: true, youthExposed: false, econWeight: 1, robotBias: 0 },
+  { id: 'SCI', name: 'Science and engineering R&D', empPct: 3, wage: 1.7, tasks: { REASON: 0.5, CODE: 0.2, AGENCY: 0.1, PHYS: 0.2 }, theta: 0.5, R0: 0.15, p: 0.06, q: 1.4, eta: 1.0, use: 1.8, floor: 0.05, remote: false, youthExposed: false, econWeight: 1, robotBias: 1 },
+  { id: 'HEALTH', name: 'Healthcare', empPct: 13, wage: 1.1, tasks: { REASON: 0.3, SOCIAL: 0.25, PHYS: 0.45 }, theta: 1.5, R0: 0.55, p: 0.03, q: 0.8, eta: 0.6, use: 0.5, floor: 0.1, remote: false, youthExposed: false, econWeight: 1, robotBias: 0.5 },
+  { id: 'EDU', name: 'Education', empPct: 9, wage: 0.9, tasks: { SOCIAL: 0.45, REASON: 0.35, MEDIA: 0.2 }, theta: 0.5, R0: 0.45, p: 0.04, q: 0.9, eta: 0.3, use: 1.2, floor: 0.1, remote: false, youthExposed: false, econWeight: 0, robotBias: 0 },
+  { id: 'GOV', name: 'Government administration', empPct: 6, wage: 1.0, tasks: { REASON: 0.45, SOCIAL: 0.3, AGENCY: 0.25 }, theta: 0.5, R0: 0.5, p: 0.03, q: 0.8, eta: 0.1, use: 0.8, floor: 0.1, remote: false, youthExposed: false, econWeight: 0, robotBias: 0 },
+  { id: 'MIL', name: 'Military and defense industry', empPct: 2, wage: 1.1, tasks: { REASON: 0.25, CYBER: 0.15, AGENCY: 0.2, PHYS: 0.4 }, theta: 1.0, R0: 0.4, p: 0.03, q: 1.0, eta: 0.2, use: 0.6, floor: 0.1, remote: false, youthExposed: false, econWeight: 0, robotBias: 1 },
+  { id: 'MFG', name: 'Manufacturing', empPct: 8, wage: 1.0, tasks: { PHYS: 0.7, REASON: 0.15, CODE: 0.15 }, theta: 0.5, R0: 0.15, p: 0.04, q: 1.0, eta: 0.3, use: 0.75, floor: 0.03, remote: false, youthExposed: false, econWeight: 1, robotBias: 4 },
+  { id: 'LOG', name: 'Transport, logistics, warehousing', empPct: 6, wage: 0.9, tasks: { PHYS: 0.75, REASON: 0.15, AGENCY: 0.1 }, theta: 1.0, R0: 0.4, p: 0.03, q: 0.9, eta: 0.2, use: 0.5, floor: 0.03, remote: false, youthExposed: false, econWeight: 1, robotBias: 1.5 },
+  { id: 'ENGY', name: 'Energy, utilities, construction', empPct: 7, wage: 1.1, tasks: { PHYS: 0.75, REASON: 0.15, AGENCY: 0.1 }, theta: 1.0, R0: 0.35, p: 0.02, q: 0.8, eta: 0.5, use: 0.5, floor: 0.03, remote: false, youthExposed: false, econWeight: 1, robotBias: 1 },
+  { id: 'SERV', name: 'Retail, hospitality, personal services', empPct: 22, wage: 0.6, tasks: { PHYS: 0.55, SOCIAL: 0.35, REASON: 0.1 }, theta: 0.5, R0: 0.15, p: 0.03, q: 0.8, eta: 0.1, use: 0.45, floor: 0.03, remote: false, youthExposed: false, econWeight: 1, robotBias: 0.5 },
 ];
 
 export const SECTOR_IDS: SectorId[] = SECTORS.map((s) => s.id);
@@ -64,20 +59,18 @@ export const US_EMPLOYMENT = 160e6;
 /** Region scales relative to the US (§3.11.3): ROW wage × 0.5, employment × 6 [spec]; CN ≈ 740M employed at
  *  0.3 × US wage [D]. `use` scales the workers' base use share W_b (A2a: CN and ROW workers use AI at 0.6 × the US
  *  rate, at the US intensity; A8 check: ROW / US hours of use 6 × 0.6 = 3.6, and Claude.ai usage outside the US and
- *  China is 78% of the world's against the US's 21.6%, 3.6× [P: Anthropic Economic Index, Sep 2025]). `A0` scales the
- *  start of firm adoption A, the tasks firms hand to AI and pay for by the hour (A2a had it = `use`). A8: ROW 0.225 =
- *  0.6 × the 2025 paid-seat ratio of AI-using workers (ROW 0.045 ÷ US 0.12 [R22 4e–4g]) [D]: firms outside the US paid for
- *  AI at the rate their workers held paid seats, so ROW's adopted and agent spend starts at 1.3× the US's (was 3.4×), and
- *  US customers are 43% of the start sector spend outside China (was 30%). Anthropic's revenue by billing address was ≈ 2/3
- *  US in 2025 and 72% in H1 2026 [UNVERIFIED: secondary readings of its S-1; the filing exceeded the fetch limit],
- *  an upper bound for where the work is (multinationals bill in the US). A then moves toward its ceiling as in the US,
- *  so ROW closes the gap over the game (ROW / US adopted spend 1.3× at the start, 2.5× by day 400, 3.3× by day 900;
- *  3.5 / 3.9 / 3.9× before). CN keeps 0.6 (served by Chinese labs; no anchor). `R` scales friction
- *  (CN state steering, EU AI Act in ROW) [D]. */
-export const REGION_SCALE: Record<RegionId, { emp: number; wage: number; A0: number; use: number; R: number }> = {
-  US: { emp: 1, wage: 1, A0: 1, use: 1, R: 1 },
-  CN: { emp: 4.6, wage: 0.3, A0: 0.6, use: 0.6, R: 0.85 },
-  ROW: { emp: 6, wage: 0.5, A0: 0.225, use: 0.6, R: 1.1 },
+ *  China is 78% of the world's against the US's 21.6%, 3.6× [P: Anthropic Economic Index, Sep 2025]). `adopt` scales
+ *  the target share of the work AI does (worldfx/use.ts aiWorkTargets): the part of the work the models could do there,
+ *  where it pays, that firms buy from AI labs, against the US. [D, MARKET-V4 B5 calibration "choose something reasonable"]:
+ *  CN 0.11 and ROW 0.05 put the US at ≈ 60–65% of world business AI spend in 2026–28, as measured: Anthropic's revenue
+ *  by billing address ≈ 2/3 US in 2025 and 72% in H1 2026 [UNVERIFIED: secondary readings of its S-1]; Menlo's US
+ *  enterprise LLM API spend $8.4B (mid-2025) of $12.5B foundation-model API spend (2025). Without it (CN 0.6, ROW 0.225,
+ *  the old start-adoption scales) the US was 25%: ROW has 6× the US's workers and prices are region-independent. `R` scales
+ *  friction (CN state steering, EU AI Act in ROW) [D]. */
+export const REGION_SCALE: Record<RegionId, { emp: number; wage: number; adopt: number; use: number; R: number }> = {
+  US: { emp: 1, wage: 1, adopt: 1, use: 1, R: 1 },
+  CN: { emp: 4.6, wage: 0.3, adopt: 0.11, use: 0.6, R: 0.85 },
+  ROW: { emp: 6, wage: 0.5, adopt: 0.05, use: 0.6, R: 1.1 },
 };
 
 /** Labor-force scale (employment / (1 − U_base)) and base unemployment by region (%). US 4.3% [R16 §1A.2]. */
@@ -137,6 +130,12 @@ export const ECON = {
    *  (RefBot classic, seed 2027) R16's values grew the readout ×2.4 a year over the same window; 0.33 gives ×1.37–1.43
    *  (the range over the readout's k). Once-fitted [fit]. */
   bassFit: 0.33,
+  /** MARKET-V4 B5 calibration [D, "choose something reasonable"]: the speed of the work-share stock A over its Bass rate
+   *  (× p and q; the workers' stock W keeps bassFit alone). The target A* rises ×4 over H1 2026 as the models improve
+   *  (tl-central); at 30 A lags it by about a month and the US share of work AI does lands at ≈ 1.9% in mid-2026, in the
+   *  survey's 1.7–2.7% (RPS hours saved; A2a.hoursSaved2026). 20 gives 1.73%, 10 gives 1.39%. A then follows the models,
+   *  not a slow firm-adoption curve (that stays the readout firmAdoption). */
+  aiWorkSpeed: 30,
   /** CAL3-A: Mansfield's profitability slope of the imitation rate, a = 0.53 per year per unit of π (Mansfield 1961,
    *  12 innovations in 4 industries; restated in Mansfield 1965 eq. 14: 1/g = Z_i + 0.121·π − ≈0.006·S, g the years from
    *  10% to 90% of firms, × ln 81 for the logistic rate) [P]. */

@@ -5,7 +5,9 @@
 // models/capability.ts anchorOffset, ≈ +0.38 OOM above V0). Series: data/v2/timelineSeries.ts (generated).
 // S_ref (refS) is the run's SOFTWARE path: the know-how scale of production/diffusion.ts (F1), 0 at the anchor = that same current recipe.
 import type { GameStateV2 } from '../types';
-import { anchorOffset } from '../models/capability';
+import { anchorOffset, gV0 } from '../models/capability';
+import { PRE_GAME_G_PER_YEAR } from '../../../data/v2/runDesign';
+import { decimalYear } from '../core/time';
 import { timelineOf } from '../../../data/v2/timelineWorlds';
 import { SERIES_ANCHOR, SERIES_FROM, SERIES_G0, SERIES_STEP, TIMELINE_PROGRESS, TIMELINE_SOFTWARE } from '../../../data/v2/timelineSeries';
 
@@ -100,4 +102,21 @@ export function clockOfG(s: Pick<GameStateV2, 'setup' | 'hidden'>, G: number): n
   const t = (k: number) => (k === 0 ? SERIES_ANCHOR : SERIES_FROM + (k - 1) * SERIES_STEP);
   const a = rm[lo], b = rm[hi];
   return b === a ? t(hi) : t(lo) + (t(hi) - t(lo)) * (target - a) / (b - a);
+}
+
+/** The year on the reference clock (what every NPC lab reads in place of the calendar year): decimalYear less the days a
+ *  verified treaty has held the clock back (world/chinagov.ts: it runs at CHINAGOV.treatyClockRate while the treaty holds;
+ *  the NPC labs' side of the treaty's compute cap). */
+export const refYear = (s: GameStateV2) => decimalYear(s) - (s.chinagov?.clockLostDays ?? 0) / 365.25;
+/** G of the reference frontier at clock year `y`: refG on the game's draw; before the anchor (2025.445) it falls back
+ *  at the stated pre-game pace PRE_GAME_G_PER_YEAR (the rate the start gaps in months were converted at, RD-L03); in a
+ *  world without a draw (a game built without a seed), the anchor G(V0) + anchorOffset (models/capability.ts) + the pre-game
+ *  pace × (y − anchor) [D stand-in]. */
+export function refGAt(s: Pick<GameStateV2, 'setup' | 'hidden'>, y: number): number {
+  const g0 = gV0(s.hidden.timeline) + anchorOffset(s.hidden.timeline);
+  if (y <= SERIES_ANCHOR) {
+    const a = refG(s, SERIES_ANCHOR) ?? g0;
+    return a - (SERIES_ANCHOR - y) * PRE_GAME_G_PER_YEAR;
+  }
+  return refG(s, y) ?? g0 + (y - SERIES_ANCHOR) * PRE_GAME_G_PER_YEAR;
 }

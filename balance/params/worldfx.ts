@@ -179,12 +179,6 @@ export const PARAMS_WORLDFX = defineParams([
   exp('HIRE_TAU', 'sectors.ts', 'HIRE_TAU', [], 0.05, 'years', {
     ...W, kind: 'designer', evidence: 'sectors.ts:88 "Hiring-rate adjustment time (years) [D, M4]."',
   }),
-  inl('sectors.K_START', 'sectors.ts', 'const K_START = 0.55;', 0.55, 'fraction', {
-    ...W, kind: 'designer', evidence: 'sectors.ts:118 "Start value of the cost gate and of the buyer\'s cost per AI work-hour (share of the wage), before the first tick [D]."',
-  }),
-  inl('sectors.PCOST_START', 'sectors.ts', 'const PCOST_START = 1;', 1, 'share of wage', {
-    ...W, kind: 'designer', evidence: 'sectors.ts:118 "Start value of the cost gate and of the buyer\'s cost per AI work-hour (share of the wage), before the first tick [D]."',
-  }),
 
   // ---------------------------------------------------------------- serving.ts / techtree.ts (named)
   exp('MOONSHOT_K', 'techtree.ts', 'MOONSHOT_K', [], 10, 'x', {

@@ -1,20 +1,21 @@
 // AI use and AI work in a sector, in two units that never mix (design/MARKET-V4.md V1, V5 "Demand"): person-hours of use
-// (a person's time using AI at work) and work-hours (labour-equivalent output). Owner: WS5. Pure functions of the sector
-// state and data (no imports from other worldfx modules, so sectors, mix, serving and revenue can all use them).
+// (a person's time using AI at work; readouts and Chat only) and work-hours (labour-equivalent output, what business buys).
+// Owner: WS5. Pure functions of the sector state and data (no imports from other worldfx modules, so sectors, mix,
+// serving and revenue can all use them).
 //
-//   P       = W·h·E0·2000                person-hours of use a year: the workers who use AI at work (W, a Bass stock toward
-//                                         W* = W_b + (1 − W_b)·F) × the share of their hours they use it (h)
+//   P       = W·h·E0·2000                person-hours of use a year (readouts): the workers who use AI at work (W, a Bass
+//                                         stock toward W* = W_b + (1 − W_b)·F) × the share of their hours they use it (h)
 //   W_b     = useW·√r̂_s·(region scale),  h = useH·√r̂_s   r̂_s the sector's relative use (employment-normalised)
-//   H0      = E0·2000                    the sector's human work-hours a year;  H* = H0·(1 + η·CR̄), CR̄ = 1 − c̄/wage
-//                                         (research/16 step 7 with AI doing the work at the buyers' cost c̄ per work-hour)
-//   term_i  = share_i·min(P·L_i, a_i·K_i·(1 − R)·H*)   provider i's AI work-hours a year at its target: what its users'
-//                                         attention drives (L_i work-hours AI adds per person-hour, worldfx/mix.ts) or what its
-//                                         models can do where the buyer gains (coverage a_i × cost gate K_i), whichever is less
-//   A*      = Σ term_i ÷ H0              the target share of the sector's work AI does; A, a Bass stock, moves toward it
-//                                         (sectors.ts); AI work-hours A·H0, split between providers in proportion to term_i
-// AI work ≤ H* by construction (a_i·K_i·(1 − R) ≤ 1). A tier's price per work-hour is at most the value of an hour at its
-// own level (worldfx/mix.ts, MARKET-V4 B4), so spend per work-hour can exceed the wage once a model is above the sector's
-// median professional (rule 5 against the value of the hours it does: task T).
+//   H0      = E0·2000                    the sector's human work-hours a year
+//   term_i  = share_i·cap_i·(1 − R)·u_i·c_r  provider i's part of the target share of the work AI does (MARKET-V4 B5): its
+//                                         customer share × what its offers can do where the buyer gains (cap_i = coverage
+//                                         × cost gate K_i, worldfx/mix.ts) × (1 − friction) × its autonomy u_i (1, or
+//                                         ATTENDED_AI_SHARE where a person attends every AI work-hour) × the region's
+//                                         adoption scale c_r (data/v2/sectors.ts REGION_SCALE.adopt; US 1)
+//   A*      = Σ term_i  ≈ F·K·(1 − R)    the target share; A, a Bass stock, moves toward it (sectors.ts); AI work-hours
+//                                         A·H0, split between providers in proportion to term_i
+// AI work ≤ H0 by construction (cap_i·(1 − R)·u_i ≤ 1, Σ share = 1). A tier's price per work-hour is at most the value of
+// an hour at its own level (worldfx/mix.ts, MARKET-V4 B4).
 import { ECON, REGION_SCALE, SECTORS, type SectorDef } from '../../../data/v2/sectors';
 import { FTE_HOURS_PER_YEAR } from '../../../data/v2/workTypes';
 import type { RegionId, SectorId, SectorState } from '../types';
@@ -58,29 +59,17 @@ export function sectorHoursOf(st: Pick<SectorState, 'A' | 'W' | 'E0'>, sid: Sect
 export const costReduction = (share: number, cost: number, wage: number) => share * Math.max(0, 1 - cost / wage);
 /** Expansion of a sector's work demand at a cost reduction CR (research/16 step 7, the Jevons term): 1 + η_s·CR. */
 export const demandExpansion = (def: SectorDef, CR: number) => 1 + def.eta * CR;
-/** The sector's work demand H* [work-hours a year]: its human work-hours H0 expanded by the demand AI at the buyers'
- *  cost c̄ per work-hour would create, X = 1 + η·(1 − c̄/wage) ≤ 1 + η. */
-export function workDemandOf(def: SectorDef, H0: number, wage: number, cBar: number): { hours: number; expansion: number } {
-  const expansion = demandExpansion(def, costReduction(1, cBar, wage));
-  return { hours: H0 * expansion, expansion };
-}
-
-/** Per provider its AI work-hours a year at the target (term_i, see the header), their sum (A*·H0) and the part of it
- *  where attention binds (P·L_i below the capability side). `P` person-hours a year, `Hstar` the work demand, `R`
- *  friction; per provider its customer share, leverage L (work-hours AI adds per person-hour) and `cap` = coverage × cost gate
- *  (a share of the work). */
-export function aiWorkTerms(P: number, Hstar: number, R: number, share: readonly number[], lev: readonly number[], cap: readonly number[]): { term: number[]; sum: number; attention: number } {
-  const room = Math.max(0, 1 - R) * Hstar;
+/** Per provider its part of the target share of the sector's work AI does (term_i, see the header) and their sum A*:
+ *  `R` friction; per provider its customer share, `cap` = coverage × cost gate (a share of the work) and `autonomy`;
+ *  `adopt` the region's adoption scale (REGION_SCALE). */
+export function aiWorkTargets(R: number, share: readonly number[], cap: readonly number[], autonomy: readonly number[], adopt: number): { term: number[]; sum: number } {
+  const room = Math.max(0, 1 - R) * adopt;
   const term: number[] = [];
   let sum = 0;
-  let attention = 0;
   for (let i = 0; i < share.length; i++) {
-    const a = P * lev[i];
-    const c = cap[i] * room;
-    const x = share[i] > 0 ? share[i] * Math.min(a, c) : 0;
+    const x = share[i] > 0 ? share[i] * cap[i] * room * autonomy[i] : 0;
     term.push(x);
     sum += x;
-    if (a < c) attention += x;
   }
-  return { term, sum, attention };
+  return { term, sum };
 }

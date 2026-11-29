@@ -2,10 +2,12 @@
 // "V4 notes"). Owner: WS5. Engine: src/engine/v2/worldfx/serving.ts (cost, price, capacity, coverage of sector work).
 // Tags: [R20 xx] research/20, [R16] research/16, [D] design value, [fit] fitted by the calibration harness.
 //
-// One cost chain for every model in the market (the player's products, rivals, China, internal agents):
-//   cost per work-hour = H100e-hours per work-hour × $ per H100e-hour
-//   H100e-hours per work-hour = FLOP per token (2·N_active) × (uncached input ÷ U_prefill + output ÷ U_decode) ÷ peak ÷ 3600
-// with tokens per work-hour by work type (× scaffolds), utilisation and peak from data/v2/workTypes.ts.
+// One cost chain for every model in the market (the player's products, rivals, China):
+//   cost per work-hour = H100e-hours per work-hour × $ per H100e-hour (cloud price on the smooth TCO path)
+//   H100e-hours per work-hour = FLOP per token (2·N_active) × ((uncached input + CACHE_READ_COST × cache reads) ÷ U_prefill
+//                               + output × τ ÷ U_decode) ÷ peak ÷ 3600
+// with BUSINESS_TOKENS per work-hour (below), utilisation and peak from data/v2/workTypes.ts. The internal agents read
+// their own table (workTypes INTERNAL_TOKENS_PER_WORK_HOUR).
 import type { DomainId, RegionId, SectorId } from '../../engine/v2/types';
 
 /** FLOP-bearing tokens (uncached input, output) of one hour of use (uncached input and output of a profile). */
@@ -13,8 +15,8 @@ export type TokenProfile = { input: number; output: number };
 /** Tokens per PERSON-hour of assisted use (a person working with an assistant; not a work-hour): ≈ 10 reasoning turns of
  *  R20 D2's 3k/0.8k (prompt and context, answer) = 30k/8k, the paying consumer's daily budget in one hour of use [D; R22
  *  §3: chat is 3.75 messages per weekly-user-day, ≈ 8–20k tokens; Claude Enterprise non-coding users spend < $75 a month
- *  incl. a $20 seat, R22 §4]. Work (a work-hour) is the other table, workTypes TOKENS_PER_WORK_HOUR, which every AI
- *  work-hour in the sectors reads; this one prices only consumer chat. */
+ *  incl. a $20 seat, R22 §4]. A work-hour is the other unit (BUSINESS_TOKENS below; the internal agents'
+ *  workTypes INTERNAL_TOKENS_PER_WORK_HOUR); this one prices only consumer chat. */
 export const TOKENS_PER_ASSISTED_HOUR: TokenProfile = { input: 3e4, output: 8e3 };
 
 /** A sector as a work type (V4.1): research/16's task weights (data/v2/sectors.ts; PHYS stays robot-bound) plus a
@@ -38,27 +40,42 @@ export const SECTOR_WORK: Record<SectorId, SectorWork> = {
   SERV: { H: 0.25, v: 0.3, horizon: 'AGENCY' },
 };
 
-/** Leverage (design/MARKET-V4.md V1–V2, "Units and the two ratios"): the work-hours AI adds per person-hour of use, the
- *  one conversion between the two kinds of hour (departments/workfit.ts leverageOf, worldfx/serving.ts boughtLeverageOf):
- *    L = max(0, λ − 1) · gate   one person-hour of attention keeps λ work-hours running and gives up the person's own
- *                           hour of work to do it; coverage is not a factor (people use AI on the tasks it can do, and
- *                           coverage limits AI work on the capability side of the sector's target, worldfx/use.ts)
+/** The person-hours a buyer spends directing and reviewing an AI work-hour (design/MARKET-V4.md "Demand"): 1 ÷ λ, with
  *    λ = 1 / (c/h80 + ρ·(1 − a) + m)   a check-in c per autonomous stretch of h80 (the 80% horizon, h50/5), review ρ of
  *                           the work the model cannot do alone (a its coverage, GDPval 0.27), and a floor m of direction
- *                           per work-hour
- *    gate = σ(ln(wage ÷ (price + wage/λ))/kSpread)  used only where a work-hour plus its supervision costs less than the
- *                           human hour (the research/16 cost gate)
- *  ≈ 0.3 work-hours per person-hour at 2025 horizons (λ ≈ 1.6; inside the measured assisted range), rising toward
- *  1/m − 1 = 49 as horizons grow, so AI work-hours, tokens and spend grow with the horizon faster than people's hours
- *  (research/22 §7: human hours ×1.1–1.3 a year, tokens ×4–5). Constants [D]: c = 15 min (write and hand off a task; no
- *  primary source), m = 0.02 h. `attended`: L where a person attends every AI work-hour, one session at a time (no Agent
- *  mode, the no-drop-in usage policy, the US human-in-the-loop law): 1 work-hour added per person-hour [D] (λ ≤ 2: the
- *  attended hour and one autonomous hour beside it), what the old cap on the substituted share (α ≤ 0.5) meant:
- *  α ÷ (1 − α) = 1 autonomous hour per attended hour. */
+ *                           per work-hour (departments/workfit.ts lambdaOf)
+ *  so the buyer's cost of an AI work-hour is its price + wage ÷ λ (the cost gate, worldfx/serving.ts buyerCostOf). ≈ 1.6
+ *  work-hours per person-hour at 2025 horizons, rising toward 1/m = 50 as horizons grow. Constants [D]: c = 15 min (write
+ *  and hand off a task; no primary source), m = 0.02 h. */
 export const AGENT_WORK = {
   checkInH: 0.25,
   floorH: 0.02,
-  attended: 1,
+};
+/** Where a person must attend every AI work-hour (a product's no-drop-in usage policy; the US human-in-the-loop law),
+ *  AI does at most this share of the work it could do there: its term in the sector's target A* (worldfx/use.ts) is ×
+ *  this. What the cap on the substituted share (α ≤ 0.5) meant before the work-hour rebuild: one autonomous hour per
+ *  attended hour [D]. */
+export const ATTENDED_AI_SHARE = 0.5;
+
+/** MARKET-V4 B5 (designer 2026-11-29): the tokens one AI work-hour of business work bills, from the sourced coding-agent
+ *  developer-day (research/MARKET-V4-sources.md §1a: Claude Code docs "Manage costs", Nov 2026, $13 per developer per active
+ *  day at the docs' own session mix = 22.1M cache reads, 1.2M cache writes + 28k fresh input (billed as uncached input
+ *  here), 125k output [estimate]). It is already agentic (sub-agents and tool calls included), so product tools add no
+ *  tokens to it.
+ *  - `workHoursPerDevDay` D = 2 [D]: AI work-hours one developer-day of such use gets done (no source publishes active
+ *    hours; the paper check, C:/tmp/paper3, put D 1–4 around the sourced spend and price points; 2 lands in the middle).
+ *  - `cacheReadCost` 0.1 [D]: a cache read costs and is priced at a tenth of an uncached input token (the providers' cache
+ *    read price is 0.1× input: Sonnet 4.6 $0.30 vs $3 per M, research/MARKET-V4-sources.md §1a), so it enters the serving cost as 0.1 uncached tokens.
+ *  - `growthExp` e = 0.5 and `profileYear` [D]: tokens per work-hour × (frontier h50 now ÷ frontier h50 at the profile's
+ *    date, Nov 2026)^e on the continuous reference frontier (worldfx/serving.ts tokenGrowth): work gets more agentic as
+ *    horizons grow (longer contexts, more sub-agents), less than in proportion. Output tokens are also × the model's
+ *    reasoning factor τ. Paper check: e = 0.5 gives tokens ×5 over 2026 (A2c ×4.6–20). */
+export const BUSINESS_TOKENS = {
+  perDevDay: { cacheRead: 22.1e6, input: 1.228e6, output: 125e3 },
+  workHoursPerDevDay: 2,
+  cacheReadCost: 0.1,
+  growthExp: 0.5,
+  profileYear: 2026.83,
 };
 
 /** Consumer chat as a work type (MODEL-V3 §6.1): SOCIAL, REASON, MEDIA; minutes-long tasks [D]. */
@@ -86,10 +103,11 @@ export const GOING_MARKUP = 1.6;
 export const PRICE_FLOOR = 1.05;
 export const PRICE_TAU = 30 / 365;
 export const WIN_SHARE_FRACTION = 0.5;
-/** MARKET-V4 "Buyers" (B4): the scale of the buyers' logit over offers, μ = BUY_THETA × the value of the sector's median
- *  hour (worldfx/choice.ts): a gain of μ per hour of the sector's work multiplies an offer's odds by e [D: how strongly
- *  buyers follow the best offer; to calibrate against how vendor shares spread with capability gaps, R1 §6]. */
-export const BUY_THETA = 0.02;
+/** MARKET-V4 "Buyers" (B5): buyers choose an offer by ratio, share ∝ brand × access × gain^BUY_BETA (worldfx/choice.ts),
+ *  gain the value of the hours its lineup does less their price: twice the gain, four times the odds, early (small gains)
+ *  and late alike [D: the paper check's middle, C:/tmp/paper3/beta.ts; to calibrate against how vendor shares spread with
+ *  capability gaps, R1 §6]. */
+export const BUY_BETA = 2;
 /** MK-9: an open-weight host's consumer plan as a share of the willingness to pay (the old ×1.2-over-cost host against
  *  the old standard ×2.5: ×0.48; unchanged by MK-9, open hosts are not Nash sellers). Closed sellers price their plans by
  *  competition (worldfx/mix.ts plan margins, CONSUMER_MKT.wtpMonth the cap). */
@@ -102,7 +120,7 @@ export const CONTROL_LAYER_DG = -0.0833;
 
 /** Quality logit (V4.2): weight ∝ exp(SHARE_SLOPE_G·(fit − best fit)) · access · brand, what Chat users choose an app on
  *  and what firms rank labs by for their contracts (A8 reach targets). v2's 2.1 per level at ≈ 2 levels per OOM before
- *  SC [D]. (The business markets choose by whole offer instead: worldfx/choice.ts, BUY_THETA.)
+ *  SC [D]. (The business markets choose by whole offer instead: worldfx/choice.ts, BUY_BETA.)
  *  PRICE_ELASTICITY ε: the Chat side's price response, its player-product pick (worldfx/mix.ts, the consumer market;
  *  MARKET-V4 B5 rebuilds it). [fit, research/MARKET-sources.md §3: once fitted on the old sector Nash margins, a rule B4
  *  removed.] */
@@ -116,30 +134,6 @@ export const PRICE_ELASTICITY = 0.3;
  *  in a year (66% upgraded within their provider), ρ ≈ 0.11/y (Menlo Ventures, "2025 Mid-Year LLM Market Update", Jul
  *  2025 [P]). Was 0.25 [D]. */
 export const CUSTOMER_TAU = { consumer: 3 / 52, sector: 0.65, gov: 0.75 } as const;
-/** A8: multi-homing (design/archive/notes/A8.md). A firm buys AI from the few providers it has contracts with (often through
- *  its cloud), not from every lab: in a sector's surplus choice (worldfx/choice.ts) each provider is in a buyer's set
- *  with probability R, its reach (≤ its access), independently. A lab whose model alone does the hardest tasks wins
- *  them at the firms that buy from it, not everywhere.
- *  - `providers` 2 per firm [D from P]: "organizations typically deploy three or more foundation models" (Menlo
- *    Ventures, "2024: The State of Generative AI in the Enterprise", Nov 2024 [P]); 37% of CIOs use five or more models
- *    (a16z, "How 100 Enterprise CIOs Are Building and Buying Gen AI in 2025", Jun 2025 [P]); three providers take 88%
- *    of enterprise LLM spend (Menlo, Dec 2025 [P]), so three-plus models are ≈ two providers.
- *  - Start: an even spread, R = access × min(1, providers ÷ the region's expected reachable providers). With five
- *    frontier labs serving the US and ROW, the classic leader (3–9 months ahead) then holds 0.35–0.38 of sector spend
- *    (0.82 at the A5 target), as the enterprise leader did in 2025 (Anthropic 32% mid-2025, 40% end-2025; OpenAI 25 →
- *    27%: Menlo Jul / Dec 2025 [P]). Replaces A7's start cap (SECTOR_START.startMax 0.25): the start stock is the
- *    day-0 target.
- *  - Reach is a stock: firms add the labs whose models are best. REACH (design/archive/V3-BUILD.md "REACH notes"): the target is a
- *    rank-ordered logit: each firm contracts with the `providers` labs it ranks best among those it can buy from
- *    (access), ranked by the V4 quality logit on the provider's mean sector fit (brand × exp(SHARE_SLOPE_G·Δfit)),
- *    without replacement; R* = P(the lab is among a firm's picks), so Σ R* = providers and the next lab gets a firm's
- *    second contract however far ahead the first is. Ramp AI Index, Oct 2026 [P]: 56.8% of US businesses pay for AI,
- *    44.8% pay Anthropic and 40.6% OpenAI (both ≥ 0.7 of paying firms; the vendor rows sum to 1.6 per paying firm);
- *    Ramp Jun 2026 [P]: "No vendor lock-in. AI-pilled firms use multiple AI vendors." (A8's min(access, providers × w
- *    ÷ Σw) lost the second contract whenever the leader's providers × w ÷ Σw passed 1.) Time constant `tau`
- *    3 y [D from P]: Anthropic's enterprise share went 12% (2023) → 24% (2024) → 40% (2025) (Menlo Nov 2024 / Dec 2025
- *    [P]) during its coding lead, a reach of ≈ 0.13 → 0.44 in two years: τ 2–4.5 y for a target of 0.6–1. */
-export const MULTI_HOMING = { providers: 2, tau: 3 } as const;
 
 /** A7: free chat tiers (design/archive/notes/A7.md). Every lab (the player, rivals, China) serves its free users on the
  *  cheapest model that holds its consumer model's chat fit less `years` of the reference frontier's progress

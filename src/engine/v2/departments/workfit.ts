@@ -20,7 +20,7 @@
 import { LOCKDOWN_SLOWDOWN, controlComputeShare, labControlSetting, lockdownOn } from '../safety/safeguards';
 import {
   ASSIST, CHIP_HOURS_PER_YEAR, COGNITIVE_WORK, COPY_TOKENS_PER_S, COVER, FTE_HOURS_PER_YEAR, H80_OVER_H50, HORIZON_BETA,
-  MILESTONE_COVER, PEAK_FLOPS, refDelta, SPEED_CAP, S_WIN, TASTE_LIMIT_MEDIAN, TOKENS_PER_WORK_HOUR, TOP_SD,
+  MILESTONE_COVER, PEAK_FLOPS, refDelta, SPEED_CAP, S_WIN, TASTE_LIMIT_MEDIAN, INTERNAL_TOKENS_PER_WORK_HOUR, TOP_SD,
   U_DECODE, U_PREFILL, WORK_TYPES, type WorkTypeDef, type WorkTypeId,
 } from '../../../data/v2/workTypes';
 import { AGENT_WORK } from '../../../data/v2/serving';
@@ -136,28 +136,22 @@ export const flopPerToken = (_s: GameStateV2, v: Pick<ModelVersion, 'fpt'>): num
  *  `fpt` does at reasoning-token multiplier τ (output tokens) and decode utilisation `ud` (exact for this one profile:
  *  the internal agents' readers keep their fpt signatures). */
 export const agentFptEq = (fpt: number, tau = 1, ud = U_DECODE) =>
-  (fpt * (TOKENS_PER_WORK_HOUR.input / U_PREFILL + (TOKENS_PER_WORK_HOUR.output * tau) / ud)) /
-  (TOKENS_PER_WORK_HOUR.input / U_PREFILL + TOKENS_PER_WORK_HOUR.output / U_DECODE);
+  (fpt * (INTERNAL_TOKENS_PER_WORK_HOUR.input / U_PREFILL + (INTERNAL_TOKENS_PER_WORK_HOUR.output * tau) / ud)) /
+  (INTERNAL_TOKENS_PER_WORK_HOUR.input / U_PREFILL + INTERNAL_TOKENS_PER_WORK_HOUR.output / U_DECODE);
 /** The player's internal agents on version v: its FLOP per token, its reasoning tokens (tokEff) and the lab's decode
  *  utilisation (its serving stack), as an equivalent FLOP per token. */
 export const agentFpt = (s: GameStateV2, v: Parameters<typeof flopPerToken>[1] & Parameters<typeof tokEff>[0]) =>
   agentFptEq(flopPerToken(s, v), tokEff(v), decodeUtilNow(s));
-/** Unit conversion 1: H100e compute-hours per work-hour of agent work (a labour-equivalent hour), on the one token table
- *  TOKENS_PER_WORK_HOUR: FLOP per token × (uncached input at prefill utilisation + output × the model's reasoning-token
- *  factor `tau` at decode utilisation `ud`) ÷ peak ÷ 3600. `tokScale` multiplies both token counts (a feature's token
- *  multiplier). Read by the internal agents (AI FTE per H100e) and by the market's work-hours (worldfx/serving.ts offerOf). */
-export const computeHoursPerWorkHour = (fpt: number, tau = 1, ud = U_DECODE, tokScale = 1) =>
-  (fpt * tokScale * (TOKENS_PER_WORK_HOUR.input / U_PREFILL + (TOKENS_PER_WORK_HOUR.output * tau) / ud)) / PEAK_FLOPS / 3600;
-/** Unit conversion 2: leverage, the work-hours AI adds per PERSON-hour of use, max(0, λ − 1), before the buyer's cost gate
- *  (worldfx/serving.ts boughtLeverageOf): one person-hour of attention keeps λ work-hours running (lambdaOf) and gives up
- *  the person's own hour of work to do it. Coverage is not a factor: people spend their hours with AI on the tasks it can
- *  do, and coverage limits AI work on the capability side of the sector's target (worldfx/use.ts aiWorkTerms). It rises
- *  with the horizon and coverage (at most 1 ÷ floor − 1). */
-export const leverageOf = (a: number, h50: number) => Math.max(0, lambdaOf(a, h50) - 1);
+/** H100e compute-hours per work-hour of the lab's INTERNAL agents (a labour-equivalent hour), on their token table
+ *  INTERNAL_TOKENS_PER_WORK_HOUR: FLOP per token × (uncached input at prefill utilisation + output × the model's
+ *  reasoning-token factor `tau` at decode utilisation `ud`) ÷ peak ÷ 3600. Read by the internal agents (AI FTE per H100e)
+ *  and the Models card's cost per hour of work. The market's work-hours read worldfx/serving.ts workComputeHours. */
+export const computeHoursPerWorkHour = (fpt: number, tau = 1, ud = U_DECODE) =>
+  (fpt * (INTERNAL_TOKENS_PER_WORK_HOUR.input / U_PREFILL + (INTERNAL_TOKENS_PER_WORK_HOUR.output * tau) / ud)) / PEAK_FLOPS / 3600;
 /** λ: work-hours one person-hour of attention keeps running, 1 / (check-in ÷ h80 + review × (1 − a) + floor)
  *  (AGENT_WORK; review = ASSIST.review): the check-in per autonomous stretch (h80 = the 80% horizon), the review of the
- *  work the model cannot do alone (a its coverage of the work type), and a floor of direction per work-hour. The buyer's
- *  cost gate adds one person-hour's wage ÷ λ per work-hour. */
+ *  work the model cannot do alone (a its coverage of the work type), and a floor of direction per work-hour. A buyer pays
+ *  wage ÷ λ of review on top of the price of each AI work-hour (worldfx/serving.ts buyerCostOf). */
 export function lambdaOf(a: number, h50: number): number {
   const h80 = Math.max(1e-6, (h50 * H80_OVER_H50) / 60);
   return 1 / (AGENT_WORK.checkInH / h80 + ASSIST.review * (1 - Math.min(1, Math.max(0, a))) + AGENT_WORK.floorH);
@@ -165,13 +159,15 @@ export function lambdaOf(a: number, h50: number): number {
 /** AI FTE per H100e running a version (24/7 against a 2,000-hour human year). */
 export const fteOfFpt = (fpt: number) => CHIP_HOURS_PER_YEAR / computeHoursPerWorkHour(fpt) / FTE_HOURS_PER_YEAR;
 /** Serial speed of a copy vs a human (its decode tokens/s over the output a human work-hour needs), capped. */
-export const speedOfCopy = () => Math.min(SPEED_CAP, (COPY_TOKENS_PER_S * 3600) / TOKENS_PER_WORK_HOUR.output);
+export const speedOfCopy = () => Math.min(SPEED_CAP, (COPY_TOKENS_PER_S * 3600) / INTERNAL_TOKENS_PER_WORK_HOUR.output);
 /** Copies running on `h100e` of a version: work-hours per hour ÷ serial speed. */
 export const copiesOf = (h100e: number, fpt: number) => h100e / computeHoursPerWorkHour(fpt) / speedOfCopy();
+/** The R11 TCO path's $ per H100e-hour: $14k per H100e-year at mid-2025, falling 20% a year (smooth). */
+export const tcoDollarsPerH100eHour = (s: GameStateV2) => (14e3 * Math.pow(0.8, decimalYear(s) - 2025.5)) / CHIP_HOURS_PER_YEAR;
 /** $ per H100e-hour today (market rental, else the R11 TCO path's hourly equivalent). */
 export function dollarsPerH100eHour(s: GameStateV2): number {
   const r = s.market.rental;
-  return r > 0 ? r : (14e3 * Math.pow(0.8, decimalYear(s) - 2025.5)) / CHIP_HOURS_PER_YEAR;
+  return r > 0 ? r : tcoDollarsPerH100eHour(s);
 }
 /** AI cost per work-hour of a version ($) and the lab's engineers' ($: the lab's engineering pay, p.pay.eng, over 2,000 hours). */
 export function costPerWorkHour(s: GameStateV2, fpt: number): { ai: number; human: number } {

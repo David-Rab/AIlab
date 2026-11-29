@@ -25,7 +25,7 @@ import { PRODUCT_MONITOR_WATCH } from '../../src/data/v2/oversight';
 import { SECTORS } from '../../src/data/v2/sectors';
 import { engDemand, featureInUse, featureUpkeepTW, upkeepLines } from '../../src/engine/v2/departments/build';
 import { fxOn, productOffer, settingsDG } from '../../src/engine/v2/worldfx/serving';
-import { AGENT_WORK } from '../../src/data/v2/serving';
+import { ATTENDED_AI_SHARE } from '../../src/data/v2/serving';
 import { productGVec } from '../../src/engine/v2/worldfx/mix';
 import { domainScaleGs } from '../../src/engine/v2/models/capability';
 import { DOMAIN_IDS } from '../../src/data/v2/calibration';
@@ -260,14 +260,14 @@ function cloneVersion(s: GameStateV2, from: ModelVersion, id: string, over: Part
   check(typeof g === 'string' && g.includes(`${AGENT_TASK_HOURS} h`), 'P8 Agent mode needs a measured time horizon ≥ the task length', String(g));
   h.evals.bench.horizon.score = (AGENT_TASK_HOURS + 1) * 60;
   check(agentsGate(h) === true, 'P8 a long enough horizon passes the Agent mode gate');
-  // MK-11, MARKET-V4: buyers run parallel sessions (leverage above AGENT_WORK.attended) only on a product with Agent mode,
-  // with a model that passes the gate. The model is made far better (dG + 3) so its leverage would exceed the cap.
+  // MARKET-V4 B5: a product's buyers hand AI all the work it can do (autonomy 1) unless its no-drop-in usage policy makes
+  // a person attend every AI work-hour (ATTENDED_AI_SHARE); Agent mode and its gate do not change it.
   {
     const a = clone(s);
     const ap = prod(a, 'api');
     const mv = a.player.models.versions.find((v) => v.id === ap.versionId)!;
     mv.build = { ...mv.build!, dg: (mv.build?.dg ?? 0) + 3 };
-    const lev = () => productOffer(a, ap, 'SOFT').lev;
+    const lev = () => productOffer(a, ap, 'SOFT').autonomy;
     const off = lev();
     a.player.features.push('agentMode');
     ap.features.push('agentMode');
@@ -277,8 +277,11 @@ function cloneVersion(s: GameStateV2, from: ModelVersion, id: string, over: Part
     mv.evals.bench.horizon = { score: (AGENT_TASK_HOURS - 1) * 60, sd: 0, day: 0, by: 'self' };
     const onFail = lev();
     mv.evals.bench.horizon = hv;
-    const A = AGENT_WORK.attended;
-    check(off <= A + 1e-12 && onPass > A && onFail <= A + 1e-12, 'P8 (MK-11) leverage above attended use (one work-hour per person-hour) only with Agent mode on and a model past its gate', `off ${off.toFixed(2)}, on+pass ${onPass.toFixed(2)}, on+fail ${onFail.toFixed(2)} work-hours per person-hour`);
+    const A = ATTENDED_AI_SHARE;
+    ap.usagePolicy.noDropInReplacement = true;
+    const noDrop = lev();
+    ap.usagePolicy.noDropInReplacement = false;
+    check(off === 1 && onPass === 1 && onFail === 1 && noDrop === A, 'P8 (MARKET-V4 B5) a no-drop-in product is attended (AI does ATTENDED_AI_SHARE of the work it could); Agent mode and its gate leave autonomy at 1', `autonomy off ${off}, on+pass ${onPass}, on+fail ${onFail}, no drop-in ${noDrop}`);
   }
   // Model v3 D7: a re-run is a suite as work (models/evals.ts); auto-evaluate queues one for a policy model whose suite is
   // REEVAL_DAYS old. Constructed (was: play 45 days and read the age; a running suite costs ~1 CPU-s a day): a fresh suite

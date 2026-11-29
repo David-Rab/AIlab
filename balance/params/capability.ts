@@ -426,8 +426,8 @@ export const PARAMS_CAPABILITY = defineParams([
     evidence: 'workTypes.ts:172-174 "reasoning tokens fall at most to this share of the 2025 profiles (about one FrontierMath fall, ×0.12) [D]."',
   },
   {
-    id: 'cap.TOKENS_PER_WORK_HOUR.input',
-    ref: { kind: 'export', module: 'src/data/v2/workTypes.ts', symbol: 'TOKENS_PER_WORK_HOUR', path: ['input'] },
+    id: 'cap.INTERNAL_TOKENS_PER_WORK_HOUR.input',
+    ref: { kind: 'export', module: 'src/data/v2/workTypes.ts', symbol: 'INTERNAL_TOKENS_PER_WORK_HOUR', path: ['input'] },
     value: 2e5,
     unit: 'tokens per work-hour',
     area: 'capability', layer: 'world',
@@ -435,8 +435,8 @@ export const PARAMS_CAPABILITY = defineParams([
     evidence: 'workTypes.ts:175-177 "uncached input 200k and output 40k (Claude Code: ...; R20 D2) ... [D]"',
   },
   {
-    id: 'cap.TOKENS_PER_WORK_HOUR.output',
-    ref: { kind: 'export', module: 'src/data/v2/workTypes.ts', symbol: 'TOKENS_PER_WORK_HOUR', path: ['output'] },
+    id: 'cap.INTERNAL_TOKENS_PER_WORK_HOUR.output',
+    ref: { kind: 'export', module: 'src/data/v2/workTypes.ts', symbol: 'INTERNAL_TOKENS_PER_WORK_HOUR', path: ['output'] },
     value: 4e4,
     unit: 'tokens per work-hour',
     area: 'capability', layer: 'world',

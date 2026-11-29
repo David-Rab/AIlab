@@ -20,7 +20,7 @@ const METRIC: { v: Metric; label: string; scale: number }[] = [
   { v: 'you', label: 'Your share', scale: 1 },
 ];
 const DOM_LABEL: Record<string, string> = { CODE: 'coding', RSCH: 'research', REASON: 'reasoning', AGENCY: 'agency', SOCIAL: 'social', MEDIA: 'media', CYBER: 'cyber', BIO: 'bio', PHYS: 'physical' };
-const BIND_WORD: Record<SectorRead['binding'], string> = { attention: 'attention', capability: 'capability', cost: 'cost', friction: 'friction', diffusion: 'diffusion' };
+const BIND_WORD: Record<SectorRead['binding'], string> = { capability: 'capability', cost: 'cost', friction: 'friction', diffusion: 'diffusion' };
 const usd = (x: number) => `$${x >= 100 ? x.toFixed(0) : x >= 10 ? x.toFixed(1) : x.toFixed(2)}`;
 const tokK = (x: number) => `${F.count(x)} tokens`;
 
@@ -110,9 +110,7 @@ function SectorCard({ x, names }: { x: SectorRead; names: (id: string) => string
         <span className="sp" />
         <Tip content={() => <TipCard title={<Term id="binding">Binding limit</Term>} value={BIND_WORD[bind]}>{bind === 'diffusion'
           ? `Buyers are still catching up: work done by AI ${F.pct(x.A, 1)} is below 80% of its target ${F.pct(x.Astar, 1)}. Adoption grows on its own, faster with agency.`
-          : bind === 'attention'
-            ? 'People\'s time is the limit: the target is what the workers\' hours with AI can direct. Longer time horizons (more work per hour of use) and more workers using AI raise it.'
-            : `The models' reach holds the target down, the smallest of F, K and 1 − R most: ${bind === 'capability' ? 'better coverage of this work type' : bind === 'cost' ? 'a cheaper AI work-hour (price or the person-hours it takes)' : 'lower friction (certification, policy)'} raises it.`}</TipCard>}>
+          : `The models' reach holds the target down, the smallest of F, K and 1 − R most: ${bind === 'capability' ? 'better coverage of this work type' : bind === 'cost' ? 'a cheaper AI work-hour (price or the person-hours it takes)' : 'lower friction (certification, policy)'} raises it.`}</TipCard>}>
           <span className={`ws-bind b-${bind}`} data-test="ws-binding"><Term id="binding">binding</Term> <span className="ws-bind-v">{BIND_WORD[bind]}</span></span>
         </Tip>
       </div>
@@ -132,10 +130,7 @@ function SectorCard({ x, names }: { x: SectorRead; names: (id: string) => string
         { label: <Term id="firmAdoption">Firms using AI</Term>, value: F.pct(x.firms) },
       ]}>{'Share of the sector\'s work-hours AI does. It diffuses toward the target (white tick).'}</TipCard>} />
       <div className="ws-limrow">
-        <Tip content={() => <TipCard title={<Term id="binding">Limits</Term>}>{'Each provider adds the work its users\' hours can direct with its models, at most what its models can do where it pays (coverage F × cost gate K × (1 − friction R) of the work). The tightest limit binds.'}</TipCard>}><span className="ws-limk">Limits</span></Tip>
-        <Tip content={() => <LimitTip x={x} k="attention" names={names} />}>
-          <span className={`ws-chip ${bind === 'attention' ? 'bind' : ''}`} data-test="ws-lim-attention"><Term id="workLeverage">attention</Term> <span className="num">{x.perUse.toFixed(2)} h</span></span>
-        </Tip>
+        <Tip content={() => <TipCard title={<Term id="binding">Limits</Term>}>{'The target is what the models in use can do where it pays: coverage F × cost gate K × (1 − friction R) of the work, by provider share (half of it where a person must attend every hour of AI work). The tightest limit binds.'}</TipCard>}><span className="ws-limk">Limits</span></Tip>
         {lim.map((l) => (
           <Tip key={l.k} content={() => <LimitTip x={x} k={l.k} names={names} />}>
             <span className={`ws-chip ${bind === l.k ? 'bind' : ''}`} data-test={`ws-lim-${l.k}`}><Term id={l.term}>{l.k}</Term> <span className="num">{F.pct(l.v)}</span></span>
@@ -164,14 +159,8 @@ function AdoptRow({ test, label, v, mark, anchor, text, tip }: { test: string; l
   );
 }
 
-function LimitTip({ x, k, names }: { x: SectorRead; k: 'attention' | 'capability' | 'cost' | 'friction'; names: (id: string) => string }) {
+function LimitTip({ x, k, names }: { x: SectorRead; k: 'capability' | 'cost' | 'friction'; names: (id: string) => string }) {
   const top = x.providers.slice(0, 4);
-  if (k === 'attention') return (
-    <TipCard title={<Term id="workLeverage">Work per hour of use</Term>} value={`${x.perUse.toFixed(2)} h`} rows={[
-      { label: <Term id="hoursOfUse">Hours of use</Term>, value: `${F.count(x.hours.person)} h a year` },
-      ...top.map((p) => ({ label: `${names(p.key)} (share ${F.pct(p.share)})`, value: `${p.lev.toFixed(2)} h · ${p.attention < p.capability ? 'attention' : 'reach'}` })),
-    ]}>{'Work-hours one hour of use gets done with each provider\'s models. Long time horizons let a person run many tasks at once; where a person must attend every hour of AI work, at most one.'}</TipCard>
-  );
   if (k === 'capability') return (
     <TipCard title={<Term id="feasibility">Feasibility F</Term>} value={F.pct(x.F)} rows={[
       { label: <>Cognitive work: share-weighted <Term id="coverage">coverage</Term></>, value: F.pct(x.Fcog) },

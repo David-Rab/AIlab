@@ -67,32 +67,48 @@ Rules, checked on constructed cases and the fixtures; the build is not done unti
 
 ## The model
 
-### Units and the two ratios
+### Units and the conversions (as built, B4b)
 
-- **Leverage** L(model, sector): work-hours AI adds per person-hour of use. One curve from chat help to agent swarms,
-  on today's agent-work shape: λ = 1 ÷ (check-in ÷ h80 + review × (1 − a) + floor) work-hours one person-hour keeps
-  running, L = max(0, λ − 1) (the person gives up their own hour to direct it; B2 review, lead 2026-11-29: coverage a
-  enters only the capability side of the demand, not L), h80 the model's 80% horizon. A short horizon gives L < 1 (help on the person's own work: it replaces the
-  "assisted" kind); a long one lets one person run many sessions, L ≫ 1. Orchestration is the same effect: the check-ins
-  a model handles itself stop costing the person, so L rises with capability, at a token overhead per work-hour [R1].
-  Fitted at two sourced points [R1]: the measured time saved per hour of assisted use, and heavy agentic coding.
-- **Compute per work-hour**: tokens per work-hour (one table, by work type) × the model's reasoning-token factor × FLOP
-  per token ÷ throughput. Read by the market, the internal research agents (V6) and the NPC labs. Usage measured per
-  person (per developer-day, per user-day) is divided by L at its date, never read as work-hours.
-- So one person-hour of use costs L × compute per work-hour: many compute-hours at once when L is large.
+- **Compute per work-hour** (business): tokens per work-hour × FLOP per token ÷ throughput, on `BUSINESS_TOKENS`
+  (data/v2/serving.ts): the sourced coding-agent developer-day (22.1M cache reads, 1.228M uncached input, 125k output;
+  research/MARKET-V4-sources.md §1a) ÷ D = 2 work-hours per developer-day, × (frontier h50 now ÷ frontier h50 at the
+  profile's date, Nov 2026)^0.5 on the continuous reference frontier (worldfx/serving.ts `tokenGrowth`, npc/reference.ts
+  `refGAt`: smooth, no steps at releases). Output tokens × the model's reasoning factor τ. Cache reads cost (and so are
+  priced at) 0.1 × an uncached input token. All billed tokens count; product tools add no tokens to a business work-hour
+  (the profile is already agentic; they keep their quality effects). `workComputeHours`, `billedTokensPerWorkHour`.
+- **Internal research agents keep their own table** (workTypes `INTERNAL_TOKENS_PER_WORK_HOUR`, 200k / 40k; departments/
+  workfit.ts `computeHoursPerWorkHour`), so AI staff per H100e and Stage 1 do not move. V6 (one shared table) is not done:
+  the two tables are named for what reads them.
+- **Review per work-hour**: λ = 1 ÷ (check-in ÷ h80 + review × (1 − a) + floor) work-hours one person-hour directs
+  (workfit `lambdaOf`, AGENT_WORK); a buyer pays wage ÷ λ of review on top of each AI work-hour's price. Leverage (work-hours
+  per person-hour of use) is gone: `leverageOf`, the attended leverage cap and person-hours as a demand input are deleted.
+- **Person-hours of use** (W, h; use.ts `personHoursOf`) stay for readouts (World › Sectors, A2a) and Chat only; "work per
+  hour of use" is a readout (AI work-hours ÷ hours of use).
+- **The market's $ per H100e-hour** (worldfx/serving.ts `serveDollarsPerHour`): cloud price on the R11 TCO path,
+  MARKET.cloudMult 1.6 × $14k per H100e-year × 0.8^(t − 2025.5) ÷ 8766 ($2.56 at mid-2025, −20% a year), for every serving
+  cost the market reads (offers, going rates, plan costs, product cards). The compute market's spot rental
+  (s.market.rental, $2.02 → 0.65 → 0.25 → 0.11 in steps) still sets the player's real compute costs and finance.
 
-### Demand (V5)
+### Demand (V5, as built B4b)
 
-Per sector × region:
+Per sector × region (worldfx/use.ts, mix.ts `sectorWork`, sectors.ts):
 
-- **Person-hours of use**: workers who use AI at work (today's W stock) × the share of their hours they use it.
-- **AI work-hours** = min(person-hours × L, the work the models can do: coverage × the sector's work demand H*), and
-  only where the buyer gains: the buyer's cost per work-hour = price + supervision (wage ÷ L) against doing it by hand
-  at the wage (the outside option, in the same choice as the sellers). As L rises the AI's price starts to matter.
-- Adoption speed stays a diffusion stock (frictions), on work-hours.
-- **Jobs**: displacement reads AI work-hours ÷ the sector's work-hours (the substitution share α as a separate input goes);
-  demand expansion (η) as today.
-- Workers' AI use through their own consumer apps stays in Chat (today's work share of consumer use), not billed to firms.
+- **Target share of the work AI does**: A* = Σ_i share_i × cap_i × (1 − R) × u_i × c_r ≈ F × K × (1 − R), with
+  cap_i = provider i's coverage (its best tiers bought; PHYS robot-bound) × its cost gate K_i = σ(ln(wage ÷ (price +
+  wage ÷ λ)) ÷ 0.7) over its customers' tier mix, R friction / policy / incidents / certification, c_r the region's
+  adoption scale (US 1) and u_i its autonomy.
+- **Attended use** (the new home of the US human-in-the-loop law and the no-drop-in policy, which capped α at 0.5 before
+  B2): u_i = ATTENDED_AI_SHARE = 0.5 for a product with the no-drop-in usage policy, and for every offer in the US while
+  the human-in-the-loop law holds; else 1. So AI does at most half of the covered work there. Agent mode and its time-
+  horizon gate no longer change demand (B2 also counted "no Agent mode" as attended; the brief named only the law and the
+  policy, and with it the start target halves). Agent mode keeps its gate and its incident odds: **open for the designer**
+  (bring it back as attended in worldfx/serving.ts productOffer / labToolOpts, or give it another effect).
+- **A**, a Bass stock toward A* at the sector's p, q × ECON.bassFit × ECON.aiWorkSpeed, with the AGENCY and Mansfield terms
+  and decay 0.5/yr above A*; it starts at A*(0) (sectors.ts `initSectorStart`, after the start's customer stocks), so the
+  start neither grows nor decays by construction. SectorDef.A0 and the start constants K_START / PCOST_START are gone.
+- **AI work-hours** = A × E0 × 2000, split between providers by their parts of A* (share × coverage × gate × autonomy).
+  Business demand reads no person-hours of use and no leverage. Work ≤ E0·2000 and A* ≤ 1 − R by construction.
+- **Jobs**: E = E0·(1 − A)(1 + η·CR) as before; the binding limit is capability, cost, friction or diffusion (no attention).
 
 ### Markets and products (V3, V7)
 
@@ -109,14 +125,18 @@ enterprise use alike). A model on two products has a price on each.
   placeholder 1.3 per OOM; a sigmoid if the sources say so].
 - A model does every hour at or below its level (× its odds of finishing a task that long).
 
-### Buyers (V4c)
+### Buyers (V4c, as built B4b: by ratio)
 
-- Per market, a buyer's gain from a product = Σ over the hours its lineup does of (value − price), each hour on the
-  product's cheapest model able to do it; hours no model of it does are done by hand (gain 0).
-- Shares: a logit over the products' gains and "all by hand" (gain 0), with brand and access as today; its scale is
-  θ × the median hour's value, one constant setting how strongly buyers follow the best offer, calibrated to how shares
-  spread against capability gaps [R1: enterprise share data]. Customer stocks move toward these targets slowly, as now.
-- Supervision (wage ÷ leverage per work-hour) joins the buyer's cost with the units rebuild (B1–B2).
+- Per market (API / Enterprise / Vetted, B3), share ∝ brand × access × gain^β, β = BUY_BETA = 2 (worldfx/choice.ts
+  `ratioChoice`); access is the static availability by region (mix.ts `access`: a US lab's closed model 0.05 in China, a
+  Chinese one 0.05 in the US), a weight, not a share of buyers.
+- gain = Σ over the levels the offer's lineup does (each level on its cheapest-cost capable tier, bought where its price is
+  below the hour's value) of density × (v(ℓ) − price). An offer with zero gain gets zero share. "By hand" is not in the
+  choice: A covers it.
+- A provider is one nest: its weight reads its best offer's gain; its share splits among its offers ∝ gain^β (a second
+  identical product adds no share). Customer stocks move toward the targets as before (CUSTOMER_TAU).
+- The multi-homing reach stock (A8: fx.secReach, MULTI_HOMING, reachTargets) is deleted: the paper check found it double-
+  counts the quality ratio, and nothing else read it. The attention term and BUY_THETA are gone.
 
 ### Prices (V4)
 
@@ -132,6 +152,9 @@ enterprise use alike). A model on two products has a price on each.
   seller's own cost, so smoothing keeps the invariants.
 - Rivals and NPC labs: the same rule on their own models, sized and priced by the same compute chain (closes OPEN.md's
   NPC sized-vs-priced item).
+- B4b: every serving cost here is at the market's smooth $ per H100e-hour (cloud price on the TCO path, see "Units"), on
+  the business token profile; GOING_MARKUP stays 1.6, so the start leader's frontier list price is ≈ 1.27 × B4's (≈ $11.5 per
+  M output tokens against the real $8–10).
 - Paper check (day-400 US Software, `C:/tmp/mkt-probe/paper2.mjs`): your main model at half the cost keeps its $0.366
   price, profit +44%; at double the cost −87%; better (11.3% → 16.8% of hours) price $0.440, share 4.7% → 23.8%, profit
   11×; a clear lead (25%) 86% share at $0.571 (70% margin).
@@ -203,6 +226,37 @@ Per item the value, its source (paper, official docs, filing) and the date it ho
 - **Value by level**: ×1.31 per OOM in Software from BLS 90/10 wage ratios mapped percentile to percentile (±1.76 OOM is
   the 10th–90th percentile of the level curve); per sector from its occupations' ratios.
 
+## Calibration (minimal, B4b; designer: "choose something reasonable that works")
+
+Each value [D], one knob per job, no exact fitting. Measured on one tl-central RefBot game (seed 2027, 1,500 days).
+
+| Value | Where | Reason |
+|---|---|---|
+| D = 2 work-hours per developer-day | BUSINESS_TOKENS.workHoursPerDevDay | no source publishes active hours; the paper check's middle of 1–4 |
+| e = 0.5, profile date 2026.83 | BUSINESS_TOKENS.growthExp, profileYear | work gets more agentic as horizons grow, less than in proportion; tokens a day ×8.5 over 2026 (A2c ×4.6–20) |
+| cache reads 0.1 × uncached input | BUSINESS_TOKENS.cacheReadCost | the providers' cache-read price is 0.1 × input (Sonnet 4.6 $0.30 vs $3 per M) |
+| β = 2 | BUY_BETA | the paper check's middle; shares follow gain ratios early and late alike |
+| A starts at A*(0) | sectors.ts initSectorStart | A0 (task-share fit) sat above A*, so A decayed at the start |
+| speed × 30 on A's Bass p, q | ECON.aiWorkSpeed | A* rises ×4 over H1 2026; at 30 A lags it by about a month and the US share of work AI does is 1.86% at mid-2026 (survey 1.7–2.7%); 20 gives 1.73%, 10 gives 1.39%. The workers' stock W keeps bassFit alone |
+| market $ per H100e-hour = 1.6 × the R11 TCO path | worldfx/serving.ts serveDollarsPerHour | smooth instead of the unsourced rental steps; cloud = 1.6 × owned TCO (R15), so the start stays near the $2.02 rental the markup was set at |
+| CN 0.11, ROW 0.05 adoption scale | REGION_SCALE.adopt | US ≈ 2/3 of business AI spend (Anthropic billing ≈ 2/3 US 2025, 72% H1 2026 [UNVERIFIED]; Menlo US $8.4B of $12.5B): US 61% at mid-2026, 68% at mid-2028 (was 21% / 13%). Replaces the dead start-adoption scale A0 |
+| ATTENDED_AI_SHARE 0.5 | data/v2/serving.ts | what α ≤ 0.5 meant: one autonomous hour per attended hour |
+
+Results and failing rows (information, not tuned away):
+
+- US share of work AI does at mid-2026 1.86% (band 1.7–2.7%) ✓; at mid-2027 6.6%, mid-2028 15.7%, end 25.3%.
+- Business AI spend, world: $4.1B at the start (Menlo: $8.4B US enterprise LLM API, $12.5B foundation-model APIs, 2025:
+  **low ×2–3 at the start**), $21.8B at mid-2026, $140B mid-2027, $422B mid-2028, $672B end. US share 65% / 61% / 64% /
+  68% / 67% at the start / 2026 / 2027 / 2028 / end.
+- US price per AI work-hour: $1.43 at the start, $2.22 at mid-2026 (**below the $3–6 developer-spend band until 2027**),
+  $4.24 mid-2027, ≈ $5.7 from 2028 (the business tokens grow faster than the TCO path falls).
+- **Start revenue run-rate $11.2B (F11 $12–15B: just under)**, Chat 72% (60–75% ✓).
+- Token growth over 2026 ×8.5 (A2c ×4.6–20 ✓). Largest one-day list-price move in the game 6.5% (≤ 15% ✓).
+- serving.ts S5 (start K > 0.5) passes now (K 0.50–0.51 on day 2 in US SOFT).
+- Invariants (scripts/v2/_hours/better.ts, day-400 fixture, business profit Δ $B/yr at +120 d): same model at half the cost
+  +0.88, at double −0.37, better (+0.3 OOM) at the same cost +1.22 with main price $2.70 → $3.19 and US SOFT target share
+  0.067 → 0.156.
+
 ## Build plan (B1–B3)
 
 One branch (`hours`), tasks in this order (B2 and B3 touch the same files), each a Sonnet subagent with its own cheap
@@ -249,6 +303,7 @@ Small, one concern each; own cheap check; no heavy runs without asking. Calibrat
 | B2 | Demand on work-hours (see "Build plan") | **done 2026-11-29**: person-hours P = W·h·E0·2000; per provider L = its tier mix's a·λ·gate; A* = Σ share·min(P·L, a·K·(1 − R)·H*) ÷ H0, A a Bass stock of AI work-hours split by those terms; α, adopted / assisted / supervising / agent-hours and agentCeilingOf gone; human-in-the-loop law, no-drop-in policy and no Agent mode cap L at AGENT_WORK.attended = 1; rule 5 by construction (checked: serving.ts B2, D1–D5). Review fix (lead): L = max(0, λ − 1) × gate, no × coverage. Left for C: A0 kept from the task-share fit (not refit), above A* at the start (US SOFT 4.0% vs 1.6%); weaker start models have λ < 1, so L = 0 and the player takes ≈ 78% of the start's AI work-hours (capacity-bound: free users and partner customers cut at the start); start revenue run-rate ≈ $35B (target $12–15B); seats still bill and serve on top of the work-hours until B3 |
 | B3 | Markets without the ladder; business billed per work-hour; seats deleted (see "Build plan") | **done 2026-11-29**: each sector × region's work splits into API (small firms), Enterprise (large firms) and Vetted (government, defence, regulated large firms) by data/v2/market.ts buyerGroups, sizes from R1 §8 (SUSB 2022 large-firm share by NAICS sector where R1 has the row, else the finer SUSB rows of MARKET-sources §1; QCEW public share: education 75.6%, health 8.4%; the old Education rule is gone, so public schools are vetted); r_s stays [D]; one choice per market over every rival's offer and the player's product of that channel (mix.ts GROUP_CHANNEL, choice.ts `sold`); no fallback, so a player without a Vetted product sells nothing to vetted buyers; seats gone (σ, SEATS, seat cost/margins/price, hphAs, seat readouts and targets A2c.seats.*); rationing and spill per work-hour within the market. Known: start revenue run-rate $32.5B (target $12–15B), EDU/GOV/MIL are vetted-only so RefBot (no Vetted product) sells there nothing |
 | B4 | Prices: P0c's rule rebuilt cleanly, with smoothing and the start-anchored markup | **done 2026-11-29**: work by level in worldfx/levels.ts (the logistic of spread COVER.s on 128 cells, a tier's level COVER.s·logit(a), all hours incl. those no model does), v(ℓ) = wage × g_s^ℓ with g_s = (BLS 90/10 ratio)^(1 ÷ (2 × 1.76)) per sector (data/v2/market.ts WAGE_RATIO_90_10, R1 §7: Software 2.59 → 1.31; sectors with no R1 occupation 2.6 knowledge / 2.0 routine [D]); MARKET_BANDS, bands, bandMu, adequacy and the fit bonus gone. Buyers (worldfx/choice.ts): an offer is a seller's tiers on sale in the market (each player product its own); each level goes to its cheapest-cost capable tier and is bought where price < v(ℓ); a buyer's work per hour of the sector's human work w = min(att × L̄, Ḡ × M × room) (att = P ÷ H0, room = (1 − R) × the cognitive share; the demand expansion left out, it follows from the choice), spread pro rata over the bought levels [D]; gain = w ÷ M × Σ f·(v − p); logit with μ = BUY_THETA (0.02) × V and "all by hand" (gain 0). Prices (worldfx/prices.ts, per sector, region-independent): the density mean over the hours a tier does in its lineup of GOING_MARKUP × the lower median of the other labs' cheapest capable cost (none: their top tier's cost); floor cost × PRICE_FLOOR, cap v at the tier's level, Win share cost + ½ margin, open hosts × 1.2; the listed rate is the stock fx.going (sector × seller × tier) at PRICE_TAU, a new tier lists at its target. Gone: fx.priceM, nashTargets, SEED_MARKUP, initPrices, the sector priceFactor, the wage cap in revenue (billing at the list price), scripts/v2/_mk6. GOING_MARKUP 1.6: the day-0 player API main model in US Software lists at $1.81 in / $9.06 out per M (its going cost there is the rival frontier's, at its own cost). Fix on the way: the player's coverage (F and its capability side) is each product's top tier's by product part, not the hours-weighted mean over its cheap tiers. Checks (scripts/v2/_hours/better.ts, day 400, business profit Δ after 120 d): half the cost +0.036, double −0.031, better (+0.3 OOM) +0.105 with main price $0.285 → $0.319 and share 0.114 → 0.143; cheap tiers win 74–100% of the easiest tenth of AI hours at ×1.6–1.7 cost; no one-day price jump above 15% in 120 days; ticks 17–18% faster, newGame ≈ 2× faster. Known: start gains are small (attention-bound, 0.35–0.67 μ for the leader), so start target shares are flat (US small firms: wolderfield 29%, player 22%) and offers doing no work (λ < 1) tie with by hand and take customers; US AI share of work at day 365 1.0% (B3 2.0%), business spend $4B (B3 $18B); start revenue run-rate $17.0B (Chat 47%; target $12–15B, 60–75%); serving.ts S5 (start K > 0.5) fails at K 0.335 |
+| B4b | The simpler business chain (designer-approved after the paper check, design/market-v4-diagrams.md second diagram) and a minimal calibration | **done 2026-11-29**: see "Units", "Demand", "Buyers" (as built) and "Calibration (minimal)". Gone: person-hours × leverage as demand, leverageOf / leverageMixOf / boughtLeverageOf, AGENT_WORK.attended, aiWorkTerms, H* (workDemandOf), the attention limit, surplusChoice and its choice sets, BUY_THETA, the multi-homing reach stock (fx.secReach, MULTI_HOMING, reachTargets), SectorDef.A0, K_START / PCOST_START, the tools' token multiplier on business work-hours. refGAt / refYear moved to npc/reference.ts. Open: Agent mode no longer changes demand (see "Demand") |
 | B5 | Chat: free tier, paid share on the paid–free gap, automatic limits, growing use | the three lines hold on a constructed case |
 | B6 | NPC sellers on the same chain | NPC serving ≤ capacity; size and price from one chain |
 | B7 | Readouts and the year-long preview | rule 7; UI test and screenshots |
