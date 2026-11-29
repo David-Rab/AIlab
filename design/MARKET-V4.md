@@ -253,4 +253,4 @@ Small, one concern each; own cheap check; no heavy runs without asking. Calibrat
 | B7 | Readouts and the year-long preview | rule 7; UI test and screenshots |
 | T | The seven rules as checks (constructed cases + fixtures) | all pass |
 | C | Calibration with the designer: revenue path 2025–27, margins, token growth, unemployment, Stage 1 | designer accepts |
-| X | Cleanup: the mixed adopted hour, cost-anchored μ, ratio seed, seats, the ladder, duplicate token tables, "Work sold"; MARKET.md to archive; README and OPEN.md updated | nothing of the old market left in code or docs |
+| X | Cleanup: the mixed adopted hour, cost-anchored μ, ratio seed, seats, the ladder, duplicate token tables, "Work sold"; the 8760-hour years in compute and finance onto CHIP_HOURS_PER_YEAR; the FLOP-per-token formula repeated for non-agent profiles (worldfx/serving.ts h100eHoursPer, hphOf; production/data.ts); usage data from served tokens, not the chat profile (B1 notes); MARKET.md to archive; README and OPEN.md updated | nothing of the old market left in code or docs |
