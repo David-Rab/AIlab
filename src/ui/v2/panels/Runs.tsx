@@ -12,7 +12,7 @@ import {
 import type { GameStateV2 } from '../../../engine/v2';
 import { store } from '../store';
 import { ActBtn, Term, Tip, TipCard } from '../ui';
-import { Card, Ref } from '../kit';
+import { Card } from '../kit';
 import * as F from '../fmt';
 import { fmtParams } from './Models';
 
@@ -266,7 +266,6 @@ function RunningNow({ s, rows, alloc, onOpen }: { s: GameStateV2; rows: RunHisto
   const run = r.run;
   const done = Math.min(1, run.flopDone / Math.max(1, run.flopNeeded));
   const eta = runEtaDays(s, run, alloc);
-  const got = alloc.get(run.id) ?? 0;
   const stall = runStall(s, run) ?? (run.status === 'paused' ? 'Paused: your safety framework holds frontier training' : undefined);
   const ms = r.forecast ? milestoneAt(r.forecast.mid) : undefined;
   const plan = run.base ? `new base · ${fmtParams(run.base.params)} parameters` : r.from ? `${r.lane === 'distil' ? 'from' : 'on'} ${r.from}` : '';
@@ -279,11 +278,6 @@ function RunningNow({ s, rows, alloc, onOpen }: { s: GameStateV2; rows: RunHisto
       <div className="pf-kv rn-kv">
         <span className="k">Due</span>
         <Tip content={() => <TipCard title="Due" value={Number.isFinite(eta) ? fmtDate(dateOf(s, s.time.day + eta)) : 'waits'}>Expected finish at today&apos;s training share; evals follow.</TipCard>}><span data-test="run-eta">{Number.isFinite(eta) ? <><b className="num">{fmtDate(dateOf(s, s.time.day + eta))}</b> <span className="dim">{Math.round(eta)} d</span></> : 'waits'}</span></Tip>
-        <span className="k"><Term id="poolShare">Training share</Term></span>
-        <span className="row-i">
-          <Tip content={() => <TipCard title={<Term id="poolShare">Training share</Term>} value={F.pct(got)} rows={[{ label: 'Asks', value: F.pct(run.poolShare) }, { label: 'Gets today', value: F.pct(got) }]} footer="Runs that ask for more than the training compute are scaled down together.">Share of training compute this run gets.</TipCard>}><span data-test="run-got"><b className="num">{F.pct(got)}</b> <span className="dim">of training compute</span></span></Tip>
-          <Ref id="trainingAlloc" to={{ panel: 'lab', tab: 'board', anchor: 'split' }}>Allocation</Ref>
-        </span>
         <span className="k">Holdups</span>
         <span className={stall ? 'tone-warn' : ''} data-test={stall ? 'run-stall' : 'run-ok'}>{stall ?? 'none'}</span>
         <span className="k"><Term id="runForecast">Forecast</Term></span>
@@ -295,6 +289,7 @@ function RunningNow({ s, rows, alloc, onOpen }: { s: GameStateV2; rows: RunHisto
       <span className="sp" />
       <div className="row-i rn-foot">
         <button className="dv-chip" data-test="run-open" onClick={() => onOpen(run.id)}>Launch snapshot <ChevronRight size={11} /></button>
+        <button className="dv-chip" data-test="run-pool-link" onClick={() => document.querySelector('[data-home=runShares]')?.scrollIntoView({ block: 'center' })}>Training compute <ArrowUp size={11} /></button>
         <button className="dv-chip" onClick={() => store.goto('blueprint', { tab: 'next' })}>Next run <ChevronRight size={11} /></button>
         <span className="sp" />
         {run.status === 'running' && <ActBtn id="cancelRun" params={{ runId: run.id }} label="Cancel run" />}

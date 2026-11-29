@@ -517,7 +517,7 @@ await nav('blueprint');
 await tabTo('runs');
 {
   // UB-B: the timeline draws every running and finished run; Running now shows the run with the largest share, with its share and due date.
-  const rq = JSON.parse(await get(`(() => { const tl = document.querySelector('[data-test=runs-timeline]'); const now = document.querySelector('[data-home=runningNow]'); const n = s.player.models.runs.filter((r) => ['running', 'paused', 'done'].includes(r.status)).length; const live = s.player.models.runs.filter((r) => r.status === 'running' || r.status === 'paused').length; return [!!tl && tl.querySelectorAll('.rn-bar[data-run]').length === n && live >= 1 && !!now?.querySelector('[data-test=run-got]') && !!now?.querySelector('[data-test=run-eta]'), (now?.innerText ?? store.panel).slice(0, 160)]; })()`));
+  const rq = JSON.parse(await get(`(() => { const tl = document.querySelector('[data-test=runs-timeline]'); const now = document.querySelector('[data-home=runningNow]'); const n = s.player.models.runs.filter((r) => ['running', 'paused', 'done'].includes(r.status)).length; const live = s.player.models.runs.filter((r) => r.status === 'running' || r.status === 'paused').length; return [!!tl && tl.querySelectorAll('.rn-bar[data-run]').length === n && live >= 1 && !!now?.querySelector('[data-test=run-eta]'), (now?.innerText ?? store.panel).slice(0, 160)]; })()`));
   ok('Runs (UB-B): the timeline shows every run; Running now has its share and due date', rq[0], rq[1]);
 }
 // Runs: the pool bar has a share slider per running run; moving it changes that run's ask (runs.setShare). Running now keeps a link chip to LAB.
@@ -533,8 +533,7 @@ await tabTo('runs');
     }));
   }
 }
-ok('Runs: Running now has its Allocation chip to LAB', !!(await page.$('[data-home=runningNow] [data-ref=trainingAlloc]')));
-await check('Runs (UB-F): the Allocation chip opens LAB', 'store.panel', () => page.click('[data-home=runningNow] [data-ref=trainingAlloc]'));
+ok('Runs: Running now links up to the Training compute card, and has no share row', !!(await page.$('[data-home=runningNow] [data-test=run-pool-link]')) && !(await page.$('[data-home=runningNow] [data-test=run-got]')));
 await nav('blueprint');
 await tabTo('runs');
 ok('Runs (UB-B): training compute (runs, unused) links to LAB', !!(await page.$('[data-home=runShares] .dv-chip')));
