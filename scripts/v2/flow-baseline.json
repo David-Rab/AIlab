@@ -10,12 +10,6 @@
    "compute",
    "relations"
   ],
-  "player.actionDay.{}": [
-   "models",
-   "people",
-   "relations",
-   "world"
-  ],
   "player.build.nextId": [
    "models",
    "products",
