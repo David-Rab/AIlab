@@ -34,6 +34,38 @@ export const SYSTEM_UNIT: Record<string, UnitId> = {
 };
 /** Player actions all belong to the lab (they are the player's decisions). */
 export const ACTION_UNIT: UnitId = 'lab';
+/** The parts inside your lab (designer 2026-11-29: "within the lab, we have various sub-systems as well"). Proposed
+ *  from the code's own `system` label of each lab system and action; the list is open for the designer (Q3). */
+export type LabPartId = 'people' | 'research' | 'models' | 'products' | 'safety' | 'security' | 'compute' | 'finance' | 'outreach';
+export interface LabPart { id: LabPartId; label: string; note: string }
+export const LAB_PARTS: LabPart[] = [
+  { id: 'people', label: 'People', note: 'hiring, teams, pay, the engineers\' build queue' },
+  { id: 'research', label: 'Research', note: 'the research tree, experiments, data' },
+  { id: 'models', label: 'Models', note: 'training runs, model versions, evals, milestones' },
+  { id: 'products', label: 'Products', note: 'deployments, product policies' },
+  { id: 'safety', label: 'Safety', note: 'safety framework, safety research, traits, incidents' },
+  { id: 'security', label: 'Security', note: 'security against theft' },
+  { id: 'compute', label: 'Compute', note: 'your sites, chips, compute online, allocation' },
+  { id: 'finance', label: 'Finance', note: 'cash, costs, payroll, board, raises, legal' },
+  { id: 'outreach', label: 'Outreach', note: 'your actions toward the world: commitments, government briefing, moonshots' },
+];
+/** Lab engine system id -> lab part. */
+export const SYSTEM_LAB_PART: Record<string, LabPartId> = {
+  computeOnline: 'compute', autoSplit: 'compute', sitesQ: 'compute',
+  production: 'research', research: 'research',
+  build: 'people', hiring: 'people',
+  runs: 'models', continual: 'models', milestones: 'models',
+  products: 'products',
+  safetyFramework: 'safety', safetyResearch: 'safety', traitsDaily: 'safety', incidents: 'safety',
+  security: 'security',
+  opex: 'finance', payroll: 'finance', boardQ: 'finance', copyrightQ: 'finance',
+};
+/** Player action -> lab part, by the action's own `system` label. `core` (only Retire, the end-game choice) is wiring. */
+export const ACTION_SYSTEM_LAB_PART: Record<string, LabPartId | 'wiring'> = {
+  people: 'people', research: 'research', models: 'models', products: 'products', safety: 'safety', compute: 'compute',
+  finance: 'finance', relations: 'outreach', world: 'outreach', core: 'wiring',
+};
+
 /** Decided moves not yet made in code (designer 2026-11-29). */
 export const PLANNED_MOVES = [
   { what: 'Power (chip power draw)', paths: ['power'], from: 'lab', to: 'computeMarket', decided: '2026-11-29' },

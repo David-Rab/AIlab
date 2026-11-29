@@ -412,6 +412,402 @@ Systems and actions: system:clock, system:director, system:endings, system:recor
 | `capital.sofr` | financeMarket, lab |
 | `capital.{}` | financeMarket |
 
+## Inside your lab
+
+The parts of your lab (scripts/v2/arch-units.ts: LAB_PARTS), same recording. A lab system belongs to the part its own label gives; an action to the part of its `system` label (`wiring`: the end-game choice, writes only).
+
+### Part to part: distinct state paths one part writes and another reads
+
+| from \ to | people | research | models | products | safety | security | compute | finance | outreach | wiring |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **people** | · | 4 | 10 | 1 | 1 | 2 | 5 | 5 |  |  |
+| **research** | 11 | · | 13 | 3 | 4 | 1 | 1 | 1 |  |  |
+| **models** | 3 | 8 | · | 4 | 3 | 1 |  | 1 | 1 |  |
+| **products** | 3 | 5 | 4 | · | 2 | 1 | 1 | 1 | 1 |  |
+| **safety** | 3 | 6 | 5 | 3 | · | 2 | 2 | 2 | 2 |  |
+| **security** |  | 1 |  |  | 2 | · |  |  |  |  |
+| **compute** | 1 | 3 | 2 |  | 6 | 1 | · | 7 | 2 |  |
+| **finance** | 1 | 1 | 1 |  | 2 |  | 7 | · |  |  |
+| **outreach** |  | 1 |  |  | 1 | 3 | 3 | 3 | · |  |
+| **wiring** |  |  |  |  |  |  |  |  |  | · |
+
+### Quantities written by more than one part
+
+| path | parts | writers |
+|---|---|---|
+| `commitments.[]` | compute, outreach, safety | action:A1, action:A3, action:A6, action:cmp.community, action:safety.pledge |
+| `player.build.nextId` | models, products, research | action:launchBase, action:launchContinue, action:launchDistill, action:launchPost, action:runEvals, action:suite.build, action:suite.harden, system:products, system:research, system:runs |
+| `player.build.queue` | models, people, products, research | action:launchBase, action:launchContinue, action:launchDistill, action:launchPost, action:runEvals, action:suite.build, action:suite.harden, system:build, system:products, system:research, system:runs |
+| `player.cloud.[]` | compute, finance | action:cmp.rentCompute, action:fin.partner |
+| `player.deployments.[]` | products, safety | system:products, system:safetyFramework |
+| `player.finance.ledger` | compute, finance | action:cmp.rentCompute, action:fin.partner, system:payroll |
+| `player.finance.{}` | compute, finance | action:fin.raise, action:fin.sellChips, system:opex, system:payroll |
+| `player.models.evalSpent` | people, research | system:build, system:research |
+| `player.models.evals` | models, products, research | action:runEvals, system:products, system:research, system:runs |
+| `player.safety.disagreements` | research, safety | system:research, system:safetyResearch |
+| `player.teams.[]` | people, research | action:C4, action:research.assign, action:research.dequeue, action:research.queue, action:research.start, action:research.unassign, action:teams.move, action:teams.release, system:hiring, system:research |
+
+### people
+
+Systems and actions: action:C4, action:agents.set, action:build.cancel, action:build.engAlloc, action:build.first, action:hiring.premium, action:starHire, action:teams.hire, action:teams.move, action:teams.release, action:teams.target, action:tooling.build, system:build, system:hiring
+
+#### people reads from other parts
+
+| path | written by |
+|---|---|
+| `player.agents.safety` | safety |
+| `player.build.queue` | models, products, research |
+| `player.deployments.[]` | products, safety |
+| `player.finance.{}` | compute, finance |
+| `player.models.evalSpent` | research |
+| `player.models.evals` | models, products, research |
+| `player.models.versions` | models |
+| `player.research.diffused` | research |
+| `player.safety.framework` | safety |
+| `player.teams.[]` | research |
+| `player.tree.L.data` | research |
+| `player.tree.L.env` | research |
+| `player.tree.L.infer` | research |
+| `player.tree.L.opt` | research |
+| `player.tree.L.rlalg` | research |
+| `player.tree.L.scale` | research |
+
+#### people writes that other parts read
+
+| path | read by parts |
+|---|---|
+| `labour.stars.[]` | compute, finance, research |
+| `player.build.queue` | models, products, research |
+| `player.models.evalSpent` | research |
+| `player.pay.eng` | compute, finance, models |
+| `player.pay.re` | compute, finance |
+| `player.pay.sci` | compute, finance |
+| `player.research.adopted` | models |
+| `player.staff.cap` | security |
+| `player.staff.saf` | security |
+| `player.suites.bio` | models |
+| `player.suites.cyber` | models |
+| `player.suites.longHorizon` | models |
+| `player.suites.math` | models |
+| `player.suites.mlResearch` | models |
+| `player.suites.swe` | models |
+| `player.teams.[]` | compute, finance, models, research, safety |
+
+### research
+
+Systems and actions: action:research.assign, action:research.dequeue, action:research.move, action:research.queue, action:research.reAlloc, action:research.reopen, action:research.risk, action:research.start, action:research.unassign, action:research.want, system:production, system:research
+
+#### research reads from other parts
+
+| path | written by |
+|---|---|
+| `china.lab.npc` | security |
+| `labour.stars.[]` | people |
+| `player.agents.safety` | safety |
+| `player.build.nextId` | models, products |
+| `player.build.queue` | models, people, products |
+| `player.computeOnline` | compute |
+| `player.dataPortfolio.pending` | models |
+| `player.dataPortfolio.synJob` | models |
+| `player.dataPortfolio.usageShare` | products |
+| `player.deployments.[]` | products, safety |
+| `player.finance.{}` | compute, finance |
+| `player.milestoneDays.{}` | models |
+| `player.models.evalSpent` | people |
+| `player.models.evals` | models, products |
+| `player.models.runs` | models |
+| `player.models.versions` | models |
+| `player.policies.lendTraining` | compute |
+| `player.safety.disagreements` | safety |
+| `player.safety.framework` | safety |
+| `player.safety.investigations` | safety |
+| `player.safety.validation` | safety |
+| `player.security.siloing` | outreach |
+| `player.teams.[]` | people |
+
+#### research writes that other parts read
+
+| path | read by parts |
+|---|---|
+| `player.build.nextId` | models, products |
+| `player.build.queue` | models, people, products |
+| `player.models.evalSpent` | people |
+| `player.models.evals` | models, people, products, safety |
+| `player.research.diffused` | models, people, security |
+| `player.research.gLast` | models |
+| `player.research.gLastF` | models |
+| `player.research.gRate` | models |
+| `player.research.hist` | models |
+| `player.research.last` | models |
+| `player.research.pubLast` | models |
+| `player.research.pubRate` | models |
+| `player.research.queue` | safety |
+| `player.research.risk` | models |
+| `player.safety.disagreements` | safety |
+| `player.teams.[]` | compute, finance, models, people, safety |
+| `player.tree.L.data` | people |
+| `player.tree.L.env` | people |
+| `player.tree.L.infer` | people |
+| `player.tree.L.opt` | people |
+| `player.tree.L.rlalg` | people |
+| `player.tree.L.scale` | people |
+
+### models
+
+Systems and actions: action:C6, action:cancelRun, action:data.license, action:data.synthesize, action:idaCycle, action:launchBase, action:launchContinue, action:launchDistill, action:launchPost, action:models.naming, action:retireVersion, action:runEvals, action:runs.setShare, action:startStream, action:stopStream, action:suite.build, action:suite.harden, system:continual, system:milestones, system:runs
+
+#### models reads from other parts
+
+| path | written by |
+|---|---|
+| `player.agents.safety` | safety |
+| `player.build.nextId` | products, research |
+| `player.build.queue` | people, products, research |
+| `player.computeOnline` | compute |
+| `player.deployments.[]` | products, safety |
+| `player.finance.{}` | compute, finance |
+| `player.models.evals` | products, research |
+| `player.pay.eng` | people |
+| `player.research.adopted` | people |
+| `player.research.diffused` | research |
+| `player.research.gLast` | research |
+| `player.research.gLastF` | research |
+| `player.research.gRate` | research |
+| `player.research.hist` | research |
+| `player.research.last` | research |
+| `player.research.pubLast` | research |
+| `player.research.pubRate` | research |
+| `player.research.risk` | research |
+| `player.safety.framework` | safety |
+| `player.safety.monitorabilityCommitment` | safety |
+| `player.safety.useAllMethods` | safety |
+| `player.suites.bio` | people |
+| `player.suites.cyber` | people |
+| `player.suites.longHorizon` | people |
+| `player.suites.math` | people |
+| `player.suites.mlResearch` | people |
+| `player.suites.swe` | people |
+| `player.teams.[]` | people, research |
+
+#### models writes that other parts read
+
+| path | read by parts |
+|---|---|
+| `player.build.nextId` | products, research |
+| `player.build.queue` | people, products, research |
+| `player.dataPortfolio.pending` | research |
+| `player.dataPortfolio.synJob` | research |
+| `player.milestoneDays.{}` | research |
+| `player.models.evals` | people, products, research, safety |
+| `player.models.runs` | research, safety |
+| `player.models.versions` | finance, outreach, people, products, research, safety, security |
+
+### products
+
+Systems and actions: action:data.usagePolicy, action:feature.build, action:feature.toggle, action:product.launch, action:product.retire, action:product.serving, action:product.update, action:products.policy, action:releaseOpen, system:products
+
+#### products reads from other parts
+
+| path | written by |
+|---|---|
+| `player.agents.safety` | safety |
+| `player.build.nextId` | models, research |
+| `player.build.queue` | models, people, research |
+| `player.deployments.[]` | safety |
+| `player.models.evals` | models, research |
+| `player.models.versions` | models |
+| `player.safety.framework` | safety |
+
+#### products writes that other parts read
+
+| path | read by parts |
+|---|---|
+| `player.build.nextId` | models, research |
+| `player.build.queue` | models, people, research |
+| `player.dataPortfolio.usageShare` | research |
+| `player.deployments.[]` | compute, finance, models, outreach, people, research, safety, security |
+| `player.models.evals` | models, people, research, safety |
+
+### safety
+
+Systems and actions: action:agents.monitorBudget, action:agents.trusted, action:research.safReAlloc, action:safety.closeCase, action:safety.controlSetting, action:safety.disclose, action:safety.disclosurePolicy, action:safety.frameworkEvals, action:safety.frameworkOverride, action:safety.frameworkRule, action:safety.investigate, action:safety.methodPolicy, action:safety.package, action:safety.pledge, action:safety.publish, action:safety.publishPolicy, action:safety.respond, action:safety.spotCheck, action:safety.validate, action:safety.validationPolicy, system:incidents, system:safetyFramework, system:safetyResearch, system:traitsDaily
+
+#### safety reads from other parts
+
+| path | written by |
+|---|---|
+| `china.lab.npc` | security |
+| `commitments.[]` | compute, outreach |
+| `player.cloud.[]` | compute, finance |
+| `player.computeOnline` | compute |
+| `player.deployments.[]` | products |
+| `player.finance.{}` | compute, finance |
+| `player.models.evals` | models, products, research |
+| `player.models.runs` | models |
+| `player.models.versions` | models |
+| `player.research.queue` | research |
+| `player.safety.disagreements` | research |
+| `player.security.wsl` | security |
+| `player.sites.[]` | compute |
+| `player.teams.[]` | people, research |
+| `power.{}` | compute |
+
+#### safety writes that other parts read
+
+| path | read by parts |
+|---|---|
+| `commitments.[]` | compute, outreach |
+| `player.agents.safety` | models, people, products, research |
+| `player.deployments.[]` | compute, finance, models, outreach, people, products, research, security |
+| `player.safety.disagreements` | research |
+| `player.safety.framework` | models, people, products, research |
+| `player.safety.incidents` | finance, security |
+| `player.safety.investigations` | research |
+| `player.safety.monitorabilityCommitment` | models |
+| `player.safety.useAllMethods` | models |
+| `player.safety.validation` | research |
+
+### security
+
+Systems and actions: system:security
+
+#### security reads from other parts
+
+| path | written by |
+|---|---|
+| `player.computeOnline` | compute |
+| `player.deployments.[]` | products, safety |
+| `player.models.versions` | models |
+| `player.research.diffused` | research |
+| `player.safety.incidents` | safety |
+| `player.security.siloing` | outreach |
+| `player.security.spendRate` | outreach |
+| `player.security.target` | outreach |
+| `player.staff.cap` | people |
+| `player.staff.saf` | people |
+
+#### security writes that other parts read
+
+| path | read by parts |
+|---|---|
+| `china.lab.npc` | research, safety |
+| `player.security.wsl` | safety |
+
+### compute
+
+Systems and actions: action:SITE_DEAL, action:SITE_MOVE, action:SITE_SUE, action:cmp.buyChips, action:cmp.community, action:cmp.newSite, action:cmp.rentCompute, action:compute.autoSplit, action:compute.lendTraining, action:fin.sellChips, action:setSplit, action:splitPreset, system:autoSplit, system:computeOnline, system:sitesQ
+
+#### compute reads from other parts
+
+| path | written by |
+|---|---|
+| `commitments.[]` | outreach, safety |
+| `labour.stars.[]` | people |
+| `player.cloud.[]` | finance |
+| `player.deployments.[]` | products, safety |
+| `player.finance.deals` | finance |
+| `player.finance.ledger` | finance |
+| `player.finance.ownership` | finance |
+| `player.finance.runwayQ` | finance |
+| `player.finance.tranches` | finance |
+| `player.finance.{}` | finance |
+| `player.pay.eng` | people |
+| `player.pay.re` | people |
+| `player.pay.sci` | people |
+| `player.policies.transitionFund` | outreach |
+| `player.security.spendRate` | outreach |
+| `player.teams.[]` | people, research |
+
+#### compute writes that other parts read
+
+| path | read by parts |
+|---|---|
+| `commitments.[]` | outreach, safety |
+| `player.cloud.[]` | finance, safety |
+| `player.computeOnline` | finance, models, outreach, research, safety, security |
+| `player.finance.ledger` | finance |
+| `player.finance.{}` | finance, models, people, research, safety |
+| `player.orders.[]` | finance |
+| `player.policies.lendTraining` | research |
+| `player.sites.[]` | finance, safety |
+| `power.{}` | finance, safety |
+
+### finance
+
+Systems and actions: action:fin.acceptRepriced, action:fin.cancelContract, action:fin.critics, action:fin.downRound, action:fin.drawDebt, action:fin.followOn, action:fin.ipo, action:fin.partner, action:fin.pullRepriced, action:fin.raise, action:fin.recap, action:fin.refuseRecap, action:fin.renegotiate, action:fin.repayDebt, action:fin.rescue, system:boardQ, system:copyrightQ, system:opex, system:payroll
+
+#### finance reads from other parts
+
+| path | written by |
+|---|---|
+| `labour.stars.[]` | people |
+| `player.cloud.[]` | compute |
+| `player.computeOnline` | compute |
+| `player.deployments.[]` | products, safety |
+| `player.finance.ledger` | compute |
+| `player.finance.{}` | compute |
+| `player.models.versions` | models |
+| `player.orders.[]` | compute |
+| `player.pay.eng` | people |
+| `player.pay.re` | people |
+| `player.pay.sci` | people |
+| `player.policies.transitionFund` | outreach |
+| `player.safety.incidents` | safety |
+| `player.security.spendRate` | outreach |
+| `player.security.target` | outreach |
+| `player.sites.[]` | compute |
+| `player.teams.[]` | people, research |
+| `power.{}` | compute |
+
+#### finance writes that other parts read
+
+| path | read by parts |
+|---|---|
+| `player.cloud.[]` | compute, safety |
+| `player.finance.deals` | compute |
+| `player.finance.ledger` | compute |
+| `player.finance.ownership` | compute |
+| `player.finance.runwayQ` | compute |
+| `player.finance.tranches` | compute |
+| `player.finance.{}` | compute, models, people, research, safety |
+
+### outreach
+
+Systems and actions: action:A1, action:A3, action:A6, action:B7, action:CMT_AMEND, action:CMT_BREAK, action:CMT_HONOUR, action:F3, action:SEC_CI, action:SEC_SILO, action:SEC_TARGET, action:wfx.moonshot, action:wfx.transitionFund
+
+#### outreach reads from other parts
+
+| path | written by |
+|---|---|
+| `commitments.[]` | compute, safety |
+| `player.computeOnline` | compute |
+| `player.deployments.[]` | products, safety |
+| `player.models.versions` | models |
+
+#### outreach writes that other parts read
+
+| path | read by parts |
+|---|---|
+| `commitments.[]` | compute, safety |
+| `player.policies.transitionFund` | compute, finance |
+| `player.security.siloing` | research, security |
+| `player.security.spendRate` | compute, finance, security |
+| `player.security.target` | finance, security |
+
+### wiring
+
+Systems and actions: action:RETIRE
+
+#### wiring reads from other parts
+
+| path | written by |
+|---|---|
+
+#### wiring writes that other parts read
+
+| path | read by parts |
+|---|---|
+
 ## Basics (listed, not counted)
 
 `causes.byKey.U`, `causes.byKey.board.confidence`, `causes.byKey.cash`, `causes.byKey.china.lag`, `causes.byKey.player.finance.valuation`, `causes.byKey.player.recipe`, `causes.byKey.public.approval`, `causes.byKey.revenueRun`, `flags.{}`, `player.actionDay.RETIRE`, `player.actionDay.SEC_CI`, `player.actionDay.SEC_SILO`, `player.actionDay.SEC_TARGET`, `player.actionDay.{}`, `schemaRev`, `series.G.china`, `series.G.lanternworks`, `series.G.pellory`, `series.G.player`, `series.G.tarnwick`, `series.G.wolderfield`, `series.G.zorvane`, `series.GP.china`, `series.GP.lanternworks`, `series.GP.pellory`, `series.GP.player`, `series.GP.tarnwick`, `series.GP.wolderfield`, `series.GP.zorvane`, `series.L.china`, `series.L.lanternworks`, `series.L.pellory`, `series.L.player`, `series.L.tarnwick`, `series.L.wolderfield`, `series.L.zorvane`, `series.Lmeasured.[]`, `series.M.[]`, `series.U.[]`, `series.aiIncome.[]`, `series.aiWork.[]`, `series.cash.[]`, `series.compute.[]`, `series.day.[]`, `series.gdpG.[]`, `series.misEst.[]`, `series.misTrue.[]`, `series.revenue.[]`, `series.robots.[]`, `series.speed.[]`, `series.speedAI.[]`, `series.unemp.[]`, `series.valuation.[]`, `setup.alignment`, `setup.labKind`, `setup.seed`, `setup.world`, `time.day`, `time.startDate`, `tutorial.act`, `version`
