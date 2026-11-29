@@ -4,6 +4,13 @@ Replaces: nav badges (shell/watch.ts navBadges), tab badges that count stock, th
 (shell/AlertQueue.tsx alertGroups + Watch list), the speed-1–4 auto-pause rules and the separate fast-forward stop
 rules (store.ts tickOnce / stopReason). Evidence: NOTIF-INVENTORY.md (one RefBot game).
 
+## 0. Mockup decisions (designer, 2026-11-29; mockups design/ux/mockups/tags/ on branch uf-tagmock)
+- Build as the mockups show. "New" tags use the game's existing teal info colour (not blue); needs-you amber; severe
+  red AND a "!" glyph (not colour alone).
+- Each line in a hover list names its sub-tab (a panel's hover mixes sub-tabs).
+- The pause toggles live in a "Pause on" button next to the speed controls (two-column panel grouped by panel);
+  the old three auto-pause switches in the ≡ menu go.
+
 ## 1. Model
 - A **tag** is attached to one **sub-tab** (panel + tab). Tags add up to the panel's nav item: the nav item shows the
   total count and the worst tone of its sub-tabs. Hover a nav tag or tab tag: the list of its items (one line each,
