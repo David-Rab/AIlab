@@ -139,9 +139,7 @@ function AllocBar({ s, edit, setEdit }: { s: GameStateV2; edit: Key | 'auto' | n
   }
   flush();
   const inset = segs.filter((g) => inGroup(g.k));
-  const nAi = inset.filter((g) => AI[g.k]).length;
   const insetFlex = (g: Seg) => Math.max(g.share / Math.max(1e-9, insetSum), 0.13) * 1000;
-  const insetTotal = inset.reduce((a, g) => a + insetFlex(g), 0);
   const insetL = Math.max(0, Math.min(1 - 0.5, before + width / 2 - 0.25));
   return (
     <Card id="ctl-split" home="split" className="lab-alloc" title={<span className="row-i"><ICON.compute size={16} /><Term id="split">Compute allocation</Term></span>}
@@ -176,7 +174,7 @@ function AllocBar({ s, edit, setEdit }: { s: GameStateV2; edit: Key | 'auto' | n
               <path d={`M${before * 100} 0 L${insetL * 100} 30 M${(before + width) * 100} 0 L${(insetL + 0.5) * 100} 30`} stroke="#5d6f88" strokeWidth={1.2} strokeDasharray="3 3" fill="none" vectorEffect="non-scaling-stroke" />
             </svg>
             <div className="lab-lens" style={{ marginLeft: `${insetL * 100}%` }} data-test="alloc-inset">
-              <div className="lab-lgrp"><div style={{ width: `${(inset.slice(0, nAi).reduce((a, g) => a + insetFlex(g), 0) / insetTotal) * 100}%` }}><ICON.agents size={12} /> <Term id="agentPackage">AI staff</Term></div></div>
+              <div className="lab-lgrp"><div style={{ width: '100%' }}><ICON.agents size={12} /> {GROUP_LABEL}</div></div>
               <div className="lab-lbar">{inset.map((g) => <div key={g.k} style={{ flex: `${insetFlex(g)} 0 0`, display: 'flex' }}><SegBox g={g} online={online} inset onPick={pick} /></div>)}</div>
               <div className="lab-llab">{inset.map((g) => (
                 <Tip key={g.k} as="div" style={{ flex: `${insetFlex(g)} 0 0` }} content={() => <SegTip g={g} online={online} />}>
