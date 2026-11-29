@@ -17,7 +17,7 @@ RACE-DIAG.md (race). Spec for tags: TAGS.md.
 | id | item | branch / worktree | model | status |
 |---|---|---|---|---|
 | T1 | tooltips + nav order (2, 3) | uf-tips | Sonnet high | merged into uifix (bf9f8cba) |
-| T2 | allocation locks + group (4, 5) | uf-alloc | Sonnet high | follow-up: optional field (no SCHEMA_REV bump), locks hold in agent/preset paths, screenshot |
+| T2 | allocation locks + group (4, 5) | uf-alloc | Sonnet high | merged into uifix (a9ed344b; optional field, no SCHEMA_REV bump; one-column editor) |
 | T3 | run shares + distill sizes (6, 7) | uf-runs | Sonnet high | merged into uifix (bca76a03; fix: Running now drops its duplicate share row) |
 | T4 | compute charts shared axis (9) | uf-charts | Sonnet high | merged into uifix (7caeb4d0; fix: gutter 220→130 px) |
 | T5 | race to Powers + leadDays family for Powers/China (8) | uf-race | Opus high, reason (b) mechanic input change | running |
