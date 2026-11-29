@@ -12,7 +12,7 @@ export { navBadges };
 
 export interface NavItem { id: string; label: string; icon: LucideIcon; desc: string; group?: string }
 export const NAV: NavItem[] = [
-  { id: 'overview', label: 'Overview', icon: ICON.overview, desc: 'Your company at a glance (the core loop), who is close, how the race got here, and what needs you now.' },
+  { id: 'overview', label: 'Overview', icon: ICON.overview, desc: 'Your company at a glance: the core loop, one box per screen, and what needs you now.' },
   { id: 'compute', label: 'Compute', icon: ICON.computePanel, desc: 'Buying and building compute: chip market, orders, sites and power.', group: 'R&D' },
   { id: 'lab', label: 'Lab', icon: ICON.company, desc: 'Where your compute goes, who works on what (people and AI staff), and the best moves now.', group: 'R&D' },
   { id: 'research', label: 'Research', icon: ICON.research, desc: 'Your research portfolio in priority order, your know-how and your discoveries.', group: 'R&D' },
@@ -21,7 +21,7 @@ export const NAV: NavItem[] = [
   { id: 'products', label: 'Products', icon: ICON.deploy, desc: 'What customers buy: lineup, tools, price, safeguards (all live), and serving.', group: 'R&D' },
   { id: 'safety', label: 'Safety', icon: ICON.safety, desc: 'Traits, safety research, instruments, safeguards, incidents and cases.', group: 'R&D' },
   { id: 'finance', label: 'Finance', icon: ICON.finance, desc: 'Cash flow, raising, contracts, debt, board and markets.', group: 'COMPANY & WORLD' },
-  { id: 'powers', label: 'Powers', icon: ICON.relations, desc: 'Washington, Beijing and the public: what they ask of you and what they think of you; your pledges.', group: 'COMPANY & WORLD' },
+  { id: 'powers', label: 'Powers', icon: ICON.relations, desc: 'The race (how far each lab is from you), and Washington, Beijing and the public: what they ask of you and what they think of you; your pledges.', group: 'COMPANY & WORLD' },
   { id: 'world', label: 'World', icon: ICON.world, desc: 'World risk (rival labs, China, misuse, theft, war), AI at work by sector, jobs, control index, technologies.', group: 'COMPANY & WORLD' },
   { id: 'codex', label: 'Codex', icon: ICON.codex, desc: 'How the game works (the core loop), every limit, term, trait, idea, benchmark and event.' },
 ];

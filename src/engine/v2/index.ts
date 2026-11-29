@@ -141,7 +141,7 @@ export { spotPrice, cloudPricePerYear, expectedListPrice, expectedCloudPrice, ca
 export { liveCommitments, keptShare, blockingCommitments } from './actors/commitments';
 export { USGOV, STAGE_NAMES, usgovView, trustCauses, stageProgress, briefingEffect, type StageProgress, type BriefingEffect } from './world/usgov';
 export { concernParts, approvalParts, approvalCauses, PUBLIC } from './world/public';
-export { attention, attentionParts, frontier, publicMilestones, incidentList, usLeadOverChinaMonths, OBSERVE, type MilestoneBoard } from './world/observe';
+export { attention, attentionParts, frontier, publicMilestones, incidentList, usLeadOverChina, OBSERVE, type MilestoneBoard } from './world/observe';
 export { lawStatus, type LawStatus } from '../../data/v2/laws';
 export { CHINAGOV, TENSION_NAMES, TALKS_NAMES, chinaWarOdds, chinagovView, tensionProgress, talksProgress, type StepProgress, type StepPart } from './world/chinagov';
 export { leverageAll, leverageTier, LEVERAGE_THRESHOLDS, CONTROL_DOMAINS } from './worldfx/control';

@@ -17,7 +17,7 @@ import './risk.css';
 type WorldKind = Exclude<RiskSource['kind'], 'ownModel'>;
 /** Where each engine what-if lever (RISK_LEVERS ids) has its home. Only the levers riskLevers returns are shown. */
 const LEVER_HOME: Record<string, GoTarget> = {
-  lead: { panel: 'overview' },
+  lead: { panel: 'powers', anchor: 'leadtrack' },
   wsl: { panel: 'lab', tab: 'security' },
   defence: { panel: 'world', tab: 'tech' },
   flags: { panel: 'products' },

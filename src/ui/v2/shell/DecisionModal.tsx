@@ -23,7 +23,7 @@ const FIXES: Record<string, { to: GoTarget; label: string }[]> = {
   gov: [{ to: { panel: 'powers' }, label: 'Powers' }],
   public: [{ to: { panel: 'powers' }, label: 'Public' }],
   china: [{ to: { panel: 'powers' }, label: 'China' }, { to: { panel: 'lab', tab: 'security' }, label: 'Security' }],
-  rival: [{ to: { panel: 'overview', anchor: 'leadtrack' }, label: 'Lead track' }],
+  rival: [{ to: { panel: 'powers', anchor: 'leadtrack' }, label: 'The race' }],
   world: [{ to: { panel: 'world' }, label: 'World' }],
 };
 
