@@ -142,9 +142,9 @@ export const TREE: TreeNodeDef[] = [
   STAR('dense', 'Dense', 'pretraining', 'backbone', { cap: -1 }, { cap: 'Every parameter works on every token: −0.3 OOM effective compute against MoE for the same training FLOP', cost: 'No 8× memory: total parameters = active ones' }),
   STAR('qualityFilter', 'Quality filter', 'pretraining', 'backbone', {}, { cap: 'Drops the worst quarter of crawled and usage text: the tokens you train on are better, but you have fewer unique ones, so a big base repeats its data sooner' }),
   STAR('codeMath', 'Code & math data', 'pretraining', 'backbone', { cap: 1 }, { cap: 'Trains on more code (×3), math and research papers (×2) and security text (×1.5) than you hold: stronger CODE, REASON, RSCH; weaker elsewhere; short domains repeat sooner' }),
-  LINE('L.scale', 'Scaling recipes', 'pretraining', [], { stack: 'pre', mean: 0.012, s: [0, 0], rShare: 0.36 }, { cap: 'Training recipes and architecture details: pretraining efficiency (OOM); the same at any run size (compute rebalancing is the tokens per parameter of the run design)', payoff: 'Routine algorithmic gains are scale-invariant and together under 10x (Gundlach et al.)' }),
-  LINE('L.data', 'Data filtering & mixing', 'pretraining', [], { stack: 'pre', mean: 0.012, s: [0, 0.05], rShare: 0.22 }, { cap: 'Better data for the same tokens: pretraining efficiency (OOM)' }),
-  LINE('L.opt', 'Optimizer & architecture tweaks', 'pretraining', [], { stack: 'pre', mean: 0.02, s: [-0.25, 0.2], par: 0.1, rShare: 0.22 }, { cap: 'Small gains: pretraining efficiency (OOM); a quarter of small-scale wins survive at scale, about one in ten keeps growing with run FLOP' }),
+  LINE('L.scale', 'Scaling recipes', 'pretraining', [], { stack: 'pre', mean: 0.012, s: [0, 0], rShare: 0.2 }, { cap: 'Training recipes and architecture details: pretraining efficiency (OOM); the same at any run size (compute rebalancing is the tokens per parameter of the run design)', payoff: 'Routine algorithmic gains are scale-invariant and together under 10x (Gundlach et al.)' }),
+  LINE('L.data', 'Data filtering & mixing', 'pretraining', [], { stack: 'pre', mean: 0.012, s: [0, 0.05], rShare: 0.125 }, { cap: 'Better data for the same tokens: pretraining efficiency (OOM)' }),
+  LINE('L.opt', 'Optimizer & architecture tweaks', 'pretraining', [], { stack: 'pre', mean: 0.02, s: [-0.25, 0.2], par: 0.1, rShare: 0.125 }, { cap: 'Small gains: pretraining efficiency (OOM); a quarter of small-scale wins survive at scale, about one in ten keeps growing with run FLOP' }),
   // L.latent opens with P17 and starts from the pretraining research stock like P24 (LABOUR-ROUND section 7, Q6): its n0 is the
   // mean of (n0 + pool) of the three pretraining start lines the day it opens (openMidGameLines), not a fresh pool.
   LINE('L.latent', 'Recurrent architectures', 'pretraining', ['P17'], { stack: 'pre', mean: 0.012, s: [0.05, 0.04], par: 1, rShare: 0.22 }, { cap: 'A line opened by neuralese recurrence, a new architecture family as the Transformer was, starting from the research the pretraining lines have gathered: pretraining efficiency (OOM); grows with run FLOP' }),
@@ -160,7 +160,7 @@ export const TREE: TreeNodeDef[] = [
   // central year-2 software jump with no AIFM counterpart (design/bal/SHAPE-DIAG.md). Opened by RL focus: ML research, as
   // before. All numbers [D] (no source for AI-designed architectures), fitted to the old lump: a lab that opens the line and
   // staffs it (1-2 teams, the reflines bot) gains about 0.96 OOM on its bases in 12 months, 0.6 in 6, about 1.4 in 24.
-  //  - rShare 0.3: between Recurrent architectures' 0.22 and Scaling recipes' 0.36; the log law front-loads a small share, this
+  //  - rShare 0.3: between Recurrent architectures' 0.22 and Scaling recipes' 0.2; the log law front-loads a small share, this
   //    keeps the first idea near 0.08 OOM and adds under a third to the pretraining lines' returns.
   //  - mean 0.12: the first idea's prior at taste 1 (x LINE_FIT.mu). n0 is NOT a fresh pool: the day the line opens it
   //    starts from the pretraining research stock, the mean of (n0 + pool) of Scaling recipes, Data filtering and Optimizer
@@ -176,8 +176,8 @@ export const TREE: TreeNodeDef[] = [
   STAR('hardenedGraders', 'Hardened graders', 'posttraining', 'training', {}, { saf: 'Known practice, no option of its own: harden each RL environment suite (Suites tab: red-teamers and team-weeks) to cut its reward hacking' }),
   STAR('engagement', 'Engagement tuning', 'posttraining', 'training', { cap: 1, saf: -1 }, { cap: 'Appeal 1.2', saf: 'Sycophancy pressure high' }),
   STAR('persuasion', 'Persuasion tuning', 'posttraining', 'training', { cap: 1, saf: -1 }, { cap: 'SOCIAL +0.8', saf: 'Persuasion flag; honesty −' }),
-  LINE('L.rlalg', 'RL algorithms', 'posttraining', [], { stack: 'rlMid', mean: 0.015, rShare: 0.08 }, { cap: 'RL compute efficiency (OOM): the RL curve reaches its ceiling with less RL compute' }),
-  LINE('L.env', 'Environments & rewards', 'posttraining', [], { stack: 'rlCeil', mean: 0.006, rShare: 0.12 }, { cap: 'RL ceiling (OOM): better environments and graders raise what RL can reach' }),
+  LINE('L.rlalg', 'RL algorithms', 'posttraining', [], { stack: 'rlMid', mean: 0.015, rShare: 0.24 }, { cap: 'RL compute efficiency (OOM): the RL curve reaches its ceiling with less RL compute' }),
+  LINE('L.env', 'Environments & rewards', 'posttraining', [], { stack: 'rlCeil', mean: 0.006, rShare: 0.31 }, { cap: 'RL ceiling (OOM): better environments and graders raise what RL can reach' }),
   N('rl.math', 'RL focus: math', 'posttraining', 'training', ['P02'], 'S', 0.95, { cap: 1 }, { cap: 'Mainly improves REASON; a little carries over to every other domain', saf: 'Verifier-hacking pressure (low)' }),
   N('rl.swe', 'RL focus: SWE', 'posttraining', 'training', ['P02'], 'S', 0.95, { cap: 1, saf: -1 }, { cap: 'Mainly improves CODE; also helps RSCH, CYBER; a little carries over to the rest', saf: 'Reward-hacking pressure' }),
   N('rl.mlResearch', 'RL focus: ML research', 'posttraining', 'training', ['P02'], 'S', 0.95, { cap: 1, saf: -1 }, { cap: 'Mainly improves RSCH; a little carries over to every other domain', saf: 'Reward hacking; eval awareness' }),
