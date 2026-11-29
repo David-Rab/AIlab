@@ -120,7 +120,7 @@ export function deploy(s: GameStateV2, ctx: SystemCtx, p: DeployParams): Deploym
   s.player.deployments.push(d);
   if ('from' in re && re.from && d.certs.length) re.from.certs = [];
   if (v.status !== 'deployed') v.status = 'deployed';
-  ctx.log('company', `${v.name} launched on ${p.channel}.`, p.channel === 'open' ? 3 : 1, d.id);
+  ctx.log('company', `${v.name} launched on ${p.channel}.`, p.channel === 'open' ? 3 : 1, d.id, 'productLaunched');
   applyFrameworkParts(s, d, ctx); // RF-S13b: the parts the gate counted on (frameworkCandidate)
   return d;
 }

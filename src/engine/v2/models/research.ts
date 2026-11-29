@@ -874,7 +874,7 @@ function dropTest(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, st: CapProject
     ts.status = 'failed';
     ts.day = ctx.day;
     const spec = st.spec ?? 0;
-    ctx.log('research', giveUpText(n.name, why, attemptOdds(n, spec), attemptOdds(n, spec + 1)), 2, n.id);
+    ctx.log('research', giveUpText(n.name, why, attemptOdds(n, spec), attemptOdds(n, spec + 1)), 2, n.id, 'researchResult');
     return true;
   }
   return false;
@@ -911,7 +911,7 @@ export function completeAdoption(s: GameStateV2, ctx: SystemCtx, id: string, bui
     ts.status = 'known';
     ts.day = ctx.day;
     onKnown?.(id);
-    ctx.log('research', `${n.name} is built into the lab's recipe.`, 2, id);
+    ctx.log('research', `${n.name} is built into the lab's recipe.`, 2, id, 'researchResult');
     return;
   }
   const r = n.kind === 'line' ? st.pending?.find((x) => x.buildId === buildId) : st.result?.buildId === buildId ? st.result : undefined;
@@ -963,7 +963,7 @@ export function completeAdoption(s: GameStateV2, ctx: SystemCtx, id: string, bui
     ts.status = 'known';
     ts.day = ctx.day;
     onKnown?.(id);
-    ctx.log('research', `${n.name} is built into the lab's recipe.`, 2, id);
+    ctx.log('research', `${n.name} is built into the lab's recipe.`, 2, id, 'researchResult');
   }
 }
 
@@ -1252,13 +1252,13 @@ function stepTrial(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, st: CapProjec
     tr.buildId = queueBuild(adoptTW(n, 0));
     st.stage = 'adopting';
     ts.progress = 1;
-    ctx.log('research', `${n.name} works. The engineers are building it in.`, 2, n.id);
+    ctx.log('research', `${n.name} works. The engineers are building it in.`, 2, n.id, 'researchResult');
   } else {
     st.stage = 'failed';
     ts.status = 'failed';
     ts.day = ctx.day;
     const pc = (x: number) => `${Math.round(x * 100)}%`;
-    ctx.log('research', `${n.name}: the test showed it does not work (this attempt's chance was ${pc(attemptOdds(n, spec))}). Reopening as speculative tries again at ${pc(attemptOdds(n, spec + 1))}.`, 2, n.id);
+    ctx.log('research', `${n.name}: the test showed it does not work (this attempt's chance was ${pc(attemptOdds(n, spec))}). Reopening as speculative tries again at ${pc(attemptOdds(n, spec + 1))}.`, 2, n.id, 'researchResult');
   }
   return used;
 }
@@ -1332,7 +1332,7 @@ function resolveStage(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, st: CapPro
   st.result = result;
   st.stage = 'adopting'; // RD-R07: no zero-length result stage; the engineers' build-in starts at once
   s.player.tree[n.id].progress = 1;
-  ctx.log('research', `${n.name} works: estimated ${fmtEst(n, est, estSd)}. The engineers are building it in.`, 2, n.id);
+  ctx.log('research', `${n.name} works: estimated ${fmtEst(n, est, estSd)}. The engineers are building it in.`, 2, n.id, 'researchResult');
   queueAdoption(n, st, queueBuild);
   return false;
 }

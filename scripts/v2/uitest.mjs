@@ -332,7 +332,7 @@ await page.evaluate(() => window.ai27v2.setHelp(false));
 await check('Menu opens', `!!document.querySelector('[data-test=menu-list]')`, () => page.click('[data-test=menu]'), 50);
 await check('Save slot 1', 'localStorage.getItem("ai27.v2.slot1") ? localStorage.getItem("ai27.v2.slot1").length : 0', () => page.click('[data-save="1"]'));
 await page.click('[data-test=menu]');
-await check('Pref toggle', 'store.prefs.pauseOnMilestone', () => page.click('[data-pref=pauseOnMilestone]'));
+await check('Pause toggle', '!store.pauseOn.milestone', () => page.evaluate(() => window.ai27v2.setPauseOn('milestone', false)));
 await page.evaluate(() => window.ai27v2.step(3));
 await check('Load slot 1', 's.time.day', async () => {
   await page.click('[data-load="1"]');

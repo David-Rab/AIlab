@@ -123,6 +123,8 @@ export interface GameStateV2 {
   tutorial: TutorialState;
   flags: Record<string, number | boolean | string>;
   ending?: EndingV2;
+  /** Tags (ui/v2/shell/tags.ts): the last day the player looked at each sub-tab, keyed "panel.tab" (read through seenDay). Optional: additive, no schema bump. */
+  tagSeen?: Record<string, number>;
   /** Public incidents of the NPC labs and China (last 60; actors/rivals.ts writes; E31, intel and the economy's misuse shock read). */
   rivalIncidents: RivalIncident[];
   /** Progress toward the loss endings the player's choices set (sale of control, retirement, being overtaken). */
@@ -2443,7 +2445,9 @@ export interface DecisionRecord { day: Day; eventId?: string; actionId?: string;
 export interface DecisionSnapshot { L: number; U: number; cash: Money; leadRival: number; leadChina: number; misTrue: number; }
 
 export type LogKind = 'news' | 'incident' | 'milestone' | 'gov' | 'china' | 'public' | 'rival' | 'company' | 'research' | 'finance' | 'world' | 'alert';
-export interface LogEntry { day: Day; kind: LogKind; text: string; severity?: 1 | 2 | 3 | 4 | 5; ref?: string; }
+/** `tag`: id of a catalog "new" tag type (ui/v2/shell/tags.ts), set at the call site; the UI lists the entry as a new item on
+ *  that type's sub-tab until the player has looked there. Read by the UI only. */
+export interface LogEntry { day: Day; kind: LogKind; text: string; severity?: 1 | 2 | 3 | 4 | 5; ref?: string; tag?: string; }
 export interface Headline { day: Day; id: string; text: string; sector?: SectorId; }
 
 /** "Why did this change" (§2.6). Keys are meter paths, e.g. 'morale', 'player.finance.valuation'. */
@@ -2512,7 +2516,7 @@ export interface SystemCtx {
   /** Apply `delta` to the meter at cause key `key` (see core/causes.ts), clamp it to the meter's range, and record
    *  the cause. Returns the delta actually applied after clamping. */
   bump(key: string, delta: number, source: string, detail?: string): number;
-  log(kind: LogKind, text: string, severity?: LogEntry['severity'], ref?: string): void;
+  log(kind: LogKind, text: string, severity?: LogEntry['severity'], ref?: string, tag?: string): void;
   headline(id: string, text: string, sector?: SectorId): void;
   queue(eventId: string, data?: Record<string, number | string>): void;
   /** Daily memo of expensive derived values (production, understanding) shared across systems. */

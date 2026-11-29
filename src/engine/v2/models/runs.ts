@@ -899,8 +899,8 @@ function completePretrain(s: GameStateV2, ctx: SystemCtx, run: TrainingRun, rec:
   m.bases.push(b);
   run.resultId = b.id;
   applyBaseToLineage(s, ctx, run, b); // WS2 hook: new lineage traits and U-modes (§3.4.4, §3.5.5); continued: step the lineage (ω 0.5)
-  if (src.from === 'design') ctx.log('research', `Base model ${b.name} finished pretraining.`, 2, b.id);
-  else ctx.log('research', `Continued pretraining: ${b.name}.`, 1, b.id);
+  if (src.from === 'design') ctx.log('research', `Base model ${b.name} finished pretraining.`, 2, b.id, 'runDone');
+  else ctx.log('research', `Continued pretraining: ${b.name}.`, 1, b.id, 'runDone');
 }
 
 /** RL finished: a new version on its base. Fresh RL on a base pays any pending run penalty and takes the design's
@@ -952,7 +952,7 @@ function afterVersion(s: GameStateV2, ctx: SystemCtx, run: TrainingRun, v: Model
     v.traitsTrue = { ...idaTeacher.traitsTrue };
     applyIdaCycle(s, v, run);
   }
-  ctx.log('research', `${v.name} finished training (evaluating).`, 2, v.id);
+  ctx.log('research', `${v.name} finished training (evaluating).`, 2, v.id, run.autoTier ? undefined : 'runDone');
 }
 
 // ───────────────────────────── daily systems ─────────────────────────────

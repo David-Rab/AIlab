@@ -1,7 +1,7 @@
 // Idle stocks (STRUCTURE §8, rule R5): a resource the player owns must not sit unused without an alert.
 // Guards: every stock kind the engine lists (core/limitsView.ts idleStocks: dark chips, science teams with no project,
-// serving compute no product needs) has its alert, an item in the Watch list or a nav badge (ui/v2/shell/watch.ts
-// IDLE_ALERT); the alert shows the day the stock is idle (the engine keeps no timer, so it is always inside the 30-day
+// serving compute no product needs) has its alert, a needs-you tag (ui/v2/shell/tags.ts; serving headroom has none: it is
+// on in nearly every week, so a tag on it would be a stock, TAGS.md §1); the alert shows the day the stock is idle (the engine keeps no timer, so it is always inside the 30-day
 // bound), keeps showing while the stock stays idle, and goes when the stock is used. Stocks with a default use are checked
 // to flow there: spare training compute stays idle unless the lend policy is on, then it goes to experiments; safety
 // research engineers are never silently lost (on a need, on line experiments, or listed idle).
@@ -22,7 +22,7 @@ import { idleTrainingShare, lentTrainingH100e } from '../../src/engine/v2/models
 import { projectTeams } from '../../src/engine/v2/models/tree';
 import { resetSafAllocation } from '../../src/engine/v2/safety/lineProjects';
 import { revenueReadout } from '../../src/engine/v2/worldfx/revenue';
-import { IDLE_ALERT, navBadges, watchItems } from '../../src/ui/v2/shell/watch';
+import { needItems } from '../../src/ui/v2/shell/tags';
 import type { GameStateV2 } from '../../src/engine/v2/types';
 import { FIXTURE_DIR, check, finish } from './lib';
 
@@ -31,14 +31,15 @@ const RAW = readFileSync(join(FIXTURE_DIR, 'day400.json'), 'utf8');
 const fresh = (): GameStateV2 => deserialize(RAW);
 const IDLE_DAYS = 30;
 
-/** Is the stock's alert showing (its Watch item or its nav badge)? */
-function alerting(s: GameStateV2, id: IdleStockId): boolean {
-  const a = IDLE_ALERT[id];
-  return !!((a.watch && watchItems(s).some((w) => w.id === a.watch)) || (a.badge && navBadges(s)[a.badge]));
-}
+/** The needs-you tag of each idle stock (none for serving headroom). */
+const ALERT: Record<IdleStockId, string | undefined> = { chips: 'chipsIdle', scienceTeams: 'scienceIdle', serving: undefined };
+/** Is the stock's tag showing? */
+const alerting = (s: GameStateV2, id: IdleStockId): boolean => !!ALERT[id] && needItems(s).some((w) => w.type === ALERT[id]);
+/** An idle stock is flagged when it has a tag and the tag shows (a stock without a tag is only checked to be listed). */
+const flagged = (s: GameStateV2, id: IdleStockId) => !ALERT[id] || alerting(s, id);
 const listed = (s: GameStateV2, id: IdleStockId) => idleStocks(s).some((x) => x.id === id);
 
-check(IDLE_STOCK_IDS.length === 3 && IDLE_STOCK_IDS.every((id) => !!(IDLE_ALERT[id]?.watch || IDLE_ALERT[id]?.badge)), 'every idle stock kind has an alert (Watch item or nav badge)', IDLE_STOCK_IDS.join(', '));
+check(IDLE_STOCK_IDS.length === 3 && IDLE_STOCK_IDS.every((id) => id in ALERT), 'every idle stock kind has an alert tag or is deliberately without one (serving headroom)', IDLE_STOCK_IDS.join(', '));
 
 // Per stock kind: how to make it idle and how to make it used, set directly on a clone.
 const cases: Record<IdleStockId, { label: string; idle: (s: GameStateV2) => void; used: (s: GameStateV2) => void }> = {
@@ -78,7 +79,7 @@ for (const id of IDLE_STOCK_IDS) {
   c.idle(s);
   const first = idleStocks(s).find((x) => x.id === id);
   check(!!first && first.amount > 0, `${id}: the constructed state is idle (${c.label})`, first ? `${first.amount.toFixed(1)} ${first.unit}` : 'not listed');
-  check(alerting(s, id), `${id}: the alert shows the day the stock is idle`);
+  check(flagged(s, id), `${id}: the alert shows the day the stock is idle`);
   // The alert goes the day the stock is used again.
   c.used(s);
   check(!listed(s, id) && !alerting(s, id), `${id}: the alert goes when the stock is used again`);
@@ -89,7 +90,7 @@ for (const id of IDLE_STOCK_IDS) {
 {
   const s = fresh();
   for (const id of IDLE_STOCK_IDS) cases[id].idle(s);
-  const at = (d: number) => IDLE_STOCK_IDS.filter((id) => !listed(s, id) || !alerting(s, id)).map((id) => `${id} day ${d}`);
+  const at = (d: number) => IDLE_STOCK_IDS.filter((id) => !listed(s, id) || !flagged(s, id)).map((id) => `${id} day ${d}`);
   const lost = at(0);
   for (let d = 1; d <= IDLE_DAYS; d++) {
     tick(s, { skip: ['endings'] });

@@ -276,7 +276,7 @@ function lawRules(s: GameStateV2, ctx: SystemCtx, sarSeen: boolean) {
     if (want[row.id] === on) continue;
     if (want[row.id]) {
       L[row.id] = ctx.day;
-      ctx.log('gov', `New US law: ${row.name}.`, 2);
+      ctx.log('gov', `New US law: ${row.name}.`, 2, undefined, 'newLaw');
     } else {
       delete L[row.id];
       ctx.log('gov', `US law repealed: ${row.name}.`, 2);
