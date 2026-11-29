@@ -76,7 +76,7 @@ function LeadChip({ s }: { s: GameStateV2 }) {
         Days your newest public model is ahead of each lab's newest (minus = behind): estimates from intel, with a 90% range.
       </TipCard>
     )}>
-      <div className="ts-click" data-test="lead" onClick={() => store.goto('overview', { anchor: 'leadtrack' })}>
+      <div className="ts-click" data-test="lead" onClick={() => store.goto('powers', { anchor: 'leadtrack' })}>
         <span className="ts-ic" style={{ color: nearest.id === 'china' ? C.china : C.rival }}><ICON.lead size={16} /></span>
         <div className="ts-col"><span className="ts-l"><Term id="lead">LEAD</Term></span><span className="ts-v num" data-home="leadNearest"><span className={d >= 0 ? 'tone-pos' : 'tone-neg'}>{Math.abs(d)} d</span> <span className="ts-sub">{word} {nearest.name}</span></span></div>
       </div>

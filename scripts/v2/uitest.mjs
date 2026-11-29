@@ -922,8 +922,10 @@ ok('L0 research speed: × with its tooltip home (UB-5)', !!(await page.$('.topst
 ok('Flow: no v2 frontier-methods or serving-cost lines', !(await page.$('[data-limit="speed.frontierMethods"]')) && !(await page.$('[data-limit="speed.etaMod"]')));
 
 // Overview (L1) and bottom bar
+await nav('powers');
+ok('Race lanes on Powers', (await page.$$('[data-test=leadtrack] [data-lane]')).length >= 3);
 await nav('overview');
-ok('Lead track lanes', (await page.$$('[data-lane]')).length >= 3);
+ok('Overview: no race card (the race lives on Powers)', !(await page.$('[data-test=leadtrack]')));
 // UB-A: Watch lives in the bottom bar (the one alert channel); the Overview has no Watch card.
 ok('Overview: no Watch card (the bottom bar is the alert channel)', !(await page.$('[data-test=watch]')));
 ok('Headline renders', !!(await page.$('[data-test=ticker]')));
@@ -2658,16 +2660,19 @@ await page.hover('[data-test=speed]');
 await tipUp();
 await shot('73-hover-speed');
 await clearTips();
-// UB-A Overview: the hub (one box per screen with a verdict; each box opens its screen) and the lead lanes (best guess,
-// likely range, the locked tooltip's intel date and the World › Risk link). No race chart, no Watch card, no risk number.
+// UB-A Overview: the hub (one box per screen with a verdict; each box opens its screen). No race chart, no Watch card, no
+// risk number. The lead lanes (best guess, likely range, the locked tooltip's intel date and the World › Risk link) are on
+// Powers (2026-11-29); the top-strip LEAD chip jumps there.
 await nav('overview');
 ok('UB-A Overview: hub with nine boxes, each with a verdict', (await page.$$('[data-test=hub] [data-hub]')).length === 9 && JSON.parse(await get(`[...document.querySelectorAll('[data-test=hub] [data-hub] .vd')].every((e) => e.innerText.trim().length > 1)`)));
 ok('UB-A Overview: no race chart, Watch card or old loop', !(await page.$('.racehist')) && !(await page.$('[data-test=watch]')) && !(await page.$('[data-test=coreloop]')));
-ok('UB-A Overview: a lane per active lab with a likely range', JSON.parse(await get(`(() => { const n = document.querySelectorAll('[data-test=leadtrack] [data-lane]').length; return n >= 1 && [...document.querySelectorAll('[data-test=leadtrack] [data-lane] .rg2')].every((e) => /likely/.test(e.innerText)); })()`)));
+await check('LEAD chip opens the race on Powers', 'store.panel', () => page.click('[data-test=lead]'));
+ok('Race: the LEAD chip lands on the race card', JSON.parse(await get(`store.panel === 'powers' && !!document.getElementById('ctl-leadtrack')`)));
+ok('Race (Powers): a lane per active lab with a likely range', JSON.parse(await get(`(() => { const n = document.querySelectorAll('[data-test=leadtrack] [data-lane]').length; return n >= 1 && [...document.querySelectorAll('[data-test=leadtrack] [data-lane] .rg2')].every((e) => /likely/.test(e.innerText)); })()`)));
 await page.mouse.move(1, 1);
 await page.hover('[data-test=leadtrack] [data-lane] .ln');
 await tipUp();
-ok('UB-A Overview: lane tooltip shows the intel report and the World risk link', JSON.parse(await get(`(() => { const t = document.querySelector('.tip')?.innerText ?? ''; return /Intel report/i.test(t) && /Likely range/i.test(t) && /Risk from their models/.test(t); })()`)));
+ok('Race (Powers): lane tooltip shows the intel report and the World risk link', JSON.parse(await get(`(() => { const t = document.querySelector('.tip')?.innerText ?? ''; return /Intel report/i.test(t) && /Likely range/i.test(t) && /Risk from their models/.test(t); })()`)));
 await clearTips();
 await check('UB-A Overview: a hub box opens its screen', 'store.panel', () => page.click('[data-test=hub] [data-hub=research]'));
 await nav('overview');

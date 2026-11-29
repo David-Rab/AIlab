@@ -1,6 +1,6 @@
 // W6 test: the China government (src/engine/v2/world/chinagov.ts) on constructed cases over the fixture states, stepping
-// the daily step directly (no sampled games). The US lead over China is set through China's public report (the lag
-// outsiders read, npc/public.ts).   npx tsx scripts/v2/worldChina.ts
+// the daily step directly (no sampled games). The US lead over China (Beijing's view, observe.ts usLeadOverChina 'truth')
+// is set through China's public model and held while the test steps days.   npx tsx scripts/v2/worldChina.ts
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { deserialize } from '../../src/engine/v2/core/save';
@@ -8,7 +8,7 @@ import { makeCtx } from '../../src/engine/v2/core/loop';
 import { cadencesDue, decimalYear } from '../../src/engine/v2/core/time';
 import { aiRdOf, CHINAGOV, initialChinagov, resolveTreaty, stepChinagov, treatyNpcLab } from '../../src/engine/v2/world/chinagov';
 import { playerAttention, USGOV } from '../../src/engine/v2/world/usgov';
-import { frontier, publicMilestones, usLeadOverChinaMonths } from '../../src/engine/v2/world/observe';
+import { publicMilestones, usLeadOverChina } from '../../src/engine/v2/world/observe';
 import { taiwanHazardQ } from '../../src/engine/v2/compute/market';
 import { poolsOf } from '../../src/engine/v2/compute/power';
 import { refYear } from '../../src/engine/v2/npc/shocks';
@@ -36,15 +36,21 @@ const loadLeading = (): GameStateV2 => {
   for (const v of new Set(s.player.deployments.map((d) => versionById(s, d.versionId)!))) { v.G += 0.5; if (v.build) v.build.gPre += 0.5; }
   return s;
 };
-/** Set the US lead over China (months) by China's public report. */
-const setLead = (s: GameStateV2, months: number) => {
-  const f = frontier(s);
-  let us = Infinity;
-  for (const id of Object.keys(f.lagMonths)) if (id !== 'china' && f.lagMonths[id]! < us) us = f.lagMonths[id]!;
-  s.china.lab.npc.pub!.lagDays = (us + months) * DAYS_PER_MONTH;
+/** The US lead over China (days) as Beijing sees it. */
+const chinaLead = (s: GameStateV2) => usLeadOverChina(s, 'truth')?.days ?? NaN;
+/** The lead each state holds while stepped (the fixture's public lines do not move, so the lead would grow a day a day). */
+const held = new WeakMap<GameStateV2, number>();
+/** Place China's public model so the US lead is `days` (bisection on its G: the lead falls as China's G rises). */
+const applyLead = (s: GameStateV2, days: number) => {
+  const m = s.china.lab.publicModel!;
+  let lo = m.G - 8;
+  let hi = m.G + 8;
+  for (let i = 0; i < 24; i++) { m.G = (lo + hi) / 2; if (chinaLead(s) > days) lo = m.G; else hi = m.G; }
 };
+/** Set and hold the US lead over China (months, as the CHINAGOV thresholds are stated). */
+const setLead = (s: GameStateV2, months: number) => { held.set(s, months * DAYS_PER_MONTH); applyLead(s, months * DAYS_PER_MONTH); };
 const step = (s: GameStateV2, days: number, each?: (s: GameStateV2) => void) => {
-  for (let i = 0; i < days; i++) { s.time.day++; stepChinagov(s, makeCtx(s)); each?.(s); }
+  for (let i = 0; i < days; i++) { s.time.day++; const d = held.get(s); if (d !== undefined) applyLead(s, d); stepChinagov(s, makeCtx(s)); each?.(s); }
 };
 /** A US NPC lab reached milestone i long ago (public by now). */
 const reach = (s: GameStateV2, i: number) => { const r = s.rivals.find((x) => x.core.status === 'active' && x.npc && x.core.id !== 'china')!; r.core.milestoneDays[i as 0] = s.time.day - 400; };
@@ -54,7 +60,7 @@ const near = (a: number, b: number, tol = 1e-6) => Math.abs(a - b) <= tol * Math
 {
   const s = load('day400.json');
   setLead(s, 7);
-  check(near(usLeadOverChinaMonths(s) ?? NaN, 7, 1e-3), 'fixture: the US lead is set by China\'s public report', String(usLeadOverChinaMonths(s)));
+  check(near(chinaLead(s), 7 * DAYS_PER_MONTH, 1e-3), "fixture: the US lead (Beijing's view) is set by China's public model", String(chinaLead(s)));
   step(s, CHINAGOV.holdDays - 2);
   check(s.chinagov.tension === 0, 'S5: a 7-month lead does not climb before the hold', String(s.chinagov.tension));
   step(s, 3);
@@ -83,7 +89,7 @@ const near = (a: number, b: number, tol = 1e-6) => Math.abs(a - b) <= tol * Math
   // The smoothed lead: one noisy quarter does not swing it.
   const sm = load('day400.json');
   setLead(sm, 12);
-  sm.chinagov.leadHist = [2, 2, 2, 2];
+  sm.chinagov.leadHist = [2, 2, 2, 2].map((m) => m * DAYS_PER_MONTH);
   step(sm, CHINAGOV.holdDays + 5);
   check(sm.chinagov.tension === 0, 'S5: tension reads the smoothed lead (history 2, 2, 2, 2 against a noisy 12)', String(sm.chinagov.tension));
   setLead(s, 0);

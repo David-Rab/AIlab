@@ -184,7 +184,7 @@ export interface ChinaGovState {
   /** Consecutive days: 'up' the next rung's condition, 'down' the current rung's failing, 'quiet' talks without a
    *  provocation, 'held' talks held at restraint. */
   holdDays: Record<string, number>;
-  /** The US lead over China (months) at each quarter start, oldest first (the last 5). */
+  /** The US lead over China as Beijing sees it (days; observe.ts usLeadOverChina 'truth') at each quarter start, oldest first (the last CHINAGOV.leadQuarters). */
   leadHist: number[];
   /** Last day of a provocation China answers like strict export controls: a detected Chinese theft, or one made public (E10). */
   provokedDay?: Day;

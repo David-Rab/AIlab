@@ -2,7 +2,7 @@
 // ladder climbed by the US lead over China, export controls and provocations, after a hold), talks 0-3 toward a treaty
 // (opened by a scare or a small lead once Washington is at the clearances stage, advanced while quiet), the national
 // collective (tension 2: China pools more of its compute into its lab). Every beat keys off positions achieved in the
-// game (observe.ts usLeadOverChinaMonths, the US stage), never a date (SESSION-HEAD §8); AI 2027's China beats inspire
+// game (observe.ts usLeadOverChina as China sees it, the US stage), never a date (SESSION-HEAD §8); AI 2027's China beats inspire
 // only the order (SOURCES.md §4, §10). What reaches labs and markets: weight theft (security/theft.ts), the Taiwan hazard
 // (compute/market.ts), China's chip access (npc/china.ts), the war ending (endings.ts) and a verified treaty's compute cap
 // (the player's AI R&D pool, compute/power.ts poolsOf; the NPC labs' reference clock, npc/shocks.ts refYear).
@@ -12,7 +12,8 @@ import { hasCommitment } from '../actors/commitments';
 import { centraliseChina } from '../npc/china';
 import { poolsOf } from '../compute/power';
 import { USGOV, playerAttention } from './usgov';
-import { frontier, incidentHeat, publicMilestones, usLeadOverChinaMonths } from './observe';
+import { frontier, incidentHeat, publicMilestones, usLeadOverChina } from './observe';
+import { DAYS_PER_MONTH } from '../npc/lab';
 import { CHINA_ID, PLAYER_ID, otherLabs } from '../models/labs';
 import { publicOf } from '../npc/public';
 import { MILESTONES } from '../../../data/world';
@@ -28,9 +29,10 @@ export const CHINAGOV = {
   holdDays: 60,
   /** Days the current rung's condition must fail before tension falls one rung (rungs 3-4 do not fall) [D]. */
   downDays: 180,
-  /** Smoothed US lead (months; the mean of the last leadQuarters quarterly values, so release timing and report noise do not
-   *  swing it) above which rung 1 (acquisition push) and rung 2 (national collective) climb, and rung 4's large lead [D]. */
-  lead1: 6,
+  /** Smoothed US lead (days, China's own view: observe.ts usLeadOverChina 'truth'; the mean of the last leadQuarters quarterly
+   *  values, so release timing does not swing it) above which rung 1 (acquisition push) and rung 2 (national collective)
+   *  climb, and rung 4's large lead: six months [D]. */
+  lead1Days: 6 * DAYS_PER_MONTH,
   leadQuarters: 4,
   /** What is at stake, as milestones the US shows publicly in the game (observe.ts publicMilestones, any US lab; index in
    *  data/world.ts MILESTONES): rung 2 needs milestone collectiveMilestone (Agent-2), rung 3 milestone coerceMilestone (SAR)
@@ -46,10 +48,10 @@ export const CHINAGOV = {
    *  research/11 #16; the old deepCentCompute rule) [sourced]. */
   centralMult: 2.25,
   /** Talks open (with the US at stage talksStage or more) after a scare (a leaked misalignment memo in the last
-   *  scareDays, or incident heat above USGOV.scareHeat) or a US lead below talksLead months [D]. */
+   *  scareDays, or incident heat above USGOV.scareHeat) or a US lead (China's view, days) below talksLeadDays: three months [D]. */
   talksStage: 2,
   scareDays: 365,
-  talksLead: 3,
+  talksLeadDays: 3 * DAYS_PER_MONTH,
   /** Quiet days (no detected Chinese theft, tension at most 2) from talks to restraint, and restraint held to verified [D]. */
   quietDays: 180,
   verifyDays: 180,
@@ -185,8 +187,14 @@ export function treatyWill(s: GameStateV2, ctx?: SystemCtx): boolean {
   return !npc || publicOf(s, npc).safetyPosture.externalAccess >= CHINAGOV.treatyTestAccess;
 }
 
-/** The inputs of the tension climb: the smoothed US lead over China (months; the mean of the last CHINAGOV.leadQuarters quarterly values,
- *  else `lead`), whether it is long (above lead1 ÷ aggression), whether China is pushed (a long lead, strict export controls or a recent
+/** The US lead over China as Beijing sees it (days; observe.ts usLeadOverChina 'truth': China's government is not limited by the
+ *  player's intel), 0 when either side shows no public model. Tension and talks read it. */
+export function chinaSeenLead(s: GameStateV2): number {
+  return usLeadOverChina(s, 'truth')?.days ?? 0;
+}
+
+/** The inputs of the tension climb: the smoothed US lead over China (days; the mean of the last CHINAGOV.leadQuarters quarterly values,
+ *  else `lead`), whether it is long (above lead1Days ÷ aggression), whether China is pushed (a long lead, strict export controls or a recent
  *  provocation), and whether a US lab shows milestone i publicly. One place for the ladder and its readouts. */
 function climbInputs(s: GameStateV2, lead: number) {
   const g = s.chinagov;
@@ -194,7 +202,7 @@ function climbInputs(s: GameStateV2, lead: number) {
   const sLead = hist.length ? hist.reduce((a, b) => a + b, 0) / hist.length : lead;
   const board = publicMilestones(s);
   const us = (i: number) => board[i] !== undefined && board[i]!.lab !== CHINA_ID;
-  const leadNeeded = CHINAGOV.lead1 / CHINAGOV.aggression;
+  const leadNeeded = CHINAGOV.lead1Days / CHINAGOV.aggression;
   const long = sLead > leadNeeded;
   const strict = s.market.exportPolicy === 'strict';
   const provoked = g.provokedDay !== undefined && s.time.day - g.provokedDay < CHINAGOV.provokeDays;
@@ -205,12 +213,12 @@ function climbInputs(s: GameStateV2, lead: number) {
 export function stepChinagov(s: GameStateV2, ctx: SystemCtx): void {
   const g = s.chinagov;
   const day = ctx.day;
-  const lead = usLeadOverChinaMonths(s, frontier(s)) ?? 0;
+  const lead = chinaSeenLead(s);
   if (cadencesDue(s.time.startDate, day).includes('quarterly')) {
     g.leadHist.push(lead);
     if (g.leadHist.length > CHINAGOV.leadQuarters) g.leadHist.shift();
   }
-  // Tension reads the smoothed lead (the mean of the last quarters), never the noisy day's.
+  // Tension reads the smoothed lead (the mean of the last quarters), never the day's (release timing steps it).
   const { long, pushed, us } = climbInputs(s, lead);
   const t = g.tension;
   // Climbing: the condition for the next rung, held CHINAGOV.holdDays.
@@ -235,7 +243,7 @@ export function stepChinagov(s: GameStateV2, ctx: SystemCtx): void {
   if (g.talks === 0) {
     const leak = s.public.misalignLeakDay;
     const scare = (leak !== undefined && day - leak < CHINAGOV.scareDays) || incidentHeat(s) > USGOV.scareHeat;
-    if (!g.rejected && s.usgov.stage >= CHINAGOV.talksStage && (scare || lead < CHINAGOV.talksLead * b)) setTalks(s, ctx, 1);
+    if (!g.rejected && s.usgov.stage >= CHINAGOV.talksStage && (scare || lead < CHINAGOV.talksLeadDays * b)) setTalks(s, ctx, 1);
   } else if (g.talks === 1 && g.holdDays.quiet >= CHINAGOV.quietDays / b) {
     // Restraint: the player decides (E23) only when Washington pays it attention; otherwise it happens without it.
     if (playerAttention(s, ctx) < USGOV.attentionMin) setTalks(s, ctx, 2);
@@ -287,15 +295,23 @@ export interface StepProgress {
   easing?: { failedDays: number; needDays: number; text: string };
 }
 
+/** The player's estimate of the US lead over China in words (observe.ts usLeadOverChina 'player', 90% range), for the readouts:
+ *  the conditions themselves hold on Beijing's view (chinaSeenLead), the number shown is the player's. */
+function leadWords(s: GameStateV2): string {
+  const l = usLeadOverChina(s, 'player');
+  if (!l) return 'no public model to compare';
+  const z = 1.64; // the 90% range's z (core/hubView.ts LIKELY_Z; not imported: hubView reads intel, which reads this file)
+  return `${Math.round(l.days)} days (likely ${Math.round(l.days - z * l.sd)} to ${Math.round(l.days + z * l.sd)})`;
+}
+
 const msName = (i: number) => MILESTONES[i]?.name ?? `milestone ${i}`;
 
 /** The tension ladder's next rung: what it needs (the climb condition of stepChinagov), whether it holds, and the hold timer. */
 export function tensionProgress(s: GameStateV2): StepProgress {
   const g = s.chinagov;
   const t = g.tension;
-  const c = climbInputs(s, usLeadOverChinaMonths(s, frontier(s)) ?? 0);
-  const mo = (x: number) => `${x.toFixed(1)} months`;
-  const longPart: StepPart = { text: `The US lead over China is above ${mo(c.leadNeeded)} (now ${mo(c.sLead)}, a four-quarter average)`, met: c.long };
+  const c = climbInputs(s, chinaSeenLead(s));
+  const longPart: StepPart = { text: `The US lead over China, as Beijing sees it, is above ${Math.round(c.leadNeeded)} days (a four-quarter average; your estimate today: ${leadWords(s)})`, met: c.long };
   const rows: { needs: string; mode: 'any' | 'all'; parts: StepPart[] }[] = [
     { needs: 'Any push on China: a long US lead, strict export controls, or a recent provocation', mode: 'any', parts: [longPart,
       { text: 'Strict US chip export controls are in force', met: c.strict }, { text: 'A recent provocation (a detected theft)', met: c.provoked }] },
@@ -325,7 +341,7 @@ export function talksProgress(s: GameStateV2): StepProgress {
   const k = g.talks;
   const b = CHINAGOV.bargaining;
   const day = s.time.day;
-  const lead = usLeadOverChinaMonths(s, frontier(s)) ?? 0;
+  const lead = chinaSeenLead(s);
   const quiet = s.usgov.thefts[s.usgov.thefts.length - 1] !== day && g.tension <= 2;
   const leak = s.public.misalignLeakDay;
   const scare = (leak !== undefined && day - leak < CHINAGOV.scareDays) || incidentHeat(s) > USGOV.scareHeat;
@@ -337,7 +353,7 @@ export function talksProgress(s: GameStateV2): StepProgress {
     needs = g.rejected ? 'Closed: the treaty was rejected' : 'Washington at the clearances stage, and a scare or a close race';
     parts = [{ text: 'No treaty has been rejected', met: !g.rejected },
       { text: `Washington is at security stage ${CHINAGOV.talksStage} or more`, met: s.usgov.stage >= CHINAGOV.talksStage },
-      { text: `A scare (a leaked misalignment memo or severe public incidents), or the US lead under ${(CHINAGOV.talksLead * b).toFixed(1)} months (now ${lead.toFixed(1)})`, met: scare || lead < CHINAGOV.talksLead * b }];
+      { text: `A scare (a leaked misalignment memo or severe public incidents), or the US lead, as Beijing sees it, under ${Math.round(CHINAGOV.talksLeadDays * b)} days (your estimate today: ${leadWords(s)})`, met: scare || lead < CHINAGOV.talksLeadDays * b }];
   } else if (k === 1) {
     needs = 'Quiet months, then you back or oppose the restraint pact';
     parts = [{ text: 'No detected Chinese theft, and tension at most the national collective', met: quiet }];
@@ -367,7 +383,7 @@ export function chinaWarOdds(s: GameStateV2): { p: number; drivers: { label: str
   const q = CHINAGOV.warPerQuarter;
   const year = (n: number) => 1 - Math.pow(1 - q, n);
   if (g.tension >= 4) return { p: year(4), drivers: [{ label: 'War footing: a war roll every quarter', share: 1 }] };
-  const long = climbInputs(s, usLeadOverChinaMonths(s, frontier(s)) ?? 0).long;
+  const long = climbInputs(s, chinaSeenLead(s)).long;
   if (!g.rejected || !long) return { p: 0, drivers: [{ label: g.rejected ? 'The US lead over China is short' : 'No treaty rejected', share: 1 }] };
   const daysToWar = (4 - g.tension) * CHINAGOV.holdDays - (g.holdDays.up ?? 0);
   const rolls = Math.max(0, Math.floor((365 - Math.max(0, daysToWar)) / (365 / 4)));

@@ -53,7 +53,7 @@ w.chinagov.tension = 2;
 w.chinagov.rejected = false;
 check(chinaWarOdds(w).p === 0, 'war: below tension 4 with no rejected treaty is 0');
 w.chinagov.rejected = true;
-w.chinagov.leadHist = [12, 12, 12, 12];
+w.chinagov.leadHist = [365, 365, 365, 365]; // days
 const p3 = (w.chinagov.tension = 3, chinaWarOdds(w).p);
 const p2 = (w.chinagov.tension = 2, chinaWarOdds(w).p);
 check(p3 >= p2 && p3 <= 1 - Math.pow(1 - q, 4), 'war: fewer rungs left never lowers the chance, never exceeds the war-footing chance');
