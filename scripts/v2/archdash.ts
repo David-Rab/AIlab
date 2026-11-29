@@ -1,7 +1,7 @@
 // Architecture dashboard: ONE self-contained HTML page that shows the simulation's structure as diagrams for the
-// designer (design/ARCHITECTURE.md, design/arch/INPUT-REVIEW.md). Three tabs: Units (the ten units and what flows between
+// designer (design/ARCHITECTURE.md, design/arch/INPUT-REVIEW.md). Four tabs: Units (the ten units and what flows between
 // them, shared numbers, the open decisions; "Your lab" opens a second level: its nine parts, their links and the numbers
-// shared inside the lab), Code health (guard metrics, folder import matrix, hotspots), Plan (stages).
+// shared inside the lab), Code health (guard metrics, folder import matrix, hotspots), Plan (stages), Mechanisms (the lab's mechanisms and three candidate ways to split it into parts, scored).
 //   npm run arch:dash                                          run flow + metrics, write design/arch/dash/index.html
 //   npx tsx scripts/v2/archdash.ts --flow F --metrics M       reuse existing exports (flow.ts --json F, metrics.ts --json M)
 //   --out file.html                                            another output path
@@ -19,6 +19,9 @@ import type { UnitId } from './arch-units';
 import { LAB_PROPOSED_OWNERS, PROPOSED_OWNERS, STAGES, STATUS_LABEL, DECISIONS, linkStatus } from './arch-review';
 import type { LinkStatus } from './arch-review';
 import { meaningOf } from './arch-glossary';
+import { MECHANISMS, QUANTITIES } from './arch-mechanisms';
+import { GROUPINGS, scoreGrouping } from './arch-lab-parts';
+import { TARGETS } from '../../balance/targets';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '../..');
@@ -77,7 +80,7 @@ const UNIT_ICON: Record<string, string> = {
 const PART_ICON: Record<string, string> = {
   people: 'users', research: 'microscope', models: 'brain', products: 'package', safety: 'shield-check', security: 'lock', compute: 'server', finance: 'wallet', outreach: 'handshake',
 };
-const OTHER_ICONS = ['maximize-2', 'arrow-left', 'circle-check', 'circle-help', 'eye', 'x', 'table', 'network', 'heart-pulse', 'route', 'circle-dot', 'circle-dashed', 'equal', 'arrow-up', 'arrow-down', 'arrow-right', 'external-link', 'check', 'triangle-alert', 'git-compare', 'chevron-right', 'list'];
+const OTHER_ICONS = ['maximize-2', 'arrow-left', 'circle-check', 'circle-help', 'eye', 'x', 'table', 'network', 'heart-pulse', 'route', 'circle-dot', 'circle-dashed', 'equal', 'arrow-up', 'arrow-down', 'arrow-right', 'external-link', 'check', 'triangle-alert', 'git-compare', 'chevron-right', 'list', 'sliders-horizontal', 'target', 'cog', 'layers', 'boxes'];
 // Plain names of the shared numbers (the glossary holds sentences, the strip needs a short name).
 const SHARED_NAME: Record<string, string> = {
   'player.finance.{}': 'Finance working state', 'player.finance.tranches': 'Promised payments', 'player.finance.valuation': 'Your valuation',
@@ -108,6 +111,17 @@ function orderFolders(ids: string[], imp: (a: string, b: string) => number): str
     }
   }
   return best;
+}
+
+/** The Mechanisms tab: the lab's mechanisms and quantities, the plain target statements they name, and each candidate grouping with its score. */
+function buildMech() {
+  const used = new Set(QUANTITIES.flatMap((q) => q.targets));
+  return {
+    quantities: QUANTITIES.map((q) => ({ id: q.id, label: q.label, unit: q.unit, kind: q.kind, outside: q.outside ?? null, targets: q.targets })),
+    mechanisms: MECHANISMS.map((m) => ({ id: m.id, label: m.label, what: m.what, inputs: m.inputs, outputs: m.outputs, cadence: m.cadence, spec: m.spec, code: m.code, note: m.note ?? null })),
+    targets: Object.fromEntries(TARGETS.filter((t) => used.has(t.id)).map((t) => [t.id, t.statement])),
+    groupings: GROUPINGS.map((g) => ({ id: g.id, label: g.label, idea: g.idea, parts: g.parts, score: scoreGrouping(g) })),
+  };
 }
 
 function buildData(flow: FlowJson, met: MetricsJson) {
@@ -191,6 +205,7 @@ function buildData(flow: FlowJson, met: MetricsJson) {
     decisions: DECISIONS,
     metrics: met.metrics, functions: met.topFunctions.slice(0, 15), hotspots, matrix, mutualPairs: met.mutualPairs.length,
     stages: STAGES,
+    mech: buildMech(),
     icons,
   };
   return { data, unclassified };
@@ -209,7 +224,7 @@ function main(): void {
   const json = JSON.stringify(data).split('<').join('\\u003c');
   const html = readFileSync(join(ASSETS, 'template.html'), 'utf8')
     .replace('/*__CSS__*/', () => readFileSync(join(ASSETS, 'style.css'), 'utf8'))
-    .replace('/*__JS__*/', () => readFileSync(join(ASSETS, 'client.js'), 'utf8').replace(/<\/script/gi, '<\\/script'))
+    .replace('/*__JS__*/', () => ['client.js', 'mech.js', 'boot.js'].map((f) => readFileSync(join(ASSETS, f), 'utf8')).join('\n').replace(/<\/script/gi, '<\\/script'))
     .replace('/*__DATA__*/', () => json);
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, html);

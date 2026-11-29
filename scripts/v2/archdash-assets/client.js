@@ -224,7 +224,7 @@ function setLevel(lv) {
 function buildL0() {
   const l0 = document.getElementById('l0');
   const tabs = h('nav', 'tabs', { role: 'tablist' });
-  [['units', 'Units', 'network', '1'], ['health', 'Code health', 'heart-pulse', '2'], ['plan', 'Plan', 'route', '3']].forEach(([id, label, ic, k]) => {
+  [['units', 'Units', 'network', '1'], ['health', 'Code health', 'heart-pulse', '2'], ['plan', 'Plan', 'route', '3'], ['mech', 'Mechanisms', 'boxes', '4']].forEach(([id, label, ic, k]) => {
     const b = h('button', { role: 'tab', 'aria-selected': id === tab, 'data-tab': id }, icon(ic, 16), label, h('kbd', '', k));
     b.addEventListener('click', () => switchTab(id));
     tabs.append(b);
@@ -236,6 +236,7 @@ function updateStats() {
   const stat = (val, label, tipSpec, sub) => tip(h('div', 'stat', h('b', '', val, sub ? h('small', '', ' of ' + sub) : null), h('span', '', label)), tipSpec, true);
   const open = stat(fmt(openDecisions.length), 'open decisions', { t: 'Open decisions', l: ['Questions waiting for your answer. They are listed under Decisions on the Units tab.'] }, fmt(D.decisions.length));
   const st = document.getElementById('stats');
+  if (tab === 'mech') { st.replaceChildren(...mechStats()); return; }
   st.replaceChildren(...(level === 'lab' ? [
     stat(fmt(labCrossing), 'numbers crossing parts', { t: 'Numbers crossing parts', l: ['Distinct game numbers that one part of your lab writes and a different part reads.'] }),
     stat(fmt(labSharedCount), 'shared inside the lab', { t: 'Shared inside your lab', l: ['Numbers that more than one part of your lab writes. Each should have one owner (see Shared inside your lab).'] }),
@@ -252,7 +253,7 @@ function switchTab(id) {
   for (const [k, s] of Object.entries(sections)) s.hidden = k !== id;
   if (id !== 'units' && sel && sel.k !== 'fn') sel = null;
   if (id === 'units' && sel && sel.k === 'fn') sel = null;
-  renderPanel(); applyFocus(); hideTip();
+  updateStats(); renderPanel(); applyFocus(); hideTip();
 }
 
 // ---------- graphs ----------
@@ -545,6 +546,7 @@ function applyFocus() {
 function renderPanel() {
   const p = document.getElementById('panel');
   p.replaceChildren();
+  if (tab === 'mech') { renderMechPanel(p); return; }
   if (!sel) { p.hidden = true; return; }
   p.hidden = false;
   const head = (iconEl, title, sub) => h('div', 'ph', iconEl, h('div', 'grow', h('h3', '', title), sub ? h('div', 'sub', sub) : null), (() => { const b = h('button', { class: 'xbtn', 'aria-label': 'Close' }, icon('x', 16)); b.addEventListener('click', clearSel); tip(b, 'Close (Esc)'); return b; })());
@@ -675,18 +677,3 @@ function buildPlan() {
   sec.append(h('div', 'card plan-card', h('div', 'toolbar', h('h2', '', 'Plan'), h('span', { style: 'margin-left:auto' }, link)), plan));
   return sec;
 }
-
-// ---------- boot ----------
-buildL0();
-const main = document.getElementById('main');
-sections.units = buildUnits(); sections.health = buildHealth(); sections.plan = buildPlan();
-for (const [k, s] of Object.entries(sections)) { s.hidden = k !== tab; main.append(s); }
-document.addEventListener('keydown', (e) => {
-  if (e.metaKey || e.ctrlKey || e.altKey) return;
-  if (e.key === 'Escape') { if (!tipEl.hidden) hideTip(); if (sel) clearSel(); else if (level === 'lab' && tab === 'units') setLevel('units'); }
-  else if (e.key === 'Backspace') { if (!sel && level === 'lab' && tab === 'units') { e.preventDefault(); setLevel('units'); } }
-  else if (e.key === '1') switchTab('units'); else if (e.key === '2') switchTab('health'); else if (e.key === '3') switchTab('plan');
-});
-document.addEventListener('click', (e) => { if (!e.target.closest('.edge,.node,.chipbox,.badge,.dec,aside,.btn,.tablebox,.seg')) { if (sel && tab === 'units') clearSel(); } });
-if (location.hash === '#lab') setLevel('lab');
-applyFocus();

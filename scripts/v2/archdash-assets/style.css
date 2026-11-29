@@ -236,3 +236,80 @@ a { color: var(--lab); }
 .pnote { margin: 8px 0 0; }
 .tgl { background: var(--surface); border: 1px solid var(--border); border-radius: 7px; padding: 4px 11px; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; color: var(--ink2); }
 .tgl[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+
+/* Mechanisms tab */
+.mhead .cap b { color: var(--ink); font-weight: 600; }
+.mhead .seg.flt button .gl { display: inline-grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; border: 1.5px solid currentColor; font-size: 10.5px; line-height: 1; }
+.mact { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+.mact .btn { margin-left: 0; }
+.btn.on { background: var(--ink); color: var(--surface); }
+.btn .cnt { background: var(--wash); color: var(--ink); border-radius: 999px; padding: 0 7px; font-size: 11.5px; font-weight: 650; }
+.btn.on .cnt { background: var(--surface); }
+.mrow { display: grid; grid-template-columns: minmax(0, 1fr) 440px; gap: 12px; margin-bottom: 12px; align-items: stretch; }
+.mtiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0; }
+.mtile { padding: 8px 14px; min-width: 0; }
+.mtile .k { font-size: 12.5px; }
+.mtile .v { font-size: 32px; margin-top: 0; line-height: 1.05; }
+.mtile .d { margin-top: 2px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+.mtile.warnt { border-color: color-mix(in srgb, var(--warn) 70%, var(--border)); background: color-mix(in srgb, var(--warn) 9%, var(--surface)); }
+.mstrip { margin: 0; padding: 8px 14px 6px; }
+.mstrip .sk { font-size: 12.5px; color: var(--ink2); display: flex; justify-content: space-between; }
+.mstrip .lo { color: var(--muted); font-size: 11.5px; }
+.mstrip svg { margin-top: 0; }
+.mstrip text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; fill: var(--ink2); font-size: 11px; }
+.sbar { cursor: pointer; outline: none; }
+.sbar .b { fill: var(--axis); }
+.sbar.sel .b { fill: var(--lab); }
+.sbar:hover .b, .sbar:focus .b { fill: var(--ink2); }
+.sbar.sel:hover .b { fill: var(--lab); }
+.sbar .sv { font-size: 11.5px; font-weight: 600; fill: var(--ink); }
+.sbar .sl { font-weight: 600; }
+.sbar.sel .sl { fill: var(--ink); }
+.mgraphcard { padding-bottom: 6px; }
+.graph.mech { height: auto; aspect-ratio: 1500 / 660; max-height: calc(100vh - 350px); min-height: 380px; margin: 0 auto; }
+.mnode, .mout { outline: none; }
+.node.mnode .shape { fill: color-mix(in srgb, var(--lab) 13%, var(--surface)); }
+.edge.out .line { stroke-dasharray: 4 5; }
+.badge.mwarn rect { stroke: var(--warn); fill: color-mix(in srgb, var(--warn) 16%, var(--surface)); }
+.badge.mwarn g.ico { color: var(--ink); }
+.node.mout text.lbl { font-size: 12px; }
+.node.mout .shape { stroke-width: 3; }
+.item .u { color: var(--ink2); font-weight: 400; font-size: 11.5px; }
+.item .rt.wrap { display: block; }
+.item .spc { margin-left: 6px; color: var(--ink2); }
+.pb .tgt { font-size: 12px; padding: 5px 8px; border-left: 3px solid var(--axis); margin-top: 6px; color: var(--ink); }
+.pb .nt { display: flex; gap: 6px; align-items: center; }
+.scitem { margin-top: 6px; border-color: var(--border); }
+.scitem .note { margin: 2px 0 3px; }
+.mdrill .crumbs h2 { font-size: 15px; }
+.mdrill .bc { color: var(--ink2); }
+.dsum { margin-left: auto; color: var(--ink2); font-size: 12px; }
+.dwrap { width: 100%; margin-top: 6px; }
+.dsvg { width: 100%; height: auto; }
+.dsvg text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+.dsvg g.ico { color: var(--ink2); }
+.dsvg .gh { font-size: 11px; font-weight: 650; fill: var(--ink2); text-transform: uppercase; letter-spacing: .04em; }
+.dsvg .dpill rect { fill: var(--surface); stroke: var(--axis); stroke-width: 1; }
+.dsvg .dpill rect.ext { stroke: var(--market); }
+.dsvg .dpill text { font-size: 10.8px; fill: var(--ink); }
+.dsvg .dpill { outline: none; }
+.dsvg .dpill:hover rect, .dsvg .dpill:focus rect { fill: var(--wash); stroke: var(--ink2); }
+.dsvg .mbox { cursor: pointer; outline: none; transition: opacity .12s; }
+.dsvg .mbox .bx { fill: var(--surface); stroke: var(--lab); stroke-width: 1.8; }
+.dsvg .mbox text { font-size: 11px; font-weight: 550; fill: var(--ink); }
+.dsvg .mbox:hover .bx, .dsvg .mbox:focus .bx { fill: var(--wash); }
+.dsvg .mbox.sel .bx { stroke: var(--ink); stroke-width: 3; }
+.dsvg .lvr rect { fill: var(--surface); stroke: var(--ink2); stroke-width: 1; }
+.dsvg .lvr text { font-size: 10.5px; font-weight: 650; fill: var(--ink); }
+.dsvg .de .dl { fill: none; stroke: var(--edge); stroke-width: 1.2; opacity: .55; }
+.dsvg .de .ah { fill: var(--edge); opacity: .7; }
+.dsvg .de.in .dl, .dsvg .de.outg .dl { stroke-dasharray: none; }
+.dsvg .dq { fill: var(--ink2); stroke: var(--surface); stroke-width: 1.5; cursor: help; }
+.dsvg .dq.sink { fill: var(--muted); }
+.dsvg.focus .de:not(.hi) { opacity: .1; }
+.dsvg.focus .dq:not(.hi) { opacity: .2; }
+.dsvg.focus .mbox.dimb { opacity: .3; }
+.dsvg .de.hi .dl { stroke: var(--ink); stroke-width: 1.8; opacity: 1; }
+.dsvg .de.hi .ah { fill: var(--ink); opacity: 1; }
+.dsvg .dq.hi { fill: var(--ink); }
+#tip .r span { overflow-wrap: anywhere; }
