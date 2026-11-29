@@ -41,7 +41,8 @@ Three things don't fit:
 - **Interest rates:** they move in the daily clock, not in the finance market. (I'll move this; see §4.)
 
 > **Q1.** Are these the units you want to be able to calibrate alone? Should the labour market become its own unit
-> (its own system), and should power belong to the compute market? →
+> (its own system), and should power belong to the compute market? → **Designer 2026-11-29: the labour market becomes
+> its own unit; power becomes part of the compute market.**
 
 ## 2. Numbers written by more than one unit (9)
 
