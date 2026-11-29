@@ -42,9 +42,9 @@ const h100eYear = (s: GameStateV2) => (serveDollarsPerHour(s) * CHIP_HOURS_PER_Y
 export interface BuyerGroupsView { label: string; tip: string }
 export const BUYER_GROUPS: Record<'consumer' | 'api' | 'enterprise' | 'vetted', BuyerGroupsView> = {
   consumer: { label: 'the public', tip: 'People with a personal chat plan, most of them on the free plan. Chat is its own market: business buyers do not buy it.' },
-  api: { label: 'small firms & developers', tip: 'Small firms and developers buy from API, and only from API. Large firms buy Enterprise and vetted buyers Vetted; a buyer never falls back to another product.' },
-  enterprise: { label: 'large firms', tip: 'Large firms buy from Enterprise, and only from Enterprise. Small firms buy API and vetted buyers Vetted; a buyer never falls back to another product.' },
-  vetted: { label: 'government, military, critical infrastructure, regulated firms', tip: 'Vetted buyers: government, the military and defence industry, critical infrastructure and large regulated firms. They buy from Vetted, and only from Vetted; without a Vetted product you sell them nothing.' },
+  api: { label: 'small firms & developers', tip: 'Small firms and developers buy from API, and only from API. Large organisations buy Enterprise and vetted buyers Vetted; a buyer never falls back to another product.' },
+  enterprise: { label: 'large firms & government', tip: 'Large firms and government (schools, state and local agencies included) buy from Enterprise, and only from Enterprise. Small firms buy API and vetted buyers Vetted; a buyer never falls back to another product.' },
+  vetted: { label: 'trusted, security-regulated organisations', tip: 'Vetted buyers: banks and large financial firms, federal and health agencies, defence contractors, trusted cyber firms and national security. They buy from Vetted, and only from Vetted; without a Vetted product you sell them nothing.' },
 };
 
 // ───────────────────────────── the product card ─────────────────────────────

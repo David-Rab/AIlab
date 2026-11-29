@@ -499,7 +499,7 @@ function LaunchCard({ s, ch }: { s: GameStateV2; ch: Ch4 }) {
     <section className="card2 pcard agents" data-test="prod-launch" data-launch={ch}>
       <div className="ph2">
         <span className="pi"><Icon size={18} /></span>
-        <div className="pnw"><div className="pn">{pname(ch)}</div><div className="who"><Users size={12} /> {ch === 'consumer' ? 'the public' : ch === 'api' ? 'small firms & developers' : ch === 'enterprise' ? 'large firms' : 'government, military, critical infrastructure, regulated firms'}</div></div>
+        <div className="pnw"><div className="pn">{pname(ch)}</div><div className="who"><Users size={12} /> {ch === 'consumer' ? 'the public' : ch === 'api' ? 'small firms & developers' : ch === 'enterprise' ? 'large firms & government' : 'trusted, security-regulated organisations'}</div></div>
         <span className="sp" />
         {pend
           ? <Tip content={() => <TipCard title="Being built" rows={[{ label: 'Work left', value: `${(pend.needTW - pend.doneTW).toFixed(1)} of ${pend.needTW.toFixed(0)} team-weeks` }]}>Engineers build the launch; it goes live when built.</TipCard>}><span className="chip2" data-test="prod-launch-building"><Hammer size={11} /> {eta !== undefined && Number.isFinite(eta) ? `live in ${F.days(eta)}` : 'waits for engineers'}</span></Tip>
