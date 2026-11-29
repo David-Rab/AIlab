@@ -14,65 +14,28 @@ export type TokenProfile = { input: number; output: number };
  *  R20 D2's 3k/0.8k (prompt and context, answer) = 30k/8k, the paying consumer's daily budget in one hour of use [D; R22
  *  §3: chat is 3.75 messages per weekly-user-day, ≈ 8–20k tokens; Claude Enterprise non-coding users spend < $75 a month
  *  incl. a $20 seat, R22 §4]. Work (a work-hour) is the other table, workTypes TOKENS_PER_WORK_HOUR, which every AI
- *  work-hour in the sectors reads; this one prices only a seat-holder's use (until B3) and consumer chat. */
+ *  work-hour in the sectors reads; this one prices only consumer chat. */
 export const TOKENS_PER_ASSISTED_HOUR: TokenProfile = { input: 3e4, output: 8e3 };
 
 /** A sector as a work type (V4.1): research/16's task weights (data/v2/sectors.ts; PHYS stays robot-bound) plus a
- *  typical task length H (hours of a human's work), verifiability v (R20 E3 classes: code with tests 0.9, ML experiments
- *  0.7, design 0.5, physical/perception 0.4, taste/strategy 0.3, persuasion/management 0.2) and the token profile of a
- *  seat-holder's person-hour of use (TOKENS_PER_ASSISTED_HOUR; seats only, until B3) [D]. */
-export interface SectorWork { H: number; v: number; horizon: DomainId; tokens: TokenProfile }
+ *  typical task length H (hours of a human's work) and verifiability v (R20 E3 classes: code with tests 0.9, ML experiments
+ *  0.7, design 0.5, physical/perception 0.4, taste/strategy 0.3, persuasion/management 0.2) [D]. */
+export interface SectorWork { H: number; v: number; horizon: DomainId }
 export const SECTOR_WORK: Record<SectorId, SectorWork> = {
-  SOFT: { H: 2, v: 0.8, horizon: 'CODE', tokens: TOKENS_PER_ASSISTED_HOUR },
-  OFFICE: { H: 0.5, v: 0.5, horizon: 'AGENCY', tokens: TOKENS_PER_ASSISTED_HOUR },
-  FIN: { H: 2, v: 0.6, horizon: 'AGENCY', tokens: TOKENS_PER_ASSISTED_HOUR },
-  LEGAL: { H: 4, v: 0.4, horizon: 'AGENCY', tokens: TOKENS_PER_ASSISTED_HOUR },
-  MEDIA: { H: 2, v: 0.3, horizon: 'AGENCY', tokens: TOKENS_PER_ASSISTED_HOUR },
-  SCI: { H: 8, v: 0.6, horizon: 'AGENCY', tokens: TOKENS_PER_ASSISTED_HOUR },
-  HEALTH: { H: 1, v: 0.4, horizon: 'AGENCY', tokens: TOKENS_PER_ASSISTED_HOUR },
-  EDU: { H: 1, v: 0.3, horizon: 'AGENCY', tokens: TOKENS_PER_ASSISTED_HOUR },
-  GOV: { H: 2, v: 0.4, horizon: 'AGENCY', tokens: TOKENS_PER_ASSISTED_HOUR },
-  MIL: { H: 4, v: 0.4, horizon: 'AGENCY', tokens: TOKENS_PER_ASSISTED_HOUR },
-  MFG: { H: 1, v: 0.5, horizon: 'AGENCY', tokens: TOKENS_PER_ASSISTED_HOUR },
-  LOG: { H: 1, v: 0.5, horizon: 'AGENCY', tokens: TOKENS_PER_ASSISTED_HOUR },
-  ENGY: { H: 2, v: 0.5, horizon: 'AGENCY', tokens: TOKENS_PER_ASSISTED_HOUR },
-  SERV: { H: 0.25, v: 0.3, horizon: 'AGENCY', tokens: TOKENS_PER_ASSISTED_HOUR },
-};
-
-/** Who pays for work use (A2c; research/22 §4–6 [R22]), until B3 bills business per work-hour only: AI work-hours
- *  (worldfx/use.ts, A·E0·2000) are billed per work-hour at the provider's price; workers with a paid seat (a share σ of
- *  the workers who use AI, a stock per sector and region) pay a flat price per seat-month for their person-hours of use.
- *  Seats: σ moves toward σ* = K_seat·(1 − R), K_seat = σ(ln(value ÷ seat price)/kSpread) the cost gate of research/16
- *  on a seat (value = a seat-holder's person-hours of use a month × wage × g_aug), by imitation dσ/dt = q·σ·(σ* − σ)/σ* ×
- *  DiffMult (no innovation term: procurement spreads firm to firm) [D]. q = 1.5/yr [R22 4e: M365 Copilot seats 15M →
- *  30M Jan → Jul 2026, ×2 per half-year = 1.39/yr at σ ≪ σ*; the sectors' own Bass q (0.8–2, employment-weighted ≈ 1)
- *  gave ×1.3 per half-year]; growth slows as σ nears σ* ("will decline", R22 §4). Start σ0 per
- *  region [D from R22 4e–4g]: ≈ 30M+ paid seats outside China in Jan–Feb 2026 (M365 Copilot 15M, ChatGPT workplace
- *  > 7M, Gemini Enterprise > 8M, Claude undisclosed), back-cast at the simulated ×1.6–1.9 per half-year to ≈ 18M in
- *  Jul 2025 on ≈ 300M workers using AI (US 61M, ROW 238M): US 0.12 (≈ 7M), ROW 0.045 (≈ 11M); CN 0.02 (no data; served
- *  at home, mostly by open weights: in-house, unbilled).
- *  MK-9 (design/MARKET.md M5): the seat price per seat-month is set by competition, as the hours are (worldfx/mix.ts
- *  seat margins): seat serving cost + f·M_seat, M_seat a stock toward μ_seat ÷ (1 − s), s the seller's share of the
- *  seats in the sector × region, capped at `cap`, never below the seat's serving cost. `cap` = what firms pay for
- *  business AI seats today: the median of the 2025 list prices in research/MARKET-sources.md §3 (ChatGPT Team $25,
- *  Claude Team $30, Microsoft 365 Copilot $30, Gemini Business add-on $20, GitHub Copilot Business $19 and Enterprise
- *  $39 per user-month: median $27.5) [P]. Open-weights providers sell no seats (their users are in-house: unbilled). */
-export const SEATS = {
-  start: { US: 0.12, CN: 0.02, ROW: 0.045 } as Record<RegionId, number>,
-  cap: 27.5,
-  /** MK-9: the seat buyers' price elasticity ε_seat in a logit in log price (a seat-holder's choice ∝ p^−ε), so a
-   *  seller's own-price elasticity is ε·(1 − s) and its first-order condition p − c = p ÷ (ε·(1 − s)) gives the margin
-   *  M = c ÷ (ε·(1 − s) − 1) where ε·(1 − s) > 1, else the cap (μ_seat = p ÷ ε, the seller's own price). ε = 1.63
-   *  [research/MARKET-sources.md §3, 3f′: the firm margin m ≥ 0.90 at the leader's S = 0.32, m = 1/(ε·(1 − S)), the top of the
-   *  0.8–0.9 range where margins and the elasticity bound overlap]. Cost-anchored like
-   *  MK-6c's μ_b (no going price, no fixed point), but on the seller's own price: MK-6c's c_min ÷ PRICE_ELASTICITY would
-   *  give the leader $5–25 seats at the start (Healthcare and Government ≈ $5–7), below every 2025 list price, while
-   *  real seats sold at $19–39 on ≈ $1–5 of serving a month. At the start the leader (s ≈ 0.4) sits at or near the cap;
-   *  a small seller (s ≈ 0.05) at ≈ 2.8 × its seat cost. */
-  elasticity: 1.63,
-  q: 1.5,
-  /** Decay toward a lower ceiling (per year), as A and W. */
-  down: 0.5,
+  SOFT: { H: 2, v: 0.8, horizon: 'CODE' },
+  OFFICE: { H: 0.5, v: 0.5, horizon: 'AGENCY' },
+  FIN: { H: 2, v: 0.6, horizon: 'AGENCY' },
+  LEGAL: { H: 4, v: 0.4, horizon: 'AGENCY' },
+  MEDIA: { H: 2, v: 0.3, horizon: 'AGENCY' },
+  SCI: { H: 8, v: 0.6, horizon: 'AGENCY' },
+  HEALTH: { H: 1, v: 0.4, horizon: 'AGENCY' },
+  EDU: { H: 1, v: 0.3, horizon: 'AGENCY' },
+  GOV: { H: 2, v: 0.4, horizon: 'AGENCY' },
+  MIL: { H: 4, v: 0.4, horizon: 'AGENCY' },
+  MFG: { H: 1, v: 0.5, horizon: 'AGENCY' },
+  LOG: { H: 1, v: 0.5, horizon: 'AGENCY' },
+  ENGY: { H: 2, v: 0.5, horizon: 'AGENCY' },
+  SERV: { H: 0.25, v: 0.3, horizon: 'AGENCY' },
 };
 
 /** Leverage (design/MARKET-V4.md V1–V2, "Units and the two ratios"): the work-hours AI adds per person-hour of use, the

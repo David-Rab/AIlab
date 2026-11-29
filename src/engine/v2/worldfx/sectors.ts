@@ -14,7 +14,6 @@
 //              A* < A → decays at 0.5/yr
 //     W     += (p + q'·W/W*)(W* − W)/365·DiffMult   workers using AI at work, W* = W_b + (1 − W_b)·F (A2a,
 //              worldfx/use.ts); person-hours of use P = W·h_s·E0·2000
-//     σ     += q_seat·σ/σ*·(σ* − σ)/365·DiffMult   paid seats per worker using AI (A2c), σ* = K_seat·(1 − R)
 //   6 (no substitution share: AI's work is A itself; the US human-in-the-loop law and the no-drop-in policy cap leverage)
 //   7 E      = E0·(1 − A)(1 + η·CR) ≥ floor;   CR = A·(1 − P_cost/(Wage·W0)), P_cost the buyer's cost per AI work-hour
 //              (use.ts costReduction / demandExpansion; the same demand term sets H*, use.ts workDemandOf)
@@ -33,8 +32,8 @@ import { initialControl, updateControl } from './control';
 import { G_BASE } from './economy';
 import { fireHeadlines } from './headlines';
 import { worldMix, type WorldMix } from './mix';
-import { preLlmCover, reachTarget, seatTarget } from './serving';
-import { CONSUMER_MKT, SEATS } from '../../../data/v2/serving';
+import { preLlmCover, reachTarget } from './serving';
+import { CONSUMER_MKT } from '../../../data/v2/serving';
 import { aiWorkTerms, costReduction, demandExpansion, workerTarget } from './use';
 import { sigmoid, clamp01, clampR } from './util';
 import { lawsInForce } from '../../../data/v2/laws';
@@ -128,9 +127,8 @@ function sectorState(def: SectorDef, r: RegionId, le: Record<DomainId, number>, 
   const hireRate = clamp01(1 - ECON.hireSlope * Math.max(0, F - F_PRE_START[def.id]));
   // A2a: the workers' use stock starts at its ceiling (the measured share of workers using AI at work).
   const W = workerTarget(def, r, F);
-  // A2c: the paid-seat share of those workers starts at the region's measured level. A* is A until the first tick reads
-  // the market (its providers' leverage and coverage).
-  return { F, K, R, Astar: A, A, W, seat: SEATS.start[r], E, E0, hireRate, binding: bindingOf(F, K, R, A, A, true) };
+  // A* is A until the first tick reads the market (its providers' leverage and coverage).
+  return { F, K, R, Astar: A, A, W, E, E0, hireRate, binding: bindingOf(F, K, R, A, A, true) };
 }
 
 /** E = E0·(1 − A)(1 + η·CR), floored (R16 §1A.2 step 7): A the share of the sector's work-hours AI does; CR = A·(1 −
@@ -261,13 +259,6 @@ function updateRegion(s: GameStateV2, ctx: SystemCtx, r: RegionId, mix: WorldMix
     if (st.W < Wstar) st.W += (p + (q * st.W) / Math.max(1e-6, Wstar)) * (Wstar - st.W) * dt * econ.diffMult;
     else st.W -= 0.5 * (st.W - Wstar) * dt;
     st.W = clamp01(st.W);
-    // A2c: paid seats, a share σ of those workers: imitation (SEATS.q) toward σ* = K_seat·(1 − R) (the seat's cost gate
-    // on the going seat price); slow decline above it.
-    const sStar = seatTarget(def.id, r, m.seatPrice, st.R);
-    const sg = st.seat ?? SEATS.start[r];
-    if (sg < sStar) st.seat = sg + ((SEATS.q * sg) / Math.max(1e-6, sStar)) * (sStar - sg) * dt * econ.diffMult;
-    else st.seat = sg - SEATS.down * (sg - sStar) * dt;
-    st.seat = clamp01(st.seat);
     // Jobs read the share of the work AI does (design/MARKET-V4.md V5).
     const target = employmentTarget(def, r, st.E0, st.A, m.pCost);
     const dE = target - st.E;

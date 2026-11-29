@@ -100,7 +100,7 @@ function runC(over: Partial<SetupV2>): Trace {
 }
 
 interface TimingRec { hire10: number | null; remote25: number | null; u12: number | null; accept85: number | null; f11_2027: number; a2c: number }
-const tokOf = (tr: Pick<Trace, 'at'>, m: string) => { const b = tr.at[m].bill; return b.world.tokWork + b.world.tokSeated + b.consumerTokens; };
+const tokOf = (tr: Pick<Trace, 'at'>, m: string) => { const b = tr.at[m].bill; return b.world.tokWork + b.consumerTokens; };
 const timingOf = (tr: Trace): TimingRec => ({
   hire10: tr.firstHire10 ?? null, remote25: tr.firstRemote25 ?? null, u12: tr.firstU12 ?? null, accept85: tr.firstAccept85 ?? null,
   f11_2027: tr.annual[2027] ?? 0, a2c: tokOf(tr, '2026-12-31') / tokOf(tr, '2026-01-01'),
@@ -176,21 +176,17 @@ export function targets(): Target[] {
     R('A2b.paidShare2026', `${pct(ps(c0))} → ${pct(ps(c26))}`, [ps(c0), ps(c26)]);
     console.log(`  INFO A2b consumer (all providers, US + ROW): ${MARKS.filter((m) => at[m]).map((m) => `${m} users ${(at[m].cons.users / 1e6).toFixed(0)}M, subs ${(at[m].cons.subs / 1e6).toFixed(0)}M (${pct(ps(at[m].cons))}), spend $${at[m].cons.spend.toFixed(1)}B, player users ${((at[m].cons.regions.US.playerUsers + at[m].cons.regions.ROW.playerUsers) / 1e6).toFixed(0)}M`).join('; ')}`);
   }
-  // A2c: who pays for work use, and the tokens it takes (research/22 §3–7).
+  // A2c: the tokens business AI work takes (research/22 §3–7).
   {
     const b = (m: string) => at[m].bill;
-    const exCN = (m: string) => b(m).world.seats - b(m).regions.CN.seats;
-    const tok = (m: string) => b(m).world.tokWork + b(m).world.tokSeated + b(m).consumerTokens;
-    const seats = MARKS.slice(0, 6).map((m) => `${m} ${(exCN(m) / 1e6).toFixed(0)}M`).join(', ');
-    R('A2c.seats.jan2026', seats, exCN('2026-01-01'));
-    R('A2c.seats.jul2026', seats, exCN('2026-07-01'));
+    const tok = (m: string) => b(m).world.tokWork + b(m).consumerTokens;
     const g26 = tok('2026-12-31') / tok('2026-01-01');
     R('A2c.tokenGrowth2026', `×${g26.toFixed(1)} (${(tok('2026-01-01') / 1e12).toFixed(0)}T → ${(tok('2026-12-31') / 1e12).toFixed(0)}T a day)`, g26);
     // CAL3-I: usage intensity = business tokens per person-hour of use (rule 6: tokens grow faster than people's hours).
     // Reported, not fitted.
     const perUseH = (m: string) => {
       const w = b(m).world;
-      return ((w.tokWork + w.tokSeated) * 365) / Math.max(1, w.person);
+      return (w.tokWork * 365) / Math.max(1, w.person);
     };
     console.log(`  INFO A2c intensity: business tokens per person-hour of use ${['2025-07-02', '2026-01-01', '2026-07-01', '2026-12-31'].map((m) => `${m} ${(perUseH(m) / 1e3).toFixed(0)}k`).join(', ')}; Jul 2025 → Jul 2026 ×${(perUseH('2026-07-01') / perUseH('2025-07-02')).toFixed(1)}`);
     const nonChina = c.annual[2026] + (c.rivalAnnual[2026] ?? 0);

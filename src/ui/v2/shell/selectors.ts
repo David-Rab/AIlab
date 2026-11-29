@@ -48,11 +48,5 @@ export function divisionStatus(v: DivisionView): { text: string; short: string; 
   return { text: `Within budget · ${F.money(Math.max(0, v.projectedEnd))} left at the review`, short: 'within budget', tone: 'good' };
 }
 
-/** B4: a product's customer count from quantities the engine has: Chat its weekly users and paying subscribers, a
- *  sector product its paid seats. Sector products without seats have no count (only a share): undefined. */
-export function customerCount(r: ProductRead): string | undefined {
-  if (r.channel === 'consumer') return `${F.count(r.cust.users ?? r.users ?? 0)} weekly users · ${F.count(r.subs ?? 0)} paying`;
-  return r.econ.seats >= 1 ? `${F.count(r.econ.seats)} paid seats` : undefined;
-}
 /** B4: the player's customer stock in the product's segment → its target share. */
 export const customerShare = (r: ProductRead) => `share ${F.pct(r.cust.stock, 1)} → ${F.pct(r.cust.target, 1)}`;

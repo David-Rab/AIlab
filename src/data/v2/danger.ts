@@ -105,7 +105,7 @@ export const MISUSE_TOKENS_REF = 3e12;
 /** Misuse reach by channel (v2's exposure table, V2-SPEC exposure_c): the misuse opportunity per served token, a
  *  multiplier on the usage term (served tokens ÷ MISUSE_TOKENS_REF, safety/incidents.ts misuseReach) of the bio / cyber
  *  misuse hazard. Vetted 0.5 [D, no source], Government's value, not Trusted's 0.3: Trusted was a short list of partners
- *  picked one by one; Vetted is a whole buyer rung (every government, military and critical-infrastructure buyer and the
+ *  picked one by one; Vetted is a whole market (every government, military and critical-infrastructure buyer and the
  *  large regulated firms), its biggest users are defence and intelligence agencies whose work includes offensive cyber and
  *  whose use the lab sees least (classified, on government clouds). Being named under contract already cuts it below
  *  Chat and Enterprise (1.0); the usage terms and the framework's safeguards (M10) act on top of it, not in it. */

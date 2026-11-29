@@ -282,9 +282,9 @@ function bandSharesGuarded(cs: ChoiceSets, e: Float64Array, u: Float64Array, bra
 }
 
 /**
- * MK-6c (design/MARKET.md M5): the bands' price scales μ_b = c_min,b ÷ ε, c_min,b the lowest serving cost per adopted
- * hour (Tier.cost, else its price) among every serving provider's tiers (acc > 0, brand > 0; every tier, whatever a buyer
- * group reaches: the market's μ) that do band b's tasks adequately (coverage a ≥ the band's upper edge, x_b = 1); where
+ * MK-6c (design/MARKET.md M5): the bands' price scales μ_b = c_min,b ÷ ε, c_min,b the lowest serving cost per work-
+ * hour (Tier.cost, else its price) among every serving provider's tiers (acc > 0, brand > 0; every tier, whatever a
+ * market sells: the sector's μ) that do band b's tasks adequately (coverage a ≥ the band's upper edge, x_b = 1); where
  * no tier does the whole band, the most adequate tier's cost (the highest a; the cheapest of those). Bands of
  * [0, aTop] in B equal parts (aTop default: the best coverage among the serving tiers). Independent of prices: the
  * same μ in the choice and in the sellers' Nash markups (mix.ts nashTargets), with no fixed point to solve.
@@ -332,16 +332,16 @@ export function bandMu(lineups: readonly (readonly Tier[])[], brand: readonly nu
  * buy each of its products). RF-P5: the provider is one nest: its band utility is its best group's (as with one
  * product), so a second product with the same offer adds no share (the log-sum ln Σ_g e^u_g did: a duplicate-seller
  * artefact); its band share splits e^u_g ÷ Σ e^u among its products (Choice.sub).
- * MK-5 (design/MARKET.md M2): `reach[i][k]` (optional; absent = every tier) false leaves provider i's tier k out of this
- * buyer group's choice (the ladder: a small firm cannot buy the player's Enterprise). A provider with no reachable tier
- * gets e = 0 but stays in the choice sets, so the sets (memoised on `acc`) are the same for every group and its share is
- * exactly as if it were absent. μ_b, a_top and the quality reference stay the market's (every tier's), so the groups'
- * bands and price scales are the same and their shares add band by band [D].
+ * MARKET-V4 V3: `sold[i][k]` (optional; absent = every tier) false leaves provider i's tier k out of this market's
+ * choice (a market sells only its own product: a small firm cannot buy the player's Enterprise, nor a large firm its
+ * API). A provider with no tier on sale gets e = 0 but stays in the choice sets, so the sets (memoised on `acc`) are the
+ * same for every market and its share is exactly as if it were absent. μ_b, a_top and the quality reference stay the
+ * sector's (every tier's), so the markets' bands and price scales are the same and their shares add band by band [D].
  * MK-6c (design/MARKET.md M5): μ_b = bandMu (the cheapest adequate tier's cost ÷ ε); `muIn` (optional, length B)
- * sets it instead (mix.ts passes the market's bandMu to every buyer group and to the MK-7 re-run, whose dropped offers
+ * sets it instead (mix.ts passes the sector's bandMu to every market and to the MK-7 re-run, whose dropped offers
  * stay in the market's μ).
  */
-export function surplusChoice(lineups: readonly (readonly Tier[])[], brand: readonly number[], acc: readonly number[], V: number, aTop?: number, B = MARKET_BANDS, groups?: readonly (readonly number[] | undefined)[], reach?: readonly (readonly boolean[] | undefined)[], muIn?: readonly number[]): Choice {
+export function surplusChoice(lineups: readonly (readonly Tier[])[], brand: readonly number[], acc: readonly number[], V: number, aTop?: number, B = MARKET_BANDS, groups?: readonly (readonly number[] | undefined)[], sold?: readonly (readonly boolean[] | undefined)[], muIn?: readonly number[]): Choice {
   const n = lineups.length;
   // P3: the serving providers' tiers flattened once (offsets per provider), the band-independent parts hoisted (the
   // quality term, the cheapest price), shares accumulated in a flat buffer per band; the same operations in the same
@@ -384,7 +384,7 @@ export function surplusChoice(lineups: readonly (readonly Tier[])[], brand: read
     off[i] = j;
     if (!on[i]) continue;
     const L = lineups[i];
-    const ri = reach?.[i];
+    const ri = sold?.[i];
     for (let k = 0; k < L.length; k++, j++) {
       const t = L[k];
       tr[j] = ri && !ri[k] ? 0 : 1;
@@ -413,7 +413,7 @@ export function surplusChoice(lineups: readonly (readonly Tier[])[], brand: read
       const gu: number[] = [];
       const gk: number[] = [];
       for (let j = j0; j < j1; j++) {
-        if (!tr[j]) continue; // MK-5: not on this buyer group's rungs
+        if (!tr[j]) continue; // not on sale in this market
         const a = ta[j];
         // tierUtility, adequacy (P4: a ≥ hi gives (a − lo)/w ≥ 1 and a ≤ lo gives ≤ 0 under rounding, so the clamp's
         // value is taken without the division there)
@@ -457,8 +457,8 @@ export function surplusChoice(lineups: readonly (readonly Tier[])[], brand: read
 }
 
 /**
- * MK-5 (design/MARKET.md M2): one market's choice from its buyer groups' choices (`w` the group's share of the buyers;
- * weights sum 1; every part on the same bands and μ, as surplusChoice gives with `reach`): target and band shares are the
+ * One sector's choice from its markets' choices (`w` the market's share of the work; weights sum 1; every part on the
+ * same bands and μ, as surplusChoice gives with `sold`): target and band shares are the
  * weighted sums; a provider's tier split per band (sub) is the groups' splits weighted by their hours there (by the
  * group weights where no group buys from it); pick is the tier of the group with the most of its hours on the band. A
  * single part is returned as is.

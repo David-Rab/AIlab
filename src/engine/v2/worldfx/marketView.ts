@@ -6,7 +6,7 @@
 //                            serving cost; Chat users / paying users / plan price (at the cap); business work sold
 //                            (hours a year) and its average price per hour, per-model prices; serving compute needed
 //                            vs served; buyers turned away and where they went; stance; lineup rows; tools with their
-//                            certifications; the buyer groups it reaches (ladder in the tooltip text)
+//                            certifications; the market it sells in (tooltip text)
 //   productsStrip(s)         the totals strip: profit from products, revenue, serving cost; serving compute (pool vs
 //                            need, short by), buyers turned away; your share of business buyers' AI spend, where it is
 //                            heading, and the top rival's
@@ -38,13 +38,13 @@ const h100eYear = (s: GameStateV2) => (serveDollarsPerHour(s) * CHIP_HOURS_PER_Y
 
 // ───────────────────────────── buyer groups (M1, M2) ─────────────────────────────
 
-/** Who a product sells to, in player words, and the ladder (M2) for its tooltip. */
+/** Who a product sells to, in player words, for its tooltip (each business product is its own market, MARKET-V4 V3). */
 export interface BuyerGroupsView { label: string; tip: string }
 export const BUYER_GROUPS: Record<'consumer' | 'api' | 'enterprise' | 'vetted', BuyerGroupsView> = {
   consumer: { label: 'the public', tip: 'People with a personal chat plan, most of them on the free plan. Chat is its own market: business buyers do not buy it.' },
-  api: { label: 'small firms & developers', tip: 'Small firms and developers buy only from API. Large firms and vetted buyers may buy here too, task by task, when it serves them better than Enterprise or Vetted.' },
-  enterprise: { label: 'large firms', tip: 'Large firms buy from Enterprise or API. Vetted buyers may buy here too, task by task; small firms cannot.' },
-  vetted: { label: 'government, military, critical infrastructure, regulated firms', tip: 'Vetted buyers: government, the military and defence industry, critical infrastructure and large regulated firms. Only they buy from Vetted; they may also buy from Enterprise and API, task by task.' },
+  api: { label: 'small firms & developers', tip: 'Small firms and developers buy from API, and only from API. Large firms buy Enterprise and vetted buyers Vetted; a buyer never falls back to another product.' },
+  enterprise: { label: 'large firms', tip: 'Large firms buy from Enterprise, and only from Enterprise. Small firms buy API and vetted buyers Vetted; a buyer never falls back to another product.' },
+  vetted: { label: 'government, military, critical infrastructure, regulated firms', tip: 'Vetted buyers: government, the military and defence industry, critical infrastructure and large regulated firms. They buy from Vetted, and only from Vetted; without a Vetted product you sell them nothing.' },
 };
 
 // ───────────────────────────── the product card ─────────────────────────────
@@ -105,11 +105,10 @@ export interface ProductCard {
   /** Chat: weekly users, paying users, the plan price ($/month) and whether it sits at the cap (what people pay at most). */
   chat?: { users: number; paying: number; price: number; cap: number; atCap: boolean };
   /** Business: work sold (AI work-hours a year, served, incl. buyers taken from your other products), the average price
-   *  per work-hour (demand-weighted), and the parts for its tooltip. */
+   *  per work-hour (revenue ÷ work sold), and the parts for its tooltip. */
   work?: {
     hours: number; avgPrice: number;
     perModel: { name: string; price: number }[];
-    seats?: { seats: number; price: number };
     fromOwn: number;
   };
   /** Serving compute (H100e): needed, served, short by; Chat: whether free users are rate-limited, paying users short. */
@@ -237,9 +236,8 @@ export function productCardView(s: GameStateV2, id: string, base: MarketBase = m
   } else {
     const hours = workSoldOf(r);
     card.work = {
-      hours, avgPrice: r.price,
+      hours, avgPrice: hours > 0 ? (r.revenue - e.partnerRevenue) / hours : r.price,
       perModel: (r.lineup ?? []).map((x) => ({ name: x.name, price: x.price })),
-      ...(e.seats > 0 ? { seats: { seats: e.seats, price: e.seatPrice } } : {}),
       fromOwn: r.spillIn.hours,
     };
   }

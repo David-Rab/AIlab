@@ -1,7 +1,7 @@
 // PRODUCTS (MK-13; design/MARKET.md M12, M13, M15; approved mockups design/ux/mockups/market/products.png,
 // lineup-swap.png, DATA.md). Readouts and previews come from worldfx/marketView.ts (MK-12): the screen only lays them out.
 // L1 #1: the totals strip (profit from products; serving compute served vs needed, short by, buyers turned away; your
-// share of business buyers' AI spend, where it is heading and the top rival). L1 #2: one card per product in ladder order
+// share of business buyers' AI spend, where it is heading and the top rival). L1 #2: one card per product in screen order
 // (Chat, API, Enterprise, Vetted): profit and margin, revenue bar on one shared scale (profit / serving cost), Users or
 // Work sold and Price tiles, serving compute with its rationing consequence, the price-stance switch, the lineup (click a
 // model to swap or remove it, "+ Add a model"), tools with certification marks, footer links; a launch card in the place
@@ -58,7 +58,7 @@ const usd = (x: number) => `$${x >= 10 ? x.toFixed(0) : x.toFixed(2)}`;
 const about = (d: number) => (d >= 330 ? `~${Math.round(d / 365)} yr` : d >= 45 ? `~${Math.round(d / 30.4)} mo` : `~${Math.max(1, Math.round(d / 7))} wk`);
 const weeks = (w: number) => (!Number.isFinite(w) ? 'no engineers spare' : w < 1.5 ? '~1 wk' : `~${Math.round(w)} wk`);
 const DRAWER = 'products.drawer';
-const LADDER: Ch4[] = ['consumer', 'api', 'enterprise', 'vetted'];
+const PRODUCT_ORDER: Ch4[] = ['consumer', 'api', 'enterprise', 'vetted'];
 
 /** Action params of an edit (product.update). */
 function editParams(id: string, c: ProductChanges): Params {
@@ -129,7 +129,7 @@ export function Products({ s }: { s: GameStateV2 }) {
         </span>} />
       <Strip strip={strip} cards={cards} />
       <div className="prd-cards">
-        {LADDER.map((ch) => {
+        {PRODUCT_ORDER.map((ch) => {
           const c = cards.find((x) => x.channel === ch);
           const d = c && s.player.deployments.find((x) => x.id === c.id);
           return c && d
@@ -324,14 +324,12 @@ function Tiles({ c }: { c: ProductCard }) {
   return (
     <div className="kv3">
       <Tip as="div" content={() => <TipCard title={<Term id="workSold">Work sold</Term>} value={`${F.count(wk.hours)} h a year`} rows={[
-        ...(wk.seats ? [{ label: <Term id="paidSeat">Seats</Term>, value: `${F.count(wk.seats.seats)} at ${usd(wk.seats.price)} a month` }] : []),
         ...(wk.fromOwn > 0.5 ? [{ label: 'Taken from your other products', value: `${F.count(wk.fromOwn)} h` }] : []),
       ]}>{'Work-hours a year its buyers get done with it and pay for, served: labour-equivalent hours of work, however many of their own hours they spent directing it ([[workLeverage|work per hour of use]]).'}</TipCard>}>
         <div className="k">Work sold</div><div className="v" data-test={`prod-hours.${c.id}`}>{F.count(wk.hours)}</div><div className="s">hours of work a year</div>
       </Tip>
       <Tip as="div" content={() => <TipCard title={<Term id="hourPrice">Price per hour</Term>} value={`${usd(wk.avgPrice)}/h`} rows={[
         ...wk.perModel.map((x) => ({ label: x.name, value: `${usd(x.price)}/h` })),
-        ...(wk.seats ? [{ label: <Term id="paidSeat">Seat</Term>, value: `${usd(wk.seats.price)} a month` }] : []),
       ]}>{'Price per work-hour, averaged over what its buyers take. Each model sells at its own serving cost plus a margin set by competition ([[priceTier|price stance]]), never above the wage, what a work-hour is worth to the buyer.'}</TipCard>}>
         <div className="k">Price</div><div className="v" data-test={`prod-price.${c.id}`}>{usd(wk.avgPrice)}</div><div className="s">per hour</div>
       </Tip>

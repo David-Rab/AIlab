@@ -84,7 +84,7 @@ for (const seed of (process.env.MK6_SEEDS ?? "2027,7,42").split(",").map(Number)
   const ml = mOf(all[lead]);
   check(ml >= 0.8 && ml <= 0.9, `(a) the leader's (${keys[lead]}) hours-weighted margin at the start is 0.8–0.9`, `${ml.toFixed(3)} at a ${(all[lead].h / H).toFixed(2)} share`);
   const rd = revenueReadout(s, mix);
-  console.log(`    player revenue at the start $${f1(rd.total)}B/yr: ${rd.deps.map((x) => `${x.channel} ${f1(x.revenue)}${x.seats ? ` (seats $${(x.seatDemand ?? 0).toFixed(2)}B at $${(x.seatPrice ?? 0).toFixed(2)}/month, cost $${(x.seatCost ?? 0).toFixed(2)})` : ''}`).join(', ')}`);
+  console.log(`    player revenue at the start $${f1(rd.total)}B/yr: ${rd.deps.map((x) => `${x.channel} ${f1(x.revenue)}`).join(', ')}`);
   // The start is near the fixed point: each closed seller's M near its target (hours-weighted; a few cells sit on a
   // discrete switch of the band choice, e.g. which tier wins the easiest band, and keep moving by a few % a step).
   let gap = 0;

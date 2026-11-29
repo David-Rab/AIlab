@@ -4,7 +4,7 @@
 import { ECON, REGIONS, SECTORS } from '../../../data/v2/sectors';
 import type { GameStateV2, Money, RegionId } from '../types';
 import { sectorHoursOf } from './use';
-import { CONSUMER_MKT, SECTOR_WORK } from '../../../data/v2/serving';
+import { CONSUMER_MKT } from '../../../data/v2/serving';
 import { TOKENS_PER_WORK_HOUR } from '../../../data/v2/workTypes';
 import { worldMix, type WorldMix } from './mix';
 import { consumerSpend, consumerUsers, regionSubscribers, sectorSpendParts } from './revenue';
@@ -92,29 +92,27 @@ export function consumerUse(s: GameStateV2, mix: WorldMix = worldMix(s)): { regi
 }
 
 export interface BillingRead {
-  /** Person-hours of use a year (P) and those of the workers with a paid seat [person-hours]; AI work-hours a year
-   *  (A·H0) and the work demand H* [work-hours]. */
-  person: number; seated: number; ai: number; demand: number;
-  /** Paid seats sold (persons; open weights sell none) and the workers who use AI (W·E). */
-  seats: number; workers: number;
-  /** Spend ($B/yr) by stream, all providers: AI work-hours, seats. */
-  spendWork: Money; spendSeat: Money;
-  /** FLOP-bearing tokens a day: of the AI work-hours (the work-hour token table) and of the seat-holders' use. The rest of
-   *  the workers' use runs on consumer apps (counted there). */
-  tokWork: number; tokSeated: number;
+  /** Person-hours of use a year (P); AI work-hours a year (A·H0) and the work demand H* [work-hours]. */
+  person: number; ai: number; demand: number;
+  /** The workers who use AI (W·E). */
+  workers: number;
+  /** Business spend on AI work-hours ($B/yr, all providers). */
+  spendWork: Money;
+  /** FLOP-bearing tokens a day of the AI work-hours (the work-hour token table). The rest of the workers' use runs on
+   *  consumer apps (counted there). */
+  tokWork: number;
 }
-/** Who pays for work use and what it costs in tokens, by region, with the player's seats and the world totals; consumer
- *  tokens a day (paying and free users, A2b budgets). Reported for the World panel (B3) and the serving tests. */
-export function workBilling(s: GameStateV2, mix: WorldMix = worldMix(s)): { regions: Record<RegionId, BillingRead>; world: BillingRead; playerSeats: number; consumerTokens: number } {
+/** What business pays for work and what it costs in tokens, by region and in the world; consumer tokens a day (paying and
+ *  free users, A2b budgets). Reported for the World panel (B3) and the serving tests. */
+export function workBilling(s: GameStateV2, mix: WorldMix = worldMix(s)): { regions: Record<RegionId, BillingRead>; world: BillingRead; consumerTokens: number } {
   const pi = mix.providers.findIndex((p) => p.key === 'player');
-  const z = (): BillingRead => ({ person: 0, seated: 0, ai: 0, demand: 0, seats: 0, workers: 0, spendWork: 0, spendSeat: 0, tokWork: 0, tokSeated: 0 });
+  const z = (): BillingRead => ({ person: 0, ai: 0, demand: 0, workers: 0, spendWork: 0, tokWork: 0 });
   const regions = { US: z(), CN: z(), ROW: z() } as Record<RegionId, BillingRead>;
   const world = z();
-  let playerSeats = 0;
   // MKT (D10's open readout item): the tokens a day count the reasoning tokens of the models bought, τ on the output
   // tokens (tokEff, as the offers' serving cost does), not the 2025 profiles: per provider its model's τ (the player: the
   // product that serves the sector, blended over its lineup by the hours its buyers take on it; students reason like their
-  // teacher); work tokens by each provider's AI work-hours, seat tokens share-weighted.
+  // teacher); work tokens by each provider's AI work-hours.
   const tauRival = mix.providers.map((p) => tokEff(p.model));
   const depTau = (id: string | undefined, w?: readonly number[]) => {
     const d = id ? s.player.deployments.find((x) => x.id === id) : undefined;
@@ -132,31 +130,21 @@ export function workBilling(s: GameStateV2, mix: WorldMix = worldMix(s)): { regi
     for (const def of SECTORS) {
       const st = s.world.sectors[r][def.id];
       const h = sectorHoursOf(st, def.id);
-      const p = sectorSpendParts(s, r, def.id, mix);
+      const p = sectorSpendParts(mix, r, def.id);
       const m = mix.sec[r][def.id];
-      let tS = 0;
-      let wS = 0;
       let tokW = 0;
       for (let i = 0; i < m.share.length; i++) {
         const sh = m.share[i];
         if (!sh) continue;
         const tau = i === pi ? depTau(m.playerDep, m.playerDep ? m.playerTierW[m.playerDep] : undefined) : tauRival[i];
-        tS += sh * tau;
-        wS += sh;
         tokW += m.work[i] * outW(TOKENS_PER_WORK_HOUR, tau);
       }
-      const tauSeat = wS > 0 ? tS / wS : 1;
       x.person += h.person;
-      x.seated += h.seated;
       x.ai += h.ai;
       x.demand += m.Hstar;
-      x.seats += p.seats;
       x.workers += st.W * st.E;
-      x.spendWork += p.work;
-      x.spendSeat += p.seat;
+      x.spendWork += p.spend;
       x.tokWork += tokW / 365;
-      x.tokSeated += (h.seated * outW(SECTOR_WORK[def.id].tokens, tauSeat)) / 365;
-      if (pi >= 0) playerSeats += h.seats * m.share[pi];
     }
     for (const k of Object.keys(world) as (keyof BillingRead)[]) world[k] += x[k];
   }
@@ -170,7 +158,7 @@ export function workBilling(s: GameStateV2, mix: WorldMix = worldMix(s)): { regi
       consumerTokens += cm.share[i] * u * (cm.paid[i] * outW(P.paid, tau) + (1 - cm.paid[i]) * outW(P.free, tau));
     }
   }
-  return { regions, world, playerSeats, consumerTokens };
+  return { regions, world, consumerTokens };
 }
 
 /** Employment of 22–25-year-olds in the most exposed jobs vs counterfactual (Canaries; 1 = no effect). */

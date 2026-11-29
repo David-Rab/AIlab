@@ -38,7 +38,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PRODUCT_TOOLS as FEATURES, PRODUCT_TOOL_BY_ID as FEATURE_BY_ID } from '../../src/data/v2/tools';
-import { AGENT_WORK, SEATS, CONSUMER_MKT } from '../../src/data/v2/serving';
+import { AGENT_WORK, CONSUMER_MKT } from '../../src/data/v2/serving';
 import { TOOL_BY_ID } from '../../src/data/v2/features';
 /** MK-6: the old standard tier's markup (margin 0.6), kept here only as offer arithmetic for these checks (offerOf's
  *  markup); the game prices by competition (worldfx/mix.ts). */
@@ -56,8 +56,8 @@ import { appealOf, bandPaid, reachTargets, worldMix, type TierKind, type WorldMi
 import { adequacy, surplusChoice, type Tier } from '../../src/engine/v2/worldfx/choice';
 import { revenueReadout, sectorSpendParts, servingPool } from '../../src/engine/v2/worldfx/revenue';
 import { aiWorkTerms, personHoursOf, sectorHoursOf, workDemandOf } from '../../src/engine/v2/worldfx/use';
-import { REGION_SCALE, SECTORS } from '../../src/data/v2/sectors';
-import { LINEUP, MARKET_BANDS, SECTOR_WORK, SHARE_SLOPE_G } from '../../src/data/v2/serving';
+import { SECTORS } from '../../src/data/v2/sectors';
+import { LINEUP, MARKET_BANDS, SHARE_SLOPE_G } from '../../src/data/v2/serving';
 import {
   blendTiers, leverageMixOf, lineupSizes, studentToHold, fxOn, h100eHoursPer, internalFx, offerOf, paidShareTarget, productOffer, reachTarget, sectorCover, sectorTheta, serveDollarsPerHour,
   subPrice, tokEff, wagePerHour, chatFreeTier, labToolOpts,
@@ -74,11 +74,9 @@ import { decodeUtilNow, decodeUtilOf, rlGOfBuild, serveFlopOomOf, serveNow, SERV
 import { serveTechMult } from '../../src/engine/v2/models/runs';
 import { agentFpt, agentFptEq, computeHoursPerWorkHour, lambdaOf, leverageOf } from '../../src/engine/v2/departments/workfit';
 import type { Deployment, GameStateV2, ModelVersion, SectorId } from '../../src/engine/v2/types';
-import { FIXTURE_DIR, KNOWN, SMOKE, check, finish } from './lib';
+import { FIXTURE_DIR, SMOKE, check, finish } from './lib';
 import { cheapestAt } from './cheapest';
 
-// Known failures (design/test-audit/G3-report.md):
-KNOWN["B3 Enterprise seat revenue = seats × seat price × 12 (MK-9: ≤ the seat cap, ≥ the seat's serving cost)"] = "OPEN.md § Market and revenue: Seat price readout is the last sector × region cell's, not the average (worldfx/revenue.ts:575 a.seatPrice = o.seat)";
 
 const game = () => newGame(defaultSetupV2({ seed: 2027, world: 'tl-central', alignment: 'medium', tutorial: false }));
 // One game is built once and cloned per section (TESTING §2): day 0, day 3 (the old "run(s, 3)" start) and, lazily, day 20.
@@ -135,20 +133,15 @@ function cloneVersion(s: GameStateV2, from: ModelVersion, id: string, over: Part
   const pool1 = servingPool(s);
   s.player.computeOnline *= 2;
   const rd2 = revenueReadout(s);
-  // Work-hours a product can serve per H100e it gets beyond its seats' need (served first) is a property of its model and
-  // tokens: capacity ∝ H100e.
-  const per = (x: { capHours: number; servingH100e: number; needSeat?: number }) => x.capHours / Math.max(1e-9, x.servingH100e - (x.needSeat ?? 0));
+  // Work-hours a product can serve per H100e is a property of its model and tokens: capacity ∝ H100e.
+  const per = (x: { capHours: number; servingH100e: number }) => x.capHours / Math.max(1e-9, x.servingH100e);
   const sector = rd1.deps.filter((x) => x.channel !== 'consumer' && x.servingH100e > 0);
   const ok = sector.length > 0 && sector.every((x) => near(per(rd2.deps.find((z) => z.id === x.id)!), per(x), 1e-6));
-  // A2c: a product without seats earns one rate per H100e at any pool ($ capacity ∝ its H100e); seats are served first
-  // and earn more per H100e, so with seats the $ capacity per H100e falls as the pool grows (work-hours per H100e fixed).
+  // A product earns one rate per H100e at any pool ($ capacity ∝ its H100e).
   const capPer = (rd: typeof rd1, id: string) => { const x = rd.deps.find((z) => z.id === id)!; return x.capacity / Math.max(1e-9, x.servingH100e); };
-  const noSeat = sector.filter((x) => !(x.seats ?? 0));
-  const withSeat = sector.filter((x) => (x.seats ?? 0) > 0);
   const tot = (rd: typeof rd1) => rd.deps.reduce((a, x) => a + x.capacity, 0);
-  check(near(servingPool(s), 2 * pool1, 1e-9) && ok && noSeat.length > 0 && noSeat.every((x) => near(capPer(rd2, x.id), capPer(rd1, x.id), 1e-6))
-    && withSeat.every((x) => capPer(rd2, x.id) <= capPer(rd1, x.id) * (1 + 1e-9)) && tot(rd2) > 1.5 * tot(rd1),
-    'S2 capacity ∝ serving H100e: work-hours per H100e (beyond the seats\' need) fixed by the model and tokens; $ per H100e fixed without seats (seats served first earn more)',
+  check(near(servingPool(s), 2 * pool1, 1e-9) && ok && sector.every((x) => near(capPer(rd2, x.id), capPer(rd1, x.id), 1e-6)) && tot(rd2) > 1.5 * tot(rd1),
+    'S2 capacity ∝ serving H100e: work-hours per H100e fixed by the model and tokens; $ per H100e fixed',
     `${sector.map((x) => `${x.channel} ${Math.round(per(x))} work-hours and ${Math.round(capPer(rd1, x.id) * 1e6)}K → ${Math.round(capPer(rd2, x.id) * 1e6)}K per H100e-year`).join('; ')}; capacity ${tot(rd1).toFixed(1)}B → ${tot(rd2).toFixed(1)}B`);
   check(rd2.deps.every((x) => x.revenue <= Math.min(x.demand, x.capacity) + 1e-9), 'S2 revenue never exceeds demand or capacity');
   const rate = serveDollarsPerHour(s);
@@ -432,12 +425,6 @@ for (const d of [400, 900]) {
     && rFar[1] > 0.9 && rFar[2] < 0.05 && Math.abs(sum(rCn.slice(1)) - (M - 0.05)) < 1e-9 && rCn[1] > 0.8 && Math.abs(sum(startUS) - M) < 1e-6,
     'REACH: firms contract with the MULTI_HOMING.providers labs they rank best (Σ reach = providers per firm; the next lab gets the second contract; 1.5 OOM behind gets ≈ none; a barely reachable leader does not take the others\' contracts)',
     `leader 0.5 OOM ahead: ${rStart.map((x) => x.toFixed(2)).join(' / ')}; even ${rEven[0].toFixed(2)}; far ${rFar.map((x) => x.toFixed(2)).join(' / ')}; access-0.05 leader ${rCn.map((x) => x.toFixed(2)).join(' / ')}; start US Σ ${sum(startUS).toFixed(3)}`);
-  // A8 part 2: ROW firms start paying for AI work at the rate their AI-using workers hold paid seats (REGION_SCALE.ROW
-  // A0 = use × SEATS.start ROW ÷ US): the ROW sector scale is that seats ratio (identity). The sourced start numbers read
-  // off it (US buyers' share of the start spend, ROW / US hours of use, the leader's day-1 revenue) are calibration targets:
-  // calreport/market.ts.
-  const a0 = REGION_SCALE.ROW.A0;
-  check(near(a0, (REGION_SCALE.ROW.use * SEATS.start.ROW) / SEATS.start.US, 1e-9), 'A8 ROW sector scale = use × seats ratio', `A0 ${a0.toFixed(3)}`);
 }
 for (const d of [400, 900]) {
   // C6 no provider's subscription is priced above the willingness to pay (unless serving a subscriber costs more).
@@ -464,46 +451,32 @@ for (const d of [400, 900]) {
   console.log(`INFO  C day ${d}: weekly users ${(cu.users / 1e6).toFixed(0)}M (reach US ${(cu.regions.US.reach * 100).toFixed(1)}%, ROW ${(cu.regions.ROW.reach * 100).toFixed(1)}%), subscribers ${(cu.subs / 1e6).toFixed(0)}M (${((cu.subs / Math.max(1, cu.users)) * 100).toFixed(1)}%), spend $${cu.spend.toFixed(1)}B/yr, going price US $${cu.regions.US.going.toFixed(1)}`);
 }
 
-// ───────── B who pays for work use, and leverage (A2c, MARKET-V4 B2; research/22 §3–7) ─────────
+// ───────── B who pays for work use, and leverage (MARKET-V4 B2, B3; research/22 §3–7) ─────────
 {
-  // B1 seats ⊆ the workers who use AI; B2 the units: person-hours of use P = W·h·E0·2000, the providers' AI work-hours
+  // B1 business pays per work-hour only (no seats); B2 the units: person-hours of use P = W·h·E0·2000, the providers' AI work-hours
   // add up to A·E0·2000 and stay within the work demand H* (rule 5), their spend within H* × the wage.
   for (const [label, s] of [['start', fresh()], ['day 400', fixture(400)], ['day 900', fixture(900)]] as const) {
-    let bad1 = 0;
     let bad2 = 0;
-    let seats = 0;
-    let workers = 0;
     const mix = worldMix(s);
     for (const r of ['US', 'CN', 'ROW'] as const) for (const sid of Object.keys(s.world.sectors[r]) as SectorId[]) {
       const st = s.world.sectors[r][sid];
       const h = sectorHoursOf(st, sid);
       const m = mix.sec[r][sid];
-      const sp = sectorSpendParts(s, r, sid, mix);
-      if (!(st.seat >= 0 && st.seat <= 1) || h.seats > st.W * st.E * (1 + 1e-12) || sp.seats > h.seats * (1 + 1e-9)) bad1++;
+      const sp = sectorSpendParts(mix, r, sid);
       const wage = wagePerHour(sid, r);
-      if (!near(h.person, personHoursOf(st, sid), 1e-12) || !near(sp.workHours, h.ai, 1e-9) || h.ai > m.Hstar * (1 + 1e-9) || sp.work * 1e9 > m.Hstar * wage * (1 + 1e-9)) bad2++;
-      seats += sp.seats;
-      workers += st.W * st.E;
+      if (!near(h.person, personHoursOf(st, sid), 1e-12) || !near(sp.workHours, h.ai, 1e-9) || h.ai > m.Hstar * (1 + 1e-9) || sp.spend * 1e9 > m.Hstar * wage * (1 + 1e-9)) bad2++;
     }
-    check(bad1 === 0, `B1 ${label}: paid seats are a subset of the workers who use AI (0 ≤ σ ≤ 1; seats sold ≤ σ·W·E ≤ W·E)`, `${(seats / 1e6).toFixed(0)}M seats sold of ${(workers / 1e6).toFixed(0)}M workers using AI`);
     check(bad2 === 0, `B2 ${label}: the providers' AI work-hours add up to A·E0·2000, within the work demand H*, their spend within H* × the wage (rule 5); person-hours of use = W·h·E0·2000`);
   }
-  // B3 seat revenue = seats × seat price × 12; the seat price never below the seat's serving cost. The price is the
-  // lineup tiers' weighted blend (worldfx/mix.ts); MK-9: set by competition, at most SEATS.cap.
-  const s = fresh();
-  const ent = revenueReadout(s).deps.find((x) => x.channel === 'enterprise')!;
-  check((ent.seats ?? 0) > 1e6 && near(ent.seatDemand ?? 0, ((ent.seats ?? 0) * (ent.seatPrice ?? 0) * 12) / 1e9, 1e-9) && (ent.seatPrice ?? 0) >= (ent.seatCost ?? 0) && (ent.seatPrice ?? 0) <= SEATS.cap * (1 + 1e-12),
-    'B3 Enterprise seat revenue = seats × seat price × 12 (MK-9: ≤ the seat cap, ≥ the seat\'s serving cost)',
-    `${((ent.seats ?? 0) / 1e6).toFixed(1)}M × $${(ent.seatPrice ?? 0).toFixed(0)} × 12 = $${(ent.seatDemand ?? 0).toFixed(2)}B; serving cost $${(ent.seatCost ?? 0).toFixed(2)}/seat-month`);
-  // B4 person-hours of use bill no one: more of them (W × 1.5, no seats) leave today's billed AI work-hours unchanged
+  // B4 person-hours of use bill no one: more of them (W × 1.5) leave today's billed AI work-hours unchanged
   // (only the stock A·E0·2000 is billed; providers capability-bound at the start can lose part of it to the others, so
-  // spend may shift between them) and raise the target A* where attention binds.
+  // spend may shift between them) and raise the target A* where attention binds. (B3: by how much depends on how close the
+  // start leader's attention is to its capability limit, a calibration matter; here only that it rises.)
   const u0 = fresh();
-  for (const row of Object.values(u0.world.sectors)) for (const st of Object.values(row)) st.seat = 0;
   const billed = (g: GameStateV2) => {
     const mx = worldMix(g);
     let h = 0;
-    for (const r of ['US', 'CN', 'ROW'] as const) for (const sid of Object.keys(g.world.sectors[r]) as SectorId[]) h += sectorSpendParts(g, r, sid, mx).workHours;
+    for (const r of ['US', 'CN', 'ROW'] as const) for (const sid of Object.keys(g.world.sectors[r]) as SectorId[]) h += sectorSpendParts(mx, r, sid).workHours;
     return h;
   };
   const b0 = billed(u0);
@@ -517,7 +490,7 @@ for (const d of [400, 900]) {
   const b1 = billed(u0);
   const t1 = target(u0);
   const h1 = personHoursOf(u0.world.sectors.US.OFFICE, 'OFFICE');
-  check(h1 > h0 * 1.2 && near(b1, b0, 1e-9) && t0.attention > 0.5 * t0.sum && t1.sum > t0.sum * 1.2,
+  check(h1 > h0 * 1.2 && near(b1, b0, 1e-9) && t0.attention > 0.5 * t0.sum && t1.sum > t0.sum,
     'B4 person-hours of use bill no one: more of them leave today\'s billed AI work-hours unchanged and raise the target A* (attention-limited at the start)',
     `OFFICE US person-hours ${(h0 / 1e9).toFixed(2)}B → ${(h1 / 1e9).toFixed(2)}B; billed AI work-hours ${(b0 / 1e9).toFixed(2)}B → ${(b1 / 1e9).toFixed(2)}B; A*·H0 ${(t0.sum / 1e9).toFixed(3)}B → ${(t1.sum / 1e9).toFixed(3)}B work-hours`);
 }
@@ -555,7 +528,7 @@ for (const d of [400, 900]) {
   f.player.features.push('research');
   api.features.push('research'); // scaffold: × 3 tokens per hour on Science, Finance, Legal
   const x2 = revenueReadout(f).deps.find((x) => x.id === api.id)!;
-  const workNeed = (x: typeof x0) => x.needH100e - (x.needSeat ?? 0);
+  const workNeed = (x: typeof x0) => x.needH100e;
   check(x1.hours > x0.hours * 1.02 && workNeed(x1) > workNeed(x0) && near(people(f), P0, 1e-12),
     'B6 a longer horizon (memory ×1.3 h50) raises the product\'s leverage, so its AI work-hours and their serving need, not the person-hours of use',
     `work-hours ${(x0.hours / 1e9).toFixed(3)}B → ${(x1.hours / 1e9).toFixed(3)}B, their need ${(workNeed(x0) / 1e3).toFixed(2)}k → ${(workNeed(x1) / 1e3).toFixed(2)}k H100e; person-hours ${(P0 / 1e9).toFixed(1)}B unchanged`);
@@ -563,7 +536,7 @@ for (const d of [400, 900]) {
 }
 for (const d of [400, 900]) {
   // B7 per-hour billing stays cost-plus: every provider's price per work-hour ≥ its customers' tier-mix cost (≤ the wage
-  // unless serving costs more); seats ≥ their serving cost; the leverage bought (after the gate) ≤ the best tier's.
+  // unless serving costs more); the leverage bought (after the gate) ≤ the best tier's.
   const s = fixture(d);
   const mix = worldMix(s);
   let bad = 0;
@@ -575,19 +548,18 @@ for (const d of [400, 900]) {
       const wage = wagePerHour(sid, r);
       n++;
       const cost = T.offers[i].reduce((a, t, k) => a + T.weight[i][k] * t.cost, 0) / Math.max(1e-12, T.weight[i].reduce((a, w) => a + w, 0));
-      const seatMin = Math.min(...T.offers[i].map((t) => t.seat));
       const levMax = Math.max(...T.offers[i].map((t) => t.lev));
-      if (m.prices[i] < cost * (1 - 1e-9) || (m.prices[i] > wage * (1 + 1e-9) && m.prices[i] > cost * (1 + 1e-9)) || (m.seatPrices[i] > 0 && m.seatPrices[i] < seatMin * (1 - 1e-9))) bad++;
+      if (m.prices[i] < cost * (1 - 1e-9) || (m.prices[i] > wage * (1 + 1e-9) && m.prices[i] > cost * (1 + 1e-9))) bad++;
       if (!(m.lev[i] >= 0) || m.lev[i] > levMax + 1e-12) bad++;
     });
   }
   const rd = revenueReadout(s, mix);
-  const playerOk = rd.deps.every((x) => x.channel === 'consumer' || x.hours === 0 || (x.pricePerHour >= x.costPerHour - 1e-9 && (x.seatPrice ?? 0) >= (x.seatCost ?? 0) - 1e-9));
-  check(n > 0 && bad === 0 && playerOk, `B7 day ${d}: per-hour billing stays cost-plus (work-hours ≥ cost, ≤ the wage; seats ≥ serving cost; leverage after the buyer's gate ≤ the tiers')`,
+  const playerOk = rd.deps.every((x) => x.channel === 'consumer' || x.hours === 0 || (x.pricePerHour >= x.costPerHour - 1e-9));
+  check(n > 0 && bad === 0 && playerOk, `B7 day ${d}: per-hour billing stays cost-plus (work-hours ≥ cost, ≤ the wage; leverage after the buyer's gate ≤ the tiers')`,
     rd.deps.filter((x) => x.channel !== 'consumer').map((x) => `${x.channel} $${x.costPerHour.toFixed(2)}→$${x.pricePerHour.toFixed(2)}/h, ${(x.hours / 1e9).toFixed(2)}B work-hours`).join('; '));
   const b = workBilling(s, mix);
   const w = b.world;
-  console.log(`INFO  B day ${d}: person-hours of use ${(w.person / 1e9).toFixed(0)}B/yr (seat holders ${(w.seated / 1e9).toFixed(0)}B); AI work-hours ${(w.ai / 1e9).toFixed(1)}B (${(w.ai / Math.max(1, w.person)).toFixed(3)} per person-hour) of a work demand of ${(w.demand / 1e9).toFixed(0)}B; seats ${(w.seats / 1e6).toFixed(0)}M (player ${(b.playerSeats / 1e6).toFixed(0)}M); spend work $${w.spendWork.toFixed(1)}B, seats $${w.spendSeat.toFixed(1)}B; tokens/day ${((w.tokWork + w.tokSeated + b.consumerTokens) / 1e12).toFixed(0)}T (work ${(w.tokWork / 1e12).toFixed(0)}T)`);
+  console.log(`INFO  B day ${d}: person-hours of use ${(w.person / 1e9).toFixed(0)}B/yr; AI work-hours ${(w.ai / 1e9).toFixed(1)}B (${(w.ai / Math.max(1, w.person)).toFixed(3)} per person-hour) of a work demand of ${(w.demand / 1e9).toFixed(0)}B; spend ${w.spendWork.toFixed(1)}B; tokens/day ${((w.tokWork + b.consumerTokens) / 1e12).toFixed(0)}T (work ${(w.tokWork / 1e12).toFixed(0)}T)`);
 }
 
 // ───────── S7 lint ─────────
@@ -782,11 +754,8 @@ function hoursByKind(mix: WorldMix): Record<TierKind, number> {
   const o = (v: ModelVersion) => offerOf(s, [{ v, fpt: flopPerToken(s, v), w: 1 }], 'SOFT', { markup: MARKUP.standard, rate });
   const tk = TOKENS_PER_WORK_HOUR;
   const exp = (tk.input / U_PREFILL + (tk.output * tau) / U_DECODE) / (tk.input / U_PREFILL + tk.output / U_DECODE);
-  const ts = SECTOR_WORK.SOFT.tokens;
-  const expS = (ts.input / U_PREFILL + (ts.output * tau) / U_DECODE) / (ts.input / U_PREFILL + ts.output / U_DECODE);
-  check(g > 0 && near(tau, Math.max(TOK_MIN, Math.pow(10, -TOK_PER_RL_OOM * g))) && tokEff(v0) === 1 && near(fit1, fit0, 1e-12) && near(o(better).hph / o(v0).hph, exp, 1e-9)
-    && near(o(better).hphAs / o(v0).hphAs, expS, 1e-9),
-    'V3 at the same fit a version with a better RL recipe needs fewer reasoning tokens for the same work: τ = 10^(−1·its RL G-equivalent) on output tokens (work-hour and seat profiles)',
+  check(g > 0 && near(tau, Math.max(TOK_MIN, Math.pow(10, -TOK_PER_RL_OOM * g))) && tokEff(v0) === 1 && near(fit1, fit0, 1e-12) && near(o(better).hph / o(v0).hph, exp, 1e-9),
+    'V3 at the same fit a version with a better RL recipe needs fewer reasoning tokens for the same work: τ = 10^(−1·its RL G-equivalent) on output tokens (the work-hour profile)',
     `RL G-equivalent +${g.toFixed(3)} OOM → τ ${tau.toFixed(3)}, cost per work-hour ×${(o(better).hph / o(v0).hph).toFixed(3)}, fit ${fit0.toFixed(3)} = ${fit1.toFixed(3)}`);
   // the calendar alone: the same versions 200 days later (passive) keep their τ
   const tBefore = [tokEff(v0), tokEff(better)];
@@ -831,12 +800,12 @@ function demandCells(s: GameStateV2): CellRead {
   for (const r of ['US', 'CN', 'ROW'] as const) for (const def of SECTORS) {
     const st = s.world.sectors[r][def.id];
     const m = mix.sec[r][def.id];
-    const p = sectorSpendParts(s, r, def.id, mix);
+    const p = sectorSpendParts(mix, r, def.id);
     const t = aiWorkTerms(m.person, m.Hstar, st.R, m.share, m.lev, m.cap);
     if (pi >= 0) mixPlayer += m.work[pi];
     const value = (m.Hstar * wagePerHour(def.id, r)) / 1e9;
     const hr = p.workHours / m.Hstar;
-    const sr = p.work / value;
+    const sr = p.spend / value;
     out.cells++;
     if (t.sum > 0 && t.attention < 0.5 * t.sum) out.capBound++;
     out.worstHours = Math.max(out.worstHours, hr, t.sum / m.Hstar);
@@ -987,8 +956,10 @@ for (const d of [400, 900]) {
   check(adequacy(0.5, 0.2, 0.4) === 1 && near(adequacy(0.3, 0.2, 0.4), 0.5, 1e-12) && adequacy(0.1, 0.2, 0.4) === 0 && MARKET_BANDS === 8, 'A5 adequacy: the share of a band of tasks a tier does = its coverage\'s position in the band');
 }
 for (const [label, s] of [['day 1', fresh()], ['day 400', fixture(400)], ['day 900', fixture(900)]] as const) {
-  // E6 shares sum to 1 (targets and stocks) in every sector and region; E4 the tier mix of every provider sums to 1.
+  // E6 shares sum to 1 (targets and stocks) in every sector and region; E4 the tier mix of every provider sums to 1 (B3: or 0
+  // for the player where its products sell in none of the sector's markets: Government and Military buy only Vetted).
   const mix = worldMix(s);
+  const pi = mix.providers.findIndex((p) => p.key === 'player');
   let bad = 0;
   let cells = 0;
   for (const r of ['US', 'CN', 'ROW'] as const) for (const def of SECTORS) {
@@ -996,9 +967,9 @@ for (const [label, s] of [['day 1', fresh()], ['day 400', fixture(400)], ['day 9
     cells++;
     const t = m.target.reduce((a, x) => a + x, 0);
     const st = m.share.reduce((a, x) => a + x, 0);
-    if (!near(t, 1, 1e-9) || !near(st, 1, 1e-5) || m.tiers.weight.some((x) => x.length && !near(x.reduce((a, y) => a + y, 0), 1, 1e-9))) bad++;
+    if (!near(t, 1, 1e-9) || !near(st, 1, 1e-5) || m.tiers.weight.some((x, i) => x.length && !near(x.reduce((a, y) => a + y, 0), 1, 1e-9) && !(i === pi && x.every((y) => y === 0)))) bad++;
   }
-  check(cells === 42 && bad === 0, `A5 E6 ${label}: target and customer-stock shares sum to 1 in every sector and region; every provider's tier mix sums to 1`, `${bad} of ${cells} cells off`);
+  check(cells === 42 && bad === 0, `A5 E6 ${label}: target and customer-stock shares sum to 1 in every sector and region; every provider's tier mix sums to 1 (the player's: or 0 where it sells in none of the sector's markets)`, `${bad} of ${cells} cells off`);
 }
 {
   // E7 the player's cheap tier: a student sized by the cheapestAt rule to hold a weaker version's capability

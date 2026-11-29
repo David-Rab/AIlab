@@ -112,7 +112,6 @@ function crossChecks(params: Param[], targets: Target[]): string[] {
 //     number (both lo and hi equal its lo and hi; or p50 equal to its value, other than 0 and 1, in the same unit) must
 //     name it instead, unless the pair is a listed coincidence (NOT_A_COPY: a finite list, each with its reason).
 const NOT_A_COPY: Record<string, string> = {
-  'A2c.seats.jan2026 H24.copilotSeats.2026-07': 'all paid enterprise seats outside China in Jan 2026 (about 30M) vs Microsoft 365 Copilot seats alone in Jul 2026: the same 30M by coincidence',
 };
 const same = (a: number | undefined, b: number | undefined) => a !== undefined && b !== undefined && Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a));
 function checkpointLint(targets: Target[], cps: Checkpoint[]): string[] {

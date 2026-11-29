@@ -13,7 +13,6 @@
 //   A*      = Σ term_i ÷ H0              the target share of the sector's work AI does; A, a Bass stock, moves toward it
 //                                         (sectors.ts); AI work-hours A·H0, split between providers in proportion to term_i
 // AI work ≤ H* by construction (a_i·K_i·(1 − R) ≤ 1), and its spend ≤ H*·wage (every price per work-hour ≤ the wage).
-// Seats (A2c, until B3 removes them): σ·W·E persons hold a paid seat; their person-hours of use are σ·P.
 import { ECON, REGION_SCALE, SECTORS, type SectorDef } from '../../../data/v2/sectors';
 import { FTE_HOURS_PER_YEAR } from '../../../data/v2/workTypes';
 import type { RegionId, SectorId, SectorState } from '../types';
@@ -37,25 +36,18 @@ export const humanHoursOf = (st: Pick<SectorState, 'E0'>) => st.E0 * FTE_HOURS_P
 /** Person-hours of AI use a year, P = W·h·E0·2000 [person-hours]. */
 export const personHoursOf = (st: Pick<SectorState, 'W' | 'E0'>, sid: SectorId) => st.W * useIntensityOf(sid) * humanHoursOf(st);
 
-/** A sector's hours a year in their units, and the seats (persons). */
+/** A sector's hours a year in their units. */
 export interface SectorHours {
-  /** Person-hours of use P, and those of the workers with a paid seat (σ·P) [person-hours]. */
+  /** Person-hours of use P [person-hours]. */
   person: number;
-  seated: number;
-  /** Paid seats (persons, all providers incl. in-house open models): σ·W·E. */
-  seats: number;
   /** Human work-hours H0 and the work-hours AI does, A·H0 [work-hours]. */
   H0: number;
   ai: number;
 }
-export function sectorHoursOf(st: Pick<SectorState, 'A' | 'W' | 'seat' | 'E' | 'E0'>, sid: SectorId): SectorHours {
-  const person = personHoursOf(st, sid);
-  const sigma = Math.max(0, Math.min(1, st.seat ?? 0));
+export function sectorHoursOf(st: Pick<SectorState, 'A' | 'W' | 'E0'>, sid: SectorId): SectorHours {
   const H0 = humanHoursOf(st);
-  return { person, seated: sigma * person, seats: sigma * st.W * st.E, H0, ai: st.A * H0 };
+  return { person: personHoursOf(st, sid), H0, ai: st.A * H0 };
 }
-/** Person-hours of use a month of one seat-holder in a sector (h of a 2,000-hour year) [person-hours]. */
-export const seatHoursPerMonth = (sid: SectorId) => (useIntensityOf(sid) * FTE_HOURS_PER_YEAR) / 12;
 
 // ───────────── demand for a sector's work (research/16 step 7) and the AI work-hours in it ─────────────
 

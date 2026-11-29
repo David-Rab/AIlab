@@ -47,12 +47,13 @@ workSoldOf and avgPrice (`mv`), econOf askedHours and lineup price per billed ho
 adopted hour, `ro` workUse / workBilling / automationShare; Products.tsx (Work sold, price /h, turned away h),
 WorldSectors.tsx, Models.tsx and Agents.tsx "cost per hour of work" (useHourCost.workHour is now a [W] cost, `gl`), glossary entries on hours, seats, markup, price tiers.
 
-## Seats (removed by V7): where they live
+## Seats and the ladder (removed in B3)
 
-sectors σ stock; use seated / seats / seatHoursPerMonth; serv seat cost and seatTarget; mix seat margins and fx.seatM;
-rev seat segment; pv / mv / sv / ro seat readouts; Products.tsx; shell/selectors.ts; glossary; targets A2c.seats.*;
-balance/params/market.ts SEATS; scripts serving.ts, estimates/market.ts, calreport/world.ts. Small bug: seats use E,
-hours use E0.
+Seats lived in: sectors σ stock; use seated / seats / seatHoursPerMonth; serv seat cost and seatTarget; mix seat margins and
+fx.seatM; rev seat segment; pv / mv / sv / ro seat readouts; Products.tsx; shell/selectors.ts; glossary; targets A2c.seats.*;
+balance/params/market.ts SEATS; scripts serving.ts, estimates/market.ts, calreport/world.ts. All deleted.
+The ladder (a group buys its own product or any below it) lived in mix.ts BUYER_RUNG / gReach / BUYER_LADDER_TEST and
+choice.ts surplusChoice `reach`; now mix.ts GROUP_CHANNEL (one product per market) and choice.ts `sold`.
 
 ## Checks and targets that assert on these hours
 

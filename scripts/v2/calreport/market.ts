@@ -66,8 +66,7 @@ export function targets(): Target[] {
     let sp = 0;
     let pl = 0;
     for (const r of ['US', 'ROW'] as const) for (const def of SECTORS) {
-      const x = sectorSpendParts(s, r, def.id, mix);
-      const y = x.work + x.seat;
+      const y = sectorSpendParts(mix, r, def.id).spend;
       sp += y;
       pl += y * mix.sec[r][def.id].share[pi];
     }
@@ -75,10 +74,8 @@ export function targets(): Target[] {
     let us = 0;
     let rw = 0;
     for (const def of SECTORS) {
-      const a = sectorSpendParts(s, 'US', def.id, mix);
-      const b = sectorSpendParts(s, 'ROW', def.id, mix);
-      us += a.work + a.seat;
-      rw += b.work + b.seat;
+      us += sectorSpendParts(mix, 'US', def.id).spend;
+      rw += sectorSpendParts(mix, 'ROW', def.id).spend;
     }
     const hrs = (r: 'US' | 'ROW') => SECTORS.reduce((x, def) => x + personHoursOf(s.world.sectors[r][def.id], def.id), 0);
     const hr = hrs('ROW') / hrs('US');

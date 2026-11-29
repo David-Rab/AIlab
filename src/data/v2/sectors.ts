@@ -66,7 +66,7 @@ export const US_EMPLOYMENT = 160e6;
  *  rate, at the US intensity; A8 check: ROW / US hours of use 6 × 0.6 = 3.6, and Claude.ai usage outside the US and
  *  China is 78% of the world's against the US's 21.6%, 3.6× [P: Anthropic Economic Index, Sep 2025]). `A0` scales the
  *  start of firm adoption A, the tasks firms hand to AI and pay for by the hour (A2a had it = `use`). A8: ROW 0.225 =
- *  0.6 × the paid-seat ratio of AI-using workers (SEATS.start ROW 0.045 ÷ US 0.12) [D]: firms outside the US paid for
+ *  0.6 × the 2025 paid-seat ratio of AI-using workers (ROW 0.045 ÷ US 0.12 [R22 4e–4g]) [D]: firms outside the US paid for
  *  AI at the rate their workers held paid seats, so ROW's adopted and agent spend starts at 1.3× the US's (was 3.4×), and
  *  US customers are 43% of the start sector spend outside China (was 30%). Anthropic's revenue by billing address was ≈ 2/3
  *  US in 2025 and 72% in H1 2026 [UNVERIFIED: secondary readings of its S-1; the filing exceeded the fetch limit],
@@ -91,10 +91,6 @@ export const ADOPTION = { diffMult: 1.0, frictionScale: 1.0, sigma: 0.5, robotFl
 export const ECON = {
   /** Average US wage per hour W0 ($), V2-SPEC §3.11.3 [D]. */
   W0: 35,
-  /** g_aug: productivity gain on augmented work (field RCT range 0.14–0.4). [R16] Read only by the seat's value
-   *  (worldfx/serving.ts seatTarget: a seat-holder's person-hours of use × wage × g_aug) until B3 removes seats; AI
-   *  work-hours are counted through leverage (worldfx/use.ts). */
-  gAug: 0.3,
   /** A2a worker-level use (research/22 §1; Bick, Blandin & Deming RPS). Workers who use AI at work (share W of a
    *  sector's workers, a Bass stock) use it on `useH` of their hours, so person-hours of use P = useH·W of the
    *  work-hours (worldfx/use.ts). W* = W_b + (1 − W_b)·F: today's base share W_b = useW·√use plus the rest of the workers

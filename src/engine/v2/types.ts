@@ -2388,9 +2388,6 @@ export interface WorldFxState {
    *  its serving cost), a stock toward μ_plan ÷ (1 − s_paid) ≤ wtp − cost (PRICE_TAU; worldfx/mix.ts). Absent: the
    *  margin that prices at the willingness to pay. */
   planM?: Record<string, number>;
-  /** MK-9: per region, sector and closed seller its seat margin ($ per seat-month over the seat's serving cost), a stock
-   *  toward μ_seat ÷ (1 − s_seat) ≤ SEATS.cap − cost (PRICE_TAU). Absent: the margin that prices at SEATS.cap. */
-  seatM?: Record<RegionId, Record<string, Record<string, number>>>;
   /** RD-P07, RF-P1: the day the player first shipped each product tool new in this game (no lab had it at the start;
    *  actors/rivalModel.ts recordToolShips). */
   toolShip?: Record<string, Day>;
@@ -2403,8 +2400,6 @@ export interface SectorState {
   F: number; K: number; R: number; Astar: number; A: number;
   /** Share of the sector's workers who use AI at work (weekly; a Bass stock, A2a). Person-hours of use P = W·h·E0·2000. */
   W: number;
-  /** Share of the workers who use AI (W) with a paid enterprise seat (A2c; a stock): billed by the seat. Seats = seat·W·E. */
-  seat: number;
   E: number; E0: number; hireRate: number; binding: 'attention' | 'capability' | 'cost' | 'friction' | 'diffusion';
   /** CAL3-A: the buyer's net saving per AI work-hour (1 − P_cost/(Wage·W0)) on the first tick, the reference of the
    *  Mansfield profitability term (worldfx/sectors.ts mansfieldDq). Unset until the first tick reads the market. */

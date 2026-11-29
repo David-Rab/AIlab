@@ -101,7 +101,6 @@ function SectorCard({ x, names }: { x: SectorRead; names: (id: string) => string
           { label: <Term id="medianExpert">Median professional θ</Term>, value: `${wk.theta.toFixed(1)} OOM` },
           { label: <>Best offer's <Term id="fit">fit</Term></>, value: `${wk.bestFit.toFixed(1)} OOM (${gap >= 0 ? '+' : '−'}${Math.abs(gap).toFixed(1)})`, tone: gap >= 0 ? 'pos' : 'neutral' },
           { label: 'Tokens per work-hour', value: tokK(wk.tokWork) },
-          { label: <>Tokens per <Term id="hoursOfUse">hour of use</Term> (seat holders)</>, value: tokK(wk.tokSeat) },
         ]} footer="Domain weights of the cognitive work (physical part apart). Reasoning models need fewer tokens for the same work." />}>
           <span className="ws-wt" data-test="ws-worktype">
             {wk.weights.slice(0, 3).map(([d]) => { const I = DOMAIN_ICON[d]; return I ? <I key={d} size={12} /> : null; })}

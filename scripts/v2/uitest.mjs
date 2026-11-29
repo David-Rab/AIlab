@@ -614,7 +614,7 @@ await nav('models');
 const vids = JSON.parse(await get('s.player.models.versions.map(v => v.id)'));
 if (vids.length > 1) await check('Select version in the family tree', 'store.sel.versionId', () => page.click(`[data-version="${vids[0]}"]`));
 // ── Products (MK-13; design/MARKET.md M12, M13): totals strip (profit, serving compute, business share), four cards in
-// ladder order (live or the launch card in its place), the price-stance switch (tooltip: next-day cost and the gradual
+// screen order (live or the launch card in its place), the price-stance switch (tooltip: next-day cost and the gradual
 // move of buyers), the lineup popover (swap / remove / add through product.update), tools, the drawer (customers by
 // sector, Limited by, win back, retire), policies (Auto serving, manual split). ──
 await nav('products');
@@ -625,7 +625,7 @@ ok('Products: one card per live product', (await page.$$('[data-panel=products] 
     total: document.querySelector('[data-test=prod-profit-total]')?.textContent ?? '',
     share: document.querySelector('[data-test=prod-share]')?.parentElement?.textContent ?? '',
   }));
-  ok('Products (MK-13): four places in ladder order (Chat, API, Enterprise, Vetted; a launch card where not live)', lay.order.length === 4 && ['consumer', 'api', 'enterprise', 'vetted'].every((c, i) => lay.order[i] === c || lay.order[i] === `launch:${c}`), lay.order.join(','));
+  ok('Products (MK-13): four places in screen order (Chat, API, Enterprise, Vetted; a launch card where not live)', lay.order.length === 4 && ['consumer', 'api', 'enterprise', 'vetted'].every((c, i) => lay.order[i] === c || lay.order[i] === `launch:${c}`), lay.order.join(','));
   ok('Products (MK-13): the strip leads with profit from products and your share of business buyers', /\$[\d.]+[BMT]/.test(lay.total) && /\d%/.test(lay.share), `${lay.total} | ${lay.share.slice(0, 60)}`);
   ok('Products (MK-13): no business-share number on the cards (one home: the strip)', !(await page.$('[data-panel=products] [data-product] [data-test^="prod-cust-stock."]')));
   ok('Products: no serving split on Products (its home is LAB); a serving link instead', !(await page.$('[data-home=servingSplit]')) && !!(await page.$('[data-test=prod-serving-link]')));
@@ -1077,7 +1077,7 @@ async function b3Check(where, shotName) {
   const c = await card();
   for (const x of await page.$$eval('[data-test=world-sectors] [data-term]', (els) => els.map((e) => e.getAttribute('data-term')))) b3Seen.add(x);
   ok(`B3 ${where}: four economy tiles (unemployment, GDP growth, AI share of income, work done by AI), no macro strip`, c.tiles.length === 4 && /Unemployment/.test(c.tiles[0]) && /GDP/i.test(c.tiles[1]) && /AI share/i.test(c.tiles[2]) && /Work done/i.test(c.tiles[3]) && !c.macro, c.tiles.join(' | ').slice(0, 200));
-  const st = JSON.parse(await get(`(() => { const x = s.world.sectors['${c.r}']['${c.sid}']; return { W: x.W, A: x.A, Astar: x.Astar, F: x.F, K: x.K, R: x.R, b: x.binding, seat: x.seat }; })()`));
+  const st = JSON.parse(await get(`(() => { const x = s.world.sectors['${c.r}']['${c.sid}']; return { W: x.W, A: x.A, Astar: x.Astar, F: x.F, K: x.K, R: x.R, b: x.binding }; })()`));
   const p0 = (x) => { const v = x * 100; return `${v > 0 && v < 1 ? v.toFixed(1) : v.toFixed(0)}%`; };
   const p1 = (x) => `${(x * 100).toFixed(1)}%`;
   ok(`B3 ${where}: card values equal the state (${c.sid} ${c.r}: W ${p0(st.W)}, A ${p1(st.A)} → ${p1(st.Astar)}, F ${p0(st.F)}, K ${p0(st.K)}, 1 − R ${p0(1 - st.R)})`,
@@ -1120,8 +1120,8 @@ async function b3Check(where, shotName) {
   await wait(60);
 }
 // ───────────────────────── B4: model-v3 leftovers (day 1, 400, 900) ─────────────────────────
-// Real customer counts in the top-strip revenue tooltip and the Core loop (Chat: weekly users and paying; seats where
-// sold; otherwise the share → target, never revenue ÷ ARPU); serving as FLOP per token and cost per hour of use on the
+// Real customer counts in the top-strip revenue tooltip and the Core loop (Chat: weekly users and paying;
+// otherwise the share → target, never revenue ÷ ARPU); serving as FLOP per token and cost per hour of use on the
 // Blueprint and Models (no relative "serve cost"); the products' launch card and serving split beside the cards; the
 // project card under the priority list; jobs under the sector heatmap; "auto" teams wanted and the keyboard reorder;
 // capability research log entries open Research › Projects.

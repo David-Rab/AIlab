@@ -14,14 +14,15 @@
 //               band); a model with no hours: the seller's hours-weighted margin per $ of cost × its own cost;
 //               MK-6c: μ_b = c_min,b ÷ ε, c_min,b the lowest serving cost per work-hour among the tiers that do the
 //               whole band (choice.ts bandMu), the same μ in the choice and the targets; it does not depend on prices,
-//               so margins follow costs at PRICE_TAU. MK-9: seats at seat cost + the seller's seat margin (seatTargets, ≤ SEATS.cap) and Chat plans at
-//               cost + the plan margin (planTargets, ≤ wtp). Open weights: hosts at cost × OPEN_MARKUP.
+//               so margins follow costs at PRICE_TAU. MK-9: Chat plans at cost + the plan margin (planTargets, ≤ wtp).
+//               Open weights: hosts at cost × OPEN_MARKUP. Business buys per work-hour only (no seats).
 //   target_X  = A5: the buyers' surplus choice over bands of task difficulty (worldfx/choice.ts) among every provider's
 //               lineup (TIERS: its model and the LINEUP students of it, every provider by the same rule; each player
-//               product with its own lineup, playerProdW its part of the player's hours); MK-5 (design/MARKET.md M2): one
-//               choice per business buyer group (small / large / vetted, data/v2/market.ts buyerGroups), each over the
-//               offers it reaches (the player's products on its rungs of the ladder, BUYER_RUNG; every other provider),
-//               target and the player's split the groups' weighted sum (one customer stock per provider, M4);
+//               product with its own lineup, playerProdW its part of the player's hours); MARKET-V4 V3 (B3): one
+//               choice per market (small firms → API, large firms → Enterprise, vetted buyers → Vetted; data/v2/market.ts
+//               buyerGroups), each over the offers of its own market only (every other provider's, and the player's
+//               product of that channel if it has one: no buyer falls back to another product, GROUP_CHANNEL),
+//               target and the player's split the markets' weighted sum (one customer stock per provider, M4);
 //               X's prices and costs are its customers' tier mix. A8: buyers multi-home: X is in a
 //               buyer's choice set with probability R_X, its reach (a stock toward the labs firms add, MULTI_HOMING:
 //               each firm contracts with the providers it ranks best, reachTargets; open weights: their access). Consumers: exp(SHARE_SLOPE_G·Δfit) ·
@@ -33,22 +34,22 @@
 //               human-in-the-loop law in the US); with its coverage × gate and the sector's person-hours P and work demand
 //               H* it sets X's AI work-hours here (worldfx/use.ts aiWorkTerms; SectorMix.work)
 // The consumer market is the same on the consumer-chat work type, priced per subscriber-month; each provider's paid share
-// of its users is a second stock (A2b, CONSUMER_MKT.paid). Per provider also the seat price (A2c; open weights sell
-// none); prices[] are per work-hour, at most the wage (a work-hour's value), so AI spend ≤ the value of the work.
+// of its users is a second stock (A2b, CONSUMER_MKT.paid). prices[] are per work-hour, at most the wage (a work-hour's
+// value), so AI spend ≤ the value of the work.
 // RD-P04: capability reaches the world by one path: each model's domain G (OOM, models/capability.ts domainScaleG; the
 // player's products with the settings ΔG their offer has; MK-5b: the player's fit, coverage and G per sector-region the
-// hours-weighted mix of the tiers its buyers buy, per group on the ladder, not its best product's). SectorMix.g (share-weighted), the consumer SOCIAL G and
+// hours-weighted mix of the tiers its buyers buy, per market, not its best product's). SectorMix.g (share-weighted), the consumer SOCIAL G and
 // bestPublic (max) are what the Bass q, the PHYS gate, control and the tech tree read; no display levels here.
 import { SECTORS, REGIONS, ECON } from '../../../data/v2/sectors';
 import { DOMAIN_IDS } from '../../../data/v2/calibration';
-import { AGENT_WORK, CONSUMER_MKT, CUSTOMER_TAU, OPEN_PLAN_SHARE, consumerPlanPrice, MARKET_BANDS, MULTI_HOMING, PRICE_ELASTICITY, PRICE_TAU, SEATS, SEED_MARKUP, SHARE_SLOPE_G } from '../../../data/v2/serving';
+import { AGENT_WORK, CONSUMER_MKT, CUSTOMER_TAU, OPEN_PLAN_SHARE, consumerPlanPrice, MARKET_BANDS, MULTI_HOMING, PRICE_ELASTICITY, PRICE_TAU, SEED_MARKUP, SHARE_SLOPE_G } from '../../../data/v2/serving';
 import { lawsInForce } from '../../../data/v2/laws';
 import { memo } from '../core/memo';
 import { PUBLIC } from '../world/public';
 import { CHINA_ID } from '../models/labs';
 import type { Deployment, DomainId, GameStateV2, LabId, ModelVersion, RegionId, RivalLab, SectorId, SectorState, SimpleModel, SystemCtx } from '../types';
 import { robotAvail } from './robots';
-import { aiWorkTerms, humanHoursOf, personHoursOf, seatHoursPerMonth, workDemandOf } from './use';
+import { aiWorkTerms, humanHoursOf, personHoursOf, workDemandOf } from './use';
 import { bandMu, mergeChoices, surplusChoice, type Choice, type Tier } from './choice';
 import { buyerGroups } from '../../../data/v2/market';
 import { techRamp } from './util';
@@ -66,22 +67,16 @@ export { PRICE_ELASTICITY };
 /** Open weights are served by hosts near cost (×1.2) [D]. */
 export const OPEN_MARKUP = 1.2;
 
-/** Channels that sell into sectors (MK-5: each to the buyer groups on and above its rung of the ladder, BUYER_RUNG).
- *  Consumer is its own market; internal earns nothing. */
+/** Channels that sell into sectors (API, Enterprise, Vetted: each its own market, GROUP_CHANNEL). Consumer is its own
+ *  market; internal earns nothing. */
 export const SECTOR_CHANNELS: Deployment['channel'][] = ['api', 'enterprise', 'vetted'];
 
-/** MK-5 (design/MARKET.md M2): a sector's business buyer groups, lowest rung first (shares: data/v2/market.ts
- *  buyerGroups). */
+/** A sector's business markets by buyer group (shares: data/v2/market.ts buyerGroups). */
 export const BUYER_GROUP_IDS = ['small', 'large', 'vetted'] as const;
 export type BuyerGroupId = (typeof BUYER_GROUP_IDS)[number];
-/** MK-5: the ladder: a sector product's rung; buyer group g (BUYER_GROUP_IDS index) reaches the products of rung ≤ g
- *  (small → API; large → Enterprise, API; vetted → Vetted, Enterprise, API). Other providers reach every group. */
-export const BUYER_RUNG: Partial<Record<Deployment['channel'], number>> = { api: 0, enterprise: 1, vetted: 2 };
-/** MK-5 test switch (scripts/v2/_mk5/check.ts @ af8ee983): every buyer group reaches every player product (the single choice of
- *  before the ladder); split: one choice per group even where groups reach the same products (tests the merge);
- *  bestOnly (MK-5b, scripts/v2/_mk5b/check.ts @ 826d6bb4): the player's fit, coverage and G per sector its best product's main
- *  model (before MK-5b). Never set by the game. */
-export const BUYER_LADDER_TEST = { allReach: false, split: false, bestOnly: false };
+/** The player product that sells in each buyer group's market (MARKET-V4 V3): small firms buy the API product, large firms
+ *  Enterprise, vetted buyers Vetted, and no group buys another market's product. Every other provider sells in all three. */
+export const GROUP_CHANNEL: Record<BuyerGroupId, Deployment['channel']> = { small: 'api', large: 'enterprise', vetted: 'vetted' };
 
 const ND = DOMAIN_IDS.length;
 const I = Object.fromEntries(DOMAIN_IDS.map((d, i) => [d, i])) as Record<DomainId, number>;
@@ -127,8 +122,8 @@ export interface SectorMix {
   share: number[];
   target: number[];
   /** Per provider: fit (OOM), coverage of the sector's cognitive work, price per work-hour ($, ≤ the wage).
-   *  MK-5b: the player's fit and coverage are the hours-weighted mix of the tiers its buyers buy here (its products on
-   *  each group's rungs of the ladder and their tiers; no target share: its best product's main model). */
+   *  MK-5b: the player's fit and coverage are the hours-weighted mix of the tiers its buyers buy here (its products of
+   *  the markets they sell in, and their tiers; no target share: its best product's main model). */
   fit: number[];
   cover: number[];
   prices: number[];
@@ -146,16 +141,6 @@ export interface SectorMix {
   H0: number;
   Hstar: number;
   expansion: number;
-  /** Seat price per seat-month per provider ($; 0 for open weights: in-house use is unbilled). seatPrice: the going seat
-   *  price (share-weighted over the providers that sell seats) the seat target reads. */
-  seatPrices: number[];
-  seatPrice: number;
-  /** MK-9 (M5): per provider its seat margin here ($ per seat-month over each tier's seat serving cost; the stock
-   *  fx.seatM, 0 for open weights), its target μ_seat ÷ (1 − s) ≤ SEATS.cap − its seat cost (NaN: open weights or not
-   *  selling here) and its customers' seat serving cost per seat-month. */
-  seatM: number[];
-  seatMTarget: number[];
-  seatCost: number[];
   /** RD-P04a: the market's share-weighted domain G on the general λ scale (OOM; models/capability.ts domainScaleG: each
    *  model's domain G, the player's products with their settings ΔG as in the offer); PHYS robot-bound. What the Bass q
    *  and the PHYS gate read. */
@@ -180,10 +165,11 @@ export interface SectorMix {
   /** RD-P03 (DD-02): per player product, its part of the player's hours here (sum 1 over its sector products): the
    *  buyers' choice among the player's products, each its own seller in the surplus choice. */
   playerProdW: Record<string, number>;
-  /** MK-5 (M2): per business buyer group present here (share w > 0; market.ts buyerGroups), its choice's provider
-   *  targets and its split of the player's hours between the player's products (the ladder: small buyers buy only API,
-   *  large Enterprise or API). target and playerProdW above are these weighted by w and by the player's hours. */
-  byGroup: Partial<Record<BuyerGroupId, { w: number; target: number[]; playerProdW: Record<string, number>; ch: Choice; mask: readonly (readonly boolean[] | undefined)[] }>>;
+  /** Per market present here (share w > 0; market.ts buyerGroups; GROUP_CHANNEL: the product it buys), its choice's
+   *  provider targets and its split of the player's hours between the player's products (only those of the market's
+   *  channel have any). `sold`: per provider the tiers on sale in this market (the player's: those of the market's channel;
+   *  undefined: every tier). target and playerProdW above are these weighted by w and by the player's hours. */
+  byGroup: Partial<Record<BuyerGroupId, { w: number; target: number[]; playerProdW: Record<string, number>; ch: Choice; sold: readonly (readonly boolean[] | undefined)[] }>>;
   /** MK-7 (M7): the choice's inputs, to re-run it for buyers turned away (rerunChoice); tierDep: the player product of
    *  each of its tiers (its lineup in the choice's order). */
   rerun: { lineups: Tier[][]; brand: number[]; acc: number[]; value: number; aTop: number; B: number; groups: (number[] | undefined)[]; muIn: number[]; tierDep: string[] };
@@ -194,8 +180,8 @@ export interface SectorMix {
   markupTarget: number[][];
   markupModels: string[][];
   tierModel: number[][];
-  /** MK-6: per player product its lineup here at this region's prices (productLineup order; price and seat
-   *  set): what revenue.ts bills. */
+  /** MK-6: per player product its lineup here at this region's prices (productLineup order; price set): what revenue.ts
+   *  bills. */
   playerLines: Record<string, Offer[]>;
 }
 /** A5: a tier is a provider's own model (the player's: a product's main model), another real model of a player product's
@@ -501,20 +487,6 @@ export function bestPublicOf(s: GameStateV2): Record<DomainId, number> {
  * cheapest adequate tier's cost ÷ ε), which does not depend on prices, so the target is direct (MK-6's band-price
  * fixed point and its Aitken step are gone).
  */
-/** MK-9 (design/MARKET.md M5): each closed seller's seat margin target on the seat market of one sector × region: the
- *  first-order condition of a logit in log price with ε = SEATS.elasticity, p − c = p ÷ (ε·(1 − s)), i.e.
- *  M*_i = c_i ÷ (ε·(1 − s_i) − 1) where ε·(1 − s_i) > 1, else SEATS.cap − c_i; ≤ SEATS.cap − c_i, ≥ 0. s_i its share of
- *  the seats here, c_i its customers' seat serving cost. NaN: open weights or not selling here. */
-function seatTargets(providers: readonly Provider[], offers: readonly (Offer | undefined)[], share: readonly number[], seatCost: readonly number[]): number[] {
-  return providers.map((p, i) => {
-    if (p.open || !offers[i]) return NaN;
-    const c = seatCost[i];
-    const room = Math.max(0, SEATS.cap - c);
-    const e = SEATS.elasticity * (1 - Math.min(1, share[i]));
-    return e > 1 ? Math.min(room, c / (e - 1)) : room;
-  });
-}
-
 function nashTargets(ch: Choice, segs: readonly { w: number; ch: Choice }[], providers: readonly Provider[], offers: readonly (Offer | undefined)[], value: number, tm: readonly (readonly number[])[], mc: readonly (readonly number[])[]): number[][] {
   const n = providers.length;
   const mu = ch.mu;
@@ -736,32 +708,30 @@ function computeMix(s: GameStateV2): WorldMix {
   const pStance = pTiers.map((pt) => pt.map((x) => stanceFactor(cands[x.c].dep)));
   // RD-P03: seller groups per sector: the player's tiers grouped by product (cands index).
   const groups = pTiers.map((pt) => providers.map((_, i) => (i === playerIdx ? pt.map((x) => x.c) : undefined)));
-  // MK-5 (M2): per sector and buyer group, which of the player's tiers the group reaches (its products' rungs ≤ the
-  // group's; undefined: every tier) and a key of the rungs it reaches among those the player sells (equal keys: the
-  // same choice).
-  const gReach = pTiers.map((pt) => {
-    const mask: (boolean[] | undefined)[][] = [];
+  // MARKET-V4 V3: per sector and market (buyer group), which of the player's tiers are on sale there (its products of the
+  // market's channel; undefined: every tier) and a key of it (equal keys: the same choice; markets in which the player sells
+  // nothing are the same choice).
+  const gOnSale = pTiers.map((pt) => {
+    const sold: (boolean[] | undefined)[][] = [];
     const key: number[] = [];
     for (let g = 0; g < BUYER_GROUP_IDS.length; g++) {
-      if (BUYER_LADDER_TEST.allReach || playerIdx < 0) {
-        mask.push(providers.map(() => undefined));
+      if (playerIdx < 0) {
+        sold.push(providers.map(() => undefined));
         key.push(-1);
         continue;
       }
-      const ok = pt.map((x) => (BUYER_RUNG[cands[x.c].ch] ?? 0) <= g);
-      let k = 0;
-      for (let j = 0; j < pt.length; j++) if (ok[j]) k |= 1 << (BUYER_RUNG[cands[pt[j].c].ch] ?? 0);
-      mask.push(providers.map((_, i) => (i === playerIdx ? ok : undefined)));
-      key.push(k);
+      const ok = pt.map((x) => cands[x.c].ch === GROUP_CHANNEL[BUYER_GROUP_IDS[g]]);
+      sold.push(providers.map((_, i) => (i === playerIdx ? ok : undefined)));
+      key.push(ok.some(Boolean) ? g : -1);
     }
-    return { mask, key };
+    return { sold, key };
   });
   // A8 / REACH: each provider's reach target: each firm contracts with the MULTI_HOMING.providers labs it ranks best by
   // the V4 quality logit on the provider's mean sector fit (brand × exp(SHARE_SLOPE_G·(fit − best))) among the closed
   // labs it can buy from (access), without replacement: R* = P(the lab is among the firm's picks) (reachTargets).
   // MK-5c decision (design/MARKET.md Buyers, As built): fBar stays the lab's best offer overall (the player: per sector
-  // its best product's main model), not per buyer group: a firm picks labs on their best offer, the ladder then decides
-  // what each group buys; reach is one stock per lab × region for all groups (a per-group target needs per-group stocks).
+  // its best product's main model), not per market: a firm picks labs on their best offer, its market then decides what it
+  // buys; reach is one stock per lab × region for all markets (a per-market target needs per-market stocks).
   const fBar = filled(n, -Infinity);
   for (let i = 0; i < n; i++) {
     let f = 0;
@@ -812,8 +782,6 @@ function computeMix(s: GameStateV2): WorldMix {
       const lev = filled(n, 0);
       const gate = filled(n, 0);
       const buyerCost = filled(n, wage);
-      const seatPrices = filled(n, 0);
-      const seatCost = filled(n, 0);
       const physG = filled(n, 0);
       const gs = gvecs[si];
       const physCapG = physCap >= 15 ? Infinity : gOfV2Level(w, 'PHYS', physCap);
@@ -821,7 +789,7 @@ function computeMix(s: GameStateV2): WorldMix {
       const lines = lineOff[si];
       // MK-6 (M5, M6), MK-6b: each closed seller's margin M_k here per model k (the stock fx.priceM); its tiers sell at
       // their own cost + M of their model (the player's × its product's stance factor), capped at the wage (a work-hour's value),
-      // floored at cost (MK-9: seats below). Open weights: cost × OPEN_MARKUP.
+      // floored at cost. Open weights: cost × OPEN_MARKUP.
       // A model with no stock yet (newly added, or a new seller): the seller's stocked margin per $ of cost (Σ M ÷ Σ c
       // over its stocked models) × the model's own cost; none stocked: today's cost-plus price on its own cost
       // (SEED_MARKUP). Model cost: its first tier's here.
@@ -853,15 +821,6 @@ function computeMix(s: GameStateV2): WorldMix {
         const ratio = sc > 0 ? sm / sc : (p.lab === CHINA_ID ? SEED_MARKUP.china : SEED_MARKUP.closed) - 1;
         for (let m = 0; m < ids.length; m++) row[m] = st0?.[ids[m]] ?? ratio * mCost[i][m];
       }
-      // MK-9 (M5): each closed seller's seat margin here (the stock fx.seatM; absent: the margin that prices its own
-      // model's seat at SEATS.cap, what firms pay today). Seat serving cost per seat-month = seat hours × H100e-h × rate.
-      const shm = seatHoursPerMonth(t.id);
-      const smRow = s.world.fx.seatM?.[r]?.[t.id];
-      const seatMi = providers.map((p, i) => {
-        const L0 = lines[i][0];
-        if (p.open || !offers[si][i] || !L0) return 0;
-        return smRow?.[p.key] ?? Math.max(0, SEATS.cap - shm * L0.hphAs * rate);
-      });
       // (P3: one loop without per-call closures builds the tiers and their prices for the readout.)
       const lineups: Tier[][] = [];
       const tierPrice: number[][] = [];
@@ -878,10 +837,7 @@ function computeMix(s: GameStateV2): WorldMix {
           const price = Math.max(o.cost, Math.min(want, value));
           tl.push({ fit: o.fit, a: o.a, price, cost: o.cost });
           tp.push(price);
-          // MK-9: a seat at its serving cost + the seller's seat margin (the player's × the product's stance), ≤ SEATS.cap.
-          const sc = shm * o.hphAs * rate;
-          const seat = nash ? Math.max(sc, Math.min(SEATS.cap, sc + seatMi[i] * (i === playerIdx ? pStance[si][k] : 1))) : o.seat;
-          po.push(nash ? { ...o, price, seat } : { ...o, price });
+          po.push({ ...o, price });
         }
         lineups.push(tl);
         tierPrice.push(tp);
@@ -891,20 +847,20 @@ function computeMix(s: GameStateV2): WorldMix {
       // buyer group, in the sellers' markups and in the MK-7 re-run.
       const muIn = bandMu(lineups, brandPow, accSec[ri], aTops[si], B);
       // RD-P03 (DD-02): each player product is its own seller (its lineup's tiers a group), sharing the player's brand and
-      // reach. MK-5 (M2): the sector's business buyers are three groups (small / large / vetted, market.ts buyerGroups),
-      // each choosing among the offers it reaches (every other provider's; the player's products on its rungs of the
-      // ladder); groups that reach the same products make one choice. The market's choice is the groups' weighted sum.
+      // reach. MARKET-V4 V3: the sector's business work is three markets (small firms / large firms / vetted buyers,
+      // market.ts buyerGroups), each choosing among the offers on sale in it (every other provider's; the player's
+      // products of its channel); markets with the same offers make one choice. The sector's choice is their weighted sum.
       const bg = buyerGroups(t.id, r);
-      const gr = gReach[si];
+      const gr = gOnSale[si];
       const parts: { w: number; ch: Choice; gs: BuyerGroupId[] }[] = [];
       for (let g = 0; g < 3; g++) {
         const wg = bg[BUYER_GROUP_IDS[g]];
         if (!(wg > 0)) continue;
-        const same = BUYER_LADDER_TEST.split ? undefined : parts.find((p) => gr.key[BUYER_GROUP_IDS.indexOf(p.gs[0])] === gr.key[g]);
+        const same = parts.find((p) => gr.key[BUYER_GROUP_IDS.indexOf(p.gs[0])] === gr.key[g]);
         if (same) {
           same.w += wg;
           same.gs.push(BUYER_GROUP_IDS[g]);
-        } else parts.push({ w: wg, ch: surplusChoice(lineups, brandPow, accSec[ri], value, aTops[si], B, groups[si], gr.mask[g], muIn), gs: [BUYER_GROUP_IDS[g]] });
+        } else parts.push({ w: wg, ch: surplusChoice(lineups, brandPow, accSec[ri], value, aTops[si], B, groups[si], gr.sold[g], muIn), gs: [BUYER_GROUP_IDS[g]] });
       }
       const ch = parts.length ? mergeChoices(parts) : surplusChoice(lineups, brandPow, accSec[ri], value, aTops[si], B, groups[si], undefined, muIn);
       const markupTarget = nashTargets(ch, parts.length ? parts : [{ w: 1, ch }], providers, offers[si], value, tmS, mCost);
@@ -919,19 +875,16 @@ function computeMix(s: GameStateV2): WorldMix {
         if (!o) continue;
         fit[i] = o.fit;
         cover[i] = o.a;
+        // Its price per work-hour: its customers' tier mix's (no tier on sale in any market here, as the player's in a sector
+        // whose buyers all buy a product it does not sell: its first tier's, as leverageMixOf reads it).
         let price = 0;
-        let seat = 0;
-        const P = priced[i];
         let tws = 0;
+        const P = priced[i];
         for (let k = 0; k < L.length; k++) if (tw[k] > 0) {
           price += tw[k] * lineups[i][k].price;
-          seat += tw[k] * P[k].seat;
-          seatCost[i] += tw[k] * shm * L[k].hphAs * rate;
           tws += tw[k];
         }
-        if (!(tws > 0)) seatCost[i] = L[0] ? shm * L[0].hphAs * rate : 0;
-        else if (Math.abs(tws - 1) > 1e-9) seatCost[i] /= tws;
-        prices[i] = price;
+        prices[i] = tws > 0 ? price : (lineups[i][0]?.price ?? 0);
         // MARKET-V4: the provider's leverage, cost gate and buyer's cost per work-hour are the mix of the tiers its buyers
         // buy (its tier mix tierW; the player's: its whole lineup, MK-5c), each tier at its own λ and price (serving.ts
         // leverageMixOf; an attended tier: leverage ≤ AGENT_WORK.attended). The US human-in-the-loop law caps it there.
@@ -939,18 +892,17 @@ function computeMix(s: GameStateV2): WorldMix {
         lev[i] = hitl ? Math.min(lm.lev, AGENT_WORK.attended) : lm.lev;
         gate[i] = lm.gate;
         buyerCost[i] = lm.bc;
-        seatPrices[i] = providers[i].open ? 0 : seat;
         const gv = gs[i];
         if (gv) physG[i] = Math.min(Math.max(gv[PHYS], pfFloorG) + (t.id === 'LOG' ? pfLogG : 0), physCapG);
       }
       // MK-5b (M2): the player's fit, coverage and domain G here (what F, the cost gate's review, g, the PHYS gate, control
       // and the readouts read) are the hours-weighted mix of the tiers its buyers buy: its tier mix tierW (the merged
-      // choice: per group the player's hours split between the products the group reaches and their tiers, weighted by
-      // the group's hours with the player), each tier at its own fit, coverage and G (the PHYS gate's robot floor and cap
-      // per tier). Small buyers so count with the API product's coverage, not Enterprise's. No target share here: its best
-      // product's main model (as before).
+      // choice: per market the player's hours on its product of that channel and its tiers, weighted by the market's hours
+      // with the player), each tier at its own fit, coverage and G (the PHYS gate's robot floor and cap per tier). Small
+      // firms so count with the API product's coverage, not Enterprise's. No target share here: its best product's main
+      // model (as before).
       let pGv: number[] | undefined;
-      if (playerIdx >= 0 && offers[si][playerIdx] && !BUYER_LADDER_TEST.bestOnly && target[playerIdx] > 1e-12) {
+      if (playerIdx >= 0 && offers[si][playerIdx] && target[playerIdx] > 1e-12) {
         const tw = tierW[playerIdx];
         const L = lines[playerIdx];
         const tg = pTierG[si];
@@ -979,12 +931,12 @@ function computeMix(s: GameStateV2): WorldMix {
       }
       // RD-P03: the player's products, each its own seller: a product's part of the player's hours here (playerProdW, sum
       // 1: the choice among its products, band by band) and its buyers' hours by tier of its lineup (playerTierW, sum 1).
-      // MK-5: over the groups (the merged choice weights each group's split by its hours with the player); per group too.
+      // Over the markets (the merged choice weights each market's split by its hours with the player); per market too.
       const split = playerIdx >= 0 ? prodSplit(tierW[playerIdx], pTiers[si], pCand[si], cands) : { tierW: {}, prodW: {} };
       const byGroup: SectorMix['byGroup'] = {};
       for (const p of parts) {
         const prodW = playerIdx >= 0 ? (parts.length === 1 ? split.prodW : prodSplit(tierMix(p.ch, playerIdx, lines[playerIdx].length, B), pTiers[si], pCand[si], cands).prodW) : {};
-        for (const g of p.gs) byGroup[g] = { w: bg[g], target: p.ch.target, playerProdW: prodW, ch: p.ch, mask: gr.mask[BUYER_GROUP_IDS.indexOf(g)] };
+        for (const g of p.gs) byGroup[g] = { w: bg[g], target: p.ch.target, playerProdW: prodW, ch: p.ch, sold: gr.sold[BUYER_GROUP_IDS.indexOf(g)] };
       }
       const playerLines: Record<string, Offer[]> = {};
       if (playerIdx >= 0) {
@@ -1002,8 +954,6 @@ function computeMix(s: GameStateV2): WorldMix {
       let K = 0;
       let lePhys = 0;
       let wsum = 0;
-      let sw = 0;
-      let sp = 0;
       for (let i = 0; i < n; i++) {
         const x = share[i];
         const oi = offers[si][i];
@@ -1016,10 +966,6 @@ function computeMix(s: GameStateV2): WorldMix {
         }
         lePhys += x * physG[i];
         px += x * prices[i];
-        if (seatPrices[i] > 0) {
-          sw += x;
-          sp += x * seatPrices[i];
-        }
         pc += x * buyerCost[i];
         aCog += x * cover[i];
         K += x * gate[i];
@@ -1038,13 +984,8 @@ function computeMix(s: GameStateV2): WorldMix {
       const price = wsum > 0 ? px : 0;
       const pCost = wsum > 0 ? pc : wage;
       const wk = sectorWork(s.world.sectors[r][t.id], si, wage, pCost, share, lev, gate, cover, physF);
-      // MK-9 (M5): seat margin targets on the seat market (seatTargets): M*_i = μ_seat ÷ (1 − s_i) with μ_seat = p_i ÷ ε
-      // (its own price; SEATS.elasticity), i.e. c_i ÷ (ε·(1 − s_i) − 1), ≤ SEATS.cap − c_i; s_i the seller's share of the
-      // seats here (seats split by the customer stock; open weights' are in-house), c_i its customers' seat serving cost.
-      const seatPrice = sw > 0 ? sp / sw : SEATS.cap;
-      const seatMTarget = seatTargets(providers, offers[si], share, seatCost);
       rowOut[t.id] = {
-        share, target, fit, cover, prices, lev, gate, buyerCost, ...wk, seatPrices, seatPrice, seatM: seatMi, seatMTarget, seatCost, g: domRecord(gw),
+        share, target, fit, cover, prices, lev, gate, buyerCost, ...wk, g: domRecord(gw),
         price, pCost, F, K: wsum > 0 ? K : 0,
         ...(playerIdx >= 0 && pCand[si] >= 0 ? { playerDep: cands[pCand[si]].dep.id } : {}),
         playerPrice: pp, priceFactor: playerIdx >= 0 && pp > 0 && px > 0 ? Math.min(1, Math.pow(pp / px, -PRICE_ELASTICITY)) : 1,
@@ -1223,7 +1164,7 @@ function planTargets(s: GameStateV2, providers: readonly Provider[], consumer: R
 export interface ServedTargets { sec: Record<RegionId, Partial<Record<SectorId, number[]>>>; consumer: Partial<Record<RegionId, number[]>> }
 
 /**
- * MK-7 (M7): the choice of buyer group `g` here re-run without some offers: the player's products in `dropDeps` (their
+ * MK-7 (M7): the choice of market `g` here re-run without some offers: the player's products in `dropDeps` (their
  * tiers left out of the group's reach) and the providers in `dropProv` (every tier left out: MK-8's capacity-bound
  * rivals). Same bands, μ, a_top and choice sets as the market's choice (a provider with no reachable tier stays in the
  * sets with e = 0), so shares compare band by band; Choice.tot is the share of the buyers left with any offer.
@@ -1232,13 +1173,13 @@ export function rerunChoice(m: SectorMix, g: BuyerGroupId, playerIdx: number, dr
   const bg = m.byGroup[g];
   if (!bg) return undefined;
   const x = m.rerun;
-  const reach = x.lineups.map((L, i) => {
+  const sold = x.lineups.map((L, i) => {
     if (dropProv?.has(i)) return L.map(() => false);
-    if (i !== playerIdx) return bg.mask[i];
-    const base = bg.mask[i];
+    if (i !== playerIdx) return bg.sold[i];
+    const base = bg.sold[i];
     return x.tierDep.map((id, k) => (base ? base[k] : true) && !dropDeps.has(id));
   });
-  return surplusChoice(x.lineups, x.brand, x.acc, x.value, x.aTop, x.B, x.groups, reach, x.muIn);
+  return surplusChoice(x.lineups, x.brand, x.acc, x.value, x.aTop, x.B, x.groups, sold, x.muIn);
 }
 
 /** Move every segment's customer stock toward its logit target (daily; V4.2). Segments with no stock start at the target
@@ -1305,13 +1246,12 @@ export function advanceCustomers(s: GameStateV2, mix: WorldMix, dt = 1 / 365, se
 
 const sig6 = (x: number) => Number(x.toPrecision(6));
 /** MK-6 (M5), MK-6b: each closed seller's margin M per region, sector and model moves the fraction k toward its
- *  Nash–Bertrand target (fx.priceM; sellers and models that left drop out). MK-9: the plan margins (fx.planM) and
- *  seat margins (fx.seatM) the same way. */
+ *  Nash–Bertrand target (fx.priceM; sellers and models that left drop out). MK-9: the plan margins (fx.planM) the same
+ *  way. */
 function stepPrices(s: GameStateV2, mix: WorldMix, k: number) {
   const fx = s.world.fx;
   fx.priceM ??= { US: {}, CN: {}, ROW: {} };
-  fx.seatM ??= { US: {}, CN: {}, ROW: {} };
-  // MK-9: plan margins (one per closed Chat seller) and seat margins (per region, sector and closed seller).
+  // MK-9: plan margins (one per closed Chat seller).
   const plan: Record<string, number> = {};
   mix.providers.forEach((p, i) => {
     const x = mix.plan.target[i];
@@ -1320,7 +1260,6 @@ function stepPrices(s: GameStateV2, mix: WorldMix, k: number) {
   fx.planM = plan;
   for (const r of REGIONS) {
     const pm = (fx.priceM[r] ??= {});
-    const sm = (fx.seatM[r] ??= {});
     for (const t of SECTOR_TASKS) {
       const m = mix.sec[r][t.id];
       const out: Record<string, Record<string, number>> = {};
@@ -1335,12 +1274,6 @@ function stepPrices(s: GameStateV2, mix: WorldMix, k: number) {
         if (row) out[p.key] = row;
       });
       pm[t.id] = out;
-      const so: Record<string, number> = {};
-      mix.providers.forEach((p, i) => {
-        const x = m.seatMTarget[i];
-        if (Number.isFinite(x)) so[p.key] = sig6(m.seatM[i] + (x - m.seatM[i]) * k);
-      });
-      sm[t.id] = so;
     }
   }
 }

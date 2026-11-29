@@ -246,21 +246,14 @@ export function toolRivalsView(s: GameStateV2, id: string): { have: number; of: 
   return { have: labs.filter((r) => r.tools?.includes(id)).length, of: labs.length, lag: TOOL_LAG_DAYS };
 }
 
-/** B1 (product card): revenue by source and capacity of one product. Sector products: AI work-hours billed per
- *  work-hour, paid seats; Chat: weekly users, subscribers, paid share and its target, the going price and the
- *  willingness to pay; serving need split into seats / per-hour work or paying / free users. */
+/** B1 (product card): capacity and Chat economics of one product. Sector products bill AI work-hours per work-hour (their
+ *  figures are on ProductRead); Chat: weekly users, subscribers, paid share and its target, the going price and the
+ *  willingness to pay; serving need split into paying / free users. */
 export interface ProductEcon {
   kind: 'sector' | 'chat';
-  /** Seat demand ($B/yr; before the serving cut; the AI work-hours' are the product's demand less it); paid seats
-   *  (persons), their person-hours of use a year, seat price and serving cost per seat-month ($). */
-  seatDemand: Money;
-  seats: number;
-  seatHours: number;
-  seatPrice: number;
-  seatCost: number;
-  /** Serving need (H100e incl. monitor) of seats and of per-hour work; Chat: of paying and free users and the free cut. */
-  needSeat: number;
-  needWork: number;
+  /** Revenue from the hyperscaler partner's customers ($B/yr; in the product's revenue, C7c). */
+  partnerRevenue: Money;
+  /** Chat: serving need (H100e incl. monitor) of paying and free users and the free cut. */
   needPaid: number;
   needFree: number;
   cutFree: number;
@@ -290,12 +283,9 @@ function econOf(x: DeploymentRevenue, going: number): ProductEcon {
   const needPaid = x.needPaid ?? 0;
   const needFree = x.needFree ?? 0;
   const cutFree = x.cutFree ?? 0;
-  const needSeat = x.needSeat ?? 0;
   return {
     kind: chat ? 'chat' : 'sector',
-    seatDemand: x.seatDemand ?? 0,
-    seats: x.seats ?? 0, seatHours: x.seatHours ?? 0, seatPrice: x.seatPrice ?? 0, seatCost: x.seatCost ?? 0,
-    needSeat, needWork: chat ? 0 : Math.max(0, x.needH100e - needSeat),
+    partnerRevenue: x.partner?.revenue ?? 0,
     needPaid, needFree, cutFree, cutPaid: chat ? Math.max(0, x.cutH100e - cutFree) : 0,
     paidShare: chat && (x.users ?? 0) > 0 ? (x.subs ?? 0) / (x.users ?? 1) : 0,
     paidTarget: x.paidTarget ?? 0, going, wtp: CONSUMER_MKT.wtpMonth,
@@ -328,7 +318,7 @@ export function segmentShares(s: GameStateV2, mix: WorldMix, channel: Deployment
     }
     for (const def of SECTORS) {
       const m = mix.sec[r][def.id];
-      const sp = sectorSpend(s, r, def.id, mix);
+      const sp = sectorSpend(mix, r, def.id);
       tot += sp;
       for (let i = 0; i < n; i++) acc[i] += sp * m.share[i];
       if (pi >= 0) segs.push({ r, seg: def.id, w: sp, stock: m.share[pi], target: m.target[pi], tauDays: GOV_SECTORS.has(def.id) ? TAU_DAYS.gov : TAU_DAYS.sector });

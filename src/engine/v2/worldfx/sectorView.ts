@@ -9,7 +9,7 @@ import { TOKENS_PER_WORK_HOUR } from '../../../data/v2/workTypes';
 import type { DomainId, GameStateV2, RegionId, SectorId, SectorState } from '../types';
 import { worldMix, type WorldMix } from './mix';
 import { sectorSpendParts } from './revenue';
-import { SECTOR_COG, sectorTheta, seatTarget, wagePerHour } from './serving';
+import { SECTOR_COG, sectorTheta, wagePerHour } from './serving';
 import { sectorHoursOf, useIntensityOf, workerTarget } from './use';
 import { workBilling, workUse } from './readouts';
 
@@ -34,8 +34,6 @@ export interface SectorProviderRead {
   attention: number;
   capability: number;
   aiHours: number;
-  /** Seat price per seat-month ($; 0 = sells no seats). */
-  seatPrice: number;
 }
 
 export interface SectorRead {
@@ -62,23 +60,17 @@ export interface SectorRead {
   K: number;
   R: number;
   binding: SectorState['binding'];
-  /** Hours a year: person-hours of use and of the seat-holders [person-hours]; AI work-hours and the work demand H*
-   *  [work-hours], with its expansion factor 1 + η·CR. Seats sold (persons, providers that sell seats); paid-seat share
-   *  σ, its target, the going seat price ($/seat-month); spend by stream ($B/yr). */
-  hours: { person: number; seated: number; ai: number; demand: number };
+  /** Hours a year: person-hours of use [person-hours]; AI work-hours and the work demand H* [work-hours], with its
+   *  expansion factor 1 + η·CR; spend on the AI work-hours ($B/yr). */
+  hours: { person: number; ai: number; demand: number };
   expansion: number;
-  seats: number;
-  seat: number;
-  seatTarget: number;
-  seatPrice: number;
-  spend: { work: number; seat: number };
+  spend: number;
   /** Share-weighted price per work-hour and buyer's cost per AI work-hour ($). */
   price: number;
   buyerCost: number;
   /** Work type: cognitive domain weights (renormalised without PHYS), PHYS share, task length (h), verifiability,
-   *  horizon domain; median professional θ vs the best offer's fit (OOM); tokens per work-hour and per seat-holder's
-   *  person-hour of use. */
-  work: { weights: [DomainId, number][]; physW: number; H: number; v: number; horizon: DomainId; theta: number; bestFit: number; tokWork: number; tokSeat: number };
+   *  horizon domain; median professional θ vs the best offer's fit (OOM); tokens per work-hour. */
+  work: { weights: [DomainId, number][]; physW: number; H: number; v: number; horizon: DomainId; theta: number; bestFit: number; tokWork: number };
   providers: SectorProviderRead[];
   /** The player's customer stock and target here (0 without a product in this sector). */
   player: { share: number; target: number } | undefined;
@@ -93,8 +85,7 @@ export interface RegionWorkRead {
   workers: number;
   ai: number;
   perUse: number;
-  /** Paid seats sold, AI work-hours a year and the work demand H*, all sectors. */
-  seats: number;
+  /** AI work-hours a year and the work demand H*, all sectors. */
   aiHours: number;
   demand: number;
 }
@@ -122,14 +113,13 @@ function readSector(s: GameStateV2, mix: WorldMix, r: RegionId, sid: SectorId): 
     providers.push({
       key: p.key, open: p.open, share: m.share[i], target: m.target[i], fit: m.fit[i], cover: m.cover[i], price: m.prices[i],
       buyerCost: m.buyerCost[i], gate: m.gate[i], lev: m.lev[i], attention: m.person * m.lev[i], capability: m.cap[i] * room, aiHours: m.work[i],
-      seatPrice: m.seatPrices[i],
     });
   });
   providers.sort((a, b) => b.share - a.share || b.target - a.target);
   const Fcog = wsum > 0 ? aCog / wsum : 0;
   const physW = SECTOR_COG[sid].physW;
   const h = sectorHoursOf(st, sid);
-  const sp = sectorSpendParts(s, r, sid, mix);
+  const sp = sectorSpendParts(mix, r, sid);
   const pl = providers.find((p) => p.key === 'player');
   const work = SECTOR_WORK[sid];
   return {
@@ -137,13 +127,12 @@ function readSector(s: GameStateV2, mix: WorldMix, r: RegionId, sid: SectorId): 
     A: st.A, Astar: st.Astar, firms: 1 - Math.exp(-ECON.firmK * st.A),
     W: st.W, Wstar: workerTarget(def, r, st.F), use: h.H0 > 0 ? h.person / h.H0 : 0, h: useIntensityOf(sid), perUse: h.person > 0 ? h.ai / h.person : 0,
     F: st.F, Fcog, Fphys: physW > 0 ? Math.max(0, (st.F - (1 - physW) * Fcog) / physW) : 0, K: st.K, R: st.R, binding: st.binding,
-    hours: { person: h.person, seated: h.seated, ai: h.ai, demand: m.Hstar }, expansion: m.expansion,
-    seats: sp.seats, seat: st.seat ?? 0, seatTarget: seatTarget(sid, r, m.seatPrice, st.R), seatPrice: m.seatPrice,
-    spend: { work: sp.work, seat: sp.seat },
+    hours: { person: h.person, ai: h.ai, demand: m.Hstar }, expansion: m.expansion,
+    spend: sp.spend,
     price: m.price, buyerCost: m.pCost,
     work: {
       weights: SECTOR_COG[sid].w, physW, H: work.H, v: work.v, horizon: work.horizon, theta: sectorTheta(s.hidden.timeline, sid), bestFit: bestFit === -Infinity ? 0 : bestFit,
-      tokWork: tok(TOKENS_PER_WORK_HOUR), tokSeat: tok(work.tokens),
+      tokWork: tok(TOKENS_PER_WORK_HOUR),
     },
     providers,
     player: pl ? { share: pl.share, target: pl.target } : undefined,
@@ -160,7 +149,7 @@ export function sectorsView(s: GameStateV2, mix: WorldMix = worldMix(s)): { regi
     const b = bill.regions[r];
     const sectors = {} as Record<SectorId, SectorRead>;
     for (const def of SECTORS) sectors[def.id] = readSector(s, mix, r, def.id);
-    regions[r] = { work: { use: u.use, workers: u.workers, ai: u.ai, perUse: u.perUse, seats: b.seats, aiHours: b.ai, demand: b.demand }, sectors };
+    regions[r] = { work: { use: u.use, workers: u.workers, ai: u.ai, perUse: u.perUse, aiHours: b.ai, demand: b.demand }, sectors };
   }
   return { regions, providers: mix.providers.map((p) => ({ key: p.key, open: p.open })) };
 }
