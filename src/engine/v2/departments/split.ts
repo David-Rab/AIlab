@@ -15,7 +15,7 @@
 // AI 2027's usage table has no security compute line (research/11 #25): security is a $-spend lever only.
 import { FRONTIER_RUN_SHARE, SHARE_REF } from '../../../data/v2/calibration';
 import { ENG_REF_SHARE, MONITOR_STD_POOL_SHARE, REF_AGENT_SHARES } from '../../../data/v2/agents';
-import type { ComputeSplit, GameStateV2, LabId } from '../types';
+import type { ComputeSplit, GameStateV2, LabId, PlayerPolicies } from '../types';
 
 export const SPLIT_KEYS: (keyof ComputeSplit)[] = [
   'training', 'synthetic', 'experiments', 'routine', 'frontier', 'engineering', 'safetyAgents', 'monitors', 'safety', 'serving', 'idle',
@@ -120,30 +120,93 @@ export function withFixed(base: ComputeSplit, fixed: Partial<ComputeSplit>): Com
   return normalizeSplit(out);
 }
 
+// ── Locks (the Lab editor and Auto-split respect them) ──
+/** The group "AI staff & safety": the six small uses the Lab shows as one block (its total is set on its own row). */
+const GROUP_TUPLE = ['engineering', 'routine', 'frontier', 'safetyAgents', 'safety', 'monitors'] as const;
+export const SPLIT_GROUP: readonly (keyof ComputeSplit)[] = GROUP_TUPLE;
+export type SplitLocks = { lines: (keyof ComputeSplit)[]; group: boolean };
+const NO_LOCKS: SplitLocks = { lines: [], group: false };
+/** THE read of the player's locks (absent = nothing locked). */
+export const locksOf = (pol: PlayerPolicies): SplitLocks => pol.splitLocks ?? NO_LOCKS;
+/** A top-level editor row: a use outside the group, or the group as one. */
+export type SplitUnit = Exclude<keyof ComputeSplit, (typeof GROUP_TUPLE)[number]> | 'group';
+export const SPLIT_TOP: SplitUnit[] = ['training', 'synthetic', 'experiments', 'group', 'serving', 'idle'];
+
+/** Is this line locked for the editor? Safeguards (monitors) always is: it is set on Safety › Safeguards. */
+export const lineLocked = (l: SplitLocks, k: keyof ComputeSplit) => k === 'monitors' || l.lines.includes(k);
+/** Is this line off limits to Auto-split? A locked line, or any member of a locked group. */
+export const autoLocked = (l: SplitLocks, k: keyof ComputeSplit) => l.lines.includes(k) || (l.group && SPLIT_GROUP.includes(k));
+
+const groupSum = (sp: ComputeSplit) => SPLIT_GROUP.reduce((a, k) => a + sp[k], 0);
+const memberLocked = (sp: ComputeSplit, l: SplitLocks) => SPLIT_GROUP.reduce((a, k) => a + (lineLocked(l, k) ? sp[k] : 0), 0);
+const unitVal = (sp: ComputeSplit, u: SplitUnit) => (u === 'group' ? groupSum(sp) : sp[u]);
+/** A unit is locked when its own lock is on (the group: its total's lock, or every member locked). */
+const unitLocked = (l: SplitLocks, u: SplitUnit) => (u === 'group' ? l.group || SPLIT_GROUP.every((k) => lineLocked(l, k)) : lineLocked(l, u));
+/** What a unit cannot give up: all of it when locked; the group's locked members otherwise. */
+const frozen = (sp: ComputeSplit, l: SplitLocks, u: SplitUnit) => (unitLocked(l, u) ? unitVal(sp, u) : u === 'group' ? memberLocked(sp, l) : 0);
+
+/** Set the group's total: locked members keep their share, the unlocked ones rescale proportionally (equally if all 0). */
+function withGroupTotal(sp: ComputeSplit, l: SplitLocks, total: number): ComputeSplit {
+  const free = SPLIT_GROUP.filter((k) => !lineLocked(l, k));
+  return free.length ? rescaleTo(sp, free, Math.max(0, total - memberLocked(sp, l))) : sp;
+}
+/** The listed uses take `total` between them, proportionally to what they have (equally if none has anything). */
+function rescaleTo(sp: ComputeSplit, free: readonly (keyof ComputeSplit)[], total: number): ComputeSplit {
+  const sum = free.reduce((a, k) => a + sp[k], 0);
+  const out = { ...sp };
+  for (const k of free) out[k] = sum > 0 ? (sp[k] / sum) * total : total / free.length;
+  return out;
+}
+
+/** The slider range of a row and why it cannot move: `locked` (its own lock) or `others` (nothing left to give or take). */
+export function splitRange(sp: ComputeSplit, l: SplitLocks, key: SplitUnit | keyof ComputeSplit): { min: number; max: number; off?: 'locked' | 'others' } {
+  if (SPLIT_GROUP.includes(key as keyof ComputeSplit)) {
+    const k = key as keyof ComputeSplit;
+    if (lineLocked(l, k)) return { min: sp[k], max: sp[k], off: 'locked' };
+    const others = SPLIT_GROUP.filter((x) => x !== k);
+    if (others.every((x) => lineLocked(l, x))) return { min: sp[k], max: sp[k], off: 'others' };
+    return { min: 0, max: groupSum(sp) - others.reduce((a, x) => a + (lineLocked(l, x) ? sp[x] : 0), 0) };
+  }
+  const u = key as SplitUnit;
+  if (unitLocked(l, u)) return { min: unitVal(sp, u), max: unitVal(sp, u), off: 'locked' };
+  const others = SPLIT_TOP.filter((x) => x !== u);
+  if (others.every((x) => unitLocked(l, x))) return { min: unitVal(sp, u), max: unitVal(sp, u), off: 'others' };
+  return { min: frozen(sp, l, u), max: 1 - others.reduce((a, x) => a + frozen(sp, l, x), 0) };
+}
+
+/** Set one row exactly and rescale only the unlocked rows at its level (the group's members among themselves, keeping
+ *  the group total; the top-level rows, the group as one) so the level keeps its total. Clamped to splitRange. */
+export function moveSplit(sp: ComputeSplit, l: SplitLocks, key: SplitUnit | keyof ComputeSplit, value: number): ComputeSplit {
+  const r = splitRange(sp, l, key);
+  if (r.off) return sp;
+  const v = Math.max(r.min, Math.min(r.max, value));
+  if (SPLIT_GROUP.includes(key as keyof ComputeSplit)) {
+    const k = key as keyof ComputeSplit;
+    const free = SPLIT_GROUP.filter((x) => x !== k && !lineLocked(l, x));
+    const keep = SPLIT_GROUP.reduce((a, x) => a + (x !== k && lineLocked(l, x) ? sp[x] : 0), 0);
+    return normalizeSplit(rescaleTo({ ...sp, [k]: v }, free, groupSum(sp) - keep - v));
+  }
+  const u = key as SplitUnit;
+  const others = SPLIT_TOP.filter((x) => x !== u);
+  const free = others.filter((x) => !unitLocked(l, x));
+  const target = 1 - others.reduce((a, x) => a + frozen(sp, l, x), 0) - v; // what the free rows' adjustable parts share
+  const adj = Object.fromEntries(free.map((x) => [x, unitVal(sp, x) - frozen(sp, l, x)])) as Record<SplitUnit, number>;
+  const sum = free.reduce((a, x) => a + adj[x], 0);
+  const share = (x: SplitUnit) => (sum > 0 ? (adj[x] / sum) * target : target / free.length);
+  let out = { ...sp };
+  const gTotal = (u === 'group' ? v : free.includes('group') ? share('group') + memberLocked(sp, l) : groupSum(sp));
+  for (const x of free) if (x !== 'group') out[x] = frozen(sp, l, x) + share(x);
+  if (u !== 'group') out[u] = v;
+  if (u === 'group' || free.includes('group')) out = withGroupTotal(out, l, gTotal);
+  return normalizeSplit(out);
+}
+
 /** THE allocation function: a lab's allocation (shares of its total compute, summing to 1). Every reader goes through
  *  this (or poolsOf, its H100e). */
 export function allocOf(s: GameStateV2, lab: LabId = 'player'): ComputeSplit {
   if (lab === 'player') return s.player.split;
   const r = s.rivals.find((x) => x.core.id === lab)?.core ?? (s.china?.lab?.core.id === lab ? s.china.lab.core : undefined);
   return r?.split ?? { ...emptySplit(), idle: 1 };
-}
-
-/** Change one use for the player and take / give the difference from / to `from` (default idle), explicitly; what
- *  `from` cannot cover comes from every other use pro rata. */
-export function moveShare(s: GameStateV2, key: keyof ComputeSplit, value: number, from: keyof ComputeSplit = 'idle'): void {
-  const sp = { ...s.player.split };
-  const v = Math.max(0, Math.min(1, value));
-  const d = v - sp[key];
-  const take = d > 0 ? Math.min(d, sp[from]) : d;
-  sp[key] = v;
-  sp[from] -= take;
-  if (d > take + 1e-15) {
-    const rest = d - take;
-    const others = SPLIT_KEYS.filter((k) => k !== key && k !== from);
-    const sum = others.reduce((a, k) => a + sp[k], 0);
-    for (const k of others) sp[k] = sum > 0 ? sp[k] * Math.max(0, 1 - rest / sum) : 0;
-  }
-  s.player.split = normalizeSplit(sp);
 }
 
 export const SPLIT_PRESETS = ['reference', 'race', 'balanced', 'safety'] as const;
@@ -195,6 +258,13 @@ export function presetSplit(preset: SplitPreset, yr: number, cur?: ComputeSplit)
     for (const k of keys) out[k] = srcSum > 0 ? (g[grp] * src[k]) / srcSum : g[grp] / keys.length;
   }
   return normalizeSplit(out);
+}
+
+/** presetSplit with the locked lines (and a locked group's members) kept as they are: the preset's proportions apply to the rest. */
+export function presetSplitLocked(preset: SplitPreset, yr: number, cur: ComputeSplit, l: SplitLocks): ComputeSplit {
+  const next = presetSplit(preset, yr, cur);
+  const fixed = Object.fromEntries(SPLIT_KEYS.filter((k) => autoLocked(l, k)).map((k) => [k, cur[k]]));
+  return Object.keys(fixed).length ? withFixed(next, fixed) : next;
 }
 
 /** Apply an allocation for the player (normalised to 1, idle included). Any allocation is allowed: runs with no

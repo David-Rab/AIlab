@@ -76,7 +76,7 @@ function LeadChip({ s }: { s: GameStateV2 }) {
         Days your newest public model is ahead of each lab's newest (minus = behind): estimates from intel, with a 90% range.
       </TipCard>
     )}>
-      <div className="ts-click" data-test="lead" onClick={() => store.goto('overview', { anchor: 'leadtrack' })}>
+      <div className="ts-click" data-test="lead" onClick={() => store.goto('powers', { anchor: 'leadtrack' })}>
         <span className="ts-ic" style={{ color: nearest.id === 'china' ? C.china : C.rival }}><ICON.lead size={16} /></span>
         <div className="ts-col"><span className="ts-l"><Term id="lead">LEAD</Term></span><span className="ts-v num" data-home="leadNearest"><span className={d >= 0 ? 'tone-pos' : 'tone-neg'}>{Math.abs(d)} d</span> <span className="ts-sub">{word} {nearest.name}</span></span></div>
       </div>
@@ -215,13 +215,6 @@ function GameMenu() {
           <label className="ff-item">Import save
             <input type="file" accept=".json,application/json" style={{ display: 'none' }} onChange={async (e) => { const f = e.target.files?.[0]; if (f) st.importJson(await f.text()); close(); }} />
           </label>
-          <div className="ff-sep" />
-          <div className="ff-item small dim">Auto-pause (speeds 1–4)</div>
-          {([['pauseOnDecision', 'Decision'], ['pauseOnMilestone', 'Milestone'], ['pauseOnIncident', 'Incident / alert ≥ 3']] as const).map(([k, l]) => (
-            <label className="ff-item" key={k}>
-              <input type="checkbox" data-pref={k} checked={st.prefs[k]} onChange={(e) => st.setPrefs({ [k]: e.target.checked })} /> {l}
-            </label>
-          ))}
           <div className="ff-sep" />
           {!retire
             ? <button className="ff-item" data-test="retire-open" onClick={() => setRetire(true)}>Retire…</button>

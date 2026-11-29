@@ -158,3 +158,15 @@
 .rn-drawer .pf-kv { grid-template-columns: 160px 1fr; }
 .rn-nowt { gap: 10px; align-items: baseline; }
 .rn-nowt b { font-size: 16px; color: #fff; }
+.rn-pool .rn-pbar { display: flex; width: 100%; height: 14px; border-radius: 3px; overflow: hidden; background: #1a2330; }
+.rn-pbar .seg { display: block; height: 100%; }
+.rn-pbar .seg i { display: block; height: 100%; }
+.rn-pbar .seg.use:nth-child(odd) { background: #7a62c9; }
+.rn-pbar .seg.use:nth-child(even) { background: #9a87dd; }
+.rn-pbar .seg.stream { background: #5f7491; }
+.rn-pbar .seg.idle { background: repeating-linear-gradient(135deg, #59657a 0 3px, #262f3d 3px 6px); }
+.rn-unused { display: inline-block; margin-top: 6px; }
+.rn-shares { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.rn-share { display: grid; grid-template-columns: 220px 260px 48px 1fr; align-items: center; gap: 12px; font-size: 13px; }
+.rn-share .rn-sname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rn-share input.slider { width: 100%; }

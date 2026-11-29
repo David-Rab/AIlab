@@ -15,7 +15,8 @@ import type { GameStateV2 } from '../types';
 // 127: F1, the diffused know-how level (research.diffused); NpcLabState.rec and SimpleModel.recG are gone.
 // 128: corp, the corporate structure (design/corp/CORPORATE.md): player.charter, board without presets (extraSeats), setup.labKind/custom,
 // finance.stratVoting, partner interest/renewal/distribution fields, the division budget for any owner; 'acquired' and 'nationalized' endings gone.
-export const SCHEMA_REV = 128;
+// 129: uifix, China's leadHist in days (usLeadOverChina, was months); LogEntry.tag, tagSeen, policies.splitLocks (optional).
+export const SCHEMA_REV = 129;
 /** The oldest save that loads: a save below it is refused. */
 export const MIN_SCHEMA_REV = SCHEMA_REV;
 /** What the player is told when a save is older than MIN_SCHEMA_REV. */

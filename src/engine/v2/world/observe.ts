@@ -10,9 +10,9 @@
 import { hasCommitment } from '../actors/commitments';
 import { versionMilestones } from '../departments/workfit';
 import { lagDays } from '../models/capability';
-import { CHINA_ID, otherLabs, PLAYER_ID, versionById } from '../models/labs';
+import { CHINA_ID, otherLabs, PLAYER_ID, publicG, versionById } from '../models/labs';
 import { DAYS_PER_MONTH, persOf } from '../npc/lab';
-import { publicOf } from '../npc/public';
+import { publicOf, sigmaOf } from '../npc/public';
 import { RELEASE_CADENCE_DAYS } from '../../../data/v2/npcLabs';
 import { consumerUsers } from '../worldfx/revenue';
 import { worldMix, type WorldMix } from '../worldfx/mix';
@@ -149,13 +149,30 @@ export function frontier(s: GameStateV2): Frontier {
   return { lab, G: lab ? gOf[lab] ?? null : null, behindMonths, lagMonths: lag };
 }
 
-/** The best US public level over China's, in months (positive: the US leads); null if either shows no public model. */
-export function usLeadOverChinaMonths(s: GameStateV2, f: Frontier = frontier(s)): number | null {
-  const c = f.lagMonths[CHINA_ID];
-  if (c === undefined) return null;
-  let us = Infinity;
-  for (const id of Object.keys(f.lagMonths)) if (id !== CHINA_ID && f.lagMonths[id]! < us) us = f.lagMonths[id]!;
-  return Number.isFinite(us) ? c - us : null;
+/** The best US lab's lead over China (days, positive = the US ahead; designer 2026-11-29): the most any US lab (the player
+ *  or an active US NPC lab) is ahead of China's newest public model, on the one lead clock (models/capability.ts lagDays:
+ *  public models, along the leader's stepped line; the leadDays family). `seen`:
+ *  - 'truth': what China's government reacts to (chinagov.ts tension and talks); it is not limited by the player's intel.
+ *  - 'player': the player's estimate, leadDays' convention (actors/intel.ts): an NPC lab's position is read through its last
+ *    report (reported lag − true lag, held to the next report), China's and the US lab's; sd = the public months-behind
+ *    sigmas in days (both labs' for an NPC US lab, China's alone against the player).
+ *  `lab` is the US lab with the largest lead. null when China or every US lab shows no public model. */
+export function usLeadOverChina(s: GameStateV2, seen: 'truth' | 'player'): { days: number; sd: number; lab: LabId } | null {
+  const cn = s.china.lab;
+  if (cn.core.status !== 'active' || !cn.publicModel) return null;
+  const err = (r: RivalLab) => (seen === 'player' && r.npc ? publicOf(s, r).lagDays - r.npc.d : 0);
+  const sdOf = (r: RivalLab) => (seen === 'player' ? sigmaOf(r.core.id, 'monthsBehind') * DAYS_PER_MONTH : 0);
+  const cErr = err(cn);
+  const cSd = sdOf(cn);
+  const us: { days: number; sd: number; lab: LabId }[] = [];
+  if (Number.isFinite(publicG(s, PLAYER_ID))) us.push({ days: lagDays(s, CHINA_ID, PLAYER_ID) + cErr, sd: cSd, lab: PLAYER_ID });
+  for (const r of s.rivals) {
+    if (r.core.status !== 'active' || !r.publicModel) continue;
+    us.push({ days: lagDays(s, CHINA_ID, r.core.id) + cErr - err(r), sd: Math.hypot(cSd, sdOf(r)), lab: r.core.id });
+  }
+  let best: { days: number; sd: number; lab: LabId } | null = null;
+  for (const u of us) if (!best || u.days > best.days) best = u;
+  return best;
 }
 
 /** The lab's share of AI users: the mean of its consumer user share (US and ROW by users) and its enterprise customer share

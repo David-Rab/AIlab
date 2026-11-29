@@ -6,14 +6,14 @@ import { choiceView, choiceVote, eventDef } from '../../../engine/v2';
 import type { GameStateV2 } from '../../../engine/v2';
 import { store } from '../store';
 import { Rich, VoteStrip } from '../ui';
-import { ActionCard, CauseChain, GoBtn, type GoTarget } from '../kit';
+import { ActionCard, GoBtn, type GoTarget } from '../kit';
 import { ICON } from '../icons';
 import { KIND_ICON, kindTag, logRoute, openRoute, Ring } from './AlertQueue';
-import { watchItems } from './watch';
+import { needItems } from './tags';
 
 /** Which Watch rules explain an event, by event id first, then by its kind. */
-const WHY_BY_EVENT: Record<string, string[]> = { E01: ['unseen'] };
-const WHY_BY_KIND: Record<string, string[]> = { finance: ['runway', 'board'], company: ['morale', 'idle'], model: ['unseen', 'stale'], incident: ['incident', 'unseen'], research: ['unseen'], alert: ['unseen', 'incident'] };
+const WHY_BY_EVENT: Record<string, string[]> = { E01: ['unseenTraits'] };
+const WHY_BY_KIND: Record<string, string[]> = { finance: ['runway', 'boardLow'], company: ['moraleLow', 'chipsIdle'], model: ['unseenTraits'], incident: ['incident', 'unseenTraits'], research: ['unseenTraits'], alert: ['unseenTraits', 'incident'] };
 /** Lasting fixes per kind when no Watch rule matches. */
 const FIXES: Record<string, { to: GoTarget; label: string }[]> = {
   finance: [{ to: { panel: 'finance', anchor: 'raise' }, label: 'Raise capital' }, { to: { panel: 'finance', anchor: 'ledger' }, label: 'Cut contracts' }],
@@ -23,7 +23,7 @@ const FIXES: Record<string, { to: GoTarget; label: string }[]> = {
   gov: [{ to: { panel: 'powers' }, label: 'Powers' }],
   public: [{ to: { panel: 'powers' }, label: 'Public' }],
   china: [{ to: { panel: 'powers' }, label: 'China' }, { to: { panel: 'lab', tab: 'security' }, label: 'Security' }],
-  rival: [{ to: { panel: 'overview', anchor: 'leadtrack' }, label: 'Lead track' }],
+  rival: [{ to: { panel: 'powers', anchor: 'leadtrack' }, label: 'The race' }],
   world: [{ to: { panel: 'world' }, label: 'World' }],
 };
 
@@ -71,7 +71,7 @@ export function DecisionModal({ s }: { s: GameStateV2 }) {
   const Icon = KIND_ICON[def.icon] ?? ICON.decision;
   const left = p.deadline - s.time.day;
   const ids = WHY_BY_EVENT[def.id] ?? WHY_BY_KIND[def.icon] ?? [];
-  const why = watchItems(s).filter((w) => ids.includes(w.id));
+  const why = needItems(s, (id) => ids.includes(id));
   const fixes = why.length ? why.map((w) => ({ to: w.go, label: w.goLabel })) : FIXES[def.icon] ?? [];
   return (
     <div className="modal-backdrop">
@@ -89,7 +89,7 @@ export function DecisionModal({ s }: { s: GameStateV2 }) {
         {why.length > 0 && (
           <div className="dm2-why">
             <div className="tip-cap">Why this happened</div>
-            {why.map((w) => <div key={w.id} className="dm2-chain"><CauseChain links={w.chain.map((c) => ({ label: c.label, icon: c.icon, kind: c.kind }))} /><span className="dim small">{w.why}</span></div>)}
+            {why.map((w) => <div key={w.type} className="dm2-chain"><span className="small">{w.text}</span></div>)}
           </div>
         )}
         <div className="dm2-choices" style={{ gridTemplateColumns: `repeat(${Math.min(3, def.choices.length)}, minmax(0, 1fr))` }}>

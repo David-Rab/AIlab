@@ -1,15 +1,17 @@
 // v2 component kit (DESIGN-SYSTEM §4): cards, tabs, gauges, cause chains, go buttons, pills, option tiles and the
 // action card with before→after bars. Presentational: data comes in through props (plus read-only selectors for
 // meterOf). IA markers: `home` sets data-home (one home per datum), `Ref` sets data-ref (a link, never the value).
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import type { ActionView, CostLine, GameStateV2 } from '../../engine/v2';
-import { activeRivals, leadDays } from '../../engine/v2';
+import { activeRivals, dateOf, fmtDate, leadDays } from '../../engine/v2';
 import { C } from './theme';
 import * as F from './fmt';
 import { ICON } from './icons';
 import { store } from './store';
 import { Rich, Term, termEntry, Tip, TipCard, pctAmt, unitAmt } from './ui';
+import { tabLabel, tagGroup, tagsBySub } from './shell/tags';
+import type { TagItem, Tone } from './shell/tags';
 
 // ───────── layout ─────────
 export function Card({ title, sub, right, children, home, id, className, term }: { title?: ReactNode; sub?: ReactNode; right?: ReactNode; children?: ReactNode; home?: string; id?: string; className?: string; term?: string }) {
@@ -39,17 +41,22 @@ export function PanelHead({ icon: Icon, title, sub, right, tabs }: { icon: Lucid
     </div>
   );
 }
-export interface TabDef { id: string; label: string; icon?: LucideIcon; badge?: ReactNode }
-/** Tabs bound to store.tab[panel]. */
+export interface TabDef { id: string; label: string; icon?: LucideIcon }
+/** Tabs bound to store.tab[panel]. The only badge a tab carries is its tag pill (shell/tags.ts). */
 export function Tabs({ panel, tabs, def }: { panel: string; tabs: TabDef[]; def?: string }) {
   const cur = store.tab[panel] ?? def ?? tabs[0].id;
+  const tags = store.state ? tagsBySub(store.state) : {};
   return (
     <div className="tabs2" data-tabs={panel}>
-      {tabs.map((t) => (
-        <button key={t.id} className={`tab2 ${cur === t.id ? 'on' : ''}`} data-tab={t.id} onClick={() => store.setTab(panel, t.id)}>
-          {t.icon && <t.icon size={14} />}{t.label}{t.badge !== undefined && t.badge !== 0 && t.badge !== '' && <span className="tab2-badge">{t.badge}</span>}
-        </button>
-      ))}
+      {tabs.map((t) => {
+        const g = tags[`${panel}.${t.id}`];
+        const btn = (
+          <button className={`tab2 ${cur === t.id ? 'on' : ''}`} data-tab={t.id} onClick={() => store.setTab(panel, t.id)}>
+            {t.icon && <t.icon size={14} />}{t.label}{g && <TagPill n={g.n} tone={g.tone} id={`${panel}.${t.id}`} />}
+          </button>
+        );
+        return g ? <Tip key={t.id} content={() => <TagList items={g.items} />}>{btn}</Tip> : <Fragment key={t.id}>{btn}</Fragment>;
+      })}
     </div>
   );
 }
@@ -79,25 +86,34 @@ export function Pill({ kind = 'neu', children, title }: { kind?: 'cost' | 'gain'
   const pill = <span className={`pill2 ${kind}`}>{children}</span>;
   return title ? <Tip content={() => <TipCard title={children}>{title}</TipCard>}>{pill}</Tip> : pill;
 }
-export interface ChainLink { label: ReactNode; icon?: LucideIcon; kind?: 'root' | 'bad' | 'mid'; to?: GoTarget; tip?: () => ReactNode }
-/** Cause chain: root (amber, actionable) ▸ … ▸ symptom (red). Each link may jump or explain. */
-export function CauseChain({ links }: { links: ChainLink[] }) {
+/** The one tag badge (nav items and sub-tabs): count and tone; red adds "!" so it never rests on colour alone. */
+export function TagPill({ n, tone, id }: { n: number; tone: Tone; id: string }) {
+  return <span className={`tag-pill ${tone}`} data-tag-tone={tone} data-tag-pill={id}>{tone === 'bad' && <b className="tag-bang">!</b>}{n}</span>;
+}
+const TONE_DOT: Record<Tone, string> = { info: 'var(--und)', warn: 'var(--watch)', bad: 'var(--bad)' };
+/** The hover list of a tag: needs first, then new items; one line each (the sub-tab's name when `byTab`). `hint` is the click line. */
+export function TagList({ items, byTab, hint }: { items: TagItem[]; byTab?: boolean; hint?: ReactNode }) {
+  const s = store.state;
+  if (!s || !items.length) return null;
+  const parts = (['need', 'new'] as const).map((k) => items.filter((i) => i.kind === k)).filter((l) => l.length);
   return (
-    <span className="chain2">
-      {links.map((l, i) => {
-        const body = (
-          <span className={`lk ${l.kind ?? 'mid'} ${l.to ? 'click' : ''}`} onClick={l.to ? () => store.goto(l.to!.panel, l.to) : undefined}>
-            {l.icon && <l.icon size={12} />}{l.label}
-          </span>
-        );
-        return (
-          <span key={i} className="chain2-it">
-            {i > 0 && <span className="ar">›</span>}
-            {l.tip ? <Tip content={l.tip}>{body}</Tip> : body}
-          </span>
-        );
-      })}
-    </span>
+    <div className="taglist" data-test="taglist">
+      {parts.map((l) => (
+        <div key={l[0].kind} className="taglist-sec">
+          <div className="taglist-cap">{l[0].kind === 'need' ? 'Needs you' : 'New in'} {l[0].kind === 'need' ? '· ' : ''}{tagGroup(l[0])}</div>
+          {l.map((it, i) => (
+            <div key={i} className="taglist-row" data-tag-item={it.type}>
+              <span className="taglist-dot" style={{ background: TONE_DOT[it.sev] }} />
+              {byTab && <span className="taglist-tab">{tabLabel(it.panel, it.tab)}</span>}
+              <span className="taglist-txt">{it.text}</span>
+              {it.day !== undefined && <span className="taglist-date">{fmtDate(dateOf(s, it.day))}</span>}
+              {it.kind === 'need' && <button className="taglist-go" data-tag-go={it.type} onClick={() => store.goto(it.go.panel, it.go)}>{it.goLabel} ›</button>}
+            </div>
+          ))}
+        </div>
+      ))}
+      {hint && <div className="taglist-hint">{hint}</div>}
+    </div>
   );
 }
 

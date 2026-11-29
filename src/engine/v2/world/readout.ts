@@ -10,7 +10,7 @@ import { decimalYear } from '../core/time';
 import { robotOutput } from '../worldfx/robots';
 import { automationShare } from '../worldfx/readouts';
 import { worldMix } from '../worldfx/mix';
-import { attention, frontier as publicFrontier, govMilestones, incidentHeat, publicMilestones, usLeadOverChinaMonths, type MilestoneBoard } from './observe';
+import { attention, frontier as publicFrontier, govMilestones, incidentHeat, publicMilestones, usLeadOverChina, type MilestoneBoard } from './observe';
 import type { GameStateV2, LabId } from '../types';
 
 export interface LabReadout {
@@ -33,8 +33,8 @@ export interface WorldReadout {
   labs: LabReadout[];
   frontier: { lab: LabId | null; G: number | null };
   /** W2 shared inputs (observe.ts): the public frontier holder, the milestones shown publicly (index to first day and lab) and
-   *  those the US government sees, the world's incident heat and the US lead over China (months). */
-  observe: { frontierHolder: LabId | null; publicMilestones: MilestoneBoard; govMilestones: MilestoneBoard; incidentHeat: number; usLeadOverChinaMonths: number | null };
+   *  those the US government sees, the world's incident heat and the US lead over China (days, as Beijing sees it: usLeadOverChina 'truth'). */
+  observe: { frontierHolder: LabId | null; publicMilestones: MilestoneBoard; govMilestones: MilestoneBoard; incidentHeat: number; usLeadOverChinaDays: number | null };
   public: { concern: number; approval: number };
   /** W5 (usgov.ts): the security stage, trust in the player, oversight, consolidation and the conditional laws in force (id to day). */
   usgov: { stage: number; stageDay: Partial<Record<number, number>>; trust: number; oversight: boolean; consolidated: string; laws: Partial<Record<string, number>> };
@@ -72,7 +72,7 @@ export function worldReadout(s: GameStateV2): WorldReadout {
     id, kind, G: fin(publicG(s, id)), monthsBehind: behind(id, top), milestoneDays: { ...(labCore(s, id)?.milestoneDays ?? {}) },
     attention: fin(attention(s, id, pf, mix))!,
   }));
-  const usLead = usLeadOverChinaMonths(s, pf);
+  const usLead = usLeadOverChina(s, 'truth');
   // China's gap to the US frontier (the best US lab: the NPC labs and the observer player).
   let usTop: LabId | null = null;
   let usG = -Infinity;
@@ -84,7 +84,7 @@ export function worldReadout(s: GameStateV2): WorldReadout {
     day: s.time.day, year: Math.round(decimalYear(s) * 1000) / 1000,
     labs,
     frontier: { lab: top, G: fin(topG) },
-    observe: { frontierHolder: pf.lab, publicMilestones: publicMilestones(s), govMilestones: govMilestones(s), incidentHeat: fin(incidentHeat(s))!, usLeadOverChinaMonths: usLead === null ? null : fin(usLead) },
+    observe: { frontierHolder: pf.lab, publicMilestones: publicMilestones(s), govMilestones: govMilestones(s), incidentHeat: fin(incidentHeat(s))!, usLeadOverChinaDays: usLead === null ? null : fin(usLead.days) },
     public: { concern: fin(s.public.concern)!, approval: fin(s.public.approval)! },
     usgov: { stage: s.usgov.stage, stageDay: { ...s.usgov.stageDay }, trust: fin(s.usgov.trust)!, oversight: s.usgov.oversight, consolidated: s.usgov.consolidated, laws: { ...s.usgov.laws } },
     chinagov: { tension: s.chinagov.tension, talks: s.chinagov.talks, treaty: s.chinagov.treaty, centralised: s.chinagov.centralised, labCompute: fin(s.china.lab.core.computeOnline)! },

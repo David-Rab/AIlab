@@ -114,7 +114,7 @@ export function placeOrder(s: GameStateV2, ctx: SystemCtx, term: number, qty: nu
       yearStats(s).capexChips += qt.now;
     }
     const first = dateOf(s, dayOfQuarter(s.time.startDate, qt.dueQ));
-    ctx.log('finance', `Signed ${qt.quarters} quarters of ${opts.payee ? `${opts.payee} ` : ''}chip supply: ${(qty / 1e6).toFixed(2)}M H100e a quarter at $${qt.prices![0].toFixed(1)}K falling to $${qt.prices![qt.quarters - 1].toFixed(1)}K (${Math.round(qt.discount * 100)}% firm discount). First tranche in Q${Math.floor(first.getUTCMonth() / 3) + 1} ${first.getUTCFullYear()}.`);
+    ctx.log('finance', `Signed ${qt.quarters} quarters of ${opts.payee ? `${opts.payee} ` : ''}chip supply: ${(qty / 1e6).toFixed(2)}M H100e a quarter at $${qt.prices![0].toFixed(1)}K falling to $${qt.prices![qt.quarters - 1].toFixed(1)}K (${Math.round(qt.discount * 100)}% firm discount). First tranche in Q${Math.floor(first.getUTCMonth() / 3) + 1} ${first.getUTCFullYear()}.`, 1, undefined, 'contractSigned');
     return o;
   }
   const prepay = qt.prepay;
@@ -187,7 +187,7 @@ export function addCloud(s: GameStateV2, ctx: SystemCtx, h100e: number, quarters
   s.player.cloud.push(c);
   // Capacity financed by the provider instead of your balance sheet (test F8): equivalent owned capex.
   yearStats(s).cloudFinanced += (h100e * (s.market.listPrice * (1 + MARKET.networkShare) + 10 * s.power.kWPerH100e)) / 1e6;
-  ctx.log('finance', `${provider}: ${(h100e / 1e6).toFixed(2)}M H100e for ${n} quarters from $${((first * 4 * 1e6) / Math.max(1, h100e)).toFixed(1)}K/H100e-yr${firm ? '' : ' (cancellable, spot-indexed)'}.`);
+  ctx.log('finance', `${provider}: ${(h100e / 1e6).toFixed(2)}M H100e for ${n} quarters from $${((first * 4 * 1e6) / Math.max(1, h100e)).toFixed(1)}K/H100e-yr${firm ? '' : ' (cancellable, spot-indexed)'}.`, 1, undefined, 'contractSigned');
   return c;
 }
 

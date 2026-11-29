@@ -496,7 +496,7 @@ function deliver(s: GameStateV2, ctx: SystemCtx, orderId: string, qty: number): 
     addLedger(s, { id: `L-fin-${o.id}-${s.time.day}`, payee: LESSOR, kind: 'finLease', perQuarter: (pay * crf(o.leaseRate, years)) / 4, startDay: s.time.day, endDay: s.time.day + years * 365, cancellableNoticeQ: null, penalty: 0, rate: o.leaseRate });
     ys.spvFinanced += pay;
     ys.capexChipsFinanced = (ys.capexChipsFinanced ?? 0) + pay;
-    ctx.log('finance', `${LESSOR} pays $${pay.toFixed(1)}B for delivered chips; lease $${(pay * crf(o.leaseRate, years)).toFixed(2)}B a year for ${years} years.`);
+    ctx.log('finance', `${LESSOR} pays $${pay.toFixed(1)}B for delivered chips; lease $${(pay * crf(o.leaseRate, years)).toFixed(2)}B a year for ${years} years.`, 1, undefined, 'chipsDelivered');
     return advanceTranche(o);
   }
   if (pay > 0 && o.pay === 'loan') drawDebt(s, ctx, 'gpuTerm', Math.min(pay * DEBT_SIZING.chipLTV * DEBT_SIZING.chipHaircut, debtHeadroom(s, 'gpuTerm').max));
@@ -504,6 +504,7 @@ function deliver(s: GameStateV2, ctx: SystemCtx, orderId: string, qty: number): 
     bookCash(s, ctx, -pay, 'compute', 'chip delivery', `${(qty / 1e6).toFixed(2)}M H100e`);
     ys.capexChips += pay;
   }
+  ctx.log('company', `${qty >= 1e6 ? `${(qty / 1e6).toFixed(2)}M` : `${(qty / 1e3).toFixed(0)}k`} H100e delivered.`, 1, undefined, 'chipsDelivered');
   advanceTranche(o);
 }
 /** Tranche orders: next quarter's tranche stays open until ltaEndQ. */

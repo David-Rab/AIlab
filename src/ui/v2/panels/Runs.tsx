@@ -6,13 +6,13 @@ import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, Check, ChevronRight, ClipboardCheck, Cpu, Crosshair, Layers, Loader, Minimize2, SlidersHorizontal, X, type LucideIcon } from 'lucide-react';
 import { LEVEL_KNOTS } from '../../../data/v2/calibration';
 import {
-  dateOf, evalQueueView, fmtDate, idleTrainingShare, MILESTONE_NAMES, poolAllocation, runEtaDays, runHistory, runStall, streamShare,
+  dateOf, evalQueueView, fmtDate, idleTrainingShare, MILESTONE_NAMES, poolAllocation, poolsOf, POOL_SHARE_RANGE, runEtaDays, runHistory, runStall, streamShare,
   type RunHistoryRow, type RunLane,
 } from '../../../engine/v2';
 import type { GameStateV2 } from '../../../engine/v2';
 import { store } from '../store';
 import { ActBtn, Limit, Term, Tip, TipCard } from '../ui';
-import { Card, Ref } from '../kit';
+import { Card } from '../kit';
 import * as F from '../fmt';
 import { fmtParams } from './Models';
 
@@ -45,6 +45,7 @@ export function RunsView({ s }: { s: GameStateV2 }) {
   return (
     <div className="rn" data-test="runs-view">
       <Timeline s={s} rows={d.rows} alloc={d.alloc} evals={d.evals} onOpen={setOpen} />
+      <PoolShares s={s} rows={d.rows} alloc={d.alloc} />
       <div className="rn-low">
         <ForecastPanel s={s} rows={d.rows} alloc={d.alloc} onOpen={setOpen} />
         <RunningNow s={s} rows={running} alloc={d.alloc} onOpen={setOpen} />
@@ -71,9 +72,6 @@ function Timeline({ s, rows, alloc, evals, onOpen }: { s: GameStateV2; rows: Run
   const x = (t: number) => ((t - lo) / span) * 100;
   const pc = (t: number) => `${x(t).toFixed(3)}%`;
   const months = monthTicks(s, lo, hi);
-  const alloc0 = [...alloc.entries()].filter(([, v]) => v > 1e-6);
-  const stream = streamShare(s);
-  const idle = idleTrainingShare(s);
   const labelled = new Map<RunLane, number>();
   const label = (r: RunHistoryRow): string | undefined => {
     const n = r.run.status === 'done' ? (r.result ? (r.lane === 'pre' ? `base ${r.result.name}` : r.result.name) : undefined) : `${r.title} · ${F.pct(r.run.flopDone / Math.max(1, r.run.flopNeeded))}`;
@@ -122,19 +120,6 @@ function Timeline({ s, rows, alloc, evals, onOpen }: { s: GameStateV2; rows: Run
         ))}
         <div className="rn-lane rn-axis"><span /><div className="rn-track">{months.map((m) => <Tip key={m.d} content={() => <TipCard title={fmtDate(dateOf(s, m.d))}>Month start.</TipCard>}><span className="rn-tick" style={{ left: pc(m.d) }}>{m.label}</span></Tip>)}<b className="rn-today" style={{ left: pc(day) }}><span>today</span></b></div></div>
         <div className="rn-now-line" style={{ left: `calc(170px + (100% - 170px) * ${x(day) / 100})` }} />
-      </div>
-      <div className="rn-compute" data-test="runs-compute">
-        <Cpu size={14} className="dim" /><Term id="trainingPool">Training compute</Term><span className="dim small">now</span>
-        <Tip content={() => <TipCard title={<Term id="trainingPool">Training compute now</Term>} rows={[
-          ...alloc0.map(([id, v]) => ({ label: rows.find((r) => r.run.id === id)?.title ?? id, value: F.pct(v) })),
-          ...(stream > 0 ? [{ label: <Term id="stream">Continual learning</Term>, value: F.pct(stream) }] : []),
-          { label: <Term id="idleCompute">Idle</Term>, value: F.pct(idle) },
-        ]} footer="The training compute itself is set on LAB.">How today&apos;s training compute splits between runs.</TipCard>}>
-          <span className="rn-cbar">{alloc0.map(([id, v]) => <i key={id} className="use" style={{ width: `${v * 100}%` }} />)}{stream > 0 && <i className="stream" style={{ width: `${stream * 100}%` }} />}<i className="idle" style={{ width: `${idle * 100}%` }} /></span>
-        </Tip>
-        <Tip content={() => <TipCard title={<Term id="trainingPool">Training compute now</Term>} rows={[...alloc0.map(([id, v]) => ({ label: rows.find((r) => r.run.id === id)?.title ?? id, value: F.pct(v) })), ...(stream > 0 ? [{ label: 'Continual learning', value: F.pct(stream) }] : []), { label: 'Idle', value: F.pct(idle) }]}>Shares of today&apos;s training compute.</TipCard>}><span className="small" data-test="spare-share">{alloc0.map(([id, v]) => <span key={id}><b className="num">{F.pct(v)}</b> {rows.find((r) => r.run.id === id)?.title ?? ''} · </span>)}{stream > 0 && <span><b className="num">{F.pct(stream)}</b> continual learning · </span>}<b className={`num ${idle > 0.005 ? 'tone-warn' : ''}`}>{F.pct(idle)}</b> idle</span></Tip>
-        <Limit id="run.stream" tone={stream > 0 ? 'warn' : 'quiet'}>{stream > 0 ? 'continual learning first' : 'continual learning: off'}</Limit>
-        <button className="dv-chip" onClick={() => store.goto('lab')}>LAB <ChevronRight size={11} /></button>
       </div>
     </Card>
   );
@@ -205,6 +190,68 @@ function ForecastPanel({ s, rows, alloc, onOpen }: { s: GameStateV2; rows: RunHi
   );
 }
 
+// ───────── training pool and run shares (L1) ─────────
+/** The training pool as one bar (each running run's actual share, the continual-learning stream, unused) and a slider per
+ *  running run for what it asks. Asks over the pool are scaled down together (poolAllocation); asks under it leave compute
+ *  unused, which runs experiments and data generation. */
+function PoolShares({ s, rows, alloc }: { s: GameStateV2; rows: RunHistoryRow[]; alloc: Map<string, number> }) {
+  const live = rows.filter((r) => r.run.status === 'running');
+  if (!live.length) return null;
+  const stream = streamShare(s);
+  const unused = idleTrainingShare(s);
+  const pool = poolsOf(s).training;
+  const name = (r: RunHistoryRow) => r.title;
+  const unusedNote = unused > 0.005;
+  return (
+    <Card className="rn-pool" home="runShares" title={<span className="row-i"><Cpu size={15} /><Term id="trainingPool">Training compute</Term></span>} sub="what each running run asks for, and what it gets"
+      right={<button className="dv-chip" onClick={() => store.goto('lab')}>LAB <ChevronRight size={11} /></button>}>
+      <div className="rn-pbar" data-test="pool-bar">
+        {live.map((r) => {
+          const got = alloc.get(r.run.id) ?? 0;
+          return (
+            <Tip key={r.run.id} className="seg use" style={{ width: `${got * 100}%` }} content={() => <TipCard title={name(r)} value={F.pct(got)} rows={[{ label: 'Asks', value: F.pct(r.run.poolShare) }, { label: 'Gets', value: F.pct(got) }, { label: 'Compute', value: `${F.h100e(got * pool)} H100e` }]}>This run's share of the training compute today.</TipCard>}>
+              <i />
+            </Tip>
+          );
+        })}
+        {stream > 0 && (
+          <Tip className="seg stream" style={{ width: `${stream * 100}%` }} content={() => <TipCard title={<Term id="stream">Continual learning</Term>} value={F.pct(stream)} rows={[{ label: 'Compute', value: `${F.h100e(stream * pool)} H100e` }]}>Takes its share first; runs share what is left.</TipCard>}>
+            <i />
+          </Tip>
+        )}
+        <Tip className="seg idle" style={{ width: `${unused * 100}%` }} content={() => <TipCard title={<Term id="idleCompute">Unused</Term>} value={F.pct(unused)} rows={[{ label: 'Compute', value: `${F.h100e(unused * pool)} H100e` }]}>Training compute no run asks for. It runs research experiments and data generation.</TipCard>}>
+          <i />
+        </Tip>
+      </div>
+      <Limit id="run.stream" tone={stream > 0 ? 'warn' : 'quiet'}>{stream > 0 ? 'continual learning first' : 'continual learning: off'}</Limit>
+      {unusedNote && (
+        <Tip content={() => <TipCard title="Unused training compute" value={F.pct(unused)}>The runs ask for less than the pool. Raise a run's share to finish it sooner; the rest runs experiments and data generation.</TipCard>}>
+          <span className="small tone-warn rn-unused" data-test="pool-unused">{F.pct(unused)} of training compute unused</span>
+        </Tip>
+      )}
+      <div className="rn-shares">
+        {live.map((r) => {
+          const got = alloc.get(r.run.id) ?? 0;
+          const scaled = got > 0 && got < r.run.poolShare - 0.005;
+          return (
+            <div key={r.run.id} className="rn-share" data-run={r.run.id}>
+              <span className="rn-sname">{name(r)}</span>
+              <Tip content={() => <TipCard title={<Term id="poolShare">Training share</Term>} value={F.pct(r.run.poolShare)}>How much of the training compute this run asks for.</TipCard>}>
+                <input className="slider" type="range" min={POOL_SHARE_RANGE[0]} max={POOL_SHARE_RANGE[1]} step={0.01} value={r.run.poolShare} data-test="run-share" data-value={r.run.id} aria-label={`${name(r)} training share`}
+                  onChange={(e) => store.act('runs.setShare', { runId: r.run.id, share: Number(e.target.value) })} />
+              </Tip>
+              <Tip content={() => <TipCard title={<Term id="poolShare">Training share</Term>} value={F.pct(r.run.poolShare)}>How much of the training compute this run asks for.</TipCard>}><b className="num">{F.pct(r.run.poolShare)}</b></Tip>
+              {scaled
+                ? <Tip content={() => <TipCard title="Scaled down" value={F.pct(got)} rows={[{ label: 'Asks', value: F.pct(r.run.poolShare) }, { label: 'Gets', value: F.pct(got) }]}>The runs ask for more than the training compute left after continual learning, so every run is scaled down by the same factor.</TipCard>}><span className="small tone-warn">scaled to {F.pct(got)}</span></Tip>
+                : <Tip content={() => <TipCard title="Gets" value={F.pct(got)} rows={[{ label: 'Asks', value: F.pct(r.run.poolShare) }, { label: 'Gets', value: F.pct(got) }]}>What this run receives of the training compute.</TipCard>}><span className="small dim">gets {F.pct(got)}</span></Tip>}
+            </div>
+          );
+        })}
+      </div>
+    </Card>
+  );
+}
+
 // ───────── running now (L1) ─────────
 function RunningNow({ s, rows, alloc, onOpen }: { s: GameStateV2; rows: RunHistoryRow[]; alloc: Map<string, number>; onOpen: (id: string) => void }) {
   const r = [...rows].sort((a, b) => (alloc.get(b.run.id) ?? 0) - (alloc.get(a.run.id) ?? 0))[0];
@@ -220,7 +267,6 @@ function RunningNow({ s, rows, alloc, onOpen }: { s: GameStateV2; rows: RunHisto
   const run = r.run;
   const done = Math.min(1, run.flopDone / Math.max(1, run.flopNeeded));
   const eta = runEtaDays(s, run, alloc);
-  const got = alloc.get(run.id) ?? 0;
   const stall = runStall(s, run) ?? (run.status === 'paused' ? 'Paused: your safety framework holds frontier training' : undefined);
   const ms = r.forecast ? milestoneAt(r.forecast.mid) : undefined;
   const plan = run.base ? `new base · ${fmtParams(run.base.params)} parameters` : r.from ? `${r.lane === 'distil' ? 'from' : 'on'} ${r.from}` : '';
@@ -233,11 +279,6 @@ function RunningNow({ s, rows, alloc, onOpen }: { s: GameStateV2; rows: RunHisto
       <div className="pf-kv rn-kv">
         <span className="k">Due</span>
         <Tip content={() => <TipCard title="Due" value={Number.isFinite(eta) ? fmtDate(dateOf(s, s.time.day + eta)) : 'waits'}>Expected finish at today&apos;s training share; evals follow.</TipCard>}><span data-test="run-eta">{Number.isFinite(eta) ? <><b className="num">{fmtDate(dateOf(s, s.time.day + eta))}</b> <span className="dim">{Math.round(eta)} d</span></> : 'waits'}</span></Tip>
-        <span className="k"><Term id="poolShare">Training share</Term></span>
-        <span className="row-i">
-          <Tip content={() => <TipCard title={<Term id="poolShare">Training share</Term>} value={F.pct(got)} rows={[{ label: 'Asks', value: F.pct(run.poolShare) }, { label: 'Gets today', value: F.pct(got) }]} footer="Runs that ask for more than the training compute are scaled down together.">Share of training compute this run gets.</TipCard>}><span data-test="run-share"><b className="num">{F.pct(got)}</b> <span className="dim">of training compute</span></span></Tip>
-          <Ref id="trainingAlloc" to={{ panel: 'lab', tab: 'board', anchor: 'split' }}>Allocation</Ref>
-        </span>
         <span className="k">Holdups</span>
         <span className={stall ? 'tone-warn' : ''} data-test={stall ? 'run-stall' : 'run-ok'}>{stall ?? 'none'}</span>
         <span className="k"><Term id="runForecast">Forecast</Term></span>
@@ -249,6 +290,7 @@ function RunningNow({ s, rows, alloc, onOpen }: { s: GameStateV2; rows: RunHisto
       <span className="sp" />
       <div className="row-i rn-foot">
         <button className="dv-chip" data-test="run-open" onClick={() => onOpen(run.id)}>Launch snapshot <ChevronRight size={11} /></button>
+        <button className="dv-chip" data-test="run-pool-link" onClick={() => document.querySelector('[data-home=runShares]')?.scrollIntoView({ block: 'center' })}>Training compute <ArrowUp size={11} /></button>
         <button className="dv-chip" onClick={() => store.goto('blueprint', { tab: 'next' })}>Next run <ChevronRight size={11} /></button>
         <span className="sp" />
         {run.status === 'running' && <ActBtn id="cancelRun" params={{ runId: run.id }} label="Cancel run" />}

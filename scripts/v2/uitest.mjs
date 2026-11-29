@@ -107,13 +107,13 @@ const setSlider = (loc, v) => loc.evaluate((node, val) => {
   node.dispatchEvent(new Event('input', { bubbles: true }));
 }, v);
 const shot = (name) => (SHOTS_ON ? page.screenshot({ path: path.join(SHOTS, `${name}.png`) }) : Promise.resolve());
-/** A tooltip opens 250 ms after the hover (Tooltip.tsx OPEN_MS): wait that long, then for the card itself. */
-const tipUp = async () => { await wait(270); await page.waitForSelector('.tip', { timeout: 1500 }).catch(() => {}); await wait(30); };
+/** A tooltip opens 500 ms after the hover (Tooltip.tsx OPEN_MS; 200 ms when nested): wait that long, then for the card itself. */
+const tipUp = async () => { await wait(520); await page.waitForSelector('.tip', { timeout: 1500 }).catch(() => {}); await wait(30); };
 /** The lineup popover is open (opens on the click). */
 const luPop = async () => { await page.waitForSelector('[data-test=lu-pop]', { timeout: 1000 }).catch(() => {}); await wait(40); };
 const clearTips = async () => { await page.mouse.move(1, 1); await page.keyboard.press('Escape'); };
 // D6: Models has tabs (Versions, Suites); nav opens it on Versions so the model-card checks find the card.
-const nav = async (id) => { await closeModals(); await clearTips(); if (id === 'models') await page.evaluate(() => window.ai27v2.setTab('models', 'versions')); await page.click(`[data-nav=${id}]`); await page.waitForSelector(`[data-panel=${id}]`, { timeout: 1500 }).catch(() => {}); await wait(30); };
+const nav = async (id) => { await closeModals(); await clearTips(); if (id === 'models') await page.evaluate(() => window.ai27v2.setTab('models', 'versions')); await page.click(`[data-nav=${id}]`); await page.waitForSelector(`[data-panel=${id}]`, { timeout: 1500 }).catch(() => {}); /* TAGS §3: a nav click opens the sub-tab holding the tag, so the tests that want the default tab ask for it */ if (id === 'models') await page.evaluate(() => window.ai27v2.setTab('models', 'versions')); await wait(30); };
 const sig = `s ? s.decisions.length + ':' + JSON.stringify(s).length : 0`;
 /** IA checks on the current screen: homes (per screen), missing terms, raw floats. */
 const homesByScreen = new Map();
@@ -332,7 +332,31 @@ await page.evaluate(() => window.ai27v2.setHelp(false));
 await check('Menu opens', `!!document.querySelector('[data-test=menu-list]')`, () => page.click('[data-test=menu]'), 50);
 await check('Save slot 1', 'localStorage.getItem("ai27.v2.slot1") ? localStorage.getItem("ai27.v2.slot1").length : 0', () => page.click('[data-save="1"]'));
 await page.click('[data-test=menu]');
-await check('Pref toggle', 'store.prefs.pauseOnMilestone', () => page.click('[data-pref=pauseOnMilestone]'));
+await check('Pause toggle', '!store.pauseOn.milestone', () => page.evaluate(() => window.ai27v2.setPauseOn('milestone', false)));
+// TAGS: the Pause on menu, the nav pills and the seen watermark.
+await page.click('[data-test=pause-menu-btn]');
+await check('Pause on menu: a switch flips store.pauseOn', '!store.pauseOn.runDone', async () => { await page.waitForSelector('[data-test=pause-menu]'); await page.click('[data-test=pause-menu] [data-pause=runDone]'); });
+ok('Pause on menu: one switch per tag type, and the menu closes on Esc', await (async () => { const n = await page.$$eval('[data-test=pause-menu] [data-pause]', (e) => e.length); await page.keyboard.press('Escape'); return n >= 20 && !(await page.$('[data-test=pause-menu]')); })());
+await page.evaluate(() => window.ai27v2.setPauseOn('runDone', true));
+{
+  await page.evaluate(() => { const st = window.ai27v2; st.state.tagSeen = {}; st.state.log.push({ day: st.state.time.day, kind: 'research', text: 'UI tag test: first eval.', severity: 1, tag: 'firstEval' }); st.notify(); });
+  await wait(100);
+  const navCheck = await page.evaluate(() => {
+    const tags = window.ai27v2.probe.tagsByPanel();
+    return [...document.querySelectorAll('[data-nav]:not([disabled])')].map((b) => {
+      const id = b.getAttribute('data-nav');
+      const shown = Number((b.querySelector('[data-tag-pill]')?.textContent ?? '0').replace('!', ''));
+      return { id, shown, want: tags[id]?.n ?? 0 };
+    }).filter((x) => x.shown !== x.want);
+  });
+  ok('Nav pill count equals tagsByPanel for every panel', navCheck.length === 0, JSON.stringify(navCheck));
+  const before = await page.evaluate(() => window.ai27v2.probe.tagsByPanel().models?.items.some((i) => i.type === 'firstEval'));
+  await page.click('[data-nav=models]');
+  await wait(100);
+  const after = await page.evaluate(() => window.ai27v2.probe.tagsByPanel().models?.items.some((i) => i.type === 'firstEval') ?? false);
+  ok('Visiting a sub-tab clears its new tags (seen watermark)', before === true && after === false, JSON.stringify({ before, after }));
+  await page.evaluate(() => { const st = window.ai27v2; st.state.log = st.state.log.filter((e) => !/^UI tag test:/.test(e.text)); st.notify(); });
+}
 await page.evaluate(() => window.ai27v2.step(3));
 await check('Load slot 1', 's.time.day', async () => {
   await page.click('[data-load="1"]');
@@ -401,6 +425,17 @@ ok('LAB: allocation bar with idle chip, workforce rows and Best moves', !!(await
 await check('LAB: a bar segment opens the allocation editor', '!!document.querySelector("[data-test=alloc-editor]")', () => page.click('[data-test=alloc-bar] [data-seg=training]'));
 await check('LAB editor: slider moves the draft', `document.querySelector('[data-test=alloc-editor]').innerText`, () => setSlider(page.locator('#ctl-split-training input[type=range]').first(), 0.6));
 await check('LAB editor: Apply sets the allocation', 'JSON.stringify(s.player.split)', () => page.click('[data-panel=lab] [data-act=setSplit]'));
+// Locks: lock Products, move Training; Products stays. The group is one row with its six lines; Safeguards' lock is disabled.
+ok('LAB editor: AI staff & safety is one row with its six lines inside, Safeguards locked', !!(await page.$('[data-test=alloc-group]')) && (await page.$$('[data-test=alloc-editor] .lab-ed-sub [data-lock]')).length === 6 && !!(await page.$('[data-lock=monitors][disabled]')));
+{
+  const val = (k) => page.locator(`#ctl-split-${k} .alloc-val`).innerText();
+  await page.click('[data-lock=serving]'); await wait(60);
+  const sv0 = await val('serving');
+  await setSlider(page.locator('#ctl-split-training input[type=range]').first(), 0.2);
+  await wait(60);
+  ok('LAB editor: with Products locked, moving Training leaves Products alone', (await val('serving')) === sv0 && (await val('training')) === '20%');
+  await page.click('[data-lock=serving]'); await page.click('[data-test=alloc-reset]'); await wait(60);
+}
 // UB-B: needs live only on LAB › AI staff & needs; a board row opens that tab.
 await check('LAB: a workforce row opens its needs on AI staff & needs', 'store.tab.lab', () => page.click('[data-row="re.saf"]'));
 ok('LAB: the board has no needs copy', !(await page.$('[data-needs]')) && !!(await page.$('[data-home="needs.re.saf"]')));
@@ -517,15 +552,26 @@ await nav('blueprint');
 await tabTo('runs');
 {
   // UB-B: the timeline draws every running and finished run; Running now shows the run with the largest share, with its share and due date.
-  const rq = JSON.parse(await get(`(() => { const tl = document.querySelector('[data-test=runs-timeline]'); const now = document.querySelector('[data-home=runningNow]'); const n = s.player.models.runs.filter((r) => ['running', 'paused', 'done'].includes(r.status)).length; const live = s.player.models.runs.filter((r) => r.status === 'running' || r.status === 'paused').length; return [!!tl && tl.querySelectorAll('.rn-bar[data-run]').length === n && live >= 1 && !!now?.querySelector('[data-test=run-share]') && !!now?.querySelector('[data-test=run-eta]'), (now?.innerText ?? store.panel).slice(0, 160)]; })()`));
+  const rq = JSON.parse(await get(`(() => { const tl = document.querySelector('[data-test=runs-timeline]'); const now = document.querySelector('[data-home=runningNow]'); const n = s.player.models.runs.filter((r) => ['running', 'paused', 'done'].includes(r.status)).length; const live = s.player.models.runs.filter((r) => r.status === 'running' || r.status === 'paused').length; return [!!tl && tl.querySelectorAll('.rn-bar[data-run]').length === n && live >= 1 && !!now?.querySelector('[data-test=run-eta]'), (now?.innerText ?? store.panel).slice(0, 160)]; })()`));
   ok('Runs (UB-B): the timeline shows every run; Running now has its share and due date', rq[0], rq[1]);
 }
-// UB-F: compute allocation's one home is LAB: Running now shows the run's share read-only with a link chip.
-ok('Runs (UB-F): Running now has no share −/+; its Allocation chip links to LAB', !(await page.$('[data-home=runningNow] [data-act^="run-share-"]')) && !!(await page.$('[data-home=runningNow] [data-ref=trainingAlloc]')));
-await check('Runs (UB-F): the Allocation chip opens LAB', 'store.panel', () => page.click('[data-home=runningNow] [data-ref=trainingAlloc]'));
+// Runs: the pool bar has a share slider per running run; moving it changes that run's ask (runs.setShare). Running now keeps a link chip to LAB.
+{
+  const ids = JSON.parse(await get(`s.player.models.runs.filter((r) => r.status === 'running').map((r) => r.id)`));
+  const sl = await page.$$eval('[data-test=pool-bar] ~ .rn-shares [data-test=run-share]', (els) => els.map((e) => e.getAttribute('data-value')));
+  ok('Runs: a share slider for each running run; the pool bar shows', !!(await page.$('[data-test=pool-bar]')) && ids.length > 0 && ids.every((id) => sl.includes(id)), JSON.stringify([ids, sl]));
+  if (ids.length) {
+    await check('Runs: moving a run share slider changes its ask', `s.player.models.runs.find((r) => r.id === '${ids[0]}').poolShare`, () => page.$eval(`[data-test=run-share][data-value="${ids[0]}"]`, (el) => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+      set.call(el, String(Number(el.value) > 0.5 ? 0.3 : 0.9));
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    }));
+  }
+}
+ok('Runs: Running now links up to the Training compute card, and has no share row', !!(await page.$('[data-home=runningNow] [data-test=run-pool-link]')) && !(await page.$('[data-home=runningNow] [data-test=run-got]')));
 await nav('blueprint');
 await tabTo('runs');
-ok('Runs (UB-B): training compute now (runs, idle) links to LAB', !!(await page.$('[data-test=runs-compute] .dv-chip')) && /idle/.test(await page.locator('[data-test=runs-compute]').innerText()));
+ok('Runs (UB-B): training compute (runs, unused) links to LAB', !!(await page.$('[data-home=runShares] .dv-chip')));
 await nav('lab');
 await tabTo('board');
 ok('LAB: idle training compute shows inside the training segment (RD-A05b)', !!(await page.$('[data-test=alloc-bar] [data-seg=training] .idle')));
@@ -900,11 +946,14 @@ ok('L0 research speed: × with its tooltip home (UB-5)', !!(await page.$('.topst
 ok('Flow: no v2 frontier-methods or serving-cost lines', !(await page.$('[data-limit="speed.frontierMethods"]')) && !(await page.$('[data-limit="speed.etaMod"]')));
 
 // Overview (L1) and bottom bar
+await nav('powers');
+ok('Race lanes on Powers', (await page.$$('[data-test=leadtrack] [data-lane]')).length >= 3);
 await nav('overview');
-ok('Lead track lanes', (await page.$$('[data-lane]')).length >= 3);
+ok('Overview: no race card (the race lives on Powers)', !(await page.$('[data-test=leadtrack]')));
 // UB-A: Watch lives in the bottom bar (the one alert channel); the Overview has no Watch card.
 ok('Overview: no Watch card (the bottom bar is the alert channel)', !(await page.$('[data-test=watch]')));
-ok('Headline renders', !!(await page.$('[data-test=ticker]')));
+// TAGS §4: the bottom bar shows one headline line from s.headlines only, so it is there exactly when the game has a headline.
+ok('Headline renders when the game has one', !!(await page.$('[data-test=ticker]')) === JSON.parse(await get('s.headlines.length > 0')), await get('s.headlines.length'));
 await check('Loss-of-control risk click opens Safety', 'store.panel', () => page.click('[data-test=risk]'));
 }
 
@@ -1094,8 +1143,8 @@ async function b4Check(where) {
   const bpText = await page.locator('[data-panel=blueprint]').innerText();
   await nav('models');
   const mText = await page.locator('[data-panel=models]').innerText();
-  ok(`B4 ${where}: no relative "serve cost" on Training or Models; the model card shows the cost per hour of work`, !/serve cost/i.test(bpText + mText) && /Cost per hour of work\s*(\$[\d.]+|[\d.]+¢)/.test(mText), (mText.match(/Cost per hour[^\n]*/) ?? [''])[0]);
-  await page.hover('[data-test=card-cost] b');
+  ok(`B4 ${where}: no relative "serve cost" on Training or Models; the model card shows the cost per hour of work`, !/serve cost/i.test(bpText + mText) && /Cost per hour of work\s*(\$[\d.]+|[\d.]+¢)/.test(mText), (mText.match(/Cost per hour[^\n]*/) ?? [mText.slice(0, 300)])[0]);
+  await page.hover('[data-test=card-cost] b', { timeout: 3000 }).catch(() => {}); // a missing card already failed the check above
   await tipUp();
   const tt = await page.evaluate(() => document.querySelector('.tip')?.innerText ?? '');
   ok(`B4 ${where}: cost tooltip: per agent-hour, $ per H100e-hour`, /Cost per agent-hour/.test(tt) && /per H100e-hour/.test(tt), tt.replace(/\n/g, ' ').slice(0, 160));
@@ -1165,28 +1214,6 @@ async function b4Check(where) {
   ok(`W8b-3 ${where}: clicking a tech tile aims the moonshot at it`, /Autonomous labs/.test(await page.$eval('[data-test=world-tech] .wt-moon', (e) => e.textContent ?? '')));
   await tabTo('work');
   await shot(`82-${where.replace(' ', '')}-world-sectors-b4`);
-  // Log routing: a capability project's result opens Research › Projects; a safety entry opens Safety.
-  const cap = first;
-  await page.evaluate((id) => {
-    const s = window.ai27v2.state;
-    s.log.push({ day: s.time.day, kind: 'research', text: `B4 test: ${id} works.`, severity: 2, ref: id });
-    s.log.push({ day: s.time.day, kind: 'research', text: 'B4 test: new tool.', severity: 2, ref: 'no-such-technique' });
-    window.ai27v2.notify();
-  }, cap);
-  await wait(60);
-  await page.click('[data-test=alert-chip]');
-  await wait(80);
-  const routes = await page.$$eval('[data-test=alert-list] [data-alert-row=research]', (els) => els.map((e) => ({ r: e.getAttribute('data-route'), t: e.textContent ?? '' })));
-  const capRow = routes.find((x) => /B4 test: .* works/.test(x.t));
-  const safRow = routes.find((x) => /B4 test: new tool/.test(x.t));
-  ok(`B4 ${where}: log routing: capability research → Research › Projects, the rest of research → Safety`, (!cap || capRow?.r === 'research.projects') && safRow?.r === 'safety', JSON.stringify(routes.map((x) => x.r)));
-  if (cap) {
-    const idx = routes.indexOf(capRow);
-    await page.locator('[data-test=alert-list] [data-alert-row=research] [data-test=alert-open]').nth(idx).evaluate((b) => b.click());
-    await wait(80);
-    ok(`B4 ${where}: Open on a capability result opens its card drawer`, JSON.parse(await get(`store.panel === 'research' && store.tab.research === 'projects' && store.tab['research.drawer'] === ${JSON.stringify(cap)}`)));
-  } else await page.click('[data-test=alert-chip]');
-  await page.evaluate(() => { const s = window.ai27v2.state; s.log = s.log.filter((e) => !/^B4 test:/.test(e.text)); window.ai27v2.notify(); });
   await closeModals();
 }
 // ───────────────────────── D6: Models › Suites (day 1, 400, 900) ─────────────────────────
@@ -1503,8 +1530,8 @@ const e12Seen = new Set();
 const collectTerms = async () => { for (const t of await page.$$eval('[data-term]', (els) => els.map((e) => e.getAttribute('data-term')))) e12Seen.add(t); };
 async function e12Check(where) {
   const tag = where.replace(' ', '');
-  await page.evaluate(() => { window.ai27v2.setTab('safety', 'model'); });
   await nav('safety');
+  await page.evaluate(() => { window.ai27v2.setTab('safety', 'model'); }); // TAGS §3: the nav click opens the sub-tab holding a tag; this check wants Model
   // UB-C: the trait table shows the four families and every trait with its belief (best guess and 90% range, or Unknown).
   await wait(120);
   const fams = await page.$$eval('[data-home=traitBeliefs] [data-family]', (els) => els.map((e) => e.getAttribute('data-family')));
@@ -1734,6 +1761,13 @@ if (want('day400')) {
     return { rows: document.querySelectorAll('[data-home=sites] .dcs-row:not(.ax)').length, sites: s.player.sites.length, live, shown, txt, sitesTab: !!document.querySelector('[data-tab=sites]') };
   });
   ok('DC-9: no Sites tab; one row per site under the chart', !r.sitesTab && r.rows === r.sites && r.sites > 0, `${r.rows} rows, ${r.sites} sites`);
+  // the axis starts 4 quarters before the current one, so the current quarter is the fifth tick
+  const ax = await page.evaluate(() => {
+    const qNow = Math.min(...[...document.querySelectorAll('[data-test=compute-axis] .cfc-tk')].map((e) => +e.getAttribute('data-q'))) + 4;
+    const left = (sel) => document.querySelector(sel + '[data-q="' + qNow + '"]')?.getBoundingClientRect().left;
+    return { qNow, bar: left('.cfc-tk'), site: left('.dcs-tr .tk.q') };
+  });
+  ok('Compute: the bar chart and the Sites rows share one time axis (current quarter at the same x)', ax.bar !== undefined && ax.site !== undefined && Math.abs(ax.bar - ax.site) <= 1, `q${ax.qNow}: bar ${ax.bar}, sites ${ax.site}`);
   ok('DC-9: the Sites header shows the live power of the live buildings', Math.abs(r.shown - r.live) <= (/GW/.test(r.txt) ? 50 : 0.5), `${r.txt} vs ${Math.round(r.live)} MW`);
 }
 // DC-10a: the build card. With Gas, 1 GW, Buildings 5 the Grid tile shows the campus cut to fit (1 × 1 GW); choosing Grid
@@ -2016,12 +2050,8 @@ await page.evaluate(() => { window.ai27v2.state.player.finance.revenueRun = wind
   ok('FIN2: copyright litigation exposure is listed as contingent', !!(await page.$('[data-home=whatWeOwe] [data-contingent="litigation"]')) || JSON.parse(await get('s.player.dataAssets.unlicensedTokensT <= 0')));
   await shot('56-fin2-owe');
   await clearTips();
-  await page.click('[data-test=alert-chip]').catch(() => {});
-  await wait(200);
-  ok('FIN2: one Watch alert for the promise behind, linking to What we owe', !!(await page.$('[data-watch-row="owe"]')));
+  ok('FIN2: the promise behind is a needs-you tag on the What we owe tab', !!(await page.$('[data-tabs=finance] [data-tab=owe] [data-tag-pill]')));
   await shot('57-fin2-watch');
-  await page.keyboard.press('Escape');
-  await page.click('[data-test=alert-chip]').catch(() => {});
   await page.evaluate(() => { const f = window.ai27v2.state.player.finance; f.promises = f.promises.filter((p) => p.id !== 'PR-ui'); window.ai27v2.notify(); });
   await page.click('[data-tabs=finance] [data-tab=deals]'); await wait(80);
   ok('FIN2: the debt card links lease guarantees to What we owe (one home)', !!(await page.$('[data-test=lease-terms] [data-go="fin.go.guarantees"]')) && !/guarantees \$/.test(await page.evaluate(() => document.querySelector('[data-test=lease-terms]')?.textContent ?? '')));
@@ -2091,7 +2121,7 @@ await page.evaluate(() => { window.ai27v2.state.player.finance.revenueRun = wind
   await page.click('[data-tabs=finance] [data-tab=owners]'); await wait(120);
   ok('C8: the Board card header names the structure, the controller and the powers (a mission body: safety committee, trust approval)', (await page.locator('[data-home=board] [data-test=structure]').innerText()).length > 4 && !!(await page.$('[data-home=board] [data-test=controller]')) && !!(await page.$('[data-home=board] [data-test=control-head] [data-right=safetyCommittee]')) && !!(await page.$('[data-home=board] [data-test=control-head] [data-right=trust]')));
   ok('C8: Who controls you: a bar of votes with the 50% line, each holder\'s seats under it, and, under a mission body, why no holder can pass 50%', !!(await page.$('[data-home=board] [data-test=who-controls] .vline')) && (await page.$$('[data-home=board] [data-test=who-controls] [data-holder]')).length >= 2 && (await page.$$('[data-home=board] [data-test=who-controls] [data-seats]')).length >= 2 && /mission body's ⅔ is fixed: no holder can pass 50%/.test(await page.locator('[data-test=control-rule]').innerText()));
-  await page.hover('[data-home=board] [data-test=who-controls] [data-holder]'); await wait(250);
+  await page.hover('[data-home=board] [data-test=who-controls] [data-holder]'); await tipUp();
   ok('C8: a holder\'s tooltip gives its share class rule and its seats', JSON.parse(await get(`(() => { const t = document.querySelector('.tip')?.innerText ?? ''; return /Share class/.test(t) && /Board seats/.test(t); })()`)));
   await clearTips();
   // every ready full release carries the red flag here (the fixture has two of its own, plus Held-1); the committee shows the newest four
@@ -2281,7 +2311,7 @@ await page.evaluate(() => { window.ai27v2.state.player.finance.revenueRun = wind
     const sig = (x) => (x >= 100 ? x.toFixed(0) : x >= 10 ? x.toFixed(1) : x.toFixed(1));
     const money = (x) => (x >= 1000 ? `$${sig(x / 1000)}T` : `$${sig(x)}B`);
     ok('FIN6b: a rival\'s bar tooltip is short: its valuation (the engine\'s), share, revenue and multiple, details one level down', /valued/.test(rt) && /Share today/.test(rt) && /× revenue/.test(rt) && /Why this share/.test(rt) && !/credibility/i.test(rt) && rt.includes(money(rv)), `${money(rv)} · ${rt.slice(0, 160)}`);
-    await wait(800); // lock the tooltip (LOCK_MS 700), then open the nested one
+    await wait(750); // lock the tooltip (LOCK_MS 700 from open; tipUp already waited past the open delay), then open the nested one
     await page.hover('.tip [data-test=rival-why]').catch(() => {}); await tipUp();
     const rt2 = await page.evaluate(() => [...document.querySelectorAll('.tip')].map((x) => x.textContent ?? '').join(' | '));
     ok('FIN5b/FIN6b: the rival\'s details (nested): credibility, governance by kind and its cap', /Investor credibility/.test(rt2) && /Governance/.test(rt2) && /Cap/.test(rt2) && /Story score/.test(rt2), rt2.slice(-200));
@@ -2480,10 +2510,10 @@ await closeModals();
 await page.click('[data-speed="4"]');
 // Model v3 V2a: the day-400 fixture has no run in flight, so the first alert can take longer than 2 s; run until one
 // shows (at most 10 s).
-for (let i = 0; i < 20 && !(await page.$$('.queue-row .alert-chip2, .queue-row .dec-chip2')).length; i++) await wait(500);
+for (let i = 0; i < 20 && !(await page.$$('.queue-row .dec-chip2, .queue-row [data-test=ticker]')).length; i++) await wait(500);
 await pause();
 await closeModals();
-ok('Alerts/decisions shown in queue', (await page.$$('.queue-row .alert-chip2, .queue-row .dec-chip2')).length > 0);
+ok('Decisions or a headline shown in the bottom bar', (await page.$$('.queue-row .dec-chip2, .queue-row [data-test=ticker]')).length > 0);
 await shot('31-day400-running');
 }
 await page.evaluate((j) => window.ai27v2.importJson(j), fx9);
@@ -2629,17 +2659,21 @@ await page.hover('[data-test=speed]');
 await tipUp();
 await shot('73-hover-speed');
 await clearTips();
-// UB-A Overview: the hub (one box per screen with a verdict; each box opens its screen) and the lead lanes (best guess,
-// likely range, the locked tooltip's intel date and the World › Risk link). No race chart, no Watch card, no risk number.
+// UB-A Overview: the hub (one box per screen with a verdict; each box opens its screen). No race chart, no Watch card, no
+// risk number. The lead lanes (best guess, likely range, the locked tooltip's intel date and the World › Risk link) are on
+// Powers (2026-11-29); the top-strip LEAD chip jumps there.
 await nav('overview');
 ok('UB-A Overview: hub with nine boxes, each with a verdict', (await page.$$('[data-test=hub] [data-hub]')).length === 9 && JSON.parse(await get(`[...document.querySelectorAll('[data-test=hub] [data-hub] .vd')].every((e) => e.innerText.trim().length > 1)`)));
 ok('UB-A Overview: no race chart, Watch card or old loop', !(await page.$('.racehist')) && !(await page.$('[data-test=watch]')) && !(await page.$('[data-test=coreloop]')));
-ok('UB-A Overview: a lane per active lab with a likely range', JSON.parse(await get(`(() => { const n = document.querySelectorAll('[data-test=leadtrack] [data-lane]').length; return n >= 1 && [...document.querySelectorAll('[data-test=leadtrack] [data-lane] .rg2')].every((e) => /likely/.test(e.innerText)); })()`)));
+await check('LEAD chip opens the race on Powers', 'store.panel', () => page.click('[data-test=lead]'));
+ok('Race: the LEAD chip lands on the race card', JSON.parse(await get(`store.panel === 'powers' && !!document.getElementById('ctl-leadtrack')`)));
+ok('Race (Powers): a lane per active lab with a likely range', JSON.parse(await get(`(() => { const n = document.querySelectorAll('[data-test=leadtrack] [data-lane]').length; return n >= 1 && [...document.querySelectorAll('[data-test=leadtrack] [data-lane] .rg2')].every((e) => /likely/.test(e.innerText)); })()`)));
 await page.mouse.move(1, 1);
 await page.hover('[data-test=leadtrack] [data-lane] .ln');
 await tipUp();
-ok('UB-A Overview: lane tooltip shows the intel report and the World risk link', JSON.parse(await get(`(() => { const t = document.querySelector('.tip')?.innerText ?? ''; return /Intel report/i.test(t) && /Likely range/i.test(t) && /Risk from their models/.test(t); })()`)));
+ok('Race (Powers): lane tooltip shows the intel report and the World risk link', JSON.parse(await get(`(() => { const t = document.querySelector('.tip')?.innerText ?? ''; return /Intel report/i.test(t) && /Likely range/i.test(t) && /Risk from their models/.test(t); })()`)));
 await clearTips();
+await nav('overview');
 await check('UB-A Overview: a hub box opens its screen', 'store.panel', () => page.click('[data-test=hub] [data-hub=research]'));
 await nav('overview');
 await check('UB-A Overview: the World box opens World › Risk', 'store.panel + ":" + (store.tab.world || "")', () => page.click('[data-test=hub] [data-hub=world]'));

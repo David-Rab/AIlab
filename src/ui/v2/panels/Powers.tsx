@@ -1,17 +1,18 @@
 // Powers (W8b): the three outside powers and what they ask of you, in one screen. Top rail: your prominence and the public
-// frontier (what the world has seen, and which US stage each milestone triggers). Cards: the public (concern, approval),
-// pledges and obligations, the US government (stage ladder, trust, briefing, laws) and China (lead, tension ladder, talks,
-// treaty). Every number has a breakdown on hover; every control sits next to what it changes. Retire lives in the game menu.
+// frontier (what the world has seen, and which US stage each milestone triggers). Then the race (Race.tsx: each lab's lead
+// lanes, the home of the lead detail). Cards: the public (concern, approval), pledges and obligations, the US government
+// (stage ladder, trust, briefing, laws) and China (the US lead over China, tension ladder, talks, treaty). Every number has a breakdown on hover; every control sits next to what it changes. Retire lives in the game menu.
 import type { ReactNode } from 'react';
 import {
   approvalCauses, approvalParts, attentionParts, blockingCommitments, briefingEffect, CHINA_ID, CHINAGOV, chinaWarOdds, chinagovView, concernParts, dateOf,
-  fmtDate, frontier, incidentList, keptShare, lawStatus, OBSERVE, PLAYER_ID, publicMilestones, stageProgress, STAGE_NAMES, TALKS_NAMES, talksProgress,
-  tensionProgress, TENSION_NAMES, trustCauses, USGOV, usgovView, usLeadOverChinaMonths,
+  fmtDate, incidentList, keptShare, lawStatus, OBSERVE, PLAYER_ID, publicMilestones, stageProgress, STAGE_NAMES, TALKS_NAMES, talksProgress,
+  tensionProgress, TENSION_NAMES, trustCauses, USGOV, usgovView, usLeadOverChina, LIKELY_Z,
 } from '../../../engine/v2';
 import type { GameStateV2, StepProgress } from '../../../engine/v2';
 import { MILESTONES } from '../../../data/world';
 import { ActBtn, Gate, Term, Tip, TipCard } from '../ui';
-import { Card, PanelHead, Ref, Spark2 } from '../kit';
+import { Card, PanelHead, Ref } from '../kit';
+import { Race } from './Race';
 import { store } from '../store';
 import * as F from '../fmt';
 import { ICON } from '../icons';
@@ -367,37 +368,46 @@ function UsGov({ s }: { s: GameStateV2 }) {
 const TENSION_FX = ['', 'talent, smuggling, distillation', 'China’s lab pools compute; weight theft starts', 'chip shipping at risk', 'war risk every quarter'];
 const TENSION_TERM = [null, null, 'nationalCollective', null, null];
 
+/** The US lead over China, your estimate (observe.ts usLeadOverChina 'player': best guess and 90% range, days); Beijing reacts to
+ *  its own view (chinagov.ts chinaSeenLead). `head`: the card's corner number; `bar`: the bar with the talks and tension marks. */
+function UsLead({ s, part }: { s: GameStateV2; part: 'head' | 'bar' }) {
+  const lead = usLeadOverChina(s, 'player');
+  const lo = lead ? lead.days - LIKELY_Z * lead.sd : 0;
+  const hi = lead ? lead.days + LIKELY_Z * lead.sd : 0;
+  const talksOpen = CHINAGOV.talksLeadDays * CHINAGOV.bargaining;
+  const climb = CHINAGOV.lead1Days / CHINAGOV.aggression;
+  const maxLead = Math.max(365, hi * 1.1, climb * 1.2);
+  const at = (x: number) => `${Math.max(0, Math.min(100, (x / maxLead) * 100))}%`;
+  const tip = () => (
+    <TipCard title={<Term id="usLeadOverChina">US lead over China</Term>} value={lead ? F.lead(lead.days) : 'no public model'} rows={lead ? [
+      { label: 'Furthest ahead', value: labNm(s, lead.lab) },
+      { label: <Term id="likelyRange">Likely range</Term>, value: `${F.lead(lo)} to ${F.lead(hi)}` },
+      { label: 'Tension climbs above', value: `${F.num(climb, 0)} d` },
+      { label: 'Talks can open under', value: `${F.num(talksOpen, 0)} d` },
+    ] : []}>
+      Days the best US lab’s newest public model is ahead of China’s (minus = behind), by your estimate. Beijing reacts to its own view of the same gap, averaged over four quarters.{lead ? '' : ' One side shows no public model yet.'}
+    </TipCard>
+  );
+  if (part === 'head') return <Tip content={tip}><b className="pw-mid num">{lead ? F.lead(lead.days) : '—'}</b></Tip>;
+  return (
+    <Tip as="div" className="pw-lead" content={tip}><div data-test="lead-track">
+      <div className="pw-sbar china"><i style={{ width: at(lead?.days ?? 0) }} />{lead && <u className="rg" style={{ left: at(lo), width: `calc(${at(hi)} - ${at(lo)})` }} />}</div>
+      {[[talksOpen, 'talks'], [climb, 'tension climbs']].map(([x, l]) => (
+        <span key={String(l)} className="pw-tick" style={{ left: at(x as number) }}><b /><em>{l} · {F.num(x as number, 0)} d</em></span>
+      ))}
+    </div></Tip>
+  );
+}
+
 function China({ s }: { s: GameStateV2 }) {
   const g = chinagovView(s);
-  const lead = usLeadOverChinaMonths(s, frontier(s));
   const tp = tensionProgress(s);
   const kp = talksProgress(s);
   const war = chinaWarOdds(s);
-  const hist = s.chinagov.leadHist;
-  const maxLead = Math.max(12, (lead ?? 0) * 1.2, ...hist);
-  const at = (x: number) => `${Math.max(0, Math.min(100, (x / maxLead) * 100))}%`;
-  const talksOpen = CHINAGOV.talksLead * CHINAGOV.bargaining;
-  const climb = CHINAGOV.lead1 / CHINAGOV.aggression;
   return (
     <Card className="pw-card" home="chinaTension" title={<span className="row-i"><ICON.china size={15} style={{ color: C.china }} /> China</span>}
-      right={<span className="row-i" data-home="usLead"><span className="pw-cap"><Term id="usLeadOverChina">US lead over China</Term></span>
-        <Tip content={() => (
-          <TipCard title={<Term id="usLeadOverChina">US lead over China</Term>} value={lead === null ? 'no public model' : `${F.num(lead, 1)} mo`} rows={[
-            { label: 'Smoothed over four quarters', value: hist.length ? `${F.num(hist.slice(-CHINAGOV.leadQuarters).reduce((a, b) => a + b, 0) / Math.min(hist.length, CHINAGOV.leadQuarters), 1)} mo` : '—' },
-            { label: 'Tension climbs above', value: `${F.num(climb, 0)} mo` },
-            { label: 'Talks can open under', value: `${F.num(talksOpen, 1)} mo` },
-          ]}>
-            Months between the best US public model and China’s. A long lead pushes Beijing; a short one opens talks.{lead === null ? ' One of them shows no public model yet.' : ''}
-          </TipCard>
-        )}>
-          <span className="row-i">{hist.length >= 2 && <Spark2 data={hist} w={64} h={22} color={C.china} />}<b className="pw-mid num">{lead === null ? '—' : `${F.num(lead, 1)} mo`}</b></span>
-        </Tip></span>}>
-      <Tip as="div" className="pw-lead" content={() => <TipCard title={<Term id="usLeadOverChina">US lead over China</Term>} value={lead === null ? 'no public model' : `${F.num(lead, 1)} mo`}>Marks: talks can open under {F.num(talksOpen, 1)} mo; tension climbs above {F.num(climb, 0)} mo.</TipCard>}><div data-test="lead-track">
-        <div className="pw-sbar china"><i style={{ width: at(Math.max(0, lead ?? 0)) }} /></div>
-        {[[talksOpen, 'talks'], [climb, 'tension climbs']].map(([x, l]) => (
-          <span key={String(l)} className="pw-tick" style={{ left: at(x as number) }}><b /><em>{l} · {F.num(x as number, 0)} mo</em></span>
-        ))}
-      </div></Tip>
+      right={<span className="row-i" data-home="usLead"><span className="pw-cap"><Term id="usLeadOverChina">US lead over China</Term></span><UsLead s={s} part="head" /></span>}>
+      <UsLead s={s} part="bar" />
       <div className="pw-cap pad"><Term id="chinaTension">Tension</Term> · what it does to you</div>
       <div className="pw-lad" data-test="tension-ladder">
         {TENSION_NAMES.map((nm, i) => {
@@ -464,6 +474,7 @@ export function Powers({ s }: { s: GameStateV2 }): ReactNode {
     <div className="panel-v2 pw" data-panel="powers">
       <PanelHead icon={ICON.relations} title="Powers" sub="Washington · Beijing · the public" />
       <Rail s={s} />
+      <Race s={s} />
       <div className="pw-cols">
         <div className="pw-col"><Public s={s} /><Pledges s={s} /></div>
         <UsGov s={s} />

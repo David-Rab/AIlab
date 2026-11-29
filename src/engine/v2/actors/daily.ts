@@ -13,7 +13,7 @@ export const actorsDailySystem: EngineSystem = {
   run(s, ctx) {
     if (!s.world.gdp0) s.world.gdp0 = s.world.macro.US.gdp;
     // Laws keep their real dates (data/v2/laws.ts): log each on its day; the export policy follows the table.
-    for (const l of LAWS) if (ctx.day === dayOfDate(s.time.startDate, l.from)) ctx.log('gov', l.text, 2);
+    for (const l of LAWS) if (ctx.day === dayOfDate(s.time.startDate, l.from)) ctx.log('gov', l.text, 2, undefined, 'newLaw');
     const exp = lawsInForce(s).exportPolicy;
     if (exp !== s.market.exportPolicy) {
       setExportPolicy(s, exp);

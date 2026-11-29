@@ -204,7 +204,7 @@ export function revealFalse(s: GameStateV2, ctx: SystemCtx, techniqueId: string)
   setFlag(s, 'lastFalseReveal', techniqueId);
   setFlag(s, 'lastFalseRevealDay', ctx.day);
   toolExposed(s, ctx.day, techniqueId); // model v3 E8: its corrupted-tool foothold is located and removed
-  ctx.log('research', `We were wrong: a validated ${AGENDA_BY_ID[t.agenda].name} tool was masking, not detecting.`, 4, techniqueId);
+  ctx.log('research', `We were wrong: a validated ${AGENDA_BY_ID[t.agenda].name} tool was masking, not detecting.`, 4, techniqueId, 'keyFinding');
 }
 
 /** RD-R02b: a node's own catalog row (its finding, or the row that unlocks its technique), if any. */
@@ -258,7 +258,7 @@ function record(s: GameStateV2, ctx: SystemCtx, agenda: AgendaId, id: string, sh
   const job = expected === undefined ? undefined : { ...jobRecord(s, jobAiShare(s, 'line', { agenda }), expected), observed: shown === 'TECH' || shown === 'EVAL' || shown === 'DISC' ? 1 : 0 };
   const rec: FindingRecord = { id, agenda, type: shown, trueType: type, day: ctx.day, published: false, ...(nodeId ? { nodeId } : {}), ...(job ? { job } : {}) };
   s.player.safety.findings.push(rec);
-  ctx.log('research', `${AGENDA_BY_ID[agenda].name}: ${title}.`, type === 'DISC' || type === 'NEG' ? 3 : 2, id);
+  ctx.log('research', `${AGENDA_BY_ID[agenda].name}: ${title}.`, type === 'DISC' || type === 'NEG' ? 3 : 2, id, shown === 'DISC' || shown === 'NEG' ? 'keyFinding' : undefined);
   if (s.player.policies.publishSafety === 'all' && type !== 'SPILL') publishFinding(s, ctx, id);
   return rec;
 }

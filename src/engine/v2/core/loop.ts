@@ -55,10 +55,11 @@ export function makeCtx(s: GameStateV2): SystemCtx {
     bump(key, delta, source, detail) {
       return bumpMeter(s, key, delta, source, detail);
     },
-    log(kind, text, severity, ref) {
+    log(kind, text, severity, ref, tag) {
       const e: LogEntry = { day: s.time.day, kind, text };
       if (severity !== undefined) e.severity = severity;
       if (ref !== undefined) e.ref = ref;
+      if (tag !== undefined) e.tag = tag;
       s.log.push(e);
       if (s.log.length > LOG_CAP) s.log.splice(0, s.log.length - LOG_CAP);
     },

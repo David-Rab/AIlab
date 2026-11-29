@@ -1,0 +1,36 @@
+/* The race: lead lanes (L1 #2, the home of the lead detail; on Powers). Mockups rd/overview.png, overview-tip.png. */
+.race-card .race-ttl { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; }
+.lanes { position: relative; margin: 44px 24px 44px 24px; }
+.lane-ax { position: absolute; left: 208px; right: 228px; top: 0; bottom: 0; pointer-events: none; }
+.lane-w { display: block; }
+.lane { display: grid; grid-template-columns: 190px minmax(0, 1fr) 210px; gap: 18px; align-items: center; height: 68px; border-bottom: 1px solid var(--line); cursor: default; }
+.lane-w:last-of-type .lane { border-bottom: 0; }
+.lane:hover { background: rgba(255,255,255,.02); }
+.lane .ln { display: flex; align-items: center; gap: 10px; font-size: 15.5px; font-weight: 650; color: #fff; }
+.lane .ln .fl { font-size: 11px; font-weight: 650; letter-spacing: .06em; padding: 1px 6px; border-radius: 4px; color: var(--text-2); border: 1px solid var(--line-2); }
+.lane .ln .fl.cn { color: #f2a6c8; border-color: rgba(224,90,156,.5); }
+.lane .tr { position: relative; height: 100%; }
+.lane .tr .base { position: absolute; left: 0; right: 0; top: 50%; height: 2px; background: #243041; transform: translateY(-1px); }
+.lane .tr .rg { position: absolute; top: calc(50% - 5px); height: 10px; border-radius: 5px; opacity: .38; }
+.lane .tr .dt { position: absolute; top: calc(50% - 13px); width: 26px; height: 26px; border-radius: 50%; transform: translateX(-13px); display: grid; place-items: center; font: 700 10.5px var(--sans); color: #1a0f05; box-shadow: 0 0 0 3px var(--panel); }
+.lane .lval { text-align: right; }
+.lane .lval b { font-size: 18px; font-weight: 650; }
+.lane .lval b.ahead { color: var(--neg); } .lane .lval b.behind { color: var(--pos); } .lane .lval b.level { color: var(--text); }
+.lane .lval .w2 { font-size: 13px; color: var(--text-2); margin-left: 5px; }
+.lane .lval .rg2 { font-size: 12px; color: var(--text-3); white-space: nowrap; }
+.lane-ax .youline { position: absolute; top: -26px; bottom: -14px; width: 2px; background: #3a8ae0; }
+.lane-ax .youtag { position: absolute; bottom: -38px; transform: translateX(-50%); font: 700 12px var(--sans); color: #fff; background: #1f5fae; border: 1px solid #3a8ae0; padding: 2px 12px; border-radius: 10px; white-space: nowrap; }
+.lane-ax .zone { position: absolute; top: -26px; bottom: -8px; right: 0; background: rgba(239,107,107,.05); }
+.lane-ax .axl { position: absolute; white-space: nowrap; bottom: -30px; transform: translateX(-50%); font: 11.5px var(--mono); color: var(--text-3); }
+.lane-ax .axg { position: absolute; top: -8px; bottom: -8px; width: 1px; background: rgba(51,67,90,.55); }
+.lane-ax .zl { position: absolute; top: -26px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.lane-ax .zl.behind { color: var(--pos); } .lane-ax .zl.ahead { color: var(--neg); }
+
+/* lane tooltip */
+.race-tip { display: flex; flex-direction: column; gap: 4px; max-width: 430px; }
+.race-strip { display: block; margin: 2px 0; }
+.race-strip .race-st { fill: #6b7c91; font: 11px var(--mono); }
+.race-strip .race-st.you { fill: #8fb8ea; font-family: var(--sans); }
+.race-brk { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 14px; font-size: 12.5px; }
+.race-links { display: flex; gap: 8px; margin-top: 8px; }
+.race-card .legend2 i.race-dot { width: 12px; height: 12px; border-radius: 50%; vertical-align: -1px; }

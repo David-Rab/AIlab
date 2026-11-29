@@ -3,7 +3,7 @@
 // market (deliveries, cloud and the chip market on one tab). The compute allocation lives on LAB (UB-5), linked from the header.
 // HOME of idle chips, empty racks, vendor fill, the forecast, sites & power, the split, orders, cloud contracts and the
 // chip market. Compute online lives in Company (its flow tab) and is only linked here.
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { actionView, campusMW, cancellablePricePerYear, chipFit, chipQuote, cloudPricePerYear, computeForecast, computeHistory, dateOf, dayOfQuarter, fmtMonth, leaseGuarantor, leaseRate, leverEffects, oppositionLevel, oppositionOdds, oppositionParts, payOptions, qOf, refWaitQ, rentQuote, siteBars, siteBuildingLiveInQ, siteBuildingsView, siteBuildQ, siteCapex, siteCapexParts, siteFit, siteLeasePerYear, siteLiveMW, sitePermitQ, sitePowerQ, siteRVG, siteSchedule, siteSizeError, siteSizeView, spotPrice, spotRentalView, supplierTerms, SUPPLIER, waitBreakdown } from '../../../engine/v2';
 import type { ChipOrder, ForecastEvent, ForecastQ, GameStateV2, LeverEffect, LeverKey, PayOption, Site, SiteBars, SiteBuildingsView } from '../../../engine/v2';
 
@@ -124,20 +124,39 @@ function Status({ s, fc }: { s: GameStateV2; fc: ForecastQ[] }) {
   );
 }
 
+/** The one time axis of the Capacity chart and the Sites rows: quarter `q` is at `(q - Qa) * ppq` px from the left edge of
+ *  the scrolling time area in both. The visible frame is 4 quarters back to 8 ahead; the content runs to `Qb` (+1) and
+ *  the user scrolls right to see it. */
+interface QAxis { Qa: number; Qb: number; ppq: number; now: number }
+const FRAME_BACK = 4, FRAME_Q = 13, GUT = 130, AXIS_R = 10;
+const qx = (a: QAxis, q: number) => (Math.max(a.Qa, Math.min(a.Qb + 1, q)) - a.Qa) * a.ppq;
+const contentW = (a: QAxis) => (a.Qb + 1 - a.Qa) * a.ppq + AXIS_R;
+/** Keeps the horizontal scroll of the chart and the Sites rows the same. */
+interface ScrollSync { reg: (el: HTMLDivElement | null) => void; on: (e: { currentTarget: HTMLDivElement }) => void }
+function useScrollSync(): ScrollSync {
+  const els = useRef(new Set<HTMLDivElement>());
+  return {
+    reg: (el) => { if (el) els.current.add(el); },
+    on: (e) => { for (const el of els.current) if (el !== e.currentTarget && el.scrollLeft !== e.currentTarget.scrollLeft) el.scrollLeft = e.currentTarget.scrollLeft; },
+  };
+}
+
 /** Capacity and fleet: owned racks + cloud (line) against chips by state (bars): recorded past quarters, now, planned. */
-function Forecast({ s, fc, later }: { s: GameStateV2; fc: ForecastQ[]; later: { q: number; ev: ForecastEvent }[] }) {
+function Forecast({ s, fc, axis, box, boxRef, sync }: { s: GameStateV2; fc: ForecastQ[]; axis: QAxis; box: { w: number; h: number }; boxRef: (el: HTMLDivElement | null) => void; sync: ScrollSync }) {
   const [hover, setHover] = useState<number>();
-  const [box, ref] = useBox(1000, 470);
-  const W = box.w, H = box.h, L = 54, R = 14, T = 30, B = 34;
+  const W = contentW(axis), H = box.h, T = 30, B = 34;
   const n = fc.length;
-  const bw = (W - L - R) / n;
+  const bw = axis.ppq;
+  const nowX = qx(axis, axis.now);
   const nowIdx = Math.max(0, fc.findIndex((q) => q.now));
   const planned = (q: ForecastQ) => !q.now && !q.past;
   const raw = Math.max(1, ...fc.map((q) => Math.max(q.racks + q.cloud, q.cloud + q.running + q.installing + q.idle))) * 1.08;
   const step = [0.25e6, 0.5e6, 1e6, 2e6, 2.5e6, 5e6, 10e6, 20e6, 25e6, 50e6, 100e6].find((x) => raw / x <= 6) ?? 200e6;
   const ymax = Math.ceil(raw / step) * step;
   const y = (v: number) => T + (H - T - B) * (1 - v / ymax);
-  const x = (i: number) => L + i * bw;
+  const x = (i: number) => qx(axis, fc[i].q);
+  const planX = x(nowIdx) + bw;
+  const qs = Array.from({ length: axis.Qb - axis.Qa + 1 }, (_, k) => axis.Qa + k);
   const ticks: number[] = [];
   for (let v = 0; v <= ymax + 1; v += step) ticks.push(v);
   const line = fc.map((q, i) => `${i ? 'L' : 'M'}${x(i)},${y(q.racks + q.cloud)} L${x(i) + bw},${y(q.racks + q.cloud)}`).join(' ');
@@ -152,7 +171,11 @@ function Forecast({ s, fc, later }: { s: GameStateV2; fc: ForecastQ[]; later: { 
         <span><i style={{ background: FC.inst }} />Installing</span><span><i style={{ background: FC.idle }} />Idle</span>
         <span><i className="hatch" />Planned</span>
       </span>}>
-      <div className="cfc-box" ref={ref}><svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} className="cfc-svg" onMouseLeave={() => setHover(undefined)}>
+      <div className="cfc-box"><div className="cfc-sc" data-test="compute-axis" ref={(el) => { boxRef(el); sync.reg(el); }} onScroll={sync.on}>
+      <svg width={GUT} height={H} className="cfc-yax">
+        {ticks.map((v) => <text key={v} x={GUT - 8} y={y(v) + 4} className="cfc-ax" textAnchor="end">{axisLabel(v)}</text>)}
+      </svg>
+      <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} className="cfc-svg" onMouseLeave={() => setHover(undefined)}>
         <defs>
           <pattern id="cfcRun" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="rgba(58,138,224,.2)" /><rect width="2.2" height="6" fill="rgba(58,138,224,.8)" /></pattern>
           <pattern id="cfcCloud" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="rgba(124,142,166,.18)" /><rect width="2.2" height="6" fill="rgba(124,142,166,.7)" /></pattern>
@@ -160,12 +183,13 @@ function Forecast({ s, fc, later }: { s: GameStateV2; fc: ForecastQ[]; later: { 
           <pattern id="cfcIdle" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="rgba(239,107,107,.2)" /><rect width="2.2" height="6" fill="rgba(239,107,107,.85)" /></pattern>
         </defs>
         {ticks.map((v) => (
-          <g key={v}><line x1={L} x2={W - R} y1={y(v)} y2={y(v)} stroke="#243041" /><text x={L - 8} y={y(v) + 4} className="cfc-ax" textAnchor="end">{axisLabel(v)}</text></g>
+          <line key={v} x1={0} x2={W} y1={y(v)} y2={y(v)} stroke="#243041" />
         ))}
-        <rect x={x(nowIdx + 1)} y={T - 8} width={W - R - x(nowIdx + 1)} height={H - T - B + 8} fill="rgba(255,255,255,.018)" />
-        <line x1={x(nowIdx + 1)} x2={x(nowIdx + 1)} y1={T - 22} y2={H - B} stroke="#5aa9ff" strokeDasharray="3 3" />
-        <text x={x(nowIdx + 1) - 6} y={T - 12} className="cfc-now" textAnchor="end">today</text>
-        <text x={x(nowIdx + 1) + 6} y={T - 12} className="cfc-ax">planned</text>
+        {qs.map((q) => <line key={q} data-q={q} className="cfc-tk" x1={qx(axis, q)} x2={qx(axis, q)} y1={H - B} y2={H - B + 5} stroke="#3a4a60" />)}
+        <rect x={planX} y={T - 8} width={W - planX} height={H - T - B + 8} fill="rgba(255,255,255,.018)" />
+        <line x1={nowX} x2={nowX} y1={T - 22} y2={H - B} stroke="#5aa9ff" strokeDasharray="3 3" />
+        <text x={nowX - 6} y={T - 12} className="cfc-now" textAnchor="end">today</text>
+        <text x={planX + 6} y={T - 12} className="cfc-ax">planned</text>
         {hover !== undefined && <rect x={x(hover)} y={T - 6} width={bw} height={H - T - B + 6} fill="rgba(90,169,255,.07)" stroke="rgba(90,169,255,.35)" />}
         {fc.map((q, i) => {
           const x0 = x(i) + bw * 0.2, w = bw * 0.6;
@@ -186,7 +210,7 @@ function Forecast({ s, fc, later }: { s: GameStateV2; fc: ForecastQ[]; later: { 
           const showEmpty = q.empty > Math.max(50e3, 0.1 * q.racks);
           return (
             <Tip as="g" key={q.q} content={() => <QuarterTip s={s} q={q} />}>
-              <g onMouseEnter={() => setHover(i)} data-q={q.q}>
+              <g onMouseEnter={() => setHover(i)}>
                 <rect x={x(i)} y={T} width={bw} height={H - T - B} fill="transparent" />
                 <g opacity={q.past ? 0.7 : 1}>{segs}</g>
                 {showEmpty && <rect x={x0} y={y(lineY)} width={w} height={Math.max(0, y(filled) - y(lineY))} fill="none" stroke={C.watch} strokeDasharray="4 3" rx={2} />}
@@ -211,12 +235,7 @@ function Forecast({ s, fc, later }: { s: GameStateV2; fc: ForecastQ[]; later: { 
             </g>
           );
         })}
-        {later.slice(0, 2).map((l, j) => (
-          <text key={j} x={W - R - 2} y={T + 12 + j * 15} className="cfc-ev" fill="#9fb0c3" textAnchor="end" pointerEvents="none">
-            {l.ev.kind === 'siteLive' ? `${l.ev.name} (${F.power(l.ev.mw)}) live ≈ ${qLabel(s, l.q)} ›` : `${evText(l.ev)} ${qLabel(s, l.q)} ›`}
-          </text>
-        ))}
-      </svg></div>
+      </svg></div></div>
     </Card>
   );
 }
@@ -299,6 +318,26 @@ function ComputePreview({ s, id, params, arrives, custom }: { s: GameStateV2; id
   );
 }
 
+const PAY_TERM_ID = { loan: 'gpuTerm', lease: 'spv', cash: 'payOption' } as const;
+
+/** The first row of a payment option's tip: what you pay now, named by option and asset. */
+function payNowLabel(o: PayOption, asset: 'site' | 'chips'): string {
+  if (o.id === 'cash') return asset === 'site' ? 'Cash, on the build schedule' : 'Cash, deposit and delivery';
+  if (o.id === 'lease') return asset === 'site' ? 'Your 20%, on the build schedule' : 'Deposit now';
+  return 'Your cash at delivery';
+}
+
+/** The tip of one payment option tile: its parts, the total and the present value. */
+function PayTip({ s, o, v, best, rate, basis, asset }: { s: GameStateV2; o: PayOption; v: number | undefined; best: number; rate: string; basis: string; asset: 'site' | 'chips' }) {
+  const rows: { label: ReactNode; value: ReactNode; tone?: 'pos' | 'neutral' }[] = [{ label: payNowLabel(o, asset), value: F.money(o.now) }];
+  if (o.perYear > 0) rows.push({ label: o.id === 'loan' ? 'Interest per year' : 'Lease per year', value: `${F.money(o.perYear)} × ${o.years} y` });
+  if (o.rate !== undefined) rows.push({ label: o.id === 'loan' ? 'Loan rate' : 'Lessor return', value: `${(o.rate * 100).toFixed(1)}% · rating ${s.player.finance.rating}` });
+  rows.push({ label: 'Total, undiscounted', value: F.money(o.total) });
+  if (v !== undefined) rows.push({ label: <><Term id="presentValue">Present value</Term> at {rate}</>, value: F.money(v), tone: v <= best + 1e-6 ? 'pos' : 'neutral' });
+  const value = o.blocked ? 'not available' : <span><Term id="presentValue">PV</Term> {v !== undefined ? F.money(v) : '—'}</span>;
+  return <TipCard title={<Term id={PAY_TERM_ID[o.id]}>{o.label}</Term>} value={value} rows={rows} footer={`Present value: every payment discounted to today at ${rate} a year, ${basis}.`}>{o.blocked ?? o.note}</TipCard>;
+}
+
 /** FIN1 (spec §4): payment options compared on total cost over the asset's life; FIN6b: and on present value (a lease
  *  always looks worse than cash on the undiscounted total; it changes timing, not cost). The lowest present value is
  *  green. Locked options say why. */
@@ -313,13 +352,7 @@ function PayTiles({ s, opts, value, onChange, testPrefix, timing, asset }: { s: 
         return (
           <OptionTile key={o.id} label={o.label} active={value === o.id} locked={o.blocked ? 'closed' : undefined} onClick={() => onChange(o.id)} testId={`${testPrefix}-${o.id}`}
             glyphs={<span className="pay-gl"><b className={v !== undefined && v <= best + 1e-6 ? 'tone-pos' : ''} data-test="pay-pv">PV {v !== undefined ? F.money(v) : '—'}</b><i>{F.money(o.total)} total</i></span>}
-            tip={() => <TipCard title={<Term id={o.id === 'loan' ? 'gpuTerm' : o.id === 'lease' ? 'spv' : 'payOption'}>{o.label}</Term>} value={o.blocked ? 'not available' : <span><Term id="presentValue">PV</Term> {v !== undefined ? F.money(v) : '—'}</span>} rows={[
-              { label: o.id === 'cash' ? (asset === 'site' ? 'Cash, on the build schedule' : 'Cash, deposit and delivery') : o.id === 'lease' ? (asset === 'site' ? 'Your 20%, on the build schedule' : 'Deposit now') : 'Your cash at delivery', value: F.money(o.now) },
-              ...(o.perYear > 0 ? [{ label: o.id === 'loan' ? 'Interest per year' : 'Lease per year', value: `${F.money(o.perYear)} × ${o.years} y` }] : []),
-              ...(o.rate !== undefined ? [{ label: o.id === 'loan' ? 'Loan rate' : 'Lessor return', value: `${(o.rate * 100).toFixed(1)}% · rating ${s.player.finance.rating}` }] : []),
-              { label: 'Total, undiscounted', value: F.money(o.total) },
-              ...(v !== undefined ? [{ label: <><Term id="presentValue">Present value</Term> at {rate}</>, value: F.money(v), tone: v <= best + 1e-6 ? 'pos' as const : 'neutral' as const }] : []),
-            ]} footer={`Present value: every payment discounted to today at ${rate} a year, ${pv.basis}.`}>{o.blocked ?? o.note}</TipCard>} />
+            tip={() => <PayTip s={s} o={o} v={v} best={best} rate={rate} basis={pv.basis} asset={asset} />} />
         );
       })}
     </div>
@@ -826,19 +859,27 @@ function CloudCard({ s }: { s: GameStateV2 }) {
 }
 
 function Overview({ s }: { s: GameStateV2 }) {
-  const { quarters, later } = computeForecast(s, 10);
-  const past = computeHistory(s, 4);
+  const near = computeForecast(s, 10);
+  const past = computeHistory(s, FRAME_BACK);
+  const [box, boxRef] = useBox(1000, 470);
+  const sync = useScrollSync();
+  const q0 = qOf(s);
+  const d0 = dayOfQuarter(s.time.startDate, q0);
+  // the axis: 4 quarters back to the later of 10 ahead and the last future data point (orders, contracts, building go-lives)
+  const Qb = Math.max(q0 + 10, ...near.later.map((l) => l.q), ...s.player.sites.flatMap((x) => { const b = siteBars(s, x); return b ? [b.lastLiveQ ?? b.liveQ] : []; }));
+  const quarters = Qb > q0 + 10 ? computeForecast(s, Qb - q0).quarters : near.quarters;
+  const axis: QAxis = { Qa: q0 - FRAME_BACK, Qb, ppq: Math.max(20, (box.w - GUT) / FRAME_Q), now: q0 + (s.time.day - d0) / Math.max(1, dayOfQuarter(s.time.startDate, q0 + 1) - d0) };
   return (
     <>
-      <Status s={s} fc={quarters} />
-      <div className="cmp-main">
-        <Forecast s={s} fc={[...past, ...quarters]} later={later} />
+      <Status s={s} fc={near.quarters} />
+      <div className="cmp-main" style={{ '--gut': `${GUT}px` } as CSSProperties}>
+        <Forecast s={s} fc={[...past, ...quarters]} axis={axis} box={box} boxRef={boxRef} sync={sync} />
         <div className="cac-col">
           <OrderCard s={s} />
           <BuildCard s={s} />
           <CloudCard s={s} />
         </div>
-        <SiteRows s={s} />
+        <SiteRows s={s} axis={axis} sync={sync} />
       </div>
     </>
   );
@@ -908,10 +949,9 @@ function SiteTip({ s, r }: { s: GameStateV2; r: SiteRow }) {
 
 /** The Sites section under the chart: one row per site, with its permits, construction and power bars on a shared
  *  quarter axis, one diamond per building, and the live range and stage at the right. */
-function SiteRows({ s }: { s: GameStateV2 }) {
-  const q0 = qOf(s);
-  const d0 = dayOfQuarter(s.time.startDate, q0);
-  const now = q0 + (s.time.day - d0) / Math.max(1, dayOfQuarter(s.time.startDate, q0 + 1) - d0);
+function SiteRows({ s, axis, sync }: { s: GameStateV2; axis: QAxis; sync: ScrollSync }) {
+  const { Qa, Qb, now } = axis;
+  const sw = GUT + FRAME_Q * axis.ppq - 8;
   const kW = s.power.kWPerH100e;
   const rows: SiteRow[] = s.player.sites.map((x) => {
     const bars = siteBars(s, x), view = siteBuildingsView(s, x);
@@ -921,15 +961,10 @@ function SiteRows({ s }: { s: GameStateV2 }) {
   rows.sort((a, b) => rank(a) - rank(b) || (a.bars?.liveQ ?? 0) - (b.bars?.liveQ ?? 0));
   const liveMW = s.player.sites.reduce((a, x) => a + siteLiveMW(x, s.time.day), 0);
   const usedMW = s.player.sites.reduce((a, x) => a + Math.min(siteLiveMW(x, s.time.day), (x.installed * kW) / 1000), 0);
-  // axis: from five quarters back (earlier if a site not yet fully live began earlier) to eight ahead (later if a building goes live later)
-  const starts = rows.filter((r) => r.bars && !r.full).flatMap((r) => [r.bars!.permits?.[0], r.bars!.power?.[0], r.bars!.construction?.[0]]).filter((q): q is number => q !== undefined);
-  const ends = rows.flatMap((r) => (r.bars ? [(r.bars.lastLiveQ ?? r.bars.liveQ) + 1] : []));
-  const Q0 = Math.floor(Math.min(q0 - 5, ...starts)), Q1 = Math.ceil(Math.max(q0 + 8, ...ends));
-  const frac = (q: number) => Math.max(0, Math.min(1, (q - Q0) / (Q1 - Q0)));
-  const X = (q: number) => `${frac(q) * 100}%`;
-  const W = (a: number, b: number) => `${(frac(b) - frac(a)) * 100}%`;
-  const years: number[] = [];
-  for (let q = Q0; q <= Q1; q++) if (dateOf(s, dayOfQuarter(s.time.startDate, q)).getUTCMonth() < 3 && Math.abs(q - now) > 0.8 && frac(q) > 0.03 && frac(q) < 0.94) years.push(q);
+  const X = (q: number) => qx(axis, q);
+  const W = (a: number, b: number) => X(b) - X(a);
+  const qs = Array.from({ length: Qb - Qa + 1 }, (_, k) => Qa + k);
+  const years = qs.filter((q) => dateOf(s, dayOfQuarter(s.time.startDate, q)).getUTCMonth() < 3 && Math.abs(q - now) > 0.8 && q - Qa > 0.5);
   /** A bar from quarter a to b: solid up to today, hatched after. */
   const part = (k: string, cls: string, a: number, b: number, bg: string) => [
     a < now && <i key={`${k}p`} className={cls} style={{ left: X(a), width: W(a, Math.min(b, now)), background: bg }} />,
@@ -938,7 +973,7 @@ function SiteRows({ s }: { s: GameStateV2 }) {
   const track = (r: SiteRow) => {
     const { bars, view } = r;
     const out: ReactNode[] = [<span key="nl" className="nl" style={{ left: X(now) }} />];
-    if (r.full) out.push(<i key="live" className="f" style={{ left: 0, width: '100%', background: TRACK.live }} />);
+    if (r.full) out.push(<i key="live" className="f" style={{ left: 0, width: contentW(axis), background: TRACK.live }} />);
     else if (bars && view) {
       const last = bars.lastLiveQ ?? bars.liveQ;
       if (bars.permits) out.push(...part('pe', 'f', bars.permits[0], bars.permits[1], TRACK.permits));
@@ -946,7 +981,7 @@ function SiteRows({ s }: { s: GameStateV2 }) {
       if (bars.power) out.push(...part('po', 'b', bars.power[0], bars.power[1], TRACK.power));
       if (view.live > 0) {
         out.push(...part('l1', 'b', bars.liveQ, last, TRACK.live));
-        out.push(...part('l2', 'f', last, Q1, TRACK.live));
+        out.push(...part('l2', 'f', last, Qb + 1, TRACK.live));
       }
       view.buildings.forEach((b, k) => out.push(<span key={`d${k}`} className={`lv ${b.live ? '' : 'rk'}`} style={{ left: X(b.liveQ) }} />));
     }
@@ -979,25 +1014,28 @@ function SiteRows({ s }: { s: GameStateV2 }) {
     <Card title="Sites" term="site" home="sites" id="ctl-siteRows" className="dcs"
       right={<span className="row-i small"><span className="dim">racks used / live</span><HBar v={usedMW} max={Math.max(1, liveMW)} w={110} h={8} color={chipFit(s).idle > 0 ? C.bad : usedMW > liveMW * 0.95 ? C.watch : C.good} />
         <Tip content={() => <TipCard title={<Term id="mw">Racks used</Term>} rows={[{ label: 'Used', value: F.power(usedMW) }, { label: 'Live capacity', value: F.power(liveMW) }]}>Power of your live buildings and how much installed chips draw.</TipCard>}><b className="num" data-home="mwUsed"><span data-test="sites-used">{F.power(usedMW)}</span> / <span data-test="sites-live">{F.power(liveMW)}</span></b></Tip></span>}>
-      <div className="dcs-row ax"><span /><span /><span className="dcs-tr">
+      <div className="dcs-sc" ref={sync.reg} onScroll={sync.on}><div className="dcs-in" style={{ width: GUT + contentW(axis) }}>
+      <div className="dcs-row ax"><span className="dcs-l" /><span className="dcs-tr" style={{ width: contentW(axis) }}>
+        {qs.map((q) => <span key={q} data-q={q} className="tk q" style={{ left: X(q) }} />)}
         {years.map((q) => <span key={q} className="tk" style={{ left: X(q) }}>{dateOf(s, dayOfQuarter(s.time.startDate, q)).getUTCFullYear()}</span>)}
         <span className="tk now" style={{ left: X(now) }}>today</span>
-      </span><span className="dim small">live</span><span /></div>
+      </span></div>
       {rows.map((r) => {
         const { x, view } = r;
         const times = view && x.stage !== 'blocked' && !r.full ? qRange(s, view.buildings[0].liveQ, view.buildings[view.buildings.length - 1].liveQ) : '';
         return (
           <Tip as="div" key={x.id} content={() => <SiteTip s={s} r={r} />}>
             <div className="dcs-row" data-site={x.id}>
-              <span className="dcs-name"><span className="dot" style={{ background: STAGE_COLOR[x.stage] }} /><span className="ellip">{x.name}</span><span className="dim">{x.path}</span></span>
-              <span className="dcs-mw">{view && view.of > 1 && <span className="dcs-bl">{view.buildings.map((b, k) => <i key={k} className={b.live ? 'on' : ''} />)}</span>}{F.power(x.mw)}</span>
-              <span className="dcs-tr">{track(r)}</span>
-              <span className="dcs-lv">{times}</span>
-              <span className="dcs-st">{status(r)}</span>
+              <span className="dcs-l">
+                <span className="dcs-name" title={`${x.name} · ${x.path}`}><span className="dot" style={{ background: STAGE_COLOR[x.stage] }} /><span className="ellip">{x.name}</span></span>
+              </span>
+              <span className="dcs-tr" style={{ width: contentW(axis) }}>{track(r)}</span>
+              <span className="dcs-s2" style={{ width: sw }}><span className="dcs-mw">{view && view.of > 1 && <span className="dcs-bl">{view.buildings.map((b, k) => <i key={k} className={b.live ? 'on' : ''} />)}</span>}{F.power(x.mw)}<span className="dim">{x.path}</span></span>{times && <span className="dcs-lv"><span className="dim">live</span> {times}</span>}<span className="dcs-st">{status(r)}</span></span>
             </div>
           </Tip>
         );
       })}
+      </div></div>
       {!rows.length && <div className="dim small">No sites yet.</div>}
       <div className="dcs-leg">
         <span><i style={{ background: TRACK.permits }} /><Term id="permitting">permits</Term></span><span><i style={{ background: TRACK.cons }} /><Term id="construction">construction</Term></span>

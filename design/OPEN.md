@@ -131,7 +131,10 @@ From the R&D UI phase follow-ups (archive/RD-AUDIT/UI-BUILD.md) unless noted.
 | Action title over 4 words: `research.safReAlloc` "Safety research engineers by need" | Bug (KNOWN in lint-structure) | test-audit/G6-report.md |
 | Lab › People: each action click takes ≈ 1.2 s in the app (13 clicks ≈ 16 s of uitest) | Check (performance) | test-audit/G7-report.md |
 | SAFETY › Safeguards as the one home for monitors, safeguard level, KYC | Check | UI-BUILD |
-| Overview race "YOU · Atlas-2.10": which model the lead is measured on (the NPC merge rebuilt lead measurement) | Check | UI-BUILD |
+| Race (now on Powers) "YOU · Atlas-2.10": which model the lead is measured on (the NPC merge rebuilt lead measurement) | Check | UI-BUILD |
+| Race full fix: one continuous-clock lead measure for every lab (lagDays on the stepped line is not additive: US lead over China ≠ sum of the lanes), stored report errors (removes the leadDays leak of China's true lag), a stored player-estimate history so the Powers China spark returns, explicit truth twin for tension/talks/end screen, one rule for theft odds (estimate vs truth), re-base the attention lag | Later | archive/uifix/RACE-DIAG.md |
+| Overview is the Hub only since the race moved to Powers (2026-11-29): anything else belongs there? | Decide | archive/uifix/TASKS.md |
+| Needs-you tags on > 20% of weeks in a RefBot game (owe 67%, trainingIdle 50%, runway 50%, boardLow 33%, newerModel 32%, chipsIdle 22%): kept as fixable; re-measure with a competent bot and raise thresholds that stay high | Check | archive/uifix/TASKS.md |
 | Star Hire preview says "no project moves today" for a lasting taste gain | Bug | bal/RECAP-2026-11-27.md §2.6 |
 | Skipped readouts: revenue history per product, rival price per sector, win-back previews, licence sellers, spy estimate | Later | UI-BUILD |
 | SL1–SL5 labels dropped (mapping not sourced) | Parked | UI-BUILD |

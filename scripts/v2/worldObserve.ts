@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { deserialize, stateHash } from '../../src/engine/v2/core/save';
-import { attention, frontier, govMilestones, incidentHeat, incidentHeatOf, publicMilestones, usLeadOverChinaMonths } from '../../src/engine/v2/world/observe';
+import { attention, frontier, govMilestones, incidentHeat, incidentHeatOf, publicMilestones, usLeadOverChina } from '../../src/engine/v2/world/observe';
 import { worldReadout } from '../../src/engine/v2/world/readout';
 import { FIXTURE_DIR, check, finish } from './lib';
 import type { GameStateV2, Incident } from '../../src/engine/v2/types';
@@ -72,12 +72,12 @@ check(Object.entries(sp).some(([id, a]) => id !== 'player' && a === 1), 'spinout
 for (const f of FILES) {
   const s = load(f);
   const h0 = stateHash(s);
-  const run = () => JSON.stringify([publicMilestones(s), govMilestones(s), frontier(s), usLeadOverChinaMonths(s), incidentHeat(s), incidentHeatOf(s, 'player'), s.rivals.map((r) => attention(s, r.core.id)), attention(s, 'player'), attention(s, 'china'), worldReadout(s)]);
+  const run = () => JSON.stringify([publicMilestones(s), govMilestones(s), frontier(s), usLeadOverChina(s, 'truth'), usLeadOverChina(s, 'player'), incidentHeat(s), incidentHeatOf(s, 'player'), s.rivals.map((r) => attention(s, r.core.id)), attention(s, 'player'), attention(s, 'china'), worldReadout(s)]);
   const a = run();
   const b = run();
   check(a === b, `${f}: every selector returns the same value twice`);
   check(stateHash(s) === h0, `${f}: the selectors leave the state unchanged`);
   const w = worldReadout(s);
-  console.log(`${f}: public milestones ${JSON.stringify(w.observe.publicMilestones)}; gov ${Object.keys(w.observe.govMilestones).length}; heat ${w.observe.incidentHeat}; US lead over China ${w.observe.usLeadOverChinaMonths}`);
+  console.log(`${f}: public milestones ${JSON.stringify(w.observe.publicMilestones)}; gov ${Object.keys(w.observe.govMilestones).length}; heat ${w.observe.incidentHeat}; US lead over China ${w.observe.usLeadOverChinaDays} d`);
 }
 finish('worldObserve');

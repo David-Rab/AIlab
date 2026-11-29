@@ -426,7 +426,7 @@ export function signPartner(s: GameStateV2, ctx: SystemCtx, partner: string, opt
   f.deals.push(deal);
   const ipWords = t.strings.ipAccess ? `, IP access for ${labName(s, t.strings.ipAccess.lab)}` : '';
   if (t.rescue) ctx.log('alert', `${partner} rescues the company: $${t.equityNow.toFixed(0)}B for ${Math.round(stakeOf(s, partner) * 100)}% held now and exclusivity${ipWords}; its stake now votes.`, 4);
-  else ctx.log('finance', `Deal signed with ${partner}: $${t.equityNow.toFixed(1)}B now${deal.equityLater > 0 ? `, $${deal.equityLater.toFixed(1)}B in tranches` : ''}${t.supply ? `, ${SUPPLY_LABEL[t.supply.kind]} ($${t.supply.total.toFixed(1)}B take-or-pay)` : ''}${t.strings.exclusivity ? ', exclusive' : ''}${ipWords}.`);
+  else ctx.log('finance', `Deal signed with ${partner}: $${t.equityNow.toFixed(1)}B now${deal.equityLater > 0 ? `, $${deal.equityLater.toFixed(1)}B in tranches` : ''}${t.supply ? `, ${SUPPLY_LABEL[t.supply.kind]} ($${t.supply.total.toFixed(1)}B take-or-pay)` : ''}${t.strings.exclusivity ? ', exclusive' : ''}${ipWords}.`, 1, undefined, 'contractSigned');
   return undefined;
 }
 
@@ -515,6 +515,6 @@ export function signFollowOn(s: GameStateV2, ctx: SystemCtx, partner: string, op
   d.until = Math.max(d.until, supplyEnd);
   if (d.supply && t.supply) { d.supply.total += t.supply.total; d.supply.endDay = Math.max(d.supply.endDay ?? 0, supplyEnd); }
   (s.player.finance.ws3.followOnDay ??= {})[partner] = s.time.day;
-  ctx.log('finance', `Follow-on with ${partner}: $${t.equityNow.toFixed(1)}B more equity for $${(t.supply?.total ?? 0).toFixed(1)}B more of ${SUPPLY_LABEL[t.supply?.kind ?? 'cloud']}.`);
+  ctx.log('finance', `Follow-on with ${partner}: $${t.equityNow.toFixed(1)}B more equity for $${(t.supply?.total ?? 0).toFixed(1)}B more of ${SUPPLY_LABEL[t.supply?.kind ?? 'cloud']}.`, 1, undefined, 'contractSigned');
   return undefined;
 }

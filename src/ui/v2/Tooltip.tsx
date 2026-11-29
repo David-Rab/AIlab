@@ -1,8 +1,15 @@
 // Nested tooltips (CK3 / Victoria 3 style).
-// - Hover a trigger: tooltip appears after a short delay.
-// - Keep hovering: after LOCK_MS the tooltip "locks" (thin bar fills) and you can move the mouse into it.
+// - Hover a trigger: the tooltip appears after OPEN_MS (500 ms; 200 ms for a tip nested in a tip), so a pointer
+//   passing over things does not flash cards or block clicks.
+// - Keep hovering: after LOCK_MS (counted from open) the tooltip "locks" (thin bar fills) and you can move the mouse
+//   into it. Unlocked tooltips ignore the pointer; locked ones take it.
 // - Inside a locked tooltip, hover further <Tip>/<Term> triggers to open child tooltips (unlimited depth).
 // - Leaving a locked tooltip (and its children) closes it. Unlocked tooltips close as soon as you leave the trigger.
+// - Pressing the mouse on a trigger closes its tip and keeps it closed until the pointer leaves and re-enters.
+// - A tip never outlives its trigger: when the trigger unmounts (a click switched the panel, a popup closed) its tip
+//   closes. As a safety net the provider watches the pointer on the document: an entry whose trigger is gone or
+//   not under the pointer (and whose box and deeper entries are not either) is dropped; a press elsewhere, any scroll
+//   outside a tip, a window blur and Escape close tips too.
 
 import {
   createContext,
@@ -17,7 +24,8 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 
-const OPEN_MS = 250;
+const OPEN_MS = 500;
+const OPEN_NESTED_MS = 200;
 const LOCK_MS = 700;
 const CLOSE_GRACE_MS = 120;
 
@@ -29,10 +37,12 @@ interface TipEntry {
   locked: boolean;
   place?: "below" | "right";
   triggerHover: boolean;
+  /** The element the tip belongs to (the safety net checks it is still on screen and under the pointer). */
+  trigger: HTMLElement;
 }
 
 interface TipApi {
-  open: (depth: number, rect: DOMRect, content: () => ReactNode, place?: "below" | "right") => number;
+  open: (depth: number, trigger: HTMLElement, content: () => ReactNode, place?: "below" | "right") => number;
   lock: (id: number) => void;
   triggerLeft: (id: number) => void;
   setHover: (id: number, inside: boolean) => void;
@@ -73,9 +83,10 @@ export function TooltipProvider({ children, useLive }: { children: ReactNode; us
   }, [prune]);
 
   const api: TipApi = {
-    open: (depth, rect, content, place) => {
+    open: (depth, trigger, content, place) => {
       const id = nextId++;
-      setStack((s) => [...s.slice(0, depth), { id, depth, rect, content, locked: false, triggerHover: true, place }]);
+      const rect = trigger.getBoundingClientRect();
+      setStack((s) => [...s.slice(0, depth), { id, depth, rect, content, locked: false, triggerHover: true, place, trigger }]);
       return id;
     },
     lock: (id) => setStack((s) => s.map((t) => (t.id === id ? { ...t, locked: true } : t))),
@@ -95,12 +106,66 @@ export function TooltipProvider({ children, useLive }: { children: ReactNode; us
     },
   };
 
+  // Safety net: a tip stays only while the pointer is on its trigger, its box or a deeper entry's.
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setStack([]);
+    const closeAll = () => setStack((s) => (s.length ? [] : s));
+    // How many entries stay: up to and including the deepest one under the pointer.
+    const keepCount = (target: EventTarget | null) => {
+      const s = stackRef.current;
+      const node = target instanceof Node ? target : null;
+      if (!node) return 0;
+      for (let i = s.length - 1; i >= 0; i--) {
+        const t = s[i];
+        const box = document.querySelector(`[data-tipbox="${t.id}"]`);
+        if ((t.trigger.isConnected && t.trigger.contains(node)) || box?.contains(node)) return i + 1;
+      }
+      return 0;
     };
+    const dropDead = (target: EventTarget | null) => {
+      const keep = keepCount(target);
+      setStack((s) => (keep < s.length ? s.slice(0, keep) : s));
+    };
+    let lastTarget: EventTarget | null = null;
+    let frame = 0;
+    let deadTimer = 0;
+    const onMove = (e: PointerEvent) => {
+      lastTarget = e.target;
+      if (frame) return;
+      frame = window.requestAnimationFrame(() => {
+        frame = 0;
+        if (keepCount(lastTarget) >= stackRef.current.length) {
+          window.clearTimeout(deadTimer);
+          deadTimer = 0;
+        } else if (!deadTimer) {
+          deadTimer = window.setTimeout(() => {
+            deadTimer = 0;
+            dropDead(lastTarget);
+          }, CLOSE_GRACE_MS);
+        }
+      });
+    };
+    const onDown = (e: PointerEvent) => dropDead(e.target);
+    const onScroll = (e: Event) => {
+      if (e.target instanceof Element && e.target.closest('.tip')) return;
+      closeAll();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeAll();
+    };
+    document.addEventListener('pointermove', onMove, { passive: true });
+    document.addEventListener('pointerdown', onDown, true);
+    document.addEventListener('scroll', onScroll, true);
+    window.addEventListener('blur', closeAll);
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointermove', onMove);
+      document.removeEventListener('pointerdown', onDown, true);
+      document.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('blur', closeAll);
+      window.removeEventListener('keydown', onKey);
+      window.cancelAnimationFrame(frame);
+      window.clearTimeout(deadTimer);
+    };
   }, []);
 
   return (
@@ -137,6 +202,7 @@ function TipBox({ entry, api, useLive }: { entry: TipEntry; api: TipApi; useLive
   return (
     <div
       ref={ref}
+      data-tipbox={entry.id}
       className={`tip ${entry.locked ? 'tip-locked' : ''}`}
       style={{ left: pos.left, top: pos.top, zIndex: 1000 + entry.depth }}
       onMouseEnter={() => api.setHover(entry.id, true)}
@@ -156,10 +222,7 @@ export function Tip({
   as: As = 'span',
   place,
   style,
-  closeOnClick,
 }: {
-  /** Jank O6: close on click and stay closed until the pointer leaves (nav buttons: the tip covered the new panel). */
-  closeOnClick?: boolean;
   content: () => ReactNode;
   children: ReactNode;
   className?: string;
@@ -181,7 +244,13 @@ export function Tip({
     if (openTimer.current) window.clearTimeout(openTimer.current);
     if (lockTimer.current) window.clearTimeout(lockTimer.current);
   };
-  useEffect(() => clear, []);
+  // The trigger unmounting (a click switched the panel, a popup closed) fires no mouseleave: close its tip here.
+  const apiRef = useRef(api);
+  apiRef.current = api;
+  useEffect(() => () => {
+    clear();
+    if (tipId.current) apiRef.current?.triggerLeft(tipId.current);
+  }, []);
 
   if (!api) return <As className={className} style={style} data-tip="">{children}</As>;
 
@@ -191,22 +260,22 @@ export function Tip({
       className={className}
       style={style}
       data-tip=""
-      onMouseDown={closeOnClick ? () => {
+      onMouseDown={() => {
         clear();
         muted.current = true;
         if (tipId.current) api.triggerLeft(tipId.current);
         tipId.current = null;
-      } : undefined}
+      }}
       onMouseEnter={() => {
         clear();
         if (muted.current) return;
         openTimer.current = window.setTimeout(() => {
           if (!ref.current) return;
-          tipId.current = api.open(depth, ref.current.getBoundingClientRect(), content, place);
+          tipId.current = api.open(depth, ref.current, content, place);
           lockTimer.current = window.setTimeout(() => {
             if (tipId.current) api.lock(tipId.current);
           }, LOCK_MS);
-        }, depth === 0 ? OPEN_MS : OPEN_MS / 2);
+        }, depth === 0 ? OPEN_MS : OPEN_NESTED_MS);
       }}
       onMouseLeave={() => {
         clear();

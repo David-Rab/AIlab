@@ -124,7 +124,7 @@ export { bestMeasuredVersion } from '../models/labs';
 // ───────── Idle stocks (STRUCTURE R5 and §8 idle test) ─────────
 /** Resource stocks the player owns that can sit unused with no default use. Training compute (spare → experiments or
  *  data), spare serving compute under the default policy (research agents), agent compute (all research agents), safety research engineers (spare → tool upkeep and validation lead) and
- *  cash have default uses and are not listed. Each idle stock has an alert in the Watch list (ui/v2/shell/watch.ts,
+ *  cash have default uses and are not listed. Each idle stock has a needs-you tag (ui/v2/shell/tags.ts; serving headroom has none, it is a stock,
  *  ids below); scripts/v2/idle.ts checks that none stays idle 30 days without one. */
 export type IdleStockId = 'chips' | 'scienceTeams' | 'serving';
 export const IDLE_STOCK_IDS: readonly IdleStockId[] = ['chips', 'scienceTeams', 'serving'];

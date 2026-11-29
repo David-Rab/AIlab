@@ -3,10 +3,10 @@
 import { useSyncExternalStore } from 'react';
 import {
   act as engineAct, activeRivals, controlReadout, dangerView, footholdView, lossOfControlRisk, AUTOSAVE_KEY, dateOf, engine, leadDays, measuredL, defaultSetupV2, deserialize, newGame, quarterIndex, resolve as engineResolve,
-  boardSeats, ownerFunded, serialize, SLOT_KEYS, spotPrice, successorPullView, tick, evalQueueView, evalMeasureView, evalDepthView, actionView,
+  boardSeats, serialize, SLOT_KEYS, spotPrice, successorPullView, tick, evalQueueView, evalMeasureView, evalDepthView, actionView,
 } from '../../engine/v2';
 import type { GameStateV2, LogEntry, SetupV2 } from '../../engine/v2';
-import { lawsInForce } from '../../data/v2/laws';
+import { TAG_BY_ID, defaultPauseOn, markSeen, needItems, tagsByPanel } from './shell/tags';
 
 export type Screen = 'start' | 'setup' | 'game';
 export interface QSnap { q: number; L: number; U: number; cash: number; lead: number }
@@ -18,15 +18,8 @@ const PREFS_KEY = 'ai27.v2.prefs';
 
 export type FfKind = 'event' | 'runDone' | 'quarter' | 'day' | 'milestone';
 export interface FfTarget { kind: FfKind; day?: number }
-export interface Prefs { pauseOnMilestone: boolean; pauseOnIncident: boolean; pauseOnDecision: boolean }
 export interface Flash { text: string; tone: 'neg' | 'pos' | 'neutral'; at: number }
 
-/** Snapshot of the counters the stop rules watch (§1.4). */
-interface Sig {
-  pending: number; incidents3: number; runsDone: number; runway: number; findings: number; otherMs: number;
-  statutes: number; thefts: number; playerMs: number; q: number;
-}
-const RUNWAY_RANK: Record<string, number> = { healthy: 0, tight: 1, distress: 2, insolvent: 3 };
 /** Anchors that live on a tab other than the panel's first (links name the anchor, the store opens its tab). */
 const ANCHOR_TAB: Record<string, string> = {
   'safety#policy': 'safeguards', 'safety#footholds': 'safeguards',
@@ -37,45 +30,19 @@ const ANCHOR_TAB: Record<string, string> = {
 /** F6b: anchors inside a sub-switch of a tab (store tab key, value): the link opens the switch on its card. */
 const ANCHOR_SUB: Record<string, [string, string]> = {};
 
-function sig(s: GameStateV2): Sig {
-  const p = s.player;
-  let otherMs = 0;
-  for (const r of s.rivals) otherMs += Object.keys(r.core.milestoneDays).length;
-  otherMs += Object.keys(s.china.lab.core.milestoneDays).length;
-  return {
-    pending: s.events.pending.length,
-    incidents3: p.safety.incidents.filter((i) => i.severity >= 3).length,
-    runsDone: p.models.runs.filter((r) => r.status === 'done').length,
-    runway: ownerFunded(s) ? 0 : RUNWAY_RANK[p.finance.state] ?? 0, // a division never stops on runway (jank F2)
-    findings: p.safety.findings.filter((f) => f.type === 'DISC' || f.type === 'NEG' || f.revealedFalseDay !== undefined).length,
-    otherMs,
-    statutes: Object.values(lawsInForce(s)).filter((x) => x === true).length,
-    thefts: p.security.detectedThefts.length,
-    playerMs: Object.keys(p.milestoneDays).length,
-    q: quarterIndex(s.time.startDate, s.time.day),
-  };
-}
-
-/** Why fast-forward / auto-pause stopped (shown as a flash). */
-function stopReason(a: Sig, b: Sig, s: GameStateV2, ff: FfTarget | undefined): string | undefined {
-  if (b.pending > a.pending) return 'New decision';
-  if (b.incidents3 > a.incidents3) return 'Incident ≥ 3';
-  if (b.runsDone > a.runsDone) return 'Run complete';
-  if (b.runway > a.runway && b.runway >= 1) return 'Runway tight';
-  if (b.findings > a.findings) return 'Key finding';
-  if (b.otherMs > a.otherMs) return 'Rival milestone';
-  if (b.statutes > a.statutes) return 'New law';
-  if (b.thefts > a.thefts) return 'Theft';
-  if (b.playerMs > a.playerMs) return 'Milestone';
-  if (ff?.kind === 'quarter' && b.q > a.q) return 'New quarter';
+/** Fast-forward targets stop where they aim, whatever the pause toggles say. `gained`: quarters and finished runs this tick. */
+function ffReason(ff: FfTarget | undefined, s: GameStateV2, fresh: LogEntry[], gained: { q: number; runs: number }): string | undefined {
+  if (ff?.kind === 'runDone' && gained.runs > 0) return 'Run complete';
+  if (ff?.kind === 'milestone' && fresh.some((e) => e.tag === 'milestone')) return 'Milestone';
+  if (ff?.kind === 'quarter' && gained.q > 0) return 'New quarter';
   if (ff?.kind === 'day' && ff.day !== undefined && s.time.day >= ff.day) return 'Date reached';
   return undefined;
 }
 
 class StoreV2 {
   state: GameStateV2 | null = null;
-  /** Read-only selector probes for the UI test (E12: the successor pull shown equals its selector). */
-  readonly probe = { successorPullView: () => (this.state ? successorPullView(this.state) : undefined) };
+  /** Read-only selector probes for the UI test (E12: the successor pull shown equals its selector; the nav tags shown equal tagsByPanel). */
+  readonly probe = { successorPullView: () => (this.state ? successorPullView(this.state) : undefined), tagsByPanel: () => (this.state ? tagsByPanel(this.state) : {}) };
   screen: Screen = 'start';
   speed = 0;
   lastSpeed = 2;
@@ -89,7 +56,8 @@ class StoreV2 {
   /** Help overlay open. */
   help = false;
   /** Coach card index dismissed per act (UI only; persisted in tutorial.seen as coach:<id>). */
-  prefs: Prefs = { pauseOnMilestone: true, pauseOnIncident: true, pauseOnDecision: true };
+  /** Tag types that pause the game (TAGS.md §3), saved in localStorage; defaults from the catalog. */
+  pauseOn: Record<string, boolean> = defaultPauseOn();
   flash: Flash | undefined;
   /** Decision instance shown in the modal (crisis decisions open it automatically). */
   modal: string | undefined;
@@ -108,8 +76,9 @@ class StoreV2 {
 
   constructor() {
     try {
-      const p = localStorage.getItem(PREFS_KEY);
-      if (p) this.prefs = { ...this.prefs, ...JSON.parse(p) };
+      const saved = JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}')?.pauseOn;
+      if (saved && typeof saved === 'object') for (const id of Object.keys(this.pauseOn)) if (typeof saved[id] === 'boolean') this.pauseOn[id] = saved[id]; // unknown keys are ignored
+
     } catch {
       /* ignore */
     }
@@ -151,7 +120,9 @@ class StoreV2 {
     this.sel = {};
     this.hist = {};
     this.recap = undefined;
+    this.needsOn = undefined;
     this.qSnap = this.state ? this.snap(this.state) : undefined;
+    this.markLook();
     this.autosave(true);
     this.loop();
     this.notify();
@@ -236,6 +207,7 @@ class StoreV2 {
     if (n > 0 && this.frozen) return;
     if (n > 0 && n < 5) this.lastSpeed = n;
     if (n !== 5) this.ff = undefined;
+    this.needsOn = undefined;
     this.speed = n;
     this.acc = 0;
     if (this.state) this.state.time.speed = n as GameStateV2['time']['speed'];
@@ -255,6 +227,7 @@ class StoreV2 {
     }
     this.speed = 5;
     this.acc = 0;
+    this.needsOn = undefined;
     this.notify();
   }
   private stop(reason: string) {
@@ -268,10 +241,13 @@ class StoreV2 {
     this.autosave();
   }
 
-  setPrefs(p: Partial<Prefs>) {
-    this.prefs = { ...this.prefs, ...p };
+  /** Turn the pause for one tag type on or off (the "Pause on" menu). */
+  setPauseOn(id: string, on: boolean) {
+    if (!TAG_BY_ID[id]) return;
+    this.pauseOn = { ...this.pauseOn, [id]: on };
+    this.needsOn = undefined;
     try {
-      localStorage.setItem(PREFS_KEY, JSON.stringify(this.prefs));
+      localStorage.setItem(PREFS_KEY, JSON.stringify({ pauseOn: this.pauseOn }));
     } catch {
       /* ignore */
     }
@@ -285,10 +261,12 @@ class StoreV2 {
     if (id === 'risk') this.tab = { ...this.tab, world: 'risk' };
     const s = this.state;
     if (s && !s.tutorial.seen.includes(`panel:${this.panel}`)) s.tutorial.seen.push(`panel:${this.panel}`);
+    this.markLook();
     this.notify();
   }
   setTab(panel: string, tab: string) {
     this.tab = { ...this.tab, [panel]: tab };
+    this.markLook();
     this.notify();
   }
   /** Click = go (IA §4): open the panel (and tab), scroll to #ctl-<anchor> and pulse it once. */
@@ -313,6 +291,10 @@ class StoreV2 {
       }, 60);
     }
   }
+  /** Tags: the sub-tab the player has open counts as seen today (items that arrive while it is open never show). */
+  private markLook() {
+    if (this.state && this.screen === 'game') markSeen(this.state, this.panel, this.tab[this.panel]);
+  }
   setHelp(open: boolean) {
     this.help = open;
     this.notify();
@@ -334,6 +316,7 @@ class StoreV2 {
     const log = this.state.log;
     const lastBefore = log[log.length - 1];
     const err = engineAct(this.state, id, params);
+    this.needsOn = undefined;
     if (err) {
       this.say(err, 'neg');
       return err;
@@ -346,6 +329,7 @@ class StoreV2 {
   resolve(instance: string, choice: number): string | undefined {
     if (!this.state) return 'No game';
     const err = engineResolve(this.state, instance, choice);
+    this.needsOn = undefined;
     if (err) this.say(err, 'neg');
     if (!err && this.modal === instance) this.modal = undefined;
     // Jank E2: the "New decision" stop message goes once the decision is made.
@@ -395,41 +379,51 @@ class StoreV2 {
     push('supply', s.market.supplyQ);
   }
 
+  /** Needs-you types of the pausing kind present after the last tick (undefined = recompute: the player may have changed things). */
+  private needsOn: Set<string> | undefined;
+  private pausingNeeds(s: GameStateV2): Set<string> {
+    return new Set(needItems(s, (id) => this.pauseOn[id]).map((i) => i.type));
+  }
+
+  /** One day. Returns why the game should stop, if it should (one rule set for speeds 1–4 and fast-forward, TAGS.md §3):
+   *  a crisis modal, a new decision, the ending, a new tag item whose type pauses, and the fast-forward's own target. */
   private tickOnce(): string | undefined {
     const s = this.state!;
-    const a = sig(s);
+    const pend0 = s.events.pending.length;
+    const q0 = quarterIndex(s.time.startDate, s.time.day);
+    const runs0 = s.player.models.runs.filter((r) => r.status === 'done').length;
+    const needs0 = (this.needsOn ??= this.pausingNeeds(s));
     const last = s.log[s.log.length - 1];
     tick(s);
     if (s.time.day % 7 === 0) this.sample(s);
-    const b = sig(s);
+    const q = quarterIndex(s.time.startDate, s.time.day);
     const start = last ? s.log.lastIndexOf(last) + 1 : 0;
     const fresh = s.log.slice(start);
     // Only the game-ending notice blocks the game; every other alert goes to the alert queue (OUTSIDE-WORLD §8.3).
     for (const e of fresh) if (e.ref === 'ending') this.notices.push(e);
     if (this.notices.length > 6) this.notices.splice(0, this.notices.length - 6);
     // Crisis decisions open the modal at once.
-    if (b.pending > a.pending) {
+    if (s.events.pending.length > pend0) {
       const crisis = s.events.pending.find((p) => p.crisis && p.day === s.time.day);
       if (crisis && !this.modal) this.modal = crisis.instance;
     }
+    const needs1 = (this.needsOn = this.pausingNeeds(s));
+    this.markLook();
     if (s.ending) return 'Game over';
-    if (s.setup.tutorial && b.q > a.q && !s.events.pending.some((p) => p.crisis)) {
+    if (s.setup.tutorial && q > q0 && !s.events.pending.some((p) => p.crisis)) {
       const now = this.snap(s);
-      if (this.qSnap && this.qSnap.q === a.q) {
+      if (this.qSnap && this.qSnap.q === q0) {
         const d = dateOf(s, s.time.day - 1);
         this.recap = { label: `Q${Math.floor(d.getUTCMonth() / 3) + 1} ${d.getUTCFullYear()}`, from: this.qSnap, to: now };
       }
       this.qSnap = now;
       if (this.recap) return 'Quarter recap';
     }
-    if (this.speed === 5) return stopReason(a, b, s, this.ff);
-    // Speeds 1–4: auto-pause per preference (§1.4).
     if (this.modal) return 'Crisis';
-    if (this.prefs.pauseOnDecision && b.pending > a.pending) return 'New decision';
-    if (this.prefs.pauseOnMilestone && b.playerMs > a.playerMs) return 'Milestone';
-    if (this.prefs.pauseOnIncident && (b.incidents3 > a.incidents3 || fresh.some((e) => (e.severity ?? 0) >= 3 && e.kind !== 'milestone'))) return 'Alert';
-    if (this.notices.length && fresh.some((e) => e.ref === 'ending')) return 'Alert';
-    return undefined;
+    if (s.events.pending.length > pend0) return 'New decision';
+    for (const e of fresh) if (e.tag && TAG_BY_ID[e.tag]?.kind === 'new' && this.pauseOn[e.tag]) return TAG_BY_ID[e.tag].label;
+    for (const id of needs1) if (!needs0.has(id)) return TAG_BY_ID[id].label;
+    return this.speed === 5 ? ffReason(this.ff, s, fresh, { q: q - q0, runs: s.player.models.runs.filter((r) => r.status === 'done').length - runs0 }) : undefined;
   }
 
   private loop() {
