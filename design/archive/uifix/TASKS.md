@@ -23,8 +23,9 @@ RACE-DIAG.md (race). Spec for tags: TAGS.md.
 | T5 | race to Powers + leadDays family for Powers/China (8) | uf-race | Opus high, reason (b) | merged into uifix (1319c424); fixtures need regenerating (leadHist now days) |
 | T6a | tags mockup (1) | uf-tagmock | Sonnet high | done (3fe82b31), approved with changes (TAGS.md §0) |
 | T6b-1 | tags data layer + pause rules | uf-tags | Sonnet high | merged into uifix (82053083) |
-| T6b-2 | tags visuals | uf-tagui | Sonnet high | running |
-| T7 | cleanup + OPEN.md + archive | uifix | lead | waiting |
+| T6b-2 | tags visuals | uf-tagui | Sonnet high | merged into uifix (989042d8) |
+| T7a | test fixes after test:full | uf-fix | Sonnet high | merged (ff7056b0); test:ui 620 passed / 0 failed |
+| T7 | cleanup + OPEN.md + archive | uifix | lead | done: OPEN.md rows, SCHEMA_REV 129 + fixtures, docs archived here, merged to master |
 
 ## Stock check of needs-you tags (T6b-1, one RefBot game ousted d823; lead's judgement 2026-11-29)
 Over 20% of weeks: owe 67%, trainingIdle 50%, runway 50%, boardLow 33%, newerModel 32%, chipsIdle 22%.
