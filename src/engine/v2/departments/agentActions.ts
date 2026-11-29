@@ -25,7 +25,7 @@ import { resultsPerYearAt } from '../safety/agendas';
 import { underControl, useControl, type ControlReadout } from '../safety/oversight';
 import { autoWatcher } from '../safety/trusted';
 import { locksOf } from './split';
-import type { ComputeSplit, ActionDef, AgentPackage, AgentUse, CostLine, GameStateV2, ModelVersion, ProductionReadout } from '../types';
+import type { ComputeSplit, ActionDef, AgentPackage, AgentUse, CostLine, GameStateV2, SystemCtx, ModelVersion, ProductionReadout } from '../types';
 import {
   agentSplitShare, agentVersion, capShare, monitorBudget, syncInternalControl, monitorH100e, monitorStrength, monitorVersion, riskBadges, type MonitorBudget,
   type RiskBadge,
@@ -268,6 +268,32 @@ function changeOf(p: Params): AgentChange {
   return c;
 }
 
+
+/** Sets the routine agent's version in the game state; returns the version the state then holds (throws on a refusal). */
+function routineVersionAfterSet(s: GameStateV2, versionId: string): string | undefined {
+  const err = setInternalAgent(s, versionId);
+  if (err) throw new Error(err);
+  return s.player.agents.capRoutine.versionId;
+}
+
+/** Applies a compute change of an internal use, unless a line it would move is locked on Lab (then it says so). */
+function applyComputeChange(s: GameStateV2, ctx: SystemCtx, use: AgentUse, c: AgentChange): void {
+  if (computeChangeLocked(s, use, c)) ctx.log('company', `${AGENT_USE_DEF[use].name} agents: the compute change was not made: a line it would move is locked on Lab.`, 1);
+  s.player.split = splitWithChange(s, use, c);
+}
+
+/** The log line after an agent or monitor change: who runs the use and who monitors it. */
+function agentLineText(s: GameStateV2, use: AgentUse): string {
+  const v = agentVersion(s, use);
+  const mon = monitorVersion(s, use);
+  let monText = ', no monitor';
+  if (mon) {
+    const auto = s.player.agents[use].monitorId === MONITOR_AUTO ? ' (auto: most capable trusted model)' : '';
+    monText = `, monitored by ${mon.id === v?.id ? 'a copy of itself' : mon.name}${auto}`;
+  }
+  return `${AGENT_USE_DEF[use].name} agents: ${v?.name ?? 'none'}${monText}.`;
+}
+
 const AGENTS_SET: ActionDef = {
   id: 'agents.set', verb: 'policy', system: 'people', sphere: 'departments', owner: 'WS1', title: 'Agent package',
   available: () => true,
@@ -307,21 +333,12 @@ const AGENTS_SET: ActionDef = {
     const block = agentChangeBlock(s, use, c);
     if (block) throw new Error(block);
     const next = withAgentChange(s, use, c);
-    if (use === 'capRoutine' && c.versionId) {
-      const err = setInternalAgent(s, c.versionId);
-      if (err) throw new Error(err);
-      next.capRoutine.versionId = s.player.agents.capRoutine.versionId;
-    }
+    if (use === 'capRoutine' && c.versionId) next.capRoutine.versionId = routineVersionAfterSet(s, c.versionId);
     s.player.agents = next;
     syncInternalControl(s);
     if (c.control !== undefined) ctx.log('company', `${AGENT_USE_DEF[use].name} agents: control layer ${c.control ? 'on' : 'off'}.`, 1);
-    if (c.compute !== undefined) {
-      if (computeChangeLocked(s, use, c)) ctx.log('company', `${AGENT_USE_DEF[use].name} agents: the compute change was not made: a line it would move is locked on Lab.`, 1);
-      s.player.split = splitWithChange(s, use, c);
-    }
-    const v = agentVersion(s, use);
-    const mon = monitorVersion(s, use);
-    if (c.versionId !== undefined || c.monitorId !== undefined) ctx.log('company', `${AGENT_USE_DEF[use].name} agents: ${v?.name ?? 'none'}${mon ? `, monitored by ${mon.id === v?.id ? 'a copy of itself' : mon.name}${s.player.agents[use].monitorId === MONITOR_AUTO ? ' (auto: most capable trusted model)' : ''}` : ', no monitor'}.`, 1);
+    if (c.compute !== undefined) applyComputeChange(s, ctx, use, c);
+    if (c.versionId !== undefined || c.monitorId !== undefined) ctx.log('company', agentLineText(s, use), 1);
   },
 };
 

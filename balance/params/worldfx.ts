@@ -2,6 +2,7 @@
 // Sector data tables (src/data/v2/sectors.ts) are registered in market.ts and not repeated here.
 // Entries are built with two small helpers; each expands to a plain Param (one per named scalar / key).
 import { defineParams, type Param } from '../schema';
+import { DAYS_PER_MONTH } from '../../src/engine/v2/npc/lab';
 
 type Meta = Omit<Param, 'id' | 'ref' | 'value' | 'unit'>;
 type Val = number | number[] | string;
@@ -21,8 +22,8 @@ const USGOV_VALUES: Record<string, number> = {
 const USGOV_OLD = new Set(['securityMet', 'securityMissed', 'briefingFull', 'licensingFriction', 'reliefRetrain', 'ubiExitMult', 'fdaLagMult', 'governmentTrust']);
 /** world/chinagov.ts CHINAGOV, every key (registry-lint checks each value against the module). */
 const CHINAGOV_VALUES: Record<string, number> = {
-  aggression: 1, bargaining: 1, holdDays: 60, downDays: 180, lead1: 6, leadQuarters: 4, collectiveMilestone: 2, coerceMilestone: 4, coerceStage: 3, provokeDays: 180, provokeHold: 30,
-  centralMult: 2.25, talksStage: 2, scareDays: 365, talksLead: 3, quietDays: 180, verifyDays: 180, overrideConcern: 75, theftRung: 2,
+  aggression: 1, bargaining: 1, holdDays: 60, downDays: 180, lead1Days: 6 * DAYS_PER_MONTH, leadQuarters: 4, collectiveMilestone: 2, coerceMilestone: 4, coerceStage: 3, provokeDays: 180, provokeHold: 30,
+  centralMult: 2.25, talksStage: 2, scareDays: 365, talksLeadDays: 3 * DAYS_PER_MONTH, quietDays: 180, verifyDays: 180, overrideConcern: 75, theftRung: 2,
   theftIntentBase: 20, theftIntentPerRung: 20, taiwanLowRung: 0.25, taiwanHighRung: 1, taiwanCoercion: 0.05, treatyConcern: 70, treatyTestAccess: 0.45, warPerQuarter: 0.25, warShock: 0.05,
   safetyBase: 30, safetyPerTalks: 10, safetyPerRung: -5, goPublicApproval: 2, treatyClockRate: 0.65,
 };
@@ -325,7 +326,7 @@ export const PARAMS_WORLDFX = defineParams([
     id: `wfx.CHINAGOV.${k}`,
     ref: { kind: 'export', module: 'src/engine/v2/world/chinagov.ts', symbol: 'CHINAGOV', path: [k] },
     value,
-    unit: /Days$/.test(k) ? 'days' : /^lead|^talksLead$/.test(k) ? 'months of US lead' : k === 'overrideConcern' ? 'concern points (0-100)' : undefined,
+    unit: /Days$/.test(k) ? 'days' : k === 'overrideConcern' ? 'concern points (0-100)' : undefined,
     ...W, actor: 'china',
     ...(CHINAGOV_OLD.has(k)
       ? { kind: 'designer' as const, evidence: 'chinagov.ts CHINAGOV "the old ... value"; the China actor before W1d (git 2219e5b4^)', notes: 'Kept from the deleted China actor.' }

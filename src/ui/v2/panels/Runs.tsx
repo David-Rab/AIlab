@@ -11,7 +11,7 @@ import {
 } from '../../../engine/v2';
 import type { GameStateV2 } from '../../../engine/v2';
 import { store } from '../store';
-import { ActBtn, Term, Tip, TipCard } from '../ui';
+import { ActBtn, Limit, Term, Tip, TipCard } from '../ui';
 import { Card } from '../kit';
 import * as F from '../fmt';
 import { fmtParams } from './Models';
@@ -223,6 +223,7 @@ function PoolShares({ s, rows, alloc }: { s: GameStateV2; rows: RunHistoryRow[];
           <i />
         </Tip>
       </div>
+      <Limit id="run.stream" tone={stream > 0 ? 'warn' : 'quiet'}>{stream > 0 ? 'continual learning first' : 'continual learning: off'}</Limit>
       {unusedNote && (
         <Tip content={() => <TipCard title="Unused training compute" value={F.pct(unused)}>The runs ask for less than the pool. Raise a run's share to finish it sooner; the rest runs experiments and data generation.</TipCard>}>
           <span className="small tone-warn rn-unused" data-test="pool-unused">{F.pct(unused)} of training compute unused</span>
@@ -239,10 +240,10 @@ function PoolShares({ s, rows, alloc }: { s: GameStateV2; rows: RunHistoryRow[];
                 <input className="slider" type="range" min={POOL_SHARE_RANGE[0]} max={POOL_SHARE_RANGE[1]} step={0.01} value={r.run.poolShare} data-test="run-share" data-value={r.run.id} aria-label={`${name(r)} training share`}
                   onChange={(e) => store.act('runs.setShare', { runId: r.run.id, share: Number(e.target.value) })} />
               </Tip>
-              <b className="num">{F.pct(r.run.poolShare)}</b>
+              <Tip content={() => <TipCard title={<Term id="poolShare">Training share</Term>} value={F.pct(r.run.poolShare)}>How much of the training compute this run asks for.</TipCard>}><b className="num">{F.pct(r.run.poolShare)}</b></Tip>
               {scaled
                 ? <Tip content={() => <TipCard title="Scaled down" value={F.pct(got)} rows={[{ label: 'Asks', value: F.pct(r.run.poolShare) }, { label: 'Gets', value: F.pct(got) }]}>The runs ask for more than the training compute left after continual learning, so every run is scaled down by the same factor.</TipCard>}><span className="small tone-warn">scaled to {F.pct(got)}</span></Tip>
-                : <span className="small dim">gets {F.pct(got)}</span>}
+                : <Tip content={() => <TipCard title="Gets" value={F.pct(got)} rows={[{ label: 'Asks', value: F.pct(r.run.poolShare) }, { label: 'Gets', value: F.pct(got) }]}>What this run receives of the training compute.</TipCard>}><span className="small dim">gets {F.pct(got)}</span></Tip>}
             </div>
           );
         })}
