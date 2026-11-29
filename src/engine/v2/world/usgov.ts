@@ -84,11 +84,10 @@ export const USGOV = {
   reliefRetrain: 0.2,
   ubiExitMult: 3,
   /** Human-in-the-loop mandate: (a misalignment leak or incident heat above scareHeat) and concern above hitlOn; off below
-   *  hitlOff; caps AI substitution α at hitlAlphaCap. */
+   *  hitlOff; a person attends every AI work-hour in the US: leverage ≤ AGENT_WORK.attended (worldfx/mix.ts). */
   scareHeat: 6,
   hitlOn: 75,
   hitlOff: 55,
-  hitlAlphaCap: 0.5,
   /** California SB 243 (companion-chatbot restriction for minors) scales the companion share by this [D]. */
   companionFactor: 0.8,
   /** Special economic zones: superhuman AI researcher seen and concern below sezOn; off above sezOff. */

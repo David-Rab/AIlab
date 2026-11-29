@@ -1,6 +1,6 @@
 // MK-10 (design/MARKET.md M9, M14, "Tools"): the 12 product tools that replaced the product features and the sector
 // adaptations. MK-11 switched the engine over: products carry these tools (Deployment.features holds their ids, the
-// lab's built ones are player.features), Agent mode gates and sells agent-hours (worldfx/serving.ts productOffer), a
+// lab's built ones are player.features), Agent mode lifts the attended-use cap on leverage (worldfx/serving.ts productOffer), a
 // harness certifies its product in the sectors it covers that have a certification (models/certs.ts), rivals hold the
 // tools their lab had shipped by the start (toolsAtStart) plus the lag rule (npc/market.ts rivalToolStep), and
 // the save migration maps built features and adaptations onto them (core/save.ts 105 → 106). INTERNAL_TOOLS (the lab's
@@ -11,8 +11,8 @@
 //    work-hour, the typed form of data/v2/features.ts FeatureFx; §5 "a multiplicative effect on the effective skill gap
 //    fits better than a flat bonus"), and certification in the sectors it covers that have one (M14: CERT_SECTORS,
 //    CERT_DAYS, CERT_CASH, CERT_FRICTION_CUT below).
-//  - General: one of today's feature forms (horizon ×, task enabler share, Chat appeal) or Agent mode (sells autonomous
-//    agent-hours, gated on the model's measured time horizon ≥ AGENT_TASK_HOURS).
+//  - General: one of today's feature forms (horizon ×, task enabler share, Chat appeal) or Agent mode (autonomous
+//    sessions: leverage above attended use, gated on the model's measured time horizon ≥ AGENT_TASK_HOURS).
 //
 // Conversion of a benchmark gain to ΔG (stated per tool): coverage a_w = σ((F − θ)/s) × P(H) (data/v2/workTypes.ts
 // COVER, s = 0.8 OOM), so a success-rate change p0 → p1 on the same model is a logit shift Δℓ = logit p1 − logit p0 and
@@ -87,8 +87,8 @@ export interface ProductToolDef {
   cash: number;
   /** Typed effects (FeatureFx: scaffold, enabler incl. Chat appeal `consumer`, horizon). */
   fx: FeatureFx[];
-  /** Agent mode: sells autonomous agent-hours on the product, only with a model whose measured 50% time horizon is at
-   *  least this many hours (AGENT_TASK_HOURS). */
+  /** Agent mode: the product's buyers run autonomous sessions (leverage above AGENT_WORK.attended), only with a model
+   *  whose measured 50% time horizon is at least this many hours (AGENT_TASK_HOURS). */
   agentGateH?: number;
   /** NPC rule (design/npc/TOOL-REQUIREMENTS.md): a non-player lab may build the tool once its public model's 50% time horizon
    *  (models/capability.ts h50Of) is at least this many minutes; absent = none (GPT-4 class suffices). */
@@ -217,13 +217,13 @@ export const PRODUCT_TOOLS: ProductToolDef[] = [
   {
     id: 'agentMode', name: 'Agent mode', kind: 'general', analogue: 'ChatGPT agent', npcHorizonMin: AGENT_TASK_HOURS * 60,
     products: ['api', 'enterprise', 'vetted'], sectors: [], buildTW: 8, cash: 0.05,
-    // Sells autonomous agent-hours (today's Agents product, deleted in MK-1) on a product whose model's measured 50%
+    // Autonomous sessions (today's Agents product, deleted in MK-1) on a product whose model's measured 50%
     // time horizon ≥ AGENT_TASK_HOURS (2 h, see above). §5 SpreadsheetBench o3 23.25 → agent 35.27 and
     // BrowseComp 68.9 vs 51.5 change the model [P-analogue]: no fit bonus, the gate and the hours are the effect.
     // afford +0.3 [D]: the deleted Agents channel's CHANNEL_AFFORD 0.8 over API's 0.5 (data/v2/danger.ts).
     // Build 8 TW, $0.05B [D] (two product launches' LAUNCH_TW).
     fx: [], agentGateH: AGENT_TASK_HOURS, afford: 0.3,
-    effect: `Sells agent-hours: the model takes whole tasks and works alone; needs a model with a time horizon of at least ${AGENT_TASK_HOURS} h`,
+    effect: `Buyers hand the model whole tasks it does alone, many at once (more than one work-hour per hour of use); needs a model with a time horizon of at least ${AGENT_TASK_HOURS} h`,
     risk: 'Affordances +0.3 and half-day tasks run without a person (autonomy in its incident odds)',
     shipped: {
       leader: { date: '2025-07-17', checked: true, what: 'ChatGPT agent' },

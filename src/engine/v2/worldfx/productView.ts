@@ -67,8 +67,8 @@ export interface ProductRead {
 
 /** TIERS / RD-P01a: one real model of a sector product's lineup (`id` its version). `gap` OOM of its work fit (SWE)
  *  below the main model's; `ratio` its FLOP per token ÷ the main model's (its price per token ÷ the main model's at the
- *  product's markup); `price` $ per billed hour (adopted task-hours and agent-hours,
- *  demand-weighted; for a tier that sells nothing, the main model's × ratio); `share` of the product's billed hours. */
+ *  product's markup); `price` $ per work-hour (demand-weighted; for a tier that sells
+ *  nothing, the main model's × ratio); `share` of the product's work-hours. */
 export interface LineupRow { kind: TierKind; id: string; name: string; params: number; ratio: number; gap: number; hours: number; share: number; price: number }
 
 /** TIERS: the lineup rows of a sector product from its revenue readout. */
@@ -246,26 +246,18 @@ export function toolRivalsView(s: GameStateV2, id: string): { have: number; of: 
   return { have: labs.filter((r) => r.tools?.includes(id)).length, of: labs.length, lag: TOOL_LAG_DAYS };
 }
 
-/** B1 (product card): revenue by source and capacity of one product. Sector products: adopted task-hours and agent-hours
- *  billed per hour, paid seats; Chat: weekly users, subscribers, paid share and its target, the going price and the
+/** B1 (product card): revenue by source and capacity of one product. Sector products: AI work-hours billed per
+ *  work-hour, paid seats; Chat: weekly users, subscribers, paid share and its target, the going price and the
  *  willingness to pay; serving need split into seats / per-hour work or paying / free users. */
 export interface ProductEcon {
   kind: 'sector' | 'chat';
-  /** Demand by source ($B/yr; before the serving cut). */
-  adoptedDemand: Money;
-  agentDemand: Money;
+  /** Seat demand ($B/yr; before the serving cut; the AI work-hours' are the product's demand less it); paid seats
+   *  (persons), their person-hours of use a year, seat price and serving cost per seat-month ($). */
   seatDemand: Money;
-  adoptedHours: number;
-  agentHours: number;
-  /** Price per adopted task-hour and per agent-hour ($; demand-weighted). */
-  adoptedPrice: number;
-  agentPrice: number;
   seats: number;
   seatHours: number;
   seatPrice: number;
   seatCost: number;
-  /** Hours asked (adopted + agent + seated) and servable on the served H100e (sector products). */
-  askedHours: number;
   /** Serving need (H100e incl. monitor) of seats and of per-hour work; Chat: of paying and free users and the free cut. */
   needSeat: number;
   needWork: number;
@@ -295,20 +287,14 @@ export function goingPrice(s: GameStateV2, mix: WorldMix = worldMix(s)): number 
 
 function econOf(x: DeploymentRevenue, going: number): ProductEcon {
   const chat = x.channel === 'consumer';
-  const adoptedH = x.adoptedHours ?? 0;
-  const agentH = x.agentHours ?? 0;
   const needPaid = x.needPaid ?? 0;
   const needFree = x.needFree ?? 0;
   const cutFree = x.cutFree ?? 0;
   const needSeat = x.needSeat ?? 0;
   return {
     kind: chat ? 'chat' : 'sector',
-    adoptedDemand: x.adoptedDemand ?? 0, agentDemand: x.agentDemand ?? 0, seatDemand: x.seatDemand ?? 0,
-    adoptedHours: adoptedH, agentHours: agentH,
-    adoptedPrice: adoptedH > 0 ? ((x.adoptedDemand ?? 0) * 1e9) / adoptedH : 0,
-    agentPrice: agentH > 0 ? ((x.agentDemand ?? 0) * 1e9) / agentH : 0,
+    seatDemand: x.seatDemand ?? 0,
     seats: x.seats ?? 0, seatHours: x.seatHours ?? 0, seatPrice: x.seatPrice ?? 0, seatCost: x.seatCost ?? 0,
-    askedHours: adoptedH + agentH + (x.seatHours ?? 0),
     needSeat, needWork: chat ? 0 : Math.max(0, x.needH100e - needSeat),
     needPaid, needFree, cutFree, cutPaid: chat ? Math.max(0, x.cutH100e - cutFree) : 0,
     paidShare: chat && (x.users ?? 0) > 0 ? (x.subs ?? 0) / (x.users ?? 1) : 0,

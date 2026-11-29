@@ -12,7 +12,7 @@ import { SECTOR_BY_ID } from '../../../data/v2/sectors';
 import { LAUNCH_TW } from '../departments/build';
 import { harnessesCertifying } from '../models/certs';
 import { CHANNEL_VARIANTS } from '../models/deployments';
-import { useShareOf } from './use';
+import { sectorHoursOf } from './use';
 import { measuredHorizonH } from '../models/products';
 import { engAllocView } from '../models/researchView';
 import { knowHowAreas } from '../models/rdReadouts';
@@ -108,7 +108,8 @@ export function winBack(s: GameStateV2, d: Deployment): WinBack[] {
   }
   return out;
 }
+/** A sector's weight for the certification suggestion: the US AI work-hours there × its wage. */
 const sectorWeight = (s: GameStateV2, id: SectorId) => {
   const st = s.world.sectors.US[id];
-  return st ? useShareOf(st, id) * st.E0 * SECTOR_BY_ID[id].wage : 0;
+  return st ? sectorHoursOf(st, id).ai * SECTOR_BY_ID[id].wage : 0;
 };

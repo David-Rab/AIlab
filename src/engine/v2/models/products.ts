@@ -215,8 +215,8 @@ export function measuredHorizonH(v: ModelVersion | undefined): number | undefine
   return x === undefined ? undefined : x / 60;
 }
 
-/** MK-11: Agent mode sells agent-hours only with a model whose measured time horizon covers the tasks it sells
- *  (AGENT_TASK_HOURS); a lineup model that fails sells none (worldfx/serving.ts productOffer). */
+/** MK-11: Agent mode lets buyers run autonomous sessions only with a model whose measured time horizon covers the tasks
+ *  (AGENT_TASK_HOURS); a lineup model that fails is used attended (worldfx/serving.ts productOffer). */
 export function agentsGate(v: ModelVersion | undefined): true | string {
   const h = measuredHorizonH(v);
   if (h === undefined) return 'Agent mode needs a measured time horizon (run the eval suite)';

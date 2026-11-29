@@ -5,14 +5,15 @@
 //   H100e-h per w-hour  = FLOP per token (2·N_active of the served version) × (input ÷ U_prefill + output ÷ U_decode)
 //                         ÷ peak FLOP/s ÷ 3600, tokens per work-hour by work type × scaffolds
 //   capacity            = serving H100e × CHIP_HOURS_PER_YEAR ÷ (H100e-hours per work-hour)   (work-hours per year)
-//   price               MK-6 (design/MARKET.md M5): set per region in worldfx/mix.ts, p = min(c + M, value) per adopted
-//                         task-hour (never below c), M the seller's Nash–Bertrand margin; an adopted hour saves
-//                         (α + (1 − α)·g_aug) hours of the sector's work (substituted vs augmented), so value = wage × that.
-//                         The offer here carries price = markup × c with markup 1 for those sellers (OPEN_MARKUP for
-//                         open-weight hosts, priced near cost)
-//   A2c agent work      k = a·λ agent-hours per supervising hour, λ = 1/(c/h80 + ρ(1 − a) + m), × the buyer's gate; price per
-//                         agent-hour = min(cost on the work-hour token table × p/c, wage) (mix.ts: the tier's price-to-cost ratio);
-//                         seat price = seat serving cost + the seller's seat margin (MK-9 mix.ts; data/v2/serving.ts SEATS)
+//   price               MK-6 (design/MARKET.md M5): set per region in worldfx/mix.ts, p = min(c + M, wage) per work-hour
+//                         (never below c), M the seller's Nash–Bertrand margin; a work-hour is worth the wage. The offer
+//                         here carries price = markup × c with markup 1 for those sellers (OPEN_MARKUP for open-weight
+//                         hosts, priced near cost)
+//   leverage            L = a·λ work-hours per person-hour of use (departments/workfit.ts leverageOf), λ = 1/(c/h80 +
+//                         ρ(1 − a) + m), × the buyer's gate σ(ln(wage ÷ (price + wage/λ))/kSpread) (boughtLeverageOf); at
+//                         most AGENT_WORK.attended where a person attends every AI work-hour (no Agent mode, the no-drop-in
+//                         policy here; the US human-in-the-loop law in mix.ts)
+//   seats               seat price = seat serving cost + the seller's seat margin (MK-9 mix.ts; data/v2/serving.ts SEATS)
 //   sector coverage     a = σ((fit − θ_s)/s) × p(H_s | h50): the work-type function of V3 (departments/workfit.ts) with
 //                         the sector's median professional as reference (θ_s, SECTOR_REF), fit = Σ ω_d G_d + ΔG(safeguards,
 //                         scaffolds), h50 × horizon extenders
@@ -21,14 +22,14 @@
 // coverage.
 import { controlOn } from '../safety/safeguards';
 import {
-  CHAT_WORK, CONSUMER_MKT, CONTROL_LAYER_DG, consumerPlanPrice, LINEUP, WIN_SHARE_FRACTION,
+  AGENT_WORK, CHAT_WORK, CONSUMER_MKT, CONTROL_LAYER_DG, consumerPlanPrice, LINEUP, WIN_SHARE_FRACTION,
   SAFEGUARD_DG, SECTOR_REF, SECTOR_WORK, TOKENS_PER_ASSISTED_HOUR, type TokenProfile,
 } from '../../../data/v2/serving';
 import { P05_ORCHESTRATION, TOOL_BY_ID, enablerNeed, type ToolId, type FeatureFx, type WorkScope } from '../../../data/v2/features';
 import { AGENT_TASK_HOURS, PRODUCT_TOOLS, PRODUCT_TOOL_BY_ID, type ProductToolId } from '../../../data/v2/tools';
 import { ECON, REGION_SCALE, SECTORS } from '../../../data/v2/sectors';
 import { DISTILL, REFERENCE_BASE, PARAM_RANGE } from '../../../data/v2/runDesign';
-import { COVER, PEAK_FLOPS, TOKENS_PER_WORK_HOUR, TOK_MIN, TOK_PER_RL_OOM, U_DECODE, U_PREFILL, type WorkTypeId } from '../../../data/v2/workTypes';
+import { COVER, PEAK_FLOPS, TOK_MIN, TOK_PER_RL_OOM, U_DECODE, U_PREFILL, type WorkTypeId } from '../../../data/v2/workTypes';
 import { computeHoursPerWorkHour, dollarsPerH100eHour, domainG, flopPerToken, lambdaOf, leverageOf, pSuccess, workFit } from '../departments/workfit';
 import { gV0, h50Of } from '../models/capability';
 import { fptOfSimpleModel } from '../npc/model';
@@ -36,7 +37,7 @@ import { versionById } from '../models/labs';
 import { activeFeatures, agentModeOn, agentsGate } from '../models/products';
 import { adopted } from '../models/paradigms';
 import { decodeUtilNow, rlGOfBuild } from '../models/stacks';
-import { savedAt, seatHoursPerMonth } from './use';
+import { seatHoursPerMonth } from './use';
 import type { Deployment, DomainId, GameStateV2, ModelVersion, RegionId, SectorId, SimpleModel, TimelineWorld } from '../types';
 
 const sig = (x: number) => 1 / (1 + Math.exp(-x));
@@ -165,10 +166,10 @@ export function fxOn(fx: FeatureFx[], wt: SectorId | WorkTypeId | 'CHAT'): WorkF
  *  sectors is its scaffold here). */
 export const productFx = (s: GameStateV2, d: Deployment): FeatureFx[] => activeFeatures(s, d).flatMap((f) => f.fx);
 /** MK-11 (M11): a rival's or China's offer opts from its lab's product tools (RivalLab.tools): the same typed effects
- *  as the player's (scaffold ΔG and tokens, horizon ×) on one work type, and whether it sells agent-hours: Agent mode
- *  among its tools and its model's horizon on the sector's work ≥ AGENT_TASK_HOURS (its simplest form: the true h50,
- *  a rival measures its own). */
-export function labToolOpts(s: GameStateV2, tools: readonly string[] | undefined, sid: SectorId | 'CHAT', v?: Fitted): Pick<OfferOpts, 'dG' | 'hMult' | 'tok' | 'agents'> {
+ *  as the player's (scaffold ΔG and tokens, horizon ×) on one work type, and whether its buyers run autonomous sessions:
+ *  Agent mode among its tools and its model's horizon on the sector's work ≥ AGENT_TASK_HOURS (its simplest form: the
+ *  true h50, a rival measures its own); otherwise its use is attended (leverage ≤ AGENT_WORK.attended). */
+export function labToolOpts(s: GameStateV2, tools: readonly string[] | undefined, sid: SectorId | 'CHAT', v?: Fitted): Pick<OfferOpts, 'dG' | 'hMult' | 'tok' | 'attended'> {
   const fx: FeatureFx[] = [];
   let agent = false;
   for (const id of tools ?? []) {
@@ -179,7 +180,7 @@ export function labToolOpts(s: GameStateV2, tools: readonly string[] | undefined
   }
   const x = fxOn(fx, sid);
   const agents = agent && sid !== 'CHAT' && !!v && sectorH50(s, v, sid, x.hMult) >= AGENT_TASK_HOURS * 60;
-  return { dG: x.dG, hMult: x.hMult, tok: x.tok, agents };
+  return { dG: x.dG, hMult: x.hMult, tok: x.tok, attended: !agents };
 }
 /** Typed effects on the lab's internal agents on an internal work type: the internal tools it owns (RD-A06, DD-03:
  *  data/v2/features.ts INTERNAL_TOOLS, built by engineers; product features act only inside their product's offer) and
@@ -228,20 +229,19 @@ export const productTools = (s: GameStateV2, d: Deployment): string[] => activeF
 
 /** One model a provider serves a segment with, and its usage share (a product's free tier blends in its mini). */
 export interface ModelUse { v: Fitted; fpt: number; w: number }
-/** What a provider offers on one sector's work: fit (OOM, usage-weighted), coverage, H100e-hours and cost per adopted
- *  task-hour ($), price per adopted task-hour before the value cap ($). A2c agent work: agent-hours per supervising hour
- *  before the buyer's gate (k = a·λ), agent-hours one supervising hour sustains (λ), H100e-hours, cost and price per
- *  agent-hour (work-hour token table, before the value cap); H100e-hours per seated (assisted) hour and the seat price per
- *  seat-month ($: its serving cost × markup; MK-9 mix.ts reprices it: seat cost + the seller's seat margin). */
-export interface Offer { fit: number; a: number; hph: number; cost: number; price: number; k: number; lam: number; hphAg: number; costAg: number; priceAg: number; hphAs: number; seat: number }
+/** What a provider offers on one sector's work, per WORK-HOUR: fit (OOM, usage-weighted), coverage a, H100e-hours, serving
+ *  cost and price ($, before the wage cap) per work-hour (departments/workfit.ts computeHoursPerWorkHour: the one
+ *  tokens-per-work-hour table); leverage `lev` (work-hours per person-hour of use, a·λ, before the buyer's gate) and its
+ *  λ. Seats (A2c, until B3): H100e-hours per seat-holder's person-hour of use and the seat price per seat-month ($: its
+ *  serving cost × markup; MK-9 mix.ts reprices it: seat cost + the seller's seat margin). */
+export interface Offer { fit: number; a: number; hph: number; cost: number; price: number; lev: number; lam: number; hphAs: number; seat: number }
 /** ud: the serving lab's decode utilisation (D10; default the 2025 reference 0.07). */
 /** tools (RD-P07): the product tools the provider has; in a sector that needs an enabler it lacks, coverage × (1 − toolGap). */
-/** `agents` (MK-11): whether the offer sells autonomous agent-hours (Agent mode on and its gate passed: productOffer,
- *  labToolOpts); false: k = 0. Unset: computed as before (readouts of a model's own agent leverage). */
+/** `attended`: a person attends every AI work-hour (no Agent mode or its gate failed, MK-11; the no-drop-in usage
+ *  policy): leverage ≤ AGENT_WORK.attended. Unset: not capped (readouts of a model's own leverage). */
 /** `markup` (MK-6): the price over cost the offer carries before the seller's margin: 1 for the sellers that price by
  *  competition (mix.ts adds their margin M per region), OPEN_MARKUP for open-weight hosts. */
-export interface OfferOpts { dG?: number; hMult?: number; tok?: number; markup: number; rate: number; ud?: number; tools?: readonly string[]; agents?: boolean }
-
+export interface OfferOpts { dG?: number; hMult?: number; tok?: number; markup: number; rate: number; ud?: number; tools?: readonly string[]; attended?: boolean }
 /** f: fit; au: coverage; lev: leverage (work-hours per person-hour, workfit leverageOf); l: its λ. */
 interface UseFit { f: number; au: number; lev: number; l: number }
 function useFitOf(s: GameStateV2, w: TimelineWorld, v: Fitted, sid: SectorId | 'CHAT', hd: DomainId, dG: number, hm: number): UseFit {
@@ -274,84 +274,59 @@ function useFit(s: GameStateV2, w: TimelineWorld, v: Fitted, sid: SectorId | 'CH
 }
 /** A token profile scaled by the feature token multiplier tk. Module level: no per-call closure. */
 const scaleTok = (b: TokenProfile, tk: number): TokenProfile => ({ input: b.input * tk, output: b.output * tk });
-const CHAT_OFFER_TOKENS: TokenProfile = { input: 3e3, output: 8e2 };
-/** The offer of a set of model uses on one sector's work (or consumer chat: fit and coverage; cost per work-hour of chat
- *  is not used). */
+/** The offer of a set of model uses on one sector's work (or consumer chat: fit and coverage; its cost per work-hour is
+ *  not used). */
 export function offerOf(s: GameStateV2, uses: ModelUse[], sid: SectorId | 'CHAT', o: OfferOpts): Offer {
   const w = s.hidden.timeline;
   const dG = o.dG ?? 0;
   const hm = o.hMult ?? 1;
   const tk = o.tok ?? 1;
   const chat = sid === 'CHAT';
-  const tok = scaleTok(chat ? CHAT_OFFER_TOKENS : adoptedTokens(s, sid), tk);
   const tokAs = scaleTok(chat ? TOKENS_PER_ASSISTED_HOUR : SECTOR_WORK[sid].tokens, tk);
   const hd = horizonDomain(sid);
   const ud = o.ud ?? U_DECODE;
   let fit = 0;
   let a = 0;
   let hph = 0;
-  let hphAg = 0;
   let hphAs = 0;
-  let k = 0;
+  let lev = 0;
   let lam = 0;
   for (const u of uses) {
-    const { f, au, lev, l } = useFit(s, w, u.v, sid, hd, dG, hm);
+    const { f, au, lev: l0, l } = useFit(s, w, u.v, sid, hd, dG, hm);
     fit += u.w * f;
     a += u.w * au;
-    k += u.w * lev;
+    lev += u.w * l0;
     lam += u.w * l;
     // D10: the model's reasoning tokens for the same answer (τ, on output tokens).
     const tau = tokEff(u.v);
-    hph += u.w * hphOf(u.fpt, tok.input, tok.output * tau, ud);
-    hphAg += u.w * computeHoursPerWorkHour(u.fpt, tau, ud, tk);
+    hph += u.w * computeHoursPerWorkHour(u.fpt, tau, ud, tk);
     hphAs += u.w * hphOf(u.fpt, tokAs.input, tokAs.output * tau, ud);
   }
-  // RD-P07 (DD-03): tasks needing a tool the offer lacks are not covered (coverage and agent work × (1 − gap); the agent
-  // leverage λ keeps the covered tasks' review, a stand-in).
+  // RD-P07 (DD-03): tasks needing a tool the offer lacks are not covered (coverage and leverage × (1 − gap); λ keeps the
+  // covered tasks' review, a stand-in).
   const keep = 1 - toolGap(sid, o.tools);
   if (keep < 1) {
     a *= keep;
-    k *= keep;
+    lev *= keep;
   }
-  // MK-11: agent-hours only where Agent mode sells them (the leverage λ stays: readouts of supervision).
-  if (o.agents === false) k = 0;
+  if (o.attended) lev = Math.min(lev, AGENT_WORK.attended);
   const cost = hph * o.rate;
-  const costAg = hphAg * o.rate;
   const seatCost = chat ? 0 : seatHoursPerMonth(sid) * hphAs * o.rate;
-  return {
-    fit, a, hph, cost, price: o.markup * cost, k, lam, hphAg, costAg, priceAg: o.markup * costAg, hphAs,
-    seat: chat ? 0 : seatCost * o.markup,
-  };
+  return { fit, a, hph, cost, price: o.markup * cost, lev, lam, hphAs, seat: chat ? 0 : seatCost * o.markup };
 }
 
-/** Human wage per hour of a sector's work in a region ($). */
+/** Human wage per hour of a sector's work in a region ($): what a work-hour is worth to its buyer (the value cap). */
 export const wagePerHour = (sid: SectorId, r: RegionId) => SECTOR_DEF[sid].wage * REGION_SCALE[r].wage * ECON.W0;
-/** Hours of the sector's work an adopted task-hour saves (A2c: the hours billed per hour are the adopted ones, A):
- *  substituted tasks a whole hour, augmented ones g_aug (research/16 step 6): α + (1 − α)·g_aug. (An hour of use
- *  overall saves α_use + (1 − α_use)·g_aug with α_use = α·A/U, measured 0.35: worldfx/use.ts, readouts workUse.) */
-export const savedPerAdoptedHour = (s: GameStateV2, r: RegionId, sid: SectorId) => savedAt(s.world.sectors[r][sid].alpha);
-/** FLOP-bearing tokens per adopted task-hour in a sector: α·work-hour + (1 − α)·assisted (α the US substitution
- *  share; work-hour: TOKENS_PER_WORK_HOUR): substituted tasks run as agents, augmented ones with an assistant the whole hour. */
-export function adoptedTokens(s: GameStateV2, sid: SectorId): TokenProfile {
-  const st = s.world.sectors.US[sid];
-  const a = st ? st.alpha : 0.25;
-  const x = SECTOR_WORK[sid].tokens;
-  const y = TOKENS_PER_WORK_HOUR;
-  return { input: a * y.input + (1 - a) * x.input, output: a * y.output + (1 - a) * x.output };
-}
-/** Value of an adopted task-hour in a sector and region ($): the wage of the work it saves. */
-export const valuePerHour = (s: GameStateV2, sid: SectorId, r: RegionId) => wagePerHour(sid, r) * savedPerAdoptedHour(s, r, sid);
-/** Agent-hours a supervising hour buys from an offer in a region (A2c), and the price per agent-hour: k × the buyer's gate
- *  σ(ln(wage ÷ (price + wage/λ))/kSpread) — an agent-hour plus the human time it takes against the human hour; the price
- *  is its cost × the tier's price-to-cost ratio (MK-6, mix.ts), capped at the wage (an agent-hour is a human-equivalent hour of the work), never below cost. */
-export function agentDemandOf(o: Pick<Offer, 'k' | 'lam' | 'priceAg' | 'costAg'>, wageH: number): { k: number; price: number } {
-  const price = Math.max(o.costAg, Math.min(o.priceAg, wageH));
-  if (!(o.k > 0)) return { k: 0, price };
+/** The leverage a buyer takes from one tier at its price per work-hour `price` (already within [cost, wage]): the
+ *  buyer's cost per AI work-hour bc = price + wage ÷ λ (the person-hours each work-hour takes), the cost gate
+ *  σ(ln(wage ÷ bc)/kSpread) against doing it by hand, and the leverage after it, lev × gate. */
+export function boughtLeverageOf(o: Pick<Offer, 'lev' | 'lam'>, price: number, wageH: number): { lev: number; gate: number; bc: number } {
   const bc = price + wageH / Math.max(1e-9, o.lam);
-  return { k: o.k * sig(Math.log(wageH / Math.max(1e-9, bc)) / ECON.kSpread), price };
+  const gate = sig(Math.log(wageH / Math.max(1e-9, bc)) / ECON.kSpread);
+  return { lev: o.lev > 0 ? o.lev * gate : 0, gate, bc };
 }
 /** Target seat share of the workers who use AI (A2c): the seat's cost gate σ(ln(value ÷ price)/kSpread) × (1 − friction),
- *  value of a seat-month = a seat-holder's assisted hours a month × wage × g_aug. */
+ *  value of a seat-month = a seat-holder's person-hours of use a month × wage × g_aug (until B3 removes seats). */
 export function seatTarget(sid: SectorId, r: RegionId, seatPrice: number, R: number): number {
   if (!(seatPrice > 0)) return 0;
   const value = seatHoursPerMonth(sid) * wagePerHour(sid, r) * ECON.gAug;
@@ -411,56 +386,40 @@ export function productLineup(s: GameStateV2, d: Deployment, sid: SectorId, main
   return out;
 }
 /** TIERS: a product's offer when its buyers take its tiers by hours shares `w` (product order, sum 1): costs and prices
- *  blend by hours; fit, coverage and agent leverage stay the main model's (the lineup does the hardest tasks on it). */
+ *  blend by work-hours; fit, coverage and leverage stay the main model's (the lineup does the hardest tasks on it). */
 export function blendTiers(tiers: readonly Offer[], w: readonly number[] | undefined): Offer {
   const main = tiers[0];
   if (!w || tiers.length < 2 || !(w[0] < 1 - 1e-12)) return main;
-  let hph = 0, cost = 0, price = 0, hphAg = 0, costAg = 0, priceAg = 0, hphAs = 0, seat = 0;
+  let hph = 0, cost = 0, price = 0, hphAs = 0, seat = 0;
   for (let k = 0; k < tiers.length; k++) {
     const x = w[k] ?? 0;
     if (!(x > 0)) continue;
     const t = tiers[k];
-    hph += x * t.hph; cost += x * t.cost; price += x * t.price; hphAg += x * t.hphAg; costAg += x * t.costAg; priceAg += x * t.priceAg; hphAs += x * t.hphAs; seat += x * t.seat;
+    hph += x * t.hph; cost += x * t.cost; price += x * t.price; hphAs += x * t.hphAs; seat += x * t.seat;
   }
-  return { ...main, hph, cost, price, hphAg, costAg, priceAg, hphAs, seat };
+  return { ...main, hph, cost, price, hphAs, seat };
 }
-/** MK-5c (design/MARKET.md M2): the agent-hours a supervising hour buys when buyers take the tiers `line` by hours
- *  shares `tw` (any sum; none, or all 0: the first tier alone): Σ_k tw_k · k_k ÷ Σ tw, each tier at its own leverage k, λ
- *  and agent price after the buyer's gate (agentDemandOf; a tier without Agent mode or failing its gate, k = 0, adds 0
- *  agent-hours, MK-11); the price per agent-hour, the buyer's cost per agent-hour (price + wage ÷ λ) and the serving
- *  H100e-hours and cost per agent-hour weighted by the tiers' agent-hours (ag: those weights, sum 1; undefined when no
- *  tier sells any). The sector mix (the player's whole lineup by its tier mix) and the revenue (each product by its
- *  playerTierW) both read it, so the products' agent-hours sum to the mix's agentK. */
-export function agentMixOf(line: readonly Offer[], tw: readonly number[] | undefined, wageH: number): { k: number; price: number; bc: number; hphAg: number; costAg: number; ag?: number[] } {
+/** A provider's leverage when its buyers take the tiers `line` (prices already within [cost, wage]) by work-hours shares
+ *  `tw` (any sum; none, or all 0: the first tier alone): per tier boughtLeverageOf at its price, then the hours-weighted
+ *  leverage L (work-hours per person-hour), cost gate K and buyer's cost per work-hour bc ($). The sector mix reads it
+ *  for every provider (the player: its whole lineup by its tier mix). */
+export function leverageMixOf(line: readonly Offer[], tw: readonly number[] | undefined, wageH: number): { lev: number; gate: number; bc: number } {
   let z = 0;
   if (tw) for (let j = 0; j < line.length; j++) if ((tw[j] ?? 0) > 0) z += tw[j];
-  let k = 0;
-  let sp = 0;
+  let lev = 0;
+  let gate = 0;
   let bc = 0;
-  let h = 0;
-  let c = 0;
-  const ag: number[] = new Array(line.length).fill(0);
+  let n = 0;
   for (let j = 0; j < line.length; j++) {
     const x = z > 0 ? (tw![j] ?? 0) / z : j === 0 ? 1 : 0;
     if (!(x > 0)) continue;
-    const o = line[j];
-    const d = agentDemandOf(o, wageH);
-    const kk = x * d.k;
-    if (!(kk > 0)) continue;
-    ag[j] = kk;
-    k += kk;
-    sp += kk * d.price;
-    bc += kk * (d.price + wageH / Math.max(1e-9, o.lam));
-    h += kk * o.hphAg;
-    c += kk * o.costAg;
+    const b = boughtLeverageOf(line[j], line[j].price, wageH);
+    lev += x * b.lev;
+    gate += x * b.gate;
+    bc += x * b.bc;
+    n += x;
   }
-  if (!(k > 0)) {
-    const o = line[0];
-    const price = o ? agentDemandOf(o, wageH).price : 0;
-    return { k: 0, price, bc: price + wageH / Math.max(1e-9, o?.lam ?? 1), hphAg: o?.hphAg ?? 0, costAg: o?.costAg ?? 0 };
-  }
-  for (let j = 0; j < ag.length; j++) ag[j] /= k;
-  return { k, price: sp / k, bc: bc / k, hphAg: h / k, costAg: c / k, ag };
+  return n > 0 ? { lev, gate, bc } : { lev: 0, gate: 0, bc: wageH };
 }
 
 /** h50 (minutes) of a model on a sector's work (its horizon domain), as the offers read it. */
@@ -470,13 +429,15 @@ export const settingsDG = (d: Deployment) => (SAFEGUARD_DG[d.safeguards] ?? 0) +
 
 /** A product's offer on a sector. RD-B11 (B16): at its serving cost (markup 1): MK-6 the market (mix.ts) adds the lab's
  *  margin per region, and the revenue reads those prices (SectorMix.playerLines). RD-P07: its tools (productTools) widen
- *  the tasks it covers where the sector needs them; MK-11: its harnesses' fit is in its typed effects (fx), and it sells
- *  agent-hours only with Agent mode on and a model (the use's version: each lineup model on its own) whose measured time
- *  horizon passes the gate (models/products.ts agentsGate). */
+ *  the tasks it covers where the sector needs them; MK-11: its harnesses' fit is in its typed effects (fx). Its buyers run
+ *  autonomous sessions only with Agent mode on and a model (the use's version: each lineup model on its own) whose
+ *  measured time horizon passes the gate (models/products.ts agentsGate), and not under the no-drop-in usage policy;
+ *  otherwise its use is attended (leverage ≤ AGENT_WORK.attended). */
 export function productOffer(s: GameStateV2, d: Deployment, sid: SectorId, uses = productUses(s, d), fx = productFx(s, d), tools = productTools(s, d)): Offer {
   const x = fxOn(fx, sid);
   const agents = tools.includes('agentMode') && agentModeOn(s, d) && uses.length > 0 && uses.every((u) => agentsGate(u.v as ModelVersion) === true);
-  return offerOf(s, uses, sid, { dG: settingsDG(d) + x.dG, hMult: x.hMult, tok: x.tok, markup: 1, rate: serveDollarsPerHour(s), ud: decodeUtilNow(s), tools, agents });
+  const attended = !agents || d.usagePolicy.noDropInReplacement;
+  return offerOf(s, uses, sid, { dG: settingsDG(d) + x.dG, hMult: x.hMult, tok: x.tok, markup: 1, rate: serveDollarsPerHour(s), ud: decodeUtilNow(s), tools, attended });
 }
 
 // ───────────────────────────── consumer chat ─────────────────────────────

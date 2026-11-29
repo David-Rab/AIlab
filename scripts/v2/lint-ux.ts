@@ -83,11 +83,11 @@ const REQUIRED = [
   'effectiveLabour', 'humanShare', 'reNeeds', 'engNeeds', 'allocCap', 'overflow', 'laborBound', 'humanBound', 'tasteBound', 'aiFte',
   'detector', 'estimateBand', 'deadEnd', 'seriousStaffing', 'followUp', 'investigation', 'caseStaffing', 'clarity',
   // model v3 B1: serving economics on the product card.
-  'paidSeat', 'unseatedUse', 'supervisingHour', 'agentHour', 'agentLeverage', 'weeklyReach', 'paidShare', 'goingPrice', 'wtp', 'valueCap', 'markup', 'serveOrder', 'adoptedHour',
+  'paidSeat', 'workLeverage', 'weeklyReach', 'paidShare', 'goingPrice', 'wtp', 'valueCap', 'markup', 'serveOrder',
   // model v3 B2: customers as a stock, typed features.
   'customerStock', 'targetShare', 'customerSpeed', 'featEnabler', 'featHorizon', 'featScaffold',
   // model v3 B3: the World panel's sector view.
-  'workersUsingAI', 'hoursOfUse', 'savedPerHour', 'unseatedUse', 'seatShare', 'agentLeverage', 'costGate', 'feasibility', 'aiWorkHourCost', 'verifiability',
+  'workersUsingAI', 'hoursOfUse', 'seatShare', 'costGate', 'feasibility', 'aiWorkHourCost', 'verifiability',
   // model v3 B4: serving as FLOP per token and cost per hour of use (replaces the relative serve cost).
   'useHourCost', 'teamsWantedAuto',
   // model v3 D5/D6: RL environment suites (Models › Suites).

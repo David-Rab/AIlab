@@ -100,7 +100,7 @@ function runC(over: Partial<SetupV2>): Trace {
 }
 
 interface TimingRec { hire10: number | null; remote25: number | null; u12: number | null; accept85: number | null; f11_2027: number; a2c: number }
-const tokOf = (tr: Pick<Trace, 'at'>, m: string) => { const b = tr.at[m].bill; return b.world.tokAdopted + b.world.tokSeated + b.world.tokAgent + b.consumerTokens; };
+const tokOf = (tr: Pick<Trace, 'at'>, m: string) => { const b = tr.at[m].bill; return b.world.tokWork + b.world.tokSeated + b.consumerTokens; };
 const timingOf = (tr: Trace): TimingRec => ({
   hire10: tr.firstHire10 ?? null, remote25: tr.firstRemote25 ?? null, u12: tr.firstU12 ?? null, accept85: tr.firstAccept85 ?? null,
   f11_2027: tr.annual[2027] ?? 0, a2c: tokOf(tr, '2026-12-31') / tokOf(tr, '2026-01-01'),
@@ -150,21 +150,21 @@ export function targets(): Target[] {
     console.log(`  INFO F4 spread over ${recs.length} seeds (rows read seed ${CAL_SEED}): F11 2027 revenue median $${medianOf(f).toFixed(1)}B (p10 $${quantOf(f, 0.1).toFixed(1)}B, p90 $${quantOf(f, 0.9).toFixed(1)}B); A2c tokens a day over 2026 median ×${medianOf(g).toFixed(1)} (p10 ×${quantOf(g, 0.1).toFixed(1)}, p90 ×${quantOf(g, 0.9).toFixed(1)})`);
   }
 
-  // A2a: hours of AI use and hours saved per hour of use from the worker surveys (research/22 §1; Bick, Blandin & Deming
-  // RPS on FRED).
+  // A2a: person-hours of AI use, the share of the work-hours AI does and AI work-hours per person-hour of use, against the
+  // worker surveys' hours used, hours saved and saved per hour (research/22 §1; Bick, Blandin & Deming RPS on FRED).
   {
     const u0 = at['2025-07-02'].use;
     const u26 = at['2026-07-01'].use;
     const uEnd = at['2027-12-31']?.use;
-    R('A2a.hoursOfUse2026', pct(u26.hours), u26.hours);
-    R('A2a.savedPerHour', u0.savedPerHour.toFixed(3), u0.savedPerHour);
+    R('A2a.hoursOfUse2026', pct(u26.use), u26.use);
+    R('A2a.savedPerHour', u0.perUse.toFixed(3), u0.perUse);
     R('A2a.workers2026', pct(u26.workers), u26.workers);
-    R('A2a.hoursSaved2026', pct(u26.saved), u26.saved);
-    const trail = `${u0.savedPerHour.toFixed(3)} → ${u26.savedPerHour.toFixed(3)} → ${uEnd?.savedPerHour.toFixed(3) ?? 'n/a'}`;
-    R('A2a.agencyDirection', trail, u26.savedPerHour > u0.savedPerHour);
-    if (uEnd !== undefined) R('A2a.agencyRise', trail, uEnd.savedPerHour - u26.savedPerHour);
+    R('A2a.hoursSaved2026', pct(u26.ai), u26.ai);
+    const trail = `${u0.perUse.toFixed(3)} → ${u26.perUse.toFixed(3)} → ${uEnd?.perUse.toFixed(3) ?? 'n/a'}`;
+    R('A2a.agencyDirection', trail, u26.perUse > u0.perUse);
+    if (uEnd !== undefined) R('A2a.agencyRise', trail, uEnd.perUse - u26.perUse);
     R('A2a.firmsBelowWorkers', `firms ${pct(at['2026-11-01'].firm)} vs workers ${pct(u26.workers)}`, u26.workers - at['2026-11-01'].firm);
-    console.log(`  INFO A2a US hours of use (share of work-hours): ${MARKS.filter((m) => at[m]).map((m) => `${m} ${pct(at[m].use.hours)} (workers ${pct(at[m].use.workers)}, saved/h ${at[m].use.savedPerHour.toFixed(2)})`).join('; ')}`);
+    console.log(`  INFO A2a US person-hours of use (share of work-hours): ${MARKS.filter((m) => at[m]).map((m) => `${m} ${pct(at[m].use.use)} (workers ${pct(at[m].use.workers)}, AI does ${pct(at[m].use.ai)}, work-hours per person-hour ${at[m].use.perUse.toFixed(2)})`).join('; ')}`);
   }
   // A2b: consumer chat from measured anchors (research/22 §2).
   {
@@ -176,25 +176,23 @@ export function targets(): Target[] {
     R('A2b.paidShare2026', `${pct(ps(c0))} → ${pct(ps(c26))}`, [ps(c0), ps(c26)]);
     console.log(`  INFO A2b consumer (all providers, US + ROW): ${MARKS.filter((m) => at[m]).map((m) => `${m} users ${(at[m].cons.users / 1e6).toFixed(0)}M, subs ${(at[m].cons.subs / 1e6).toFixed(0)}M (${pct(ps(at[m].cons))}), spend $${at[m].cons.spend.toFixed(1)}B, player users ${((at[m].cons.regions.US.playerUsers + at[m].cons.regions.ROW.playerUsers) / 1e6).toFixed(0)}M`).join('; ')}`);
   }
-  // A2c: who pays for work use, and the agent-work term (research/22 §3–7).
+  // A2c: who pays for work use, and the tokens it takes (research/22 §3–7).
   {
     const b = (m: string) => at[m].bill;
     const exCN = (m: string) => b(m).world.seats - b(m).regions.CN.seats;
-    const tok = (m: string) => b(m).world.tokAdopted + b(m).world.tokSeated + b(m).world.tokAgent + b(m).consumerTokens;
-    const kOf = (m: string) => b(m).world.agent / Math.max(1, b(m).world.supervising);
+    const tok = (m: string) => b(m).world.tokWork + b(m).world.tokSeated + b(m).consumerTokens;
     const seats = MARKS.slice(0, 6).map((m) => `${m} ${(exCN(m) / 1e6).toFixed(0)}M`).join(', ');
     R('A2c.seats.jan2026', seats, exCN('2026-01-01'));
     R('A2c.seats.jul2026', seats, exCN('2026-07-01'));
     const g26 = tok('2026-12-31') / tok('2026-01-01');
-    const kk = ['2026-01-01', '2026-07-01', '2026-12-31'].map(kOf);
     R('A2c.tokenGrowth2026', `×${g26.toFixed(1)} (${(tok('2026-01-01') / 1e12).toFixed(0)}T → ${(tok('2026-12-31') / 1e12).toFixed(0)}T a day)`, g26);
-    R('A2c.agentHoursRising', `agent-hours per supervising hour ${kk.map((k) => k.toFixed(2)).join(' → ')}`, kk[2] > kk[1] && kk[1] > kk[0]);
-    // CAL3-I: usage intensity per adopter = work tokens per hour of use. Reported, not fitted.
+    // CAL3-I: usage intensity = business tokens per person-hour of use (rule 6: tokens grow faster than people's hours).
+    // Reported, not fitted.
     const perUseH = (m: string) => {
       const w = b(m).world;
-      return ((w.tokAdopted + w.tokSeated + w.tokAgent) * 365) / Math.max(1, w.adopted + w.seated + w.unseated);
+      return ((w.tokWork + w.tokSeated) * 365) / Math.max(1, w.person);
     };
-    console.log(`  INFO A2c intensity: work tokens per hour of use ${['2025-07-02', '2026-01-01', '2026-07-01', '2026-12-31'].map((m) => `${m} ${(perUseH(m) / 1e3).toFixed(0)}k`).join(', ')}; Jul 2025 → Jul 2026 ×${(perUseH('2026-07-01') / perUseH('2025-07-02')).toFixed(1)}`);
+    console.log(`  INFO A2c intensity: business tokens per person-hour of use ${['2025-07-02', '2026-01-01', '2026-07-01', '2026-12-31'].map((m) => `${m} ${(perUseH(m) / 1e3).toFixed(0)}k`).join(', ')}; Jul 2025 → Jul 2026 ×${(perUseH('2026-07-01') / perUseH('2025-07-02')).toFixed(1)}`);
     const nonChina = c.annual[2026] + (c.rivalAnnual[2026] ?? 0);
     console.log(`  INFO A2c CY2026 non-China frontier-lab revenue (player actual + closed rivals' demand-side market revenue): $${nonChina.toFixed(1)}B, leader (player) $${c.annual[2026].toFixed(1)}B =${pct(c.annual[2026] / nonChina)}`);
   }
@@ -215,7 +213,7 @@ export function targets(): Target[] {
     const fJul = at['2026-07-01'].firm;
     R('W4.firmAdoption', pct(fJul), fJul);
     console.log(`  INFO W4 firm adoption: ${['2026-01-01', '2026-07-01', '2026-11-01'].map((m) => `${m} ${pct(at[m].firm)}`).join(', ')}`);
-    console.log(`  INFO W4 reality Nov 2026: US hours of use ${pct(a.use.hours)}, workers using AI ${pct(a.use.workers)}, saved per hour of use ${a.use.savedPerHour.toFixed(3)}`);
+    console.log(`  INFO W4 reality Nov 2026: US person-hours of use ${pct(a.use.use)}, workers using AI ${pct(a.use.workers)}, AI work-hours per person-hour of use ${a.use.perUse.toFixed(3)}`);
   }
   return rows;
 }

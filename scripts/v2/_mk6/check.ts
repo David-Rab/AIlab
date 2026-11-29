@@ -1,6 +1,6 @@
 // MK-6 targeted check (design/MARKET.md M5, M6, MK-6 row): prices set by competition.
 //  (a) the game start (newGame, default setup): each seller's hours-weighted margin (p − c)/p and share of the sector
-//      buyers' adopted hours, per sector and overall; the leader's overall margin is in 0.8–0.9 (research/MARKET-sources.md
+//      buyers' AI work-hours, per sector and overall; the leader's overall margin is in 0.8–0.9 (research/MARKET-sources.md
 //      §3: margins 0.6–0.85 [P], the MK-R1 elasticity bound ≥ ≈ 0.9; overlap 0.8–0.9);
 //  (b) the designer's day-369 save (read-only): a model sold on two products (Enterprise and Vetted) has one price;
 //  (c) the designer's case: Agent-3-1.0-micro added to Enterprise's lineup, 30 days with and without: revenue and profit
@@ -15,9 +15,9 @@ import { REGIONS, SECTORS } from '../../../src/data/v2/sectors';
 import { PRICE_ELASTICITY } from '../../../src/data/v2/serving';
 import { CHIP_HOURS_PER_YEAR } from '../../../src/data/v2/workTypes';
 import { worldMix, type WorldMix } from '../../../src/engine/v2/worldfx/mix';
-import { workHoursOf } from '../../../src/engine/v2/worldfx/use';
+import { sectorHoursOf } from '../../../src/engine/v2/worldfx/use';
 import { revenueReadout } from '../../../src/engine/v2/worldfx/revenue';
-import { serveDollarsPerHour, valuePerHour } from '../../../src/engine/v2/worldfx/serving';
+import { serveDollarsPerHour, wagePerHour } from '../../../src/engine/v2/worldfx/serving';
 import type { GameStateV2 } from '../../../src/engine/v2/types';
 
 const SAVE = 'C:/Users/david/Downloads/ai27-v2-day369.json';
@@ -26,7 +26,7 @@ const check = (ok: boolean, what: string, detail = '') => { if (!ok) fails++; co
 const pct = (x: number) => `${(100 * x).toFixed(0).padStart(3)}%`;
 const f1 = (x: number) => x.toFixed(1);
 
-/** Per provider: adopted hours, revenue and serving cost of those hours ($/yr), per sector (all regions) and overall. */
+/** Per provider: AI work-hours, revenue and serving cost of those hours ($/yr), per sector (all regions) and overall. */
 function margins(s: GameStateV2, mix: WorldMix) {
   const n = mix.providers.length;
   const z = () => Array.from({ length: n }, () => ({ h: 0, p: 0, c: 0 }));
@@ -36,9 +36,8 @@ function margins(s: GameStateV2, mix: WorldMix) {
     const row = (bySec[def.id] = z());
     for (const r of REGIONS) {
       const m = mix.sec[r][def.id];
-      const wh = workHoursOf(s.world.sectors[r][def.id], def.id);
       for (let i = 0; i < n; i++) {
-        const x = m.share[i] * wh.adopted;
+        const x = m.work[i];
         if (!(x > 0)) continue;
         const w = m.tiers.weight[i];
         let p = 0;
@@ -69,18 +68,18 @@ for (const seed of (process.env.MK6_SEEDS ?? "2027,7,42").split(",").map(Number)
   const keys = mix.providers.map((p) => p.key);
   const H = all.reduce((a, x) => a + x.h, 0);
   console.log(`(a) game start, seed ${seed} (newGame ${ms} ms incl. the price fixed point), ε = PRICE_ELASTICITY = ${PRICE_ELASTICITY}`);
-  console.log(`    margin (p − c)/p of adopted hours, and share of them, per seller: ${keys.join(' / ')}`);
+  console.log(`    margin (p − c)/p of AI work-hours, and share of them, per seller: ${keys.join(' / ')}`);
   for (const def of SECTORS) {
     const row = bySec[def.id];
     const h = row.reduce((a, x) => a + x.h, 0);
     console.log(`    ${def.id.padEnd(6)} ${row.map((x) => (x.h > 0 ? `${pct(mOf(x))} @${pct(x.h / h)}` : '   —      ')).join('   ')}`);
   }
   console.log(`    ALL    ${all.map((x) => `${pct(mOf(x))} @${pct(x.h / H)}`).join('   ')}`);
-  // The leader: the closed seller with the most adopted hours (DeepCent's open weights are hosted near cost).
+  // The leader: the closed seller with the most AI work-hours (DeepCent's open weights are hosted near cost).
   let lead = -1;
   for (let i = 0; i < all.length; i++) if (!mix.providers[i].open && (lead < 0 || all[i].h > all[lead].h)) lead = i;
-  const HW = SECTORS.reduce((a, def) => a + REGIONS.filter((r) => r !== 'CN').reduce((b, r) => b + workHoursOf(s.world.sectors[r][def.id], def.id).adopted * mix.sec[r][def.id].share[lead], 0), 0);
-  const HT = SECTORS.reduce((a, def) => a + REGIONS.filter((r) => r !== 'CN').reduce((b, r) => b + workHoursOf(s.world.sectors[r][def.id], def.id).adopted, 0), 0);
+  const HW = SECTORS.reduce((a, def) => a + REGIONS.filter((r) => r !== 'CN').reduce((b, r) => b + mix.sec[r][def.id].work[lead], 0), 0);
+  const HT = SECTORS.reduce((a, def) => a + REGIONS.filter((r) => r !== 'CN').reduce((b, r) => b + sectorHoursOf(s.world.sectors[r][def.id], def.id).ai, 0), 0);
   console.log(`    open weights: ${mix.providers.filter((p) => p.open).map((p) => p.key).join(', ') || 'none'}; the leader's share outside China ${(HW / HT).toFixed(2)}`);
   const ml = mOf(all[lead]);
   check(ml >= 0.8 && ml <= 0.9, `(a) the leader's (${keys[lead]}) hours-weighted margin at the start is 0.8–0.9`, `${ml.toFixed(3)} at a ${(all[lead].h / H).toFixed(2)} share`);
@@ -94,7 +93,7 @@ for (const seed of (process.env.MK6_SEEDS ?? "2027,7,42").split(",").map(Number)
   let at = '';
   for (const r of REGIONS) for (const def of SECTORS) {
     const m = mix.sec[r][def.id];
-    const h = workHoursOf(s.world.sectors[r][def.id], def.id).adopted;
+    const h = sectorHoursOf(s.world.sectors[r][def.id], def.id).ai;
     // MK-6b: per seller and model, weighted by the model's hours (its tiers' part of the seller's).
     m.markupTarget.forEach((tg, i) => {
       if (!(m.share[i] > 0)) return;
@@ -154,7 +153,7 @@ const nameOf = (s: GameStateV2, id: string) => s.player.models.versions.find((v)
         if (sameCost) nSame++;
         else nDiff++;
         const d = sameCost ? Math.abs(a.price - b.price) / Math.max(a.price, b.price) : Math.abs(a.price - a.cost - (b.price - b.cost)) / Math.max(a.price, b.price);
-        if (d > worst) worstAt = `${r} ${def.id} ${nameOf(s, id)}: Enterprise $${a.price.toFixed(3)} (cost ${a.cost.toFixed(3)}), Vetted $${b.price.toFixed(3)} (cost ${b.cost.toFixed(3)}), value $${valuePerHour(s, def.id, r).toFixed(2)}`;
+        if (d > worst) worstAt = `${r} ${def.id} ${nameOf(s, id)}: Enterprise $${a.price.toFixed(3)} (cost ${a.cost.toFixed(3)}), Vetted $${b.price.toFixed(3)} (cost ${b.cost.toFixed(3)}), value $${wagePerHour(def.id, r).toFixed(2)}`;
         worst = Math.max(worst, d);
         if (r === 'US' && lines.length < 4) lines.push(`${def.id} ${nameOf(s, id)}: Enterprise $${a.price.toFixed(3)} (cost ${a.cost.toFixed(3)}), Vetted $${b.price.toFixed(3)} (cost ${b.cost.toFixed(3)})`);
       }

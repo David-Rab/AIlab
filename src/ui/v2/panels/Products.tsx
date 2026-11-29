@@ -326,14 +326,13 @@ function Tiles({ c }: { c: ProductCard }) {
       <Tip as="div" content={() => <TipCard title={<Term id="workSold">Work sold</Term>} value={`${F.count(wk.hours)} h a year`} rows={[
         ...(wk.seats ? [{ label: <Term id="paidSeat">Seats</Term>, value: `${F.count(wk.seats.seats)} at ${usd(wk.seats.price)} a month` }] : []),
         ...(wk.fromOwn > 0.5 ? [{ label: 'Taken from your other products', value: `${F.count(wk.fromOwn)} h` }] : []),
-      ]}>{'Hours of work a year its buyers get done with it and pay for, served: tasks firms hand over, [[agentHour|agent-hours]] and the hours of paid seats.'}</TipCard>}>
+      ]}>{'Work-hours a year its buyers get done with it and pay for, served: labour-equivalent hours of work, however many of their own hours they spent directing it ([[workLeverage|work per hour of use]]).'}</TipCard>}>
         <div className="k">Work sold</div><div className="v" data-test={`prod-hours.${c.id}`}>{F.count(wk.hours)}</div><div className="s">hours of work a year</div>
       </Tip>
       <Tip as="div" content={() => <TipCard title={<Term id="hourPrice">Price per hour</Term>} value={`${usd(wk.avgPrice)}/h`} rows={[
         ...wk.perModel.map((x) => ({ label: x.name, value: `${usd(x.price)}/h` })),
-        ...(wk.agentHour ? [{ label: <Term id="agentHour">Agent-hour</Term>, value: `${usd(wk.agentHour)}/h` }] : []),
         ...(wk.seats ? [{ label: <Term id="paidSeat">Seat</Term>, value: `${usd(wk.seats.price)} a month` }] : []),
-      ]}>{'Revenue ÷ work sold. Each model sells at its own serving cost plus a margin set by competition ([[priceTier|price stance]]), never above what the work is worth to the buyer.'}</TipCard>}>
+      ]}>{'Price per work-hour, averaged over what its buyers take. Each model sells at its own serving cost plus a margin set by competition ([[priceTier|price stance]]), never above the wage, what a work-hour is worth to the buyer.'}</TipCard>}>
         <div className="k">Price</div><div className="v" data-test={`prod-price.${c.id}`}>{usd(wk.avgPrice)}</div><div className="s">per hour</div>
       </Tip>
     </div>

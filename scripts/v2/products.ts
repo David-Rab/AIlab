@@ -24,7 +24,8 @@ import { AGENT_TASK_HOURS, CERT_CASH, CERT_DAYS, PRODUCT_TOOLS as FEATURES, PROD
 import { PRODUCT_MONITOR_WATCH } from '../../src/data/v2/oversight';
 import { SECTORS } from '../../src/data/v2/sectors';
 import { engDemand, featureInUse, featureUpkeepTW, upkeepLines } from '../../src/engine/v2/departments/build';
-import { fxOn, settingsDG } from '../../src/engine/v2/worldfx/serving';
+import { fxOn, productOffer, settingsDG } from '../../src/engine/v2/worldfx/serving';
+import { AGENT_WORK } from '../../src/data/v2/serving';
 import { productGVec } from '../../src/engine/v2/worldfx/mix';
 import { domainScaleGs } from '../../src/engine/v2/models/capability';
 import { DOMAIN_IDS } from '../../src/data/v2/calibration';
@@ -263,22 +264,25 @@ function cloneVersion(s: GameStateV2, from: ModelVersion, id: string, over: Part
   check(typeof g === 'string' && g.includes(`${AGENT_TASK_HOURS} h`), 'P8 Agent mode needs a measured time horizon ≥ the task length', String(g));
   h.evals.bench.horizon.score = (AGENT_TASK_HOURS + 1) * 60;
   check(agentsGate(h) === true, 'P8 a long enough horizon passes the Agent mode gate');
-  // MK-11: agent-hours only on a product with Agent mode, and only with a model that passes the gate.
+  // MK-11, MARKET-V4: buyers run parallel sessions (leverage above AGENT_WORK.attended) only on a product with Agent mode,
+  // with a model that passes the gate. The model is made far better (dG + 3) so its leverage would exceed the cap.
   {
     const a = clone(s);
     const ap = prod(a, 'api');
-    const agH = (g2: GameStateV2) => revenueReadout(g2).deps.find((x) => x.id === ap.id)?.agentHours ?? 0;
-    const off = agH(a);
+    const mv = a.player.models.versions.find((v) => v.id === ap.versionId)!;
+    mv.build = { ...mv.build!, dg: (mv.build?.dg ?? 0) + 3 };
+    const lev = () => productOffer(a, ap, 'SOFT').lev;
+    const off = lev();
     a.player.features.push('agentMode');
     ap.features.push('agentMode');
-    const mv = a.player.models.versions.find((v) => v.id === ap.versionId)!;
     const hv = mv.evals.bench.horizon;
     mv.evals.bench.horizon = { score: (AGENT_TASK_HOURS + 1) * 60, sd: 0, day: 0, by: 'self' };
-    const onPass = agH(a);
+    const onPass = lev();
     mv.evals.bench.horizon = { score: (AGENT_TASK_HOURS - 1) * 60, sd: 0, day: 0, by: 'self' };
-    const onFail = agH(a);
+    const onFail = lev();
     mv.evals.bench.horizon = hv;
-    check(off === 0 && onPass > 0 && onFail === 0, 'P8 (MK-11) agent-hours only with Agent mode on and a model past its gate', `off ${off}, on+pass ${onPass.toExponential(2)}, on+fail ${onFail}`);
+    const A = AGENT_WORK.attended;
+    check(off <= A + 1e-12 && onPass > A && onFail <= A + 1e-12, 'P8 (MK-11) leverage above attended use (one work-hour per person-hour) only with Agent mode on and a model past its gate', `off ${off.toFixed(2)}, on+pass ${onPass.toFixed(2)}, on+fail ${onFail.toFixed(2)} work-hours per person-hour`);
   }
   // Model v3 D7: a re-run is a suite as work (models/evals.ts); auto-evaluate queues one for a policy model whose suite is
   // REEVAL_DAYS old. Constructed (was: play 45 days and read the age; a running suite costs ~1 CPU-s a day): a fresh suite

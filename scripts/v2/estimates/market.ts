@@ -12,7 +12,8 @@ import { cPlanQ, refGAt, setNpcModel } from '../../../src/engine/v2/npc/lab';
 import { refTotal } from '../../../src/engine/v2/production/ces';
 import { worldMix } from '../../../src/engine/v2/worldfx/mix';
 import { consumerUse, workBilling, workUse } from '../../../src/engine/v2/worldfx/readouts';
-import { labMarketRevenue, revenueReadout, sectorHours, sectorSpendParts } from '../../../src/engine/v2/worldfx/revenue';
+import { labMarketRevenue, revenueReadout, sectorSpendParts } from '../../../src/engine/v2/worldfx/revenue';
+import { personHoursOf } from '../../../src/engine/v2/worldfx/use';
 import { hireRateOf } from '../../../src/engine/v2/worldfx/sectors';
 import type { GameStateV2 } from '../../../src/engine/v2/types';
 import { bandOf } from '../calreport/types';
@@ -31,19 +32,20 @@ const band = (id: string, k: 'p50' | 'lo' | 'hi') => {
 };
 const SOURCED = ['US', 'ROW'] as const;
 
-/** Sourced mid-2026 world stocks (read from the registry entries): US workers using AI (A2a.workers2026) and hours of use
- *  (A2a.hoursOfUse2026), paid enterprise seats outside China (A2c.seats.jul2026), US weekly chat reach (A2b.usReach), the
- *  paid share of chat users (A2b.paidShare2026, the band's middle). Set as fields on the state: no tick. The US factor of
- *  each stock is applied to ROW too (no separate ROW source). */
+/** Sourced mid-2026 world stocks (read from the registry entries): US workers using AI (A2a.workers2026) and the share
+ *  of the work-hours AI does (A2a.hoursSaved2026), paid enterprise seats outside China (A2c.seats.jul2026), US weekly
+ *  chat reach (A2b.usReach), the paid share of chat users (A2b.paidShare2026, the band's middle). Set as fields on the
+ *  state: no tick. The US factor of each stock is applied to ROW too (no separate ROW source). The person-hours of use
+ *  follow from the workers (W·h), so A2a.hoursOfUse2026 is not set. */
 function setSourced2026Stocks(s: GameStateV2) {
   const wk = band('A2a.workers2026', 'p50') / workUse(s).workers;
   for (const r of SOURCED) for (const d of SECTORS) { const st = s.world.sectors[r][d.id]; st.W = Math.min(1, st.W * wk); }
-  // Hours of use: scale A until workUse's hours equal the sourced share (bisection on the engine's readout).
-  const hoursT = band('A2a.hoursOfUse2026', 'p50');
+  // AI work: scale A until workUse's AI share equals the sourced share (bisection on the engine's readout).
+  const aiT = band('A2a.hoursSaved2026', 'p50');
   const a0 = Object.fromEntries(SECTORS.map((d) => [d.id, s.world.sectors.US[d.id].A])) as Record<string, number>;
-  const setA = (k: number) => { for (const r of SOURCED) for (const d of SECTORS) { const st = s.world.sectors[r][d.id]; st.A = Math.min(st.W, a0[d.id] * k); } };
+  const setA = (k: number) => { for (const r of SOURCED) for (const d of SECTORS) { const st = s.world.sectors[r][d.id]; st.A = Math.min(1, a0[d.id] * k); } };
   let lo = 0, hi = 4;
-  for (let i = 0; i < 30; i++) { const k = (lo + hi) / 2; setA(k); if (workUse(s).hours < hoursT) lo = k; else hi = k; }
+  for (let i = 0; i < 30; i++) { const k = (lo + hi) / 2; setA(k); if (workUse(s).ai < aiT) lo = k; else hi = k; }
   setA((lo + hi) / 2);
   const seatsOf = () => { const b = workBilling(s); return b.world.seats - b.regions.CN.seats; };
   const sk = band('A2c.seats.jul2026', 'p50') / seatsOf();
@@ -95,20 +97,20 @@ export function estimates(): Estimate[] {
     let sp = 0, pl = 0, us = 0, rw = 0;
     for (const r of SOURCED) for (const d of SECTORS) {
       const x = sectorSpendParts(g0, r, d.id, mix);
-      const y = x.adopted + x.agent + x.seat;
+      const y = x.work + x.seat;
       sp += y;
       pl += y * mix.sec[r][d.id].share[pi];
       if (r === 'US') us += y; else rw += y;
     }
     rows.push(estOf('A8.leaderShare', `leader ${(pl / sp).toFixed(3)} of $${sp.toFixed(1)}B`, pl / sp, 'worldMix → sectorSpendParts × the leader\'s share, US + ROW'));
     rows.push(estOf('A8.usBuyerShare', `US ${(us / (us + rw)).toFixed(2)}`, us / (us + rw), 'sectorSpendParts, US / (US + ROW)'));
-    const hrs = (r: 'US' | 'ROW') => SECTORS.reduce((x, d) => x + sectorHours(g0, r, d.id), 0);
-    rows.push(estOf('A8.hoursRatio', `ROW / US ${(hrs('ROW') / hrs('US')).toFixed(2)}`, hrs('ROW') / hrs('US'), 'sectorHours(ROW) / sectorHours(US)'));
+    const hrs = (r: 'US' | 'ROW') => SECTORS.reduce((x, d) => x + personHoursOf(g0.world.sectors[r][d.id], d.id), 0);
+    rows.push(estOf('A8.hoursRatio', `ROW / US ${(hrs('ROW') / hrs('US')).toFixed(2)}`, hrs('ROW') / hrs('US'), 'Σ personHoursOf(ROW) / Σ personHoursOf(US) (person-hours of use)'));
 
     const cu = consumerUse(g0, mix);
     rows.push(estOf('C5.paidShareTarget', `${(100 * cu.regions.US.playerPaidTarget).toFixed(2)}%`, cu.regions.US.playerPaidTarget, 'consumerUse(newGame).regions.US.playerPaidTarget (the start model\'s own cover and price)'));
     rows.push(estOf('A2b.rowBelowUs', `ROW ${cu.regions.ROW.reachTarget.toFixed(2)} vs US ${cu.regions.US.reachTarget.toFixed(2)}`, cu.regions.ROW.reachTarget < cu.regions.US.reachTarget, 'consumerUse(newGame).regions reachTarget (the targets at the same cover)'));
-    rows.push(estOf('A2a.savedPerHour', `${workUse(g0).savedPerHour.toFixed(3)}`, workUse(g0).savedPerHour, 'workUse(newGame).savedPerHour'));
+    rows.push(estOf('A2a.savedPerHour', `${workUse(g0).perUse.toFixed(3)}`, workUse(g0).perUse, 'workUse(newGame).perUse (AI work-hours per person-hour of use)'));
     const shock = spotRental(rentalBase(15, 0.7), 1.5) / spotRental(rentalBase(15, 0.7), 1) - 1;
     rows.push(estOf('F5.spotDemandShock', `+${(100 * shock).toFixed(1)}%`, shock, 'spotRental(rentalBase(15, 0.7), 1.5) / spotRental(…, 1) − 1 (a pure formula)'));
     const marks = storyNow(g0).labs.reduce((a, l) => a + l.valuation, 0);

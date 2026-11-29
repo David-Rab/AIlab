@@ -13,17 +13,14 @@ export type TokenProfile = { input: number; output: number };
 /** Tokens per PERSON-hour of assisted use (a person working with an assistant; not a work-hour): ≈ 10 reasoning turns of
  *  R20 D2's 3k/0.8k (prompt and context, answer) = 30k/8k, the paying consumer's daily budget in one hour of use [D; R22
  *  §3: chat is 3.75 messages per weekly-user-day, ≈ 8–20k tokens; Claude Enterprise non-coding users spend < $75 a month
- *  incl. a $20 seat, R22 §4]. Agent work (a work-hour) is the other table, workTypes TOKENS_PER_WORK_HOUR: the heavy token
- *  users (developers, agents) are the agent-work term (AGENT_WORK), not every assisted hour. */
+ *  incl. a $20 seat, R22 §4]. Work (a work-hour) is the other table, workTypes TOKENS_PER_WORK_HOUR, which every AI
+ *  work-hour in the sectors reads; this one prices only a seat-holder's use (until B3) and consumer chat. */
 export const TOKENS_PER_ASSISTED_HOUR: TokenProfile = { input: 3e4, output: 8e3 };
 
 /** A sector as a work type (V4.1): research/16's task weights (data/v2/sectors.ts; PHYS stays robot-bound) plus a
  *  typical task length H (hours of a human's work), verifiability v (R20 E3 classes: code with tests 0.9, ML experiments
- *  0.7, design 0.5, physical/perception 0.4, taste/strategy 0.3, persuasion/management 0.2) and the token profile of an
- *  hour of assisted work (a person working with the AI) [D]. An adopted task-hour (A) mixes it with agent work by
- *  the sector's substitution share α (research/16 step 6): tokens = α·work-hour + (1 − α)·assisted, so token use (and
- *  the revenue per hour) rises as agents take whole tasks. A2c: every sector's assisted hour is TOKENS_PER_ASSISTED_HOUR; the
- *  heavy agentic use of Software and Science comes through the agent-work term (their coverage is highest). */
+ *  0.7, design 0.5, physical/perception 0.4, taste/strategy 0.3, persuasion/management 0.2) and the token profile of a
+ *  seat-holder's person-hour of use (TOKENS_PER_ASSISTED_HOUR; seats only, until B3) [D]. */
 export interface SectorWork { H: number; v: number; horizon: DomainId; tokens: TokenProfile }
 export const SECTOR_WORK: Record<SectorId, SectorWork> = {
   SOFT: { H: 2, v: 0.8, horizon: 'CODE', tokens: TOKENS_PER_ASSISTED_HOUR },
@@ -42,17 +39,11 @@ export const SECTOR_WORK: Record<SectorId, SectorWork> = {
   SERV: { H: 0.25, v: 0.3, horizon: 'AGENCY', tokens: TOKENS_PER_ASSISTED_HOUR },
 };
 
-/** Who pays for work use (A2c; research/22 §4–6 [R22]). Hours of use U·E0·2000 (A2a) split into
- *    adopted A-hours     tasks firms handed to AI (A): billed per hour at the provider's cost-plus price (API, agents,
- *                        enterprise usage) — consumption
- *    seated hours        assisted hours h·(W − A) of the workers with a paid seat (a share σ of the workers who use AI,
- *                        a stock per sector and region): billed by the seat, a flat price per seat-month
- *    unseated hours      the rest of the assisted hours: free tiers, bundled assistants, in-house models. Not billed by
- *                        anyone in the sector market; they run on the users' consumer apps (the work share of consumer
- *                        chat, A2b), so they add no sector serving need either
- *  plus agent-hours (AGENT_WORK) supervised from the billed human-attended hours, billed per hour.
+/** Who pays for work use (A2c; research/22 §4–6 [R22]), until B3 bills business per work-hour only: AI work-hours
+ *  (worldfx/use.ts, A·E0·2000) are billed per work-hour at the provider's price; workers with a paid seat (a share σ of
+ *  the workers who use AI, a stock per sector and region) pay a flat price per seat-month for their person-hours of use.
  *  Seats: σ moves toward σ* = K_seat·(1 − R), K_seat = σ(ln(value ÷ seat price)/kSpread) the cost gate of research/16
- *  on a seat (value = a seat-holder's assisted hours a month × wage × g_aug), by imitation dσ/dt = q·σ·(σ* − σ)/σ* ×
+ *  on a seat (value = a seat-holder's person-hours of use a month × wage × g_aug), by imitation dσ/dt = q·σ·(σ* − σ)/σ* ×
  *  DiffMult (no innovation term: procurement spreads firm to firm) [D]. q = 1.5/yr [R22 4e: M365 Copilot seats 15M →
  *  30M Jan → Jul 2026, ×2 per half-year = 1.39/yr at σ ≪ σ*; the sectors' own Bass q (0.8–2, employment-weighted ≈ 1)
  *  gave ×1.3 per half-year]; growth slows as σ nears σ* ("will decline", R22 §4). Start σ0 per
@@ -84,24 +75,25 @@ export const SEATS = {
   down: 0.5,
 };
 
-/** Agent work (A2c; research/22 §3, §5–7): agent-hours not tied to one human hour. A human-attended billed hour of use
- *  (the (1 − α) augmented part of the A-hours and the seated hours) directs k agent work-hours (human-equivalent hours of
- *  the sector's work, on the work-hour token table, TOKENS_PER_WORK_HOUR), billed per hour at cost-plus:
- *    k = a · λ · gate      a the model's coverage of the sector's work (the share an agent can take alone, V3's
- *                           work-type function: fit and p(H | h50))
- *    λ = 1 / (c/h80 + ρ·(1 − a) + m)   agent-hours one supervising hour sustains: a check-in c per autonomous stretch of
- *                           h80 (the 80% horizon, h50/5), review ρ of the work it cannot do alone (GDPval 0.27, as the
- *                           sector cost gate), and a floor m of direction per agent-hour
- *    gate = σ(ln(wage ÷ (price + wage/λ))/kSpread)  bought only where an agent-hour plus its supervision costs less than
- *                           the human hour (the research/16 cost gate)
- *  so agent-hours, tokens and API spend grow with the horizon and coverage faster than human hours (research/22 §7:
- *  human hours ×1.1–1.3 a year, tokens ×4–5, spend per hour ×5–10). Constants [D]: c = 15 min (write and hand off a task;
- *  no primary source), m = 0.02 h (λ ≤ 50). Agent-hours are bought from every provider by its share of the buyers' choice
- *  (RD-P03: each of the player's sector products is its own seller there; no channel weights). An agent-hour is worth
- *  at most the wage (value cap). */
+/** Leverage (design/MARKET-V4.md V1–V2, "Units and the two ratios"): the work-hours one person-hour of use produces, the
+ *  one conversion between the two kinds of hour (departments/workfit.ts leverageOf, worldfx/serving.ts boughtLeverageOf):
+ *    L = a · λ · gate      a the model's coverage of the sector's work (the share it can do alone, V3's work-type
+ *                           function: fit and p(H | h50))
+ *    λ = 1 / (c/h80 + ρ·(1 − a) + m)   work-hours one person-hour keeps running: a check-in c per autonomous stretch of
+ *                           h80 (the 80% horizon, h50/5), review ρ of the work it cannot do alone (GDPval 0.27), and a
+ *                           floor m of direction per work-hour
+ *    gate = σ(ln(wage ÷ (price + wage/λ))/kSpread)  used only where a work-hour plus its supervision costs less than the
+ *                           human hour (the research/16 cost gate)
+ *  ≈ 0.33 work-hours per person-hour at 2025 horizons (inside the measured assisted range), rising toward 1/m = 50 as
+ *  horizons grow, so AI work-hours, tokens and spend grow with the horizon and coverage faster than people's hours
+ *  (research/22 §7: human hours ×1.1–1.3 a year, tokens ×4–5). Constants [D]: c = 15 min (write and hand off a task; no
+ *  primary source), m = 0.02 h. `attended`: L where a person attends every AI work-hour, one session at a time (no Agent
+ *  mode, the no-drop-in usage policy, the US human-in-the-loop law): 1 work-hour per person-hour [D], what the old cap
+ *  on the substituted share (α ≤ 0.5) meant: α ÷ (1 − α) = 1 autonomous hour per attended hour. */
 export const AGENT_WORK = {
   checkInH: 0.25,
   floorH: 0.02,
+  attended: 1,
 };
 
 /** Consumer chat as a work type (MODEL-V3 §6.1): SOCIAL, REASON, MEDIA; minutes-long tasks [D]. */
@@ -115,9 +107,9 @@ export const CHAT_WORK = { w: { SOCIAL: 0.4, REASON: 0.4, MEDIA: 0.2 } as Partia
 export const SECTOR_REF = { mid: 0.47, perTheta: 0.2 };
 
 /** MK-6 (design/MARKET.md M5, M6): prices set by competition. Every closed seller (the player, each rival, DeepCent) has
- *  a margin per adopted task-hour M ($) per sector × region and (MK-6b) per model of its lineup, the multi-product logit
+ *  a margin per work-hour M ($) per sector × region and (MK-6b) per model of its lineup, the multi-product logit
  *  Nash–Bertrand markup over the bands that model wins (worldfx/mix.ts, SectorMix.markupTarget); each of its tiers sells
- *  at its own serving cost + its model's M (≤ the value per hour, ≥ cost). M moves toward its target with PRICE_TAU (years) [D: list prices change about monthly]. A product on
+ *  at its own serving cost + its model's M (≤ the wage, ≥ cost). M moves toward its target with PRICE_TAU (years) [D: list prices change about monthly]. A product on
  *  the 'share' stance prices at cost + WIN_SHARE_FRACTION × M [D]. */
 export const PRICE_TAU = 30 / 365;
 export const WIN_SHARE_FRACTION = 0.5;
@@ -148,7 +140,7 @@ export const CONTROL_LAYER_DG = -0.0833;
  *  MK-6b: 1.4 on μ_b = the band's average price ÷ ε; before MK-6: 1 on the cheapest adequate offer's PRICE ÷ ε.) */
 export const SHARE_SLOPE_G = 4;
 export const PRICE_ELASTICITY = 0.3;
-/** A5: bands of equal adopted task-hours a sector's buyers choose in (worldfx/choice.ts): the quadrature of the
+/** A5: bands of equal work-hours a sector's buyers choose in (worldfx/choice.ts): the quadrature of the
  *  task-difficulty range. The cheapest adequate offer wins each band, so the hours a cheap model takes are its coverage
  *  ÷ the best coverage to within half a band [D: 8 bands; the share moves by ≤ 1/16 when one more band opens]. */
 export const MARKET_BANDS = 8;

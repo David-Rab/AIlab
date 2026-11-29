@@ -4,17 +4,20 @@
 //   1 Le_d   = min(L_d, L_AGENCY + 2) (cognitive display levels), PHYS capped by robots — m* = share-weighted mix (mix.ts)
 //   2 F      = coverage of the sector's work type on the market's mix of models (model v3 V4.1; worldfx/serving.ts):
 //              (1 − w_PHYS)·Σ share·a_cog + w_PHYS·σ((Le_PHYS − fMid − θ_s)/fSpread)
-//   3 K      = Σ share·σ(ln(Wage·W0 / (price + review))/0.7)   price per work-hour from each provider's physical cost
-//   4 A*     = F·K·(1 − R)                   R = R0·frictionScale + policy + incidents − certification
-//   5 A     += (p + q'·A/A*)(A* − A)/365·DiffMult (p, q: R16's × ECON.bassFit, CAL2-X; q' + Mansfield's
-//              profitability term a·π_ref·(v/v0 − 1), CAL3-A);  A* < A → decays at 0.5/yr
-//     W     += (p + q'·W/W*)(W* − W)/365·DiffMult   workers using AI at work, W* = max(A, W_b + (1 − W_b)·F) (A2a,
-//              worldfx/use.ts); hours of use U = A + h_s·(W − A)
+//   3 K      = Σ share·σ(ln(Wage·W0 / (price + Wage·W0/λ))/0.7)   the cost gate on each provider's price per work-hour
+//              and the person-hours each work-hour takes (worldfx/serving.ts boughtLeverageOf)
+//   4 A*     = Σ share_i·min(P·L_i, a_i·K_i·(1 − R)·H*) ÷ H0   design/MARKET-V4.md "Demand" (worldfx/use.ts aiWorkTerms):
+//              P person-hours of use, L_i provider i's leverage (work-hours per person-hour, mix.ts), a_i its coverage,
+//              H* = H0·(1 + η·CR̄) the work demand; R = R0·frictionScale + policy + incidents − certification
+//   5 A     += (p + q'·A/A*)(A* − A)/365·DiffMult   A the share of the sector's work-hours AI does (p, q: R16's ×
+//              ECON.bassFit, CAL2-X; q' + the AGENCY term + Mansfield's profitability term a·π_ref·(v/v0 − 1), CAL3-A);
+//              A* < A → decays at 0.5/yr
+//     W     += (p + q'·W/W*)(W* − W)/365·DiffMult   workers using AI at work, W* = W_b + (1 − W_b)·F (A2a,
+//              worldfx/use.ts); person-hours of use P = W·h_s·E0·2000
 //     σ     += q_seat·σ/σ*·(σ* − σ)/365·DiffMult   paid seats per worker using AI (A2c), σ* = K_seat·(1 − R)
-//   6 α      = 0.25 + (α_max − 0.25)·σ((g_AGENCY − λ⁻¹(8))/(1.5·oomPerLevel(8)));  D = α·A   (RD-P04a: the market's
-//              share-weighted AGENCY domain G, OOM; v2's L 8 / 1.5 L restated through the one λ)
-//   7 E      = E0·(1 − D)(1 + η·CR) ≥ floor;   CR = A·(1 − P_cost/(Wage·W0)), P_cost the buyer's cost per AI work-hour
-//              (use.ts costReduction / demandExpansion; the same demand term bounds AI work, A4: use.ts agentCeilingOf)
+//   6 (no substitution share: AI's work is A itself; the US human-in-the-loop law and the no-drop-in policy cap leverage)
+//   7 E      = E0·(1 − A)(1 + η·CR) ≥ floor;   CR = A·(1 − P_cost/(Wage·W0)), P_cost the buyer's cost per AI work-hour
+//              (use.ts costReduction / demandExpansion; the same demand term sets H*, use.ts workDemandOf)
 //   8 Hire   = 1 − hireSlope·ΔF (1.2, CAL2-X; ΔF vs a pre-LLM model's coverage) → youth (22–25) employment, youth unemployment
 //   9 Pool  += layoffs beyond 1.5%/month attrition; −= Pool·r_re; exit 0.25/yr (×3 under basic income); U = U_base + Pool/LF
 import {
@@ -23,16 +26,16 @@ import {
 } from '../../../data/v2/sectors';
 import { WORLD_TECHS } from '../../../data/v2/techs';
 import type {
-  ControlDomainId, ControlState, DomainId, EngineSystem, TimelineWorld, GameStateV2, LabId, MacroState, RegionId, SectorId,
+  ControlDomainId, ControlState, DomainId, EngineSystem, GameStateV2, LabId, MacroState, RegionId, SectorId,
   SectorState, SystemCtx, WorldEconomy, WorldFxState, WorldTechState,
 } from '../types';
 import { initialControl, updateControl } from './control';
 import { G_BASE } from './economy';
 import { fireHeadlines } from './headlines';
-import { paidDeployments, worldMix, type WorldMix } from './mix';
+import { worldMix, type WorldMix } from './mix';
 import { preLlmCover, reachTarget, seatTarget } from './serving';
 import { CONSUMER_MKT, SEATS } from '../../../data/v2/serving';
-import { costReduction, demandExpansion, workerTarget } from './use';
+import { aiWorkTerms, costReduction, demandExpansion, workerTarget } from './use';
 import { sigmoid, clamp01, clampR } from './util';
 import { lawsInForce } from '../../../data/v2/laws';
 import { USGOV } from '../world/usgov';
@@ -61,20 +64,13 @@ const TASK_ENTRIES = Object.fromEntries(SECTORS.map((d) => [d.id, Object.entries
 /** Hourly wage of a sector's work in a region ($). */
 export const wageOf = (def: SectorDef, r: RegionId) => def.wage * REGION_SCALE[r].wage * ECON.W0;
 
-/** RD-P04a: substitution α on the market's AGENCY domain G (OOM, general λ scale: mix.ts SectorMix.g, the horizon
- *  domain; h50 = 203 min × 4.2 per OOM). Midpoint and spread are v2's L 8 and 1.5 L converted through the one λ
- *  (exact on the V0 → SC segment that holds L 8). */
-export const ALPHA_MID_L = 8;
-export const ALPHA_SPREAD_L = 1.5;
-export function alphaOf(w: TimelineWorld, def: SectorDef, gAgency: number): number {
-  return 0.25 + (def.alphaMax - 0.25) * levelGate(w, gAgency, ALPHA_MID_L, ALPHA_SPREAD_L);
-}
-/** The start state's α (before the first tick reads the market; as F there): the R16 Agent-0 AGENCY level. */
-const ALPHA_START_SIG = sigmoid((AGENT0_PROFILE.AGENCY - ALPHA_MID_L) / ALPHA_SPREAD_L);
+/** RD-P04a: the Bass imitation rate rises +0.15 per AGENCY level above this display level (v2's L 8, read on the
+ *  market's AGENCY domain G through the one λ: mix.ts SectorMix.g). */
+export const Q_AGENCY_MID_L = 8;
 
 /** CAL3-A: Mansfield (1961; restated in Mansfield 1965, NBER c7056, eq. 13–14): the imitation rate is linear in the
  *  innovation's relative profitability π (required payout period ÷ the innovation's payout period), φ = Z + a·π. Here
- *  π = π_ref·v/v0, v the buyer's net saving per adopted work-hour (the same 1 − P_cost/(Wage·W0) as costReduction), v0
+ *  π = π_ref·v/v0, v the buyer's net saving per AI work-hour (the same 1 − P_cost/(Wage·W0) as costReduction), v0
  *  its first-tick value; the sector intercept Z is the fitted q (CAL2-X) at the reference, so Δq = a·π_ref·(v/v0 − 1)
  *  (per year, added to the fitted q, not scaled by bassFit). */
 export function mansfieldDq(v: number, v0: number): number {
@@ -119,33 +115,36 @@ export function frictionOf(s: GameStateV2, r: RegionId, def: SectorDef, certShar
   return clampR(R, 0, 0.95);
 }
 
-/** Start value of the cost gate and of the buyer's cost per AI work-hour (share of the wage), before the first tick [D]. */
-const K_START = 0.8;
-const PCOST_START = 0.3;
+/** Start value of the cost gate and of the buyer's cost per AI work-hour (share of the wage), before the first tick [D]:
+ *  about the first tick's on the start market (B2: the buyer's cost per work-hour is price + wage ÷ λ, ≈ the wage at the
+ *  start's λ ≈ 1.6 and coverage ≈ 0.05), so the start state makes no day-1 layoffs. */
+const K_START = 0.55;
+const PCOST_START = 1;
 function sectorState(def: SectorDef, r: RegionId, le: Record<DomainId, number>, A: number, R: number): SectorState {
   const F = feasibility(def, le);
   const K = K_START;
-  const Astar = F * K * (1 - R);
-  const alpha = 0.25 + (def.alphaMax - 0.25) * ALPHA_START_SIG;
   const E0 = E0of(def, r);
-  const E = employmentTarget(def, r, E0, alpha * A, A, PCOST_START * wageOf(def, r));
+  const E = employmentTarget(def, r, E0, A, PCOST_START * wageOf(def, r));
   const hireRate = clamp01(1 - ECON.hireSlope * Math.max(0, F - F_PRE_START[def.id]));
   // A2a: the workers' use stock starts at its ceiling (the measured share of workers using AI at work).
-  const W = workerTarget(def, r, F, A);
-  // A2c: the paid-seat share of those workers starts at the region's measured level.
-  return { F, K, R, Astar, A, alpha, W, seat: SEATS.start[r], E, E0, hireRate, binding: bindingOf(F, K, R, A, Astar) };
+  const W = workerTarget(def, r, F);
+  // A2c: the paid-seat share of those workers starts at the region's measured level. A* is A until the first tick reads
+  // the market (its providers' leverage and coverage).
+  return { F, K, R, Astar: A, A, W, seat: SEATS.start[r], E, E0, hireRate, binding: bindingOf(F, K, R, A, A, true) };
 }
 
-/** E = E0·(1 − D)(1 + η·CR), floored (R16 §1A.2 step 7); CR = A·(1 − P_cost/wage), P_cost the buyer's cost per AI
- *  work-hour (price + review). */
-export function employmentTarget(def: SectorDef, r: RegionId, E0: number, D: number, A: number, pCost: number): number {
+/** E = E0·(1 − A)(1 + η·CR), floored (R16 §1A.2 step 7): A the share of the sector's work-hours AI does; CR = A·(1 −
+ *  P_cost/wage), P_cost the buyer's cost per AI work-hour (price + the person-hours it takes, serving.ts boughtLeverageOf). */
+export function employmentTarget(def: SectorDef, r: RegionId, E0: number, A: number, pCost: number): number {
   const CR = costReduction(A, pCost, wageOf(def, r));
-  return Math.max(def.floor * E0, E0 * (1 - D) * demandExpansion(def, CR));
+  return Math.max(def.floor * E0, E0 * (1 - A) * demandExpansion(def, CR));
 }
 
-/** The binding constraint shown in the World panel. */
-export function bindingOf(F: number, K: number, R: number, A: number, Astar: number): SectorState['binding'] {
+/** The binding constraint shown in the World panel: diffusion while A is well below A*; else attention when most of A*
+ *  is what the users' person-hours drive (use.ts aiWorkTerms), otherwise the smallest of coverage F, cost gate K, 1 − R. */
+export function bindingOf(F: number, K: number, R: number, A: number, Astar: number, attention: boolean): SectorState['binding'] {
   if (Astar > 0.02 && A < 0.8 * Astar) return 'diffusion';
+  if (attention) return 'attention';
   const m = Math.min(F, K, 1 - R);
   return m === F ? 'capability' : m === K ? 'cost' : 'friction';
 }
@@ -230,9 +229,7 @@ function updateRegion(s: GameStateV2, ctx: SystemCtx, r: RegionId, mix: WorldMix
   const w = s.hidden.timeline;
   const row = s.world.sectors[r];
   const eff = worldTechEffects(s);
-  const hitl = lawsInForce(s).hitl;
   const playerIdx = mix.providers.findIndex((p) => p.key === 'player');
-  const noDropIn = paidDeployments(s).some((d) => d.usagePolicy.noDropInReplacement);
   let layoffs = 0;
   let Dw = 0;
   let Ew = 0;
@@ -244,13 +241,15 @@ function updateRegion(s: GameStateV2, ctx: SystemCtx, r: RegionId, mix: WorldMix
     st.K = m.K;
     const certShare = r === 'US' && playerIdx >= 0 && needsCert(def.id) ? (m.share[playerIdx] ?? 0) * certifiedBuyerShare(s, def.id, m.playerProdW) : 0;
     st.R = frictionOf(s, r, def, certShare);
-    st.Astar = st.F * st.K * (1 - st.R);
+    // MARKET-V4 Demand: the target share of the work AI does, attention- or capability-limited per provider.
+    const t = aiWorkTerms(m.person, m.Hstar, st.R, m.share, m.lev, m.cap);
+    st.Astar = m.H0 > 0 ? t.sum / m.H0 : 0;
     // RD-P04a: v2's +0.15 per AGENCY level above 8, per OOM of AGENCY G above λ⁻¹(8) (the slope at L 8).
     // CAL2-X: R16's p, q × ECON.bassFit (fitted to the BTOS growth).
     const p = def.p * ECON.bassFit;
-    let q = def.q * ECON.bassFit * (1 + (0.15 / oomPerLevel(w, ALPHA_MID_L)) * Math.max(0, g.AGENCY - gOfLevel(w, ALPHA_MID_L)));
+    let q = def.q * ECON.bassFit * (1 + (0.15 / oomPerLevel(w, Q_AGENCY_MID_L)) * Math.max(0, g.AGENCY - gOfLevel(w, Q_AGENCY_MID_L)));
     if (def.id === 'SCI') q *= 1 + eff.sciQ;
-    // CAL3-A: Mansfield's imitation rate rises with the profitability of adopting (net saving per adopted hour).
+    // CAL3-A: Mansfield's imitation rate rises with the profitability of adopting (net saving per AI work-hour).
     const v = 1 - m.pCost / wageOf(def, r);
     if (st.v0 === undefined && v > 0.05) st.v0 = v;
     if (st.v0 !== undefined) q = Math.max(0, q + mansfieldDq(v, st.v0));
@@ -258,10 +257,10 @@ function updateRegion(s: GameStateV2, ctx: SystemCtx, r: RegionId, mix: WorldMix
     else st.A -= 0.5 * (st.A - st.Astar) * dt;
     st.A = clamp01(st.A);
     // A2a: workers who use AI at work (Bass at the sector's p and q toward W*; slow disadoption as for A).
-    const Wstar = workerTarget(def, r, st.F, st.A);
+    const Wstar = workerTarget(def, r, st.F);
     if (st.W < Wstar) st.W += (p + (q * st.W) / Math.max(1e-6, Wstar)) * (Wstar - st.W) * dt * econ.diffMult;
     else st.W -= 0.5 * (st.W - Wstar) * dt;
-    st.W = clamp01(Math.max(st.W, st.A));
+    st.W = clamp01(st.W);
     // A2c: paid seats, a share σ of those workers: imitation (SEATS.q) toward σ* = K_seat·(1 − R) (the seat's cost gate
     // on the going seat price); slow decline above it.
     const sStar = seatTarget(def.id, r, m.seatPrice, st.R);
@@ -269,12 +268,8 @@ function updateRegion(s: GameStateV2, ctx: SystemCtx, r: RegionId, mix: WorldMix
     if (sg < sStar) st.seat = sg + ((SEATS.q * sg) / Math.max(1e-6, sStar)) * (sStar - sg) * dt * econ.diffMult;
     else st.seat = sg - SEATS.down * (sg - sStar) * dt;
     st.seat = clamp01(st.seat);
-    // The US human-in-the-loop mandate (world/usgov.ts) caps substitution.
-    const a = r === 'US' && hitl ? Math.min(USGOV.hitlAlphaCap, alphaOf(w, def, g.AGENCY)) : alphaOf(w, def, g.AGENCY);
-    const ps = playerIdx >= 0 ? m.share[playerIdx] : 0;
-    st.alpha = noDropIn ? ps * Math.min(a, 0.5) + (1 - ps) * a : a;
-    const D = st.alpha * st.A;
-    const target = employmentTarget(def, r, st.E0, D, st.A, m.pCost);
+    // Jobs read the share of the work AI does (design/MARKET-V4.md V5).
+    const target = employmentTarget(def, r, st.E0, st.A, m.pCost);
     const dE = target - st.E;
     const attrition = (ECON.attritionPerMonth * 12 * dt) * st.E;
     if (-dE > attrition) layoffs += -dE - attrition;
@@ -282,8 +277,8 @@ function updateRegion(s: GameStateV2, ctx: SystemCtx, r: RegionId, mix: WorldMix
     // Hiring adjusts with a lag (M4) [D]: postings follow what the newest model can do over ~HIRE_TAU years instead
     // of jumping on the release day.
     st.hireRate += (hireRateOf(s, def.id, st.F) - st.hireRate) * Math.min(1, dt / HIRE_TAU);
-    st.binding = bindingOf(st.F, st.K, st.R, st.A, st.Astar);
-    Dw += D * st.E0;
+    st.binding = bindingOf(st.F, st.K, st.R, st.A, st.Astar, t.attention >= 0.5 * t.sum);
+    Dw += st.A * st.E0;
     Ew += st.E0;
     if (r === 'US') {
       const fx = s.world.fx;

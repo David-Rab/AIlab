@@ -104,13 +104,12 @@ export interface ProductCard {
   stance: PriceStance;
   /** Chat: weekly users, paying users, the plan price ($/month) and whether it sits at the cap (what people pay at most). */
   chat?: { users: number; paying: number; price: number; cap: number; atCap: boolean };
-  /** Business: work sold (hours a year, served, incl. seat hours and buyers taken from your other products), the average
-   *  price per hour (revenue ÷ work sold), and the parts for its tooltip. */
+  /** Business: work sold (AI work-hours a year, served, incl. buyers taken from your other products), the average price
+   *  per work-hour (demand-weighted), and the parts for its tooltip. */
   work?: {
     hours: number; avgPrice: number;
     perModel: { name: string; price: number }[];
     seats?: { seats: number; price: number };
-    agentHour?: number;
     fromOwn: number;
   };
   /** Serving compute (H100e): needed, served, short by; Chat: whether free users are rate-limited, paying users short. */
@@ -144,12 +143,11 @@ export function moneyOf(r: ProductRead): MoneyLine {
   return { profit, revenue: r.revenue, servingCost: r.runCost, margin: r.revenue > 0 ? profit / r.revenue : 0 };
 }
 
-/** Work sold (hours a year): the served share of its billed and seated hours, plus buyers taken in from your other
- *  products. 0 for Chat. */
+/** Work sold (AI work-hours a year): the served share of its work-hours, plus those taken in from your other products.
+ *  0 for Chat. */
 export function workSoldOf(r: ProductRead): number {
   if (r.channel === 'consumer') return 0;
-  const asked = r.hours + r.econ.seatHours;
-  return Math.min(asked, r.capHours) + r.spillIn.hours;
+  return Math.min(r.hours, r.capHours) + r.spillIn.hours;
 }
 
 /** Measured level range over your live (not retired) models, for the skill bars. */
@@ -239,10 +237,9 @@ export function productCardView(s: GameStateV2, id: string, base: MarketBase = m
   } else {
     const hours = workSoldOf(r);
     card.work = {
-      hours, avgPrice: hours > 0 ? (r.revenue * 1e9) / hours : 0,
+      hours, avgPrice: r.price,
       perModel: (r.lineup ?? []).map((x) => ({ name: x.name, price: x.price })),
       ...(e.seats > 0 ? { seats: { seats: e.seats, price: e.seatPrice } } : {}),
-      ...(e.agentHours > 0 ? { agentHour: e.agentPrice } : {}),
       fromOwn: r.spillIn.hours,
     };
   }

@@ -1,21 +1,18 @@
 // Revenue per product: demand in AI work-hours (sectors) and subscribers (consumer) × the product's price, against its
-// serving capacity (V2-SPEC §3.11.3; model v3 V4.2: design/MODEL-V3.md §7.3, design/archive/V3-BUILD.md "V4 notes"). Owner: WS5.
+// serving capacity (V2-SPEC §3.11.3; model v3 V4.2: design/MODEL-V3.md §7.3, design/archive/V3-BUILD.md "V4 notes";
+// design/MARKET-V4.md B2). Owner: WS5.
 //
-//   use_s,r     = U_s·E0_s·2000   hours of AI use (A2a, worldfx/use.ts): U = A + h_s·(W − A), every task-hour firms
-//                 handed to AI (A, research/16) plus workers' assisted use (W workers, h_s of their other hours)
-//   A2c billing (worldfx/use.ts workHoursOf; data/v2/serving.ts SEATS, AGENT_WORK):
-//     adopted A-hours   billed per hour: price = min(cost per adopted hour + M, value = wage × (α + (1 − α)·g_aug)), MK-6
-//                       the lab's Nash–Bertrand margin M per region (× the stance factor; worldfx/mix.ts playerLines)
-//     seats             σ·W·E paid seats × seat price × 12; their assisted (seated) hours need serving, billed by the seat
-//     unseated hours    free, bundled, in-house: billed by no one here, served by the users' consumer apps (A2b)
-//     agent-hours       k (after the buyer's gate) × supervising hours ((1 − α)·A-hours + seated hours), billed per hour at
-//                       their cost × the tier's price-to-cost ratio (≤ the wage); A4: only up to the sector's work demand
-//                       (mix agentCeiling: adopted + agent hours ≤ E0·2000·(1 + η·CR), spend ≤ that × the wage), the
-//                       rest is not bought (no revenue, no serving need)
-//   player      = customer-stock share × each stream × the product's part (RD-P03: the buyers' choice among the
+//   work_s,r,i  = provider i's AI work-hours a year in a sector × region (worldfx/mix.ts SectorMix.work: A·E0·2000 split
+//                 by each provider's term in A*, worldfx/use.ts aiWorkTerms), billed per work-hour at its price
+//                 min(cost per work-hour + M, wage), MK-6 the lab's Nash–Bertrand margin M per region (× the stance
+//                 factor; worldfx/mix.ts playerLines)
+//   seats        σ·W·E paid seats × seat price × 12; their person-hours of use (σ·P) need serving, billed by the seat
+//                 (data/v2/serving.ts SEATS; until B3)
+//   player      = its work-hours here (SectorMix.work) × each product's part (RD-P03: the buyers' choice among the
 //                 player's products, each its own seller in the surplus choice, mix playerProdW; a product's tools act in
 //                 its offer, RD-P07); seats from its seat-selling products (Enterprise; Gov in GOV/MIL) by those parts
-//   demand $    = Σ hours × price + seats × seat price × 12;  need H100e = Σ hours × H100e-hours per hour ÷ 8766 (+ monitor)
+//   demand $    = Σ work-hours × price + seats × seat price × 12;  need H100e = Σ work-hours × H100e-hours per work-hour
+//                 ÷ 8766 (+ seat-holders' person-hours × H100e-hours per person-hour; + monitor)
 //   consumer    = users (online adults × reach R_r × user share, both stocks) × paid share P (a stock, A2b) = subscribers;
 //                 revenue line = subscribers × price per month × 12 (A6b: the market's flat plan price, the willingness to
 //                 pay on Standard, not cost-plus), independent of work
@@ -24,17 +21,17 @@
 //                 served last; need from usage per user-day (paid 30k/8k, free 7.5k/1.5k tokens)
 //   revenue     = demand $ × min(1, served ÷ need)   (consumer: paying users are served first)
 // MK-7 rationing (design/MARKET.md M7, research/MARKET-sources.md §4): a product short of serving compute keeps its list
-// price and serves the hours its compute allows (segments in order: seats before per-hour work, paying users before free
-// ones); every buyer of it is served the same fraction (proportional rationing [D]). The turned-away buyers re-run their
-// group's choice without it (worldfx/mix.ts rerunChoice): their hours go to their next-best offer among those their group
+// price and serves the work-hours its compute allows (segments in order: seats before per-hour work, paying users before
+// free ones); every buyer of it is served the same fraction (proportional rationing [D]). The turned-away work-hours re-run
+// their group's choice without it (worldfx/mix.ts rerunChoice): they go to their next-best offer among those their group
 // reaches, or to no AI (choice sets with nothing else they reach). One pass over the capped products in serving order
-// (most revenue per H100e first): a receiving player product takes hours only into its spare serving compute, the
+// (most revenue per H100e first): a receiving player product takes work-hours only into its spare serving compute, the
 // excess goes to the cell's other destinations with room, else no AI (not re-run). MK-8: a closed rival (and DeepCent)
-// takes hours into its room only, its serving capacity less its own buyers' serving (sellerCaps); one with no room is
-// left out of the re-run; open weights take every hour (many hosts). Spilled hours are billed at the receiver's price per
-// adopted hour (agent and seated hours at that price too [D]). Chat: free users are rate-limited (no spillover, no share
+// takes work-hours into its room only, its serving capacity less its own buyers' serving (sellerCaps); one with no room is
+// left out of the re-run; open weights take every hour (many hosts). Spilled work-hours are billed at the receiver's price
+// per work-hour; turned-away seats are lost (no seat spill). Chat: free users are rate-limited (no spillover, no share
 // loss); turned-away subscribers go to the other apps with room by their user shares (the logit's IIA), up to that room. Customers stay with the lab (M4): its stock
-// moves toward the target on served hours, min(choice target, stock × (served + spare) ÷ asked), the released share
+// moves toward the target on served work-hours, min(choice target, stock × (served + spare) ÷ asked), the released share
 // to the sellers that took its buyers (no AI is not a stock: normalisation spreads it).
 // Serving split (R6): with the Auto policy (default) each product needs its H100e; the pool serves the products earning
 // most per H100e first and records what it cuts; spare pool is spread over the products in proportion to need. With Auto
@@ -48,28 +45,28 @@
 import { productSafeguardOverhead, productUsageMult } from '../safety/safeguards';
 import { REGIONS, SECTORS } from '../../../data/v2/sectors';
 import { CONSUMER_MKT, SHARE_SLOPE_G } from '../../../data/v2/serving';
-import { CHIP_HOURS_PER_YEAR, FTE_HOURS_PER_YEAR } from '../../../data/v2/workTypes';
+import { CHIP_HOURS_PER_YEAR } from '../../../data/v2/workTypes';
 import type { Channel, Deployment, EngineSystem, GameStateV2, LabId, Money, RegionId, SectorId, SystemCtx } from '../types';
-import { BUYER_GROUP_IDS, BUYER_LADDER_TEST, SECTOR_CHANNELS, advanceCustomers, paidDeployments, rerunChoice, worldMix, type BuyerGroupId, type ServedTargets, type WorldMix } from './mix';
+import { BUYER_GROUP_IDS, SECTOR_CHANNELS, advanceCustomers, paidDeployments, rerunChoice, worldMix, type BuyerGroupId, type SectorMix, type ServedTargets, type WorldMix } from './mix';
 import type { Choice } from './choice';
 import { monitorOverhead } from '../models/products';
 import { CHINA_ID, versionById } from '../models/labs';
 import { shareRefAt } from '../departments/split';
 import { decimalYear } from '../core/time';
-import { savedAt, useShareOf, workHoursOf } from './use';
+import { sectorHoursOf } from './use';
 import { bookCash } from '../finance/ledger';
 import { revenueToParent } from '../finance/parent';
 import { distributes, distributionFee, distributionReach } from '../finance/distribution';
 import { flopPerToken } from '../departments/workfit';
 import {
-  agentDemandOf, agentMixOf, blendTiers, chatFreeTier, lineupVersions, chatHoursPerDay, fxOn, offerOf, productFx, stanceFactor, productLineup, productOffer, productUses, serveDollarsPerHour,
-  settingsDG, subPrice, tokEff, valuePerHour, wagePerHour, type Offer,
+  blendTiers, chatFreeTier, lineupVersions, chatHoursPerDay, fxOn, offerOf, productFx, stanceFactor, productLineup, productOffer, productUses, serveDollarsPerHour,
+  settingsDG, subPrice, tokEff, wagePerHour, type Offer,
 } from './serving';
 import { decodeUtilNow } from '../models/stacks';
 import { kycDemandFactor } from '../models/deployments';
 import { PEAK_FLOPS } from '../../../data/v2/workTypes';
 
-// RD-P03 (DD-02): the player's sector hours split between its products by the buyers' choice (each product its own
+// RD-P03 (DD-02): the player's sector work-hours split between its products by the buyers' choice (each product its own
 // seller, worldfx/mix.ts playerProdW), not by channel weights. Trusted access's ×3 price is in its offer (RD-B11 B16).
 const GOV_SECTORS = new Set(['GOV', 'MIL']);
 
@@ -86,22 +83,17 @@ export interface DeploymentRevenue {
   /** Serving H100e the demand needs (incl. monitor), and what the split cut from it (Auto: lowest $/H100e first). */
   needH100e: number;
   cutH100e: number;
-  /** AI work-hours a year billed per hour it is asked for (sector products: adopted task-hours + agent-hours) and the
-   *  work-hours it can serve (incl. seated hours); demand-weighted cost and price per billed hour ($, seats excluded)
-   *  and the share of its demand $ sold at the value cap. */
+  /** AI work-hours a year it is asked for (sector products) and the work-hours its served compute can do after its
+   *  seats; demand-weighted cost and price per work-hour ($, seats excluded) and the share of its demand $ sold at the
+   *  value cap (the wage). */
   hours: number;
   capHours: number;
   costPerHour: number;
   pricePerHour: number;
   valueCapped: number;
-  /** A2c (sector products): adopted task-hours and agent-hours in `hours`; paid seats it sells (persons), their
-   *  assisted hours a year, seat revenue ($B/yr, in `demand`), seat price and serving cost per seat-month ($), and the
-   *  seated hours' serving need (H100e incl. monitor; served before the per-hour work). */
-  adoptedHours?: number;
-  agentHours?: number;
-  /** B1 readout: demand ($B/yr) of the adopted task-hours and of the agent-hours (they add up to demand − seatDemand). */
-  adoptedDemand?: Money;
-  agentDemand?: Money;
+  /** A2c (sector products, until B3): paid seats it sells (persons), their person-hours of use a year, seat revenue
+   *  ($B/yr, in `demand`), seat price and serving cost per seat-month ($), and the seat-holders' serving need (H100e incl.
+   *  monitor; served before the per-hour work). */
   seats?: number;
   seatHours?: number;
   seatDemand?: Money;
@@ -119,13 +111,13 @@ export interface DeploymentRevenue {
   needPaid?: number;
   needFree?: number;
   cutFree?: number;
-  /** TIERS (sector products): per tier of its lineup (worldfx/serving.ts productLineup order) the billed hours a year
-   *  (adopted task-hours + agent-hours) and their demand ($B/yr) before the serving cut. */
+  /** TIERS (sector products): per tier of its lineup (worldfx/serving.ts productLineup order) the work-hours a year and
+   *  their demand ($B/yr) before the serving cut. */
   tiers?: { hours: number; dem: Money }[];
   /** RD-P10: output tokens a day each of its models serves (Deployment.servedBy). */
   servedBy: Record<string, number>;
-  /** MK-7 (M7): the buyers it turned away (short of serving compute) and where they went; the buyers it took from the
-   *  player's capacity-short products into its spare compute (in revenue). */
+  /** MK-7 (M7): the buyers it turned away (short of serving compute) and where they went; the work-hours it took from
+   *  the player's capacity-short products into its spare compute (in revenue). */
   turnedAway: TurnedAway;
   spillIn: { hours: number; dollars: Money };
   /** C7c: what its partner distribution adds (in demand, revenue, needH100e and servingH100e): demand and served revenue
@@ -133,10 +125,9 @@ export interface DeploymentRevenue {
   partner?: { demand: Money; revenue: Money; needH100e: number; servedH100e: number };
 }
 
-/** MK-7: buyers turned away: billed AI work-hours a year (sector products: adopted, agent and seated hours) and Chat
- *  subscribers, their revenue at the product's list price ($B/yr); `to` by destination (a player product id, a rival's
- *  provider key, 'none' = no AI): the hours or subscribers and what the receiving seller earns on them ($B/yr at its
- *  own price; 0 for no AI). */
+/** MK-7: buyers turned away: AI work-hours a year (sector products) and Chat subscribers, their revenue at the product's
+ *  list price ($B/yr; seats included); `to` by destination (a player product id, a rival's provider key, 'none' = no
+ *  AI): the work-hours or subscribers and what the receiving seller earns on them ($B/yr at its own price; 0 for no AI). */
 export interface TurnedAway {
   hours: number;
   subs: number;
@@ -159,10 +150,8 @@ export interface RevenueReadout {
   /** Total AI spend by sector buyers and consumers ($B/yr), by region. */
   marketSpend: Record<RegionId, Money>;
   consumerSpend: Record<RegionId, Money>;
-  /** A4: the player's agent-hours a year per region and sector (all its products, after the demand ceiling). */
-  playerAgent: Record<RegionId, Partial<Record<SectorId, number>>>;
   /** MK-7: buyers turned away by all the player's products; what other sellers earn on them (provider key → $B/yr);
-   *  the customer-stock targets on served hours where they differ from the choice's. */
+   *  the customer-stock targets on served work-hours where they differ from the choice's. */
   turnedAway: TurnedAway;
   spillRev: Record<string, Money>;
   served: ServedTargets;
@@ -170,17 +159,36 @@ export interface RevenueReadout {
   partnerRevenue: Money;
 }
 
+/** H100e-hours per work-hour (`hph`) and per seat-holder's person-hour (`hAs`) of provider j's customers in one sector
+ *  mix: its tier mix there (the mix's tier weights and offers; none: its own model). */
+function providerHph(m: WorldMix['sec'][RegionId][SectorId], j: number): { hph: number; hAs: number } {
+  const tw = m.tiers.weight[j] ?? [];
+  const to = m.tiers.offers[j] ?? [];
+  let hph = 0;
+  let hAs = 0;
+  let ws = 0;
+  for (let k = 0; k < tw.length; k++) {
+    const o = to[k];
+    if (!o || !(tw[k] > 0)) continue;
+    hph += tw[k] * o.hph;
+    hAs += tw[k] * o.hphAs;
+    ws += tw[k];
+  }
+  if (!(ws > 0)) return { hph: to[0]?.hph ?? 0, hAs: to[0]?.hphAs ?? 0 };
+  return { hph: hph / ws, hAs: hAs / ws };
+}
+
 /** MK-8 (design/MARKET.md M11): a non-player seller's serving capacity, the serving its own buyers take, and the room
  *  left for buyers turned away by others (H100e). A closed lab (rival or DeepCent):
  *    capacity = its online compute × the reference serving share (departments/split.ts shareRefAt: it serves as the
  *               reference lab does [D]);
- *    own      = Σ over sectors × regions of its share × (adopted hours × hph + agent-hours × hphAg + seated hours ×
- *               hphAs where it sells seats) ÷ CHIP_HOURS_PER_YEAR, hph its tier mix there (the mix's tier weights and
- *               offers: its served model's FLOP per token and decode utilisation, as its offers price cost), plus its
- *               chat users (users × its user share: subscribers on its model, free users on its cheapest tier, the
- *               player's usage per user-day);
+ *    own      = Σ over sectors × regions of (its AI work-hours × hph + its share of the seat-holders' person-hours ×
+ *               hphAs where it sells seats) ÷ CHIP_HOURS_PER_YEAR, hph its tier mix there (providerHph: its served
+ *               model's FLOP per token and decode utilisation, as its offers price cost), plus its chat users (users ×
+ *               its user share: subscribers on its model, free users on its cheapest tier, the player's usage per
+ *               user-day);
  *    room     = max(0, capacity − own).
- *  `hours`: the capacity in work-hours a year at its own sector H100e-hours per hour. Open weights (and the player's
+ *  `hours`: the capacity in work-hours a year at its own sector H100e-hours per work-hour. Open weights (and the player's
  *  open release): many hosts, no limit (Infinity). Its own demand above capacity is not rationed yet (`over`). */
 export interface SellerCap { cap: number; own: number; ownSec: number; ownChat: number; secHours: number; hours: number; room: number; over: number }
 export function sellerCaps(s: GameStateV2, mix: WorldMix): Map<string, SellerCap> {
@@ -194,41 +202,19 @@ export function sellerCaps(s: GameStateV2, mix: WorldMix): Map<string, SellerCap
       return;
     }
     let sec = 0;
+    let secW = 0;
     let secH = 0;
     for (const r of REGIONS) {
       for (const def of SECTORS) {
         const m = mix.sec[r][def.id];
         const x = m.share[j];
         if (!x) continue;
-        const wh = workHoursOf(s.world.sectors[r][def.id], def.id);
-        const tw = m.tiers.weight[j] ?? [];
-        const to = m.tiers.offers[j] ?? [];
-        let hph = 0;
-        let hAg = 0;
-        let hAs = 0;
-        let ws = 0;
-        for (let k = 0; k < tw.length; k++) {
-          const o = to[k];
-          if (!o || !(tw[k] > 0)) continue;
-          hph += tw[k] * o.hph;
-          hAg += tw[k] * o.hphAg;
-          hAs += tw[k] * o.hphAs;
-          ws += tw[k];
-        }
-        if (!(ws > 0) && to[0]) {
-          hph = to[0].hph;
-          hAg = to[0].hphAg;
-          hAs = to[0].hphAs;
-        } else if (ws > 0 && Math.abs(ws - 1) > 1e-9) {
-          hph /= ws;
-          hAg /= ws;
-          hAs /= ws;
-        }
-        const ad = x * wh.adopted;
-        const ag = x * wh.supervising * m.agentK[j];
-        const se = m.seatPrices[j] > 0 ? x * wh.seated : 0;
-        secH += ad + ag + se;
-        sec += (ad * hph + ag * hAg + se * hAs) / CHIP_HOURS_PER_YEAR;
+        const h = providerHph(m, j);
+        const wk = m.work[j];
+        const se = m.seatPrices[j] > 0 ? x * sectorHoursOf(s.world.sectors[r][def.id], def.id).seated : 0;
+        secH += wk;
+        secW += (wk * h.hph) / CHIP_HOURS_PER_YEAR;
+        sec += (wk * h.hph + se * h.hAs) / CHIP_HOURS_PER_YEAR;
       }
     }
     let chat = 0;
@@ -246,7 +232,7 @@ export function sellerCaps(s: GameStateV2, mix: WorldMix): Map<string, SellerCap
     }
     const cap = Math.max(0, lab.core.computeOnline * serveShare);
     const own = sec + chat;
-    out.set(q.key, { cap, own, ownSec: sec, ownChat: chat, secHours: secH, hours: sec > 0 ? (cap * secH) / sec : 0, room: Math.max(0, cap - own), over: Math.max(0, own - cap) });
+    out.set(q.key, { cap, own, ownSec: sec, ownChat: chat, secHours: secH, hours: secW > 0 ? (cap * secH) / secW : 0, room: Math.max(0, cap - own), over: Math.max(0, own - cap) });
   });
   return out;
 }
@@ -255,40 +241,30 @@ export function sellerRoom(s: GameStateV2, key: string, mix: WorldMix = worldMix
   return sellerCaps(s, mix).get(key)?.room ?? Infinity;
 }
 
-/** Hours of AI use a year in one sector and region: U·E0·2000 (adopted task-hours plus workers' assisted use, A2a). */
-export function sectorHours(s: GameStateV2, r: RegionId, sid: SectorId): number {
-  const st = s.world.sectors[r][sid];
-  return useShareOf(st, sid) * st.E0 * FTE_HOURS_PER_YEAR;
-}
-/** AI spend of one sector in one region by stream ($B/yr, all providers; A2c): adopted task-hours × price per hour,
- *  agent-hours × price per agent-hour, seats × seat price × 12; the agent-hours a year and the seats sold (persons; open
- *  weights sell none). Unseated assisted hours pay nothing here. */
-export function sectorSpendParts(s: GameStateV2, r: RegionId, sid: SectorId, mix: WorldMix): { adopted: Money; agent: Money; seat: Money; agentHours: number; seats: number } {
+/** AI spend of one sector in one region by stream ($B/yr, all providers): AI work-hours × each provider's price per
+ *  work-hour, seats × seat price × 12; the AI work-hours a year and the seats sold (persons; open weights sell none). */
+export function sectorSpendParts(s: GameStateV2, r: RegionId, sid: SectorId, mix: WorldMix): { work: Money; seat: Money; workHours: number; seats: number } {
   const m = mix.sec[r][sid];
-  const wh = workHoursOf(s.world.sectors[r][sid], sid);
-  let ag = 0;
-  let agH = 0;
+  const seats = sectorHoursOf(s.world.sectors[r][sid], sid).seats;
+  let wk = 0;
+  let wkH = 0;
   let se = 0;
   let seN = 0;
   for (let i = 0; i < m.share.length; i++) {
+    wkH += m.work[i];
+    wk += m.work[i] * m.prices[i];
     const x = m.share[i];
-    if (!x) continue;
-    agH += x * m.agentK[i];
-    ag += x * m.agentK[i] * m.agentPrices[i];
-    if (m.seatPrices[i] > 0) {
+    if (x && m.seatPrices[i] > 0) {
       seN += x;
       se += x * m.seatPrices[i];
     }
   }
-  return {
-    adopted: (wh.adopted * m.price) / 1e9, agent: (wh.supervising * ag) / 1e9, seat: (wh.seats * se * 12) / 1e9,
-    agentHours: wh.supervising * agH, seats: wh.seats * seN,
-  };
+  return { work: wk / 1e9, seat: (seats * se * 12) / 1e9, workHours: wkH, seats: seats * seN };
 }
-/** AI spend of one sector in one region ($B/yr): adopted hours, agent-hours and seats (sectorSpendParts). */
+/** AI spend of one sector in one region ($B/yr): AI work-hours and seats (sectorSpendParts). */
 export function sectorSpend(s: GameStateV2, r: RegionId, sid: SectorId, mix: WorldMix): Money {
   const p = sectorSpendParts(s, r, sid, mix);
-  return p.adopted + p.agent + p.seat;
+  return p.work + p.seat;
 }
 /** Consumer users of a region (weekly: online adults × reach, A2b: the reach stock of that region). */
 export const consumerUsers = (s: GameStateV2, r: RegionId) => CONSUMER_MKT.adults[r] * (s.world.fx.reach?.[r] ?? 0);
@@ -393,7 +369,7 @@ export function servingSplit(s: GameStateV2, deps: Deployment[], segs: (d: Deplo
 
 interface Acc {
   dem: number; hours: number; need: number; cost: number; capped: number; users: number; subs: number; needPaid: number; subCost: number; subPrice: number; paidTarget: number;
-  adopted: number; agent: number; adoptedDem: number; agentDem: number; seats: number; seatHours: number; seatDem: number; seatNeed: number; seatCost: number; seatPrice: number;
+  seats: number; seatHours: number; seatDem: number; seatNeed: number; seatCost: number; seatPrice: number;
   tH: number[]; tD: number[];
   /** RD-P10: serving need (H100e, before the monitor) per sector lineup tier (index into the lineup); Chat's free users'
    *  need runs on `freeId`. */
@@ -401,7 +377,7 @@ interface Acc {
 }
 const acc0 = (): Acc => ({
   dem: 0, hours: 0, need: 0, cost: 0, capped: 0, users: 0, subs: 0, needPaid: 0, subCost: 0, subPrice: 0, paidTarget: 0,
-  adopted: 0, agent: 0, adoptedDem: 0, agentDem: 0, seats: 0, seatHours: 0, seatDem: 0, seatNeed: 0, seatCost: 0, seatPrice: 0,
+  seats: 0, seatHours: 0, seatDem: 0, seatNeed: 0, seatCost: 0, seatPrice: 0,
   tH: [], tD: [], tN: [],
 });
 /** RD-P10: add `x` hours a year's serving need per tier (each tier's own H100e-hours per hour `hphOf`), split by `tw`. */
@@ -411,7 +387,7 @@ function addTierNeed(a: Acc, line: readonly Offer[], tw: readonly number[] | und
     if (w > 0) a.tN[k] = (a.tN[k] ?? 0) + (x * w * hphOf(line[k])) / CHIP_HOURS_PER_YEAR;
   }
 }
-/** TIERS readout: add `x` billed hours at per-tier prices `priceOf(k)` split by the tier weights `tw` (main model alone
+/** TIERS readout: add `x` work-hours at per-tier prices `priceOf(k)` split by the tier weights `tw` (main model alone
  *  without weights). */
 function addTiers(a: Acc, line: readonly Offer[], tw: readonly number[] | undefined, x: number, priceOf: (t: Offer) => number) {
   for (let k = 0; k < line.length; k++) {
@@ -421,25 +397,69 @@ function addTiers(a: Acc, line: readonly Offer[], tw: readonly number[] | undefi
     a.tD[k] = (a.tD[k] ?? 0) + (x * w * priceOf(line[k])) / 1e9;
   }
 }
-/** MK-5c (design/MARKET.md M2): a player product's agent demand per supervising hour when its buyers take its tiers by
- *  `tw` (serving.ts agentMixOf: each tier at its own k, λ and agent price; the same function the mix's agentK reads, so
- *  the products' agent-hours, Σ playerProdW × k, sum to it), the tier weights of its agent-hours, their serving
- *  H100e-hours and cost per agent-hour, and whether the wage cap binds (some tier's asked price above what it bills).
- *  BUYER_LADDER_TEST.bestOnly: before MK-5c (the blended offer, its main model's k and λ). */
-function agentOf(o: Offer, line: readonly Offer[], tw: readonly number[] | undefined, wage: number): { k: number; price: number; hphAg: number; costAg: number; tw: readonly number[] | undefined; capped: boolean } {
-  if (BUYER_LADDER_TEST.bestOnly) {
-    const ag = agentDemandOf(o, wage);
-    return { k: ag.k, price: ag.price, hphAg: o.hphAg, costAg: o.costAg, tw, capped: o.priceAg > ag.price };
-  }
-  const am = agentMixOf(line, tw, wage);
-  const w = am.ag ?? tw;
-  let capped = false;
-  for (let k = 0; k < line.length; k++) if ((w ? (w[k] ?? 0) : k === 0 ? 1 : 0) > 0 && line[k].priceAg > Math.max(line[k].costAg, wage)) capped = true;
-  return { k: am.k, price: am.price, hphAg: am.hphAg, costAg: am.costAg, tw: w, capped };
-}
 /** Seat channels (A2c): seats are sold by Enterprise, and by Vetted in GOV/MIL (MK-1: Government's seats) [D]. */
 // MK-6: Vetted sells seats in GOV/MIL as Government did and hours elsewhere as Trusted did, until one rule prices both.
 const seatOf = (c: Channel, sector: string) => c === 'enterprise' || (c === 'vetted' && GOV_SECTORS.has(sector));
+/** The share of a product's buyers it keeps: RD-P09 anonymous buyers asked to verify who refuse are lost; SR-13b
+ *  restriction and the control protocol's Slowdown. RD-P07 (DD-03): its tools act inside its offer (coverage,
+ *  worldfx/serving.ts offerOf), so they reach the work-hours only through the buyers' choice; no multiplier here. */
+const keptShareOf = (d: Deployment) => kycDemandFactor(d) * productUsageMult(d);
+
+/** A player sector product on one sector: whether it sells seats there, its main offer and its lineup. */
+interface Row { d: Deployment; seat: boolean; o: Offer; line: Offer[] }
+/** The player's demand in one sector × region (MARKET-V4 B2): its AI work-hours here (SectorMix.work, the A·H0 share its
+ *  leverage and coverage earn) split between its products by the buyers' choice (playerProdW), each billed per work-hour
+ *  at its lineup's prices here (cost + the lab's margin, ≤ the wage; mix playerLines) by its buyers' tier mix
+ *  (playerTierW); seats from its seat-selling products in proportion to those parts. Adds to each product's Acc and its
+ *  MK-7 cell. */
+function playerSectorDemand(s: GameStateV2, r: RegionId, sid: SectorId, m: SectorMix, pi: number, rows: readonly Row[], acc: Map<string, Acc>, cells: Map<string, Cell[]>, rate: number) {
+  const sh = sectorHoursOf(s.world.sectors[r][sid], sid);
+  const ps = m.share[pi];
+  const wage = wagePerHour(sid, r);
+  const ws = rows.map((x) => {
+    const line = m.playerLines?.[x.d.id] ?? x.line;
+    const tw = line.length > 1 ? m.playerTierW?.[x.d.id] : undefined;
+    return { ...x, line, tw, o: tw ? blendTiers(line, tw) : line[0], w: m.playerProdW?.[x.d.id] ?? 0 };
+  });
+  let seatSum = 0;
+  for (const x of ws) if (x.seat) seatSum += x.w;
+  const capOf = (t: Offer) => Math.max(t.cost, Math.min(t.price, wage));
+  for (const { d, w, seat, o, line, tw } of ws) {
+    if (!(w > 0)) continue;
+    const f = keptShareOf(d);
+    const a = acc.get(d.id)!;
+    const c0 = { hours: a.hours, dem: a.dem, need: a.need, seats: a.seats, seatHours: a.seatHours, seatDem: a.seatDem, seatNeed: a.seatNeed };
+    // AI work-hours, billed per work-hour at the region's price (cost + M, ≤ the wage).
+    const x = m.work[pi] * w * f;
+    const price = capOf(o);
+    a.dem += (x * price) / 1e9;
+    a.hours += x;
+    addTiers(a, line, tw, x, capOf);
+    a.need += (x * o.hph) / CHIP_HOURS_PER_YEAR;
+    addTierNeed(a, line, tw, x, (t) => t.hph);
+    a.cost += (x * o.cost) / 1e9;
+    if (price >= wage * (1 - 1e-9)) a.capped += (x * price) / 1e9;
+    // Paid seats (A2c): seats × seat price × 12; their person-hours of use need serving, served first.
+    if (seat && seatSum > 0) {
+      const g = (w / seatSum) * f;
+      const n = ps * sh.seats * g;
+      const hs = ps * sh.seated * g;
+      a.seats += n;
+      a.seatHours += hs;
+      a.seatDem += (n * o.seat * 12) / 1e9;
+      a.seatNeed += (hs * o.hphAs) / CHIP_HOURS_PER_YEAR;
+      addTierNeed(a, line, tw, hs, (t) => t.hphAs);
+      a.seatCost += (hs * o.hphAs * rate) / 1e9;
+      a.seatPrice = o.seat;
+    }
+    // MK-7: this sector-region's part of the product's demand (rationing and spillover read it).
+    const cell: Cell = {
+      r, sid, work: a.hours - c0.hours, dem: a.dem - c0.dem, need: a.need - c0.need,
+      seats: a.seats - c0.seats, seatHours: a.seatHours - c0.seatHours, seatDem: a.seatDem - c0.seatDem, seatNeed: a.seatNeed - c0.seatNeed,
+    };
+    if (cell.work + cell.seatHours > 0) (cells.get(d.id) ?? cells.set(d.id, []).get(d.id)!).push(cell);
+  }
+}
 
 /** A product's need segments with their demand $ (B/yr), in serving order. */
 interface Seg { need: number; dem: Money; /** C7c: the partner's customers (served after the product's own). */ partner?: true }
@@ -451,7 +471,6 @@ export function revenueReadout(s: GameStateV2, mix: WorldMix = worldMix(s), offe
   const acc = new Map<string, Acc>(deps.map((d) => [d.id, acc0()]));
   const marketSpend = { US: 0, CN: 0, ROW: 0 } as Record<RegionId, Money>;
   const consumerSpendR = { US: 0, CN: 0, ROW: 0 } as Record<RegionId, Money>;
-  const playerAgent: RevenueReadout['playerAgent'] = { US: {}, CN: {}, ROW: {} };
   const rate = serveDollarsPerHour(s);
   const cells = new Map<string, Cell[]>();
   const ccells = new Map<string, CCell[]>();
@@ -460,7 +479,6 @@ export function revenueReadout(s: GameStateV2, mix: WorldMix = worldMix(s), offe
   const sectorDeps = deps.filter((d) => SECTOR_CHANNELS.includes(d.channel));
   const fxs = new Map(sectorDeps.map((d) => [d.id, productFx(s, d)]));
   const usesOf = new Map(deps.map((d) => [d.id, productUses(s, d)]));
-  interface Row { d: Deployment; seat: boolean; o: Offer; line: Offer[] }
   const secW = SECTORS.map((def) => {
     const ws: Row[] = [];
     for (const d of sectorDeps) {
@@ -479,119 +497,8 @@ export function revenueReadout(s: GameStateV2, mix: WorldMix = worldMix(s), offe
   for (const r of REGIONS) {
     SECTORS.forEach((def, si) => {
       const m = mix.sec[r][def.id];
-      const st = s.world.sectors[r][def.id];
       marketSpend[r] += sectorSpend(s, r, def.id, mix);
-      if (playerIdx < 0 || !m.share[playerIdx]) return;
-      const wh = workHoursOf(st, def.id);
-      const ps = m.share[playerIdx];
-      const hf = savedAt(st.alpha);
-      // RD-P03: each product's part of the player's hours here is the buyers' choice among its products (playerProdW);
-      // seats are bought from its seat-selling products (Enterprise; Gov in GOV/MIL) in proportion to those parts.
-      // MK-6: the product's lineup at this region's prices (cost + the lab's margin here, mix playerLines).
-      const ws = secW[si].map((x) => {
-        const line = m.playerLines?.[x.d.id] ?? x.line;
-        return { ...x, line, o: line[0], w: m.playerProdW?.[x.d.id] ?? 0, ...(line.length > 1 ? { o: blendTiers(line, m.playerTierW?.[x.d.id]), tw: m.playerTierW?.[x.d.id] } : {}) };
-      });
-      let seatSum = 0;
-      for (const x of ws) if (x.seat) seatSum += x.w;
-      const value = valuePerHour(s, def.id, r);
-      const wage = wagePerHour(def.id, r);
-      // RD-P07 (DD-03): a product's tools act inside its offer (coverage, worldfx/serving.ts offerOf), so they reach the
-      // hours only through the buyers' choice; no multiplier here (the RD-B11 capped ×(1 + enabler) is gone).
-      const fOf = (d: Deployment) => {
-        let f = 1;
-        f *= kycDemandFactor(d); // RD-P09: anonymous buyers asked to verify who refuse are lost
-        f *= productUsageMult(d); // SR-13b: restriction and the control protocol's Slowdown
-        return f;
-      };
-      // A4: the mix's ceiling factor (fill) scales every provider's agent-hours; the player's products can add more here
-      // than its share of the mix's view (each product's own k), so its agent-hours are
-      // also held to the room the ceiling leaves after the adopted hours and the other providers' agent-hours (hours and
-      // value). 1 below the ceiling.
-      const ac = m.agentCeiling;
-      let pScale = 1;
-      {
-        let rawH = 0;
-        let rawS = 0;
-        for (const { d, w, o, line, tw } of ws as (Row & { w: number; tw?: number[] })[]) {
-          if (!(w > 0)) continue;
-          const ag = agentOf(o, line, tw, wage);
-          const x = ps * wh.supervising * w * fOf(d) * ag.k * ac.fill;
-          rawH += x;
-          rawS += x * ag.price;
-        }
-        if (rawH > 0) {
-          let oH = 0;
-          let oS = 0;
-          for (let i = 0; i < m.share.length; i++) if (i !== playerIdx && m.share[i]) {
-            oH += m.share[i] * m.agentK[i];
-            oS += m.share[i] * m.agentK[i] * m.agentPrices[i];
-          }
-          const roomH = Math.max(0, ac.hours - wh.adopted - wh.supervising * oH);
-          const roomS = Math.max(0, ac.value * 1e9 - wh.adopted * m.price - wh.supervising * oS);
-          if (rawH > roomH) pScale = roomH / rawH;
-          if (rawS * pScale > roomS) pScale = roomS / rawS;
-        }
-      }
-      for (const { d, w, seat, o, line, tw } of ws as (Row & { w: number; tw?: number[] })[]) {
-        const f = fOf(d);
-        const a = acc.get(d.id)!;
-        const c0 = { adopted: a.adopted, agent: a.agent, dem: a.dem, need: a.need, seats: a.seats, seatHours: a.seatHours, seatDem: a.seatDem, seatNeed: a.seatNeed };
-        // Adopted task-hours, billed per hour.
-        if (w > 0) {
-          let x = ps * wh.adopted * w * f;
-          // usage policy "no drop-in replacement" caps the player's α at 0.5 (fewer hours per adopted task)
-          if (d.usagePolicy.noDropInReplacement) x *= savedAt(Math.min(st.alpha, 0.5)) / hf;
-          // MK-6: o.price is the region's (cost + M, value-capped; mix playerLines).
-          const price = Math.max(o.cost, Math.min(o.price, value));
-          a.dem += (x * price) / 1e9;
-          a.hours += x;
-          a.adopted += x;
-          a.adoptedDem += (x * price) / 1e9;
-          addTiers(a, line, tw, x, (t) => Math.max(t.cost, Math.min(t.price, value)));
-          a.need += (x * o.hph) / CHIP_HOURS_PER_YEAR;
-          addTierNeed(a, line, tw, x, (t) => t.hph);
-          a.cost += (x * o.cost) / 1e9;
-          if (price >= value * (1 - 1e-9)) a.capped += (x * price) / 1e9;
-        }
-        // Agent-hours (A2c): k after the buyer's gate × the supervising hours, billed per hour (≤ the wage); A4: × the
-        // share the sector's demand ceiling lets be bought (1 below it).
-        // MK-5c: by the tiers its buyers take (agentOf): each tier's own k, λ and agent price; the tiers' agent-hours,
-        // need and cost by each tier's part of the agent-hours (a tier without Agent mode sells none).
-        if (w > 0) {
-          const ag = agentOf(o, line, tw, wage);
-          const x = ps * wh.supervising * w * f * ag.k * ac.fill * pScale;
-          playerAgent[r][def.id] = (playerAgent[r][def.id] ?? 0) + x;
-          a.dem += (x * ag.price) / 1e9;
-          a.hours += x;
-          a.agent += x;
-          a.agentDem += (x * ag.price) / 1e9;
-          addTiers(a, line, ag.tw, x, (t) => Math.max(t.costAg, Math.min(t.priceAg, wage)));
-          a.need += (x * ag.hphAg) / CHIP_HOURS_PER_YEAR;
-          addTierNeed(a, line, ag.tw, x, (t) => t.hphAg);
-          a.cost += (x * ag.costAg) / 1e9;
-          if (ag.capped) a.capped += (x * ag.price) / 1e9;
-        }
-        // Paid seats (A2c): seats × seat price × 12; their assisted hours need serving, served first.
-        if (seat && seatSum > 0 && w > 0) {
-          const g = (w / seatSum) * f;
-          const n = ps * wh.seats * g;
-          const hs = ps * wh.seated * g;
-          a.seats += n;
-          a.seatHours += hs;
-          a.seatDem += (n * o.seat * 12) / 1e9;
-          a.seatNeed += (hs * o.hphAs) / CHIP_HOURS_PER_YEAR;
-          addTierNeed(a, line, tw, hs, (t) => t.hphAs);
-          a.seatCost += (hs * o.hphAs * rate) / 1e9;
-          a.seatPrice = o.seat;
-        }
-        // MK-7: this sector-region's part of the product's demand (rationing and spillover read it).
-        const cell: Cell = {
-          r, sid: def.id, adopted: a.adopted - c0.adopted, agent: a.agent - c0.agent, dem: a.dem - c0.dem, need: a.need - c0.need,
-          seats: a.seats - c0.seats, seatHours: a.seatHours - c0.seatHours, seatDem: a.seatDem - c0.seatDem, seatNeed: a.seatNeed - c0.seatNeed,
-        };
-        if (cell.adopted + cell.agent + cell.seatHours > 0) (cells.get(d.id) ?? cells.set(d.id, []).get(d.id)!).push(cell);
-      }
+      if (playerIdx >= 0 && m.share[playerIdx]) playerSectorDemand(s, r, def.id, m, playerIdx, secW[si], acc, cells, rate);
     });
     // Consumer demand: users of the player's chat products (customer stock × reach), paying subscribers × price.
     consumerSpendR[r] = consumerSpend(s, mix, r);
@@ -709,21 +616,20 @@ export function revenueReadout(s: GameStateV2, mix: WorldMix = worldMix(s), offe
     if (demand <= 1e-6) bound = 'demand';
     else if (need > h * 1.0001) bound = 'capacity';
     else bound = 'quality';
-    const allHours = a.hours + a.seatHours;
     // C7c: the partner's customers' tokens on top of the product's own (their need is the product's × X, served pGot).
     const ownNeed = need - pNeed;
     const servedBy = servedByModel(s, d, a, h - pGot, mon, ownNeed > 0 ? pGot / ownNeed : 0);
     out.push({
       // C7c: serving and need without the partner's customers until rationing is done (added back below).
       id: d.id, channel: d.channel, demand, capacity, revenue, bound, servingH100e: h - pGot, rpH: sp.rpH, needH100e: ownNeed, cutH100e: sp.cut,
-      hours: a.hours, capHours: allHours > 0 && need > 0 ? (allHours * h) / need : 0,
+      hours: a.hours, capHours: a.need > 0 ? (a.hours * Math.max(0, h - pGot - a.seatNeed * mon)) / (a.need * mon) : 0,
       costPerHour: a.hours > 0 ? (a.cost * 1e9) / a.hours : 0, pricePerHour: a.hours > 0 ? (a.dem * 1e9) / a.hours : 0,
       valueCapped: demand > 0 ? a.capped / demand : 0, servedBy, turnedAway: noneAway(), spillIn: { hours: 0, dollars: 0 },
       ...(d.channel === 'consumer' ? {
         users: a.users, subs: a.subs, subCost: a.subCost, subPrice: a.subPrice, paidTarget: a.paidTarget,
         needPaid: a.needPaid * mon, needFree: (a.need - a.needPaid) * mon, cutFree: Math.max(0, Math.min((a.need - a.needPaid) * mon, sp.cut)),
       } : {
-        adoptedHours: a.adopted, agentHours: a.agent, adoptedDemand: a.adoptedDem, agentDemand: a.agentDem, seats: a.seats, seatHours: a.seatHours, seatDemand: a.seatDem,
+        seats: a.seats, seatHours: a.seatHours, seatDemand: a.seatDem,
         seatPrice: a.seatPrice, seatCost: a.seats > 0 ? (a.seatCost * 1e9) / (a.seats * 12) : 0, needSeat: a.seatNeed * mon,
         tiers: Array.from({ length: Math.max(a.tH.length, a.tD.length) }, (_, k) => ({ hours: a.tH[k] ?? 0, dem: a.tD[k] ?? 0 })),
       }),
@@ -740,11 +646,11 @@ export function revenueReadout(s: GameStateV2, mix: WorldMix = worldMix(s), offe
       x.servingH100e += x.partner.servedH100e;
     }
   }
-  return { deps: out, total, demand: D, capacity: C, marketSpend, consumerSpend: consumerSpendR, playerAgent, ...ra, partnerRevenue: pRevenue };
+  return { deps: out, total, demand: D, capacity: C, marketSpend, consumerSpend: consumerSpendR, ...ra, partnerRevenue: pRevenue };
 }
 
 /** MK-7: one product's demand in one sector × region (hours a year; $B/yr; serving need in H100e before the monitor). */
-interface Cell { r: RegionId; sid: SectorId; adopted: number; agent: number; dem: Money; need: number; seats: number; seatHours: number; seatDem: Money; seatNeed: number }
+interface Cell { r: RegionId; sid: SectorId; work: number; dem: Money; need: number; seats: number; seatHours: number; seatDem: Money; seatNeed: number }
 /** MK-7: a Chat product's paying subscribers in one region and their revenue ($B/yr). */
 interface CCell { r: RegionId; subs: number; dem: Money }
 /** MK-7: where a buyer group's turned-away buyers of one product go: per provider index (not the player's) and per other
@@ -862,7 +768,8 @@ function ration(s: GameStateV2, mix: WorldMix, p: number, out: DeploymentRevenue
     interface Dest { c: Cell; th: number; td: number; to: number[]; prod: Record<string, number>; none: number }
     const dests: Dest[] = [];
     for (const c of cells.get(x.id) ?? []) {
-      const th = (c.adopted + c.agent) * uW + c.seatHours * uS;
+      // Turned-away work-hours re-run the choice; turned-away seats are lost (their revenue counts in td).
+      const th = c.work * uW;
       if (!(th > 0)) continue;
       const td = c.dem * uW + c.seatDem * uS;
       const m = mix.sec[c.r][c.sid];
@@ -907,14 +814,14 @@ function ration(s: GameStateV2, mix: WorldMix, p: number, out: DeploymentRevenue
     // average); a rival's need from its tier mix there (only where its room is finite: MK-8).
     const prodHph = (id: string, c: Cell) => {
       const cc = cellAt.get(`${id}|${c.r}|${c.sid}`);
-      const hh = cc ? cc.adopted + cc.agent : 0;
+      const hh = cc ? cc.work : 0;
       if (cc && hh > 0) return (cc.need / hh) * monOf(id);
       const e = byId.get(id)!;
       return e.hours > 0 ? (e.needH100e - (e.needSeat ?? 0)) / e.hours : 0;
     };
     const prodPrice = (id: string, c: Cell) => {
       const cc = cellAt.get(`${id}|${c.r}|${c.sid}`);
-      const hh = cc ? cc.adopted + cc.agent : 0;
+      const hh = cc ? cc.work : 0;
       return cc && hh > 0 ? (cc.dem * 1e9) / hh : byId.get(id)!.pricePerHour;
     };
     const rivalHph = (j: number, c: Cell) => {
@@ -1002,7 +909,7 @@ function ration(s: GameStateV2, mix: WorldMix, p: number, out: DeploymentRevenue
     const f = need > 0 ? x.servingH100e / need : 1;
     for (const c of cells.get(x.id) ?? []) {
       const k = `${c.r}|${c.sid}`;
-      const h = c.adopted + c.agent + c.seatHours;
+      const h = c.work;
       asked.set(k, (asked.get(k) ?? 0) + h);
       capH.set(k, (capH.get(k) ?? 0) + h * f);
     }
@@ -1120,19 +1027,16 @@ export function revenueOf(s: GameStateV2, deploymentId: string): Money {
   return s.player.deployments.find((d) => d.id === deploymentId)?.revenueRate ?? 0;
 }
 
-/** Market revenue ($B/yr) of provider index i in a sector and region (A2c): its customer share × (adopted task-hours ×
- *  its price per hour + supervising hours × its agent-hours per supervising hour × its price per agent-hour + seats × its
- *  seat price × 12). */
+/** Market revenue ($B/yr) of provider index i in a sector and region: its AI work-hours there × its price per work-hour
+ *  + its customer share of the seats × its seat price × 12. */
 export function providerSectorRevenue(s: GameStateV2, mix: WorldMix, r: RegionId, sid: SectorId, i: number): Money {
   const m = mix.sec[r][sid];
   const x = m.share[i];
   if (!x) return 0;
-  const wh = workHoursOf(s.world.sectors[r][sid], sid);
-  return (x * (wh.adopted * m.prices[i] + wh.supervising * m.agentK[i] * m.agentPrices[i] + wh.seats * m.seatPrices[i] * 12)) / 1e9;
+  return (m.work[i] * m.prices[i] + x * sectorHoursOf(s.world.sectors[r][sid], sid).seats * m.seatPrices[i] * 12) / 1e9;
 }
-/** Market revenue ($B/yr) a non-player lab earns from its public model at its customer share (demand-side: sector work
- *  — adopted hours, agent-hours, seats — at its prices, consumer subscribers at its price; WS4 uses it for rival
- *  finance). */
+/** Market revenue ($B/yr) a non-player lab earns from its public model (demand-side: its AI work-hours and seats at its
+ *  prices, consumer subscribers at its price; WS4 uses it for rival finance). */
 export function labMarketRevenue(s: GameStateV2, lab: LabId, mix: WorldMix = worldMix(s)): Money {
   const i = mix.providers.findIndex((p) => p.key === lab);
   if (i < 0) return 0;

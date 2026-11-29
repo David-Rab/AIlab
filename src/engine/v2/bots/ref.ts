@@ -271,7 +271,7 @@ export const REFBOT_DATA_SHARES: Readonly<Partial<Record<DomainId, number>>> = {
 const flag = (s: GameStateV2, k: string, d = -1e9) => Number(s.flags[`ref:${k}`] ?? d);
 /** Design options a bot asks for that the tree has not unlocked yet fall back to off (R8: safety ideas such as
  *  inoculation, hazard filtering and safety pretraining are research projects now). */
-/** MK-11 (design/MARKET.md M9): agent-hours sell only on a product carrying Agent mode (a tool). The reference lab
+/** MK-11 (design/MARKET.md M9): buyers run autonomous sessions only on a product carrying Agent mode (a tool). The reference lab
  *  builds it once a live business product's model passes its gate (OpenAI shipped ChatGPT agent on 2025-07-17) and
  *  switches it on for every live product that offers it. */
 function refAgentMode(s: GameStateV2, api: EngineApi) {

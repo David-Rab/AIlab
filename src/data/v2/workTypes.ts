@@ -185,7 +185,7 @@ export const TOK_PER_RL_OOM = 1;
 export const TOK_MIN = 0.1;
 /** The one table of tokens that cost FLOP per work-hour (a labour-equivalent hour of work done by an AI agent): uncached
  *  input 200k and output 40k (Claude Code: an hour's agentic task ≈ 2M input tokens, 90% cache reads, and 40k output;
- *  R20 D2). Cache reads are bandwidth, not FLOP. Read by the internal agents, the market's agent-hours and the evals. [D] */
+ *  R20 D2). Cache reads are bandwidth, not FLOP. Read by the internal agents, every AI work-hour the market sells and the evals. [D] */
 export const TOKENS_PER_WORK_HOUR = { input: 2e5, output: 4e4 };
 /** Decode speed of one agent copy (tokens/s; DeepSeek production 20–22 user-visible, fast modes ×2.5; R20 D1) [D]. */
 export const COPY_TOKENS_PER_S = 60;

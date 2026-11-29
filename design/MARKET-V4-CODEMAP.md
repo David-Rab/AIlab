@@ -1,6 +1,8 @@
 # Market v4: code map of the hour units (2026-11-29, master 2eab22ca)
 
-Where the engine makes and reads hours, for the B1–B3 briefs. Units: [C] H100e compute-hours, [P] person-hours of use,
+Where the engine made and read hours before B2, for the B1–B3 briefs. B2 (branch hours) removed §1's mixed sources: A is the
+share of the work-hours AI does, hours of use are person-hours P (`use` personHoursOf, sectorHoursOf), the market bills each
+provider's AI work-hours (SectorMix.work) per work-hour; seats remain until B3. Units: [C] H100e compute-hours, [P] person-hours of use,
 [W] work-hours, [M] mixed. Paths: `sectors` worldfx/sectors.ts, `use` worldfx/use.ts, `dserv` data/v2/serving.ts, `wt`
 data/v2/workTypes.ts, `serv` worldfx/serving.ts, `wf` departments/workfit.ts, `mix` worldfx/mix.ts, `rev`
 worldfx/revenue.ts, `mv` marketView.ts, `pv` productView.ts, `sv` sectorView.ts, `ro` readouts.ts, `gl` data/v2/glossary.ts.

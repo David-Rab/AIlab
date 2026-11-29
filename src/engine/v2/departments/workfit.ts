@@ -145,7 +145,7 @@ export const agentFpt = (s: GameStateV2, v: Parameters<typeof flopPerToken>[1] &
 /** Unit conversion 1: H100e compute-hours per work-hour of agent work (a labour-equivalent hour), on the one token table
  *  TOKENS_PER_WORK_HOUR: FLOP per token × (uncached input at prefill utilisation + output × the model's reasoning-token
  *  factor `tau` at decode utilisation `ud`) ÷ peak ÷ 3600. `tokScale` multiplies both token counts (a feature's token
- *  multiplier). Read by the internal agents (AI FTE per H100e) and by the market's agent-hours. */
+ *  multiplier). Read by the internal agents (AI FTE per H100e) and by the market's work-hours (worldfx/serving.ts offerOf). */
 export const computeHoursPerWorkHour = (fpt: number, tau = 1, ud = U_DECODE, tokScale = 1) =>
   (fpt * tokScale * (TOKENS_PER_WORK_HOUR.input / U_PREFILL + (TOKENS_PER_WORK_HOUR.output * tau) / ud)) / PEAK_FLOPS / 3600;
 /** Unit conversion 2: leverage, work-hours per PERSON-hour, a × λ: the work-hours one person-hour of use produces when the

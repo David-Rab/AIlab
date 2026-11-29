@@ -2380,7 +2380,7 @@ export interface WorldFxState {
    *  even spread (data/v2/serving.ts MULTI_HOMING). */
   secReach?: Record<RegionId, Record<string, number>>;
   /** MK-6 (design/MARKET.md M5), MK-6b: per region, sector, closed seller (provider keys as in `cust`) and model (version
-   *  id), the margin M ($ per adopted task-hour over each of that model's tiers' serving cost), a stock toward its
+   *  id), the margin M ($ per work-hour over each of that model's tiers' serving cost), a stock toward its
    *  Nash–Bertrand target (PRICE_TAU); an absent model starts at the seller's stocked margin per $ of cost × its own
    *  cost, an absent seller at today's cost-plus price (SEED_MARKUP). */
   priceM?: Record<RegionId, Record<string, Record<string, Record<string, number>>>>;
@@ -2397,14 +2397,16 @@ export interface WorldFxState {
 }
 
 export interface SectorState {
-  F: number; K: number; R: number; Astar: number; A: number; alpha: number;
-  /** Share of the sector's workers who use AI at work (weekly; a Bass stock, A2a). Hours of use = A + useH·(W − A). */
+  /** F coverage of the sector's work on the market's mix (PHYS robot-bound), K the share-weighted cost gate, R friction;
+   *  A the share of the sector's work-hours AI does (a Bass stock: AI work-hours ÷ E0·2000) and A* the target it moves
+   *  toward (worldfx/use.ts aiWorkTerms). */
+  F: number; K: number; R: number; Astar: number; A: number;
+  /** Share of the sector's workers who use AI at work (weekly; a Bass stock, A2a). Person-hours of use P = W·h·E0·2000. */
   W: number;
-  /** Share of the workers who use AI (W) with a paid enterprise seat (A2c; a stock): their assisted hours are billed by
-   *  the seat, the rest of the assisted hours are free, bundled or in-house (unbilled). Seats = seat·W·E. */
+  /** Share of the workers who use AI (W) with a paid enterprise seat (A2c; a stock): billed by the seat. Seats = seat·W·E. */
   seat: number;
-  E: number; E0: number; hireRate: number; binding: 'capability' | 'cost' | 'friction' | 'diffusion';
-  /** CAL3-A: the buyer's net saving per adopted work-hour (1 − P_cost/(Wage·W0)) on the first tick, the reference of the
+  E: number; E0: number; hireRate: number; binding: 'attention' | 'capability' | 'cost' | 'friction' | 'diffusion';
+  /** CAL3-A: the buyer's net saving per AI work-hour (1 − P_cost/(Wage·W0)) on the first tick, the reference of the
    *  Mansfield profitability term (worldfx/sectors.ts mansfieldDq). Unset until the first tick reads the market. */
   v0?: number;
 }

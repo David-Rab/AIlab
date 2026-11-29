@@ -82,7 +82,7 @@ export function deployGate(s: GameStateV2, v: ModelVersion, channel: Channel, op
   const cand = frameworkCandidate(s, v, channel, { safeguards: opts.safeguards ?? 'classifiers', guards: opts.guards ?? [] }, opts.frameworkApplied);
   const held = frameworkDeployBlock(s, v, channel, cand);
   if (held) return held;
-  // MK-11: no time-horizon gate on a launch: Agent mode, a product tool, gates the agent-hours only (agentsGate in
+  // MK-11: no time-horizon gate on a launch: Agent mode, a product tool, gates autonomous sessions only (agentsGate in
   // worldfx/serving.ts productOffer).
   const block = commitmentDeployBlock(s, {
     versionId: v.id, channel, safeguards: cand.safeguards, usagePolicy: opts.usagePolicy ?? committedUsagePolicy(s, channel),

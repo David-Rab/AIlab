@@ -6,16 +6,15 @@
 // active rival's public model, and DeepCent's public model. Per sector s (its work type, worldfx/serving.ts):
 //   offer_X   = fit (OOM), coverage a, cost and price per work-hour of X's model. MK-6 (design/MARKET.md M5, M6): every
 //               closed seller (the player, each rival, DeepCent) prices each of its tiers at the tier's own cost + M_Xk
-//               (the player's × its product's stance factor), ≤ value, ≥ cost; MK-6b: M_Xk its margin per hour here on
+//               (the player's × its product's stance factor), ≤ the wage, ≥ cost; MK-6b: M_Xk its margin per hour here on
 //               model k (a version in its lineup; the same model on several of the player's products has one M), a stock
 //               (fx.priceM, PRICE_TAU) toward the multi-product logit Nash–Bertrand markup over the segments k wins:
 //                 M*_Xk = Σ_{g,b} q_kgb / Σ_{g,b} q_kgb·(1 − s_gb)/μ_b,  q_kgb model k's hours in group g, band b,
 //               s_gb the seller's total share there (it internalises the cannibalisation between its own models in a
 //               band); a model with no hours: the seller's hours-weighted margin per $ of cost × its own cost;
-//               MK-6c: μ_b = c_min,b ÷ ε, c_min,b the lowest serving cost per adopted hour among the tiers that do the
+//               MK-6c: μ_b = c_min,b ÷ ε, c_min,b the lowest serving cost per work-hour among the tiers that do the
 //               whole band (choice.ts bandMu), the same μ in the choice and the targets; it does not depend on prices,
-//               so margins follow costs at PRICE_TAU. Agent-hours at their cost × the tier's price-to-cost ratio
-//               p/c; MK-9: seats at seat cost + the seller's seat margin (seatTargets, ≤ SEATS.cap) and Chat plans at
+//               so margins follow costs at PRICE_TAU. MK-9: seats at seat cost + the seller's seat margin (seatTargets, ≤ SEATS.cap) and Chat plans at
 //               cost + the plan margin (planTargets, ≤ wtp). Open weights: hosts at cost × OPEN_MARKUP.
 //   target_X  = A5: the buyers' surplus choice over bands of task difficulty (worldfx/choice.ts) among every provider's
 //               lineup (TIERS: its model and the LINEUP students of it, every provider by the same rule; each player
@@ -29,26 +28,27 @@
 //               access · brand (V4.2's logit without the price term: users choose by quality, most pay nothing)
 //   share_X   = the segment's customer stock, moving toward target_X at the segment's speed (CUSTOMER_TAU)
 //   F         = (1 − w_PHYS)·Σ share·a + w_PHYS·σ((Le_PHYS − fMid − θ)/fSpread)    (PHYS stays robot-bound)
-//   K         = Σ share·σ(ln(wage ÷ (price + review))/0.7)                           (the physical cost gate)
+//   K         = Σ share·σ(ln(wage ÷ (price + wage/λ))/0.7)     the cost gate on a work-hour (serving.ts boughtLeverageOf)
+//   L_X       = X's leverage: its tier mix's a·λ·gate (serving.ts leverageMixOf; ≤ AGENT_WORK.attended under the US
+//               human-in-the-loop law in the US); with its coverage × gate and the sector's person-hours P and work demand
+//               H* it sets X's AI work-hours here (worldfx/use.ts aiWorkTerms; SectorMix.work)
 // The consumer market is the same on the consumer-chat work type, priced per subscriber-month; each provider's paid share
-// of its users is a second stock (A2b, CONSUMER_MKT.paid). A2c: per provider also the agent-hours a supervising hour buys
-// (k after the buyer's gate) and their price, and the seat price (open weights sell none); prices[] are per adopted
-// task-hour (the hours billed per hour). A4: agent-hours stop at the sector's work demand (worldfx/use.ts agentCeilingOf:
-// adopted + agent hours ≤ E0·2000·(1 + η·CR), their spend ≤ that × the wage); agentK is after the ceiling.
+// of its users is a second stock (A2b, CONSUMER_MKT.paid). Per provider also the seat price (A2c; open weights sell
+// none); prices[] are per work-hour, at most the wage (a work-hour's value), so AI spend ≤ the value of the work.
 // RD-P04: capability reaches the world by one path: each model's domain G (OOM, models/capability.ts domainScaleG; the
 // player's products with the settings ΔG their offer has; MK-5b: the player's fit, coverage and G per sector-region the
 // hours-weighted mix of the tiers its buyers buy, per group on the ladder, not its best product's). SectorMix.g (share-weighted), the consumer SOCIAL G and
-// bestPublic (max) are what α, the PHYS gate, control and the tech tree read; no display levels here.
+// bestPublic (max) are what the Bass q, the PHYS gate, control and the tech tree read; no display levels here.
 import { SECTORS, REGIONS, ECON } from '../../../data/v2/sectors';
 import { DOMAIN_IDS } from '../../../data/v2/calibration';
-import { CONSUMER_MKT, CUSTOMER_TAU, OPEN_PLAN_SHARE, consumerPlanPrice, MARKET_BANDS, MULTI_HOMING, PRICE_ELASTICITY, PRICE_TAU, SEATS, SEED_MARKUP, SHARE_SLOPE_G } from '../../../data/v2/serving';
-import { ASSIST, FTE_HOURS_PER_YEAR } from '../../../data/v2/workTypes';
+import { AGENT_WORK, CONSUMER_MKT, CUSTOMER_TAU, OPEN_PLAN_SHARE, consumerPlanPrice, MARKET_BANDS, MULTI_HOMING, PRICE_ELASTICITY, PRICE_TAU, SEATS, SEED_MARKUP, SHARE_SLOPE_G } from '../../../data/v2/serving';
+import { lawsInForce } from '../../../data/v2/laws';
 import { memo } from '../core/memo';
 import { PUBLIC } from '../world/public';
 import { CHINA_ID } from '../models/labs';
-import type { Deployment, DomainId, GameStateV2, LabId, ModelVersion, RegionId, RivalLab, SectorId, SimpleModel, SystemCtx } from '../types';
+import type { Deployment, DomainId, GameStateV2, LabId, ModelVersion, RegionId, RivalLab, SectorId, SectorState, SimpleModel, SystemCtx } from '../types';
 import { robotAvail } from './robots';
-import { agentCeilingOf, seatHoursPerMonth, workHoursOf, type AgentCeiling } from './use';
+import { aiWorkTerms, humanHoursOf, personHoursOf, seatHoursPerMonth, workDemandOf } from './use';
 import { bandMu, mergeChoices, surplusChoice, type Choice, type Tier } from './choice';
 import { buyerGroups } from '../../../data/v2/market';
 import { techRamp } from './util';
@@ -58,8 +58,8 @@ import { decodeUtilNow } from '../models/stacks';
 import { npcDecodeU, npcServeFpt } from '../npc/model';
 import {
   chatToolAppeal, fptOfSimple, fxOn, labToolOpts, offerOf, stanceFactor,
-  agentDemandOf, agentMixOf, chatFreeTier, paidShareTarget, productFx, productLineup, productTierUses, productOffer, productTools, productUses, savedPerAdoptedHour, serveDollarsPerHour, settingsDG, subPrice,
-  tokEff, valuePerHour, wagePerHour, type ModelUse, type Offer,
+  chatFreeTier, leverageMixOf, paidShareTarget, productFx, productLineup, productTierUses, productOffer, productTools, productUses, serveDollarsPerHour, settingsDG, subPrice,
+  tokEff, wagePerHour, type ModelUse, type Offer,
 } from './serving';
 
 export { PRICE_ELASTICITY };
@@ -126,18 +126,28 @@ export interface SectorMix {
   /** Customer stock shares by provider index (what the sector uses today), and the logit target they move toward. */
   share: number[];
   target: number[];
-  /** Per provider: fit (OOM), coverage of the sector's cognitive work, price per adopted task-hour ($, value-capped).
+  /** Per provider: fit (OOM), coverage of the sector's cognitive work, price per work-hour ($, ≤ the wage).
    *  MK-5b: the player's fit and coverage are the hours-weighted mix of the tiers its buyers buy here (its products on
    *  each group's rungs of the ladder and their tiers; no target share: its best product's main model). */
   fit: number[];
   cover: number[];
   prices: number[];
-  /** A2c per provider: agent-hours a supervising hour buys (k after the buyer's gate), price per agent-hour ($, capped at
-   *  the wage), seat price per seat-month ($; 0 for open weights: in-house use is unbilled). seatPrice: the going seat
-   *  price (share-weighted over the providers that sell seats) the seat target reads. MK-5c: the player's agentK and
-   *  agent price are the mix of the tiers its buyers buy (each tier its own k, λ; serving.ts agentMixOf). */
-  agentK: number[];
-  agentPrices: number[];
+  /** MARKET-V4 Demand, per provider: leverage L (work-hours per person-hour of use, its tier mix's a·λ·gate, ≤
+   *  AGENT_WORK.attended under the US human-in-the-loop law), cost gate K_i, buyer's cost per work-hour ($: price +
+   *  wage ÷ λ), cap = its coverage of the sector's work (PHYS robot-bound) × K_i, and its AI work-hours a year here
+   *  (A·H0 split by its term in A*, worldfx/use.ts aiWorkTerms at the sector's stored friction). */
+  lev: number[];
+  gate: number[];
+  buyerCost: number[];
+  cap: number[];
+  work: number[];
+  /** Person-hours of use a year P, human work-hours H0 and the work demand H* (H0 × expansion, use.ts workDemandOf). */
+  person: number;
+  H0: number;
+  Hstar: number;
+  expansion: number;
+  /** Seat price per seat-month per provider ($; 0 for open weights: in-house use is unbilled). seatPrice: the going seat
+   *  price (share-weighted over the providers that sell seats) the seat target reads. */
   seatPrices: number[];
   seatPrice: number;
   /** MK-9 (M5): per provider its seat margin here ($ per seat-month over each tier's seat serving cost; the stock
@@ -146,14 +156,11 @@ export interface SectorMix {
   seatM: number[];
   seatMTarget: number[];
   seatCost: number[];
-  /** A4: the demand ceiling on AI work here (use.ts agentCeilingOf). agentK is after it: every provider's agent-hours
-   *  × agentCeiling.fill. */
-  agentCeiling: AgentCeiling;
   /** RD-P04a: the market's share-weighted domain G on the general λ scale (OOM; models/capability.ts domainScaleG: each
-   *  model's domain G, the player's products with their settings ΔG as in the offer); PHYS robot-bound. What α, the
-   *  Bass q and the PHYS gate read. */
+   *  model's domain G, the player's products with their settings ΔG as in the offer); PHYS robot-bound. What the Bass q
+   *  and the PHYS gate read. */
   g: Record<DomainId, number>;
-  /** Share-weighted price per hour of AI use ($) and the buyer's cost per AI work-hour saved, incl. review ($). */
+  /** Share-weighted price per work-hour ($) and buyer's cost per AI work-hour ($). */
   price: number;
   pCost: number;
   /** Feasibility (coverage, PHYS robot-bound) and cost gate on the market's mix of models. */
@@ -181,13 +188,13 @@ export interface SectorMix {
    *  each of its tiers (its lineup in the choice's order). */
   rerun: { lineups: Tier[][]; brand: number[]; acc: number[]; value: number; aTop: number; B: number; groups: (number[] | undefined)[]; muIn: number[]; tierDep: string[] };
   /** MK-6b (M5): per provider and model (markupModels[i]: its distinct models' ids in lineup order; tierModel[i][k]: tier
-   *  k's index there) the margin M it prices that model at here ($ per adopted task-hour over each tier's cost; all 0 for
+   *  k's index there) the margin M it prices that model at here ($ per work-hour over each tier's cost; all 0 for
    *  open weights) and its Nash–Bertrand target (NaN: open weights or not selling here). */
   markup: number[][];
   markupTarget: number[][];
   markupModels: string[][];
   tierModel: number[][];
-  /** MK-6: per player product its lineup here at this region's prices (productLineup order; price, priceAg and seat
+  /** MK-6: per player product its lineup here at this region's prices (productLineup order; price and seat
    *  set): what revenue.ts bills. */
   playerLines: Record<string, Offer[]>;
 }
@@ -482,7 +489,7 @@ export function bestPublicOf(s: GameStateV2): Record<DomainId, number> {
 
 /**
  * MK-6 (design/MARKET.md M5), MK-6b (margin per model): each closed seller's Nash–Bertrand target margin M*_k ($ per
- * adopted task-hour) on each of its models k (`tm[i][k]`: tier k's model index) in one sector × region, from the buyers'
+ * work-hour) on each of its models k (`tm[i][k]`: tier k's model index) in one sector × region, from the buyers'
  * choice `ch` (made of the buyer groups `segs`, weights w): over the groups and bands where model k wins hours,
  * M*_k = Σ q_k / Σ q_k·(1 − s)/μ_b (q_k = w_g·s·(k's part of the seller's band split) model k's hours in group g, band
  * b; s the SELLER's share there, all its products and models together, so it internalises the cannibalisation between
@@ -558,6 +565,25 @@ function nashTargets(ch: Choice, segs: readonly { w: number; ch: Choice }[], pro
     }
   }
   return out;
+}
+
+/** MARKET-V4 Demand (worldfx/use.ts): one sector × region's person-hours of use P, human work-hours H0, work demand H*
+ *  (at the buyers' share-weighted cost per work-hour `pCost`), per provider `cap` = its coverage of the sector's work
+ *  (cognitive coverage, the market's robot-bound PHYS part) × its cost gate, and its AI work-hours a year: A·H0 split by
+ *  its term in A* (aiWorkTerms at the stored friction; no term anywhere: by customer share). */
+function sectorWork(st: SectorState, si: number, wage: number, pCost: number, share: readonly number[], lev: readonly number[], gate: readonly number[], cover: readonly number[], physF: number): Pick<SectorMix, 'person' | 'H0' | 'Hstar' | 'expansion' | 'cap' | 'work'> {
+  const t = SECTOR_TASKS[si];
+  const def = SECTORS[si];
+  const person = personHoursOf(st, def.id);
+  const H0 = humanHoursOf(st);
+  const d = workDemandOf(def, H0, wage, pCost);
+  const cap = gate.map((g, i) => ((1 - t.physW) * Math.min(1, cover[i]) + t.physW * physF) * g);
+  const tm = aiWorkTerms(person, d.hours, st.R, share, lev, cap);
+  const ai = st.A * H0;
+  let z = 0;
+  for (const x of share) z += x > 0 ? x : 0;
+  const work = share.map((x, i) => (tm.sum > 0 ? (ai * tm.term[i]) / tm.sum : z > 0 && x > 0 ? (ai * x) / z : 0));
+  return { person, H0, Hstar: d.hours, expansion: d.expansion, cap, work };
 }
 
 function computeMix(s: GameStateV2): WorldMix {
@@ -768,23 +794,24 @@ function computeMix(s: GameStateV2): WorldMix {
   // a full robot cap (15) does not bind, as v2's clamp at 15.
   const pfFloorG = gOfV2Level(w, 'PHYS', pfFloor);
   const pfLogG = pfLog * oomPerLevel(w, 10 - (V2_DOMAIN_OFF.PHYS ?? 0));
-  const reviewK = ASSIST.review;
-  const invK = 1 / ECON.kSpread;
   const sec = {} as Record<RegionId, Record<SectorId, SectorMix>>;
+  const hitlLaw = lawsInForce(s).hitl;
   REGIONS.forEach((r, ri) => {
     const rowOut = {} as Record<SectorId, SectorMix>;
+    // The US human-in-the-loop mandate (world/usgov.ts): a person attends every AI work-hour (leverage ≤ attended).
+    const hitl = r === 'US' && hitlLaw;
     for (let si = 0; si < S; si++) {
       const t = SECTOR_TASKS[si];
       const physCap = t.physW > 0 ? 15 * robotAvail(s, r, t.id) : 15;
-      const value = valuePerHour(s, t.id, r);
+      // A work-hour is worth the wage (the value cap of every price per work-hour).
       const wage = wagePerHour(t.id, r);
-      const hf = savedPerAdoptedHour(s, r, t.id);
+      const value = wage;
       const fit = filled(n, -Infinity);
       const cover = filled(n, 0);
       const prices = filled(n, 0);
-      const agentK = filled(n, 0);
-      const agentPrices = filled(n, 0);
-      const agentBc = filled(n, 0);
+      const lev = filled(n, 0);
+      const gate = filled(n, 0);
+      const buyerCost = filled(n, wage);
       const seatPrices = filled(n, 0);
       const seatCost = filled(n, 0);
       const physG = filled(n, 0);
@@ -793,8 +820,8 @@ function computeMix(s: GameStateV2): WorldMix {
       // A5: the buyers' surplus choice over bands of task difficulty (worldfx/choice.ts), on value-capped tier prices.
       const lines = lineOff[si];
       // MK-6 (M5, M6), MK-6b: each closed seller's margin M_k here per model k (the stock fx.priceM); its tiers sell at
-      // their own cost + M of their model (the player's × its product's stance factor), capped at the value, floored at
-      // cost; agent-hours at their cost × the tier's price-to-cost ratio p/c (MK-9: seats below). Open weights: cost × OPEN_MARKUP.
+      // their own cost + M of their model (the player's × its product's stance factor), capped at the wage (a work-hour's value),
+      // floored at cost (MK-9: seats below). Open weights: cost × OPEN_MARKUP.
       // A model with no stock yet (newly added, or a new seller): the seller's stocked margin per $ of cost (Σ M ÷ Σ c
       // over its stocked models) × the model's own cost; none stocked: today's cost-plus price on its own cost
       // (SEED_MARKUP). Model cost: its first tier's here.
@@ -849,13 +876,12 @@ function computeMix(s: GameStateV2): WorldMix {
           const o = L[k];
           const want = nash ? o.cost + Mi[i][tmS[i][k]] * (i === playerIdx ? pStance[si][k] : 1) : o.price;
           const price = Math.max(o.cost, Math.min(want, value));
-          const q = o.cost > 0 ? price / o.cost : 1;
           tl.push({ fit: o.fit, a: o.a, price, cost: o.cost });
           tp.push(price);
           // MK-9: a seat at its serving cost + the seller's seat margin (the player's × the product's stance), ≤ SEATS.cap.
           const sc = shm * o.hphAs * rate;
           const seat = nash ? Math.max(sc, Math.min(SEATS.cap, sc + seatMi[i] * (i === playerIdx ? pStance[si][k] : 1))) : o.seat;
-          po.push(nash ? { ...o, price, priceAg: o.costAg * q, seat } : { ...o, price });
+          po.push(nash ? { ...o, price, seat } : { ...o, price });
         }
         lineups.push(tl);
         tierPrice.push(tp);
@@ -894,15 +920,11 @@ function computeMix(s: GameStateV2): WorldMix {
         fit[i] = o.fit;
         cover[i] = o.a;
         let price = 0;
-        let costAg = 0;
-        let priceAg = 0;
         let seat = 0;
         const P = priced[i];
         let tws = 0;
         for (let k = 0; k < L.length; k++) if (tw[k] > 0) {
           price += tw[k] * lineups[i][k].price;
-          costAg += tw[k] * P[k].costAg;
-          priceAg += tw[k] * P[k].priceAg;
           seat += tw[k] * P[k].seat;
           seatCost[i] += tw[k] * shm * L[k].hphAs * rate;
           tws += tw[k];
@@ -910,22 +932,13 @@ function computeMix(s: GameStateV2): WorldMix {
         if (!(tws > 0)) seatCost[i] = L[0] ? shm * L[0].hphAs * rate : 0;
         else if (Math.abs(tws - 1) > 1e-9) seatCost[i] /= tws;
         prices[i] = price;
-        // MK-5c (M2): the player's agent-hours per supervising hour, their price and the buyer's cost per agent-hour are
-        // the mix of the tiers its buyers buy (its tier mix tierW, as MK-5b's coverage): each tier at its own k, λ and
-        // agent price (serving.ts agentMixOf; a tier without Agent mode or failing its gate sells none, MK-11). No target
-        // share (and BUYER_LADDER_TEST.bestOnly): its best product's main model's k and λ at the tier-mixed agent price
-        // (before MK-5c). Other providers: their own model's k, λ (rivals wait for their redesign).
-        if (i === playerIdx && !BUYER_LADDER_TEST.bestOnly && target[i] > 1e-12) {
-          const am = agentMixOf(P, tw, wage);
-          agentK[i] = am.k;
-          agentPrices[i] = am.price;
-          agentBc[i] = am.bc;
-        } else {
-          const ag = agentDemandOf({ k: o.k, lam: o.lam, priceAg, costAg }, wage);
-          agentK[i] = ag.k;
-          agentPrices[i] = ag.price;
-          agentBc[i] = ag.price + wage / Math.max(1e-9, o.lam);
-        }
+        // MARKET-V4: the provider's leverage, cost gate and buyer's cost per work-hour are the mix of the tiers its buyers
+        // buy (its tier mix tierW; the player's: its whole lineup, MK-5c), each tier at its own a·λ and price (serving.ts
+        // leverageMixOf; an attended tier: leverage ≤ AGENT_WORK.attended). The US human-in-the-loop law caps it there.
+        const lm = leverageMixOf(P, tw, wage);
+        lev[i] = hitl ? Math.min(lm.lev, AGENT_WORK.attended) : lm.lev;
+        gate[i] = lm.gate;
+        buyerCost[i] = lm.bc;
         seatPrices[i] = providers[i].open ? 0 : seat;
         const gv = gs[i];
         if (gv) physG[i] = Math.min(Math.max(gv[PHYS], pfFloorG) + (t.id === 'LOG' ? pfLogG : 0), physCapG);
@@ -991,21 +1004,10 @@ function computeMix(s: GameStateV2): WorldMix {
       let wsum = 0;
       let sw = 0;
       let sp = 0;
-      // A4: agent-hours per supervising hour the buyers want (Σ share·k), their spend and buyer's cost (price + the
-      // supervision wage/λ), unnormalised as revenue.ts sectorSpendParts sums them.
-      let kw = 0;
-      let kp = 0;
-      let kb = 0;
       for (let i = 0; i < n; i++) {
         const x = share[i];
         const oi = offers[si][i];
         if (!x || !oi) continue;
-        const kk = x * agentK[i];
-        if (kk > 0) {
-          kw += kk;
-          kp += kk * agentPrices[i];
-          kb += kk * agentBc[i];
-        }
         wsum += x;
         const gv = i === playerIdx && pGv ? pGv : gs[i];
         if (gv) {
@@ -1018,11 +1020,9 @@ function computeMix(s: GameStateV2): WorldMix {
           sw += x;
           sp += x * seatPrices[i];
         }
-        // buyerCost and costGateOf (serving.ts) inlined: σ(ln(wage ÷ bc)/k) = 1 / (1 + (bc ÷ wage)^(1/k)).
-        const bc = prices[i] / hf + reviewK * wage * (1 - Math.min(1, cover[i]));
-        pc += x * bc;
+        pc += x * buyerCost[i];
         aCog += x * cover[i];
-        K += x / (1 + Math.pow(Math.max(1e-9, bc) / wage, invK));
+        K += x * gate[i];
       }
       if (wsum > 0 && Math.abs(wsum - 1) > 1e-9) {
         px /= wsum;
@@ -1037,18 +1037,14 @@ function computeMix(s: GameStateV2): WorldMix {
       const pp = playerIdx >= 0 ? prices[playerIdx] : 0;
       const price = wsum > 0 ? px : 0;
       const pCost = wsum > 0 ? pc : wage;
-      // A4: the demand ceiling on AI work; agent-hours beyond it are not bought (every provider's × fill).
-      const st = s.world.sectors[r][t.id];
-      const wh = workHoursOf(st, t.id);
-      const agentCeiling = agentCeilingOf(SECTORS[si], st.E0 * FTE_HOURS_PER_YEAR, wage, wh.adopted, wh.adopted * price, pCost, wh.supervising * kw, wh.supervising * kp, kw > 0 ? kb / kw : wage);
-      if (agentCeiling.fill < 1) for (let i = 0; i < n; i++) agentK[i] *= agentCeiling.fill;
+      const wk = sectorWork(s.world.sectors[r][t.id], si, wage, pCost, share, lev, gate, cover, physF);
       // MK-9 (M5): seat margin targets on the seat market (seatTargets): M*_i = μ_seat ÷ (1 − s_i) with μ_seat = p_i ÷ ε
       // (its own price; SEATS.elasticity), i.e. c_i ÷ (ε·(1 − s_i) − 1), ≤ SEATS.cap − c_i; s_i the seller's share of the
       // seats here (seats split by the customer stock; open weights' are in-house), c_i its customers' seat serving cost.
       const seatPrice = sw > 0 ? sp / sw : SEATS.cap;
       const seatMTarget = seatTargets(providers, offers[si], share, seatCost);
       rowOut[t.id] = {
-        share, target, fit, cover, prices, agentK, agentPrices, seatPrices, seatPrice, seatM: seatMi, seatMTarget, seatCost, agentCeiling, g: domRecord(gw),
+        share, target, fit, cover, prices, lev, gate, buyerCost, ...wk, seatPrices, seatPrice, seatM: seatMi, seatMTarget, seatCost, g: domRecord(gw),
         price, pCost, F, K: wsum > 0 ? K : 0,
         ...(playerIdx >= 0 && pCand[si] >= 0 ? { playerDep: cands[pCand[si]].dep.id } : {}),
         playerPrice: pp, priceFactor: playerIdx >= 0 && pp > 0 && px > 0 ? Math.min(1, Math.pow(pp / px, -PRICE_ELASTICITY)) : 1,
@@ -1379,7 +1375,7 @@ export function initCustomerStocks(s: GameStateV2) {
  *  stocks (each provider's stock × its band mix there) and the tiers they take on it (MK-5b: per buyer group). */
 export interface BandPaid {
   band: number;
-  /** Price per adopted task-hour ($) and the market-weighted H100e-hours per hour of the tiers bought there. */
+  /** Price per work-hour ($) and the market-weighted H100e-hours per hour of the tiers bought there. */
   price: number;
   hph: number;
   /** Share of the band's hours on providers' own models, on the player's product minis, on other providers' students. */

@@ -1045,11 +1045,11 @@ async function b2Check(where) {
   ok(`B2 ${where}: tools-editor tooltips show cost, upkeep, on here and the gate`, fmiss.length === 0, fmiss.slice(0, 3).join(' ; '));
 }
 // ───────────────────────── B3: World › Sectors (day 1, 400, 900) ─────────────────────────
-// The region strip shows workers using AI, hours of use, hours saved per hour, paid seats and agent-hours; the sector card
-// shows adoption in two quantities (W and U vs A, values equal to the state), the limits F / K / 1 − R with the binding
-// one, who pays (hours by payer, paid seat share → target) and the providers' cost of an AI work-hour vs the wage; every
-// row opens a tooltip; the work-type tooltip has the work data; a cell click selects the sector; every new term is reached.
-const B3_TERMS = ['workersUsingAI', 'hoursOfUse', 'savedPerHour', 'costGate', 'feasibility', 'aiWorkHourCost', 'verifiability'];
+// The sector card shows adoption in two units (W and the hours of use vs the work done by AI A, values equal to the
+// state), the limits attention / F / K / 1 − R with the binding one and the providers' cost of an AI work-hour vs the
+// wage; every row opens a tooltip; the work-type tooltip has the work data; a cell click selects the sector; every new
+// term is reached.
+const B3_TERMS = ['workersUsingAI', 'hoursOfUse', 'workLeverage', 'costGate', 'feasibility', 'aiWorkHourCost', 'verifiability'];
 const b3Seen = new Set();
 const b3Tip = async (sel) => {
   await clearTips();
@@ -1088,7 +1088,7 @@ async function b3Check(where, shotName) {
   ok(`B3 ${where}: no providers table; a link to Finance › Story instead`, c.ref && !(await page.$('[data-provider]')), '');
   ok(`B3 ${where}: no clipped numbers on the sector card`, c.clipped.length === 0, c.clipped.join(' | '));
   // Tooltips on every row.
-  const rows = ['ws-W', 'ws-U', 'ws-A', 'ws-lim-capability', 'ws-lim-cost', 'ws-lim-friction', 'ws-binding', 'ws-worktype'];
+  const rows = ['ws-W', 'ws-U', 'ws-A', 'ws-lim-attention', 'ws-lim-capability', 'ws-lim-cost', 'ws-lim-friction', 'ws-binding', 'ws-worktype'];
   let tipped = 0;
   const miss = [];
   const texts = {};
@@ -1098,7 +1098,7 @@ async function b3Check(where, shotName) {
     if (tx.length > 20) tipped++; else miss.push(r);
   }
   ok(`B3 ${where}: every sector-view row opens a tooltip (${rows.length})`, tipped === rows.length, miss.join(', '));
-  ok(`B3 ${where}: work-type tooltip has domain weights, task length, verifiability, θ vs fit, tokens`, /Typical task length/.test(texts['ws-worktype']) && /Verifiability/.test(texts['ws-worktype']) && /Median professional/.test(texts['ws-worktype']) && /Tokens per agent-hour/.test(texts['ws-worktype']), texts['ws-worktype'].replace(/\n/g, ' ').slice(0, 120));
+  ok(`B3 ${where}: work-type tooltip has domain weights, task length, verifiability, θ vs fit, tokens`, /Typical task length/.test(texts['ws-worktype']) && /Verifiability/.test(texts['ws-worktype']) && /Median professional/.test(texts['ws-worktype']) && /Tokens per work-hour/.test(texts['ws-worktype']), texts['ws-worktype'].replace(/\n/g, ' ').slice(0, 120));
   ok(`B3 ${where}: cost gate tooltip compares the AI work-hour with the wage`, /Wage/.test(texts['ws-lim-cost']) && /Cost of an AI work-hour/.test(texts['ws-lim-cost']), texts['ws-lim-cost'].replace(/\n/g, ' ').slice(0, 100));
   if (c.r === 'US' && c.sid === 'SOFT') ok(`B3 ${where}: US Software hours of use names its survey anchor`, /Survey: Information/.test(texts['ws-U']) && /Real-Time Population Survey/.test(texts['ws-U']), texts['ws-U'].replace(/\n/g, ' ').slice(0, 140));
   await clearTips();
@@ -1114,8 +1114,8 @@ async function b3Check(where, shotName) {
   await wait(60);
   const afterA = await cellA();
   const stA = JSON.parse(await get('s.world.sectors.US.SOFT.A'));
-  ok(`B3 ${where}: heatmap metric switch shows automated A`, afterA === p0(stA) && afterA !== before, `${before} → ${afterA} (A ${p0(stA)})`);
-  await page.click('[data-test=ws-metric] [data-opt=U]');
+  ok(`B3 ${where}: heatmap metric switch shows the work done by AI A`, afterA === p0(stA) && afterA !== before, `${before} → ${afterA} (A ${p0(stA)})`);
+  await page.click('[data-test=ws-metric] [data-opt=use]');
   await page.click('[data-cell="SOFT.US"]');
   await wait(60);
 }

@@ -3,16 +3,16 @@
 //
 //   tasks      the coverage function a = σ((fit − θ_s)/s)·p(H_s | h50) (V3) is the share of a sector's tasks a model does
 //              alone: tasks differ in difficulty around θ_s with the same spread s, so a model with coverage a does the
-//              easiest a of them (one difficulty index for fit and horizon [D]). Adopted task-hours lie on the tasks some
-//              model can do (A ≤ F, research/16 step 4), spread evenly over u ∈ [0, a_top] [D], a_top the best coverage on
+//              easiest a of them (one difficulty index for fit and horizon [D]). AI work-hours lie on the tasks some
+//              model can do (research/16 step 4), spread evenly over u ∈ [0, a_top] [D], a_top the best coverage on
 //              offer; MARKET_BANDS bands of equal hours.
 //   adequacy   a tier with coverage a does x_b = clamp((a − u_{b−1}) ÷ (u_b − u_{b−1}), 0, 1) of band b's tasks adequately;
 //              the mean over bands is a ÷ a_top exactly, so the work-type coverage is unchanged.
-//   surplus    S_b = V·x_b − p per hour: V the value of an adopted task-hour (wage × hours saved), p the tier's price
+//   surplus    S_b = V·x_b − p per hour: V the value of a work-hour (the wage), p the tier's price
 //              (≤ V). A model with x 0.97 at a tenth of the price beats one with x 1 whenever V·0.03 < Δp.
 //   choice     each provider offers on band b its best tier; shares on b ∝ brand·exp(u) among the providers a buyer can
 //              reach (access = the share of buyers who can, independently per provider [D]), u = SHARE_SLOPE_G·fit +
-//              S_b ÷ μ_b, μ_b = c_min,b ÷ ε (MK-6c: c_min,b the lowest serving cost per adopted hour among the region's
+//              S_b ÷ μ_b, μ_b = c_min,b ÷ ε (MK-6c: c_min,b the lowest serving cost per work-hour among the region's
 //              tiers that do the whole band, x_b = 1; none: the most adequate tier's, the cheapest of those; bandMu).
 //              Cost-based, so μ does not move with prices (no μ → price → μ loop), and in a band a cheap tier does,
 //              buyers are as sensitive to price as that tier's cost makes them: a price δ·c_min above another costs
@@ -24,9 +24,8 @@
 //   target     provider share = the mean of its band shares (sums to 1); its customers' tier mix = its band shares.
 import { MARKET_BANDS, PRICE_ELASTICITY, SHARE_SLOPE_G } from '../../../data/v2/serving';
 
-/** One model a provider offers on a sector's work: its fit (OOM), coverage of the sector's tasks, price per adopted
- *  task-hour ($, already value-capped) and (MK-6c) serving cost per adopted task-hour ($; absent: the price), what μ_b
- *  reads. */
+/** One model a provider offers on a sector's work: its fit (OOM), coverage of the sector's tasks, price per work-hour
+ *  ($, already value-capped) and (MK-6c) serving cost per work-hour ($; absent: the price), what μ_b reads. */
 export interface Tier { fit: number; a: number; price: number; cost?: number }
 
 export interface Choice {
@@ -324,7 +323,7 @@ export function bandMu(lineups: readonly (readonly Tier[])[], brand: readonly nu
 /**
  * The surplus choice of one sector's buyers in one region. `lineups[i]` provider i's tiers (empty: not serving),
  * `brand[i]` its brand weight, `acc[i]` the share of the region's buyers who can buy from it at all (access: export
- * controls, data rules, procurement; each provider independently), `V` the value of an adopted task-hour ($), `aTop`
+ * controls, data rules, procurement; each provider independently), `V` the value of a work-hour ($: the wage), `aTop`
  * the coverable range (default: the best coverage among the serving providers' tiers). Access is a share of buyers, not
  * a utility weight: under the surplus choice a weight would be overwhelmed wherever one model does work no other can
  * (the old logit's weights and these shares agree for small shares) [D].

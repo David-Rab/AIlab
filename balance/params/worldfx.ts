@@ -15,7 +15,7 @@ const USGOV_VALUES: Record<string, number> = {
   resistTrust: -15, resistMorale: 3, oversightTrust: 10, refuseTrust: -10, reviewDays: 30, softTrust: 60, declineTrust: -10,
   dpaShare: 0.5, exportTheftDays: 365, hardTrust: 20, hardHoldDays: 90, hardConcern: 75, licensingOn: 70, licensingOff: 55, licensingHoldDays: 90,
   licensingFriction: 0.1, reliefRise: 1, reliefOffRise: 0.5, ubiHoldDays: 182, reliefRetrain: 0.2, ubiExitMult: 3, scareHeat: 6,
-  hitlOn: 75, hitlOff: 55, hitlAlphaCap: 0.5, companionFactor: 0.8, sezOn: 60, sezOff: 70, fdaLagMult: 0.5, governmentTrust: 40,
+  hitlOn: 75, hitlOff: 55, companionFactor: 0.8, sezOn: 60, sezOff: 70, fdaLagMult: 0.5, governmentTrust: 40,
   concernShift: 0,
 };
 /** USGOV keys that keep a value of the government actor deleted in W1d. */
@@ -166,13 +166,10 @@ export const PARAMS_WORLDFX = defineParams([
   }),
 
   // ---------------------------------------------------------------- sectors.ts (named)
-  exp('ALPHA_MID_L', 'sectors.ts', 'ALPHA_MID_L', [], 8, 'display level', {
+  exp('Q_AGENCY_MID_L', 'sectors.ts', 'Q_AGENCY_MID_L', [], 8, 'display level', {
     ...W, kind: 'untagged',
-    evidence: 'no tag; sectors.ts:61-63 "Midpoint and spread are v2\'s L 8 and 1.5 L converted through the one λ" (a restatement of an earlier v2 value, no source)',
-    notes: 'Midpoint of the substitution alpha sigmoid on AGENCY G; also the L 8 reference of the q boost (sectors.ts:256).',
-  }),
-  exp('ALPHA_SPREAD_L', 'sectors.ts', 'ALPHA_SPREAD_L', [], 1.5, 'display levels', {
-    ...W, kind: 'untagged', evidence: 'no tag; sectors.ts:61-63 (same comment as ALPHA_MID_L)',
+    evidence: 'no tag; sectors.ts Q_AGENCY_MID_L "the Bass imitation rate rises +0.15 per AGENCY level above this display level (v2\'s L 8 ...)" (a restatement of an earlier v2 value, no source)',
+    notes: 'The L 8 reference of the q boost (was ALPHA_MID_L, also the midpoint of the substitution share α, gone in B2).',
   }),
   inl('sectors.FRIEND_SOCIAL_MID', 'sectors.ts', 'const FRIEND_SOCIAL_MID = 6.5;', 6.5, 'display level', {
     ...W, kind: 'fitted', fit: { targets: [], script: 'manual' },
@@ -182,21 +179,14 @@ export const PARAMS_WORLDFX = defineParams([
   exp('HIRE_TAU', 'sectors.ts', 'HIRE_TAU', [], 0.05, 'years', {
     ...W, kind: 'designer', evidence: 'sectors.ts:88 "Hiring-rate adjustment time (years) [D, M4]."',
   }),
-  inl('sectors.K_START', 'sectors.ts', 'const K_START = 0.8;', 0.8, 'fraction', {
+  inl('sectors.K_START', 'sectors.ts', 'const K_START = 0.55;', 0.55, 'fraction', {
     ...W, kind: 'designer', evidence: 'sectors.ts:118 "Start value of the cost gate and of the buyer\'s cost per AI work-hour (share of the wage), before the first tick [D]."',
   }),
-  inl('sectors.PCOST_START', 'sectors.ts', 'const PCOST_START = 0.3;', 0.3, 'share of wage', {
+  inl('sectors.PCOST_START', 'sectors.ts', 'const PCOST_START = 1;', 1, 'share of wage', {
     ...W, kind: 'designer', evidence: 'sectors.ts:118 "Start value of the cost gate and of the buyer\'s cost per AI work-hour (share of the wage), before the first tick [D]."',
   }),
 
   // ---------------------------------------------------------------- serving.ts / techtree.ts (named)
-  inl('serving.CHAT_OFFER_TOKENS.input', 'serving.ts', 'const CHAT_OFFER_TOKENS: TokenProfile = { input: 3e3, output: 8e2 };', 3e3, 'tokens', {
-    ...W, kind: 'untagged', evidence: 'no tag; serving.ts:285',
-    notes: 'Token profile of one consumer-chat offer. Output field is wfx.serving.CHAT_OFFER_TOKENS.output (same anchor).',
-  }),
-  inl('serving.CHAT_OFFER_TOKENS.output', 'serving.ts', 'const CHAT_OFFER_TOKENS: TokenProfile = { input: 3e3, output: 8e2 };', 8e2, 'tokens', {
-    ...W, kind: 'untagged', evidence: 'no tag; serving.ts:285',
-  }),
   exp('MOONSHOT_K', 'techtree.ts', 'MOONSHOT_K', [], 10, 'x', {
     ...W, kind: 'designer', evidence: 'techtree.ts:24 "S_player = M_sci(internal)·share·MOONSHOT_K (10% of compute at internal L_sci 12 ≈ +6 S). [D]"',
   }),
@@ -219,7 +209,7 @@ export const PARAMS_WORLDFX = defineParams([
   }),
 
   // ---- sectors.ts
-  inl('sectors.qAgencyBoost', 'sectors.ts', '(1 + (0.15 / oomPerLevel(w, ALPHA_MID_L))', 0.15, 'q per AGENCY level above L 8', {
+  inl('sectors.qAgencyBoost', 'sectors.ts', '(1 + (0.15 / oomPerLevel(w, Q_AGENCY_MID_L))', 0.15, 'q per AGENCY level above L 8', {
     ...W, kind: 'untagged', evidence: 'no tag; sectors.ts:253 "v2\'s +0.15 per AGENCY level above 8, per OOM of AGENCY G above λ⁻¹(8)"',
   }),
   inl('sectors.decayRate', 'sectors.ts', 'else st.A -= 0.5 * (st.A - st.Astar) * dt;', 0.5, '1/yr', {
