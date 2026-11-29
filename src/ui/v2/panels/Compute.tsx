@@ -128,7 +128,7 @@ function Status({ s, fc }: { s: GameStateV2; fc: ForecastQ[] }) {
  *  the scrolling time area in both. The visible frame is 4 quarters back to 8 ahead; the content runs to `Qb` (+1) and
  *  the user scrolls right to see it. */
 interface QAxis { Qa: number; Qb: number; ppq: number; now: number }
-const FRAME_BACK = 4, FRAME_Q = 13, GUT = 220, AXIS_R = 10;
+const FRAME_BACK = 4, FRAME_Q = 13, GUT = 130, AXIS_R = 10;
 const qx = (a: QAxis, q: number) => (Math.max(a.Qa, Math.min(a.Qb + 1, q)) - a.Qa) * a.ppq;
 const contentW = (a: QAxis) => (a.Qb + 1 - a.Qa) * a.ppq + AXIS_R;
 /** Keeps the horizontal scroll of the chart and the Sites rows the same. */
@@ -1013,11 +1013,10 @@ function SiteRows({ s, axis, sync }: { s: GameStateV2; axis: QAxis; sync: Scroll
           <Tip as="div" key={x.id} content={() => <SiteTip s={s} r={r} />}>
             <div className="dcs-row" data-site={x.id}>
               <span className="dcs-l">
-                <span className="dcs-name"><span className="dot" style={{ background: STAGE_COLOR[x.stage] }} /><span className="ellip">{x.name}</span><span className="dim">{x.path}</span></span>
-                <span className="dcs-mw">{view && view.of > 1 && <span className="dcs-bl">{view.buildings.map((b, k) => <i key={k} className={b.live ? 'on' : ''} />)}</span>}{F.power(x.mw)}</span>
+                <span className="dcs-name" title={`${x.name} · ${x.path}`}><span className="dot" style={{ background: STAGE_COLOR[x.stage] }} /><span className="ellip">{x.name}</span></span>
               </span>
               <span className="dcs-tr" style={{ width: contentW(axis) }}>{track(r)}</span>
-              <span className="dcs-s2" style={{ width: sw }}>{times && <span className="dcs-lv"><span className="dim">live</span> {times}</span>}<span className="dcs-st">{status(r)}</span></span>
+              <span className="dcs-s2" style={{ width: sw }}><span className="dcs-mw">{view && view.of > 1 && <span className="dcs-bl">{view.buildings.map((b, k) => <i key={k} className={b.live ? 'on' : ''} />)}</span>}{F.power(x.mw)}<span className="dim">{x.path}</span></span>{times && <span className="dcs-lv"><span className="dim">live</span> {times}</span>}<span className="dcs-st">{status(r)}</span></span>
             </div>
           </Tip>
         );
