@@ -75,21 +75,23 @@ export const SEATS = {
   down: 0.5,
 };
 
-/** Leverage (design/MARKET-V4.md V1–V2, "Units and the two ratios"): the work-hours one person-hour of use produces, the
+/** Leverage (design/MARKET-V4.md V1–V2, "Units and the two ratios"): the work-hours AI adds per person-hour of use, the
  *  one conversion between the two kinds of hour (departments/workfit.ts leverageOf, worldfx/serving.ts boughtLeverageOf):
- *    L = a · λ · gate      a the model's coverage of the sector's work (the share it can do alone, V3's work-type
- *                           function: fit and p(H | h50))
- *    λ = 1 / (c/h80 + ρ·(1 − a) + m)   work-hours one person-hour keeps running: a check-in c per autonomous stretch of
- *                           h80 (the 80% horizon, h50/5), review ρ of the work it cannot do alone (GDPval 0.27), and a
- *                           floor m of direction per work-hour
+ *    L = max(0, λ − 1) · gate   one person-hour of attention keeps λ work-hours running and gives up the person's own
+ *                           hour of work to do it; coverage is not a factor (people use AI on the tasks it can do, and
+ *                           coverage limits AI work on the capability side of the sector's target, worldfx/use.ts)
+ *    λ = 1 / (c/h80 + ρ·(1 − a) + m)   a check-in c per autonomous stretch of h80 (the 80% horizon, h50/5), review ρ of
+ *                           the work the model cannot do alone (a its coverage, GDPval 0.27), and a floor m of direction
+ *                           per work-hour
  *    gate = σ(ln(wage ÷ (price + wage/λ))/kSpread)  used only where a work-hour plus its supervision costs less than the
  *                           human hour (the research/16 cost gate)
- *  ≈ 0.33 work-hours per person-hour at 2025 horizons (inside the measured assisted range), rising toward 1/m = 50 as
- *  horizons grow, so AI work-hours, tokens and spend grow with the horizon and coverage faster than people's hours
+ *  ≈ 0.3 work-hours per person-hour at 2025 horizons (λ ≈ 1.6; inside the measured assisted range), rising toward
+ *  1/m − 1 = 49 as horizons grow, so AI work-hours, tokens and spend grow with the horizon faster than people's hours
  *  (research/22 §7: human hours ×1.1–1.3 a year, tokens ×4–5). Constants [D]: c = 15 min (write and hand off a task; no
  *  primary source), m = 0.02 h. `attended`: L where a person attends every AI work-hour, one session at a time (no Agent
- *  mode, the no-drop-in usage policy, the US human-in-the-loop law): 1 work-hour per person-hour [D], what the old cap
- *  on the substituted share (α ≤ 0.5) meant: α ÷ (1 − α) = 1 autonomous hour per attended hour. */
+ *  mode, the no-drop-in usage policy, the US human-in-the-loop law): 1 work-hour added per person-hour [D] (λ ≤ 2: the
+ *  attended hour and one autonomous hour beside it), what the old cap on the substituted share (α ≤ 0.5) meant:
+ *  α ÷ (1 − α) = 1 autonomous hour per attended hour. */
 export const AGENT_WORK = {
   checkInH: 0.25,
   floorH: 0.02,

@@ -9,8 +9,9 @@
 //                         (never below c), M the seller's Nash–Bertrand margin; a work-hour is worth the wage. The offer
 //                         here carries price = markup × c with markup 1 for those sellers (OPEN_MARKUP for open-weight
 //                         hosts, priced near cost)
-//   leverage            L = a·λ work-hours per person-hour of use (departments/workfit.ts leverageOf), λ = 1/(c/h80 +
-//                         ρ(1 − a) + m), × the buyer's gate σ(ln(wage ÷ (price + wage/λ))/kSpread) (boughtLeverageOf); at
+//   leverage            L = max(0, λ − 1) work-hours AI adds per person-hour of use (departments/workfit.ts leverageOf),
+//                         λ = 1/(c/h80 + ρ(1 − a) + m) the work-hours one person-hour keeps running less the person's own
+//                         hour, × the buyer's gate σ(ln(wage ÷ (price + wage/λ))/kSpread) (boughtLeverageOf); at
 //                         most AGENT_WORK.attended where a person attends every AI work-hour (no Agent mode, the no-drop-in
 //                         policy here; the US human-in-the-loop law in mix.ts)
 //   seats               seat price = seat serving cost + the seller's seat margin (MK-9 mix.ts; data/v2/serving.ts SEATS)
@@ -231,7 +232,7 @@ export const productTools = (s: GameStateV2, d: Deployment): string[] => activeF
 export interface ModelUse { v: Fitted; fpt: number; w: number }
 /** What a provider offers on one sector's work, per WORK-HOUR: fit (OOM, usage-weighted), coverage a, H100e-hours, serving
  *  cost and price ($, before the wage cap) per work-hour (departments/workfit.ts computeHoursPerWorkHour: the one
- *  tokens-per-work-hour table); leverage `lev` (work-hours per person-hour of use, a·λ, before the buyer's gate) and its
+ *  tokens-per-work-hour table); leverage `lev` (work-hours AI adds per person-hour of use, max(0, λ − 1), before the buyer's gate) and its
  *  λ. Seats (A2c, until B3): H100e-hours per seat-holder's person-hour of use and the seat price per seat-month ($: its
  *  serving cost × markup; MK-9 mix.ts reprices it: seat cost + the seller's seat margin). */
 export interface Offer { fit: number; a: number; hph: number; cost: number; price: number; lev: number; lam: number; hphAs: number; seat: number }
@@ -242,7 +243,7 @@ export interface Offer { fit: number; a: number; hph: number; cost: number; pric
 /** `markup` (MK-6): the price over cost the offer carries before the seller's margin: 1 for the sellers that price by
  *  competition (mix.ts adds their margin M per region), OPEN_MARKUP for open-weight hosts. */
 export interface OfferOpts { dG?: number; hMult?: number; tok?: number; markup: number; rate: number; ud?: number; tools?: readonly string[]; attended?: boolean }
-/** f: fit; au: coverage; lev: leverage (work-hours per person-hour, workfit leverageOf); l: its λ. */
+/** f: fit; au: coverage; lev: leverage (work-hours AI adds per person-hour, workfit leverageOf); l: its λ. */
 interface UseFit { f: number; au: number; lev: number; l: number }
 function useFitOf(s: GameStateV2, w: TimelineWorld, v: Fitted, sid: SectorId | 'CHAT', hd: DomainId, dG: number, hm: number): UseFit {
   const f = sectorFit(s, v, sid) + dG;
@@ -302,13 +303,10 @@ export function offerOf(s: GameStateV2, uses: ModelUse[], sid: SectorId | 'CHAT'
     hph += u.w * computeHoursPerWorkHour(u.fpt, tau, ud, tk);
     hphAs += u.w * hphOf(u.fpt, tokAs.input, tokAs.output * tau, ud);
   }
-  // RD-P07 (DD-03): tasks needing a tool the offer lacks are not covered (coverage and leverage × (1 − gap); λ keeps the
-  // covered tasks' review, a stand-in).
+  // RD-P07 (DD-03): tasks needing a tool the offer lacks are not covered (coverage × (1 − gap), the capability side of
+  // the sector's target; leverage and λ stay those of the covered tasks, a stand-in).
   const keep = 1 - toolGap(sid, o.tools);
-  if (keep < 1) {
-    a *= keep;
-    lev *= keep;
-  }
+  if (keep < 1) a *= keep;
   if (o.attended) lev = Math.min(lev, AGENT_WORK.attended);
   const cost = hph * o.rate;
   const seatCost = chat ? 0 : seatHoursPerMonth(sid) * hphAs * o.rate;
@@ -399,7 +397,7 @@ export function blendTiers(tiers: readonly Offer[], w: readonly number[] | undef
   }
   return { ...main, hph, cost, price, hphAs, seat };
 }
-/** A provider's leverage when its buyers take the tiers `line` (prices already within [cost, wage]) by work-hours shares
+/** A provider's leverage (work-hours AI adds per person-hour) when its buyers take the tiers `line` (prices already within [cost, wage]) by work-hours shares
  *  `tw` (any sum; none, or all 0: the first tier alone): per tier boughtLeverageOf at its price, then the hours-weighted
  *  leverage L (work-hours per person-hour), cost gate K and buyer's cost per work-hour bc ($). The sector mix reads it
  *  for every provider (the player: its whole lineup by its tier mix). */

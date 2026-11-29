@@ -29,7 +29,7 @@
 //   share_X   = the segment's customer stock, moving toward target_X at the segment's speed (CUSTOMER_TAU)
 //   F         = (1 − w_PHYS)·Σ share·a + w_PHYS·σ((Le_PHYS − fMid − θ)/fSpread)    (PHYS stays robot-bound)
 //   K         = Σ share·σ(ln(wage ÷ (price + wage/λ))/0.7)     the cost gate on a work-hour (serving.ts boughtLeverageOf)
-//   L_X       = X's leverage: its tier mix's a·λ·gate (serving.ts leverageMixOf; ≤ AGENT_WORK.attended under the US
+//   L_X       = X's leverage: its tier mix's (λ − 1)·gate, the work-hours AI adds per person-hour of use (serving.ts leverageMixOf; ≤ AGENT_WORK.attended under the US
 //               human-in-the-loop law in the US); with its coverage × gate and the sector's person-hours P and work demand
 //               H* it sets X's AI work-hours here (worldfx/use.ts aiWorkTerms; SectorMix.work)
 // The consumer market is the same on the consumer-chat work type, priced per subscriber-month; each provider's paid share
@@ -132,7 +132,7 @@ export interface SectorMix {
   fit: number[];
   cover: number[];
   prices: number[];
-  /** MARKET-V4 Demand, per provider: leverage L (work-hours per person-hour of use, its tier mix's a·λ·gate, ≤
+  /** MARKET-V4 Demand, per provider: leverage L (work-hours AI adds per person-hour of use, its tier mix's max(0, λ − 1)·gate, ≤
    *  AGENT_WORK.attended under the US human-in-the-loop law), cost gate K_i, buyer's cost per work-hour ($: price +
    *  wage ÷ λ), cap = its coverage of the sector's work (PHYS robot-bound) × K_i, and its AI work-hours a year here
    *  (A·H0 split by its term in A*, worldfx/use.ts aiWorkTerms at the sector's stored friction). */
@@ -933,7 +933,7 @@ function computeMix(s: GameStateV2): WorldMix {
         else if (Math.abs(tws - 1) > 1e-9) seatCost[i] /= tws;
         prices[i] = price;
         // MARKET-V4: the provider's leverage, cost gate and buyer's cost per work-hour are the mix of the tiers its buyers
-        // buy (its tier mix tierW; the player's: its whole lineup, MK-5c), each tier at its own a·λ and price (serving.ts
+        // buy (its tier mix tierW; the player's: its whole lineup, MK-5c), each tier at its own λ and price (serving.ts
         // leverageMixOf; an attended tier: leverage ≤ AGENT_WORK.attended). The US human-in-the-loop law caps it there.
         const lm = leverageMixOf(P, tw, wage);
         lev[i] = hitl ? Math.min(lm.lev, AGENT_WORK.attended) : lm.lev;

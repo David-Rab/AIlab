@@ -148,14 +148,16 @@ export const agentFpt = (s: GameStateV2, v: Parameters<typeof flopPerToken>[1] &
  *  multiplier). Read by the internal agents (AI FTE per H100e) and by the market's work-hours (worldfx/serving.ts offerOf). */
 export const computeHoursPerWorkHour = (fpt: number, tau = 1, ud = U_DECODE, tokScale = 1) =>
   (fpt * tokScale * (TOKENS_PER_WORK_HOUR.input / U_PREFILL + (TOKENS_PER_WORK_HOUR.output * tau) / ud)) / PEAK_FLOPS / 3600;
-/** Unit conversion 2: leverage, work-hours per PERSON-hour, a × λ: the work-hours one person-hour of use produces when the
- *  model covers a share `a` of the sector's work and has a 50% horizon of `h50` minutes. λ = 1 / (check-in ÷ h80 +
- *  review × (1 − a) + floor) is what one person-hour sustains in agents (AGENT_WORK; review = ASSIST.review): the check-in
- *  per autonomous stretch (h80 = the 80% horizon), the review of the work the model cannot do alone, and a floor of
- *  direction per work-hour. Leverage rises with coverage and horizon (at most a ÷ floor). */
-export const leverageOf = (a: number, h50: number) => a * lambdaOf(a, h50);
-/** λ of leverageOf: work-hours one person-hour can keep running (the supervision part of leverage, before the coverage a;
- *  the buyer's cost gate adds one person-hour's wage ÷ λ per work-hour). */
+/** Unit conversion 2: leverage, the work-hours AI adds per PERSON-hour of use, max(0, λ − 1), before the buyer's cost gate
+ *  (worldfx/serving.ts boughtLeverageOf): one person-hour of attention keeps λ work-hours running (lambdaOf) and gives up
+ *  the person's own hour of work to do it. Coverage is not a factor: people spend their hours with AI on the tasks it can
+ *  do, and coverage limits AI work on the capability side of the sector's target (worldfx/use.ts aiWorkTerms). It rises
+ *  with the horizon and coverage (at most 1 ÷ floor − 1). */
+export const leverageOf = (a: number, h50: number) => Math.max(0, lambdaOf(a, h50) - 1);
+/** λ: work-hours one person-hour of attention keeps running, 1 / (check-in ÷ h80 + review × (1 − a) + floor)
+ *  (AGENT_WORK; review = ASSIST.review): the check-in per autonomous stretch (h80 = the 80% horizon), the review of the
+ *  work the model cannot do alone (a its coverage of the work type), and a floor of direction per work-hour. The buyer's
+ *  cost gate adds one person-hour's wage ÷ λ per work-hour. */
 export function lambdaOf(a: number, h50: number): number {
   const h80 = Math.max(1e-6, (h50 * H80_OVER_H50) / 60);
   return 1 / (AGENT_WORK.checkInH / h80 + ASSIST.review * (1 - Math.min(1, Math.max(0, a))) + AGENT_WORK.floorH);

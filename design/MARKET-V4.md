@@ -69,9 +69,10 @@ Rules, checked on constructed cases and the fixtures; the build is not done unti
 
 ### Units and the two ratios
 
-- **Leverage** L(model, sector): work-hours one person-hour of use produces. One curve from chat help to agent swarms,
-  on today's agent-work shape: L = a × 1 ÷ (check-in ÷ h80 + review × (1 − a) + floor), a the model's coverage of the
-  sector's work, h80 its 80% horizon. A short horizon gives L < 1 (help on the person's own work: it replaces the
+- **Leverage** L(model, sector): work-hours AI adds per person-hour of use. One curve from chat help to agent swarms,
+  on today's agent-work shape: λ = 1 ÷ (check-in ÷ h80 + review × (1 − a) + floor) work-hours one person-hour keeps
+  running, L = max(0, λ − 1) (the person gives up their own hour to direct it; B2 review, lead 2026-11-29: coverage a
+  enters only the capability side of the demand, not L), h80 the model's 80% horizon. A short horizon gives L < 1 (help on the person's own work: it replaces the
   "assisted" kind); a long one lets one person run many sessions, L ≫ 1. Orchestration is the same effect: the check-ins
   a model handles itself stop costing the person, so L rises with capability, at a token overhead per work-hour [R1].
   Fitted at two sourced points [R1]: the measured time saved per hour of assisted use, and heavy agentic coding.
@@ -195,8 +196,8 @@ Per item the value, its source (paper, official docs, filing) and the date it ho
   GPT-5 $1.25–2 in, $8–10 out per M), ≈ 1.6–2 × the game's own serving cost then ($1.13 / $5.66 per M for Agent-1-1.0 at
   $2.02 per H100e-hour). Not from reported gross margins (measured on labs' own cheaper compute). Whether the game's
   serving cost is too high (decode utilisation 0.07) is a separate, later check.
-- **Leverage**: the existing agent formula is the one conversion, L = a / (check-in ÷ h80 + review × (1 − a) + floor)
-  (≈ 0.33 work-hours per person-hour at 2025 horizons, inside the measured assisted range; rises toward 1 ÷ floor = 50 as
+- **Leverage**: the existing agent formula is the one conversion, L = 1 / (check-in ÷ h80 + review × (1 − a) + floor) − 1
+  (B2 review: not × a; ≈ 0.33 work-hours per person-hour at 2025 horizons, inside the measured assisted range; rises toward 1 ÷ floor − 1 = 49 as
   horizons grow; orchestration is the same effect). Constants are design values judged by shape: tokens and spend grow
   far faster than people's hours. Re-check whether the cap binds too early in fast timelines.
 - **Value by level**: ×1.31 per OOM in Software from BLS 90/10 wage ratios mapped percentile to percentile (±1.76 OOM is
@@ -245,7 +246,7 @@ Small, one concern each; own cheap check; no heavy runs without asking. Calibrat
 | P0 | Prototype V4–V4c on today's engine | **done 2026-11-29**: P0a, P0b dropped; P0c passed, adopted by the designer |
 | R1 | Research above | **done**: research/MARKET-V4-sources.md; code map design/MARKET-V4-CODEMAP.md |
 | B1 | Units (see "Build plan") | **done 2026-11-29**: old token tables gone; internal AI staff per H100e unchanged. Left out of B1 on purpose: usage data still reads the assisted-hour profile for every channel |
-| B2 | Demand on work-hours (see "Build plan") | **done 2026-11-29**: person-hours P = W·h·E0·2000; per provider L = its tier mix's a·λ·gate; A* = Σ share·min(P·L, a·K·(1 − R)·H*) ÷ H0, A a Bass stock of AI work-hours split by those terms; α, adopted / assisted / supervising / agent-hours and agentCeilingOf gone; human-in-the-loop law, no-drop-in policy and no Agent mode cap L at AGENT_WORK.attended = 1; rule 5 by construction (checked: serving.ts B2, D1–D5). Left for C: A0 kept from the task-share fit (not refit); start leverage ≈ 0.001–0.05 (coverage ≈ 0.02–0.05), not the ≈ 0.33 above, so A* starts ≈ 10× below A; start revenue run-rate ≈ $32B (target $12–15B); the split by terms gives the highest-leverage seller most of today's AI work-hours at once; seats still bill and serve on top of the work-hours until B3 |
+| B2 | Demand on work-hours (see "Build plan") | **done 2026-11-29**: person-hours P = W·h·E0·2000; per provider L = its tier mix's a·λ·gate; A* = Σ share·min(P·L, a·K·(1 − R)·H*) ÷ H0, A a Bass stock of AI work-hours split by those terms; α, adopted / assisted / supervising / agent-hours and agentCeilingOf gone; human-in-the-loop law, no-drop-in policy and no Agent mode cap L at AGENT_WORK.attended = 1; rule 5 by construction (checked: serving.ts B2, D1–D5). Review fix (lead): L = max(0, λ − 1) × gate, no × coverage. Left for C: A0 kept from the task-share fit (not refit), above A* at the start (US SOFT 4.0% vs 1.6%); weaker start models have λ < 1, so L = 0 and the player takes ≈ 78% of the start's AI work-hours (capacity-bound: free users and partner customers cut at the start); start revenue run-rate ≈ $35B (target $12–15B); seats still bill and serve on top of the work-hours until B3 |
 | B3 | Markets without the ladder; business billed per work-hour; seats deleted (see "Build plan") | no buyer reaches another rung; no seat code left |
 | B4 | Prices: P0c's rule rebuilt cleanly, with smoothing and the start-anchored markup | rules 1–3 |
 | B5 | Chat: free tier, paid share on the paid–free gap, automatic limits, growing use | the three lines hold on a constructed case |

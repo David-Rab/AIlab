@@ -7,7 +7,7 @@
 //   3 K      = Σ share·σ(ln(Wage·W0 / (price + Wage·W0/λ))/0.7)   the cost gate on each provider's price per work-hour
 //              and the person-hours each work-hour takes (worldfx/serving.ts boughtLeverageOf)
 //   4 A*     = Σ share_i·min(P·L_i, a_i·K_i·(1 − R)·H*) ÷ H0   design/MARKET-V4.md "Demand" (worldfx/use.ts aiWorkTerms):
-//              P person-hours of use, L_i provider i's leverage (work-hours per person-hour, mix.ts), a_i its coverage,
+//              P person-hours of use, L_i provider i's leverage (work-hours AI adds per person-hour, mix.ts), a_i its coverage,
 //              H* = H0·(1 + η·CR̄) the work demand; R = R0·frictionScale + policy + incidents − certification
 //   5 A     += (p + q'·A/A*)(A* − A)/365·DiffMult   A the share of the sector's work-hours AI does (p, q: R16's ×
 //              ECON.bassFit, CAL2-X; q' + the AGENCY term + Mansfield's profitability term a·π_ref·(v/v0 − 1), CAL3-A);
@@ -117,7 +117,7 @@ export function frictionOf(s: GameStateV2, r: RegionId, def: SectorDef, certShar
 
 /** Start value of the cost gate and of the buyer's cost per AI work-hour (share of the wage), before the first tick [D]:
  *  about the first tick's on the start market (B2: the buyer's cost per work-hour is price + wage ÷ λ, ≈ the wage at the
- *  start's λ ≈ 1.6 and coverage ≈ 0.05), so the start state makes no day-1 layoffs. */
+ *  start's λ ≈ 1.6), so the start state makes no day-1 layoffs. */
 const K_START = 0.55;
 const PCOST_START = 1;
 function sectorState(def: SectorDef, r: RegionId, le: Record<DomainId, number>, A: number, R: number): SectorState {

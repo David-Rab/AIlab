@@ -8,7 +8,7 @@
 //   H0      = E0·2000                    the sector's human work-hours a year;  H* = H0·(1 + η·CR̄), CR̄ = 1 − c̄/wage
 //                                         (research/16 step 7 with AI doing the work at the buyers' cost c̄ per work-hour)
 //   term_i  = share_i·min(P·L_i, a_i·K_i·(1 − R)·H*)   provider i's AI work-hours a year at its target: what its users'
-//                                         attention drives (L_i work-hours per person-hour, worldfx/mix.ts) or what its
+//                                         attention drives (L_i work-hours AI adds per person-hour, worldfx/mix.ts) or what its
 //                                         models can do where the buyer gains (coverage a_i × cost gate K_i), whichever is less
 //   A*      = Σ term_i ÷ H0              the target share of the sector's work AI does; A, a Bass stock, moves toward it
 //                                         (sectors.ts); AI work-hours A·H0, split between providers in proportion to term_i
@@ -73,7 +73,7 @@ export function workDemandOf(def: SectorDef, H0: number, wage: number, cBar: num
 
 /** Per provider its AI work-hours a year at the target (term_i, see the header), their sum (A*·H0) and the part of it
  *  where attention binds (P·L_i below the capability side). `P` person-hours a year, `Hstar` the work demand, `R`
- *  friction; per provider its customer share, leverage L (work-hours per person-hour) and `cap` = coverage × cost gate
+ *  friction; per provider its customer share, leverage L (work-hours AI adds per person-hour) and `cap` = coverage × cost gate
  *  (a share of the work). */
 export function aiWorkTerms(P: number, Hstar: number, R: number, share: readonly number[], lev: readonly number[], cap: readonly number[]): { term: number[]; sum: number; attention: number } {
   const room = Math.max(0, 1 - R) * Hstar;

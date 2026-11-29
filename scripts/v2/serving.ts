@@ -25,7 +25,7 @@
 //       the providers' AI work-hours add up to A·E0·2000 within the work demand; seat revenue = seats × price × 12;
 //       person-hours of use bill no one; leverage rises with horizon and coverage (attended use ≤ 1); a longer horizon and
 //       token intensity raise the serving need, not people's hours; per-hour billing stays cost-plus
-//   D1–D5 AI work within the work demand (rule 5); leverage = the tier mix's a·λ·gate; the target attention- then
+//   D1–D5 AI work within the work demand (rule 5); leverage = the tier mix's (λ − 1)·gate; the target attention- then
 //       capability-limited
 //   A1–A3 price of a fixed capability (task A3, research/20 D3 ≈ ×10/yr): the cheapest model the lab could serve at
 //       V0's level (a version or a distilled student) is a run planRun accepts; its price falls ×6–×900 a year (M9: the sourced ×9–×900), decomposed
@@ -72,7 +72,7 @@ import { FTE_HOURS_PER_YEAR, SERVE_FLOP_MAX, TOK_MIN, TOK_PER_RL_OOM, TOKENS_PER
 import { SERVE_RATE0 } from '../../src/data/v2/npcLabs';
 import { decodeUtilNow, decodeUtilOf, rlGOfBuild, serveFlopOomOf, serveNow, SERVE_U_OOM } from '../../src/engine/v2/models/stacks';
 import { serveTechMult } from '../../src/engine/v2/models/runs';
-import { agentFpt, agentFptEq, computeHoursPerWorkHour, lambdaOf } from '../../src/engine/v2/departments/workfit';
+import { agentFpt, agentFptEq, computeHoursPerWorkHour, lambdaOf, leverageOf } from '../../src/engine/v2/departments/workfit';
 import type { Deployment, GameStateV2, ModelVersion, SectorId } from '../../src/engine/v2/types';
 import { FIXTURE_DIR, KNOWN, SMOKE, check, finish } from './lib';
 import { cheapestAt } from './cheapest';
@@ -495,13 +495,18 @@ for (const d of [400, 900]) {
   check((ent.seats ?? 0) > 1e6 && near(ent.seatDemand ?? 0, ((ent.seats ?? 0) * (ent.seatPrice ?? 0) * 12) / 1e9, 1e-9) && (ent.seatPrice ?? 0) >= (ent.seatCost ?? 0) && (ent.seatPrice ?? 0) <= SEATS.cap * (1 + 1e-12),
     'B3 Enterprise seat revenue = seats × seat price × 12 (MK-9: ≤ the seat cap, ≥ the seat\'s serving cost)',
     `${((ent.seats ?? 0) / 1e6).toFixed(1)}M × $${(ent.seatPrice ?? 0).toFixed(0)} × 12 = $${(ent.seatDemand ?? 0).toFixed(2)}B; serving cost $${(ent.seatCost ?? 0).toFixed(2)}/seat-month`);
-  // B4 person-hours of use bill no one: more of them (W × 1.5, no seats) leave today's spend and the player's serving
-  // need unchanged (only AI work-hours, the stock A, are billed) and raise the target A* where attention binds.
+  // B4 person-hours of use bill no one: more of them (W × 1.5, no seats) leave today's billed AI work-hours unchanged
+  // (only the stock A·E0·2000 is billed; providers capability-bound at the start can lose part of it to the others, so
+  // spend may shift between them) and raise the target A* where attention binds.
   const u0 = fresh();
   for (const row of Object.values(u0.world.sectors)) for (const st of Object.values(row)) st.seat = 0;
-  const m0 = revenueReadout(u0);
-  const sp0 = m0.marketSpend.US + m0.marketSpend.ROW + m0.marketSpend.CN;
-  const need0 = m0.deps.filter((x) => x.channel !== 'consumer').reduce((a, x) => a + x.needH100e, 0);
+  const billed = (g: GameStateV2) => {
+    const mx = worldMix(g);
+    let h = 0;
+    for (const r of ['US', 'CN', 'ROW'] as const) for (const sid of Object.keys(g.world.sectors[r]) as SectorId[]) h += sectorSpendParts(g, r, sid, mx).workHours;
+    return h;
+  };
+  const b0 = billed(u0);
   const target = (g: GameStateV2) => {
     const m = worldMix(g).sec.US.OFFICE;
     return aiWorkTerms(m.person, m.Hstar, g.world.sectors.US.OFFICE.R, m.share, m.lev, m.cap);
@@ -509,27 +514,28 @@ for (const d of [400, 900]) {
   const t0 = target(u0);
   const h0 = personHoursOf(u0.world.sectors.US.OFFICE, 'OFFICE');
   for (const row of Object.values(u0.world.sectors)) for (const st of Object.values(row)) st.W = Math.min(1, st.W * 1.5);
-  const m1 = revenueReadout(u0);
-  const sp1 = m1.marketSpend.US + m1.marketSpend.ROW + m1.marketSpend.CN;
-  const need1 = m1.deps.filter((x) => x.channel !== 'consumer').reduce((a, x) => a + x.needH100e, 0);
+  const b1 = billed(u0);
   const t1 = target(u0);
   const h1 = personHoursOf(u0.world.sectors.US.OFFICE, 'OFFICE');
-  check(h1 > h0 * 1.2 && near(sp1, sp0, 1e-9) && near(need1, need0, 1e-9) && t0.attention > 0.5 * t0.sum && t1.sum > t0.sum * 1.2,
-    'B4 person-hours of use bill no one: more of them leave spend and serving need unchanged and raise the target A* (attention-limited at the start)',
-    `OFFICE US person-hours ${(h0 / 1e9).toFixed(2)}B → ${(h1 / 1e9).toFixed(2)}B; spend $${sp0.toFixed(2)}B → $${sp1.toFixed(2)}B; A*·H0 ${(t0.sum / 1e9).toFixed(3)}B → ${(t1.sum / 1e9).toFixed(3)}B work-hours`);
+  check(h1 > h0 * 1.2 && near(b1, b0, 1e-9) && t0.attention > 0.5 * t0.sum && t1.sum > t0.sum * 1.2,
+    'B4 person-hours of use bill no one: more of them leave today\'s billed AI work-hours unchanged and raise the target A* (attention-limited at the start)',
+    `OFFICE US person-hours ${(h0 / 1e9).toFixed(2)}B → ${(h1 / 1e9).toFixed(2)}B; billed AI work-hours ${(b0 / 1e9).toFixed(2)}B → ${(b1 / 1e9).toFixed(2)}B; A*·H0 ${(t0.sum / 1e9).toFixed(3)}B → ${(t1.sum / 1e9).toFixed(3)}B work-hours`);
 }
 {
-  // B5 leverage: λ rises with the horizon and with coverage, L = a·λ ≤ a ÷ floor; attended use ≤ AGENT_WORK.attended.
+  // B5 leverage: λ rises with the horizon and with coverage; L = max(0, λ − 1), the work-hours AI adds per person-hour
+  // (the person's own hour goes to directing it; coverage is not a factor), ≤ 1/floor − 1; attended use ≤
+  // AGENT_WORK.attended.
   const l = (a: number, h50: number) => lambdaOf(a, h50);
+  const net = [[0.1, 203], [0.02, 60], [0.5, 600], [1, 1e9]].every(([a, h]) => near(leverageOf(a, h), Math.max(0, l(a, h) - 1), 1e-12)) && leverageOf(0, 1) === 0;
   const s = fresh();
   const v0 = s.player.models.versions[0];
   const rate = serveDollarsPerHour(s);
   const free = offerOf(s, [{ v: v0, fpt: flopPerToken(s, v0), w: 1 }], 'SOFT', { markup: 1, rate, dG: 3, hMult: 1000 });
   const att = offerOf(s, [{ v: v0, fpt: flopPerToken(s, v0), w: 1 }], 'SOFT', { markup: 1, rate, dG: 3, hMult: 1000, attended: true });
   check(l(0.2, 600) > l(0.2, 200) && l(0.5, 600) > l(0.2, 600) && l(1, 1e9) <= 1 / AGENT_WORK.floorH + 1e-9 && l(0.1, 203) > 1 && l(0.1, 203) < 3
-    && free.lev > AGENT_WORK.attended && near(att.lev, AGENT_WORK.attended, 1e-12) && near(att.lam, free.lam, 1e-12),
-    'B5 work-hours one person-hour keeps running, λ = 1/(c/h80 + ρ(1 − a) + m), rise with the horizon and coverage, capped at 1/m; attended use (no Agent mode, no drop-in, human in the loop) caps leverage at AGENT_WORK.attended',
-    `start-like (a 0.1, h50 203 min) ${l(0.1, 203).toFixed(2)}; h50 10 h ${l(0.1, 600).toFixed(2)}; a 0.5 ${l(0.5, 600).toFixed(2)}; cap ${(1 / AGENT_WORK.floorH).toFixed(0)}; a long-horizon offer L ${free.lev.toFixed(2)} → attended ${att.lev.toFixed(2)}`);
+    && net && near(free.lev, Math.max(0, free.lam - 1), 1e-12) && free.lev > AGENT_WORK.attended && near(att.lev, AGENT_WORK.attended, 1e-12) && near(att.lam, free.lam, 1e-12),
+    'B5 work-hours one person-hour keeps running, λ = 1/(c/h80 + ρ(1 − a) + m), rise with the horizon and coverage, capped at 1/m; leverage = max(0, λ − 1) (net of the person\'s own hour); attended use (no Agent mode, no drop-in, human in the loop) caps it at AGENT_WORK.attended',
+    `start-like (a 0.1, h50 203 min) λ ${l(0.1, 203).toFixed(2)}, L ${leverageOf(0.1, 203).toFixed(2)}; h50 10 h λ ${l(0.1, 600).toFixed(2)}; a 0.5 λ ${l(0.5, 600).toFixed(2)}; cap ${(1 / AGENT_WORK.floorH).toFixed(0)}; a long-horizon offer L ${free.lev.toFixed(2)} → attended ${att.lev.toFixed(2)}`);
   // B6 a longer horizon raises the product's leverage, so its share of the AI work-hours and its serving need, not the
   // person-hours of use; token intensity raises the serving need only. Rig: the day-400 fixture's Enterprise (Agent mode
   // on), with Memory and Deep research taken off first (RF-P1: the start's Enterprise already carries Memory).
@@ -881,7 +887,7 @@ for (const d of [400, 900]) {
     bad.length ? bad.slice(0, 4).join('; ') : `up to ${maxBound}/42 cells capability-bound; worst AI work ÷ work demand ${worst.hours.toFixed(3)}, spend ÷ (H* × wage) ${worst.spend.toFixed(3)}; ${atEnd}`);
 }
 {
-  // D3 each provider's leverage is its customers' tier mix of a·λ·gate at its tiers' prices (serving.ts leverageMixOf),
+  // D3 each provider's leverage is its customers' tier mix of (λ − 1)·gate at its tiers' prices (serving.ts leverageMixOf),
   // capped at AGENT_WORK.attended in the US under the human-in-the-loop law; its cap is its coverage × that gate.
   for (const [label, s] of [['day 3', fresh()], ['day 400', fixture(400)]] as const) {
     const mix = worldMix(s);
@@ -898,7 +904,7 @@ for (const d of [400, 900]) {
         if (!near(m.lev[i], want.lev, 1e-9) || !near(m.gate[i], want.gate, 1e-9) || !near(m.buyerCost[i], want.bc, 1e-9)) diff++;
       });
     }
-    check(n > 0 && diff === 0, `D3 ${label}: every provider's leverage, cost gate and buyer's cost per work-hour are its customers' tier mix of a·λ·gate at its tiers' prices (no law in force)`, `${n} provider offers, ${diff} differ`);
+    check(n > 0 && diff === 0, `D3 ${label}: every provider's leverage, cost gate and buyer's cost per work-hour are its customers' tier mix of (λ − 1)·gate at its tiers' prices (no law in force)`, `${n} provider offers, ${diff} differ`);
   }
   // The US human-in-the-loop law caps US leverage at AGENT_WORK.attended and leaves other regions alone.
   const s = fixture(900);
@@ -915,7 +921,7 @@ for (const d of [400, 900]) {
     });
     if (law.sec.ROW[def.id].lev.some((x, i) => !near(x, free.sec.ROW[def.id].lev[i], 1e-12))) other++;
   }
-  check(capped === 0 && other === 0, 'D3 the US human-in-the-loop law caps US leverage at one work-hour per person-hour (attended use), not other regions', `${above} US provider cells above the cap without the law`);
+  check(capped === 0 && other === 0, 'D3 the US human-in-the-loop law caps US leverage at one work-hour added per person-hour (attended use), not other regions', `${above} US provider cells above the cap without the law`);
 }
 {
   // D4 the work demand rises with η and with a falling cost of AI work; at a buyer's cost ≥ the wage there is no expansion.
