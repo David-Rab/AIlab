@@ -23,8 +23,8 @@ import { TREE_BY_ID } from '../../../data/v2/tree';
 import {
   CHANNEL_VARIANTS, buildEtas, deployGate, dateOf, editBlock, fmtDate, isProduct,
   featureView, toolRivalsView, measuredLOf, nodeKnown, previewEdit, versionById,
-  pendingLaunch, charterHolds, CERT_CASH, CERT_DAYS, CERT_FRICTION_CUT, CERT_SECTORS, AGENT_TASK_HOURS, agentsGate,
-  limitReason, demandModifiers, agentsReady, winBack, marketBase, productCards, productsStrip, lineupSwapOptions, lineupAddOptions, lineupRemovePreview, stancePreview,
+  pendingLaunch, charterHolds, CERT_CASH, CERT_DAYS, CERT_FRICTION_CUT, CERT_SECTORS,
+  limitReason, demandModifiers, launchReady, winBack, marketBase, productCards, productsStrip, lineupSwapOptions, lineupAddOptions, lineupRemovePreview, stancePreview,
 } from '../../../engine/v2';
 import type {
   Channel, Deployment, FeatureKind, GameStateV2, ModelVersion, PriceStance, ProductChanges, ProductRead,
@@ -487,7 +487,7 @@ function ToolChip({ s, d, t }: { s: GameStateV2; d: Deployment; t: ToolOnProduct
 
 // ───────── a product not launched: the launch card in its place ─────────
 function LaunchCard({ s, ch }: { s: GameStateV2; ch: Ch4 }) {
-  const ready = useMemo(() => agentsReady(s), [s, s.time.day]);
+  const ready = useMemo(() => launchReady(s), [s, s.time.day]);
   const vs = s.player.models.versions.filter((v) => usable(v) && CHANNEL_VARIANTS[ch].includes(v.variant)).sort((a, b) => mL(s, b) - mL(s, a));
   const v = vs[0];
   // The launch gate (safety committee holds, missing variant): the button is blocked with its reason.
@@ -746,7 +746,6 @@ function FeatureTip({ s, d, f, certs }: { s: GameStateV2; d: Deployment; f: Prod
     { label: <Term id="agentPackage">Internal agents</Term>, value: v.internal.length ? `${built ? '' : 'once built: '}${v.internal.join(', ')}` : 'no effect' },
     { label: <Term id="techTree">Unlocked by</Term>, value: gate ? `${gate}${f.node && nodeKnown(s, f.node) ? ' (known)' : ' (not known yet)'}` : 'nothing: buildable now', tone: (gate && f.node && !nodeKnown(s, f.node) ? 'neg' : 'neutral') as 'neg' | 'neutral' },
     ...(rv ? [{ label: 'Rivals', value: rv.have >= rv.of ? 'every rival has it' : `${rv.have} of ${rv.of} rivals have it; a rival adds it ${rv.lag} d after its model can use it` }] : []),
-    ...(f.agentGateH !== undefined ? [agentGateRow(s, d)] : []),
     ...(f.risk ? [{ label: 'Cost / risk', value: f.risk }] : []),
     ...(certs?.certs ?? []).map((x) => ({ label: <Term id="certification">{`Certified: ${x.name}`}</Term>, value: x.state === 'certified' ? 'certified' : x.state === 'certifying' ? `in ${F.days(x.daysLeft)}` : `starts tomorrow: ${CERT_DAYS} days, ${F.money(CERT_CASH)}`, tone: (x.state === 'certified' ? 'pos' : 'neutral') as 'pos' | 'neutral' })),
   ]} footer={certs?.certs.length ? `Certified, this product's buyers in the sector adopt more easily (friction −${CERT_FRICTION_CUT}) while the harness stays on.` : undefined}>{f.effect}</TipCard>;
@@ -769,12 +768,6 @@ function FeatureFxLine({ f, ch, right }: { f: ProductToolDef; ch: Channel; right
       <span className="sp" />{right}
     </div>
   );
-}
-
-/** Agent mode's gate on this product's model (the tooltip row): its measured time horizon against the tasks it sells. */
-function agentGateRow(s: GameStateV2, d: Deployment) {
-  const g = agentsGate(versionById(s, d.versionId));
-  return { label: 'Needs', value: g === true ? `a time horizon of ${AGENT_TASK_HOURS} h: this product's model has it` : g, tone: (g === true ? 'pos' : 'neg') as 'pos' | 'neg' };
 }
 
 function FeatureRow({ s, d, f, eta }: { s: GameStateV2; d: Deployment; f: ProductToolDef; eta?: number }) {

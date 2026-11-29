@@ -20,7 +20,7 @@ export { adoptedDuring, idleTrainingShare, lentTrainingH100e, planRun, poolAlloc
 export type { BaseLimits } from '../models/runs';
 export { buildEtas, buildPerDay, buildRates, buildWaitNew, featureInUse, featureUpkeepTW, LAUNCH_TW, pendingLaunch, productUpkeepTW, runSetupTW, runWaiting, upkeepLines, upkeepSplit, UPKEEP } from '../departments/build';
 export type { UpkeepLine } from '../departments/build';
-export { CERT_CASH, CERT_DAYS, CERT_FRICTION_CUT, CERT_SECTORS, needsCert, AGENT_TASK_HOURS } from '../../../data/v2/tools';
+export { CERT_CASH, CERT_DAYS, CERT_FRICTION_CUT, CERT_SECTORS, needsCert } from '../../../data/v2/tools';
 export { certHarnesses, certifiedHere, harnessesCertifying } from '../models/certs';
 export { PARAM_RANGE, PARAM_SNAPS, REF_TPP, RL_BUDGET, STREAM_POOL_SHARE, STUDENT_DEFAULT, TPP_RANGE, TPP_SNAPS } from '../../../data/v2/runDesign';
 export { fOver, flopOfDesign, paramsForFlop, servingFlop, tppLabel } from '../models/effective';
@@ -151,8 +151,8 @@ export { productReadouts, previewDeployments, featureView, toolRivalsView, CONVE
 // MK-12: the Products screen's cards, totals strip and edit previews (market redesign).
 export { productCardView, productCards, productsStrip, editDelta, lineupSwapOptions, lineupAddOptions, lineupRemovePreview, stancePreview, addableModels, toolsOn, moneyOf, workSoldOf, BUYER_GROUPS, SELLS_NOTHING } from '../worldfx/marketView';
 export type { ProductCard, ProductsStrip, EditDelta, LineupOption, LineupCardRow, MarketNumbers, MoneyLine, TurnedAwayView, TurnedAwayTo, ToolsView, ToolOnProduct, CertView, BuyerGroupsView } from '../worldfx/marketView';
-export { revenueTrend, customerDrift, limitReason, agentsReady, winBack } from '../worldfx/productBoard';
-export type { RevenueTrend, DriftDir, AgentsReady, WinBack } from '../worldfx/productBoard';
+export { revenueTrend, customerDrift, limitReason, launchReady, winBack } from '../worldfx/productBoard';
+export type { RevenueTrend, DriftDir, LaunchReady, WinBack } from '../worldfx/productBoard';
 export { hubVerdicts, leadLanes, LIKELY_Z } from './hubView';
 export type { HubBox, HubId, HubTone, LeadLane } from './hubView';
 export { freeTierVersion, lineupVersions, studentToHold, tokEff, useHourCost } from '../worldfx/serving';
@@ -160,7 +160,7 @@ export { flopPerToken, researchMods } from '../departments/workfit';
 export type { ProductRead, ProductEcon, EditPreview, MarketBase, CustomerView, CustomerSeg, FeatureView, FeatureKind, FeatureLine, LineupRow } from '../worldfx/productView';
 export { editBlock, editedProduct, previewEdit } from '../models/productOps';
 export type { ProductChanges } from '../models/productOps';
-export { activeFeatures, agentsGate, catchRate, collusionTrait, sameLineage, featureBuildBlock, featureToggleBlock, isProduct, measuredHorizonH, monitorOverhead } from '../models/products';
+export { activeFeatures, catchRate, collusionTrait, sameLineage, featureBuildBlock, featureToggleBlock, isProduct, measuredHorizonH, monitorOverhead } from '../models/products';
 export { monitorCatchAt, type ControlReadout } from '../safety/oversight';
 export { idleServing, servingPool } from '../worldfx/revenue';
 // Model v3 V2b research UI: projects, recipe stacks, allocations, AI labour per work type, milestones, research speed.

@@ -237,7 +237,7 @@ for (const d of [400, 900]) {
 
 // ───────── S6 typed features in products and internal use ─────────
 {
-  check(FEATURES.every((f) => (f.fx.length > 0 || f.agentGateH !== undefined) && f.fx.every((x) => ['enabler', 'horizon', 'scaffold'].includes(x.kind))), 'S6 every feature has typed effects (enabler / horizon / scaffold)', FEATURES.map((f) => `${f.id}:${f.fx.map((x) => x.kind).join('+')}`).join(' '));
+  check(FEATURES.every((f) => f.fx.length > 0 && f.fx.every((x) => ['enabler', 'horizon', 'scaffold'].includes(x.kind))), 'S6 every feature has typed effects (enabler / horizon / scaffold)', FEATURES.map((f) => `${f.id}:${f.fx.map((x) => x.kind).join('+')}`).join(' '));
   const s = fresh();
   const api = prod(s, 'api');
   const base = productOffer(s, api, 'SOFT');

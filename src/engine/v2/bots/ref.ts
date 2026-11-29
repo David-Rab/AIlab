@@ -27,8 +27,7 @@ import { agentCompute, agentVersion, monitorBudget } from '../departments/agents
 import { MONITOR_SAME } from '../../../data/v2/agents';
 import { FREE_TIER } from '../../../data/v2/serving';
 import { positionOf } from '../../../data/v2/starts';
-import { PRODUCT_TOOL_BY_ID } from '../../../data/v2/tools';
-import { agentsGate } from '../models/products';
+import { PRODUCT_TOOLS } from '../../../data/v2/tools';
 import { deployGate } from '../models/deployments';
 import { EVENT_BY_ID } from '../core/registry';
 import { decimalYear } from '../core/time';
@@ -271,18 +270,22 @@ export const REFBOT_DATA_SHARES: Readonly<Partial<Record<DomainId, number>>> = {
 const flag = (s: GameStateV2, k: string, d = -1e9) => Number(s.flags[`ref:${k}`] ?? d);
 /** Design options a bot asks for that the tree has not unlocked yet fall back to off (R8: safety ideas such as
  *  inoculation, hazard filtering and safety pretraining are research projects now). */
-/** MK-11 (design/MARKET.md M9): buyers run autonomous sessions only on a product carrying Agent mode (a tool). The reference lab
- *  builds it once a live business product's model passes its gate (OpenAI shipped ChatGPT agent on 2025-07-17) and
- *  switches it on for every live product that offers it. */
-function refAgentMode(s: GameStateV2, api: EngineApi) {
+/** The reference lab's rule for every general product tool (Agent mode, Computer use, Memory, Voice & vision, Companion; the
+ *  lab starts with most): build one that a live product offers and whose idea it already knows, then switch it on for every
+ *  live product that offers it. */
+function refGeneralTools(s: GameStateV2, api: EngineApi) {
   const p = s.player;
-  const biz = p.deployments.filter((d) => d.kind === 'product' && d.status === 'live' && (PRODUCT_TOOL_BY_ID.agentMode.products as string[]).includes(d.channel));
-  if (!biz.some((d) => agentsGate(versionById(s, d.versionId)) === true)) return;
-  if (!p.features.includes('agentMode')) {
-    if (!p.build.queue.some((it) => it.kind === 'feature' && it.ref === 'agentMode')) tryAct(s, api, 'feature.build', { id: 'agentMode' });
-    return;
+  const live = p.deployments.filter((d) => d.kind === 'product' && d.status === 'live');
+  for (const t of PRODUCT_TOOLS) {
+    if (t.kind !== 'general') continue;
+    const offering = live.filter((d) => (t.products as string[]).includes(d.channel));
+    if (!offering.length) continue;
+    if (!p.features.includes(t.id)) {
+      if (!p.build.queue.some((it) => it.kind === 'feature' && it.ref === t.id)) tryAct(s, api, 'feature.build', { id: t.id });
+      continue;
+    }
+    for (const d of offering) if (!d.features.includes(t.id)) tryAct(s, api, 'feature.toggle', { product: d.id, feature: t.id, on: true });
   }
-  for (const d of biz) if (!d.features.includes('agentMode')) tryAct(s, api, 'feature.toggle', { product: d.id, feature: 'agentMode', on: true });
 }
 function known(s: GameStateV2, p: Params): Params {
   const out = { ...p };
@@ -536,7 +539,7 @@ export function refPlay(s: GameStateV2, api: EngineApi, o: RefPlayOpts = {}): vo
   if (follower && day % 30 === 0) {
     for (const ch of c.productChannels) if (!p.deployments.some((d) => d.channel === ch && d.status !== 'withdrawn')) tryAct(s, api, 'product.launch', { channel: ch });
   }
-  if (day % 30 === 0) refAgentMode(s, api);
+  if (day % 30 === 0) refGeneralTools(s, api);
 
   syncPoolShares(s, api, c);
 

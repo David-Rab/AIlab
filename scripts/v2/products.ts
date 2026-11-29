@@ -20,7 +20,7 @@
 //   MK-11: features and sector adaptations are the product tools of data/v2/tools.ts (FEATURES / FEATURE_BY_ID below
 //   are PRODUCT_TOOLS / PRODUCT_TOOL_BY_ID); certification follows a harness (models/certs.ts).
 import type { FeatureFx } from '../../src/data/v2/features';
-import { AGENT_TASK_HOURS, CERT_CASH, CERT_DAYS, PRODUCT_TOOLS as FEATURES, PRODUCT_TOOL_BY_ID as FEATURE_BY_ID } from '../../src/data/v2/tools';
+import { CERT_CASH, CERT_DAYS, PRODUCT_TOOLS as FEATURES, PRODUCT_TOOL_BY_ID as FEATURE_BY_ID } from '../../src/data/v2/tools';
 import { PRODUCT_MONITOR_WATCH } from '../../src/data/v2/oversight';
 import { SECTORS } from '../../src/data/v2/sectors';
 import { engDemand, featureInUse, featureUpkeepTW, upkeepLines } from '../../src/engine/v2/departments/build';
@@ -35,7 +35,7 @@ import { act, makeCtx, tick } from '../../src/engine/v2/core/loop';
 import { deserialize, serialize, stateHash } from '../../src/engine/v2/core/save';
 import { deployGate } from '../../src/engine/v2/models/deployments';
 import { previewEdit } from '../../src/engine/v2/models/productOps';
-import { agentsGate, catchRate, monitorOverhead } from '../../src/engine/v2/models/products';
+import { catchRate, monitorOverhead } from '../../src/engine/v2/models/products';
 import { catchOf, deploymentRows, incidentsSystem } from '../../src/engine/v2/safety/incidents';
 import type { Deployment, GameStateV2, ModelVersion, SectorId } from '../../src/engine/v2/types';
 import { applyRevenue, revenueReadout, servingPool } from '../../src/engine/v2/worldfx/revenue';
@@ -255,11 +255,24 @@ function cloneVersion(s: GameStateV2, from: ModelVersion, id: string, over: Part
   const v0 = s.player.models.versions[0];
   v0.evals.suiteDay = -200;
   check(deployGate(s, v0, 'api') === true, 'P8 an old eval suite no longer blocks a launch (no expiry)', String(deployGate(s, v0, 'api')));
-  const h = { ...v0, evals: { ...v0.evals, bench: { ...v0.evals.bench, horizon: { score: (AGENT_TASK_HOURS - 1) * 60, sd: 0, day: 0, by: 'self' as const } } } };
-  const g = agentsGate(h);
-  check(typeof g === 'string' && g.includes(`${AGENT_TASK_HOURS} h`), 'P8 Agent mode needs a measured time horizon ≥ the task length', String(g));
-  h.evals.bench.horizon.score = (AGENT_TASK_HOURS + 1) * 60;
-  check(agentsGate(h) === true, 'P8 a long enough horizon passes the Agent mode gate');
+  // MARKET-V4 B4c: Agent mode is an ordinary harness: a horizon extender, no gate. Its effect reaches the offer through
+  // the same typed path as Memory's, for a weak model and a strong one alike (the weak model gains a little, the strong a lot).
+  {
+    const am = FEATURE_BY_ID.agentMode;
+    check(am.fx.length === 1 && am.fx[0].kind === 'horizon' && am.fx[0].mult > 1 && am.fx[0].work === 'all', 'P8 Agent mode is a horizon extender on all work (no gate field)', JSON.stringify(am.fx));
+    const gains: number[] = [];
+    for (const dg of [-2, 3]) {
+      const a = clone(s);
+      const ap = prod(a, 'api');
+      const mv = a.player.models.versions.find((v) => v.id === ap.versionId)!;
+      mv.build = { ...mv.build!, dg: (mv.build?.dg ?? 0) + dg };
+      const before = productOffer(a, ap, 'SOFT').a;
+      a.player.features.push('agentMode');
+      ap.features.push('agentMode');
+      gains.push(productOffer(a, ap, 'SOFT').a - before);
+    }
+    check(gains.every((g) => g > 0), 'P8 Agent mode raises coverage on a weak model and on a strong one, with no horizon requirement', `coverage gain weak ${gains[0].toFixed(4)}, strong ${gains[1].toFixed(4)}`);
+  }
   // MARKET-V4 B5: a product's buyers hand AI all the work it can do (autonomy 1) unless its no-drop-in usage policy makes
   // a person attend every AI work-hour (ATTENDED_AI_SHARE); Agent mode and its gate do not change it.
   {
@@ -271,17 +284,12 @@ function cloneVersion(s: GameStateV2, from: ModelVersion, id: string, over: Part
     const off = lev();
     a.player.features.push('agentMode');
     ap.features.push('agentMode');
-    const hv = mv.evals.bench.horizon;
-    mv.evals.bench.horizon = { score: (AGENT_TASK_HOURS + 1) * 60, sd: 0, day: 0, by: 'self' };
-    const onPass = lev();
-    mv.evals.bench.horizon = { score: (AGENT_TASK_HOURS - 1) * 60, sd: 0, day: 0, by: 'self' };
-    const onFail = lev();
-    mv.evals.bench.horizon = hv;
+    const on = lev();
     const A = ATTENDED_AI_SHARE;
     ap.usagePolicy.noDropInReplacement = true;
     const noDrop = lev();
     ap.usagePolicy.noDropInReplacement = false;
-    check(off === 1 && onPass === 1 && onFail === 1 && noDrop === A, 'P8 (MARKET-V4 B5) a no-drop-in product is attended (AI does ATTENDED_AI_SHARE of the work it could); Agent mode and its gate leave autonomy at 1', `autonomy off ${off}, on+pass ${onPass}, on+fail ${onFail}, no drop-in ${noDrop}`);
+    check(off === 1 && on === 1 && noDrop === A, 'P8 (MARKET-V4 B5) a no-drop-in product is attended (AI does ATTENDED_AI_SHARE of the work it could); Agent mode leaves autonomy at 1', `autonomy off ${off}, on ${on}, no drop-in ${noDrop}`);
   }
   // Model v3 D7: a re-run is a suite as work (models/evals.ts); auto-evaluate queues one for a policy model whose suite is
   // REEVAL_DAYS old. Constructed (was: play 45 days and read the age; a running suite costs ~1 CPU-s a day): a fresh suite
@@ -407,7 +415,6 @@ function cloneVersion(s: GameStateV2, from: ModelVersion, id: string, over: Part
   const deadFx: string[] = [];
   const viewOff: string[] = [];
   for (const f of FEATURES) {
-    if (f.agentGateH !== undefined) continue; // MK-11: Agent mode's effect is the agent-hours (P8), not a typed effect
     for (const ch of f.products) {
       if (!f.fx.some((fx) => acts(fx, ch))) deadPairs.push(`${f.id}@${ch}`);
       if (!featureView(f, ch).lines.some((l) => l.here)) viewOff.push(`${f.id}@${ch}`);

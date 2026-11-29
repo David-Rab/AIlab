@@ -1,7 +1,6 @@
 // MK-10 (design/MARKET.md M9, M14, "Tools"): the 12 product tools that replaced the product features and the sector
 // adaptations. MK-11 switched the engine over: products carry these tools (Deployment.features holds their ids, the
-// lab's built ones are player.features), Agent mode lifts the attended-use cap on leverage (worldfx/serving.ts productOffer), a
-// harness certifies its product in the sectors it covers that have a certification (models/certs.ts), rivals hold the
+// lab's built ones are player.features), a harness certifies its product in the sectors it covers that have a certification (models/certs.ts), rivals hold the
 // tools their lab had shipped by the start (toolsAtStart) plus the lag rule (npc/market.ts rivalToolStep), and
 // the save migration maps built features and adaptations onto them (core/save.ts 105 → 106). INTERNAL_TOOLS (the lab's
 // own agents' tools, RD-A06, data/v2/features.ts) are separate.
@@ -11,8 +10,9 @@
 //    work-hour, the typed form of data/v2/features.ts FeatureFx; §5 "a multiplicative effect on the effective skill gap
 //    fits better than a flat bonus"), and certification in the sectors it covers that have one (M14: CERT_SECTORS,
 //    CERT_DAYS, CERT_CASH, CERT_FRICTION_CUT below).
-//  - General: one of today's feature forms (horizon ×, task enabler share, Chat appeal) or Agent mode (autonomous
-//    sessions, gated on the model's measured time horizon ≥ AGENT_TASK_HOURS; MARKET-V4 B5: no demand effect).
+//  - General: one of today's feature forms (horizon ×, task enabler share, Chat appeal). Agent mode is an ordinary one
+//    (a horizon ×): there is nothing inherently different about an agent, it is capability and time horizon plus a
+//    harness (designer 2026-11-29; MARKET-V4 B4c). It has no gate: a weak model gains a little, a strong one a lot.
 //
 // Conversion of a benchmark gain to ΔG (stated per tool): coverage a_w = σ((F − θ)/s) × P(H) (data/v2/workTypes.ts
 // COVER, s = 0.8 OOM), so a success-rate change p0 → p1 on the same model is a logit shift Δℓ = logit p1 − logit p0 and
@@ -28,11 +28,6 @@
 import type { Channel, SectorId, TraitId } from '../../engine/v2/types';
 import type { FeatureFx, FeatureId } from './features';
 
-/** Agent mode needs a measured 50% time horizon at least this long: 2 h, the measured horizon of the model its analogue
- *  launched on [P]: ChatGPT agent (Jul 2025) is o3-class, and METR TH1.1 measures o3 at 120 min
- *  (metr.org/assets/benchmark_results_1_1.yaml). Designer 2026-11-27; it was 4 h [D], the deleted Agents product's gate.
- *  The tasks it sells are work units that long (data/v2/danger.ts CHANNEL_HORIZON_H reads it for the incident site). */
-export const AGENT_TASK_HOURS = 2;
 /** Sectors with a certification for AI vendors [D: US federal FedRAMP (GOV, MIL: DoD impact levels), health data
  *  HITRUST (HEALTH; HIPAA itself has none: HHS "does not endorse or otherwise recognize private organizations'
  *  'certifications'"), SOC 2 and model-risk review (FIN)]. */
@@ -87,9 +82,6 @@ export interface ProductToolDef {
   cash: number;
   /** Typed effects (FeatureFx: scaffold, enabler incl. Chat appeal `consumer`, horizon). */
   fx: FeatureFx[];
-  /** Agent mode: the product's buyers run autonomous sessions (leverage above AGENT_WORK.attended), only with a model
-   *  whose measured 50% time horizon is at least this many hours (AGENT_TASK_HOURS). */
-  agentGateH?: number;
   /** NPC rule (design/npc/TOOL-REQUIREMENTS.md): a non-player lab may build the tool once its public model's 50% time horizon
    *  (models/capability.ts h50Of) is at least this many minutes; absent = none (GPT-4 class suffices). */
   npcHorizonMin?: number;
@@ -215,16 +207,26 @@ export const PRODUCT_TOOLS: ProductToolDef[] = [
   },
   // ───────────── general tools ─────────────
   {
-    id: 'agentMode', name: 'Agent mode', kind: 'general', analogue: 'ChatGPT agent', npcHorizonMin: AGENT_TASK_HOURS * 60,
+    id: 'agentMode', name: 'Agent mode', kind: 'general', analogue: 'ChatGPT agent',
     products: ['api', 'enterprise', 'vetted'], sectors: [], buildTW: 8, cash: 0.05,
-    // Autonomous sessions (today's Agents product, deleted in MK-1) on a product whose model's measured 50%
-    // time horizon ≥ AGENT_TASK_HOURS (2 h, see above). §5 SpreadsheetBench o3 23.25 → agent 35.27 and
-    // BrowseComp 68.9 vs 51.5 change the model [P-analogue]: no fit bonus, the gate and the hours are the effect.
-    // afford +0.3 [D]: the deleted Agents channel's CHANNEL_AFFORD 0.8 over API's 0.5 (data/v2/danger.ts).
-    // Build 8 TW, $0.05B [D] (two product launches' LAUNCH_TW).
-    fx: [], agentGateH: AGENT_TASK_HOURS, afford: 0.3,
-    effect: `Buyers hand the model whole tasks it does alone, many at once; needs a model with a time horizon of at least ${AGENT_TASK_HOURS} h`,
-    risk: 'Affordances +0.3 and half-day tasks run without a person (autonomy in its incident odds)',
+    // An agent harness: the model works longer on its own (plans, browses, runs tools, checks and carries on), a horizon
+    // extender on all work. Sourced gains, §5 [P-analogue]: the comparison changes more than the harness (o3 against
+    // ChatGPT agent, a model trained for it; Deep Research against agent), so they bound the size and do not set it.
+    // On the logit of success at a fixed task length (p = 1/(1 + (t/h50)^β), β = ln4/ln5 = 0.792, workTypes.ts), a
+    // horizon × m is Δℓ = β ln m, so m = exp(Δℓ/β):
+    //   SpreadsheetBench o3 23.25 → agent 35.27: Δℓ = logit .3527 − logit .2325 = −0.607 + 1.194 = 0.587, m = 2.10;
+    //   BrowseComp 51.5 (Deep Research) → 68.9: Δℓ = 0.795 − 0.060 = 0.735, m = 2.53.
+    // Those are the ceiling (they include the trained model). The harness's own part is sized by the same-model harness
+    // gains above: the coding harness's SWE-bench scaffold Δℓ 0.30–0.57 (63.7 → 70.3 … 11 → 18), at 0.30, m =
+    // exp(0.30/0.792) = 1.46 → ×1.5 [D] (Δℓ 0.32), so about half the agent comparisons' gain. No ΔG: the horizon carries
+    // the whole effect (a ΔG on top would count the same gain twice). It scopes to all work, like Memory's, so it also
+    // lengthens the tasks the model runs without a person (autonomy in the incident odds, models/products.ts
+    // productSiteTerms). afford +0.3 [D]: the deleted Agents channel's CHANNEL_AFFORD 0.8 over API's 0.5
+    // (data/v2/danger.ts), a property of the harness as Computer use's +0.25 is. Build 8 TW, $0.05B [D] (two product
+    // launches' LAUNCH_TW).
+    fx: [{ kind: 'horizon', mult: 1.5, work: 'all' }], afford: 0.3,
+    effect: 'Agent harness: the model works longer on its own, planning, browsing and using tools. Time horizon ×1.5 on all work in this product',
+    risk: 'Affordances +0.3 (acts on the web and tools) and longer tasks without a person: raises incident odds',
     shipped: {
       leader: { date: '2025-07-17', checked: true, what: 'ChatGPT agent' },
       bigtech: { date: '2025-05-20', checked: false, what: 'Agent Mode announced, not shipped', counts: false },

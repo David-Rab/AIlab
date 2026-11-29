@@ -3,17 +3,15 @@
 //   revenueTrend   all revenue, weekly (s.series.revenue), its peak and the change since (F)
 //   customerDrift  where a product's buyers are heading: share now vs the target share, in words (B·fc)
 //   limitReason    "Limited by" as a sentence: what binds and why, from the bound word and served demand (B)
-//   agentsReady    a launch's engineering (spare capacity, weeks) and Agent mode's gate: the best model's measured
-//                  horizon vs the tasks Agent mode sells (M / F)
+//   launchReady    a launch's engineering: spare capacity and the weeks a launch takes at it (M / F)
 //   winBack        what could win buyers back on a quality-bound product: a newer model of yours, know-how waiting for
 //                  a new base model, a harness that certifies the product in a sector (F / B)
-import { AGENT_TASK_HOURS, CERT_SECTORS } from '../../../data/v2/tools';
+import { CERT_SECTORS } from '../../../data/v2/tools';
 import { SECTOR_BY_ID } from '../../../data/v2/sectors';
 import { LAUNCH_TW } from '../departments/build';
 import { harnessesCertifying } from '../models/certs';
 import { CHANNEL_VARIANTS } from '../models/deployments';
 import { sectorHoursOf } from './use';
-import { measuredHorizonH } from '../models/products';
 import { engAllocView } from '../models/researchView';
 import { knowHowAreas } from '../models/rdReadouts';
 import { measuredLOf } from '../models/labs';
@@ -57,22 +55,13 @@ export function limitReason(r: ProductRead): string {
   }
 }
 
-export interface AgentsReady {
-  /** Your best model an API product can sell by measured skill, its measured time horizon (h) and the hours Agent
-   *  mode's tasks take (its gate). */
-  model?: ModelVersion; hours?: number; need: number;
+export interface LaunchReady {
   /** Engineers' spare capacity (share of capacity) and the weeks a launch takes at it (Infinity: none spare). */
   spare: number; weeks: number;
 }
-export function agentsReady(s: GameStateV2): AgentsReady {
-  const ok = CHANNEL_VARIANTS.api;
-  const vs = s.player.models.versions.filter((v) => (v.status === 'ready' || v.status === 'deployed') && ok.includes(v.variant))
-    .sort((a, b) => measuredLOf(s, b).L - measuredLOf(s, a).L);
+export function launchReady(s: GameStateV2): LaunchReady {
   const e = engAllocView(s);
-  return {
-    model: vs[0], hours: measuredHorizonH(vs[0]), need: AGENT_TASK_HOURS,
-    spare: e.cap > 0 ? e.idle / e.cap : 0, weeks: e.idle > 0.01 ? LAUNCH_TW / e.idle : Infinity,
-  };
+  return { spare: e.cap > 0 ? e.idle / e.cap : 0, weeks: e.idle > 0.01 ? LAUNCH_TW / e.idle : Infinity };
 }
 
 export type WinBack =

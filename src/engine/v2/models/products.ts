@@ -3,13 +3,13 @@
 // A product is a Deployment of kind 'product': a model (optionally a mini serving its free tier), an optional monitor
 // model, a price tier, safeguards, KYC and product tools (MK-11, data/v2/tools.ts). This module holds the package
 // effects every engine reader uses (the product's display domain levels, incident-hazard multipliers, monitor overhead
-// and catch rate), Agent mode's time-horizon gate, and the product policies (upgrade to newest, auto-evaluate). Model v3
+// and catch rate) and the product policies (upgrade to newest, auto-evaluate). Model v3
 // V4: the typed tool effects, cost, price and capacity live in worldfx/serving.ts; revenue and the Auto serving split in
 // worldfx/revenue.ts.
 import { LOCKDOWN_COLLUSION_MULT, labControlSetting, lockdownOn } from '../safety/safeguards';
 import { controlOn } from '../safety/safeguards';
 import { COLLUSION_TRAITS, COPY_COLLUSION } from '../../../data/v2/features';
-import { AGENT_TASK_HOURS, PRODUCT_TOOL_BY_ID, type ProductToolDef, type ProductToolId } from '../../../data/v2/tools';
+import { PRODUCT_TOOL_BY_ID, type ProductToolDef, type ProductToolId } from '../../../data/v2/tools';
 import { controlProtocol, monitorCatchAt, oomOfLevel, oversightGap } from '../safety/oversight';
 import { MONITOR_ACTED_ON, MONITOR_CATCH_BASE, PRODUCT_MONITOR_WATCH } from '../../../data/v2/oversight';
 import { containment } from '../safety/techniques';
@@ -50,23 +50,18 @@ export function activeFeatures(s: GameStateV2, d: Deployment): ProductToolDef[] 
   }
   return out;
 }
-/** MK-11: whether a product carries Agent mode (built and switched on). */
-export const agentModeOn = (s: GameStateV2, d: Deployment) => activeFeatures(s, d).some((t) => t.agentGateH !== undefined);
 
 /** RD-P11: the product's incident-site terms from its tools: the task-horizon multiplier of its horizon extenders on
  *  all work (Memory ×1.3: the tasks its model runs alone; autonomy A = H/(H + H_HALF)), the affordances they add
- *  (ProductToolDef.afford: Computer use +0.25, Agent mode +0.3) and, MK-11, the task length Agent mode sells (its gate,
- *  AGENT_TASK_HOURS: the product's task horizon is at least that, AGENT_TASK_HOURS). */
-export function productSiteTerms(s: GameStateV2, d: Deployment): { hMult: number; afford: number; minH: number } {
+ *  (ProductToolDef.afford: Computer use +0.25, Agent mode +0.3). Memory and Agent mode are horizon extenders (×1.3, ×1.5). */
+export function productSiteTerms(s: GameStateV2, d: Deployment): { hMult: number; afford: number } {
   let hMult = 1;
   let afford = 0;
-  let minH = 0;
   for (const f of activeFeatures(s, d)) {
     afford += f.afford ?? 0;
-    if (f.agentGateH !== undefined) minH = Math.max(minH, f.agentGateH);
     for (const x of f.fx) if (x.kind === 'horizon' && x.work === 'all') hMult *= x.mult;
   }
-  return { hMult, afford, minH };
+  return { hMult, afford };
 }
 
 /** Incident-hazard multiplier of a trait on a product from its tools (RD-P11: only stated [D] stand-ins, Companion). */
@@ -213,15 +208,6 @@ export function productCatch(s: GameStateV2, d: Deployment, trait?: TraitId): nu
 export function measuredHorizonH(v: ModelVersion | undefined): number | undefined {
   const x = v?.evals.bench.horizon?.score;
   return x === undefined ? undefined : x / 60;
-}
-
-/** MK-11: Agent mode lets buyers run autonomous sessions only with a model whose measured time horizon covers the tasks
- *  (AGENT_TASK_HOURS); a lineup model that fails is used attended (worldfx/serving.ts productOffer). */
-export function agentsGate(v: ModelVersion | undefined): true | string {
-  const h = measuredHorizonH(v);
-  if (h === undefined) return 'Agent mode needs a measured time horizon (run the eval suite)';
-  if (h < AGENT_TASK_HOURS) return `Agent mode needs a time horizon of ${AGENT_TASK_HOURS} h (measured ${h.toFixed(1)} h)`;
-  return true;
 }
 
 /** Why a product tool cannot be built, or undefined. */

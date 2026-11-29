@@ -209,7 +209,7 @@
       "src/ui/v2/panels/Powers.tsx::cb#16": 17,
       "src/ui/v2/panels/Powers.tsx::cb#4": 18,
       "src/ui/v2/panels/Pressure.tsx::causeText": 31,
-      "src/ui/v2/panels/Products.tsx::FeatureTip": 25,
+      "src/ui/v2/panels/Products.tsx::FeatureTip": 24,
       "src/ui/v2/panels/Research.tsx::NodeChip": 16,
       "src/ui/v2/panels/Research.tsx::NodeDrawer": 49,
       "src/ui/v2/panels/Runs.tsx::RunDrawer": 29,
