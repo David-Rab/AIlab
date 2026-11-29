@@ -22,6 +22,14 @@ RACE-DIAG.md (race). Spec for tags: TAGS.md.
 | T4 | compute charts shared axis (9) | uf-charts | Sonnet high | merged into uifix (7caeb4d0; fix: gutter 220→130 px) |
 | T5 | race to Powers + leadDays family for Powers/China (8) | uf-race | Opus high, reason (b) | merged into uifix (1319c424); fixtures need regenerating (leadHist now days) |
 | T6a | tags mockup (1) | uf-tagmock | Sonnet high | done (3fe82b31), approved with changes (TAGS.md §0) |
-| T6b-1 | tags data layer + pause rules | uf-tags (from uifix before T5) | Sonnet high | running |
-| T6b-2 | tags visuals | after T6b-1 | Sonnet high | waiting |
+| T6b-1 | tags data layer + pause rules | uf-tags | Sonnet high | merged into uifix (82053083) |
+| T6b-2 | tags visuals | uf-tagui | Sonnet high | running |
 | T7 | cleanup + OPEN.md + archive | uifix | lead | waiting |
+
+## Stock check of needs-you tags (T6b-1, one RefBot game ousted d823; lead's judgement 2026-11-29)
+Over 20% of weeks: owe 67%, trainingIdle 50%, runway 50%, boardLow 33%, newerModel 32%, chipsIdle 22%.
+Kept, not raised: each is a condition the player can fix (lend idle training compute / start a run, upgrade policy,
+power for chips, finance moves); the share is high because this bot ignores them and loses early (distress), not
+because they describe normal state. idleServing (100%) was dropped as a true stock. Re-check with a competent bot when
+the balance bots improve (OPEN.md).
+Default pauses ≈ 21/yr from tags (runDone 10.6, firstEval 8.4, runway 2.2) plus decisions.
