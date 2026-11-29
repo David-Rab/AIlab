@@ -143,6 +143,8 @@ const JOBS: Job[] = [
   // Model naming: start names, one RefBot game, theme change (full only: the game).
   { id: 'naming', script: 'naming.ts', budget: { full: 60 }, ...S(['full'], 30) } as Job,
   // One played RefBot game (tl-central) against wide "nothing is absurd" bounds (TESTING.md §0). Full only.
+  // Data-flow guard + input map (ARCHITECTURE.md S1): 2 fixtures x 100 days x2, plus one act() per available action. Full only. Budget 40: measured 36 cpu s (800 ticked days incl. the proxy overhead).
+  { id: 'flow', script: 'flow.ts', budget: { full: 40 }, ...S(['full'], 30) } as Job,
   { id: 'sanity', script: 'sanity.ts', budget: { full: 300 }, ...S(['full'], 300) } as Job,
   { id: 'ui', argv: ['npm', 'run', 'test:ui'], budget: { full: 60 }, ...S(['full'], 300, { first: true }) } as Job,
 ];

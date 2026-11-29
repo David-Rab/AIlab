@@ -8,6 +8,7 @@
     "build": "tsc --noEmit -p . && vite build",
     "typecheck": "tsc --noEmit -p .",
     "metrics": "tsx scripts/v2/metrics.ts",
+    "flow": "tsx scripts/v2/flow.ts",
     "registry:lint": "tsx scripts/v2/registry-lint.ts",
     "scenarios:lint": "tsx scripts/v2/scenarios-lint.ts",
     "bal:run": "tsx scripts/v2/balrun.ts",
