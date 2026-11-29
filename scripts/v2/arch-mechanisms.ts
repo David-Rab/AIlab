@@ -18,6 +18,12 @@
 // balance/targets.ts (133 targets); design/arch/INPUT-MAP.md (recorded paths).
 // Left out by the brief: UI-only code, bots, the events catalog text, endings (Retire, ending checks).
 // Cadence: the cadence of the step itself; an action-started process that then runs on a clock gives the clock.
+// Granularity (lead's call while reading): a step that crosses the lab's boundary, or is driven by its own lever, is its
+// own mechanism, so the count (88) is above the brief's 40-80. Distress options, and disclosure with leaks, were merged.
+// Targets not tagged here check outside units only (economy, product-market reach and prices, chip supply, rivals'
+// finance), bots' win rates or headlines.
+// Not covered: events with choices (the director's catalog: DPA pooling, clearances, merger offers…) except where a lab
+// number they set is listed as a boundary input.
 // Written 2026-11-29 (branch mech, from master 333a54ad).
 
 export type QuantityKind = 'stock' | 'rate' | 'level' | 'price' | 'choice'; // choice = a player decision variable (a lever)
