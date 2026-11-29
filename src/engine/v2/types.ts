@@ -1549,6 +1549,9 @@ export interface PlayerPolicies {
    *  On: once a day the idle shares (unallocated, training no run uses, serving no product needs, monitors beyond full
    *  coverage) move to the listed uses in equal parts, logged. */
   autoSplit: AutoSplitPolicy;
+  /** Locks on the Lab's compute allocation editor: locked uses (and the AI staff & safety block's total, `group`) are left
+   *  alone when you move another slider, and Auto-split never moves them. Absent = nothing locked (read via split.ts locksOf). */
+  splitLocks?: { lines: (keyof ComputeSplit)[]; group: boolean };
   /** UB-5c "Lend idle training compute" (DECISIONS; off by default, absent = off): training compute no run uses goes
    *  to research experiments and returns the moment a run trains (models/runs.ts lentTrainingH100e). */
   lendTraining?: boolean;

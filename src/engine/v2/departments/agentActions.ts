@@ -24,6 +24,7 @@ import { believedResultThreat, believedSabotage } from '../safety/covert';
 import { resultsPerYearAt } from '../safety/agendas';
 import { underControl, useControl, type ControlReadout } from '../safety/oversight';
 import { autoWatcher } from '../safety/trusted';
+import { locksOf } from './split';
 import type { ComputeSplit, ActionDef, AgentPackage, AgentUse, CostLine, GameStateV2, ModelVersion, ProductionReadout } from '../types';
 import {
   agentSplitShare, agentVersion, capShare, monitorBudget, syncInternalControl, monitorH100e, monitorStrength, monitorVersion, riskBadges, type MonitorBudget,
@@ -65,10 +66,19 @@ export function withAgentChange(s: GameStateV2, use: AgentUse, c: AgentChange): 
   return a;
 }
 
+/** A locked Lab line stops this compute change: the safety agents' change takes from / gives to the safety research line;
+ *  the research mix moves compute between routine and frontier. */
+export function computeChangeLocked(s: GameStateV2, use: AgentUse, c: AgentChange): boolean {
+  if (c.compute === undefined || use === 'eng') return false;
+  const lk = locksOf(s.player.policies).lines;
+  return use === 'safety' ? lk.includes('safety') : lk.includes('routine') || lk.includes('frontier');
+}
+
 /** The allocation with one package's compute change applied (copy; RD-A05a). */
 export function splitWithChange(s: GameStateV2, use: AgentUse, c: AgentChange): ComputeSplit {
   const sp = { ...s.player.split };
   if (c.compute === undefined || use === 'eng') return sp;
+  if (computeChangeLocked(s, use, c)) return sp;
   if (use === 'safety') {
     const v = Math.max(0, Math.min(sp.safetyAgents + sp.safety, c.compute));
     sp.safety -= v - sp.safetyAgents;
@@ -305,7 +315,10 @@ const AGENTS_SET: ActionDef = {
     s.player.agents = next;
     syncInternalControl(s);
     if (c.control !== undefined) ctx.log('company', `${AGENT_USE_DEF[use].name} agents: control layer ${c.control ? 'on' : 'off'}.`, 1);
-    if (c.compute !== undefined) s.player.split = splitWithChange(s, use, c);
+    if (c.compute !== undefined) {
+      if (computeChangeLocked(s, use, c)) ctx.log('company', `${AGENT_USE_DEF[use].name} agents: the compute change was not made: a line it would move is locked on Lab.`, 1);
+      s.player.split = splitWithChange(s, use, c);
+    }
     const v = agentVersion(s, use);
     const mon = monitorVersion(s, use);
     if (c.versionId !== undefined || c.monitorId !== undefined) ctx.log('company', `${AGENT_USE_DEF[use].name} agents: ${v?.name ?? 'none'}${mon ? `, monitored by ${mon.id === v?.id ? 'a copy of itself' : mon.name}${s.player.agents[use].monitorId === MONITOR_AUTO ? ' (auto: most capable trusted model)' : ''}` : ', no monitor'}.`, 1);

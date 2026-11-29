@@ -4,16 +4,17 @@
 // the scientists' capability / safety split and Best moves (ranked by days of progress a year, UB-2 rankMoves) with
 // "Won't help now". L2 tabs: Hiring & teams · AI staff & needs · Security. Reads beliefs, measurements and facts only.
 import { useMemo, useState, type ReactNode } from 'react';
-import { ChevronRight, GripVertical } from 'lucide-react';
+import { ChevronDown, ChevronRight, GripVertical, Lock, LockOpen } from 'lucide-react';
 import { store } from '../store';
 import {
   AUTO_SPLIT_USES, autoSplitPlan, engAllocView, lentTrainingH100e, fillWeeks, fullTeamPayroll, idleShares, idleTeams, rankMoves, reAllocView,
   responseCurves, RESPONSE_SCALES, safReAllocView, SPLIT_KEYS, SPLIT_LABEL, teamGain, teamsOfKey, workTypeViews,
 } from '../../../engine/v2';
 import type { AutoSplitUse } from '../../../engine/v2/departments/autoSplit';
+import { lineLocked, locksOf, moveSplit, SPLIT_GROUP, splitRange } from '../../../engine/v2/departments/split';
 import type { ComputeSplit, GameStateV2, Move, RankedMove, TeamKey, WorkTypeView } from '../../../engine/v2';
 import { TEAM_SIZE } from '../../../data/v2/teams';
-import { ActBtn, Slider, Term, Tip, TipCard } from '../ui';
+import { ActBtn, Term, Tip, TipCard } from '../ui';
 import { Card, PanelHead, Ref, tabOf, Tabs } from '../kit';
 import * as F from '../fmt';
 import { ICON } from '../icons';
@@ -31,8 +32,8 @@ const GROUP: Record<Key, Group> = {
   safetyAgents: 'saf', safety: 'saf', monitors: 'saf', serving: 'prod', idle: 'idle',
 };
 const AI: Partial<Record<Key, string>> = { engineering: 'Engineering', routine: 'Experiments', frontier: 'Ideas', safetyAgents: 'Safety' };
-/** The small uses the magnified inset shows (AI staff by job, Safety work, Safeguards). */
-const INSET: Key[] = ['engineering', 'routine', 'frontier', 'safetyAgents', 'safety', 'monitors'];
+const GROUP_LABEL = 'AI staff & safety';
+const inGroup = (k: Key) => SPLIT_GROUP.includes(k);
 const SHORT: Partial<Record<Key, string>> = { experiments: 'Experiments', idle: 'Not allocated' };
 const LABEL = (k: Key) => (k === 'idle' ? 'Not allocated' : SPLIT_LABEL[k]);
 const TERM: Record<Key, string> = {
@@ -110,11 +111,11 @@ function SegBox({ g, online, inset, label, onPick }: { g: Seg; online: number; i
 function AllocBar({ s, edit, setEdit }: { s: GameStateV2; edit: Key | 'auto' | null; setEdit: (k: Key | 'auto' | null) => void }) {
   const { segs, online, idle } = segments(s);
   const total = segs.reduce((a, g) => a + g.share, 0) || 1;
-  const insetSum = segs.filter((g) => INSET.includes(g.k)).reduce((a, g) => a + g.share, 0);
+  const insetSum = segs.filter((g) => inGroup(g.k)).reduce((a, g) => a + g.share, 0);
   const useInset = insetSum < 0.15;
   const groups = (['cap', 'saf', 'prod'] as const).map((gk) => ({ gk, v: segs.filter((g) => GROUP[g.k] === gk).reduce((a, g) => a + g.share, 0) }));
   // Where the inset's cluster sits in the bar (percent of the bar).
-  const before = segs.slice(0, ORDER.indexOf(INSET[0])).reduce((a, g) => a + g.share, 0) / total;
+  const before = segs.slice(0, ORDER.indexOf(SPLIT_GROUP[0])).reduce((a, g) => a + g.share, 0) / total;
   const width = insetSum / total;
   const auto = s.player.policies.autoSplit;
   const pick = (k: Key) => setEdit(edit === k ? null : k);
@@ -122,20 +123,23 @@ function AllocBar({ s, edit, setEdit }: { s: GameStateV2; edit: Key | 'auto' | n
   let cluster: Seg[] = [];
   const flush = () => {
     if (!cluster.length) return;
-    bar.push(<div key="clu" className="lab-clu" style={{ flex: `${Math.max(insetSum, 0.0001) * 1000} 0 0` }} data-test="alloc-cluster">{cluster.map((g) => <SegBox key={g.k} g={g} online={online} onPick={pick} />)}</div>);
+    bar.push(
+      <div key="clu" className="lab-clu" style={{ flex: `${Math.max(insetSum, 0.0001) * 1000} 0 0` }} data-test="alloc-cluster">
+        {cluster.map((g) => <SegBox key={g.k} g={g} online={online} onPick={pick} />)}
+        {!useInset && insetSum > 0 && <span className="lab-clu-name"><b>{GROUP_LABEL}</b><span>{pc(insetSum)} · {F.h100e(insetSum * online)}</span></span>}
+      </div>,
+    );
     cluster = [];
   };
   for (const g of segs) {
-    if (useInset && INSET.includes(g.k)) { cluster.push(g); continue; }
+    if (inGroup(g.k)) { cluster.push(g); continue; }
     flush();
     if (g.k === 'idle' && g.share <= 0) continue;
     bar.push(<SegBox key={g.k} g={g} online={online} label={g.share / total > 0.06} onPick={pick} />);
   }
   flush();
-  const inset = segs.filter((g) => INSET.includes(g.k));
-  const nAi = inset.filter((g) => AI[g.k]).length;
+  const inset = segs.filter((g) => inGroup(g.k));
   const insetFlex = (g: Seg) => Math.max(g.share / Math.max(1e-9, insetSum), 0.13) * 1000;
-  const insetTotal = inset.reduce((a, g) => a + insetFlex(g), 0);
   const insetL = Math.max(0, Math.min(1 - 0.5, before + width / 2 - 0.25));
   return (
     <Card id="ctl-split" home="split" className="lab-alloc" title={<span className="row-i"><ICON.compute size={16} /><Term id="split">Compute allocation</Term></span>}
@@ -170,7 +174,7 @@ function AllocBar({ s, edit, setEdit }: { s: GameStateV2; edit: Key | 'auto' | n
               <path d={`M${before * 100} 0 L${insetL * 100} 30 M${(before + width) * 100} 0 L${(insetL + 0.5) * 100} 30`} stroke="#5d6f88" strokeWidth={1.2} strokeDasharray="3 3" fill="none" vectorEffect="non-scaling-stroke" />
             </svg>
             <div className="lab-lens" style={{ marginLeft: `${insetL * 100}%` }} data-test="alloc-inset">
-              <div className="lab-lgrp"><div style={{ width: `${(inset.slice(0, nAi).reduce((a, g) => a + insetFlex(g), 0) / insetTotal) * 100}%` }}><ICON.agents size={12} /> <Term id="agentPackage">AI staff</Term></div></div>
+              <div className="lab-lgrp"><div style={{ width: '100%' }}><ICON.agents size={12} /> {GROUP_LABEL}</div></div>
               <div className="lab-lbar">{inset.map((g) => <div key={g.k} style={{ flex: `${insetFlex(g)} 0 0`, display: 'flex' }}><SegBox g={g} online={online} inset onPick={pick} /></div>)}</div>
               <div className="lab-llab">{inset.map((g) => (
                 <Tip key={g.k} as="div" style={{ flex: `${insetFlex(g)} 0 0` }} content={() => <SegTip g={g} online={online} />}>
@@ -186,42 +190,77 @@ function AllocBar({ s, edit, setEdit }: { s: GameStateV2; edit: Key | 'auto' | n
   );
 }
 
-/** L2: the allocation editor (opens from the bar). Every use a share of compute online; Apply with a before → after
- *  preview (the action's own preview); the idle policy below. Safeguards is set on Safety › Safeguards (read-only). */
+/** L2: the allocation editor (opens from the bar). Two levels: the top-level uses, and inside "AI staff & safety" its six
+ *  lines. A slider sets its row exactly and rescales only the unlocked rows at the same level (engine moveSplit); the
+ *  percentages shown are exactly what Apply sets. Locks (saved with the game) keep a row, or the whole group, out of it.
+ *  Safeguards is set on Safety › Safeguards (read-only, always locked here). */
 function AllocEditor({ s, focus, close }: { s: GameStateV2; focus: Key | 'auto'; close: () => void }) {
   const p = s.player;
   const cur = p.split;
+  const locks = locksOf(p.policies);
   const [alloc, setAlloc] = useState<ComputeSplit>(cur);
-  const sum = SPLIT_KEYS.reduce((a, k) => a + Math.max(0, alloc[k]), 0) || 1;
-  const norm = Object.fromEntries(SPLIT_KEYS.map((k) => [k, Math.max(0, alloc[k]) / sum])) as unknown as ComputeSplit;
-  const changed = SPLIT_KEYS.some((k) => Math.abs(norm[k] - cur[k]) > 1e-4);
+  const [open, setOpen] = useState(true);
+  const changed = SPLIT_KEYS.some((k) => Math.abs(alloc[k] - cur[k]) > 1e-4);
   const warns: string[] = [];
-  if (norm.training <= 1e-4 && p.models.runs.some((r) => r.status === 'running')) warns.push('Running training runs pause: no training compute');
-  if (norm.serving <= 1e-4 && p.deployments.some((d) => d.status === 'live' && d.channel !== 'internal' && d.channel !== 'open')) warns.push('Every product is limited by serving compute: none allocated');
+  if (alloc.training <= 1e-4 && p.models.runs.some((r) => r.status === 'running')) warns.push('Running training runs pause: no training compute');
+  if (alloc.serving <= 1e-4 && p.deployments.some((d) => d.status === 'live' && d.channel !== 'internal' && d.channel !== 'open')) warns.push('Every product is limited by serving compute: none allocated');
   const online = p.computeOnline;
+  const groupOf = (sp: ComputeSplit) => SPLIT_GROUP.reduce((a, k) => a + sp[k], 0);
+  const setLocks = (lines: Key[], group: boolean) => store.act('split.setLocks', { lines: lines.join(','), group });
+  const lockBtn = (id: string, on: boolean, toggle: () => void, always?: boolean) => (
+    <Tip content={() => <TipCard title={on || always ? 'Locked' : 'Unlocked'}>{always ? 'Set on Safety › Safeguards.' : 'Locked: other changes leave this alone.'}</TipCard>}>
+      <button className={`lab-lock ${on || always ? 'on' : ''}`} data-lock={id} disabled={always} aria-pressed={on || !!always} aria-label={`Lock ${id}`} onClick={toggle}>
+        {on || always ? <Lock size={13} /> : <LockOpen size={13} />}
+      </button>
+    </Tip>
+  );
+  const row = (k: Key | 'group', member?: boolean) => {
+    const isGroup = k === 'group';
+    const key = k as Key;
+    const val = isGroup ? groupOf(alloc) : alloc[key];
+    const was = isGroup ? groupOf(cur) : cur[key];
+    const r = splitRange(alloc, locks, isGroup ? 'group' : key);
+    const on = isGroup ? locks.group : lineLocked(locks, key);
+    const label = isGroup ? GROUP_LABEL : LABEL(key);
+    const diff = Math.abs(val - was) > 1e-4;
+    const why = r.off === 'locked' ? 'Locked: unlock it to move it.' : 'Every other row here is locked: nothing to give or take.';
+    const max = Math.max(r.min, Math.min(r.max, Math.max(0.05, was * 4)));
+    return (
+      <div key={k} className={`alloc-row split-row ${member ? 'sub' : ''} ${isGroup ? 'group' : ''} ${focus === k ? 'focus' : ''}`} id={`ctl-split-${k}`} data-test={isGroup ? 'alloc-group' : undefined}>
+        <span className="alloc-label">
+          {isGroup && <button className="lab-chev" aria-label={open ? 'Collapse' : 'Expand'} data-test="alloc-group-toggle" onClick={() => setOpen(!open)}>{open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</button>}
+          <span className="dot" style={{ background: isGroup ? SPHERE.saf : COLOR[key] }} />{isGroup ? label : <Term id={TERM[key]}>{label}</Term>}
+        </span>
+        {key === 'monitors' && !isGroup
+          ? <span className="small dim" style={{ width: 220 }}><Ref id="safeguards" to={{ panel: 'safety' }}>set by safeguards</Ref></span>
+          : (
+            <Tip content={() => r.off ? <TipCard title={label}>{why}</TipCard> : <TipCard title={label} value={pc(val)} rows={[{ label: 'Now', value: `${pc(was)} · ${F.h100e(was * online)} H100e` }, { label: 'Most it can take', value: pc(r.max) }]}>{isGroup ? 'The total for the AI staff and safety lines below; they share it.' : WHAT[key]} Moving it changes only the unlocked rows beside it.</TipCard>}>
+              <input className="slider" type="range" style={{ width: 220 }} min={r.min} max={max} step={0.0005} value={Math.min(val, max)} disabled={!!r.off}
+                onChange={(e) => setAlloc(moveSplit(alloc, locks, isGroup ? 'group' : key, Number(e.target.value)))} />
+            </Tip>
+          )}
+        <Tip content={() => <TipCard title={label} value={pc(val)} rows={[{ label: 'Now', value: `${pc(was)} · ${F.h100e(was * online)} H100e` }, { label: 'After apply', value: `${pc(val)} · ${F.h100e(val * online)} H100e` }]}>{isGroup ? 'Share of your compute online.' : `${WHAT[key]} Share of your compute online.`}</TipCard>}>
+          <span className="alloc-val num">{pc(val)}</span>
+        </Tip>
+        {lockBtn(k, on, () => (isGroup ? setLocks(locks.lines, !locks.group) : setLocks(on ? locks.lines.filter((x) => x !== key) : [...locks.lines, key], locks.group)), key === 'monitors' && !isGroup)}
+        <span className={`num small ${diff ? 'tone-warn' : 'dim'}`}>{diff ? `was ${pc(was)}` : `${F.h100e(was * online)} H100e`}</span>
+      </div>
+    );
+  };
   return (
     <div className="lab-editor" data-test="alloc-editor">
       <div className="lab-ed-rows">
-        {ORDER.map((k) => (
-          <div key={k} className={`alloc-row split-row ${focus === k ? 'focus' : ''}`} id={`ctl-split-${k}`}>
-            <span className="alloc-label"><span className="dot" style={{ background: COLOR[k] }} /><Term id={TERM[k]}>{LABEL(k)}</Term></span>
-            {k === 'monitors'
-              ? <span className="small dim" style={{ width: 220 }}><Ref id="safeguards" to={{ panel: 'safety' }}>set by safeguards</Ref></span>
-              : <Slider value={alloc[k]} min={0} max={Math.min(1, Math.max(0.05, cur[k] * 4))} step={0.0005} onChange={(v) => setAlloc({ ...alloc, [k]: v })} width={220} />}
-            <Tip content={() => <TipCard title={LABEL(k)} value={pc(norm[k])} rows={[{ label: 'Now', value: `${pc(cur[k])} · ${F.h100e(cur[k] * online)} H100e` }, { label: 'After apply', value: `${pc(norm[k])} · ${F.h100e(norm[k] * online)} H100e` }]}>{WHAT[k]} Share of your compute online.</TipCard>}>
-              <span className="alloc-val num">{pc(norm[k])}</span>
-            </Tip>
-            <Tip content={() => <TipCard title={LABEL(k)} value={`${F.h100e(cur[k] * online)} H100e`}>{Math.abs(norm[k] - cur[k]) > 1e-4 ? `Now ${pc(cur[k])}; Apply sets ${pc(norm[k])}.` : 'Compute on this use today.'}</TipCard>}>
-              <span className={`num small ${Math.abs(norm[k] - cur[k]) > 1e-4 ? 'tone-warn' : 'dim'}`}>{Math.abs(norm[k] - cur[k]) > 1e-4 ? `was ${pc(cur[k])}` : `${F.h100e(cur[k] * online)} H100e`}</span>
-            </Tip>
-          </div>
-        ))}
+        {(['training', 'synthetic', 'experiments'] as Key[]).map((k) => row(k))}
+        {row('group')}
+        {open && <div className="lab-ed-sub">{SPLIT_GROUP.map((k) => row(k, true))}</div>}
+        {row('serving')}
+        {row('idle')}
       </div>
       <LendRow s={s} />
       <AutoSplitRow s={s} focus={focus === 'auto'} />
       {warns.map((w) => <div key={w} className="small tone-warn" data-test="split-warn">{w}</div>)}
       <div className="btn-row">
-        <ActBtn id="setSplit" params={{ ...norm }} label={changed ? 'Apply allocation' : 'Allocation (no change)'} primary={changed} onDone={() => setAlloc(s.player.split)} />
+        <ActBtn id="setSplit" params={{ ...alloc }} label={changed ? 'Apply allocation' : 'Allocation (no change)'} primary={changed} onDone={() => setAlloc(s.player.split)} />
         <button className="btn btn-sm" data-test="alloc-reset" onClick={() => setAlloc(s.player.split)}>Reset</button>
         <button className="btn btn-sm" data-test="alloc-close" onClick={close}>Close</button>
       </div>
