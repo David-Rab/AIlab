@@ -4,6 +4,7 @@
 //   npx tsx scripts/v2/metrics.ts              check (never writes files)
 //   npx tsx scripts/v2/metrics.ts --write      regenerate the baseline from the current code (lock in improvements)
 //   npx tsx scripts/v2/metrics.ts --hotspots   informational: git commits per file x summed (cc-1), top 15
+//   npx tsx scripts/v2/metrics.ts --json F     also write the dashboard export to file F (combines with the modes above)
 //   npx tsx scripts/v2/metrics.ts --self-test  constructed in-memory cases, no repo files read
 // Parser: rolldown/utils (oxc). rolldown is a transitive dependency of vite 8, so there is no new dependency.
 import { execFileSync } from 'node:child_process';
@@ -15,7 +16,7 @@ import { parseSync } from 'rolldown/utils';
 export interface Src { path: string; code: string }
 interface N { type: string; start: number; end: number; [k: string]: unknown }
 interface Edge { from: string; to: string; typeOnly: boolean }
-interface Fn { key: string; file: string; name: string; line: number; cc: number }
+interface Fn { key: string; file: string; name: string; line: number; cc: number; lines: number }
 interface Escapes { asUnknownAs: number; any: number; nonNull: number; tsDirectives: number }
 export interface Baseline {
   _note?: string;
@@ -30,6 +31,10 @@ export interface Metrics {
   cycleFiles: number;
   cycleGroups: string[][];
   mutualPairs: Record<string, { ab: string; ba: string }>;
+  /** Runtime file-to-file imports between engine/v2 top-level folders, "a>b" -> count (both directions listed). */
+  folderEdgeCounts: Record<string, number>;
+  /** Files per engine/v2 top-level folder. */
+  folderFiles: Record<string, number>;
   fns: Fn[];
   escapes: Escapes;
 }
@@ -69,7 +74,7 @@ export function analyzeFile(src: Src): FileInfo {
     const t = node.type;
     let me = cur;
     if (FN_TYPES.has(t)) {
-      const rec = { file: src.path, name: str(asNode(node.id)?.name) || hint || '<anon>', line: lineOf(node.start), cc: 1 };
+      const rec = { file: src.path, name: str(asNode(node.id)?.name) || hint || '<anon>', line: lineOf(node.start), cc: 1, lines: lineOf(node.end) - lineOf(node.start) + 1 };
       raw.push(rec);
       me = rec;
     } else if (me) {
@@ -157,11 +162,17 @@ export function computeMetrics(files: Src[]): Metrics {
   const groups = sccs([...known].sort(), adj).sort((a, b) => b.length - a.length);
 
   const folderEdge = new Map<string, string>(); // "a>b" -> example edge
+  const folderEdgeCounts: Record<string, number> = {};
   for (const e of edges) {
     if (e.typeOnly) continue;
     const a = engineFolder(e.from), b = engineFolder(e.to);
-    if (a && b && a !== b && !folderEdge.has(`${a}>${b}`)) folderEdge.set(`${a}>${b}`, `${e.from} -> ${e.to}`);
+    if (a && b && a !== b) {
+      folderEdgeCounts[`${a}>${b}`] = (folderEdgeCounts[`${a}>${b}`] ?? 0) + 1;
+      if (!folderEdge.has(`${a}>${b}`)) folderEdge.set(`${a}>${b}`, `${e.from} -> ${e.to}`);
+    }
   }
+  const folderFiles: Record<string, number> = {};
+  for (const f of known) { const d = engineFolder(f); if (d) folderFiles[d] = (folderFiles[d] ?? 0) + 1; }
   const mutualPairs: Metrics['mutualPairs'] = {};
   for (const [k, ab] of folderEdge) {
     const [a, b] = k.split('>');
@@ -171,7 +182,7 @@ export function computeMetrics(files: Src[]): Metrics {
 
   const escapes: Escapes = { asUnknownAs: 0, any: 0, nonNull: 0, tsDirectives: 0 };
   for (const { info } of infos) for (const k of Object.keys(escapes) as (keyof Escapes)[]) escapes[k] += info.escapes[k];
-  return { files: files.length, layerViolations: [...viol].sort(), cycleFiles: groups.reduce((s, g) => s + g.length, 0), cycleGroups: groups, mutualPairs, fns: infos.flatMap((x) => x.info.fns), escapes };
+  return { files: files.length, layerViolations: [...viol].sort(), cycleFiles: groups.reduce((s, g) => s + g.length, 0), cycleGroups: groups, mutualPairs, folderEdgeCounts, folderFiles, fns: infos.flatMap((x) => x.info.fns), escapes };
 }
 
 // ---- baseline and ratchet ----------------------------------------------------------------------------------------------
@@ -274,15 +285,51 @@ function loadSources(): Src[] {
   return out.sort((a, b) => (a.path < b.path ? -1 : 1));
 }
 
-function hotspots(m: Metrics): void {
+interface Hotspot { file: string; commits: number; cx: number; lines: number; maxFn: number }
+function hotspotRows(m: Metrics, srcs: Src[]): Hotspot[] {
   const log = execFileSync('git', ['log', '--no-merges', '--name-only', '--format='], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28 });
   const commits = new Map<string, number>();
   for (const l of log.split('\n')) if (l.startsWith('src/')) commits.set(l, (commits.get(l) ?? 0) + 1);
   const cx = new Map<string, number>();
   for (const f of m.fns) cx.set(f.file, (cx.get(f.file) ?? 0) + f.cc - 1);
-  const rows = [...cx].map(([f, c]) => ({ f, c, n: commits.get(f) ?? 0 })).filter((r) => r.n > 0).sort((a, b) => b.n * b.c - a.n * a.c).slice(0, 15);
+  const maxFn = new Map<string, number>();
+  for (const f of m.fns) maxFn.set(f.file, Math.max(maxFn.get(f.file) ?? 0, f.cc));
+  const lineCount = new Map(srcs.map((s) => [s.path, s.code.split('\n').length]));
+  return [...cx].map(([f, c]) => ({ file: f, commits: commits.get(f) ?? 0, cx: c, lines: lineCount.get(f) ?? 0, maxFn: maxFn.get(f) ?? 0 }))
+    .filter((r) => r.commits > 0).sort((a, b) => b.commits * b.cx - a.commits * a.cx).slice(0, 15);
+}
+function hotspots(m: Metrics, srcs: Src[]): void {
   console.log('--- hotspots (informational): commits x summed (cc-1) ---');
-  for (const r of rows) console.log(`  ${String(r.n * r.c).padStart(7)}  commits=${String(r.n).padStart(3)} cx=${String(r.c).padStart(4)}  ${r.f}`);
+  for (const r of hotspotRows(m, srcs)) console.log(`  ${String(r.commits * r.cx).padStart(7)}  commits=${String(r.commits).padStart(3)} cx=${String(r.cx).padStart(4)}  ${r.file}`);
+}
+
+/** Dashboard export (--json F): the four checks with their baselines, top functions, hotspots and folder coupling. */
+function exportJson(m: Metrics, srcs: Src[], file: string): void {
+  const b = existsSync(BASELINE_PATH) ? (JSON.parse(readFileSync(BASELINE_PATH, 'utf8')) as Baseline) : null;
+  const over = m.fns.filter((f) => f.cc > LIMIT).length;
+  const e = m.escapes;
+  const eb = b?.escapes;
+  const row = (id: string, label: string, value: number, baseline: number | null) => ({ id, label, value, baseline, lowerIsBetter: true });
+  const metrics = [
+    row('cycleFiles', 'Files in runtime cycles', m.cycleFiles, b?.cycles.cycleFiles ?? null),
+    row('mutualPairs', 'Mutual folder pairs', Object.keys(m.mutualPairs).length, b?.cycles.mutualPairs.length ?? null),
+    row('overLimit', `Functions over complexity ${LIMIT}`, over, b ? Object.keys(b.complexity.functions).length : null),
+    row('escapes', 'Type escapes', e.asUnknownAs + e.any + e.nonNull + e.tsDirectives, eb ? eb.asUnknownAs + eb.any + eb.nonNull + eb.tsDirectives : null),
+    row('asUnknownAs', 'as unknown as', e.asUnknownAs, eb?.asUnknownAs ?? null),
+    row('any', 'any', e.any, eb?.any ?? null),
+    row('nonNull', 'Non-null assertions', e.nonNull, eb?.nonNull ?? null),
+    row('tsDirectives', 'ts directives', e.tsDirectives, eb?.tsDirectives ?? null),
+  ];
+  const out = {
+    metrics,
+    topFunctions: [...m.fns].sort((x, y) => y.cc - x.cc).slice(0, 15).map((f) => ({ file: f.file, line: f.line, name: f.name, cc: f.cc, lines: f.lines })),
+    hotspots: hotspotRows(m, srcs),
+    folders: Object.entries(m.folderFiles).sort().map(([id, files]) => ({ id, files })),
+    folderEdges: Object.entries(m.folderEdgeCounts).sort().map(([k, imports]) => ({ from: k.split('>')[0], to: k.split('>')[1], imports })),
+    mutualPairs: Object.keys(m.mutualPairs).sort().map((k) => k.split('<->')),
+  };
+  writeFileSync(file, JSON.stringify(out));
+  console.log(`wrote ${file}`);
 }
 
 // ---- self-test -------------------------------------------------------------------------------------------------------
@@ -312,8 +359,11 @@ function selfTest(): boolean {
 function main(): void {
   const args = new Set(process.argv.slice(2));
   if (args.has('--self-test')) { process.exit(selfTest() ? 0 : 1); }
-  const m = computeMetrics(loadSources());
-  if (args.has('--hotspots')) { hotspots(m); return; }
+  const srcs = loadSources();
+  const m = computeMetrics(srcs);
+  const ji = process.argv.indexOf('--json');
+  if (ji >= 0) exportJson(m, srcs, process.argv[ji + 1]);
+  if (args.has('--hotspots')) { hotspots(m, srcs); return; }
   if (args.has('--write')) {
     writeFileSync(BASELINE_PATH, JSON.stringify(makeBaseline(m), null, 2) + '\n');
     console.log(`OK baseline written: ${path.relative(ROOT, BASELINE_PATH)}`);

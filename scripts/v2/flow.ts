@@ -1,10 +1,12 @@
 // Data-flow guard and input map (ARCHITECTURE.md S1). What it guards: which part of the game state each engine system
-// (and each player action) reads and writes, by owning group (EngineSystem.system / ActionDef.system). A path written by
-// two groups is a place where one part cannot be calibrated or reasoned about alone, so the set of such shared writes
+// (and each player action) reads and writes, by the designer's units (scripts/v2/arch-units.ts: SYSTEM_UNIT maps engine
+// system ids, every action is the lab's). Wiring (clock, director, endings, recorder) counts for writes, but its reads are
+// not inputs. A path written by two units is a place where one part cannot be calibrated or reasoned about alone, so the set of such shared writes
 // may not grow (FAIL `flow cross-writes`). Growth in a system's or action's cross-group input count only WARNs: reach
 // shifts when fixtures are regenerated. It also generates design/arch/INPUT-MAP.md, the input map for the S2 review.
 //   npx tsx scripts/v2/flow.ts           check against scripts/v2/flow-baseline.json (writes nothing)
 //   npx tsx scripts/v2/flow.ts --write   regenerate the baseline and the map from the current code
+//   npx tsx scripts/v2/flow.ts --json F  also write the dashboard export to file F (with or without --write)
 // Method: each system's run() and each action's apply() gets a recording Proxy of the state (paths: array index -> [],
 // id-keyed records -> {}, depth 3) and a recording ctx.memo. Recording must not change behaviour: a plain run on a clone
 // has to end in the same stateHash (FAIL `flow: recording changed behaviour` otherwise).
@@ -17,8 +19,12 @@ import { deserialize, stateHash } from '../../src/engine/v2/core/save';
 import { act, tick } from '../../src/engine/v2/core/loop';
 import type { SystemCtx } from '../../src/engine/v2/types';
 import { FIXTURE_DIR, HERE, check, finish } from './lib';
+import { ACTION_UNIT, PLANNED_MOVES, SYSTEM_UNIT, UNITS } from './arch-units';
+import type { UnitId } from './arch-units';
 
 const WRITE = process.argv.includes('--write');
+const jiArg = process.argv.indexOf('--json');
+const JSON_OUT = jiArg >= 0 ? process.argv[jiArg + 1] : undefined;
 const FIXTURES = ['day400', 'day900'];
 const DAYS = 100;
 const BASELINE = join(HERE, 'flow-baseline.json');
@@ -27,9 +33,9 @@ const MAXD = 3;
 /** Time, setup, randomness and bookkeeping everybody touches: listed in the map, not counted as coupling. */
 const BASIC = (p: string) => /^(time|setup|rng|causes|log|headlines|series|flags|tutorial|version|schemaRev|decisions|player[.]actionDay)(\.|$)/.test(p);
 
-interface Actor { key: string; group: string; r: Set<string>; w: Set<string> }
+interface Actor { key: string; group: UnitId; r: Set<string>; w: Set<string> }
 const actors = new Map<string, Actor>();
-const actorOf = (key: string, group: string) => {
+const actorOf = (key: string, group: UnitId) => {
   let a = actors.get(key);
   if (!a) actors.set(key, (a = { key, group, r: new Set(), w: new Set() }));
   return a;
@@ -95,7 +101,9 @@ const plainHash = states.map((s) => {
 
 for (const sys of SYSTEMS) {
   const orig = sys.run.bind(sys);
-  const a = actorOf('system:' + sys.id, sys.system);
+  const unit = SYSTEM_UNIT[sys.id];
+  if (unit === undefined) check(false, `flow: unmapped system ${sys.id}`, 'add it to SYSTEM_UNIT in scripts/v2/arch-units.ts');
+  const a = actorOf('system:' + sys.id, unit ?? 'wiring');
   sys.run = (s, ctx) => {
     cur = a;
     try {
@@ -107,7 +115,7 @@ for (const sys of SYSTEMS) {
 }
 for (const ad of ACTIONS) {
   const orig = ad.apply.bind(ad);
-  const a = actorOf('action:' + ad.id, ad.system);
+  const a = actorOf('action:' + ad.id, ACTION_UNIT);
   ad.apply = (s, ctx, p) => {
     cur = a;
     try {
@@ -139,16 +147,18 @@ for (const a of actors.values()) {
   for (const p of a.w) (W.get(p) ?? W.set(p, new Set()).get(p)!).add(a);
   for (const p of a.r) (R.get(p) ?? R.set(p, new Set()).get(p)!).add(a);
 }
-const groupsOf = (s: Set<Actor> | undefined) => [...new Set([...(s ?? [])].map((a) => a.group))].sort();
-const groups = [...new Set([...actors.values()].map((a) => a.group))].sort();
+const groupsOf = (s: Set<Actor> | undefined): UnitId[] => [...new Set([...(s ?? [])].map((a) => a.group))].sort();
+const groups = UNITS.map((u) => u.id).filter((id) => [...actors.values()].some((a) => a.group === id));
 const counted = (p: string) => !BASIC(p);
 const writtenPaths = [...W.keys()].filter(counted).sort();
 const cross = writtenPaths.filter((p) => groupsOf(W.get(p)).length >= 2);
 const flow: Record<string, number> = {};
+/** Reading units of a path; wiring reads are not inputs. */
+const readerUnits = (p: string) => groupsOf(R.get(p)).filter((g) => g !== 'wiring');
 for (const p of writtenPaths)
-  for (const a of groupsOf(W.get(p))) for (const b of groupsOf(R.get(p))) if (a !== b) flow[a + '>' + b] = (flow[a + '>' + b] ?? 0) + 1;
+  for (const a of groupsOf(W.get(p))) for (const b of readerUnits(p)) if (a !== b) flow[a + '>' + b] = (flow[a + '>' + b] ?? 0) + 1;
 /** Paths an actor reads that some other group writes. */
-const inputsOf = (a: Actor) => [...a.r].filter(counted).filter((p) => groupsOf(W.get(p)).some((g) => g !== a.group)).sort();
+const inputsOf = (a: Actor) => a.group === 'wiring' ? [] : [...a.r].filter(counted).filter((p) => groupsOf(W.get(p)).some((g) => g !== a.group)).sort();
 const inCount: Record<string, number> = {};
 for (const a of [...actors.values()].sort((x, y) => x.key.localeCompare(y.key))) inCount[a.key] = inputsOf(a).length;
 
@@ -157,7 +167,7 @@ function mapText(): string {
   const L: string[] = [];
   L.push('# Input map: what reads and writes what', '');
   L.push(`Generated by \`npm run flow -- --write\` (scripts/v2/flow.ts). Do not edit by hand.`, '');
-  L.push(`Recorded on fixtures ${FIXTURES.join(' and ')}, ${DAYS} days each, plus every available player action applied once per fixture (${ran.join(' / ')} applied). Groups are the \`system\` field of each engine system and action. Paths use \`[]\` for array indices and \`{}\` for id-keyed records, depth 3. Basics (time, setup, rng, causes, log, headlines, series, flags, tutorial, version, schemaRev, decisions) are not counted.`, '');
+  L.push(`Recorded on fixtures ${FIXTURES.join(' and ')}, ${DAYS} days each, plus every available player action applied once per fixture (${ran.join(' / ')} applied). Groups are the designer's units (scripts/v2/arch-units.ts); wiring writes count but wiring reads are not inputs. Paths use \`[]\` for array indices and \`{}\` for id-keyed records, depth 3. Basics (time, setup, rng, causes, log, headlines, series, flags, tutorial, version, schemaRev, decisions) are not counted.`, '');
   L.push('## Group to group: distinct state paths one group writes and another reads', '');
   L.push('| from \\ to | ' + groups.join(' | ') + ' |', '|---|' + groups.map(() => '---:|').join(''));
   for (const a of groups) L.push(`| **${a}** | ` + groups.map((b) => (a === b ? '·' : String(flow[a + '>' + b] ?? ''))).join(' | ') + ' |');
@@ -173,7 +183,7 @@ function mapText(): string {
     for (const p of [...mineR.keys()].sort()) L.push(`| \`${p}\` | ${groupsOf(W.get(p)).filter((x) => x !== g).join(', ')} | ${mineR.get(p)!.map((a) => a.key).sort().join(', ')} |`);
     L.push('', `### ${g} writes that other groups read`, '', '| path | read by groups |', '|---|---|');
     for (const p of writtenPaths) if (groupsOf(W.get(p)).includes(g)) {
-      const rd = groupsOf(R.get(p)).filter((x) => x !== g);
+      const rd = readerUnits(p).filter((x) => x !== g);
       if (rd.length) L.push(`| \`${p}\` | ${rd.join(', ')} |`);
     }
   }
@@ -192,6 +202,24 @@ const current: Baseline = {
 const topIn = Object.entries(inCount).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 5);
 console.log(`flow: ${writtenPaths.length} written paths (depth ${MAXD}), ${cross.length} written by 2+ groups; actions applied ${ran.join(' / ')}; top inputs ${topIn.map(([k, n]) => `${k} ${n}`).join(', ')}`);
 
+if (JSON_OUT) {
+  const allPaths = [...new Set([...W.keys(), ...R.keys()])].sort();
+  const paths: Record<string, unknown> = {};
+  for (const p of allPaths) paths[p] = { writers: [...(W.get(p) ?? [])].map((a) => a.key).sort(), readers: [...(R.get(p) ?? [])].map((a) => a.key).sort(), writerUnits: groupsOf(W.get(p)), readerUnits: groupsOf(R.get(p)), basic: BASIC(p) };
+  const fl = new Map<string, string[]>();
+  for (const p of writtenPaths) for (const a of groupsOf(W.get(p))) for (const b of readerUnits(p)) if (a !== b) (fl.get(a + '>' + b) ?? fl.set(a + '>' + b, []).get(a + '>' + b)!).push(p);
+  const out = {
+    generatedFrom: { fixtures: FIXTURES, days: DAYS },
+    units: UNITS,
+    plannedMoves: PLANNED_MOVES,
+    actors: [...actors.values()].sort((x, y) => x.key.localeCompare(y.key)).map((a) => ({ key: a.key, unit: a.group, reads: [...a.r].sort(), writes: [...a.w].sort() })),
+    paths,
+    crossWrites: cross.map((p) => ({ path: p, units: groupsOf(W.get(p)), writers: [...W.get(p)!].map((a) => a.key).sort() })),
+    flows: [...fl].sort().map(([k, ps]) => ({ from: k.split('>')[0], to: k.split('>')[1], paths: ps })),
+  };
+  writeFileSync(JSON_OUT, JSON.stringify(out));
+  console.log(`wrote ${JSON_OUT}`);
+}
 if (WRITE) {
   writeFileSync(BASELINE, JSON.stringify(current, null, 1) + '\n');
   writeFileSync(MAP, mapText());
@@ -205,7 +233,7 @@ if (WRITE) {
     for (const g of groupsOf(W.get(p)))
       if (!(base.crossWrites[p] ?? []).includes(g)) bad.push(`${p}: new writer group ${g} (${[...W.get(p)!].filter((a) => a.group === g).map((a) => a.key).join(', ')})`);
   check(!bad.length, 'flow cross-writes', bad.length ? `${bad.length} new: ${bad.join('; ')}` : `${cross.length} shared quantities, none new`);
-  const gone = Object.keys(base.crossWrites).filter((p) => base.crossWrites[p].some((g) => !groupsOf(W.get(p)).includes(g)) || groupsOf(W.get(p)).length < 2);
+  const gone = Object.keys(base.crossWrites).filter((p) => base.crossWrites[p].some((g) => !(groupsOf(W.get(p)) as string[]).includes(g)) || groupsOf(W.get(p)).length < 2);
   if (gone.length) console.log(`  improved: ${gone.length} cross-group write(s) no longer shared (${gone.slice(0, 5).join(', ')}); run with --write to lock it in`);
   const worse = Object.entries(inCount).filter(([k, n]) => n > (base.inputs[k] ?? 0));
   const better = Object.entries(inCount).filter(([k, n]) => n < (base.inputs[k] ?? Infinity));
