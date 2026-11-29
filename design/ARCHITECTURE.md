@@ -1,6 +1,8 @@
 # Code architecture: layers and the metrics guard
 
-What the code's structure should be, how it's checked, and the plan to get there from today (baseline 2026-11-27).
+What the code's structure should be, how it's checked, and the staged plan to get there (first measured 2026-11-27,
+re-measured 2026-11-29). The aim is code that's cheaper to change, and parts of the simulation that can be
+calibrated on their own.
 
 ## Why
 
@@ -63,24 +65,88 @@ only ever shrinks. **Never use `--write` to accept a regression.** If a change t
 and says why in the commit message. `npm run metrics -- --hotspots` lists the files that are both complex and often
 changed: the best places to clean up.
 
-## Plan
+## Measurements behind the plan (master, 2026-11-29)
 
-1. **Guard and baseline** (done with this doc). Stops things getting worse; demands nothing of existing code.
-2. **Split `core/`** into kernel, wiring and views, and move the `*View.ts` files to the views layer. This only moves
-   files and changes import paths, so behaviour can't change. `tsc` catches every broken path, and fixtures and
-   `stateHash` must stay identical. It's low-risk and merges easily alongside other work, because git follows renamed
-   files. It makes the layers visible and enforceable, but does **not** shrink the 88-file cycle. Default: do it as the
-   first move of the first step-3 task.
-3. **Untangle the systems, area by area, as work passes through.** When a workstream is working in an area anyway,
-   its cleanup task untangles that area's pairs. Biggest pairs: models ↔ safety (30/47 imports), departments ↔ safety
-   (10/38), models ↔ departments (19/26), models ↔ production (13/14). This is **not** just moving files. A shared
-   formula moves down, or a derived value is read from `ctx.memo` or state instead of being called. Watch tick order:
-   computing a value once per tick instead of on demand mid-day can change results. `stateHash` catches that, but
-   the cause then has to be found. Run `--write` after each untangling. Safety (31 files in the cycle) is the core of
-   it, so schedule it deliberately before any big new safety work.
-4. **Complexity hotspots on touch**: when a task works in one of the top functions (`refPlay`, `endingView`,
-   `ration`, `computeMix`, `financeAutopilot`, …), it leaves that function split into named steps or a rule table.
-   No big cleanup pass.
+- **Imports:** 90 files in one runtime cycle, 55 mutually-importing folder pairs (43 two days earlier, with no guard
+  merged). Of 945 runtime imports between folders, the best possible folder order still has 174 pointing upward. About
+  40 of those go away by re-filing (action files up to wiring, `bookCash`/`fx`/`events/request` down to kernel), about
+  90 are single misplaced functions or constants, and about 45 are two real knots: models ↔ safety and models ↔
+  departments.
+- **Data flow** (a recording of which system reads and writes which state in a two-year idle game; the recording
+  leaves `stateHash` unchanged): who owns what is mostly clean. Only **11 of 268** written quantities have writers
+  from two or more groups: cash (compute systems pay into the books directly), the build queue and evals (research,
+  people, models and products), rival labs' compute and money (the compute market and capital systems as well as the
+  rivals), and deployments (safety framework and revenue). The real problem is **breadth of inputs**: a typical system
+  reads 6–20 quantities owned by 5–8 other groups, and nothing declares them. A lot of the coupling also runs through
+  function calls into other areas, not through state.
+- **What this means for calibration:** to run any part alone, you must supply everything it reads, and today the only
+  way to find out what that is is to read the code. The goal is not fewer links (a coupled world needs them). It's
+  that **each part's inputs are explicit, few and pluggable**, so any part can run with stand-ins for the rest.
+
+## Plan in stages
+
+**Interleaving rules**
+- Each stage is self-contained: it ends merged to master with its own checks green, and nothing is left half-done.
+  Any other development can happen between stages. From S0 on, the guard stops the structure getting worse meanwhile.
+- **Quiet window** = the stage changes import lines across the engine. Land it when few branches have engine changes
+  in flight (`git diff --name-only master...<branch> -- src/engine`). All other stages touch only their own area, so
+  schedule each one when that area isn't mid-flight.
+- Stages after S2 follow the designer's decisions from S2. The designer also chooses the order of the S3 and S5
+  sub-stages.
+- The tests that apply: tsc, each task's own targeted check, fixtures, and `stateHash` comparisons (TESTING.md).
+  Heavy runs happen only at the designer's say-so.
+
+| Stage | What | You get | Needs the designer | Size | Behaviour risk | Window |
+|---|---|---|---|---|---|---|
+| S0 | Guard live | Structure stops getting worse | no | 15 min | none | any |
+| S1 | Data-flow check + generated input map | A readable map of who reads what; new tangles are caught | no | 1 task | none | any |
+| S2 | Input map review | Decisions: intended vs accidental links, owners, layer order | **yes, 1–2 h, can be split** | session | none | any |
+| S3a–d | One owner per shared quantity | Cash, pipeline, rival labs and deployments each have one owner | review | 4 small tasks | low | per area |
+| S4a–b | Re-filing + misplaced pieces | Visible layers; upward imports 174 → about 45 | no | 1 + 2–3 tasks | none | **quiet** |
+| S5·group | Declared inputs + stand-in, one group at a time | **That group can be calibrated alone** | picks the order | 1–3 tasks per group | medium (tick order) | per area |
+
+**S0: Guard live.** Re-baseline `npm run metrics` to today's code and merge. Done when `test:quick` shows `metrics`
+passing on master.
+
+**S1: Data-flow check.** Turn the recording into `scripts/v2/flow.ts`. It plays one short idle game and one short bot
+game (so player actions are covered too) with the recording on, and checks that the recording changes nothing. It
+generates `design/arch/INPUT-MAP.md`, which lists in plain names, per group: what the group reads from each other
+group, what it writes that others read, and the shared quantities. The ratchet fails on a new quantity gaining
+writers from a second group, or on a system's cross-group inputs growing. Full tier (about 10–20 s). Tooling only.
+
+**S2: Input map review** (designer and lead). Go through the map group by group. Each link is marked *intended*
+(part of the model), *accidental* (code convenience) or *unsure*. Decide who owns each of the 11 shared quantities.
+Confirm the layer order of the systems, and the order for S3 and S5. Output: `design/arch/INPUT-DECISIONS.md`. It's a
+finite list and can be spread over several sessions.
+
+**S3: One owner per shared quantity.** Four independent sub-stages, in any order, each its own small task and merge:
+S3a cash (compute pays through finance's ledger), S3b the engineering pipeline (build queue and evals), S3c rival
+labs' compute and money, S3d deployments. Other parts send requests to the owner instead of writing the quantity
+directly. `stateHash` stays identical unless an S2 decision changes behaviour on purpose, and any drift is explained
+before the merge.
+
+**S4: Re-filing** (quiet window). S4a: split `core/` into kernel, wiring and views, move the action files up to
+wiring and the shared basics down to kernel. S4b: move the misplaced functions and constants, in 2–3 batches by area,
+from a destination list the lead writes using S2's layer order. Pure moves, so `stateHash` stays identical. Afterwards
+the guard's cycle check becomes "no import points up the declared order", using the remaining count as its baseline.
+
+**S5: Declared inputs, one group at a time.** This is the payoff. For a group the designer picks:
+- remove the accidental links marked in S2;
+- gather the intended inputs into one declared input, read once per tick, with other groups' derived values exposed
+  as state or memo rather than called;
+- add a stand-in for those inputs: fixed values, a scripted path, or a **replay recorded from a coupled game**. A
+  replay feeds only values the real game produces, so it follows the no-harness-only rule.
+
+S5 for a group is done when that group's systems run in a constructed test with only their declared inputs supplied,
+and the guard holds the input list at its baseline. After that, calibrating the group alone means running it with
+stand-ins for everything else. The first group gets an Opus design pass, because it sets the pattern; later groups
+follow it on Sonnet. The models ↔ safety and models ↔ departments import knots get resolved inside the S5 stages for
+those groups. The behaviour risk is tick order (a value computed once per tick instead of on demand mid-day). Any
+`stateHash` drift is explained before the merge.
+
+**Ongoing, not a stage:** when a task works in one of the hotspot functions (`refPlay`, `endingView`, `ration`,
+`computeMix`, `financeAutopilot`, …), it leaves that function split into named steps or a rule table. Coding briefs
+carry the paragraph below.
 
 ## For agent briefs
 
