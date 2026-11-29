@@ -234,3 +234,5 @@ a { color: var(--lab); }
 .crumb:hover { background: var(--wash); }
 .btn.openlab { margin: 10px 0 0; }
 .pnote { margin: 8px 0 0; }
+.tgl { background: var(--surface); border: 1px solid var(--border); border-radius: 7px; padding: 4px 11px; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; color: var(--ink2); }
+.tgl[aria-pressed="true"] { background: var(--ink); color: var(--surface); }

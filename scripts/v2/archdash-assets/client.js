@@ -203,6 +203,7 @@ const labSharedOf = (part) => D.labShared.filter((s) => s.inCrossWrites && s.wri
 // ---------- state ----------
 let tab = 'units';
 let sel = null; // { k: 'node'|'edge'|'dec'|'fn', id }
+let showOutside = false; // Lab view, All filter: also draw the lines between parts and outside units
 let filter = 'all'; // graph filter: all | decide | check (a selected decision with links forces decide)
 const sections = {};
 const levelEls = {};
@@ -266,7 +267,13 @@ function edgeSpecs() {
       const p = m.get(key); p.links.push(...e.links);
       if (e.from === p.from) p.ab += e.n; else p.ba += e.n;
     }
-    return [...m.values()].map((p) => ({ ...p, n: p.links.length }));
+    let all = [...m.values()].map((p) => ({ ...p, n: p.links.length }));
+    // Lab view: lines to outside units only when asked for (toggle, or the part / unit / line selected).
+    if (M.level === 'lab' && !showOutside) {
+      const isPart = (id) => !!P[id];
+      all = all.filter((p) => (isPart(p.from) && isPart(p.to)) || (sel && ((sel.k === 'node' && (p.from === sel.id || p.to === sel.id)) || (sel.k === 'edge' && sel.id === p.key))));
+    }
+    return all;
   }
   const st = mode === 'decide' ? 'decide' : 'check';
   const out = [];
@@ -445,6 +452,12 @@ function buildGraphCard(model) {
     b.addEventListener('click', () => { if (sel && sel.k === 'dec') sel = null; filter = id; refreshSel(); });
     filterSeg.append(b);
   });
+  if (lab) {
+    const ob = h('button', { class: 'tgl', 'aria-pressed': 'false' }, icon('route', 14), 'Outside links');
+    tip(ob, 'Also draw the lines between parts and outside units (always shown for a selected part or unit, and under To decide / Lead checks).');
+    ob.addEventListener('click', () => { showOutside = !showOutside; ob.setAttribute('aria-pressed', showOutside); refreshSel(); });
+    model.outsideBtn = ob;
+  }
   const gbtn = h('button', { 'aria-pressed': 'true' }, icon('network', 14), 'Graph'), tbtn = h('button', { 'aria-pressed': 'false' }, icon('table', 14), 'Table');
   const graphBox = h('div', 'graph' + (lab ? ' lab' : '')); graphBox.append(buildGraph(model));
   const tableBox = buildTable(model); tableBox.hidden = true;
@@ -455,8 +468,8 @@ function buildGraphCard(model) {
     : h('h2', '', term('Units', 'unit'));
   return h('div', 'card',
     h('div', 'toolbar', title, legend, h('div', 'seg', gbtn, tbtn)),
-    h('div', 'toolbar', filterSeg),
-    h('p', 'cap', lab ? 'Line = numbers two parts of your lab share, or a part and an outside unit; width = how many. Click a part or a line for the list.' : 'Line = numbers two units share; width = how many. Click a unit or a line for the list; double-click Your lab to open its parts.'), graphBox, tableBox);
+    h('div', 'toolbar', filterSeg, model.outsideBtn || null),
+    h('p', 'cap', lab ? 'Line = numbers two parts of your lab share, or a part and an outside unit; width = how many. Outside units show their lines when you select one or switch on Outside links. Click a part or a line for the list.' : 'Line = numbers two units share; width = how many. Click a unit or a line for the list; double-click Your lab to open its parts.'), graphBox, tableBox);
 }
 function buildUnits() {
   const sec = h('section');
