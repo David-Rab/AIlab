@@ -8,7 +8,7 @@ import type { ComputeSplit, EngineSystem, GameStateV2 } from '../types';
 import { idleTrainingShare } from '../models/runs';
 import { idleServing } from '../worldfx/revenue';
 import { monitorBudget } from './agents';
-import { autoLocked, normalizeSplit, SPLIT_KEYS, SPLIT_LABEL } from './split';
+import { autoLocked, locksOf, normalizeSplit, SPLIT_KEYS, SPLIT_LABEL } from './split';
 
 export type AutoSplitUse = Exclude<keyof ComputeSplit, 'idle'>;
 export const AUTO_SPLIT_USES = SPLIT_KEYS.filter((k): k is AutoSplitUse => k !== 'idle');
@@ -31,7 +31,7 @@ export function idleShares(s: GameStateV2): { unallocated: number; training: num
  *  (a listed use keeps its own idle part) and go to the listed uses in equal parts. */
 export function autoSplitPlan(s: GameStateV2): { next: ComputeSplit; moved: number } {
   const p = s.player;
-  const locks = p.policies.splitLocks;
+  const locks = locksOf(p.policies);
   const to = (p.policies.autoSplit?.to ?? []).filter((k) => AUTO_SPLIT_USES.includes(k) && !autoLocked(locks, k));
   const next = { ...p.split };
   if (!to.length) return { next, moved: 0 };

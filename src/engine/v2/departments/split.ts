@@ -124,11 +124,13 @@ export function withFixed(base: ComputeSplit, fixed: Partial<ComputeSplit>): Com
 /** The group "AI staff & safety": the six small uses the Lab shows as one block (its total is set on its own row). */
 const GROUP_TUPLE = ['engineering', 'routine', 'frontier', 'safetyAgents', 'safety', 'monitors'] as const;
 export const SPLIT_GROUP: readonly (keyof ComputeSplit)[] = GROUP_TUPLE;
-export type SplitLocks = PlayerPolicies['splitLocks'];
+export type SplitLocks = { lines: (keyof ComputeSplit)[]; group: boolean };
+const NO_LOCKS: SplitLocks = { lines: [], group: false };
+/** THE read of the player's locks (absent = nothing locked). */
+export const locksOf = (pol: PlayerPolicies): SplitLocks => pol.splitLocks ?? NO_LOCKS;
 /** A top-level editor row: a use outside the group, or the group as one. */
 export type SplitUnit = Exclude<keyof ComputeSplit, (typeof GROUP_TUPLE)[number]> | 'group';
 export const SPLIT_TOP: SplitUnit[] = ['training', 'synthetic', 'experiments', 'group', 'serving', 'idle'];
-export const noLocks = (): SplitLocks => ({ lines: [], group: false });
 
 /** Is this line locked for the editor? Safeguards (monitors) always is: it is set on Safety › Safeguards. */
 export const lineLocked = (l: SplitLocks, k: keyof ComputeSplit) => k === 'monitors' || l.lines.includes(k);
@@ -256,6 +258,13 @@ export function presetSplit(preset: SplitPreset, yr: number, cur?: ComputeSplit)
     for (const k of keys) out[k] = srcSum > 0 ? (g[grp] * src[k]) / srcSum : g[grp] / keys.length;
   }
   return normalizeSplit(out);
+}
+
+/** presetSplit with the locked lines (and a locked group's members) kept as they are: the preset's proportions apply to the rest. */
+export function presetSplitLocked(preset: SplitPreset, yr: number, cur: ComputeSplit, l: SplitLocks): ComputeSplit {
+  const next = presetSplit(preset, yr, cur);
+  const fixed = Object.fromEntries(SPLIT_KEYS.filter((k) => autoLocked(l, k)).map((k) => [k, cur[k]]));
+  return Object.keys(fixed).length ? withFixed(next, fixed) : next;
 }
 
 /** Apply an allocation for the player (normalised to 1, idle included). Any allocation is allowed: runs with no

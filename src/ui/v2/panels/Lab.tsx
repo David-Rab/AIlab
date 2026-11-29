@@ -11,7 +11,7 @@ import {
   responseCurves, RESPONSE_SCALES, safReAllocView, SPLIT_KEYS, SPLIT_LABEL, teamGain, teamsOfKey, workTypeViews,
 } from '../../../engine/v2';
 import type { AutoSplitUse } from '../../../engine/v2/departments/autoSplit';
-import { lineLocked, moveSplit, SPLIT_GROUP, splitRange } from '../../../engine/v2/departments/split';
+import { lineLocked, locksOf, moveSplit, SPLIT_GROUP, splitRange } from '../../../engine/v2/departments/split';
 import type { ComputeSplit, GameStateV2, Move, RankedMove, TeamKey, WorkTypeView } from '../../../engine/v2';
 import { TEAM_SIZE } from '../../../data/v2/teams';
 import { ActBtn, Term, Tip, TipCard } from '../ui';
@@ -199,7 +199,7 @@ function AllocBar({ s, edit, setEdit }: { s: GameStateV2; edit: Key | 'auto' | n
 function AllocEditor({ s, focus, close }: { s: GameStateV2; focus: Key | 'auto'; close: () => void }) {
   const p = s.player;
   const cur = p.split;
-  const locks = p.policies.splitLocks;
+  const locks = locksOf(p.policies);
   const [alloc, setAlloc] = useState<ComputeSplit>(cur);
   const [open, setOpen] = useState(true);
   const changed = SPLIT_KEYS.some((k) => Math.abs(alloc[k] - cur[k]) > 1e-4);
@@ -228,7 +228,7 @@ function AllocEditor({ s, focus, close }: { s: GameStateV2; focus: Key | 'auto';
     const why = r.off === 'locked' ? 'Locked: unlock it to move it.' : 'Every other row here is locked: nothing to give or take.';
     const max = Math.max(r.min, Math.min(r.max, Math.max(0.05, was * 4)));
     return (
-      <div key={k} className={`alloc-row split-row ${member ? 'sub' : ''} ${focus === k ? 'focus' : ''}`} id={`ctl-split-${k}`} data-test={isGroup ? 'alloc-group' : undefined}>
+      <div key={k} className={`alloc-row split-row ${member ? 'sub' : ''} ${isGroup ? 'group' : ''} ${focus === k ? 'focus' : ''}`} id={`ctl-split-${k}`} data-test={isGroup ? 'alloc-group' : undefined}>
         <span className="alloc-label">
           {isGroup && <button className="lab-chev" aria-label={open ? 'Collapse' : 'Expand'} data-test="alloc-group-toggle" onClick={() => setOpen(!open)}>{open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</button>}
           <span className="dot" style={{ background: isGroup ? SPHERE.saf : COLOR[key] }} />{isGroup ? label : <Term id={TERM[key]}>{label}</Term>}

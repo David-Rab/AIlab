@@ -4,7 +4,7 @@
 import { REFERENCE_BASE, REFERENCE_POST, STREAM_PERIOD_DAYS, STREAM_POOL_SHARE } from '../../../data/v2/runDesign';
 import { RE_OPS } from '../../../data/v2/research';
 import { decimalYear } from '../core/time';
-import { SPLIT_KEYS, SPLIT_LABEL, presetSplit, setSplit, type SplitPreset } from '../departments/split';
+import { SPLIT_KEYS, SPLIT_LABEL, locksOf, presetSplitLocked, setSplit, type SplitPreset } from '../departments/split';
 import { TEAM_ACTIONS } from '../departments/teamActions';
 import { STAR_ACTIONS } from '../departments/stars';
 import { BUILD_ACTIONS } from '../departments/build';
@@ -371,16 +371,17 @@ export const DEPARTMENT_ACTIONS: ActionDef[] = [
     available: () => true,
     preview: () => ({ costs: [], gains: [], exposure: [] }),
     apply: (s, _ctx, p) => {
-      const l = s.player.policies.splitLocks;
+      const l = { ...locksOf(s.player.policies) };
       if (typeof p.lines === 'string') l.lines = [...new Set(p.lines.split(',').map((x) => x.trim()).filter((x): x is keyof ComputeSplit => SPLIT_KEYS.includes(x as keyof ComputeSplit)))];
       if (typeof p.group === 'boolean') l.group = p.group;
+      s.player.policies.splitLocks = l;
     },
   },
   {
     id: 'splitPreset', verb: 'policy', system: 'compute', sphere: 'departments', owner: 'WS1', title: 'Allocation preset',
     available: () => true,
-    preview: (s, p) => splitPreview(s, presetSplit(str(p, 'preset', 'reference') as SplitPreset, decimalYear(s), s.player.split)),
-    apply: (s, _ctx, p) => fail(applySplit(s, presetSplit(str(p, 'preset', 'reference') as SplitPreset, decimalYear(s), s.player.split))),
+    preview: (s, p) => splitPreview(s, presetSplitLocked(str(p, 'preset', 'reference') as SplitPreset, decimalYear(s), s.player.split, locksOf(s.player.policies))),
+    apply: (s, _ctx, p) => fail(applySplit(s, presetSplitLocked(str(p, 'preset', 'reference') as SplitPreset, decimalYear(s), s.player.split, locksOf(s.player.policies)))),
   },
   {
     // RD-A05b (DD-19): the one policy that reassigns idle compute. Params: on (boolean), to (comma-separated uses).
