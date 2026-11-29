@@ -366,6 +366,17 @@ export const DEPARTMENT_ACTIONS: ActionDef[] = [
     apply: (s, _ctx, p) => fail(applySplit(s, splitFromParams(s, p))),
   },
   {
+    // Locks on the allocation editor. Params: lines (comma-separated use keys), group (boolean). Missing = unchanged.
+    id: 'split.setLocks', verb: 'policy', system: 'compute', sphere: 'departments', owner: 'WS1', title: 'Lock allocation',
+    available: () => true,
+    preview: () => ({ costs: [], gains: [], exposure: [] }),
+    apply: (s, _ctx, p) => {
+      const l = s.player.policies.splitLocks;
+      if (typeof p.lines === 'string') l.lines = [...new Set(p.lines.split(',').map((x) => x.trim()).filter((x): x is keyof ComputeSplit => SPLIT_KEYS.includes(x as keyof ComputeSplit)))];
+      if (typeof p.group === 'boolean') l.group = p.group;
+    },
+  },
+  {
     id: 'splitPreset', verb: 'policy', system: 'compute', sphere: 'departments', owner: 'WS1', title: 'Allocation preset',
     available: () => true,
     preview: (s, p) => splitPreview(s, presetSplit(str(p, 'preset', 'reference') as SplitPreset, decimalYear(s), s.player.split)),

@@ -401,6 +401,17 @@ ok('LAB: allocation bar with idle chip, workforce rows and Best moves', !!(await
 await check('LAB: a bar segment opens the allocation editor', '!!document.querySelector("[data-test=alloc-editor]")', () => page.click('[data-test=alloc-bar] [data-seg=training]'));
 await check('LAB editor: slider moves the draft', `document.querySelector('[data-test=alloc-editor]').innerText`, () => setSlider(page.locator('#ctl-split-training input[type=range]').first(), 0.6));
 await check('LAB editor: Apply sets the allocation', 'JSON.stringify(s.player.split)', () => page.click('[data-panel=lab] [data-act=setSplit]'));
+// Locks: lock Products, move Training; Products stays. The group is one row with its six lines; Safeguards' lock is disabled.
+ok('LAB editor: AI staff & safety is one row with its six lines inside, Safeguards locked', !!(await page.$('[data-test=alloc-group]')) && (await page.$$('[data-test=alloc-editor] .lab-ed-sub [data-lock]')).length === 6 && !!(await page.$('[data-lock=monitors][disabled]')));
+{
+  const val = (k) => page.locator(`#ctl-split-${k} .alloc-val`).innerText();
+  await page.click('[data-lock=serving]'); await wait(60);
+  const sv0 = await val('serving');
+  await setSlider(page.locator('#ctl-split-training input[type=range]').first(), 0.2);
+  await wait(60);
+  ok('LAB editor: with Products locked, moving Training leaves Products alone', (await val('serving')) === sv0 && (await val('training')) === '20%');
+  await page.click('[data-lock=serving]'); await page.click('[data-test=alloc-reset]'); await wait(60);
+}
 // UB-B: needs live only on LAB › AI staff & needs; a board row opens that tab.
 await check('LAB: a workforce row opens its needs on AI staff & needs', 'store.tab.lab', () => page.click('[data-row="re.saf"]'));
 ok('LAB: the board has no needs copy', !(await page.$('[data-needs]')) && !!(await page.$('[data-home="needs.re.saf"]')));
