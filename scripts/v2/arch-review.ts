@@ -2,7 +2,7 @@
 // (questions to the designer, with answers once given), the classification of every cross-unit link, the proposed
 // owners of numbers written by more than one unit, and stage status. The prose version is
 // design/arch/INPUT-REVIEW.md. When the designer answers, record it here (answer + date) and in that file.
-import type { UnitId } from './arch-units';
+import type { LabPartId, UnitId } from './arch-units';
 
 export type LinkStatus = 'intended' | 'decide' | 'check';
 export const STATUS_LABEL: Record<LinkStatus, string> = {
@@ -14,6 +14,7 @@ export const STATUS_LABEL: Record<LinkStatus, string> = {
 export interface Decision { id: string; title: string; question: string; suggestion: string; answer?: string; answeredOn?: string }
 export const DECISIONS: Decision[] = [
   { id: 'Q1', title: 'The units', question: 'Are these the units to calibrate alone? Labour market its own unit? Power part of the compute market?', suggestion: 'Yes to both.', answer: 'Labour market becomes its own unit; power becomes part of the compute market.', answeredOn: '2026-11-29' },
+  { id: 'Q3', title: 'Parts of your lab', question: 'Are these the parts of your lab to understand and calibrate separately: People, Research, Models, Products, Safety, Security, Compute, Finance, Outreach?', suggestion: 'Yes; they follow the code\'s own labels. Merge or split any you see differently.' },
   { id: 'Q2', title: 'Owner principle', question: 'Markets make offers and record their own results; each lab owns its books, products and models; actors change another unit only by sending something the owner applies. Is theft (your model stolen to China) an intended channel?', suggestion: 'Yes to the principle; theft intended, only who applies it changes.' },
   { id: 'D1', title: 'Actors see unreleased models', question: 'Public and both governments read rivals\' internal (unreleased) models and moving state; the frontier they see picks the leader by internal capability.', suggestion: 'Accidental: public models and reported figures only; intelligence only via theft or briefing.' },
   { id: 'D2', title: 'Actors read your pay', question: 'Public and both governments read your engineers\' pay and the chip rental price (they recompute your milestones on the spot).', suggestion: 'Accidental: your lab computes each milestone once; actors read the result.' },
@@ -70,6 +71,21 @@ export const PROPOSED_OWNERS: { path: string; owner: UnitId; how: string }[] = [
   { path: 'player.deployments.[]', owner: 'lab', how: 'The product market records users and revenue in its own numbers.' },
   { path: 'world.techs.{}', owner: 'economy', how: 'Your moonshot spending is an input to it.' },
   { path: 'capital.sofr', owner: 'financeMarket', how: 'Interest rates move in the finance market, not the clock.' },
+];
+
+/** Proposed owner for each number written by more than one part of your lab (same principle as Q2). */
+export const LAB_PROPOSED_OWNERS: { path: string; owner: LabPartId; how: string }[] = [
+  { path: 'player.build.queue', owner: 'people', how: 'The engineers\' build queue; research, models and products submit jobs to it.' },
+  { path: 'player.build.nextId', owner: 'people', how: 'Numbering of build jobs, with the queue.' },
+  { path: 'player.teams.[]', owner: 'people', how: 'People owns the teams; Research owns which team works on which project (its own number).' },
+  { path: 'player.models.evals', owner: 'models', how: 'Research and products request evals; Models runs and records them.' },
+  { path: 'player.models.evalSpent', owner: 'models', how: 'With the evals.' },
+  { path: 'player.safety.disagreements', owner: 'safety', how: 'Research reports a disagreement; Safety records it.' },
+  { path: 'player.deployments.[]', owner: 'products', how: 'Safety holds become Safety\'s own number, which Products reads.' },
+  { path: 'player.cloud.[]', owner: 'compute', how: 'Cloud contracts are compute; partner deals request them.' },
+  { path: 'player.finance.ledger', owner: 'finance', how: 'Payment commitments; Compute registers a contract with Finance.' },
+  { path: 'player.finance.{}', owner: 'finance', how: 'Your books; Compute\'s purchases and sales are booked by Finance.' },
+  { path: 'commitments.[]', owner: 'outreach', how: 'Public promises; Safety and Compute pledges are made through Outreach.' },
 ];
 
 export type StageStatus = 'done' | 'active' | 'next' | 'later';
