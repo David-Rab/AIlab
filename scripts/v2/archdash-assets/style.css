@@ -60,7 +60,7 @@ aside[hidden] { display: none; }
 .term { border-bottom: 1px dotted var(--ink2); cursor: help; }
 
 /* graph */
-.graph { width: 100%; height: clamp(400px, calc(100vh - 500px), 620px); }
+.graph { width: 100%; height: clamp(400px, calc(100vh - 545px), 620px); }
 .graph svg { width: 100%; height: 100%; }
 .graph text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
 .edge { transition: opacity .12s; }
@@ -75,7 +75,13 @@ aside[hidden] { display: none; }
 .edge:hover .under, .edge.sel .under { stroke: var(--ink); }
 .edge.sel .line { stroke: var(--ink); }
 .edge.sel.warn .line { stroke: var(--warn); }
-.dim { opacity: .09; }
+.dim { opacity: .15; }
+.edge.chk .line { stroke-dasharray: 8 5; }
+.dbadge rect { fill: var(--warn); stroke: var(--edge-under); stroke-width: 1; }
+.dbadge text { fill: #0b0b0b; font-size: 11.5px; font-weight: 700; }
+.dbadge g.ico { color: #0b0b0b; }
+.dbadge { cursor: pointer; transition: opacity .12s; }
+.seg.flt { margin-left: 0; }
 .chipbox rect { fill: var(--warn); stroke: var(--edge-under); stroke-width: 1; }
 .chipbox text { fill: #0b0b0b; font-size: 11px; font-weight: 700; text-anchor: middle; }
 .chipbox { cursor: pointer; transition: opacity .12s; }

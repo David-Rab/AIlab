@@ -137,11 +137,12 @@ const sortLinks = (ls) => [...ls].sort((a, b) => statusRank[a.status] - statusRa
 let tab = 'units';
 let view = 'graph';
 let sel = null; // { k: 'node'|'edge'|'dec'|'fn', id }
+let filter = 'all'; // graph filter: all | decide | check (a selected decision forces decide)
 const sections = {};
 
 function setSel(s) { sel = s && sel && sel.k === s.k && sel.id === s.id ? null : s; refreshSel(); }
 function clearSel() { sel = null; refreshSel(); }
-function refreshSel() { renderPanel(); applyFocus(); document.querySelectorAll('.dec').forEach((d) => d.classList.toggle('sel', !!sel && sel.k === 'dec' && sel.id === d.dataset.id)); }
+function refreshSel() { renderPanel(); renderEdges(); applyFocus(); syncFilter(); document.querySelectorAll('.dec').forEach((d) => d.classList.toggle('sel', !!sel && sel.k === 'dec' && sel.id === d.dataset.id)); }
 
 // ---------- L0 strip ----------
 function buildL0() {
@@ -177,29 +178,92 @@ const POS = {
 };
 const NODE_R = { lab: 46, market: 38, actor: 40 };
 const nodeEls = {};
-const edgeEls = {};
-const chipEls = {};
 const badgeEls = [];
-let nMax = Math.max(...edges.map((e) => e.n));
-const widthOf = (n) => 1.5 + 8.5 * (Math.sqrt(n) - 1) / Math.max(1e-6, Math.sqrt(nMax) - 1);
+const pk = (a, b) => (a < b ? a + '|' + b : b + '|' + a);
+const widthOf = (n, max) => 1.5 + 8.5 * (Math.sqrt(n) - 1) / Math.max(1e-6, Math.sqrt(max) - 1);
+const openDecideLinks = (id) => links.filter((l) => l.status === 'decide' && !(decById[l.decision] && decById[l.decision].answer) && (l.from === id || l.to === id));
+const effMode = () => (sel && sel.k === 'dec' ? 'decide' : filter);
+let gE = null, gC = null, drawn = [];
 
-function edgeGeom(e) {
+/** Edges to draw now. All: one line per unit pair. To decide / Lead checks: directed, only those links (a selected decision: only its links). */
+function edgeSpecs() {
+  const mode = effMode(), decId = sel && sel.k === 'dec' ? sel.id : null;
+  if (mode === 'all') {
+    const m = new Map();
+    for (const e of edges) {
+      const key = pk(e.from, e.to);
+      if (!m.has(key)) { const [a, b] = key.split('|'); m.set(key, { key, from: a, to: b, directed: false, links: [], ab: 0, ba: 0, decisions: [] }); }
+      const p = m.get(key); p.links.push(...e.links);
+      if (e.from === p.from) p.ab += e.n; else p.ba += e.n;
+    }
+    return [...m.values()].map((p) => ({ ...p, n: p.links.length }));
+  }
+  const st = mode === 'decide' ? 'decide' : 'check';
+  const out = [];
+  for (const e of edges) {
+    const ls = e.links.filter((l) => l.status === st && (!decId || l.decision === decId));
+    if (!ls.length) continue;
+    const decisions = [...new Set(ls.map((l) => l.decision).filter(Boolean))].sort((a, b) => parseInt(a.slice(1)) - parseInt(b.slice(1)));
+    out.push({ key: e.key, from: e.from, to: e.to, directed: true, links: ls, n: ls.length, decisions, style: st });
+  }
+  return out;
+}
+function edgeGeom(e, w) {
   const A = POS[e.from], B = POS[e.to];
-  const dx = B.x - A.x, dy = B.y - A.y, d = Math.hypot(dx, dy);
-  const k = 0.2;
+  const dx = B.x - A.x, dy = B.y - A.y;
+  const k = e.directed ? 0.2 : 0.07;
   const C = { x: (A.x + B.x) / 2 - dy * k, y: (A.y + B.y) / 2 + dx * k };
   const norm = (vx, vy) => { const l = Math.hypot(vx, vy) || 1; return { x: vx / l, y: vy / l }; };
   const sd = norm(C.x - A.x, C.y - A.y), ed = norm(B.x - C.x, B.y - C.y);
-  const rA = NODE_R[U[e.from].kind] + 3, rB = NODE_R[U[e.to].kind] + 4;
-  const w = widthOf(e.n);
-  const alen = 8 + w * 0.9, ahalf = 4 + w * 0.7;
+  const rA = NODE_R[U[e.from].kind] + 3, rB = NODE_R[U[e.to].kind] + (e.directed ? 4 : 3);
+  const alen = e.directed ? 8 + w * 0.9 : 0, ahalf = 4 + w * 0.7;
   const S = { x: A.x + sd.x * rA, y: A.y + sd.y * rA };
   const tip_ = { x: B.x - ed.x * rB, y: B.y - ed.y * rB };
   const base = { x: tip_.x - ed.x * alen, y: tip_.y - ed.y * alen };
-  const mid = { x: 0.25 * S.x + 0.5 * C.x + 0.25 * base.x, y: 0.25 * S.y + 0.5 * C.y + 0.25 * base.y };
   const nx = -ed.y, ny = ed.x;
-  return { S, C, base, d: `M${S.x.toFixed(1)},${S.y.toFixed(1)} Q${C.x.toFixed(1)},${C.y.toFixed(1)} ${base.x.toFixed(1)},${base.y.toFixed(1)}`, w, mid, dist: d,
+  return { S, C, base, d: `M${S.x.toFixed(1)},${S.y.toFixed(1)} Q${C.x.toFixed(1)},${C.y.toFixed(1)} ${base.x.toFixed(1)},${base.y.toFixed(1)}`,
     head: `${tip_.x.toFixed(1)},${tip_.y.toFixed(1)} ${(base.x + nx * ahalf).toFixed(1)},${(base.y + ny * ahalf).toFixed(1)} ${(base.x - nx * ahalf).toFixed(1)},${(base.y - ny * ahalf).toFixed(1)}` };
+}
+function renderEdges() {
+  if (!gE) return;
+  gE.replaceChildren(); gC.replaceChildren(); drawn = [];
+  const specs = edgeSpecs();
+  const max = Math.max(1, ...specs.map((e) => e.n));
+  const placed = [];
+  const bez = (g, t) => ({ x: (1 - t) * (1 - t) * g.S.x + 2 * (1 - t) * t * g.C.x + t * t * g.base.x, y: (1 - t) * (1 - t) * g.S.y + 2 * (1 - t) * t * g.C.y + t * t * g.base.y });
+  const boxes = MAIN_UNITS.map((u) => { const up = u.kind === 'market', p = POS[u.id]; return { x: p.x, y: p.y + (up ? -(u.kind === 'lab' ? 62 : 50) : 62), w: u.label.length * 8 + 8 }; });
+  const free = (pt, w) => !boxes.some((q) => Math.abs(q.x - pt.x) < (q.w + w) / 2 && Math.abs(q.y - pt.y) < 19) && !placed.some((q) => Math.abs(q.x - pt.x) < (q.w + w) / 2 + 3 && Math.abs(q.y - pt.y) < 21) && !MAIN_UNITS.some((u) => Math.hypot(POS[u.id].x - pt.x, POS[u.id].y - pt.y) < NODE_R[u.kind] + 18);
+  for (const e of specs.sort((a, b) => b.n - a.n)) {
+    const w = widthOf(e.n, max), g = edgeGeom(e, w);
+    const warn = e.directed && e.style === 'decide';
+    const grp = sv('g', { class: 'edge' + (warn ? ' warn' : '') + (e.directed && e.style === 'check' ? ' chk' : ''), 'data-key': e.key });
+    if (warn) grp.append(sv('path', { class: 'under', d: g.d, 'stroke-width': (w + 2).toFixed(1) }));
+    grp.append(sv('path', { class: 'line', d: g.d, 'stroke-width': w.toFixed(1) }));
+    if (e.directed) grp.append(sv('polygon', { class: 'head', points: g.head }));
+    grp.append(sv('path', { class: 'hit', d: g.d, 'stroke-width': Math.max(w, 14) }));
+    if (!e.directed) {
+      const cnt = (a, b, n) => (n ? `${uname(a)} \u2192 ${uname(b)}  ${fmt(n)}` : null);
+      tip(grp, { t: `${uname(e.from)} and ${uname(e.to)}: ${fmt(e.n)} number${e.n === 1 ? '' : 's'}`, l: [cnt(e.from, e.to, e.ab), cnt(e.to, e.from, e.ba)].filter(Boolean) });
+    } else {
+      const top = [...e.links].sort((a, b) => b.readers.length - a.readers.length).slice(0, 4);
+      tip(grp, { t: `${uname(e.from)} to ${uname(e.to)}: ${fmt(e.n)} number${e.n === 1 ? '' : 's'}`, l: [...top.map((l) => '\u2022 ' + short(l)), e.n > 4 ? `+ ${e.n - 4} more` : null, e.decisions.length ? `Needs your decision: ${e.decisions.join(', ')}` : null].filter(Boolean) });
+    }
+    grp.addEventListener('click', (ev) => { ev.stopPropagation(); setSel({ k: 'edge', id: e.key }); });
+    gE.append(grp);
+    const rec = { key: e.key, ends: [e.from, e.to], el: grp, chip: null };
+    if (warn && e.decisions.length) {
+      const txt = e.decisions.join(' '), cw = txt.length * 6.6 + 12;
+      let at = bez(g, 0.5);
+      for (const t of [0.5, 0.42, 0.58, 0.35, 0.65, 0.3, 0.7, 0.25, 0.75]) { const pt = bez(g, t); if (free(pt, cw)) { at = pt; break; } }
+      placed.push({ x: at.x, y: at.y, w: cw });
+      const chip = sv('g', { class: 'chipbox', transform: `translate(${at.x.toFixed(1)},${at.y.toFixed(1)})` }, sv('rect', { x: -cw / 2, y: -9, width: cw, height: 18, rx: 9 }));
+      const t = sv('text', { y: 4 }); t.textContent = txt; chip.append(t);
+      tip(chip, { t: `Needs your decision: ${e.decisions.join(', ')}`, l: [e.decisions.map((d) => `${d}: ${decById[d].title}`).join('\n')] });
+      chip.addEventListener('click', (ev) => { ev.stopPropagation(); setSel({ k: 'edge', id: e.key }); });
+      gC.append(chip); rec.chip = chip;
+    }
+    drawn.push(rec);
+  }
 }
 function shapeFor(u) {
   if (u.kind === 'lab') return [sv('circle', { class: 'ring', r: 46 }), sv('circle', { class: 'shape', r: 38 })];
@@ -220,36 +284,7 @@ function buildGraph() {
   const svg = sv('svg', { viewBox: `0 0 ${VW} ${VH}`, role: 'img', 'aria-label': 'Units and the numbers flowing between them', preserveAspectRatio: 'xMidYMid meet' });
   svg.addEventListener('click', (ev) => { if (ev.target === svg || ev.target.classList.contains('bg')) clearSel(); });
   svg.append(sv('rect', { class: 'bg', x: 0, y: 0, width: VW, height: VH, fill: 'transparent' }));
-  const gE = sv('g'), gN = sv('g'), gC = sv('g');
-  // edges: thick first so thin ones stay visible on top
-  const placed = [];
-  const bez = (g, t) => ({ x: (1 - t) * (1 - t) * g.S.x + 2 * (1 - t) * t * g.C.x + t * t * g.base.x, y: (1 - t) * (1 - t) * g.S.y + 2 * (1 - t) * t * g.C.y + t * t * g.base.y });
-  const boxes = MAIN_UNITS.map((u) => { const up = u.kind === 'market', p = POS[u.id]; return { x: p.x, y: p.y + (up ? -(u.kind === 'lab' ? 62 : 50) : 62), w: u.label.length * 8 + 8 }; });
-  const free = (pt, w) => !boxes.some((q) => Math.abs(q.x - pt.x) < (q.w + w) / 2 && Math.abs(q.y - pt.y) < 19) && !placed.some((q) => Math.abs(q.x - pt.x) < (q.w + w) / 2 + 3 && Math.abs(q.y - pt.y) < 21) && !MAIN_UNITS.some((u) => Math.hypot(POS[u.id].x - pt.x, POS[u.id].y - pt.y) < NODE_R[u.kind] + 18);
-  for (const e of [...edges].sort((a, b) => b.n - a.n)) {
-    const g = edgeGeom(e);
-    const warn = e.decisions.length > 0;
-    const grp = sv('g', { class: 'edge' + (warn ? ' warn' : ''), 'data-key': e.key });
-    if (warn) grp.append(sv('path', { class: 'under', d: g.d, 'stroke-width': (g.w + 2).toFixed(1) }));
-    grp.append(sv('path', { class: 'line', d: g.d, 'stroke-width': g.w.toFixed(1) }));
-    grp.append(sv('polygon', { class: 'head', points: g.head }));
-    grp.append(sv('path', { class: 'hit', d: g.d, 'stroke-width': Math.max(g.w, 14) }));
-    const top = [...e.links].sort((a, b) => b.readers.length - a.readers.length).slice(0, 4);
-    tip(grp, { t: `${uname(e.from)} to ${uname(e.to)}: ${fmt(e.n)} number${e.n === 1 ? '' : 's'}`, l: [...top.map((l) => '• ' + short(l)), e.n > 4 ? `+ ${e.n - 4} more` : null, e.decisions.length ? `Needs your decision: ${e.decisions.join(', ')}` : null].filter(Boolean) });
-    grp.addEventListener('click', (ev) => { ev.stopPropagation(); setSel({ k: 'edge', id: e.key }); });
-    gE.append(grp); edgeEls[e.key] = grp;
-    if (warn) {
-      const txt = e.decisions.join(' '), w = txt.length * 6.6 + 12;
-      let at = bez(g, 0.5);
-      for (const t of [0.5, 0.42, 0.58, 0.35, 0.65, 0.3, 0.7, 0.25, 0.75]) { const pt = bez(g, t); if (free(pt, w)) { at = pt; break; } }
-      placed.push({ x: at.x, y: at.y, w });
-      const chip = sv('g', { class: 'chipbox', transform: `translate(${at.x.toFixed(1)},${at.y.toFixed(1)})` }, sv('rect', { x: -w / 2, y: -9, width: w, height: 18, rx: 9 }));
-      const t = sv('text', { y: 4 }); t.textContent = txt; chip.append(t);
-      tip(chip, { t: `Needs your decision: ${e.decisions.join(', ')}`, l: [e.decisions.map((d) => `${d}: ${decById[d].title}`).join('\n')] });
-      chip.addEventListener('click', (ev) => { ev.stopPropagation(); setSel({ k: 'edge', id: e.key }); });
-      gC.append(chip); chipEls[e.key] = chip;
-    }
-  }
+  const gN = sv('g'); gE = sv('g'); gC = sv('g');
   const planned = Object.fromEntries(D.plannedMoves.map((m) => [m.to, m]));
   for (const u of MAIN_UNITS) {
     const p = POS[u.id], up = u.kind === 'market';
@@ -265,6 +300,17 @@ function buildGraph() {
     n.addEventListener('click', (ev) => { ev.stopPropagation(); setSel({ k: 'node', id: u.id }); });
     n.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') setSel({ k: 'node', id: u.id }); });
     gN.append(n); nodeEls[u.id] = n;
+    const open = openDecideLinks(u.id);
+    if (open.length) {
+      const ids = [...new Set(open.map((l) => l.decision))].sort((a, b) => parseInt(a.slice(1)) - parseInt(b.slice(1)));
+      const txt = `${open.length} to decide`, bw = txt.length * 6.2 + 30, R = NODE_R[u.kind];
+      const bg = sv('g', { class: 'dbadge', transform: `translate(${(p.x + R + 4).toFixed(1)},${(p.y - R * 0.55).toFixed(1)})` }, sv('rect', { x: 0, y: -10, width: bw, height: 20, rx: 10 }));
+      bg.append(iconG('circle-help', 13, 12, 0));
+      const t = sv('text', { x: 22, y: 4 }); t.textContent = txt; bg.append(t);
+      tip(bg, { t: `${open.length} number${open.length === 1 ? '' : 's'} to decide`, l: ['Open decisions: ' + ids.join(', ')] });
+      bg.addEventListener('click', (ev) => { ev.stopPropagation(); setSel({ k: 'node', id: u.id }); });
+      gN.append(bg); badgeEls.push({ g: bg, unit: u.id });
+    }
     // badges
     const by = up ? p.y - 74 : p.y + 82;
     if (u.id === 'labourMarket') gN.append(badge(p.x, by, 'no system yet', { t: 'No system yet', l: [planned.labourMarket.note ? 'Hiring runs inside your lab today; ' + planned.labourMarket.note + '.' : ''] }, { dashed: true, unit: u.id }));
@@ -272,6 +318,7 @@ function buildGraph() {
     if (w.length === 0 && u.id !== 'labourMarket') gN.append(badge(p.x, by, 'no outputs', { t: 'No outputs', l: ['Nothing reads this unit\'s numbers. See D11.'] }, { onclick: () => setSel({ k: 'dec', id: 'D11' }), unit: u.id }));
   }
   svg.append(gE, gN, gC);
+  setTimeout(() => { renderEdges(); applyFocus(); }, 0);
   return svg;
 }
 function legendShape(kind) {
@@ -285,8 +332,15 @@ function buildUnits() {
   const sec = h('section');
   const legend = h('div', 'legend',
     h('span', '', legendShape('lab'), term('Your lab', 'lab')), h('span', '', legendShape('market'), term('Market', 'market')), h('span', '', legendShape('actor'), term('Actor', 'actor')),
-    tip(h('span', '', (() => { const s = sv('svg', { width: 34, height: 16, viewBox: '0 0 34 16' }); s.append(sv('path', { d: 'M1,11 L33,11', stroke: 'var(--edge)', 'stroke-width': 2 }), sv('path', { d: 'M1,4 L33,4', stroke: 'var(--edge)', 'stroke-width': 6 })); return s; })(), 'width = numbers'), { t: 'Arrow width', l: ['The more distinct numbers one unit reads from another, the wider the arrow (1 to 14 numbers).'] }, true),
-    tip(h('span', '', h('span', 'chip decide', icon('circle-help', 13), 'D1'), 'designer decides'), { t: 'Designer decides', l: ['This arrow carries numbers whose link needs your answer. The chip names the decisions.'] }, true));
+    tip(h('span', '', (() => { const s = sv('svg', { width: 34, height: 16, viewBox: '0 0 34 16' }); s.append(sv('path', { d: 'M1,11 L33,11', stroke: 'var(--edge)', 'stroke-width': 2 }), sv('path', { d: 'M1,4 L33,4', stroke: 'var(--edge)', 'stroke-width': 6 })); return s; })(), 'width = numbers'), { t: 'Line width', l: ['The more distinct numbers two units share (both directions), the wider the line (1 to 14 numbers).'] }, true),
+    tip(h('span', '', h('span', 'chip decide', icon('circle-help', 13), 'N to decide'), 'open decisions'), { t: 'To decide', l: ['Numbers a unit reads or writes whose link needs your answer.'] }, true));
+  const filterSeg = h('div', 'seg flt', { role: 'group', 'aria-label': 'Graph filter' });
+  [['all', 'All', 'network', 'All unit pairs, one line each.'], ['decide', 'To decide', 'circle-help', 'Only links that need your decision, as arrows.'], ['check', 'Lead checks', 'eye', 'Only links the lead engineer checks later, as arrows.']].forEach(([id, label, ic, t]) => {
+    const b = h('button', { 'aria-pressed': id === 'all', 'data-filter': id }, icon(ic, 14), label);
+    tip(b, t);
+    b.addEventListener('click', () => { if (sel && sel.k === 'dec') sel = null; filter = id; refreshSel(); });
+    filterSeg.append(b);
+  });
   const gbtn = h('button', { 'aria-pressed': 'true' }, icon('network', 14), 'Graph'), tbtn = h('button', { 'aria-pressed': 'false' }, icon('table', 14), 'Table');
   const graphBox = h('div', 'graph'); graphBox.append(buildGraph());
   const tableBox = buildTable(); tableBox.hidden = true;
@@ -294,7 +348,8 @@ function buildUnits() {
   gbtn.addEventListener('click', () => setView('graph')); tbtn.addEventListener('click', () => setView('table'));
   const card = h('div', 'card',
     h('div', 'toolbar', h('h2', '', term('Units', 'unit')), legend, h('div', 'seg', gbtn, tbtn)),
-    h('p', 'cap', 'Arrow = numbers one unit reads from another. Click a unit or an arrow for the list.'), graphBox, tableBox);
+    h('div', 'toolbar', filterSeg),
+    h('p', 'cap', 'Line = numbers two units share; width = how many. Click a unit or a line for the list.'), graphBox, tableBox);
   sec.append(card, buildShared(), buildDecisions());
   return sec;
 }
@@ -305,7 +360,7 @@ function buildTable() {
   for (const l of rows) {
     const tr = h('tr', 'row', h('td', '', h('div', 'm', short(l)), h('div', 'raw', l.path)), h('td', '', who(l.from)), h('td', '', who(l.to)), h('td', '', statusChip(l)));
     tip(tr, linkTip(l));
-    tr.addEventListener('click', () => { setSel({ k: 'edge', id: l.from + '>' + l.to }); });
+    tr.addEventListener('click', () => { setSel({ k: 'edge', id: pk(l.from, l.to) }); });
     tb.append(tr);
   }
   t.append(tb);
@@ -337,19 +392,20 @@ function buildDecisions() {
 }
 
 // ---------- focus (dimming) ----------
+function syncFilter() { document.querySelectorAll('[data-filter]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.filter === effMode())); }
 function applyFocus() {
-  let edgeOn = null, nodeOn = null;
-  if (sel && tab === 'units') {
+  let nodeOn = null, edgeOn = null;
+  if (sel && tab === 'units' && sel.k !== 'fn') {
     edgeOn = new Set(); nodeOn = new Set();
-    if (sel.k === 'node') { nodeOn.add(sel.id); for (const e of edges) if (e.from === sel.id || e.to === sel.id) { edgeOn.add(e.key); nodeOn.add(e.from); nodeOn.add(e.to); } }
-    else if (sel.k === 'edge') { const e = edges.find((x) => x.key === sel.id); if (e) { edgeOn.add(e.key); nodeOn.add(e.from); nodeOn.add(e.to); } }
-    else if (sel.k === 'dec') { for (const e of edges) if (e.decisions.includes(sel.id)) { edgeOn.add(e.key); nodeOn.add(e.from); nodeOn.add(e.to); } }
+    if (sel.k === 'node') { nodeOn.add(sel.id); for (const d of drawn) if (d.ends.includes(sel.id)) { edgeOn.add(d.key); d.ends.forEach((x) => nodeOn.add(x)); } }
+    else if (sel.k === 'edge') { const d = drawn.find((x) => x.key === sel.id); if (d) { edgeOn.add(d.key); d.ends.forEach((x) => nodeOn.add(x)); } }
+    else if (sel.k === 'dec') { for (const d of drawn) { edgeOn.add(d.key); d.ends.forEach((x) => nodeOn.add(x)); } }
   }
-  for (const e of edges) {
-    const dim = edgeOn && !edgeOn.has(e.key);
-    edgeEls[e.key].classList.toggle('dim', !!dim);
-    edgeEls[e.key].classList.toggle('sel', !!sel && sel.k === 'edge' && sel.id === e.key);
-    if (chipEls[e.key]) chipEls[e.key].classList.toggle('dim', !!dim);
+  for (const d of drawn) {
+    const dim = edgeOn && !edgeOn.has(d.key);
+    d.el.classList.toggle('dim', !!dim);
+    d.el.classList.toggle('sel', !!sel && sel.k === 'edge' && sel.id === d.key);
+    if (d.chip) d.chip.classList.toggle('dim', !!dim);
   }
   for (const u of MAIN_UNITS) {
     nodeEls[u.id].classList.toggle('dim', !!nodeOn && !nodeOn.has(u.id));
@@ -379,9 +435,11 @@ function renderPanel() {
     if (!dst.length) body.append(h('p', 'cap', 'None: no other unit reads its numbers.'));
     for (const d of dst) body.append(group(uname(d), d, w.filter((l) => l.to === d)));
   } else if (sel.k === 'edge') {
-    const e = edges.find((x) => x.key === sel.id);
-    p.append(head(h('span', 'who', unitIcon(e.from, 18), icon('arrow-right', 14), unitIcon(e.to, 18)), `${uname(e.from)} to ${uname(e.to)}`, `${fmt(e.n)} number${e.n === 1 ? '' : 's'} read`));
-    body.append(h('div', 'grp', ...sortLinks(e.links).map((l) => item(l))));
+    const pair = sel.id.includes('|'), [a, b] = sel.id.split(pair ? '|' : '>');
+    const ls = pair ? links.filter((l) => pk(l.from, l.to) === sel.id) : links.filter((l) => l.from === a && l.to === b);
+    const shown = !pair && effMode() !== 'all' ? ls.filter((l) => l.status === effMode()) : ls;
+    p.append(head(h('span', 'who', unitIcon(a, 18), icon(pair ? 'git-compare' : 'arrow-right', 14), unitIcon(b, 18)), pair ? `${uname(a)} and ${uname(b)}` : `${uname(a)} to ${uname(b)}`, `${fmt(shown.length)} number${shown.length === 1 ? '' : 's'}${pair ? ', both directions' : ''}`));
+    body.append(h('div', 'grp', ...sortLinks(shown).map((l) => item(l, pair))));
   } else if (sel.k === 'dec') {
     const d = decById[sel.id], ls = links.filter((l) => l.decision === d.id);
     p.append(head(icon(d.answer ? 'circle-check' : 'circle-help', 20), `${d.id}: ${d.title}`, d.answer ? 'Answered ' + d.answeredOn : 'Open'));
