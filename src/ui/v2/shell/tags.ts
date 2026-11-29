@@ -234,3 +234,15 @@ export function tagsByPanel(s: GameStateV2): Record<string, PanelTags> {
   for (const p of Object.values(out)) p.items.sort((a, b) => RANK[b.sev] - RANK[a.sev] || (b.day ?? s.time.day) - (a.day ?? s.time.day));
   return out;
 }
+
+// ───────── labels for the hover lists ─────────
+const TAB_LABEL: Record<string, string> = {
+  'models.versions': 'Your models', 'models.evals': 'Evals', 'blueprint.runs': 'Runs', 'research.projects': 'Portfolio',
+  'compute.overview': 'Overview', 'lab.board': 'Allocation', 'lab.people': 'Hiring & teams', 'safety.instruments': 'Instruments',
+  'safety.cases': 'Incidents & cases', 'finance.cash': 'Cash', 'finance.contracts': 'Contracts', 'finance.owe': 'What we owe',
+  'finance.owners': 'Board & owners',
+};
+/** The sub-tab's name as its tab shows it; a panel without tabs gives the panel's name. */
+export const tabLabel = (panel: string, tab?: string): string => (tab ? TAB_LABEL[subKey(panel, tab)] ?? tab : TAG_TYPES.find((t) => t.panel === panel)?.group ?? panel);
+/** The panel's name for an item (the pause-menu group). */
+export const tagGroup = (it: TagItem): string => TAG_BY_ID[it.type].group;

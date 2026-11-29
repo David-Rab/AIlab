@@ -6,7 +6,7 @@ import {
   boardSeats, serialize, SLOT_KEYS, spotPrice, successorPullView, tick, evalQueueView, evalMeasureView, evalDepthView, actionView,
 } from '../../engine/v2';
 import type { GameStateV2, LogEntry, SetupV2 } from '../../engine/v2';
-import { TAG_BY_ID, defaultPauseOn, markSeen, needItems } from './shell/tags';
+import { TAG_BY_ID, defaultPauseOn, markSeen, needItems, tagsByPanel } from './shell/tags';
 
 export type Screen = 'start' | 'setup' | 'game';
 export interface QSnap { q: number; L: number; U: number; cash: number; lead: number }
@@ -41,8 +41,8 @@ function ffReason(ff: FfTarget | undefined, s: GameStateV2, fresh: LogEntry[], g
 
 class StoreV2 {
   state: GameStateV2 | null = null;
-  /** Read-only selector probes for the UI test (E12: the successor pull shown equals its selector). */
-  readonly probe = { successorPullView: () => (this.state ? successorPullView(this.state) : undefined) };
+  /** Read-only selector probes for the UI test (E12: the successor pull shown equals its selector; the nav tags shown equal tagsByPanel). */
+  readonly probe = { successorPullView: () => (this.state ? successorPullView(this.state) : undefined), tagsByPanel: () => (this.state ? tagsByPanel(this.state) : {}) };
   screen: Screen = 'start';
   speed = 0;
   lastSpeed = 2;

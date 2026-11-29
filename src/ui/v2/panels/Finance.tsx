@@ -6,7 +6,7 @@ import { useState, type ReactNode } from 'react';
 import {
   actionView, conditionWords, dealControlAfter, followOnTerms, holdingsOf, partnerTerms, dependence, divisionView, interestWord, issueControlAfter, partnerOwed, rescuePartner, followOnBlocker, interestWords, partnerInterest, dealCutProjections, distributionProjection, type CutProjection, partnerStakeAfter, partnerStakeAll, dateOf, dayOfQuarter, dealWith, debtHeadroom, leadEstimate, partnerCosts, partnerOffers, partnersNow, termsEquity, type PartnerChoice, debtRatePct, fmtDate, fmtMonth, incidentBoardHit, interestPerYear, ledgerDue, leaseRate, liveLedger, newDebtRatePct, ratingTerms,
   payrollOf, qOf, runwayOf, totalDebt, RUNWAY_CAP,
-  describeTarget, fmtMetric, whatWeOwe, isListed, LARGE_ROUND, roundSplit, makeThesis, MILESTONES, PITCH, PITCHES, pitchAvailable, PROMISE_RESULT, promiseDeadline, raiseQuote, raiseTerms, trendOf,
+  describeTarget, fmtMetric, isListed, LARGE_ROUND, roundSplit, makeThesis, MILESTONES, PITCH, PITCHES, pitchAvailable, PROMISE_RESULT, promiseDeadline, raiseQuote, raiseTerms, trendOf,
   BC_ANCHOR, BC_CLEAR, BC_REVERT_Q, BC_WARN, canonicalKey, CRITICS, criticsSide, OUSTER, INCIDENT_BC, INCIDENT_BC_CAP_Q, MOOD_BASE, MOOD_LABEL, MOOD_SOURCE_OF, MOOD_SOURCES, MOOD_WEIGHTS, moodWeight,
 } from '../../../engine/v2';
 import { boardReview } from '../shell/selectors';
@@ -916,12 +916,6 @@ function Partners({ s }: { s: GameStateV2 }) {
   );
 }
 
-/** What we owe tab badge: promises behind plus covenants near or breached (the Watch alert's count). */
-function oweBadge(s: GameStateV2): number {
-  const o = whatWeOwe(s);
-  return o.behind.length + o.near.length;
-}
-
 export function Finance({ s }: { s: GameStateV2 }) {
   const f = s.player.finance;
   const dLeft = Math.max(0, nextQDay(s) - s.time.day);
@@ -935,7 +929,7 @@ export function Finance({ s }: { s: GameStateV2 }) {
         tabs={<Tabs panel="finance" def="cash" tabs={[
           { id: 'cash', label: 'Cash', icon: ICON.cash },
           ...(division ? [] : [{ id: 'story', label: 'Story', icon: ICON.valuation }]),
-          { id: 'owe', label: 'What we owe', icon: ICON.commitment, badge: oweBadge(s) },
+          { id: 'owe', label: 'What we owe', icon: ICON.commitment },
           { id: 'contracts', label: 'Contracts', icon: ICON.commitment },
           { id: 'owners', label: division ? 'Board' : 'Board & owners', icon: ICON.board },
           ...(division ? [] : [{ id: 'deals', label: 'Debt & partners', icon: ICON.debt }]),

@@ -1,12 +1,13 @@
-// Left navigation (IA.md L0): panels grouped by sphere; badges show where action waits (Watch count, decisions per
-// sphere, new findings, idle chips). Locked panels show the act and its trigger.
+// Left navigation (IA.md L0): panels grouped by sphere; each item carries its tag pill (new / needs you, summed over its
+// sub-tabs, shell/tags.ts); hover lists the items, click opens the sub-tab holding the worst or newest. Locked panels show the act and its trigger.
 import type { LucideIcon } from 'lucide-react';
 import type { GameStateV2 } from '../../../engine/v2';
 import { store, useV2 } from '../store';
 import { ACT_NAMES, Tip, TipCard, UNLOCK_ACT, unlocked } from '../ui';
+import { TagList, TagPill } from '../kit';
 import { ICON } from '../icons';
 import { ACT_TRIGGER } from './TopStrip';
-import { tagsByPanel } from './tags';
+import { tabLabel, tagsByPanel } from './tags';
 
 export interface NavItem { id: string; label: string; icon: LucideIcon; desc: string; group?: string }
 export const NAV: NavItem[] = [
@@ -41,11 +42,11 @@ export function Nav({ s }: { s: GameStateV2 }) {
         return (
           <div key={n.id} className={n.id === 'codex' ? 'nav2-bottom' : undefined}>
             {head}
-            <Tip as="div" place="right" content={() => <TipCard title={n.label} value={ok ? undefined : `Act ${act}`}>{ok ? n.desc : `Unlocks in Act ${act} · ${ACT_NAMES[act]} (${ACT_TRIGGER[act] ?? ''}).`}</TipCard>}>
+            <Tip as="div" place="right" content={() => { const live = ok && store.state ? tagsByPanel(store.state)[n.id] : undefined; return live ? <TagList items={live.items} byTab hint={`Click: open ${tabLabel(live.open.panel, live.open.tab)}`} /> : <TipCard title={n.label} value={ok ? undefined : `Act ${act}`}>{ok ? n.desc : `Unlocks in Act ${act} · ${ACT_NAMES[act]} (${ACT_TRIGGER[act] ?? ''}).`}</TipCard>; }}>
               <button className={`nav2-it ${st.panel === n.id ? 'on' : ''} ${ok ? '' : 'lock'}`} data-nav={n.id} disabled={!ok} onClick={() => (open ? store.goto(open.panel, open.tab ? { tab: open.tab } : {}) : store.setPanel(n.id))}>
                 {ok ? <Icon size={18} /> : <ICON.locked size={16} />}
                 <span>{n.label}</span>
-                {ok && bd && <span className={`nav2-badge ${bd.tone}`} data-badge={n.id}>{bd.n}</span>}
+                {ok && bd && <TagPill n={bd.n} tone={bd.tone} id={n.id} />}
               </button>
             </Tip>
           </div>

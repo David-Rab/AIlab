@@ -33,8 +33,8 @@ Binding for the UX implementation. It overrides PLAN.md and PROPOSALS.md where t
 | 3 | **Catastrophe risk** | Gauge with the estimate and its band | The top 3 risk sources | Risk panel |
 | 4 | **Cash · runway** | Cash; a runway gauge (zones distress < 3q, tight < 6q, healthy) with the live state; a "Tight on ‹date›" tag when the next quarterly review will flip state | Runway breakdown (liquidity, burn by category); cash causes over 30 d | Finance |
 | 5 | **Lead · nearest** | Days ahead of (or behind) the nearest rival, and its name | Every lab's lead ± intel error | Overview, lead track |
-| 6 | **Nav** | 12 panels in groups: Overview; R&D (Lab, Research, Training, Models, Safety); COMPANY (Compute, Products, Finance); WORLD (Powers, World); Codex at the bottom. Badges show where action waits: Watch count on Overview, decisions per sphere, new findings, idle chips | Panel description; lock reason with its trigger | The panel |
-| 7 | **Queue** (bottom bar) | Decision chips with ring timers; one collapsed alert chip ("4 alerts"); the latest headline | Alert list; headline list | Decision modal; the alert's panel |
+| 6 | **Nav** | 12 panels in groups: Overview; R&D (Lab, Research, Training, Models, Safety); COMPANY (Compute, Products, Finance); WORLD (Powers, World); Codex at the bottom. Each item carries a tag pill (count and tone: teal new, amber needs you, red with "!" severe) that rolls up from its sub-tabs; see design/ux/uifix/TAGS.md | The tag list (one line per item, with its sub-tab; needs-you lines have a Go); else the panel description and lock reason | The sub-tab holding the worst or newest tag, else the panel |
+| 7 | **Queue** (bottom bar) | Decision chips with ring timers; the flash after a player action; one headline line (headlines only). No alert chip | Headline list | Decision modal |
 
 Also in the strip, as controls rather than data: `?` help and `≡` menu.
 
