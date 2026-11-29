@@ -45,7 +45,7 @@ export const LINK_RULES: LinkRule[] = [
   { paths: ['player.finance.deals'], readers: ['rivalLabs'], status: 'decide', decision: 'D9' },
   { paths: ['public.approval'], readers: ['rivalLabs'], status: 'decide', decision: 'D10' },
   // lead checks in S5 (no designer action)
-  { paths: ['rivals.[].internal', 'china.lab.internal', 'rivals.[].npc'], readers: ['lab'], status: 'check', note: 'your lab\'s systems read rivals\' hidden state (theft, milestones, incidents): mechanics or leak?' },
+  { paths: ['rivals.[].internal', 'china.lab.internal', 'rivals.[].npc', 'china.lab.npc'], readers: ['lab'], status: 'check', note: 'your lab\'s systems read rivals\' hidden state (theft, milestones, incidents): mechanics or leak?' },
   { paths: ['rivals.[].npc'], readers: ['financeMarket'], status: 'check', note: 'investors should read reported figures only' },
   { paths: ['rivals.[].core', 'china.lab.core'], readers: ['lab'], status: 'check', note: 'your lab reads rivals for knowledge spread and the frontier: check each use' },
   { paths: ['player.safety.incidents'], status: 'check', note: 'intended, but only public incidents should count' },
