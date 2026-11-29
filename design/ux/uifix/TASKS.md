@@ -20,7 +20,8 @@ RACE-DIAG.md (race). Spec for tags: TAGS.md.
 | T2 | allocation locks + group (4, 5) | uf-alloc | Sonnet high | merged into uifix (a9ed344b; optional field, no SCHEMA_REV bump; one-column editor) |
 | T3 | run shares + distill sizes (6, 7) | uf-runs | Sonnet high | merged into uifix (bca76a03; fix: Running now drops its duplicate share row) |
 | T4 | compute charts shared axis (9) | uf-charts | Sonnet high | merged into uifix (7caeb4d0; fix: gutter 220→130 px) |
-| T5 | race to Powers + leadDays family for Powers/China (8) | uf-race | Opus high, reason (b) mechanic input change | running |
+| T5 | race to Powers + leadDays family for Powers/China (8) | uf-race | Opus high, reason (b) | merged into uifix (1319c424); fixtures need regenerating (leadHist now days) |
 | T6a | tags mockup (1) | uf-tagmock | Sonnet high | done (3fe82b31), approved with changes (TAGS.md §0) |
-| T6b | tags build (1) | after T1–T5 merge | tbd | waiting for mockup approval |
+| T6b-1 | tags data layer + pause rules | uf-tags (from uifix before T5) | Sonnet high | running |
+| T6b-2 | tags visuals | after T6b-1 | Sonnet high | waiting |
 | T7 | cleanup + OPEN.md + archive | uifix | lead | waiting |

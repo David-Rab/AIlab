@@ -45,3 +45,25 @@ Overview family = right shape (truth + one report error, range), distorted by th
 Powers = wrong in construction. Designer decision 2026-11-29: move the race to Powers and switch Powers + China
 mechanics to the less wrong (leadDays) family now; the full fix (one continuous-clock race measure, stored report
 error, truth twin for theft/endings) later → design/OPEN.md.
+
+## T5 result (2026-11-29, merged into uifix e7c20eea)
+- Race card → src/ui/v2/panels/Race.tsx, on Powers above the three columns; LEAD chip, DecisionModal rival link and
+  World › Risk lead lever jump to powers#ctl-leadtrack. Overview keeps the Hub (+ Goals).
+- `usLeadOverChina(s, 'truth' | 'player')` (engine/v2/world/observe.ts:160): max over US labs of lagDays lead over
+  China's public model, days, + = US ahead; 'player' adds report errors like leadDays. China tension/talks read
+  'truth' via chinaSeenLead (chinagov.ts:192); leadHist now in days (thresholds unchanged: 6 / 3 months).
+- Powers China card: estimate in days with a 90% range; the spark and "smoothed over four quarters" row removed
+  (leadHist holds truth; drawing it would leak).
+- Before/after (RefBot seeds 1, 2): seed 1 tension now reaches rung 2 (d436–636), as seed 2 already did; talks never
+  open in either. Nothing tuned.
+- Known inconsistency left for the full fix: lagDays is not additive (e.g. Tarnwick +165 d vs you, China −36 d vs
+  you, yet US lead over China +256 d, not ~201 d).
+
+## Full fix (later → design/OPEN.md)
+1. One continuous-clock race measure replacing lagDays on the stepped line; re-base the attention lag (Powers rail
+   "x mo behind the public frontier") and retire frontier().lagMonths.
+2. Store each report's error instead of reported − today's true npc.d (removes the leak in leadDays and 'player').
+3. A stored history of the player's estimate so the Powers spark can return.
+4. Tension/talks ticks and the end screen read an explicit truth twin.
+5. Theft: theftYearOdds takes leadDays (estimate) while rivalTheftHazard uses truth: pick one rule.
+6. After-run tension days identical across seeds: check whether quarter alignment dominates.
