@@ -8,7 +8,7 @@ import type { GameStateV2, LogEntry } from '../../../engine/v2';
 import { store } from '../store';
 import { Rich, Tip, TipCard } from '../ui';
 import { ICON } from '../icons';
-import { watchItems } from './watch';
+import { needItems } from './tags';
 import { runText } from '../fmt';
 import { C } from '../theme';
 
@@ -76,7 +76,7 @@ export function Ring({ left, total, size = 20 }: { left: number; total: number; 
 export function AlertQueue({ s }: { s: GameStateV2 }) {
   const [dismissed, setDismissed] = useState<string[]>([]);
   const [open, setOpen] = useState(false);
-  const watch = watchItems(s);
+  const watch = needItems(s);
   const pend = [...s.events.pending].sort((a, b) => a.deadline - b.deadline);
   const groups = alertGroups(s).filter((g) => !dismissed.includes(g.key));
   const nAlerts = groups.reduce((a, g) => a + g.items.length, 0);
@@ -115,8 +115,8 @@ export function AlertQueue({ s }: { s: GameStateV2 }) {
               <div className="alert-pop" data-test="alert-list">
                 {watch.length > 0 && <div className="tip-cap">Watch · cause → fix</div>}
                 {watch.map((w) => (
-                  <div key={w.id} className="alert-row" data-watch-row={w.id}>
-                    <span className="small"><b>{w.chain[0]?.label}</b> <span className="dim">{w.why}</span></span>
+                  <div key={w.type} className="alert-row" data-watch-row={w.type}>
+                    <span className="small"><b>{w.text}</b></span>
                     <span className="sp" />
                     <button className="btn btn-sm" onClick={() => { setOpen(false); store.goto(w.go.panel, w.go); }}>{w.goLabel} ›</button>
                   </div>

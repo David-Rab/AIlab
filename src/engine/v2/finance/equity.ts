@@ -315,7 +315,7 @@ function closeRound(s: GameStateV2, ctx: SystemCtx, r0: { ask: Money; pre: Money
     s.capital.ipoWindow = true;
     if (r.dualClass) s.player.finance.dualClass = true;
   }
-  ctx.log('finance', `${r.ipo ? 'IPO' : 'Round'} closed: $${r.ask.toFixed(1)}B ($${now.toFixed(1)}B now) at $${r.pre.toFixed(0)}B pre-money${r.ipo && r.dualClass ? ', dual-class shares' : ''}.`);
+  ctx.log('finance', `${r.ipo ? 'IPO' : 'Round'} closed: $${r.ask.toFixed(1)}B ($${now.toFixed(1)}B now) at $${r.pre.toFixed(0)}B pre-money${r.ipo && r.dualClass ? ', dual-class shares' : ''}.`, 1, undefined, 'raiseClosed');
 }
 
 /** Accept a repriced round as a down round (cash now, dilution, down-round penalties). */

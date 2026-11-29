@@ -297,7 +297,7 @@ function goLive(s: GameStateV2, ctx: SystemCtx, site: Site) {
     site.stage = 'live';
     site.ws3.liveDay = s.time.day;
   }
-  ctx.log('company', `${site.name} is live: ${(site.mw / 1000).toFixed(1)} GW.`);
+  ctx.log('company', `${site.name} is live: ${(site.mw / 1000).toFixed(1)} GW.`, 1, undefined, 'siteLive');
 }
 
 /** Start the financing lease of every building of a leased site that is live (the first `live`) and has none yet: its
@@ -341,7 +341,7 @@ function buildStep(s: GameStateV2, ctx: SystemCtx, site: Site) {
     site.stage = 'live';
     site.ws3.liveDay = day;
   }
-  if (live > before) ctx.log('company', `${site.name}: building ${live} of ${n} live (${fmtMW(siteLiveMW(site, day))} of ${fmtMW(site.mw)}).`);
+  if (live > before) ctx.log('company', `${site.name}: building ${live} of ${n} live (${fmtMW(siteLiveMW(site, day))} of ${fmtMW(site.mw)}).`, 1, undefined, 'siteLive');
   const share = (site.capex * (1 - SITE_UPFRONT)) / n;
   let unstarted = 0, qLeft = 0;
   const building: number[] = [];

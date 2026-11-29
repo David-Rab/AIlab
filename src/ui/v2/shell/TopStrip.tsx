@@ -216,13 +216,6 @@ function GameMenu() {
             <input type="file" accept=".json,application/json" style={{ display: 'none' }} onChange={async (e) => { const f = e.target.files?.[0]; if (f) st.importJson(await f.text()); close(); }} />
           </label>
           <div className="ff-sep" />
-          <div className="ff-item small dim">Auto-pause (speeds 1–4)</div>
-          {([['pauseOnDecision', 'Decision'], ['pauseOnMilestone', 'Milestone'], ['pauseOnIncident', 'Incident / alert ≥ 3']] as const).map(([k, l]) => (
-            <label className="ff-item" key={k}>
-              <input type="checkbox" data-pref={k} checked={st.prefs[k]} onChange={(e) => st.setPrefs({ [k]: e.target.checked })} /> {l}
-            </label>
-          ))}
-          <div className="ff-sep" />
           {!retire
             ? <button className="ff-item" data-test="retire-open" onClick={() => setRetire(true)}>Retire…</button>
             : <div className="ff-item" data-test="retire-confirm"><span className="small tone-warn">Retiring ends the game.</span><ActBtn id="RETIRE" label="Retire now" onDone={close} /><button className="btn btn-sm" data-test="retire-cancel" onClick={() => setRetire(false)}>Cancel</button></div>}

@@ -8,7 +8,7 @@ import { labMilestones, milestonesOf, referenceProfileModel } from '../departmen
 import { clamp } from '../../rng';
 import { START_DATE, decimalYearOf } from '../core/time';
 import { npcServeFpt } from '../npc/model';
-import type { BaseDesign, Day, DomainId, EngineSystem, GameStateV2, LabId, MilestoneIdx, ModelVersion, RivalLab, TimelineWorld, VersionBuild } from '../types';
+import type { BaseDesign, Day, DomainId, EngineSystem, GameStateV2, LabId, MilestoneIdx, ModelVersion, RivalLab, SystemCtx, TimelineWorld, VersionBuild } from '../types';
 import { PLAYER_ID, bestG, labCore, otherLabs, publicG } from './labs';
 import { REF_RL_PROFILE, flopOfDesign, gPreOf, rlFamiliesAvailable, rlGains, rlWeights } from './effective';
 
@@ -444,14 +444,15 @@ export function recordMilestones(core: NonNullable<ReturnType<typeof labCore>>, 
 /** Every active lab's milestones on `day` by the one predicate (DD-09): the player's live versions on their builds
  *  (labMilestones), every other lab by otherLabMilestones. Returns the player's newly recorded milestones. The
  *  milestones system calls it daily; core/init.ts at day 0. */
-export function updateMilestones(s: GameStateV2, day: Day): MilestoneIdx[] {
+export function updateMilestones(s: GameStateV2, day: Day, ctx?: SystemCtx): MilestoneIdx[] {
   let fresh: MilestoneIdx[] = [];
   const pl = labCore(s, PLAYER_ID);
   if (pl && pl.status === 'active' && pl.milestoneDays[6] === undefined) fresh = recordMilestones(pl, labMilestones(s), day);
   for (const r of otherLabs(s)) {
     const core = labCore(s, r.core.id); // China's lab core id is CHINA_ID
     if (!core || core.status !== 'active' || core.milestoneDays[6] !== undefined) continue;
-    recordMilestones(core, otherLabMilestones(s, r), day);
+    // Tags: another lab reaching a milestone is a new item on Powers (the daily system passes ctx; day 0 does not).
+    for (const i of recordMilestones(core, otherLabMilestones(s, r), day)) ctx?.log(r.core.kind === 'china' ? 'china' : 'rival', `${r.core.name} reaches ${MILESTONE_NAMES[i]}.`, 1, r.core.id, 'rivalMilestone');
   }
   return fresh;
 }
@@ -463,13 +464,13 @@ export function updateMilestones(s: GameStateV2, day: Day): MilestoneIdx[] {
 export const milestonesSystem: EngineSystem = {
   id: 'milestones', owner: 'WS1', cadence: 'daily', order: 50, system: 'models',
   run(s, ctx) {
-    updateMilestones(s, ctx.day);
+    updateMilestones(s, ctx.day, ctx);
     const md = s.player.milestoneDays;
     for (let i = 1; i < 7; i++) {
       const key = `seenMilestone${i}`;
       if (md[i as MilestoneIdx] !== undefined && s.flags[key] === undefined) {
         s.flags[key] = ctx.day;
-        ctx.log('milestone', `${MILESTONE_NAMES[i]}: your evaluations show the criterion met (${MILESTONE_CRITERIA[i]}).`, 3);
+        ctx.log('milestone', `${MILESTONE_NAMES[i]}: your evaluations show the criterion met (${MILESTONE_CRITERIA[i]}).`, 3, undefined, 'milestone');
       }
     }
     // Acts keyed to milestones (§1.5): SAR → 4, Research agent → 3, Reliable agent (or day 150) → 2 (RD-R01: the M ≥ 25

@@ -6,9 +6,7 @@ import { store, useV2 } from '../store';
 import { ACT_NAMES, Tip, TipCard, UNLOCK_ACT, unlocked } from '../ui';
 import { ICON } from '../icons';
 import { ACT_TRIGGER } from './TopStrip';
-import { navBadges } from './watch';
-
-export { navBadges };
+import { tagsByPanel } from './tags';
 
 export interface NavItem { id: string; label: string; icon: LucideIcon; desc: string; group?: string }
 export const NAV: NavItem[] = [
@@ -28,7 +26,7 @@ export const NAV: NavItem[] = [
 
 export function Nav({ s }: { s: GameStateV2 }) {
   const st = useV2();
-  const badges = navBadges(s);
+  const badges = tagsByPanel(s);
   let lastGroup: string | undefined;
   return (
     <nav className="nav2">
@@ -39,11 +37,12 @@ export function Nav({ s }: { s: GameStateV2 }) {
         const head = n.group && n.group !== lastGroup ? <div className="nav2-grp">{n.group}</div> : null;
         lastGroup = n.group ?? lastGroup;
         const bd = badges[n.id];
+        const open = bd?.open;
         return (
           <div key={n.id} className={n.id === 'codex' ? 'nav2-bottom' : undefined}>
             {head}
             <Tip as="div" place="right" content={() => <TipCard title={n.label} value={ok ? undefined : `Act ${act}`}>{ok ? n.desc : `Unlocks in Act ${act} · ${ACT_NAMES[act]} (${ACT_TRIGGER[act] ?? ''}).`}</TipCard>}>
-              <button className={`nav2-it ${st.panel === n.id ? 'on' : ''} ${ok ? '' : 'lock'}`} data-nav={n.id} disabled={!ok} onClick={() => store.setPanel(n.id)}>
+              <button className={`nav2-it ${st.panel === n.id ? 'on' : ''} ${ok ? '' : 'lock'}`} data-nav={n.id} disabled={!ok} onClick={() => (open ? store.goto(open.panel, open.tab ? { tab: open.tab } : {}) : store.setPanel(n.id))}>
                 {ok ? <Icon size={18} /> : <ICON.locked size={16} />}
                 <span>{n.label}</span>
                 {ok && bd && <span className={`nav2-badge ${bd.tone}`} data-badge={n.id}>{bd.n}</span>}
