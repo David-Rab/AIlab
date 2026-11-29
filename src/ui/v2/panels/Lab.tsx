@@ -126,7 +126,11 @@ function AllocBar({ s, edit, setEdit }: { s: GameStateV2; edit: Key | 'auto' | n
     bar.push(
       <div key="clu" className="lab-clu" style={{ flex: `${Math.max(insetSum, 0.0001) * 1000} 0 0` }} data-test="alloc-cluster">
         {cluster.map((g) => <SegBox key={g.k} g={g} online={online} onPick={pick} />)}
-        {!useInset && insetSum > 0 && <span className="lab-clu-name"><b>{GROUP_LABEL}</b><span>{pc(insetSum)} · {F.h100e(insetSum * online)}</span></span>}
+        {!useInset && insetSum > 0 && (
+          <Tip content={() => <TipCard title={GROUP_LABEL} value={pc(insetSum)} rows={[{ label: 'Share of your compute', value: pc(insetSum) }, { label: 'In H100e', value: F.h100e(insetSum * online) }]}>The small lines below share this slice of your compute.</TipCard>}>
+            <span className="lab-clu-name"><b>{GROUP_LABEL}</b><span>{pc(insetSum)} · {F.h100e(insetSum * online)}</span></span>
+          </Tip>
+        )}
       </div>,
     );
     cluster = [];
@@ -214,36 +218,58 @@ function AllocEditor({ s, focus, close }: { s: GameStateV2; focus: Key | 'auto';
       </button>
     </Tip>
   );
-  const row = (k: Key | 'group', member?: boolean) => {
+  /** One editor row's numbers: the value being set, the applied one, its slider range and lock state. */
+  const rowData = (k: Key | 'group') => {
     const isGroup = k === 'group';
     const key = k as Key;
     const val = isGroup ? groupOf(alloc) : alloc[key];
     const was = isGroup ? groupOf(cur) : cur[key];
     const r = splitRange(alloc, locks, isGroup ? 'group' : key);
-    const on = isGroup ? locks.group : lineLocked(locks, key);
-    const label = isGroup ? GROUP_LABEL : LABEL(key);
-    const diff = Math.abs(val - was) > 1e-4;
-    const why = r.off === 'locked' ? 'Locked: unlock it to move it.' : 'Every other row here is locked: nothing to give or take.';
-    const max = Math.max(r.min, Math.min(r.max, Math.max(0.05, was * 4)));
+    return { k, key, isGroup, val, was, r, on: isGroup ? locks.group : lineLocked(locks, key), label: isGroup ? GROUP_LABEL : LABEL(key), max: Math.max(r.min, Math.min(r.max, Math.max(0.05, was * 4))) };
+  };
+  type RowData = ReturnType<typeof rowData>;
+  const rowLabel = (d: RowData) => (
+    <span className="alloc-label">
+      {d.isGroup && <button className="lab-chev" aria-label={open ? 'Collapse' : 'Expand'} data-test="alloc-group-toggle" onClick={() => setOpen(!open)}>{open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</button>}
+      <span className="dot" style={{ background: d.isGroup ? SPHERE.saf : COLOR[d.key] }} />{d.isGroup ? d.label : <Term id={TERM[d.key]}>{d.label}</Term>}
+    </span>
+  );
+  const rowSlider = (d: RowData) => {
+    if (d.key === 'monitors' && !d.isGroup) return <span className="small dim" style={{ width: 220 }}><Ref id="safeguards" to={{ panel: 'safety' }}>set by safeguards</Ref></span>;
+    const why = d.r.off === 'locked' ? 'Locked: unlock it to move it.' : 'Every other row here is locked: nothing to give or take.';
+    const what = d.isGroup ? 'The total for the AI staff and safety lines below; they share it.' : WHAT[d.key];
     return (
-      <div key={k} className={`alloc-row split-row ${member ? 'sub' : ''} ${isGroup ? 'group' : ''} ${focus === k ? 'focus' : ''}`} id={`ctl-split-${k}`} data-test={isGroup ? 'alloc-group' : undefined}>
-        <span className="alloc-label">
-          {isGroup && <button className="lab-chev" aria-label={open ? 'Collapse' : 'Expand'} data-test="alloc-group-toggle" onClick={() => setOpen(!open)}>{open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</button>}
-          <span className="dot" style={{ background: isGroup ? SPHERE.saf : COLOR[key] }} />{isGroup ? label : <Term id={TERM[key]}>{label}</Term>}
-        </span>
-        {key === 'monitors' && !isGroup
-          ? <span className="small dim" style={{ width: 220 }}><Ref id="safeguards" to={{ panel: 'safety' }}>set by safeguards</Ref></span>
-          : (
-            <Tip content={() => r.off ? <TipCard title={label}>{why}</TipCard> : <TipCard title={label} value={pc(val)} rows={[{ label: 'Now', value: `${pc(was)} · ${F.h100e(was * online)} H100e` }, { label: 'Most it can take', value: pc(r.max) }]}>{isGroup ? 'The total for the AI staff and safety lines below; they share it.' : WHAT[key]} Moving it changes only the unlocked rows beside it.</TipCard>}>
-              <input className="slider" type="range" style={{ width: 220 }} min={r.min} max={max} step={0.0005} value={Math.min(val, max)} disabled={!!r.off}
-                onChange={(e) => setAlloc(moveSplit(alloc, locks, isGroup ? 'group' : key, Number(e.target.value)))} />
-            </Tip>
-          )}
-        <Tip content={() => <TipCard title={label} value={pc(val)} rows={[{ label: 'Now', value: `${pc(was)} · ${F.h100e(was * online)} H100e` }, { label: 'After apply', value: `${pc(val)} · ${F.h100e(val * online)} H100e` }]}>{isGroup ? 'Share of your compute online.' : `${WHAT[key]} Share of your compute online.`}</TipCard>}>
-          <span className="alloc-val num">{pc(val)}</span>
-        </Tip>
-        {lockBtn(k, on, () => (isGroup ? setLocks(locks.lines, !locks.group) : setLocks(on ? locks.lines.filter((x) => x !== key) : [...locks.lines, key], locks.group)), key === 'monitors' && !isGroup)}
-        <span className={`num small ${diff ? 'tone-warn' : 'dim'}`}>{diff ? `was ${pc(was)}` : `${F.h100e(was * online)} H100e`}</span>
+      <Tip content={() => d.r.off ? <TipCard title={d.label}>{why}</TipCard> : <TipCard title={d.label} value={pc(d.val)} rows={[{ label: 'Now', value: `${pc(d.was)} · ${F.h100e(d.was * online)} H100e` }, { label: 'Most it can take', value: pc(d.r.max) }]}>{what} Moving it changes only the unlocked rows beside it.</TipCard>}>
+        <input className="slider" type="range" style={{ width: 220 }} min={d.r.min} max={d.max} step={0.0005} value={Math.min(d.val, d.max)} disabled={!!d.r.off}
+          onChange={(e) => setAlloc(moveSplit(alloc, locks, d.isGroup ? 'group' : d.key, Number(e.target.value)))} />
+      </Tip>
+    );
+  };
+  const rowValue = (d: RowData) => (
+    <Tip content={() => <TipCard title={d.label} value={pc(d.val)} rows={[{ label: 'Now', value: `${pc(d.was)} · ${F.h100e(d.was * online)} H100e` }, { label: 'After apply', value: `${pc(d.val)} · ${F.h100e(d.val * online)} H100e` }]}>{d.isGroup ? 'Share of your compute online.' : `${WHAT[d.key]} Share of your compute online.`}</TipCard>}>
+      <span className="alloc-val num">{pc(d.val)}</span>
+    </Tip>
+  );
+  const rowLock = (d: RowData) => {
+    const toggle = () => {
+      if (d.isGroup) setLocks(locks.lines, !locks.group);
+      else setLocks(d.on ? locks.lines.filter((x) => x !== d.key) : [...locks.lines, d.key], locks.group);
+    };
+    return lockBtn(d.k, d.on, toggle, d.key === 'monitors' && !d.isGroup);
+  };
+  const rowWas = (d: RowData) => {
+    const diff = Math.abs(d.val - d.was) > 1e-4;
+    return (
+      <Tip content={() => <TipCard title={d.label} rows={[{ label: 'Applied now', value: `${pc(d.was)} · ${F.h100e(d.was * online)} H100e` }, { label: 'Set to', value: pc(d.val) }]}>{diff ? 'This line is changed and not applied yet.' : 'This line is applied.'}</TipCard>}>
+        <span className={`num small ${diff ? 'tone-warn' : 'dim'}`}>{diff ? `was ${pc(d.was)}` : `${F.h100e(d.was * online)} H100e`}</span>
+      </Tip>
+    );
+  };
+  const row = (k: Key | 'group', member?: boolean) => {
+    const d = rowData(k);
+    return (
+      <div key={k} className={`alloc-row split-row ${member ? 'sub' : ''} ${d.isGroup ? 'group' : ''} ${focus === k ? 'focus' : ''}`} id={`ctl-split-${k}`} data-test={d.isGroup ? 'alloc-group' : undefined}>
+        {rowLabel(d)}{rowSlider(d)}{rowValue(d)}{rowLock(d)}{rowWas(d)}
       </div>
     );
   };

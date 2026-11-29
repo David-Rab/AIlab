@@ -113,7 +113,7 @@ const tipUp = async () => { await wait(520); await page.waitForSelector('.tip', 
 const luPop = async () => { await page.waitForSelector('[data-test=lu-pop]', { timeout: 1000 }).catch(() => {}); await wait(40); };
 const clearTips = async () => { await page.mouse.move(1, 1); await page.keyboard.press('Escape'); };
 // D6: Models has tabs (Versions, Suites); nav opens it on Versions so the model-card checks find the card.
-const nav = async (id) => { await closeModals(); await clearTips(); if (id === 'models') await page.evaluate(() => window.ai27v2.setTab('models', 'versions')); await page.click(`[data-nav=${id}]`); await page.waitForSelector(`[data-panel=${id}]`, { timeout: 1500 }).catch(() => {}); await wait(30); };
+const nav = async (id) => { await closeModals(); await clearTips(); if (id === 'models') await page.evaluate(() => window.ai27v2.setTab('models', 'versions')); await page.click(`[data-nav=${id}]`); await page.waitForSelector(`[data-panel=${id}]`, { timeout: 1500 }).catch(() => {}); /* TAGS §3: a nav click opens the sub-tab holding the tag, so the tests that want the default tab ask for it */ if (id === 'models') await page.evaluate(() => window.ai27v2.setTab('models', 'versions')); await wait(30); };
 const sig = `s ? s.decisions.length + ':' + JSON.stringify(s).length : 0`;
 /** IA checks on the current screen: homes (per screen), missing terms, raw floats. */
 const homesByScreen = new Map();
@@ -336,7 +336,7 @@ await check('Pause toggle', '!store.pauseOn.milestone', () => page.evaluate(() =
 // TAGS: the Pause on menu, the nav pills and the seen watermark.
 await page.click('[data-test=pause-menu-btn]');
 await check('Pause on menu: a switch flips store.pauseOn', '!store.pauseOn.runDone', async () => { await page.waitForSelector('[data-test=pause-menu]'); await page.click('[data-test=pause-menu] [data-pause=runDone]'); });
-ok('Pause on menu: one switch per tag type, and the menu closes on Esc', await (async () => { const n = await page.$eval('[data-test=pause-menu] [data-pause]', (e) => e.length); await page.keyboard.press('Escape'); return n >= 20 && !(await page.$('[data-test=pause-menu]')); })());
+ok('Pause on menu: one switch per tag type, and the menu closes on Esc', await (async () => { const n = await page.$$eval('[data-test=pause-menu] [data-pause]', (e) => e.length); await page.keyboard.press('Escape'); return n >= 20 && !(await page.$('[data-test=pause-menu]')); })());
 await page.evaluate(() => window.ai27v2.setPauseOn('runDone', true));
 {
   await page.evaluate(() => { const st = window.ai27v2; st.state.tagSeen = {}; st.state.log.push({ day: st.state.time.day, kind: 'research', text: 'UI tag test: first eval.', severity: 1, tag: 'firstEval' }); st.notify(); });
@@ -557,7 +557,7 @@ await tabTo('runs');
 }
 // Runs: the pool bar has a share slider per running run; moving it changes that run's ask (runs.setShare). Running now keeps a link chip to LAB.
 {
-  const ids = JSON.parse(await get(`JSON.stringify(s.player.models.runs.filter((r) => r.status === 'running').map((r) => r.id))`));
+  const ids = JSON.parse(await get(`s.player.models.runs.filter((r) => r.status === 'running').map((r) => r.id)`));
   const sl = await page.$$eval('[data-test=pool-bar] ~ .rn-shares [data-test=run-share]', (els) => els.map((e) => e.getAttribute('data-value')));
   ok('Runs: a share slider for each running run; the pool bar shows', !!(await page.$('[data-test=pool-bar]')) && ids.length > 0 && ids.every((id) => sl.includes(id)), JSON.stringify([ids, sl]));
   if (ids.length) {
@@ -952,7 +952,8 @@ await nav('overview');
 ok('Overview: no race card (the race lives on Powers)', !(await page.$('[data-test=leadtrack]')));
 // UB-A: Watch lives in the bottom bar (the one alert channel); the Overview has no Watch card.
 ok('Overview: no Watch card (the bottom bar is the alert channel)', !(await page.$('[data-test=watch]')));
-ok('Headline renders', !!(await page.$('[data-test=ticker]')));
+// TAGS §4: the bottom bar shows one headline line from s.headlines only, so it is there exactly when the game has a headline.
+ok('Headline renders when the game has one', !!(await page.$('[data-test=ticker]')) === JSON.parse(await get('s.headlines.length > 0')), await get('s.headlines.length'));
 await check('Loss-of-control risk click opens Safety', 'store.panel', () => page.click('[data-test=risk]'));
 }
 
@@ -1142,8 +1143,8 @@ async function b4Check(where) {
   const bpText = await page.locator('[data-panel=blueprint]').innerText();
   await nav('models');
   const mText = await page.locator('[data-panel=models]').innerText();
-  ok(`B4 ${where}: no relative "serve cost" on Training or Models; the model card shows the cost per hour of work`, !/serve cost/i.test(bpText + mText) && /Cost per hour of work\s*(\$[\d.]+|[\d.]+¢)/.test(mText), (mText.match(/Cost per hour[^\n]*/) ?? [''])[0]);
-  await page.hover('[data-test=card-cost] b');
+  ok(`B4 ${where}: no relative "serve cost" on Training or Models; the model card shows the cost per hour of work`, !/serve cost/i.test(bpText + mText) && /Cost per hour of work\s*(\$[\d.]+|[\d.]+¢)/.test(mText), (mText.match(/Cost per hour[^\n]*/) ?? [mText.slice(0, 300)])[0]);
+  await page.hover('[data-test=card-cost] b', { timeout: 3000 }).catch(() => {}); // a missing card already failed the check above
   await tipUp();
   const tt = await page.evaluate(() => document.querySelector('.tip')?.innerText ?? '');
   ok(`B4 ${where}: cost tooltip: per agent-hour, $ per H100e-hour`, /Cost per agent-hour/.test(tt) && /per H100e-hour/.test(tt), tt.replace(/\n/g, ' ').slice(0, 160));
@@ -1529,8 +1530,8 @@ const e12Seen = new Set();
 const collectTerms = async () => { for (const t of await page.$$eval('[data-term]', (els) => els.map((e) => e.getAttribute('data-term')))) e12Seen.add(t); };
 async function e12Check(where) {
   const tag = where.replace(' ', '');
-  await page.evaluate(() => { window.ai27v2.setTab('safety', 'model'); });
   await nav('safety');
+  await page.evaluate(() => { window.ai27v2.setTab('safety', 'model'); }); // TAGS §3: the nav click opens the sub-tab holding a tag; this check wants Model
   // UB-C: the trait table shows the four families and every trait with its belief (best guess and 90% range, or Unknown).
   await wait(120);
   const fams = await page.$$eval('[data-home=traitBeliefs] [data-family]', (els) => els.map((e) => e.getAttribute('data-family')));
@@ -2120,7 +2121,7 @@ await page.evaluate(() => { window.ai27v2.state.player.finance.revenueRun = wind
   await page.click('[data-tabs=finance] [data-tab=owners]'); await wait(120);
   ok('C8: the Board card header names the structure, the controller and the powers (a mission body: safety committee, trust approval)', (await page.locator('[data-home=board] [data-test=structure]').innerText()).length > 4 && !!(await page.$('[data-home=board] [data-test=controller]')) && !!(await page.$('[data-home=board] [data-test=control-head] [data-right=safetyCommittee]')) && !!(await page.$('[data-home=board] [data-test=control-head] [data-right=trust]')));
   ok('C8: Who controls you: a bar of votes with the 50% line, each holder\'s seats under it, and, under a mission body, why no holder can pass 50%', !!(await page.$('[data-home=board] [data-test=who-controls] .vline')) && (await page.$$('[data-home=board] [data-test=who-controls] [data-holder]')).length >= 2 && (await page.$$('[data-home=board] [data-test=who-controls] [data-seats]')).length >= 2 && /mission body's ⅔ is fixed: no holder can pass 50%/.test(await page.locator('[data-test=control-rule]').innerText()));
-  await page.hover('[data-home=board] [data-test=who-controls] [data-holder]'); await wait(250);
+  await page.hover('[data-home=board] [data-test=who-controls] [data-holder]'); await tipUp();
   ok('C8: a holder\'s tooltip gives its share class rule and its seats', JSON.parse(await get(`(() => { const t = document.querySelector('.tip')?.innerText ?? ''; return /Share class/.test(t) && /Board seats/.test(t); })()`)));
   await clearTips();
   // every ready full release carries the red flag here (the fixture has two of its own, plus Held-1); the committee shows the newest four
@@ -2672,6 +2673,7 @@ await page.hover('[data-test=leadtrack] [data-lane] .ln');
 await tipUp();
 ok('Race (Powers): lane tooltip shows the intel report and the World risk link', JSON.parse(await get(`(() => { const t = document.querySelector('.tip')?.innerText ?? ''; return /Intel report/i.test(t) && /Likely range/i.test(t) && /Risk from their models/.test(t); })()`)));
 await clearTips();
+await nav('overview');
 await check('UB-A Overview: a hub box opens its screen', 'store.panel', () => page.click('[data-test=hub] [data-hub=research]'));
 await nav('overview');
 await check('UB-A Overview: the World box opens World › Risk', 'store.panel + ":" + (store.tab.world || "")', () => page.click('[data-test=hub] [data-hub=world]'));

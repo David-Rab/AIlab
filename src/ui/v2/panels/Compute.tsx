@@ -318,6 +318,26 @@ function ComputePreview({ s, id, params, arrives, custom }: { s: GameStateV2; id
   );
 }
 
+const PAY_TERM_ID = { loan: 'gpuTerm', lease: 'spv', cash: 'payOption' } as const;
+
+/** The first row of a payment option's tip: what you pay now, named by option and asset. */
+function payNowLabel(o: PayOption, asset: 'site' | 'chips'): string {
+  if (o.id === 'cash') return asset === 'site' ? 'Cash, on the build schedule' : 'Cash, deposit and delivery';
+  if (o.id === 'lease') return asset === 'site' ? 'Your 20%, on the build schedule' : 'Deposit now';
+  return 'Your cash at delivery';
+}
+
+/** The tip of one payment option tile: its parts, the total and the present value. */
+function PayTip({ s, o, v, best, rate, basis, asset }: { s: GameStateV2; o: PayOption; v: number | undefined; best: number; rate: string; basis: string; asset: 'site' | 'chips' }) {
+  const rows: { label: ReactNode; value: ReactNode; tone?: 'pos' | 'neutral' }[] = [{ label: payNowLabel(o, asset), value: F.money(o.now) }];
+  if (o.perYear > 0) rows.push({ label: o.id === 'loan' ? 'Interest per year' : 'Lease per year', value: `${F.money(o.perYear)} × ${o.years} y` });
+  if (o.rate !== undefined) rows.push({ label: o.id === 'loan' ? 'Loan rate' : 'Lessor return', value: `${(o.rate * 100).toFixed(1)}% · rating ${s.player.finance.rating}` });
+  rows.push({ label: 'Total, undiscounted', value: F.money(o.total) });
+  if (v !== undefined) rows.push({ label: <><Term id="presentValue">Present value</Term> at {rate}</>, value: F.money(v), tone: v <= best + 1e-6 ? 'pos' : 'neutral' });
+  const value = o.blocked ? 'not available' : <span><Term id="presentValue">PV</Term> {v !== undefined ? F.money(v) : '—'}</span>;
+  return <TipCard title={<Term id={PAY_TERM_ID[o.id]}>{o.label}</Term>} value={value} rows={rows} footer={`Present value: every payment discounted to today at ${rate} a year, ${basis}.`}>{o.blocked ?? o.note}</TipCard>;
+}
+
 /** FIN1 (spec §4): payment options compared on total cost over the asset's life; FIN6b: and on present value (a lease
  *  always looks worse than cash on the undiscounted total; it changes timing, not cost). The lowest present value is
  *  green. Locked options say why. */
@@ -332,13 +352,7 @@ function PayTiles({ s, opts, value, onChange, testPrefix, timing, asset }: { s: 
         return (
           <OptionTile key={o.id} label={o.label} active={value === o.id} locked={o.blocked ? 'closed' : undefined} onClick={() => onChange(o.id)} testId={`${testPrefix}-${o.id}`}
             glyphs={<span className="pay-gl"><b className={v !== undefined && v <= best + 1e-6 ? 'tone-pos' : ''} data-test="pay-pv">PV {v !== undefined ? F.money(v) : '—'}</b><i>{F.money(o.total)} total</i></span>}
-            tip={() => <TipCard title={<Term id={o.id === 'loan' ? 'gpuTerm' : o.id === 'lease' ? 'spv' : 'payOption'}>{o.label}</Term>} value={o.blocked ? 'not available' : <span><Term id="presentValue">PV</Term> {v !== undefined ? F.money(v) : '—'}</span>} rows={[
-              { label: o.id === 'cash' ? (asset === 'site' ? 'Cash, on the build schedule' : 'Cash, deposit and delivery') : o.id === 'lease' ? (asset === 'site' ? 'Your 20%, on the build schedule' : 'Deposit now') : 'Your cash at delivery', value: F.money(o.now) },
-              ...(o.perYear > 0 ? [{ label: o.id === 'loan' ? 'Interest per year' : 'Lease per year', value: `${F.money(o.perYear)} × ${o.years} y` }] : []),
-              ...(o.rate !== undefined ? [{ label: o.id === 'loan' ? 'Loan rate' : 'Lessor return', value: `${(o.rate * 100).toFixed(1)}% · rating ${s.player.finance.rating}` }] : []),
-              { label: 'Total, undiscounted', value: F.money(o.total) },
-              ...(v !== undefined ? [{ label: <><Term id="presentValue">Present value</Term> at {rate}</>, value: F.money(v), tone: v <= best + 1e-6 ? 'pos' as const : 'neutral' as const }] : []),
-            ]} footer={`Present value: every payment discounted to today at ${rate} a year, ${pv.basis}.`}>{o.blocked ?? o.note}</TipCard>} />
+            tip={() => <PayTip s={s} o={o} v={v} best={best} rate={rate} basis={pv.basis} asset={asset} />} />
         );
       })}
     </div>
