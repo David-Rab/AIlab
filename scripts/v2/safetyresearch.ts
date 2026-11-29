@@ -258,23 +258,26 @@ function aiLab(ag: AgendaId, o: { t: number; pkg?: number; dg?: number; seed?: n
   check(la.exp < 1.2 && la.ideas < 1.05 && Math.abs(da / d0 - 1) < 0.04,'E2 start: the start model handed half the work adds little (SAF coverage a few per cent)', `SAF_EXP a ${(sl.exp.fit.a * 100).toFixed(1)}%, SAF_IDEAS a ${(sl.ideas.fit.a * 100).toFixed(2)}%; m ${la.exp.toFixed(3)} / ${la.ideas.toFixed(4)}; first result ${d0} → ${da} d`);
 }
 {
-  // Coverage and copies drive it; no √M cap. A covering model (fit +6 OOM) fully trusted gets more than v2's ceiling
+  // Coverage and copies drive it; no √M cap. A covering model (fit +7 OOM) fully trusted gets more than v2's ceiling
   // 1 + t·Auto·min(10, √M) = 11. With scarce agents (a package of a few copies) m grows with the copies; once the agents
   // outnumber the humans what is left is the coverage: the uncovered share of the work stays with the humans (Amdahl), so
+  // The model is +7 OOM, not +6: the work-type fits are read against gSC (workfit.ts), which the translation anchor
+  // (+0.38 OOM, world/hidden.ts) raised, so +6 covers less (SAF_EXP a 0.787, m 10.2, just under 11; +6.38 gives 11.3).
+  const DG = 7;
   // m stops growing with copies, as it must (the old "doubling the copies lifts m" held only while agents were scarce).
-  const { s } = aiLab('AG08', { t: 1, dg: 6 });
+  const { s } = aiLab('AG08', { t: 1, dg: DG });
   const hi = lineLabour(s, 'AG08');
   const { s: s3 } = aiLab('AG08', { t: 1, dg: 2 });
   const mid = lineLabour(s3, 'AG08');
-  const few = aiLab('AG08', { t: 1, dg: 6, pkg: 1e-5 }).s;
-  const some = aiLab('AG08', { t: 1, dg: 6, pkg: 1e-4 }).s;
-  const many = aiLab('AG08', { t: 1, dg: 6, pkg: 1e-2 }).s;
+  const few = aiLab('AG08', { t: 1, dg: DG, pkg: 1e-5 }).s;
+  const some = aiLab('AG08', { t: 1, dg: DG, pkg: 1e-4 }).s;
+  const many = aiLab('AG08', { t: 1, dg: DG, pkg: 1e-2 }).s;
   const lf = lineLabour(few, 'AG08').exp;
   const ls = lineLabour(some, 'AG08').exp;
   const lm = lineLabour(many, 'AG08').exp;
   const a = safetyLabour(s).exp.fit.a;
   check(hi.exp > 11 && ls > 2 * lf && ls <= lm && lm / hi.exp < 1.05, "E2 AI labour on safety experiments grows with the package's copies while agents are scarce (no √M cap: above v2's 11), then saturates at the coverage", `m_exp ${lf.toFixed(2)} → ${ls.toFixed(2)} → ${lm.toFixed(2)} at ${safetyFleet(few).copies.toFixed(0)} → ${safetyFleet(some).copies.toFixed(0)} → ${safetyFleet(many).copies.toFixed(0)} copies (SAF_EXP a ${a.toFixed(3)})`);
-  check(mid.exp < hi.exp && mid.ideas < hi.ideas, 'E2 more SAF coverage (a stronger safety model) gives more AI labour', `fit +2 OOM: m ${mid.exp.toFixed(2)} / ${mid.ideas.toFixed(2)}; +6 OOM: ${hi.exp.toFixed(1)} / ${hi.ideas.toFixed(1)}`);
+  check(mid.exp < hi.exp && mid.ideas < hi.ideas, 'E2 more SAF coverage (a stronger safety model) gives more AI labour', `fit +2 OOM: m ${mid.exp.toFixed(2)} / ${mid.ideas.toFixed(2)}; +${DG} OOM: ${hi.exp.toFixed(1)} / ${hi.ideas.toFixed(1)}`);
   // Low coverage adds little even with lots of compute and full trust: the work AI does is bounded by the coverage (a ×
   // Auto) and far below a covering model's. The start model's SAF_EXP coverage is ~17% since the F4 refit, so the cuts
   // are relations to the coverage, not the old 6%.
@@ -283,7 +286,7 @@ function aiLab(ag: AgendaId, o: { t: number; pkg?: number; dg?: number; seed?: n
   const slw = safetyLabour(w);
   check(lo.exp < 1.4 && lo.ideas < 1.1 && lo.aiShare <= Math.max(slw.exp.fit.a, slw.ideas.fit.a) + 1e-9 && lo.aiShare < hi.aiShare / 3, 'E2 a safety model with low SAF coverage adds little and its sabotage weight (the work AI does) is bounded by its coverage (start model, full trust, 60% of the safety pool)', `m ${lo.exp.toFixed(3)} / ${lo.ideas.toFixed(4)}, work AI does ${(lo.aiShare * 100).toFixed(1)}% (SAF_EXP a ${(slw.exp.fit.a * 100).toFixed(1)}%) vs ${(hi.aiShare * 100).toFixed(0)}% for a covering model`);
   // The share handed is the player's lever: at t = 0.5 the humans keep half the work, so the CES caps the gain.
-  const { s: h } = aiLab('AG08', { t: 0.5, dg: 6 });
+  const { s: h } = aiLab('AG08', { t: 0.5, dg: DG });
   const half = lineLabour(h, 'AG08');
   check(half.exp > 1.5 && half.exp < hi.exp && Math.abs(half.aiShare - 0.5 * hi.aiShare) < 1e-6, 'E2 Trusted to AI is the share handed: half of it halves the work AI does and caps the gain (humans keep the rest)', `t 0.5: m ${half.exp.toFixed(2)} (t 1: ${hi.exp.toFixed(1)}), work AI does ${(half.aiShare * 100).toFixed(0)}% vs ${(hi.aiShare * 100).toFixed(0)}%`);
   // A line's automation factor (research/14 Auto) scales its share of covered work: agent foundations barely automates.

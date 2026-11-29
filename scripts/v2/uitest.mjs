@@ -1351,6 +1351,9 @@ async function d6Check(where, complete) {
     ok(`D6 ${where}: Expand preview shows cash, team-weeks and realism before → after`, /\$\d+M/.test(bTip) && /team-weeks/.test(bTip) && /\d+% → \d+%/.test(bTip), bTip.replace(/\n/g, ' ').slice(0, 200));
     await clearTips();
     const after = (await page.$eval(`[data-suite="${fam}"] [data-test="suite-after.build"]`, (e) => e.textContent ?? '')).match(/→ (\d+%)/)?.[1];
+    // The finished build equals the preview only while the upkeep is served every day: a day that run work (evals, adoptions) takes first
+    // leaves the upkeep short and the suites' tasks decay (RD-T07), which the preview does not forecast. So the engineers serve upkeep first.
+    if (complete) await page.evaluate(() => window.ai27v2.act('build.engAlloc', { order: 'upkeep,runs,builds' }));
     const cash0 = Number(await get('s.player.finance.cash'));
     await page.click(`[data-act="suite.build"][data-family="${fam}"]`);
     await wait(120);

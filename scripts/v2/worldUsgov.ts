@@ -8,6 +8,7 @@ import { dayOfDate } from '../../src/engine/v2/core/time';
 import { initialUsgov, stepUsgov, USGOV } from '../../src/engine/v2/world/usgov';
 import { attention } from '../../src/engine/v2/world/observe';
 import { versionById } from '../../src/engine/v2/models/labs';
+import { anchorOffset } from '../../src/engine/v2/models/capability';
 import { lawIdsInForce, lawsInForce } from '../../src/data/v2/laws';
 import { endingsSystem } from '../../src/engine/v2/endings/endings';
 import { FIXTURE_DIR, check, finish } from './lib';
@@ -16,6 +17,10 @@ import type { GameStateV2 } from '../../src/engine/v2/types';
 const load = (n: string): GameStateV2 => deserialize(readFileSync(join(FIXTURE_DIR, n), 'utf8'));
 const step = (s: GameStateV2, days: number, each?: (s: GameStateV2) => void) => {
   for (let i = 0; i < days; i++) { s.time.day++; stepUsgov(s, makeCtx(s)); each?.(s); }
+};
+/** Make the player's deployed models `dg` OOM better (G and the pretraining part): the public model leads the NPC labs and China. */
+const boostDeployed = (s: GameStateV2, dg: number) => {
+  for (const v of new Set(s.player.deployments.map((d) => versionById(s, d.versionId)!))) { v.G += dg; if (v.build) v.build.gPre += dg; }
 };
 const asked = (s: GameStateV2, id: string) => s.events.requests.some((r) => r.id === id) || s.usgov.asked[id as 'E12'] !== undefined;
 const clearMilestones = (s: GameStateV2) => {
@@ -65,9 +70,9 @@ const clearMilestones = (s: GameStateV2) => {
     const s = load('day900.json');
     for (const r of [...s.rivals, s.china.lab]) for (const i of Object.keys(r.core.milestoneDays)) delete r.core.milestoneDays[i as unknown as 0];
     // The fixture's reference player is slower than the comment above says (milestone 1 on day 702, no milestone 2 by day 900),
-    // so the case is built: the deployed version is half an OOM better (it shows milestone 2), live since day 819, and the
-    // internal milestone was reached on day 588.
-    for (const v of new Set(s.player.deployments.map((d) => versionById(s, d.versionId)!))) { v.G += 0.5; if (v.build) v.build.gPre += 0.5; }
+    // so the case is built: the deployed version is half an OOM better, plus the translation anchor's offset that raised the
+    // milestone thresholds (it shows milestone 2), live since day 819, and the internal milestone was reached on day 588.
+    boostDeployed(s, 0.5 + anchorOffset(s.hidden.timeline));
     for (const d of s.player.deployments) if (d.kind !== 'internal') d.versionSince = 819;
     s.player.milestoneDays[2 as 0] = 588;
     s.usgov = initialUsgov();
@@ -131,6 +136,7 @@ const clearMilestones = (s: GameStateV2) => {
 // Hard path: trust 15 held 90 days at stage 3 (a prominent player) -> nationalized (state control or absorbed).
 {
   const s = load('day900.json');
+  boostDeployed(s, 0.5); // a prominent player: the reference player's model is behind an NPC lab's, so its attention would fall under USGOV.attentionMin before the 90 days are up
   s.usgov = initialUsgov();
   s.usgov.stage = 3;
   s.usgov.stageDay = { 1: 800, 2: 850, 3: s.time.day };
