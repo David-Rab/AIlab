@@ -16,7 +16,7 @@ RACE-DIAG.md (race). Spec for tags: TAGS.md.
 ## Tasks
 | id | item | branch / worktree | model | status |
 |---|---|---|---|---|
-| T1 | tooltips + nav order (2, 3) | uf-tips | Sonnet high | running |
+| T1 | tooltips + nav order (2, 3) | uf-tips | Sonnet high | merged into uifix (bf9f8cba) |
 | T2 | allocation locks + group (4, 5) | uf-alloc | Sonnet high | running |
 | T3 | run shares + distill sizes (6, 7) | uf-runs | Sonnet high | running |
 | T4 | compute charts shared axis (9) | uf-charts | Sonnet high | running |
