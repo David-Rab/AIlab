@@ -1,6 +1,7 @@
 // Architecture dashboard: ONE self-contained HTML page that shows the simulation's structure as diagrams for the
 // designer (design/ARCHITECTURE.md, design/arch/INPUT-REVIEW.md). Three tabs: Units (the ten units and what flows between
-// them, shared numbers, the open decisions), Code health (guard metrics, folder import matrix, hotspots), Plan (stages).
+// them, shared numbers, the open decisions; "Your lab" opens a second level: its nine parts, their links and the numbers
+// shared inside the lab), Code health (guard metrics, folder import matrix, hotspots), Plan (stages).
 //   npm run arch:dash                                          run flow + metrics, write design/arch/dash/index.html
 //   npx tsx scripts/v2/archdash.ts --flow F --metrics M       reuse existing exports (flow.ts --json F, metrics.ts --json M)
 //   --out file.html                                            another output path
@@ -13,9 +14,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { UNITS } from './arch-units';
+import { LAB_PARTS, UNITS } from './arch-units';
 import type { UnitId } from './arch-units';
-import { PROPOSED_OWNERS, STAGES, STATUS_LABEL, DECISIONS, linkStatus } from './arch-review';
+import { LAB_PROPOSED_OWNERS, PROPOSED_OWNERS, STAGES, STATUS_LABEL, DECISIONS, linkStatus } from './arch-review';
 import type { LinkStatus } from './arch-review';
 import { meaningOf } from './arch-glossary';
 
@@ -29,10 +30,12 @@ interface FlowJson {
   generatedFrom: { fixtures: string[]; days: number };
   units: unknown[];
   plannedMoves: { what: string; paths: string[]; from: string; to: string; decided: string; note?: string }[];
-  actors: { key: string; unit: string; reads: string[]; writes: string[] }[];
+  actors: { key: string; unit: string; part?: string; reads: string[]; writes: string[] }[];
   paths: Record<string, { writers: string[]; readers: string[]; writerUnits: string[]; readerUnits: string[]; basic: boolean }>;
   crossWrites: { path: string; units: string[]; writers: string[] }[];
   flows: { from: string; to: string; paths: string[] }[];
+  labCrossWrites: { path: string; parts: string[]; writers: string[] }[];
+  labFlows: { from: string; to: string; paths: string[] }[];
 }
 interface MetricsJson {
   metrics: { id: string; label: string; value: number; baseline: number; lowerIsBetter: boolean }[];
@@ -71,12 +74,18 @@ const UNIT_ICON: Record<string, string> = {
   lab: 'flask-conical', productMarket: 'shopping-cart', computeMarket: 'cpu', financeMarket: 'landmark', labourMarket: 'users',
   rivalLabs: 'swords', usgov: 'flag', chinagov: 'building-2', public: 'megaphone', economy: 'factory', wiring: 'clock',
 };
-const OTHER_ICONS = ['circle-check', 'circle-help', 'eye', 'x', 'table', 'network', 'heart-pulse', 'route', 'circle-dot', 'circle-dashed', 'equal', 'arrow-up', 'arrow-down', 'arrow-right', 'external-link', 'check', 'triangle-alert', 'git-compare', 'chevron-right', 'list'];
+const PART_ICON: Record<string, string> = {
+  people: 'users', research: 'microscope', models: 'brain', products: 'package', safety: 'shield-check', security: 'lock', compute: 'server', finance: 'wallet', outreach: 'handshake',
+};
+const OTHER_ICONS = ['maximize-2', 'arrow-left', 'circle-check', 'circle-help', 'eye', 'x', 'table', 'network', 'heart-pulse', 'route', 'circle-dot', 'circle-dashed', 'equal', 'arrow-up', 'arrow-down', 'arrow-right', 'external-link', 'check', 'triangle-alert', 'git-compare', 'chevron-right', 'list'];
 // Plain names of the shared numbers (the glossary holds sentences, the strip needs a short name).
 const SHARED_NAME: Record<string, string> = {
   'player.finance.{}': 'Finance working state', 'player.finance.tranches': 'Promised payments', 'player.finance.valuation': 'Your valuation',
   'capital.{}.playerTakenQ': 'Money raised this quarter', 'rivals.[].finance': "Rivals' money", 'market.{}.labOrders': 'Chip order book',
   'china.lab.npc': "China lab's moving state", 'player.deployments.[]': 'Live products', 'world.techs.{}': 'World technologies', 'capital.sofr': 'Interest rate',
+  // inside your lab
+  'commitments.[]': 'Public commitments', 'player.teams.[]': 'Teams', 'player.cloud.[]': 'Cloud contracts', 'player.finance.ledger': 'Payment ledger',
+  'player.build.nextId': 'Build job numbers', 'player.build.queue': 'Build queue', 'player.models.evals': 'Model evals', 'player.models.evalSpent': 'Eval spending', 'player.safety.disagreements': 'Safety disagreements',
 };
 
 /** Order the folders so imports mostly go from later rows to earlier columns (few above the diagonal): hill climbing by moving one folder. */
@@ -127,6 +136,30 @@ function buildData(flow: FlowJson, met: MetricsJson) {
     const info = flow.paths[p.path];
     shared.push({ path: p.path, units: info?.writerUnits ?? [], writers: info?.writers ?? [] });
   }
+  // Second level: links between the parts of your lab, and between a part and each outside unit (both directions).
+  const partIds = new Set<string>(LAB_PARTS.map((p) => p.id));
+  const actorsOfEnd = (path: string, end: string, side: 'reads' | 'writes') => flow.actors.filter((a) => (partIds.has(end) ? a.part === end : a.unit === end) && a[side].includes(path)).map((a) => a.key).sort();
+  const labLinks = [] as (Omit<(typeof links)[number], 'status'> & { status: LinkStatus | 'none' })[];
+  for (const f of flow.labFlows) {
+    const fromPart = partIds.has(f.from), toPart = partIds.has(f.to);
+    for (const path of f.paths) {
+      // Inside the lab there is no review yet; links with an outside unit inherit the unit-level status.
+      const rule = fromPart && toPart ? undefined : fromPart ? linkStatus(path, f.to as UnitId) : linkStatus(path, 'lab');
+      const g = meaningOf(path);
+      labLinks.push({
+        id: labLinks.length, path, from: f.from as UnitId, to: f.to as UnitId, status: fromPart && toPart ? 'none' : rule?.status ?? 'check', decision: rule?.decision ?? null,
+        note: rule?.note ?? (!(fromPart && toPart) && !rule ? 'not classified yet' : null), meaning: g?.meaning ?? null, changedBy: g?.changedBy ?? null,
+        writers: actorsOfEnd(path, f.from, 'writes'), readers: actorsOfEnd(path, f.to, 'reads'),
+      });
+    }
+  }
+  const labShared = LAB_PROPOSED_OWNERS.map((o) => {
+    const c = flow.labCrossWrites.find((x) => x.path === o.path);
+    const writers = c?.writers ?? flow.actors.filter((a) => a.unit === 'lab' && a.writes.includes(o.path)).map((a) => a.key);
+    const parts = c?.parts ?? [...new Set(flow.actors.filter((a) => a.unit === 'lab' && a.writes.includes(o.path)).map((a) => a.part ?? ''))].filter(Boolean);
+    return { path: o.path, name: SHARED_NAME[o.path] ?? o.path, writerUnits: parts, writers, owner: o.owner, how: o.how, meaning: meaningOf(o.path)?.meaning ?? null, inCrossWrites: !!c };
+  });
+  for (const c of flow.labCrossWrites) if (!labShared.some((x) => x.path === c.path)) labShared.push({ path: c.path, name: SHARED_NAME[c.path] ?? c.path, writerUnits: c.parts, writers: c.writers, owner: null as never, how: null as never, meaning: meaningOf(c.path)?.meaning ?? null, inCrossWrites: true });
   const sharedCards = shared.map((s) => {
     const o = PROPOSED_OWNERS.find((p) => p.path === s.path);
     return { path: s.path, name: SHARED_NAME[s.path] ?? s.path, writerUnits: s.units, writers: s.writers, owner: o?.owner ?? null, how: o?.how ?? null, meaning: meaningOf(s.path)?.meaning ?? null, inCrossWrites: flow.crossWrites.some((c) => c.path === s.path) };
@@ -145,12 +178,14 @@ function buildData(flow: FlowJson, met: MetricsJson) {
     const fn = met.topFunctions.filter((t) => t.file === h.file).sort((a, b) => b.cc - a.cc)[0];
     return { ...h, score: h.commits * h.cx, worstFn: fn && fn.cc === h.maxFn ? fn.name : null };
   });
-  const icons = loadIcons([...new Set([...Object.values(UNIT_ICON), ...OTHER_ICONS])]);
+  const icons = loadIcons([...new Set([...Object.values(UNIT_ICON), ...Object.values(PART_ICON), ...OTHER_ICONS])]);
   const data = {
     generated: new Date().toISOString().slice(0, 16).replace('T', ' '),
     basis: `${flow.generatedFrom.fixtures.join(' + ')}, ${flow.generatedFrom.days} days each`,
     units: UNITS.map((u) => ({ id: u.id, label: u.label, kind: u.kind, note: u.note ?? null, icon: UNIT_ICON[u.id] })),
     plannedMoves: flow.plannedMoves,
+    labParts: LAB_PARTS.map((p) => ({ ...p, kind: 'part', icon: PART_ICON[p.id] })),
+    labLinks, labShared,
     links, shared: sharedCards,
     statusLabel: STATUS_LABEL,
     decisions: DECISIONS,
@@ -178,7 +213,7 @@ function main(): void {
     .replace('/*__DATA__*/', () => json);
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, html);
-  console.log(`arch:dash: ${out} (${data.links.length} links, ${data.shared.length} shared numbers, ${data.decisions.length} decisions${unclassified ? `, ${unclassified} links not classified` : ''})`);
+  console.log(`arch:dash: ${out} (${data.links.length} links, ${data.shared.length} shared numbers, ${data.labLinks.length} lab links, ${data.labShared.length} lab shared numbers, ${data.decisions.length} decisions${unclassified ? `, ${unclassified} links not classified` : ''})`);
 }
 
 main();

@@ -219,3 +219,18 @@ a { color: var(--lab); }
 #tip .l { color: var(--ink2); margin-top: 2px; }
 #tip .raw { display: block; margin-top: 4px; }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+
+/* lab level */
+.graph.lab { height: auto; aspect-ratio: 1500 / 670; }
+.boundary { fill: var(--wash); stroke: var(--lab); stroke-width: 2; stroke-dasharray: none; pointer-events: none; }
+.blabel { font-size: 15px; font-weight: 650; fill: var(--ink); }
+.graph g.ico { color: var(--ink); }
+.node.k-part .shape { stroke: var(--lab); }
+.uico.k-part { border-color: var(--lab); border-radius: 50%; }
+.chip.none { border-style: dashed; }
+.chip.none .ic { color: var(--muted); }
+.crumbs { display: inline-flex; align-items: center; gap: 4px; color: var(--ink2); }
+.crumb { background: var(--surface); border: 1px solid var(--border); border-radius: 7px; padding: 3px 10px 3px 7px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font-weight: 550; }
+.crumb:hover { background: var(--wash); }
+.btn.openlab { margin: 10px 0 0; }
+.pnote { margin: 8px 0 0; }

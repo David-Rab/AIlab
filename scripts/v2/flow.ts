@@ -10,6 +10,9 @@
 // Method: each system's run() and each action's apply() gets a recording Proxy of the state (paths: array index -> [],
 // id-keyed records -> {}, depth 3) and a recording ctx.memo. Recording must not change behaviour: a plain run on a clone
 // has to end in the same stateHash (FAIL `flow: recording changed behaviour` otherwise).
+// Second level: every lab actor also has a `part` (scripts/v2/arch-units.ts: SYSTEM_LAB_PART, and ACTION_SYSTEM_LAB_PART by
+// the action's own `system` label; 'wiring' = writes count, reads do not). A path written by two lab parts may not gain a
+// writing part (FAIL `flow lab cross-writes`); the map gets an "Inside your lab" section and --json the lab flows.
 // Cost: fixtures day400 and day900, 100 days each, ticked twice (recorded + plain), plus one act() per available action
 // on a clone of each fixture; no days simulated to get anywhere. Tier: full (it ticks the engine).
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -19,8 +22,8 @@ import { deserialize, stateHash } from '../../src/engine/v2/core/save';
 import { act, tick } from '../../src/engine/v2/core/loop';
 import type { SystemCtx } from '../../src/engine/v2/types';
 import { FIXTURE_DIR, HERE, check, finish } from './lib';
-import { ACTION_UNIT, PLANNED_MOVES, SYSTEM_UNIT, UNITS } from './arch-units';
-import type { UnitId } from './arch-units';
+import { ACTION_SYSTEM_LAB_PART, ACTION_UNIT, LAB_PARTS, PLANNED_MOVES, SYSTEM_LAB_PART, SYSTEM_UNIT, UNITS } from './arch-units';
+import type { LabPartId, UnitId } from './arch-units';
 
 const WRITE = process.argv.includes('--write');
 const jiArg = process.argv.indexOf('--json');
@@ -33,11 +36,12 @@ const MAXD = 3;
 /** Time, setup, randomness and bookkeeping everybody touches: listed in the map, not counted as coupling. */
 const BASIC = (p: string) => /^(time|setup|rng|causes|log|headlines|series|flags|tutorial|version|schemaRev|decisions|player[.]actionDay)(\.|$)/.test(p);
 
-interface Actor { key: string; group: UnitId; r: Set<string>; w: Set<string> }
+type Part = LabPartId | 'wiring';
+interface Actor { key: string; group: UnitId; part?: Part; r: Set<string>; w: Set<string> }
 const actors = new Map<string, Actor>();
-const actorOf = (key: string, group: UnitId) => {
+const actorOf = (key: string, group: UnitId, part?: Part) => {
   let a = actors.get(key);
-  if (!a) actors.set(key, (a = { key, group, r: new Set(), w: new Set() }));
+  if (!a) actors.set(key, (a = { key, group, part, r: new Set(), w: new Set() }));
   return a;
 };
 let cur: Actor | null = null;
@@ -103,7 +107,9 @@ for (const sys of SYSTEMS) {
   const orig = sys.run.bind(sys);
   const unit = SYSTEM_UNIT[sys.id];
   if (unit === undefined) check(false, `flow: unmapped system ${sys.id}`, 'add it to SYSTEM_UNIT in scripts/v2/arch-units.ts');
-  const a = actorOf('system:' + sys.id, unit ?? 'wiring');
+  const part = unit === 'lab' ? SYSTEM_LAB_PART[sys.id] : undefined;
+  if (unit === 'lab' && part === undefined) check(false, `flow: unmapped lab system ${sys.id}`, 'add it to SYSTEM_LAB_PART in scripts/v2/arch-units.ts');
+  const a = actorOf('system:' + sys.id, unit ?? 'wiring', part);
   sys.run = (s, ctx) => {
     cur = a;
     try {
@@ -115,7 +121,9 @@ for (const sys of SYSTEMS) {
 }
 for (const ad of ACTIONS) {
   const orig = ad.apply.bind(ad);
-  const a = actorOf('action:' + ad.id, ACTION_UNIT);
+  const part = ACTION_SYSTEM_LAB_PART[ad.system];
+  if (part === undefined) check(false, `flow: unmapped lab action system ${ad.system} (${ad.id})`, 'add it to ACTION_SYSTEM_LAB_PART in scripts/v2/arch-units.ts');
+  const a = actorOf('action:' + ad.id, ACTION_UNIT, part);
   ad.apply = (s, ctx, p) => {
     cur = a;
     try {
@@ -162,6 +170,19 @@ const inputsOf = (a: Actor) => a.group === 'wiring' ? [] : [...a.r].filter(count
 const inCount: Record<string, number> = {};
 for (const a of [...actors.values()].sort((x, y) => x.key.localeCompare(y.key))) inCount[a.key] = inputsOf(a).length;
 
+// Second level: the parts of your lab. Lab actors only; actors of part 'wiring' write but do not read.
+const partsOf = (s: Set<Actor> | undefined): Part[] => [...new Set([...(s ?? [])].filter((a) => a.group === 'lab').map((a) => a.part!))].sort();
+const labActors = [...actors.values()].filter((a) => a.group === 'lab');
+const parts: Part[] = [...LAB_PARTS.map((p) => p.id), 'wiring' as const].filter((id) => labActors.some((a) => a.part === id));
+const labCross = writtenPaths.filter((p) => partsOf(W.get(p)).length >= 2);
+/** Reading lab parts of a path (wiring reads are not inputs). */
+const readerParts = (p: string) => partsOf(new Set([...(R.get(p) ?? [])].filter((a) => a.part !== 'wiring')));
+const partFlow: Record<string, number> = {};
+for (const p of writtenPaths) for (const a of partsOf(W.get(p))) for (const b of readerParts(p)) if (a !== b) partFlow[a + '>' + b] = (partFlow[a + '>' + b] ?? 0) + 1;
+/** Numbers a lab part reads that another part writes / writes that another part reads. */
+const partReads = (g: Part) => [...new Set(labActors.filter((a) => a.part === g).flatMap((a) => [...a.r].filter(counted).filter((p) => partsOf(W.get(p)).some((x) => x !== g))))].sort();
+const partWrites = (g: Part) => writtenPaths.filter((p) => partsOf(W.get(p)).includes(g) && readerParts(p).some((x) => x !== g));
+
 // ───────── 3. map ─────────
 function mapText(): string {
   const L: string[] = [];
@@ -187,20 +208,36 @@ function mapText(): string {
       if (rd.length) L.push(`| \`${p}\` | ${rd.join(', ')} |`);
     }
   }
+  L.push('', '## Inside your lab', '');
+  L.push('The parts of your lab (scripts/v2/arch-units.ts: LAB_PARTS), same recording. A lab system belongs to the part its own label gives; an action to the part of its `system` label (`wiring`: the end-game choice, writes only).', '');
+  L.push('### Part to part: distinct state paths one part writes and another reads', '');
+  L.push('| from \\ to | ' + parts.join(' | ') + ' |', '|---|' + parts.map(() => '---:|').join(''));
+  for (const a of parts) L.push(`| **${a}** | ` + parts.map((b) => (a === b ? '·' : String(partFlow[a + '>' + b] ?? ''))).join(' | ') + ' |');
+  L.push('', '### Quantities written by more than one part', '');
+  L.push('| path | parts | writers |', '|---|---|---|');
+  for (const p of labCross) L.push(`| \`${p}\` | ${partsOf(W.get(p)).join(', ')} | ${[...W.get(p)!].filter((a) => a.group === 'lab').map((a) => a.key).sort().join(', ')} |`);
+  for (const g of parts) {
+    const mine = labActors.filter((a) => a.part === g);
+    L.push('', `### ${g}`, '', `Systems and actions: ${mine.map((a) => a.key).sort().join(', ')}`, '', `#### ${g} reads from other parts`, '', '| path | written by |', '|---|---|');
+    for (const p of partReads(g)) L.push(`| \`${p}\` | ${partsOf(W.get(p)).filter((x) => x !== g).join(', ')} |`);
+    L.push('', `#### ${g} writes that other parts read`, '', '| path | read by parts |', '|---|---|');
+    for (const p of partWrites(g)) L.push(`| \`${p}\` | ${readerParts(p).filter((x) => x !== g).join(', ')} |`);
+  }
   const basics = [...new Set([...W.keys(), ...R.keys()].filter(BASIC))].sort();
   L.push('', '## Basics (listed, not counted)', '', basics.map((p) => `\`${p}\``).join(', '), '');
   return L.join('\n');
 }
 
 // ───────── 4. baseline and ratchet ─────────
-interface Baseline { _note: string; crossWrites: Record<string, string[]>; inputs: Record<string, number> }
+interface Baseline { _note: string; crossWrites: Record<string, string[]>; labCrossWrites: Record<string, string[]>; inputs: Record<string, number> }
 const current: Baseline = {
-  _note: 'Generated by `npm run flow -- --write` (scripts/v2/flow.ts). crossWrites: state paths written by 2+ groups and which groups; inputs: per system/action, paths it reads that another group writes. Lock in improvements with --write; do not edit by hand.',
+  _note: 'Generated by `npm run flow -- --write` (scripts/v2/flow.ts). crossWrites: state paths written by 2+ groups and which groups; labCrossWrites: the same for the parts inside your lab; inputs: per system/action, paths it reads that another group writes. Lock in improvements with --write; do not edit by hand.',
   crossWrites: Object.fromEntries(cross.map((p) => [p, groupsOf(W.get(p))])),
+  labCrossWrites: Object.fromEntries(labCross.map((p) => [p, partsOf(W.get(p))])),
   inputs: inCount,
 };
 const topIn = Object.entries(inCount).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 5);
-console.log(`flow: ${writtenPaths.length} written paths (depth ${MAXD}), ${cross.length} written by 2+ groups; actions applied ${ran.join(' / ')}; top inputs ${topIn.map(([k, n]) => `${k} ${n}`).join(', ')}`);
+console.log(`flow: ${writtenPaths.length} written paths (depth ${MAXD}), ${cross.length} written by 2+ groups, ${labCross.length} by 2+ lab parts; actions applied ${ran.join(' / ')}; top inputs ${topIn.map(([k, n]) => `${k} ${n}`).join(', ')}`);
 
 if (JSON_OUT) {
   const allPaths = [...new Set([...W.keys(), ...R.keys()])].sort();
@@ -208,13 +245,25 @@ if (JSON_OUT) {
   for (const p of allPaths) paths[p] = { writers: [...(W.get(p) ?? [])].map((a) => a.key).sort(), readers: [...(R.get(p) ?? [])].map((a) => a.key).sort(), writerUnits: groupsOf(W.get(p)), readerUnits: groupsOf(R.get(p)), basic: BASIC(p) };
   const fl = new Map<string, string[]>();
   for (const p of writtenPaths) for (const a of groupsOf(W.get(p))) for (const b of readerUnits(p)) if (a !== b) (fl.get(a + '>' + b) ?? fl.set(a + '>' + b, []).get(a + '>' + b)!).push(p);
+  const lf = new Map<string, string[]>();
+  const addLf = (a: string, b: string, p: string) => (lf.get(a + '>' + b) ?? lf.set(a + '>' + b, []).get(a + '>' + b)!).push(p);
+  for (const p of writtenPaths) {
+    for (const a of partsOf(W.get(p))) {
+      for (const b of readerParts(p)) if (a !== b) addLf(a, b, p);
+      for (const u of readerUnits(p)) if (u !== 'lab') addLf(a, u, p);
+    }
+    for (const u of groupsOf(W.get(p))) if (u !== 'lab' && u !== 'wiring') for (const b of readerParts(p)) addLf(u, b, p);
+  }
   const out = {
     generatedFrom: { fixtures: FIXTURES, days: DAYS },
     units: UNITS,
     plannedMoves: PLANNED_MOVES,
-    actors: [...actors.values()].sort((x, y) => x.key.localeCompare(y.key)).map((a) => ({ key: a.key, unit: a.group, reads: [...a.r].sort(), writes: [...a.w].sort() })),
+    actors: [...actors.values()].sort((x, y) => x.key.localeCompare(y.key)).map((a) => ({ key: a.key, unit: a.group, ...(a.group === 'lab' ? { part: a.part } : {}), reads: [...a.r].sort(), writes: [...a.w].sort() })),
     paths,
     crossWrites: cross.map((p) => ({ path: p, units: groupsOf(W.get(p)), writers: [...W.get(p)!].map((a) => a.key).sort() })),
+    labParts: LAB_PARTS,
+    labCrossWrites: labCross.map((p) => ({ path: p, parts: partsOf(W.get(p)), writers: [...W.get(p)!].filter((a) => a.group === 'lab').map((a) => a.key).sort() })),
+    labFlows: [...lf].sort().map(([k, ps]) => ({ from: k.split('>')[0], to: k.split('>')[1], paths: ps })),
     flows: [...fl].sort().map(([k, ps]) => ({ from: k.split('>')[0], to: k.split('>')[1], paths: ps })),
   };
   writeFileSync(JSON_OUT, JSON.stringify(out));
@@ -233,6 +282,11 @@ if (WRITE) {
     for (const g of groupsOf(W.get(p)))
       if (!(base.crossWrites[p] ?? []).includes(g)) bad.push(`${p}: new writer group ${g} (${[...W.get(p)!].filter((a) => a.group === g).map((a) => a.key).join(', ')})`);
   check(!bad.length, 'flow cross-writes', bad.length ? `${bad.length} new: ${bad.join('; ')}` : `${cross.length} shared quantities, none new`);
+  const labBad: string[] = [];
+  for (const p of labCross) for (const g of partsOf(W.get(p))) if (!(base.labCrossWrites?.[p] ?? []).includes(g)) labBad.push(`${p}: new writer part ${g} (${[...W.get(p)!].filter((a) => a.part === g).map((a) => a.key).join(', ')})`);
+  check(!labBad.length, 'flow lab cross-writes', labBad.length ? `${labBad.length} new: ${labBad.join('; ')}` : `${labCross.length} paths shared between lab parts, none new`);
+  const labGone = Object.keys(base.labCrossWrites ?? {}).filter((p) => base.labCrossWrites[p].some((g) => !(partsOf(W.get(p)) as string[]).includes(g)) || partsOf(W.get(p)).length < 2);
+  if (labGone.length) console.log(`  improved: ${labGone.length} lab cross-part write(s) no longer shared (${labGone.slice(0, 5).join(', ')}); run with --write to lock it in`);
   const gone = Object.keys(base.crossWrites).filter((p) => base.crossWrites[p].some((g) => !(groupsOf(W.get(p)) as string[]).includes(g)) || groupsOf(W.get(p)).length < 2);
   if (gone.length) console.log(`  improved: ${gone.length} cross-group write(s) no longer shared (${gone.slice(0, 5).join(', ')}); run with --write to lock it in`);
   const worse = Object.entries(inCount).filter(([k, n]) => n > (base.inputs[k] ?? 0));
