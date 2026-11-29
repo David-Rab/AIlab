@@ -260,3 +260,6 @@ All of C1–C7 and every open-question recommendation are approved (Q3: stars at
 - NPC labs: their model level is the path one training time before their lag position (the same rule as the player), so player and NPC models compare like with like.
 Don't reopen this; derive answers from it.
 - 2026-11-28: master has the estimates tool (`npx tsx scripts/v2/estimates.ts`, ~2 s, 76 back-of-envelope rows vs registry bands; 28 out of band, worklist in OPEN.md § Tests, reports design/estimates/). After MIX1: merge master + fit-npclag into bal, tell ai27-be that fit-npclag landed (they extract npc/lab.ts lag/relax after it). Open: danger KAPPA 0.8 anchors in balance/params/safety-data.ts.
+
+## Wrap-up (2026-11-29)
+- Stage 1 central fit committed (fit-mix): line shares 0.45 : 0.55, RL_CURVE.kMid 0.7. HANDOFF-CALIBRATION.md §2 rewritten (settled principle, status, what's left). Remaining Stage 1 items are in OPEN.md § Balance (training share, fast/slow confirmation, world coverage placement, NPC ASI in long draws, re-measure after the market's tokens table).

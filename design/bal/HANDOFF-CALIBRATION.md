@@ -47,29 +47,20 @@ Written 2026-11-27 by the session that built this (branch `bal`, worktree `C:\Us
 
 ---
 
-## 2. Status at handoff
+## 2. Status at handoff (updated 2026-11-29)
 
-- **Built and committed on `bal`** (`git log --oneline` for detail):
-  - the registries (§4);
-  - the tools (§5);
-  - the scenarios and timelines (§3);
-  - the round 1–3 mechanics changes: taste ceiling (fix A), taste mixture (fix B), shared safety code, compute split matching real labs, research pools from the AIFM stock, additive scale-dependence plus the duplicate removed, P24 as a line, and per-game AIFM draws;
-  - the matched speed-up metric and by-phase scoring.
-- **R3.3 done** (committed). AI coverage now follows each drawn AIFM run's automation logistic: per-world `covS`/`covTop` on the `tl-*` worlds, a clean translation (`FIXC-TRANSLATION.md` §8).
-  - **New open problem, a mechanism decision for the designer:** in central and slow, higher coverage *lowers* the matched speed-up (`spdM` 0.3–0.9 instead of rising; fast reaches the AIFM's 1.2–1.5).
-  - **Hypothesis, untested:** the game's labour CES (ρc = −2, complements) has no optimal choice, so when AI copies are few relative to humans, automating work reduces effective labour (L < H). The AIFM's optimal CES never lets automation lower labour. Candidate fix: a `max(H, L)` or optimal-allocation rule (humans keep doing what AI can't staff).
-  - Run `balance/runs/r33check`.
-  - **Test this before M3:** a small counterfactual probe, then a proposal to the designer.
-- **Designer decision (2026-11-27): the labour-CES problem is DEFERRED.** Diagnosis: the game always gives AI *every* AI-capable task (coverage A), with no optimal split. Proposed fix: AI takes the output-maximising share up to A, as in the AIFM. It's in the deferred list; don't implement it without the designer's go. Until then, the central/slow pre-SC speed-up stays under 1 on `tl-*` worlds; keep that in mind when reading M3.
-- **Next steps:**
-  1. **M3 measurement:** forced run, `--world tl-fast,tl-central,tl-slow`, policy `reflines`, about 8+ seeds per timeline (draws vary, so use many seeds), read on the dashboard.
-  2. **Fit the residuals within the source ranges** (the SC threshold, the P24 line strength `[D]`, and the takeoff if still short).
-  3. If takeoff still runs short, take the mechanism suspects to the designer: the CES-free ideation channel and the experiment-share ramp.
-- **Open designer decisions:**
-  - M3, a small-model size ceiling (`design/bal/SCALE-DIAG.md`);
-  - whether to adopt a per-timeline horizon law (built, defaults only; `FIXC-TRANSLATION.md` §6);
-  - merging `bal` into master (it changes game mechanics; the designer decides).
-- **Deferred list:** memory `ai27-balance-deferred` (the hiring market, unlock/safety taste, release lumps, NPC calibration, Stages 2 and 3, the parked decisions in `design/BAL-TASKS.md`).
+**Settled principle (designer, 2026-11-28; don't reopen):** the forecast's path is the continuous frontier (today's recipe on today's compute). Every model, the player's and every NPC lab's, is a snapshot of that path from when its training started, so models trail the path by their training time. Calibrate the continuous measure (the player's recipe level, `SWc`); milestones come about one training time after the forecast's curve and that is not fitted away. The translation is anchored on the player's CURRENT recipe at the start (`anchorOffset`, ≈ +0.38 OOM). NPC models trail their lag position by the leader's V0 trail (`npcTrainDays`, ≈ 136 d); NPC know-how stays at the lag position.
+
+**Done (2026-11-27/28), all on master:**
+- Labour round (design/bal/LABOUR-ROUND.md): optimal task split, pooled research engineers, hiring market (sourced: LABOUR-SOURCES.md), teams as whole chunks, stars, no tiers, sourced start, P24 option A.
+- NPC ↔ player fixes (design/bal/NPC-FIX.md): diffusion of know-how only, effective recipe = max(own, diffused) shown in the know-how bars; NPC shocks on the know-how gap; one theft rule; lead readouts on public models; the reference software path `refS`.
+- Calibration tooling: forced games stop at ASI (`BAL_UNTIL` caps the year); the total-software measure per forced game (scripts/v2/swlevel.ts: SW, its parts, SWc; `py -I scripts/v2/swpaired.py <games.jsonl>`); each research line's return share overridable.
+- Sources: design/bal/SOFTWARE-SHARES.md (pretraining vs post-training shares, measured and forecast; no source splits 2024+ software by component).
+- **Stage 1 fit (central):** research-line shares 0.45 : 0.55 (pretraining : post-training) and RL_CURVE.kMid 0.7 (sweep MIX1). Central, median vs each game's own AIFM run: SC −0.21 y, ASI 0.00, every milestone interval within ~0.1 y, total software on S_ref at SC; mix ≈ 78 : 22 at 2028.
+
+**Left for later (design/OPEN.md § Balance):** the bot's training share in forced runs (software sits ~0.1–0.5 OOM below S_ref before SC while extra training compute makes up the sum); fast and slow confirmation runs; the world's coverage placement (the lead NPC lab shows a research agent by mid-2026 in about half the seeds); the NPC lead lab's ASI in long draws; a re-measure after the market's agent tokens table (D19/K2: AI FTE per H100e ~19.5 → ~5) lands; the data wall and tiny models.
+
+**Working method that worked:** design/BAL-TASKS.md (end) and memory `calibration-collaborative`: measure with small targeted agents, re-measure every claim, explain plainly, propose one recommendation, the designer decides; small single-concern tasks merged into `bal`; one sweep at a time, shown before committing values. Stage 2 (the money loop) is the designer's separate money session.
 
 ## 3. Scenarios (what we calibrate against)
 - **Source:** the AI Futures Model, `github.com/AI-Futures-Project/aifm-public` at 1c40ecdb, **Eli's config unchanged** (sha256 in `aifm-runs/CONFIGS.md`), 3,000 runs in `C:\Users\david\Documents\projects\aifm-runs\out\eli_1..3`.
