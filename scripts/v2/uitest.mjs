@@ -107,8 +107,8 @@ const setSlider = (loc, v) => loc.evaluate((node, val) => {
   node.dispatchEvent(new Event('input', { bubbles: true }));
 }, v);
 const shot = (name) => (SHOTS_ON ? page.screenshot({ path: path.join(SHOTS, `${name}.png`) }) : Promise.resolve());
-/** A tooltip opens 250 ms after the hover (Tooltip.tsx OPEN_MS): wait that long, then for the card itself. */
-const tipUp = async () => { await wait(270); await page.waitForSelector('.tip', { timeout: 1500 }).catch(() => {}); await wait(30); };
+/** A tooltip opens 500 ms after the hover (Tooltip.tsx OPEN_MS; 200 ms when nested): wait that long, then for the card itself. */
+const tipUp = async () => { await wait(520); await page.waitForSelector('.tip', { timeout: 1500 }).catch(() => {}); await wait(30); };
 /** The lineup popover is open (opens on the click). */
 const luPop = async () => { await page.waitForSelector('[data-test=lu-pop]', { timeout: 1000 }).catch(() => {}); await wait(40); };
 const clearTips = async () => { await page.mouse.move(1, 1); await page.keyboard.press('Escape'); };
@@ -2281,7 +2281,7 @@ await page.evaluate(() => { window.ai27v2.state.player.finance.revenueRun = wind
     const sig = (x) => (x >= 100 ? x.toFixed(0) : x >= 10 ? x.toFixed(1) : x.toFixed(1));
     const money = (x) => (x >= 1000 ? `$${sig(x / 1000)}T` : `$${sig(x)}B`);
     ok('FIN6b: a rival\'s bar tooltip is short: its valuation (the engine\'s), share, revenue and multiple, details one level down', /valued/.test(rt) && /Share today/.test(rt) && /× revenue/.test(rt) && /Why this share/.test(rt) && !/credibility/i.test(rt) && rt.includes(money(rv)), `${money(rv)} · ${rt.slice(0, 160)}`);
-    await wait(800); // lock the tooltip (LOCK_MS 700), then open the nested one
+    await wait(750); // lock the tooltip (LOCK_MS 700 from open; tipUp already waited past the open delay), then open the nested one
     await page.hover('.tip [data-test=rival-why]').catch(() => {}); await tipUp();
     const rt2 = await page.evaluate(() => [...document.querySelectorAll('.tip')].map((x) => x.textContent ?? '').join(' | '));
     ok('FIN5b/FIN6b: the rival\'s details (nested): credibility, governance by kind and its cap', /Investor credibility/.test(rt2) && /Governance/.test(rt2) && /Cap/.test(rt2) && /Story score/.test(rt2), rt2.slice(-200));

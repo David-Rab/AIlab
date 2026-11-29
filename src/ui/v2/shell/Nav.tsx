@@ -13,16 +13,16 @@ export { navBadges };
 export interface NavItem { id: string; label: string; icon: LucideIcon; desc: string; group?: string }
 export const NAV: NavItem[] = [
   { id: 'overview', label: 'Overview', icon: ICON.overview, desc: 'Your company at a glance (the core loop), who is close, how the race got here, and what needs you now.' },
-  { id: 'compute', label: 'Compute', icon: ICON.computePanel, desc: 'Buying and building compute: chip market, orders, sites and power.', group: 'R&D' },
   { id: 'lab', label: 'Lab', icon: ICON.company, desc: 'Where your compute goes, who works on what (people and AI staff), and the best moves now.', group: 'R&D' },
   { id: 'research', label: 'Research', icon: ICON.research, desc: 'Your research portfolio in priority order, your know-how and your discoveries.', group: 'R&D' },
   { id: 'blueprint', label: 'Training', icon: ICON.runs, desc: 'Your next run (prediction, plan, limits, launch), training data, environments and runs in progress.', group: 'R&D' },
   { id: 'models', label: 'Models', icon: ICON.models, desc: 'Your models by base model, each model card (skills, milestones, what it works as) and your evals.', group: 'R&D' },
-  { id: 'products', label: 'Products', icon: ICON.deploy, desc: 'What customers buy: lineup, tools, price, safeguards (all live), and serving.', group: 'R&D' },
   { id: 'safety', label: 'Safety', icon: ICON.safety, desc: 'Traits, safety research, instruments, safeguards, incidents and cases.', group: 'R&D' },
-  { id: 'finance', label: 'Finance', icon: ICON.finance, desc: 'Cash flow, raising, contracts, debt, board and markets.', group: 'COMPANY & WORLD' },
-  { id: 'powers', label: 'Powers', icon: ICON.relations, desc: 'Washington, Beijing and the public: what they ask of you and what they think of you; your pledges.', group: 'COMPANY & WORLD' },
-  { id: 'world', label: 'World', icon: ICON.world, desc: 'World risk (rival labs, China, misuse, theft, war), AI at work by sector, jobs, control index, technologies.', group: 'COMPANY & WORLD' },
+  { id: 'compute', label: 'Compute', icon: ICON.computePanel, desc: 'Buying and building compute: chip market, orders, sites and power.', group: 'COMPANY' },
+  { id: 'products', label: 'Products', icon: ICON.deploy, desc: 'What customers buy: lineup, tools, price, safeguards (all live), and serving.', group: 'COMPANY' },
+  { id: 'finance', label: 'Finance', icon: ICON.finance, desc: 'Cash flow, raising, contracts, debt, board and markets.', group: 'COMPANY' },
+  { id: 'powers', label: 'Powers', icon: ICON.relations, desc: 'Washington, Beijing and the public: what they ask of you and what they think of you; your pledges.', group: 'WORLD' },
+  { id: 'world', label: 'World', icon: ICON.world, desc: 'World risk (rival labs, China, misuse, theft, war), AI at work by sector, jobs, control index, technologies.', group: 'WORLD' },
   { id: 'codex', label: 'Codex', icon: ICON.codex, desc: 'How the game works (the core loop), every limit, term, trait, idea, benchmark and event.' },
 ];
 
@@ -42,7 +42,7 @@ export function Nav({ s }: { s: GameStateV2 }) {
         return (
           <div key={n.id} className={n.id === 'codex' ? 'nav2-bottom' : undefined}>
             {head}
-            <Tip as="div" place="right" closeOnClick content={() => <TipCard title={n.label} value={ok ? undefined : `Act ${act}`}>{ok ? n.desc : `Unlocks in Act ${act} · ${ACT_NAMES[act]} (${ACT_TRIGGER[act] ?? ''}).`}</TipCard>}>
+            <Tip as="div" place="right" content={() => <TipCard title={n.label} value={ok ? undefined : `Act ${act}`}>{ok ? n.desc : `Unlocks in Act ${act} · ${ACT_NAMES[act]} (${ACT_TRIGGER[act] ?? ''}).`}</TipCard>}>
               <button className={`nav2-it ${st.panel === n.id ? 'on' : ''} ${ok ? '' : 'lock'}`} data-nav={n.id} disabled={!ok} onClick={() => store.setPanel(n.id)}>
                 {ok ? <Icon size={18} /> : <ICON.locked size={16} />}
                 <span>{n.label}</span>
