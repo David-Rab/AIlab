@@ -1734,6 +1734,13 @@ if (want('day400')) {
     return { rows: document.querySelectorAll('[data-home=sites] .dcs-row:not(.ax)').length, sites: s.player.sites.length, live, shown, txt, sitesTab: !!document.querySelector('[data-tab=sites]') };
   });
   ok('DC-9: no Sites tab; one row per site under the chart', !r.sitesTab && r.rows === r.sites && r.sites > 0, `${r.rows} rows, ${r.sites} sites`);
+  // the axis starts 4 quarters before the current one, so the current quarter is the fifth tick
+  const ax = await page.evaluate(() => {
+    const qNow = Math.min(...[...document.querySelectorAll('[data-test=compute-axis] .cfc-tk')].map((e) => +e.getAttribute('data-q'))) + 4;
+    const left = (sel) => document.querySelector(sel + '[data-q="' + qNow + '"]')?.getBoundingClientRect().left;
+    return { qNow, bar: left('.cfc-tk'), site: left('.dcs-tr .tk.q') };
+  });
+  ok('Compute: the bar chart and the Sites rows share one time axis (current quarter at the same x)', ax.bar !== undefined && ax.site !== undefined && Math.abs(ax.bar - ax.site) <= 1, `q${ax.qNow}: bar ${ax.bar}, sites ${ax.site}`);
   ok('DC-9: the Sites header shows the live power of the live buildings', Math.abs(r.shown - r.live) <= (/GW/.test(r.txt) ? 50 : 0.5), `${r.txt} vs ${Math.round(r.live)} MW`);
 }
 // DC-10a: the build card. With Gas, 1 GW, Buildings 5 the Grid tile shows the campus cut to fit (1 × 1 GW); choosing Grid
