@@ -78,14 +78,14 @@ export const RL_BUDGET: Record<PostDesign['rlBudget'], number> = { light: 0.03, 
  *    (10× RL ≈ 3× inference) × Villalobos & Atkinson 2023 (1 OOM of training ≈ 1–2 OOM of inference): 0.25–0.5 per OOM
  *    of RL, central 0.33]. Was 1.8, Khatri's fit to a pass rate, not to OOM of effective compute (a units error).
  *  - C_mid = c0·(FLOP_pre ÷ FLOP_RL_REF)^kMid / 10^e_RL: the midpoint is a fixed number of RL episodes, not fixed FLOP
- *    [D: a rollout costs ≈ 2·N·L FLOP, so at share ρ the episodes ∝ 3ρD/L, and Chinchilla D ∝ FLOP^0.5]: kMid = 0.5,
+ *    [D: a rollout costs ≈ 2·N·L FLOP, so at share ρ the episodes ∝ 3ρD/L, and Chinchilla D ∝ FLOP^0.5]: kMid = 0.7 (fitted 2026-11-28, sweep MIX1; was 0.5),
  *    range 0.35–0.7 (Khatri's Scout vs 8B midpoint ≈ N_active^0.7 in GPU-hours; Tan et al. 2025: per-sample efficiency
  *    saturates above ~30B). DD-06's intent kept, sub-linearly: a bigger base reaches the same gain at a smaller budget
- *    share. Fixed-recipe G per OOM of training FLOP ≈ 1 + 0.35·(1 − kMid) ≈ 1.18 (≈ 1.6 under RD-T04's absolute
+ *    share. Fixed-recipe G per OOM of training FLOP ≈ 1 + 0.35·(1 − kMid) ≈ 1.1 (1.18 at 0.5) (≈ 1.6 under RD-T04's absolute
  *    midpoint, kMid 0, B 1.8). The RL recipe e_RL moves the midpoint, not the ceiling.
  *  c0 (FLOP) is solved (models/effective.ts) so the reference run (standard budget, broad) on the reference base
  *  (FLOP_RL_REF) gains RL_REF_GAIN at the start recipe. */
-export const RL_CURVE = { A0: 2.0, a1: 0, B: 0.33, kMid: 0.5 };
+export const RL_CURVE = { A0: 2.0, a1: 0, B: 0.33, kMid: 0.7 };
 /** Pretraining FLOP of the reference start base B0 (the RL ceiling's anchor: A = A0 there). */
 export const FLOP_RL_REF = 3e26;
 /** RL gain of the reference post-training run at the start recipe, OOM [D: research/12 "reasoning RL ≈ 1 OOM"; R20 B3]. */
