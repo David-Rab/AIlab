@@ -2383,10 +2383,9 @@ export interface WorldFxState {
    *  the cap and the stance), a stock moving toward the day's target (worldfx/prices.ts) with PRICE_TAU. Absent (a new
    *  model or seller): the target. */
   going?: Partial<Record<SectorId, Record<string, Record<string, number>>>>;
-  /** MK-9 (design/MARKET.md M3, M5): per closed Chat seller (provider key), its plan margin ($ per subscriber-month over
-   *  its serving cost), a stock toward μ_plan ÷ (1 − s_paid) ≤ wtp − cost (PRICE_TAU; worldfx/mix.ts). Absent: the
-   *  margin that prices at the willingness to pay. */
-  planM?: Record<string, number>;
+  /** MARKET-V4 B5: per closed Chat seller (provider key), its plan's list price ($ per subscriber-month, before a
+   *  product's stance), a stock toward the going rate (PRICE_TAU; worldfx/mix.ts planTargets). Absent: the going rate. */
+  planP?: Record<string, number>;
   /** RD-P07, RF-P1: the day the player first shipped each product tool new in this game (no lab had it at the start;
    *  actors/rivalModel.ts recordToolShips). */
   toolShip?: Record<string, Day>;

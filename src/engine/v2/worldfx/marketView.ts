@@ -24,6 +24,7 @@ import { measuredLOf, versionById } from '../models/labs';
 import { editBlock, previewEdit, type ProductChanges } from '../models/productOps';
 import { CHANNEL_VARIANTS } from '../models/deployments';
 import { flopPerToken } from '../departments/workfit';
+import { CONSUMER_MKT } from '../../../data/v2/serving';
 import { freeTierVersion, lineupVersions, serveDollarsPerHour } from './serving';
 import { servingPool } from './revenue';
 import { marketBase, segmentShares, type MarketBase, type ProductRead } from './productView';
@@ -103,7 +104,7 @@ export interface ProductCard {
   money: MoneyLine;
   stance: PriceStance;
   /** Chat: weekly users, paying users, the plan price ($/month) and whether it sits at the cap (what people pay at most). */
-  chat?: { users: number; paying: number; price: number; cap: number; atCap: boolean };
+  chat?: { users: number; paying: number; price: number; cap: number; atCap: boolean; going: number; gap: number; allowance: number; atLimit: number; freeAtLimit: number; freeNeed: number };
   /** Business: work sold (AI work-hours a year, served, incl. buyers taken from your other products), the average price
    *  per work-hour (revenue ÷ work sold), and the parts for its tooltip. */
   work?: {
@@ -232,7 +233,10 @@ export function productCardView(s: GameStateV2, id: string, base: MarketBase = m
   };
   if (ch === 'consumer') {
     const price = r.price;
-    card.chat = { users: r.users ?? 0, paying: r.subs ?? 0, price, cap: e.wtp, atCap: price >= e.wtp * 0.999 };
+    card.chat = {
+      users: r.users ?? 0, paying: r.subs ?? 0, price, cap: e.wtp, atCap: price >= e.wtp * 0.999,
+      going: e.going, gap: e.gap, allowance: CONSUMER_MKT.limits.subShare * price, atLimit: e.atLimit, freeAtLimit: e.freeAtLimit, freeNeed: e.needFree,
+    };
   } else {
     const hours = workSoldOf(r);
     card.work = {

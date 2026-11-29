@@ -9,8 +9,9 @@
 //               at the going rate for the hours it does (worldfx/prices.ts: GOING_MARKUP × the median of the OTHER labs'
 //               cheapest capable serving cost, averaged over those hours; never its own cost), a stock (fx.going) toward
 //               the day's rate at PRICE_TAU; floored at its cost × PRICE_FLOOR, capped at the value of an hour at its level;
-//               the player's 'share' stance takes WIN_SHARE_FRACTION of the margin. MK-9: Chat plans at cost + the plan
-//               margin (planTargets, ≤ wtp). Open weights: hosts at cost × OPEN_MARKUP. Business buys per work-hour only.
+//               the player's 'share' stance takes WIN_SHARE_FRACTION of the margin. MARKET-V4 B5: Chat plans
+//               at the going rate of the other labs' cost of a paying user's month × PLAN_MARKUP (planTargets, ≤ wtp, a stock
+//               fx.planP at PRICE_TAU). Open weights: hosts at cost × OPEN_MARKUP. Business buys per work-hour only.
 //   target_X  = MARKET-V4 B5: the buyers' choice of a whole offer by ratio (worldfx/choice.ts: ∝ brand × access × gain^β,
 //               gain the value of the hours its lineup does less their price) among every provider's lineup (TIERS: its
 //               model and its real lineup models; each player product its own offer, playerProdW its part of the player's
@@ -18,8 +19,8 @@
 //               buyers → Vetted; data/v2/market.ts buyerGroups), each over the offers of its own market only (every other
 //               provider's, and the player's product of that channel if it has one: no buyer falls back to another
 //               product, GROUP_CHANNEL), target and the player's split the markets' weighted sum (one customer stock per
-//               provider, M4); X's prices and costs are its customers' tier mix. Consumers: exp(SHARE_SLOPE_G·Δfit) ·
-//               access · brand (V4.2's logit without the price term: users choose by quality, most pay nothing)
+//               provider, M4); X's prices and costs are its customers' tier mix. Consumers: brand × access ×
+//               q^CHAT_BETA, q the free tier's coverage of consumer chat (users choose by quality, most pay nothing)
 //   share_X   = the segment's customer stock, moving toward target_X at the segment's speed (CUSTOMER_TAU)
 //   F         = (1 − w_PHYS)·Σ share·a + w_PHYS·σ((Le_PHYS − fMid − θ)/fSpread)    (PHYS stays robot-bound)
 //   K         = Σ share·σ(ln(wage ÷ (price + wage/λ))/0.7)     the cost gate on a work-hour (serving.ts buyerCostOf)
@@ -35,7 +36,7 @@
 // bestPublic (max) are what the Bass q, the PHYS gate, control and the tech tree read; no display levels here.
 import { SECTORS, REGIONS, REGION_SCALE, ECON } from '../../../data/v2/sectors';
 import { DOMAIN_IDS } from '../../../data/v2/calibration';
-import { ATTENDED_AI_SHARE, CONSUMER_MKT, CUSTOMER_TAU, GOING_MARKUP, OPEN_PLAN_SHARE, consumerPlanPrice, PRICE_ELASTICITY, PRICE_FLOOR, PRICE_TAU, SHARE_SLOPE_G } from '../../../data/v2/serving';
+import { ATTENDED_AI_SHARE, CHAT_BETA, CONSUMER_MKT, CUSTOMER_TAU, FREE_TIER, GOING_MARKUP, OPEN_PLAN_SHARE, PLAN_MARKUP, PRICE_FLOOR, PRICE_TAU } from '../../../data/v2/serving';
 import { lawsInForce } from '../../../data/v2/laws';
 import { memo } from '../core/memo';
 import { PUBLIC } from '../world/public';
@@ -54,7 +55,7 @@ import { decodeUtilNow } from '../models/stacks';
 import { npcDecodeU, npcServeFpt } from '../npc/model';
 import {
   buyerCostMixOf, chatToolAppeal, fptOfSimple, fxOn, labToolOpts, offerOf, stanceFactor,
-  chatFreeTier, paidShareTarget, productFx, productLineup, productTierUses, productOffer, productTools, productUses, serveDollarsPerHour, settingsDG, subPrice,
+  chatFreeTier, freeUserDay, paidShareTarget, planCost, subscriberDay, productFx, productLineup, productTierUses, productOffer, productTools, productUses, serveDollarsPerHour, settingsDG,
   tokEff, wagePerHour, type ModelUse, type Offer,
 } from './serving';
 
@@ -185,6 +186,12 @@ export interface ConsumerMix {
   /** Per provider: consumer-chat fit (its consumer model: what subscribers get), coverage and subscription price
    *  ($/month); A7: the consumer-chat fit of its free tier (what users choose on). */
   fit: number[]; freeFit: number[]; cover: number[]; prices: number[];
+  /** Per provider the coverage of consumer chat of its free tier (what users choose on) and the paid–free gap
+   *  (cover − freeCover ≥ 0) the paid share target rises with. */
+  freeCover: number[]; gap: number[];
+  /** Per provider the share of its subscribers and of its free users at their usage limit, and the compute a subscriber
+   *  and a free user are served (H100e-hours per user-day, under the allowance), at its list plan price. */
+  atLimit: number[]; freeAtLimit: number[]; servedSub: number[]; servedFree: number[];
   /** Coverage of consumer chat by the best accessible model. */
   bestCover: number;
   /** A2b: per provider, the paid share of its weekly users (stock) and the target it moves toward. */
@@ -202,12 +209,11 @@ export interface WorldMix {
   providers: Provider[];
   sec: Record<RegionId, Record<SectorId, SectorMix>>;
   consumer: Record<RegionId, ConsumerMix>;
-  /** MK-9 (M3, M5): the paid-plan market, one price per seller across regions. Per provider: its plan margin ($ per
-   *  subscriber-month over its serving cost; the stock fx.planM; 0 for open weights and providers without Chat), its
-   *  target (NaN: none), a paying user's serving cost a month and its share of all paying subscribers (s_paid, from the
-   *  user-share and paid-share stocks); going: the users-weighted going plan price over the regions; mu: μ_plan
-   *  (going ÷ CONSUMER_MKT.paid.elasticity at the sellers' targets). */
-  plan: { margin: number[]; target: number[]; cost: number[]; share: number[]; going: number; mu: number };
+  /** MARKET-V4 B5: the paid-plan market, one price per seller across regions. Per provider: its plan's list price ($ per
+   *  subscriber-month before a product's stance; the stock fx.planP, else the target; 0 for providers without Chat), the
+   *  going-rate target it moves toward (NaN: not priced by the going rate) and a paying user's month's serving cost at
+   *  the standard allowance (planCost). */
+  plan: { list: number[]; target: number[]; cost: number[] };
   /** The sectors' going rates (fx.going moves toward their targets). */
   going: Record<SectorId, SectorGoing>;
   /** RD-P04b: best public domain G (OOM, general λ scale: max over the player's paid products with their settings ΔG and
@@ -304,24 +310,16 @@ export function worldMix(s: GameStateV2, ctx?: SystemCtx): WorldMix {
   return ctx ? memo(ctx, 'WS5:mix', () => computeMix(s)) : computeMix(s);
 }
 
-/** Logit weights → shares (normalised): exp(slope·(fit − best)) · (price ÷ cheapest)^−ε · access · brand. */
-function logit(fit: number[], price: number[], acc: number[], brand: number[]): number[] {
-  const n = fit.length;
-  let best = -Infinity;
-  let pMin = Infinity;
-  for (let i = 0; i < n; i++) if (acc[i] > 0 && fit[i] > -Infinity) {
-    if (fit[i] > best) best = fit[i];
-    if (price[i] > 0 && price[i] < pMin) pMin = price[i];
-  }
+/** MARKET-V4 B5: the chat users' choice by ratio, share ∝ brand × access × q^CHAT_BETA (q a free tier's coverage of
+ *  consumer chat, normalised); an app whose free tier does nothing gets no users. */
+function chatShares(cover: readonly number[], acc: readonly number[], brand: readonly number[]): number[] {
+  const n = cover.length;
   const out = filled(n, 0);
-  if (best === -Infinity) return out;
   let sum = 0;
   for (let i = 0; i < n; i++) {
-    if (fit[i] === -Infinity || acc[i] <= 0) continue;
-    const pr = price[i] > 0 && pMin < Infinity ? price[i] / pMin : 1;
-    const w = (Math.exp(SHARE_SLOPE_G * (fit[i] - best)) * acc[i] * brand[i]) / Math.pow(pr, PRICE_ELASTICITY);
-    out[i] = w;
-    sum += w;
+    if (!(cover[i] > 0) || !(acc[i] > 0)) continue;
+    out[i] = brand[i] * acc[i] * Math.pow(cover[i], CHAT_BETA);
+    sum += out[i];
   }
   if (sum > 0) for (let i = 0; i < n; i++) out[i] /= sum;
   return out;
@@ -801,19 +799,15 @@ function computeMix(s: GameStateV2): WorldMix {
 
   // Consumer market (the consumer-chat work type; price per subscriber-month).
   const cFit = filled(n, -Infinity);
-  // A7 / RD-P02: the consumer-chat fit of each provider's free tier (what most users get): its cheapest real model to
-  // serve (lowest FLOP per token among its model and lineup; the player's: chatFreeTier).
+  // A7 / RD-P02: the consumer-chat fit and coverage of each provider's free tier (what most users get): its cheapest real
+  // model to serve (lowest FLOP per token among its model and lineup; the player's: chatFreeTier).
   const cFree = filled(n, -Infinity);
+  const cFreeA = filled(n, 0);
   const cCover = filled(n, 0);
-  const cPrice = filled(n, 0);
-  // MK-9 (M3, M5): a paying user's serving cost a month, the plan margin (the stock fx.planM; absent: the margin that
-  // prices at the willingness to pay, today's plans) and the stance factor of each closed Chat seller (the player's: its
-  // best Chat product's). Open-weight hosts sell a flat plan at OPEN_PLAN_SHARE × wtp (≥ cost).
-  const cCost = filled(n, 0);
-  const cM = filled(n, 0);
-  const cF = filled(n, 1);
-  const pmS = s.world.fx.planM;
-  const wtp = CONSUMER_MKT.wtpMonth;
+  // MARKET-V4 B5: a paying user's month's serving cost at the standard plan's allowance (planCost) of each Chat seller.
+  const cCost = filled(n, NaN);
+  // The serving of one subscriber and one free user: model FLOP per token, reasoning factor, decode utilisation.
+  const cServe: ({ fpt: number; tau: number; ud: number; ffpt: number; ftau: number } | undefined)[] = filled(n, 0).map(() => undefined);
   const cSocial = filled(n, gOfLevel(w, 0));
   const cApp = providers.map((p) => p.appeal);
   let cDep: string | undefined;
@@ -822,65 +816,61 @@ function computeMix(s: GameStateV2): WorldMix {
     const g = pg[i];
     if (g) cSocial[i] = g[I.SOCIAL];
     if (!p.model) continue;
-    const o = offerOf(s, [{ v: p.model, fpt: p.fpt ?? 2e12, w: 1 }], 'CHAT', { markup: p.markup, rate, ud: p.ud, ...labToolOpts(p.tools, 'CHAT') });
+    const o = offerOf(s, [{ v: p.model, fpt: p.fpt ?? 2e12, w: 1 }], 'CHAT', chatOpts(p, rate));
     cFit[i] = o.fit;
-    let free = { model: p.model as SimpleModel | ModelVersion, fpt: p.fpt ?? 2e12 };
-    for (const x of p.tiers ?? []) if (x.fpt < free.fpt) free = x;
-    cFree[i] = free.model === p.model ? o.fit : offerOf(s, [{ v: free.model, fpt: free.fpt, w: 1 }], 'CHAT', { markup: p.markup, rate, ud: p.ud, ...labToolOpts(p.tools, 'CHAT') }).fit;
+    const lf = labFreeTier(s, p, o, rate);
+    const of = lf.offer;
+    cFree[i] = of.fit;
+    cFreeA[i] = of.a;
     cCover[i] = o.a;
-    const sc = subPrice(s, p.fpt ?? 2e12, 0, tokEff(p.model), p.ud).cost;
-    cCost[i] = sc;
-    if (p.open) cPrice[i] = Math.max(sc, OPEN_PLAN_SHARE * wtp);
-    else {
-      cM[i] = pmS?.[p.key] ?? Math.max(0, wtp - sc);
-      cPrice[i] = consumerPlanPrice(sc, cM[i]);
-    }
+    const ud = p.ud ?? decodeUtilNow(s);
+    cCost[i] = planCost(s, p.fpt ?? 2e12, tokEff(p.model), ud);
+    cServe[i] = { fpt: p.fpt ?? 2e12, tau: tokEff(p.model), ud, ffpt: lf.fpt, ftau: tokEff(lf.model) };
   }
   if (playerIdx >= 0) {
-    let bu = -Infinity;
+    let seen = false;
     for (const c of cands) {
       if (c.ch !== 'consumer') continue;
       const x = fxOn(c.fx, 'CHAT');
       const ud = decodeUtilNow(s);
       const o = offerOf(s, c.uses, 'CHAT', { dG: settingsDG(c.dep) + x.dG, hMult: x.hMult, markup: 1, rate, ud });
-      const sc = subPrice(s, c.uses[0]?.fpt ?? 2e12, 0, tokEff(c.uses[0]?.v), ud).cost;
-      const M = pmS?.player ?? Math.max(0, wtp - sc);
-      const f = stanceFactor(c.dep);
-      const price = consumerPlanPrice(sc, f * M);
-      const free = chatFreeTier(s, c.dep)?.fit ?? o.fit;
-      const u = SHARE_SLOPE_G * free - PRICE_ELASTICITY * Math.log(Math.max(1e-9, price));
-      if (u > bu) {
-        bu = u;
+      const ft = chatFreeTier(s, c.dep);
+      const q = ft?.cover ?? o.a;
+      // The player's Chat product with the best free tier is the one its users choose.
+      if (!seen || q > cFreeA[playerIdx]) {
+        seen = true;
         cFit[playerIdx] = o.fit;
-        cFree[playerIdx] = free;
+        cFree[playerIdx] = ft?.fit ?? o.fit;
+        cFreeA[playerIdx] = q;
         cCover[playerIdx] = o.a;
-        cPrice[playerIdx] = price;
-        cCost[playerIdx] = sc;
-        cM[playerIdx] = M;
-        cF[playerIdx] = f;
+        cCost[playerIdx] = planCost(s, c.uses[0]?.fpt ?? 2e12, tokEff(c.uses[0]?.v), ud);
+        cServe[playerIdx] = { fpt: c.uses[0]?.fpt ?? 2e12, tau: tokEff(c.uses[0]?.v), ud, ffpt: ft?.fpt ?? c.uses[0]?.fpt ?? 2e12, ftau: ft?.tau ?? tokEff(c.uses[0]?.v) };
         cDep = c.dep.id;
         cApp[playerIdx] = appealOf(ver.get(c.dep.versionId)) * chatToolAppeal(c.tools);
         cSocial[playerIdx] = c.g[I.SOCIAL];
       }
     }
   }
+  const plan = planTargets(s, providers, cCost, cFit);
+  const cPrice = plan.list;
+  const cSub = cServe.map((x, i) => (x ? subscriberDay(s, x.fpt, x.tau, x.ud, cPrice[i]) : undefined));
+  const cFreeDay = cServe.map((x) => (x ? freeUserDay(s, x.ffpt, x.ftau, x.ud) : undefined));
   const consumer = {} as Record<RegionId, ConsumerMix>;
-  const cOnes = filled(n, 1);
   REGIONS.forEach((r, ri) => {
     const cBrand = providers.map((p, i) => p.brand * cApp[i]);
     // A5: users choose an app by quality alone: most pay nothing (free users ≈ 95%), so the subscription price is not in
-    // their choice (the old logit at equal prices); subscribers' price response is the paid-share stock. A7: the quality
-    // they choose on is the free tier's, the offer they get (each lab's cheapest real model; RD-P02).
-    const target = logit(cFree, cOnes, acc[ri], cBrand);
+    // their choice; subscribers' price response is the paid-share stock. MARKET-V4 B5: the quality they choose on is the
+    // free tier's coverage of consumer chat, the offer they get (each lab's cheapest real model; RD-P02), by ratio.
+    const target = chatShares(cFreeA, acc[ri], cBrand);
     const share = stockShares(s, providers, r, 'consumer', target);
     let bestCover = 0;
     for (let i = 0; i < n; i++) if (acc[ri][i] > 0 && cCover[i] > bestCover) bestCover = cCover[i];
     let soc = 0;
     for (let i = 0; i < n; i++) soc += share[i] * cSocial[i];
     const pp = playerIdx >= 0 ? cPrice[playerIdx] : 0;
-    // A2b: paid share per provider — a stock (fx.paid) toward (p0 + p1·coverage)·(going price ÷ price)^ε, the going
-    // price the users' share-weighted subscription price among plans at or below the willingness to pay; absent = its
-    // target.
+    // A2b: paid share per provider, a stock (fx.paid) toward (p0 + p1·gap)·(going price ÷ price)^ε, gap the paid model's
+    // coverage less its free tier's, the going price the users' share-weighted subscription price among plans at or below
+    // the willingness to pay; absent = its target.
     let gw = 0;
     let gp = 0;
     for (let i = 0; i < n; i++) if (share[i] > 0 && cPrice[i] > 0 && cPrice[i] <= CONSUMER_MKT.wtpMonth * (1 + 1e-9)) {
@@ -888,73 +878,59 @@ function computeMix(s: GameStateV2): WorldMix {
       gp += share[i] * cPrice[i];
     }
     const going = gw > 0 ? gp / gw : CONSUMER_MKT.wtpMonth;
-    const paidTarget = cCover.map((a, i) => (cFit[i] === -Infinity ? 0 : paidShareTarget(a, cPrice[i], going)));
+    const gap = cCover.map((a, i) => Math.max(0, a - cFreeA[i]));
+    const paidTarget = gap.map((x, i) => (cFit[i] === -Infinity ? 0 : paidShareTarget(x, cPrice[i], going)));
     const pst = s.world.fx.paid?.[r];
     const paid = providers.map((p, i) => pst?.[p.key] ?? paidTarget[i]);
     consumer[r] = {
-      share, target, socialGs: cSocial, socialG: soc, fit: cFit, freeFit: cFree, cover: cCover, prices: cPrice, bestCover, paid, paidTarget, going,
+      share, target, socialGs: cSocial, socialG: soc, fit: cFit, freeFit: cFree, cover: cCover, prices: cPrice, freeCover: cFreeA, gap, atLimit: cSub.map((x) => x?.atLimit ?? 0), freeAtLimit: cFreeDay.map((x) => x?.atLimit ?? 0), servedSub: cSub.map((x) => x?.served ?? 0), servedFree: cFreeDay.map((x) => x?.served ?? 0), bestCover, paid, paidTarget, going,
       ...(cDep ? { playerDep: cDep } : {}), playerPrice: pp,
     };
   });
-  const plan = planTargets(s, providers, consumer, cFit, cCost, cM, cF, cPrice);
   return { providers, sec, consumer, plan, going, bestPublic, bestPublicLg, playerOffers, offerBy, lineupBy };
 }
 
-/** MK-9 (design/MARKET.md M3, M5): the paid-plan market's Nash–Bertrand margins, one per closed Chat seller across
- *  regions. Subscribers respond to a plan's price relative to the going price, P* ∝ (p̄ ÷ p)^ε (CONSUMER_MKT.paid,
- *  ε = elasticity 1): read as a logit in log price with coefficient ε, a seller's own-price elasticity is ε·(1 − s),
- *  so its first-order condition is (p − c)/p = 1/(ε·(1 − s)), i.e. p = c + μ/(1 − s) with μ_plan = p ÷ ε, taken at the
- *  going price p̄. Target M* = min(μ_plan ÷ (1 − s_paid), wtp − c) ≥ 0, s_paid the seller's
- *  share of all paying subscribers (users × user-share stock × paid-share stock, over the regions); p̄ the users-weighted
- *  going plan price over the regions with every seller at its target (fixed point from today's). With ε = 1 the
- *  uncapped margin exceeds p̄ for any s, so Best-profit plans sit at the willingness to pay (real plans held at $20 as
- *  serving costs fell, R22 §2); Win share takes half the capped margin. */
-function planTargets(s: GameStateV2, providers: readonly Provider[], consumer: Record<RegionId, ConsumerMix>, cFit: readonly number[], cost: readonly number[], margin: readonly number[], f: readonly number[], price0: readonly number[]): WorldMix['plan'] {
+const chatOpts = (p: Provider, rate: number) => ({ markup: p.markup, rate, ud: p.ud, ...labToolOpts(p.tools, 'CHAT') });
+/** A non-player lab's free tier on consumer chat (RD-P02, MARKET-V4 B5): the cheapest to serve (lowest FLOP per token) of
+ *  its model and its lineup's tiers that holds the model's chat fit less FREE_TIER.oom, the rule the player's default free
+ *  tier follows (worldfx/serving.ts freeTierVersion), so every lab's free tier is the same kind of choice. `main`: the
+ *  provider's offer on its own model (consumer chat). */
+export function labFreeTier(s: GameStateV2, p: Provider, main: Offer, rate: number = serveDollarsPerHour(s)): { model: SimpleModel | ModelVersion; fpt: number; offer: Offer } {
+  let free = { model: p.model as SimpleModel | ModelVersion, fpt: p.fpt ?? 2e12, offer: main };
+  for (const x of p.tiers ?? []) {
+    if (!(x.fpt < free.fpt)) continue;
+    const o = offerOf(s, [{ v: x.model, fpt: x.fpt, w: 1 }], 'CHAT', chatOpts(p, rate));
+    if (o.fit >= main.fit - FREE_TIER.oom) free = { model: x.model, fpt: x.fpt, offer: o };
+  }
+  return free;
+}
+
+/** MARKET-V4 B5: each Chat plan's list price and going-rate target. A closed seller lists at PLAN_MARKUP × the lower median,
+ *  over the labs other than its own, of a paying user's month's serving cost at the standard allowance (planCost), floored
+ *  at its own cost × PRICE_FLOOR and capped at the willingness to pay (no other lab: the cap); the list price is the stock
+ *  fx.planP moving toward it at PRICE_TAU (a seller with none lists at its target). Open-weight hosts list a flat
+ *  OPEN_PLAN_SHARE of the cap (≥ cost). Same idea as the business going rates (worldfx/prices.ts), no margin stocks. */
+function planTargets(s: GameStateV2, providers: readonly Provider[], cost: readonly number[], fit: readonly number[]): WorldMix['plan'] {
   const n = providers.length;
   const wtp = CONSUMER_MKT.wtpMonth;
-  const eps = CONSUMER_MKT.paid.elasticity;
-  const sell = providers.map((p, i) => !p.open && cFit[i] > -Infinity);
-  const subs = filled(n, 0);
-  const users = REGIONS.map((r) => CONSUMER_MKT.adults[r] * (s.world.fx.reach?.[r] ?? 0));
-  REGIONS.forEach((r, ri) => {
-    const cm = consumer[r];
-    for (let i = 0; i < n; i++) subs[i] += users[ri] * cm.share[i] * cm.paid[i];
-  });
-  const tot = subs.reduce((a, x) => a + x, 0);
-  const share = subs.map((x) => (tot > 0 ? x / tot : 0));
-  const goingAt = (pr: readonly number[]) => {
-    let uw = 0;
-    let ug = 0;
-    REGIONS.forEach((r, ri) => {
-      if (!(users[ri] > 0)) return;
-      const cm = consumer[r];
-      let gw = 0;
-      let gp = 0;
-      for (let i = 0; i < n; i++) if (cm.share[i] > 0 && pr[i] > 0 && pr[i] <= wtp * (1 + 1e-9)) {
-        gw += cm.share[i];
-        gp += cm.share[i] * pr[i];
-      }
-      uw += users[ri];
-      ug += users[ri] * (gw > 0 ? gp / gw : wtp);
-    });
-    return uw > 0 ? ug / uw : wtp;
-  };
   const target = filled(n, NaN);
-  const pr = [...price0];
-  let going = goingAt(pr);
-  let mu = going / eps;
-  for (let it = 0; it < 30; it++) {
-    mu = going / eps;
-    for (let i = 0; i < n; i++) if (sell[i]) {
-      target[i] = Math.max(0, Math.min(mu / Math.max(1e-6, 1 - share[i]), wtp - cost[i]));
-      pr[i] = consumerPlanPrice(cost[i], f[i] * target[i]);
+  const list = filled(n, 0);
+  const stock = s.world.fx.planP;
+  for (let i = 0; i < n; i++) {
+    if (!(fit[i] > -Infinity) || !(cost[i] >= 0)) continue;
+    const p = providers[i];
+    if (p.open) {
+      list[i] = Math.max(cost[i], OPEN_PLAN_SHARE * wtp);
+      continue;
     }
-    const g = goingAt(pr);
-    const done = Math.abs(g - going) <= 1e-6 * going;
-    going = g;
-    if (done) break;
+    const others: number[] = [];
+    for (let j = 0; j < n; j++) if (providers[j].lab !== p.lab && cost[j] >= 0) others.push(cost[j]);
+    others.sort((x, y) => x - y);
+    const going = others.length ? Math.min(wtp, PLAN_MARKUP * others[(others.length - 1) >> 1]) : wtp;
+    target[i] = Math.max(PRICE_FLOOR * cost[i], going);
+    list[i] = stock?.[p.key] ?? target[i];
   }
-  return { margin: [...margin], target, cost: [...cost], share, going, mu };
+  return { list, target, cost: [...cost] };
 }
 
 /** MK-7 (M7): customer-stock targets on served hours (revenue.ts), per region and sector and for consumers; absent: the
@@ -1027,17 +1003,16 @@ export function advanceCustomers(s: GameStateV2, mix: WorldMix, dt = 1 / 365, se
 
 const sig6 = (x: number) => Number(x.toPrecision(6));
 /** MARKET-V4 B4: each closed seller's listed going rate per sector and tier moves the fraction k toward the day's target
- *  (fx.going; a tier with no stock starts at its target, sellers and tiers that left drop out). MK-9: the plan margins
- *  (fx.planM) the same way. */
+ *  (fx.going; a tier with no stock starts at its target, sellers and tiers that left drop out). B5: the Chat plans' list
+ *  prices (fx.planP) the same way. */
 function stepPrices(s: GameStateV2, mix: WorldMix, k: number) {
   const fx = s.world.fx;
-  // MK-9: plan margins (one per closed Chat seller).
   const plan: Record<string, number> = {};
   mix.providers.forEach((p, i) => {
     const x = mix.plan.target[i];
-    if (Number.isFinite(x)) plan[p.key] = sig6(mix.plan.margin[i] + (x - mix.plan.margin[i]) * k);
+    if (Number.isFinite(x)) plan[p.key] = sig6(mix.plan.list[i] + (x - mix.plan.list[i]) * k);
   });
-  fx.planM = plan;
+  fx.planP = plan;
   const going: NonNullable<typeof fx.going> = {};
   for (const t of SECTOR_TASKS) {
     const g = mix.going[t.id];

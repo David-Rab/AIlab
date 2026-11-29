@@ -19,8 +19,10 @@
 //   S7  lint: no revenue, price, cost or sector reader uses serveCost, multiplierRef or the M bridge
 //   C1–C6 consumer demand (A2b, research/22 §2–3): reach and paid share are stocks moving toward their targets;
 //       subscribers × price × 12 is the consumer line, independent of work hours; free users' need uses ≈ 9k tokens a
-//       weekly-user-day and is cut first; a better model raises the paid share; no subscription above the willingness
-//       to pay
+//       weekly-user-day (grown with the frontier, under an allowance) and is cut first; a better model than the free tier
+//       raises the paid share; no subscription above the willingness to pay
+//   H1–H6 Chat (MARKET-V4 B5): users choose by the ratio of free tiers' coverage; the paid share rises with the paid–free
+//       gap and falls with a price above the going one; automatic usage limits; plan prices at the going rate
 //   B1–B7 who pays for work use, and leverage (A2c, MARKET-V4 B2, research/22 §3–7): paid seats ⊆ the workers who use AI;
 //       the providers' AI work-hours add up to A·E0·2000 within the work demand; seat revenue = seats × price × 12;
 //       person-hours of use bill no one; leverage rises with horizon and coverage (attended use ≤ 1); a longer horizon and
@@ -59,10 +61,10 @@ import { levelValueG } from '../../src/data/v2/market';
 import { revenueReadout, sectorSpendParts, servingPool } from '../../src/engine/v2/worldfx/revenue';
 import { aiWorkTargets, personHoursOf, sectorHoursOf } from '../../src/engine/v2/worldfx/use';
 import { REGION_SCALE, SECTORS } from '../../src/data/v2/sectors';
-import { BUY_BETA, LINEUP, PRICE_FLOOR } from '../../src/data/v2/serving';
+import { BUY_BETA, CHAT_BETA, LINEUP, OPEN_PLAN_SHARE, PLAN_MARKUP, PRICE_FLOOR, PRICE_TAU, WIN_SHARE_FRACTION } from '../../src/data/v2/serving';
 import {
   blendTiers, buyerCostMixOf, businessTokens, lineupSizes, studentToHold, fxOn, h100eHoursPer, internalFx, offerOf, paidShareTarget, productOffer, reachTarget, sectorCover, sectorTheta, serveDollarsPerHour,
-  subPrice, tokEff, wagePerHour, chatFreeTier, labToolOpts,
+  tokEff, wagePerHour, chatFreeTier, labToolOpts, planCost, subscriberDay, freeUserDay, monthCost, tokenGrowth, tokenGrowthSince, chatGrowth, chatHoursPerDay,
 } from '../../src/engine/v2/worldfx/serving';
 import { CUSTOMER_TAU } from '../../src/data/v2/serving';
 import { consumerUse, workBilling } from '../../src/engine/v2/worldfx/readouts';
@@ -295,7 +297,7 @@ for (const d of [400, 900]) {
   check(s.world.fx.reach.US < 0.95 && s.world.fx.reach.US > 0.9, 'C1 reach above its target falls slowly', s.world.fx.reach.US.toFixed(3));
   const g0 = fresh0();
   check(Math.abs(g0.world.fx.reach.US - CONSUMER_MKT.reach.startUS) < 1e-12 && Math.abs(g0.world.fx.reach.ROW - CONSUMER_MKT.reach.startUS * CONSUMER_MKT.reach.startRow) < 1e-12,
-    'C1 start reach: 46% of US adults weekly (RPS ≈ 50% non-work use in Nov 2025), ROW 0.548 × the US (A6b: the leader starts at ChatGPT’s ≈ 700M weekly users)', `US ${g0.world.fx.reach.US}, ROW ${g0.world.fx.reach.ROW.toFixed(3)}`);
+    'C1 start reach: 46% of US adults weekly (RPS ≈ 50% non-work use in Nov 2025), ROW startRow × the US (A6b: the leader starts at ChatGPT’s ≈ 700M weekly users)', `US ${g0.world.fx.reach.US}, ROW ${g0.world.fx.reach.ROW.toFixed(3)}`);
 }
 {
   // C2 the paid share is a stock that moves toward its target; C5 a better consumer model raises the paid share.
@@ -316,6 +318,7 @@ for (const d of [400, 900]) {
   const t0 = m0.consumer.US.paidTarget[pi];
   // Same price (same FLOP per token), better model: higher coverage of consumer chat → higher paid-share target.
   const better = cloneVersion(s, v0, 'VC', { build: { ...v0.build!, dg: (v0.build?.dg ?? 0) + 1 } });
+  chat.freeTierId = chatFreeTier(s, chat)!.id; // the free tier stays the same model: only the paid model improves
   chat.versionId = better.id;
   const m1 = worldMix(s);
   const sub0 = s.world.fx.paid.US.player;
@@ -323,9 +326,9 @@ for (const d of [400, 900]) {
   check(m1.consumer.US.cover[pi] > a0 + 0.05 && m1.consumer.US.paidTarget[pi] > t0 * 1.05 && s.world.fx.paid.US.player > sub0,
     'C5 a better consumer model (same price) raises the paid-share target, and the stock follows',
     `coverage ${a0.toFixed(3)} → ${m1.consumer.US.cover[pi].toFixed(3)}, target ${t0.toFixed(4)} → ${m1.consumer.US.paidTarget[pi].toFixed(4)}, stock ${sub0.toFixed(4)} → ${s.world.fx.paid.US.player.toFixed(4)}`);
-  check(paidShareTarget(0.14, 11, 22) > paidShareTarget(0.14, 22, 22) && paidShareTarget(1, 22, 22) > paidShareTarget(0.14, 22, 22),
-    'C5 paid-share target: a cheaper plan or a better model converts more (the start value against the measured 5–6% is calreport/market.ts)',
-    `${(paidShareTarget(0.14, 22, 22) * 100).toFixed(2)}% (half price ${(paidShareTarget(0.14, 11, 22) * 100).toFixed(2)}%, full coverage ${(paidShareTarget(1, 22, 22) * 100).toFixed(2)}%)`);
+  check(paidShareTarget(0.14, 11, 22) > paidShareTarget(0.14, 22, 22) && paidShareTarget(1, 22, 22) > paidShareTarget(0.14, 22, 22) && paidShareTarget(0.14, 44, 22) === 0,
+    'C5 paid-share target: a cheaper plan or a wider paid–free gap converts more; a plan above the willingness to pay finds none (the start value against the measured 5–6% is calreport/market.ts)',
+    `${(paidShareTarget(0.14, 22, 22) * 100).toFixed(2)}% (half price ${(paidShareTarget(0.14, 11, 22) * 100).toFixed(2)}%, full gap ${(paidShareTarget(1, 22, 22) * 100).toFixed(2)}%)`);
 }
 {
   // C3 subscribers × price × 12 is the consumer revenue line, independent of work hours.
@@ -352,7 +355,7 @@ for (const d of [400, 900]) {
   const x = revenueReadout(s).deps.find((z) => z.id === chat.id)!;
   // A7: on the free tier (its mini, else the cheapest student of its model).
   const ft = chatFreeTier(s, chat)!;
-  const want = (((x.users ?? 0) - (x.subs ?? 0)) * h100eHoursPer(ft.fpt, { input: fr.input, output: fr.output * ft.tau }, decodeUtilNow(s))) / 24 * (1 + monitorOverhead(s, chat));
+  const want = (((x.users ?? 0) - (x.subs ?? 0)) * freeUserDay(s, ft.fpt, ft.tau, decodeUtilNow(s)).served) / 24 * (1 + monitorOverhead(s, chat));
   check(fr.input + fr.output >= 8e3 && fr.input + fr.output <= 1e4 && near(x.needFree ?? 0, want, 1e-6) && near((x.needPaid ?? 0) + (x.needFree ?? 0), x.needH100e, 1e-6),
     'C4 free users need ≈ 9k tokens per weekly-user-day (3.75 messages; R22: 8–10k, was 1.6k) on the free tier model; paid + free = the product\'s need',
     `${((x.users ?? 0) / 1e6).toFixed(0)}M users: free ${Math.round((x.needFree ?? 0) / 1e3)}k + paid ${Math.round((x.needPaid ?? 0) / 1e3)}k H100e; cut ${Math.round(x.cutH100e / 1e3)}k (free ${Math.round((x.cutFree ?? 0) / 1e3)}k)`);
@@ -422,9 +425,9 @@ for (const d of [400, 900]) {
   let n = 0;
   mix.providers.forEach((p, i) => {
     if (!p.model) return;
-    const sp = subPrice(s, p.fpt ?? 2e12, 0, tokEff(p.model), p.ud);
+    const cost = planCost(s, p.fpt ?? 2e12, tokEff(p.model), p.ud ?? decodeUtilNow(s));
     n++;
-    if (mix.consumer.US.prices[i] > Math.max(CONSUMER_MKT.wtpMonth, sp.cost) + 1e-9 || mix.consumer.US.prices[i] < sp.cost - 1e-9) bad++;
+    if (mix.consumer.US.prices[i] > Math.max(CONSUMER_MKT.wtpMonth, PRICE_FLOOR * cost) + 1e-9 || mix.consumer.US.prices[i] < cost - 1e-9) bad++;
   });
   const chat = s.player.deployments.find((x) => x.channel === 'consumer' && x.status !== 'withdrawn');
   let prem = 'no Chat';
@@ -437,6 +440,123 @@ for (const d of [400, 900]) {
   check(n > 0 && bad === 0, `C6 day ${d}: consumer prices ≤ the willingness to pay ($${CONSUMER_MKT.wtpMonth}/month) and ≥ cost, rivals and the player's premium tier too`, `${n} providers; ${prem}`);
   const cu = consumerUse(s, mix);
   console.log(`INFO  C day ${d}: weekly users ${(cu.users / 1e6).toFixed(0)}M (reach US ${(cu.regions.US.reach * 100).toFixed(1)}%, ROW ${(cu.regions.ROW.reach * 100).toFixed(1)}%), subscribers ${(cu.subs / 1e6).toFixed(0)}M (${((cu.subs / Math.max(1, cu.users)) * 100).toFixed(1)}%), spend $${cu.spend.toFixed(1)}B/yr, going price US $${cu.regions.US.going.toFixed(1)}`);
+}
+
+// ───────── H Chat (MARKET-V4 B5: free tier, paid share on the paid–free gap, automatic limits, going plan prices) ─────────
+{
+  // H1 users choose an app by the ratio of free tiers' coverage of consumer chat: target_i / target_j = (brand × access)
+  // ratio × (q_i / q_j)^CHAT_BETA, scale-free; a worse free tier of the player's gets fewer users, a clearly better one more.
+  const s = fresh();
+  const chat = prod(s, 'consumer');
+  const v0 = versionById(s, chat.versionId)!;
+  const mix = worldMix(s);
+  const cm = mix.consumer.US;
+  const pi = mix.providers.findIndex((p) => p.key === 'player');
+  const rv = mix.providers.map((_, i) => i).filter((i) => i !== pi && mix.providers[i].model && mix.providers[i].key !== 'china' && cm.target[i] > 0); // China's access in the US is not 1
+  let bad = 0;
+  for (let a = 0; a < rv.length; a++) for (let b = a + 1; b < rv.length; b++) {
+    const i = rv[a];
+    const j = rv[b];
+    const pr = mix.providers;
+    const want = ((pr[i].brand * pr[i].appeal) / (pr[j].brand * pr[j].appeal)) * Math.pow(cm.freeCover[i] / cm.freeCover[j], CHAT_BETA);
+    if (!near(cm.target[i] / cm.target[j], want, 1e-9)) bad++;
+  }
+  const t0 = cm.target[pi];
+  const mini = cloneVersion(s, v0, 'VH1', { variant: 'mini', build: { ...v0.build!, dg: (v0.build?.dg ?? 0) - 1 } });
+  chat.lineup = [mini.id];
+  chat.freeTierId = mini.id;
+  const tWorse = worldMix(s).consumer.US.target[pi];
+  chat.freeTierId = chat.versionId;
+  const tMain = worldMix(s).consumer.US.target[pi];
+  check(rv.length >= 3 && bad === 0 && tWorse < t0 * 0.999 && tMain > t0,
+    'H1 users choose by the ratio of free tiers\' coverage: shares\' odds = brand × access × (coverage ratio)^CHAT_BETA; a worse free tier gets fewer users, the main model as the free tier more',
+    `${bad} rival pairs off; player target ${t0.toFixed(3)} → worse free tier ${tWorse.toFixed(3)}, main model free ${tMain.toFixed(3)}`);
+}
+{
+  // H2 the paid share target rises with the paid–free gap (coverage of consumer chat) and falls with a price above the going one.
+  const s = fresh();
+  const chat = prod(s, 'consumer');
+  const v0 = versionById(s, chat.versionId)!;
+  const mini = cloneVersion(s, v0, 'VH2', { variant: 'mini', build: { ...v0.build!, dg: (v0.build?.dg ?? 0) - 1 } });
+  chat.lineup = [mini.id];
+  chat.freeTierId = chat.versionId;
+  const pi = worldMix(s).providers.findIndex((p) => p.key === 'player');
+  const m0 = worldMix(s).consumer.US;
+  chat.freeTierId = mini.id;
+  const m1 = worldMix(s).consumer.US;
+  const formula = (m: typeof m0) => paidShareTarget(m.gap[pi], m.prices[pi], m.going);
+  check(near(m0.gap[pi], 0, 1e-9) && m1.gap[pi] > 0.01 && m1.paidTarget[pi] > m0.paidTarget[pi] && near(m0.paidTarget[pi], formula(m0), 1e-9) && near(m1.paidTarget[pi], formula(m1), 1e-9)
+    && paidShareTarget(0.1, 1.5 * m1.going, m1.going) < paidShareTarget(0.1, m1.going, m1.going) && paidShareTarget(0.1, 0.5 * m1.going, m1.going) > paidShareTarget(0.1, m1.going, m1.going),
+    'H2 the paid-share target rises with the paid–free gap (free tier = the main model: gap 0) and falls with a price above the going price',
+    `gap ${m0.gap[pi].toFixed(3)} → ${m1.gap[pi].toFixed(3)}, target ${(m0.paidTarget[pi] * 100).toFixed(2)}% → ${(m1.paidTarget[pi] * 100).toFixed(2)}%`);
+}
+{
+  // H3 automatic usage limits: a subscriber's served month costs at most subShare of the plan price (and the share at the
+  // limit is a readout); free users' allowance is smaller; use above the limit is not served; a lower price lowers the
+  // allowance; use per user grows with the frontier on the business token profile's helper.
+  const s = fresh20();
+  const chat = prod(s, 'consumer');
+  const x0 = revenueReadout(s).deps.find((z) => z.id === chat.id)!;
+  const L = CONSUMER_MKT.limits;
+  const v = versionById(s, chat.versionId)!;
+  const ud = decodeUtilNow(s);
+  const fpt = flopPerToken(s, v);
+  const price = x0.subPrice ?? 0;
+  const sub = subscriberDay(s, fpt, tokEff(v), ud, price);
+  const half = subscriberDay(s, fpt, tokEff(v), ud, price / 2);
+  const free = freeUserDay(s, fpt, tokEff(v), ud);
+  const d400 = fixture(400);
+  const d900 = fixture(900);
+  const lim = (st: GameStateV2) => subscriberDay(st, fpt, 1, decodeUtilNow(st), CONSUMER_MKT.wtpMonth).atLimit;
+  check((x0.subCost ?? 0) <= L.subShare * price + 1e-9 && sub.served < sub.use && monthCost(s, sub) <= L.subShare * price + 1e-9 && (x0.atLimit ?? -1) > 0 && (x0.atLimit ?? 2) < 1 && near(x0.atLimit ?? 0, sub.atLimit, 1e-9)
+    && half.served < sub.served && half.atLimit > sub.atLimit,
+    'H3 a subscriber\'s served month costs at most half the plan price (use above the allowance is not served); a lower price shrinks the allowance; the share at the limit is a readout',
+    `price $${price.toFixed(2)}, served cost $${(x0.subCost ?? 0).toFixed(2)}, at limit ${((x0.atLimit ?? 0) * 100).toFixed(1)}% (half price: ${(half.atLimit * 100).toFixed(1)}%)`);
+  check(free.served < free.use && free.atLimit > 0 && L.freeShare < 1 && near(free.use, chatHoursPerDay(fpt, CONSUMER_MKT.perDay.free, tokEff(v), ud) * chatGrowth(s), 1e-9)
+    && (x0.freeAtLimit ?? 0) > 0,
+    'H3 free users get a smaller fixed allowance than subscribers: some are at their limit, their served use is below their use',
+    `free at limit ${((x0.freeAtLimit ?? 0) * 100).toFixed(1)}%, subscribers ${((x0.atLimit ?? 0) * 100).toFixed(1)}%`);
+  check(near(tokenGrowth(s), tokenGrowthSince(s, BUSINESS_TOKENS.profileYear), 1e-12) && near(chatGrowth(DAY0), 1, 0.02) && chatGrowth(d400) > chatGrowth(DAY0) && chatGrowth(d900) > chatGrowth(d400) && lim(d400) > lim(DAY0) && lim(d900) > lim(d400),
+    'H3 use per user grows with the frontier on the business token profile\'s helper (tokenGrowthSince, e = 0.5): the same plan has more subscribers at its limit later',
+    `chat growth ×${chatGrowth(DAY0).toFixed(2)} → ${chatGrowth(d400).toFixed(2)} → ${chatGrowth(d900).toFixed(2)}; at the limit on a $22 plan ${(lim(DAY0) * 100).toFixed(1)}% → ${(lim(d400) * 100).toFixed(1)}% → ${(lim(d900) * 100).toFixed(1)}%`);
+}
+{
+  // H4 plan prices at the going rate: PLAN_MARKUP × the lower median of the other labs' cost of a subscriber's month at the
+  // allowance, floored at the seller's own cost × PRICE_FLOOR, capped at the willingness to pay; open hosts at a flat share
+  // of the cap; the list price moves toward the target at PRICE_TAU; Win share keeps WIN_SHARE_FRACTION of the margin.
+  const s = fresh();
+  const mix = worldMix(s);
+  const wtp = CONSUMER_MKT.wtpMonth;
+  let bad = 0;
+  let n = 0;
+  mix.providers.forEach((p, i) => {
+    if (!p.model && p.key !== 'player') return;
+    const others = mix.providers.map((q, j) => (q.lab !== p.lab && mix.plan.cost[j] >= 0 ? mix.plan.cost[j] : NaN)).filter(Number.isFinite).sort((a, b) => a - b);
+    const going = others.length ? Math.min(wtp, PLAN_MARKUP * others[(others.length - 1) >> 1]) : wtp;
+    const want = p.open ? Math.max(mix.plan.cost[i], OPEN_PLAN_SHARE * wtp) : Math.max(PRICE_FLOOR * mix.plan.cost[i], going);
+    n++;
+    if (!near(p.open ? mix.consumer.US.prices[i] : mix.plan.target[i], want, 1e-9)) bad++;
+  });
+  const pi = mix.providers.findIndex((p) => p.key === 'player');
+  const chat = prod(s, 'consumer');
+  chat.stance = 'profit';
+  const xp = revenueReadout(s).deps.find((z) => z.id === chat.id)!;
+  chat.stance = 'share';
+  const xs = revenueReadout(s).deps.find((z) => z.id === chat.id)!;
+  const cost = mix.plan.cost[pi];
+  check(n >= 4 && bad === 0 && near(xp.subPrice ?? 0, mix.plan.list[pi], 1e-9) && near(xs.subPrice ?? 0, cost + WIN_SHARE_FRACTION * (mix.plan.list[pi] - cost), 1e-9),
+    'H4 a closed seller\'s plan lists at PLAN_MARKUP × the lower median of the other labs\' cost of a subscriber\'s month, within PRICE_FLOOR × its own cost and the willingness to pay; Win share keeps half the margin',
+    `${n} sellers, ${bad} off; the player's plan $${(xp.subPrice ?? 0).toFixed(2)} (going target $${mix.plan.target[pi].toFixed(2)}), Win share $${(xs.subPrice ?? 0).toFixed(2)}`);
+  // the list price is a stock moving toward the target at PRICE_TAU
+  const s2 = fresh();
+  const key = 'player';
+  s2.world.fx.planP = { [key]: 10 };
+  const tg = worldMix(s2).plan.target[worldMix(s2).providers.findIndex((p) => p.key === key)];
+  run(s2, 1);
+  const got = s2.world.fx.planP![key];
+  check(Math.abs(got - (10 + (tg - 10) * (1 / 365 / PRICE_TAU))) < 0.02 * Math.abs(tg - 10) + 1e-6 && got > 10 && got < tg,
+    'H4 a plan\'s list price moves toward its going-rate target at PRICE_TAU (about a month), no margin stock',
+    `$10 → $${got.toFixed(3)} on day 1 toward $${tg.toFixed(2)}`);
 }
 
 // ───────── B who pays for work, the review a work-hour takes, tokens (MARKET-V4 B2, B3, B5; research/22 §3–7) ─────────
@@ -1027,8 +1147,8 @@ for (const [label, s] of [['day 1', fresh()], ['day 400', fixture(400)], ['day 9
 
 // ───────── RD-B11 market fixes (design/archive/RD-AUDIT SYNTHESIS B14, B15, B16, B41) ─────────
 {
-  // B15: a Chat mini serves only the free users: paid conversion (the paid-share target), the paying users' fit and
-  // coverage (the reach target's input) read the main model; only the free tier's fit (the users' app choice) moves.
+  // B15: a Chat mini serves only the free users: the paying users' fit and coverage (the reach target's input) read the
+  // main model; the free tier's fit and coverage (the users' app choice, and with it the paid–free gap) move.
   const s = fresh();
   const chat = prod(s, 'consumer');
   const v0 = versionById(s, chat.versionId)!;
@@ -1038,8 +1158,8 @@ for (const [label, s] of [['day 1', fresh()], ['day 400', fixture(400)], ['day 9
   const a0 = { paid: m0.paidTarget[pi], fit: m0.fit[pi], cover: m0.cover[pi], free: m0.freeFit[pi], best: m0.bestCover };
   chat.lineup = [mini.id];
   const m1 = worldMix(s).consumer.US;
-  check(near(m1.paidTarget[pi], a0.paid, 1e-12) && near(m1.fit[pi], a0.fit, 1e-12) && near(m1.cover[pi], a0.cover, 1e-12) && near(m1.bestCover, a0.best, 1e-12) && Math.abs(m1.freeFit[pi] - a0.free) > 0.05,
-    'RD-B11 B15 a Chat mini (1 OOM below its main model) leaves the paid-share target, the paying users\' fit and coverage and the reach input unchanged; only the free tier (users\' app choice) reads it',
+  check(near(m1.fit[pi], a0.fit, 1e-12) && near(m1.cover[pi], a0.cover, 1e-12) && near(m1.bestCover, a0.best, 1e-12) && Math.abs(m1.freeFit[pi] - a0.free) > 0.05,
+    'RD-B11 B15 a Chat mini (1 OOM below its main model) leaves the paying users\' fit and coverage and the reach input unchanged; only the free tier (users\' app choice, the paid–free gap) reads it',
     `paid target ${a0.paid.toFixed(4)} → ${m1.paidTarget[pi].toFixed(4)}; cover ${a0.cover.toFixed(4)} → ${m1.cover[pi].toFixed(4)}; free-tier fit ${a0.free.toFixed(3)} → ${m1.freeFit[pi].toFixed(3)}`);
 }
 {

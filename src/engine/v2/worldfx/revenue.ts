@@ -43,7 +43,7 @@
 // Gov and trusted contract lump sums arrive through events/actions (WS4), not here.
 import { productSafeguardOverhead, productUsageMult } from '../safety/safeguards';
 import { REGIONS, SECTORS } from '../../../data/v2/sectors';
-import { CONSUMER_MKT, SHARE_SLOPE_G } from '../../../data/v2/serving';
+import { CHAT_BETA, CONSUMER_MKT } from '../../../data/v2/serving';
 import { CHIP_HOURS_PER_YEAR } from '../../../data/v2/workTypes';
 import type { Channel, Deployment, EngineSystem, GameStateV2, LabId, Money, RegionId, SectorId, SystemCtx } from '../types';
 import { BUYER_GROUP_IDS, SECTOR_CHANNELS, advanceCustomers, paidDeployments, rerunChoice, worldMix, type BuyerGroupId, type SectorMix, type ServedTargets, type WorldMix } from './mix';
@@ -57,8 +57,8 @@ import { revenueToParent } from '../finance/parent';
 import { distributes, distributionFee, distributionReach } from '../finance/distribution';
 import { flopPerToken } from '../departments/workfit';
 import {
-  blendTiers, chatFreeTier, lineupVersions, chatHoursPerDay, fxOn, offerOf, productFx, stanceFactor, productLineup, productOffer, productUses, serveDollarsPerHour,
-  settingsDG, subPrice, tokEff, wagePerHour, type Offer,
+  blendTiers, chatFreeTier, freeUserDay, lineupVersions, fxOn, monthCost, offerOf, planCost, productFx, stanceFactor, productLineup, productOffer, productUses, serveDollarsPerHour,
+  settingsDG, subscriberDay, tokEff, wagePerHour, type Offer,
 } from './serving';
 import { decodeUtilNow } from '../models/stacks';
 import { kycDemandFactor } from '../models/deployments';
@@ -98,6 +98,9 @@ export interface DeploymentRevenue {
   subs?: number;
   subCost?: number;
   subPrice?: number;
+  /** Chat: the share of its subscribers and of its free users at their usage limit (MARKET-V4 V10; 0 for a sector product). */
+  atLimit: number;
+  freeAtLimit: number;
   paidTarget?: number;
   needPaid?: number;
   needFree?: number;
@@ -199,17 +202,12 @@ export function sellerCaps(s: GameStateV2, mix: WorldMix): Map<string, SellerCap
       }
     }
     let chat = 0;
-    if (q.model) {
-      const fMain = q.fpt ?? 2e12;
-      let free: { model: typeof q.model; fpt: number } = { model: q.model, fpt: fMain };
-      for (const x of q.tiers ?? []) if (x.fpt < free.fpt) free = x;
-      for (const r of REGIONS) {
-        const cm = mix.consumer[r];
-        const u = consumerUsers(s, r) * (cm.share[j] ?? 0);
-        if (!(u > 0)) continue;
-        const subs = u * (cm.paid[j] ?? 0);
-        chat += (subs * chatHoursPerDay(fMain, CONSUMER_MKT.perDay.paid, tokEff(q.model), q.ud) + (u - subs) * chatHoursPerDay(free.fpt, CONSUMER_MKT.perDay.free, tokEff(free.model), q.ud)) / 24;
-      }
+    for (const r of REGIONS) {
+      const cm = mix.consumer[r];
+      const u = consumerUsers(s, r) * (cm.share[j] ?? 0);
+      if (!(u > 0)) continue;
+      const subs = u * (cm.paid[j] ?? 0);
+      chat += (subs * cm.servedSub[j] + (u - subs) * cm.servedFree[j]) / 24; // MARKET-V4 V10: served use, under the allowances
     }
     const cap = Math.max(0, lab.core.computeOnline * serveShare);
     const own = sec + chat;
@@ -338,14 +336,14 @@ export function servingSplit(s: GameStateV2, deps: Deployment[], segs: (d: Deplo
 }
 
 interface Acc {
-  dem: number; hours: number; need: number; cost: number; capped: number; users: number; subs: number; needPaid: number; subCost: number; subPrice: number; paidTarget: number;
+  dem: number; hours: number; need: number; cost: number; capped: number; users: number; subs: number; needPaid: number; subCost: number; subPrice: number; paidTarget: number; limitSubs: number; limitFree: number;
   tH: number[]; tD: number[];
   /** RD-P10: serving need (H100e, before the monitor) per sector lineup tier (index into the lineup); Chat's free users'
    *  need runs on `freeId`. */
   tN: number[]; freeId?: string;
 }
 const acc0 = (): Acc => ({
-  dem: 0, hours: 0, need: 0, cost: 0, capped: 0, users: 0, subs: 0, needPaid: 0, subCost: 0, subPrice: 0, paidTarget: 0,
+  dem: 0, hours: 0, need: 0, cost: 0, capped: 0, users: 0, subs: 0, needPaid: 0, subCost: 0, subPrice: 0, paidTarget: 0, limitSubs: 0, limitFree: 0,
   tH: [], tD: [], tN: [],
 });
 /** RD-P10: add `x` work-hours a year's serving need per tier (each tier's own H100e-hours per work-hour), split by `tw`. */
@@ -407,6 +405,29 @@ function playerSectorDemand(r: RegionId, sid: SectorId, m: SectorMix, pi: number
   }
 }
 
+/** One player Chat product's side of the consumer market (MARKET-V4 B5): the lab's plan list price (mix.plan, the going rate) at
+ *  the product's stance (a 'share' stance takes WIN_SHARE_FRACTION of the margin over a paying user's month's cost at the
+ *  standard allowance, as in business), a subscriber's and a free user's day under their allowances, and the free tier's
+ *  coverage of consumer chat (what users choose on). D10: reasoning tokens × the model's τ (tokEff). A7: free users run
+ *  the product's free tier (RD-P01a: the real model in its free-tier slot, chatFreeTier); paying users the main model. */
+function chatProductOf(s: GameStateV2, d: Deployment, uses: ReturnType<typeof productUses>, rate: number, list: number) {
+  const x = fxOn(productFx(s, d), 'CHAT');
+  const ud = decodeUtilNow(s);
+  const o = offerOf(s, uses, 'CHAT', { dG: settingsDG(d) + x.dG, hMult: x.hMult, markup: 1, rate, ud });
+  const main = versionById(s, d.versionId);
+  const fMain = main ? flopPerToken(s, main) : 2e12;
+  const tMain = tokEff(main);
+  const ft = chatFreeTier(s, d);
+  const cost = planCost(s, fMain, tMain, ud);
+  const price = cost + stanceFactor(d) * (list - cost);
+  const sd = subscriberDay(s, fMain, tMain, ud, price);
+  const fd = freeUserDay(s, ft?.fpt ?? fMain, ft?.tau ?? tMain, ud);
+  return { d, price, sd, fd, cost: monthCost(s, sd), freeId: ft?.id ?? d.versionId, freeCover: ft?.cover ?? o.a };
+}
+
+/** The shares of a Chat product's subscribers and free users at their usage limit. */
+const limitSharesOf = (a: Acc) => ({ atLimit: a.subs > 0 ? a.limitSubs / a.subs : 0, freeAtLimit: a.users > a.subs ? a.limitFree / (a.users - a.subs) : 0 });
+
 /** A product's need segments with their demand $ (B/yr), in serving order. */
 interface Seg { need: number; dem: Money; /** C7c: the partner's customers (served after the product's own). */ partner?: true }
 
@@ -451,25 +472,10 @@ export function revenueReadout(s: GameStateV2, mix: WorldMix = worldMix(s), offe
     const cm = mix.consumer[r];
     if (playerIdx >= 0 && cm.share[playerIdx] > 0) {
       const cdeps = deps.filter((d) => d.channel === 'consumer');
-      const offs = cdeps.map((d) => {
-        const uses = usesOf.get(d.id) ?? [];
-        const fx = productFx(s, d);
-        const x = fxOn(fx, 'CHAT');
-        const ud = decodeUtilNow(s);
-        const o = offerOf(s, uses, 'CHAT', { dG: settingsDG(d) + x.dG, hMult: x.hMult, markup: 1, rate, ud });
-        const main = versionById(s, d.versionId);
-        const fMain = main ? flopPerToken(s, main) : 2e12;
-        // D10: reasoning tokens × the model's τ (tokEff). A7: free users run the product's free tier
-        // (RD-P01a: the real model in its free-tier slot, chatFreeTier); paying users the main model.
-        const tMain = tokEff(main);
-        const ft = chatFreeTier(s, d);
-        // MK-9: the lab's plan margin (mix.plan) × the product's stance, ≤ the willingness to pay, ≥ cost.
-        const sp = subPrice(s, fMain, stanceFactor(d) * (mix.plan.margin[playerIdx] ?? 0), tMain, ud);
-        return { d, o, sp, fMain, freeId: ft?.id ?? d.versionId, fFree: ft?.fpt ?? fMain, freeFit: ft?.fit ?? o.fit, tMain, tFree: ft?.tau ?? tMain, ud };
-      });
-      const best = Math.max(...offs.map((x) => x.freeFit));
-      // A5: users pick by quality alone (most pay nothing), as the market's user-share logit; A7: on the free tier's.
-      const ws = offs.map((x) => Math.exp(SHARE_SLOPE_G * (x.freeFit - best)));
+      const offs = cdeps.map((d) => chatProductOf(s, d, usesOf.get(d.id) ?? [], rate, mix.plan.list[playerIdx] ?? 0));
+      // A5: users pick by quality alone (most pay nothing), as the market's user-share choice; MARKET-V4 B5: by the free
+      // tier's coverage of consumer chat, q^CHAT_BETA.
+      const ws = offs.map((x) => Math.pow(Math.max(0, x.freeCover), CHAT_BETA));
       const wsum = ws.reduce((a, b) => a + b, 0) || 1;
       const users = cm.share[playerIdx] * consumerUsers(s, r);
       // A2b: the player's paid share (stock) applies to each of its chat products; subscribers × price × 12 is the line.
@@ -482,17 +488,20 @@ export function revenueReadout(s: GameStateV2, mix: WorldMix = worldMix(s), offe
         const a = acc.get(x.d.id)!;
         a.users += u;
         a.subs += subs;
-        a.dem += (subs * x.sp.price * 12) / 1e9;
-        a.cost += (subs * x.sp.cost * 12) / 1e9;
-        const paid = (subs * chatHoursPerDay(x.fMain, CONSUMER_MKT.perDay.paid, x.tMain, x.ud)) / 24;
-        const free = ((u - subs) * chatHoursPerDay(x.fFree, CONSUMER_MKT.perDay.free, x.tFree, x.ud)) / 24;
+        a.dem += (subs * x.price * 12) / 1e9;
+        a.cost += (subs * x.cost * 12) / 1e9;
+        // MARKET-V4 V10: served use is what the allowance lets through (the use above it is not served: no compute, no revenue).
+        const paid = (subs * x.sd.served) / 24;
+        const free = ((u - subs) * x.fd.served) / 24;
         a.needPaid += paid;
         a.freeId = x.freeId;
         a.need += paid + free;
-        a.subCost = x.sp.cost;
-        a.subPrice = x.sp.price;
+        a.limitSubs += subs * x.sd.atLimit;
+        a.limitFree += (u - subs) * x.fd.atLimit;
+        a.subCost = x.cost;
+        a.subPrice = x.price;
         a.paidTarget = cm.paidTarget[playerIdx];
-        (ccells.get(x.d.id) ?? ccells.set(x.d.id, []).get(x.d.id)!).push({ r, subs, dem: (subs * x.sp.price * 12) / 1e9 });
+        (ccells.get(x.d.id) ?? ccells.set(x.d.id, []).get(x.d.id)!).push({ r, subs, dem: (subs * x.price * 12) / 1e9 });
       });
     }
   }
@@ -569,7 +578,7 @@ export function revenueReadout(s: GameStateV2, mix: WorldMix = worldMix(s), offe
       id: d.id, channel: d.channel, demand, capacity, revenue, bound, servingH100e: h - pGot, rpH: sp.rpH, needH100e: ownNeed, cutH100e: sp.cut,
       hours: a.hours, capHours: a.need > 0 ? (a.hours * Math.max(0, h - pGot)) / (a.need * mon) : 0,
       costPerHour: a.hours > 0 ? (a.cost * 1e9) / a.hours : 0, pricePerHour: a.hours > 0 ? (a.dem * 1e9) / a.hours : 0,
-      valueCapped: demand > 0 ? a.capped / demand : 0, servedBy, turnedAway: noneAway(), spillIn: { hours: 0, dollars: 0 },
+      valueCapped: demand > 0 ? a.capped / demand : 0, ...limitSharesOf(a), servedBy, turnedAway: noneAway(), spillIn: { hours: 0, dollars: 0 },
       ...(d.channel === 'consumer' ? {
         users: a.users, subs: a.subs, subCost: a.subCost, subPrice: a.subPrice, paidTarget: a.paidTarget,
         needPaid: a.needPaid * mon, needFree: (a.need - a.needPaid) * mon, cutFree: Math.max(0, Math.min((a.need - a.needPaid) * mon, sp.cut)),
@@ -874,8 +883,7 @@ function ration(s: GameStateV2, mix: WorldMix, p: number, out: DeploymentRevenue
       for (let j = 0; j < n; j++) if (ok(j) && cm.target[j] > 0) {
         let sj = (subs * cm.target[j]) / z;
         if (Number.isFinite(provRoom[j])) {
-          const q = mix.providers[j];
-          const per = q.model ? chatHoursPerDay(q.fpt ?? 2e12, CONSUMER_MKT.perDay.paid, tokEff(q.model), q.ud) / 24 : 0;
+          const per = cm.servedSub[j] / 24;
           if (per > 0 && sj * per > provRoom[j]) {
             lost += sj - provRoom[j] / per;
             sj = provRoom[j] / per;

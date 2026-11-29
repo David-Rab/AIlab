@@ -263,7 +263,15 @@ export interface ProductEcon {
   paidTarget: number;
   going: number;
   wtp: number;
+  /** Chat: the share of subscribers and of free users at their usage limit, and the paid model's coverage of consumer chat
+   *  over its free tier's (the gap the paid share rises with; MARKET-V4 V9, V10). */
+  atLimit: number;
+  freeAtLimit: number;
+  gap: number;
 }
+
+/** The player's paid–free gap (paid model's coverage of consumer chat less its free tier's) in the rest of the world, 0 without a Chat product. */
+const playerGap = (mix: WorldMix, pi: number) => mix.consumer.ROW.gap[pi] ?? 0;
 
 /** Going subscription price ($/month): the regions' going prices weighted by their weekly users (B1 readout). */
 export function goingPrice(s: GameStateV2, mix: WorldMix = worldMix(s)): number {
@@ -278,7 +286,7 @@ export function goingPrice(s: GameStateV2, mix: WorldMix = worldMix(s)): number 
   return w > 0 ? p / w : CONSUMER_MKT.wtpMonth;
 }
 
-function econOf(x: DeploymentRevenue, going: number): ProductEcon {
+function econOf(x: DeploymentRevenue, going: number, gap: number): ProductEcon {
   const chat = x.channel === 'consumer';
   const needPaid = x.needPaid ?? 0;
   const needFree = x.needFree ?? 0;
@@ -289,6 +297,7 @@ function econOf(x: DeploymentRevenue, going: number): ProductEcon {
     needPaid, needFree, cutFree, cutPaid: chat ? Math.max(0, x.cutH100e - cutFree) : 0,
     paidShare: chat && (x.users ?? 0) > 0 ? (x.subs ?? 0) / (x.users ?? 1) : 0,
     paidTarget: x.paidTarget ?? 0, going, wtp: CONSUMER_MKT.wtpMonth,
+    atLimit: x.atLimit, freeAtLimit: x.freeAtLimit, gap,
   };
 }
 
@@ -371,7 +380,7 @@ export function productReadouts(s: GameStateV2, mix: WorldMix = worldMix(s), rd:
       valueCapped: x.valueCapped, hours: x.hours, capHours: x.capHours, ...(x.users !== undefined ? { users: x.users, subs: x.subs } : {}),
       monitorOverhead: monitorOverhead(s, d),
       catchRate: d.monitorId ? catchRate(s, versionById(s, d.versionId), productMonitorVersion(s, d), false, true).rate : 0,
-      markup: x.costPerHour > 0 ? x.pricePerHour / x.costPerHour : 1, econ: econOf(x, going),
+      markup: x.costPerHour > 0 ? x.pricePerHour / x.costPerHour : 1, econ: econOf(x, going, playerGap(mix, pi)),
       cust: d.channel === 'consumer' && pi >= 0 ? { ...seg.cust, users: x.users ?? 0, usersTarget: usersAtTarget(s, mix, pi, x.users ?? 0) } : seg.cust,
       ...(d.channel !== 'consumer' ? { lineup: lineupRows(s, d, x) } : {}),
     });

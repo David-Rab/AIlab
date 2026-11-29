@@ -18,7 +18,7 @@ import { decodeUtilNow } from '../../../src/engine/v2/models/stacks';
 import { worldMix } from '../../../src/engine/v2/worldfx/mix';
 import { revenueReadout, sectorSpendParts } from '../../../src/engine/v2/worldfx/revenue';
 import { personHoursOf } from '../../../src/engine/v2/worldfx/use';
-import { chatFreeTier, h100eHoursPer, paidShareTarget, serveDollarsPerHour, tokEff } from '../../../src/engine/v2/worldfx/serving';
+import { chatFreeTier, h100eHoursPer, serveDollarsPerHour, tokEff } from '../../../src/engine/v2/worldfx/serving';
 import type { Deployment, GameStateV2 } from '../../../src/engine/v2/types';
 import { cheapestAt } from '../cheapest';
 import { FIXTURE_DIR } from '../lib';
@@ -42,9 +42,11 @@ export function targets(): Target[] {
     const u0 = revenueReadout(g0).deps.filter((x) => x.channel === 'consumer').reduce((a, x) => a + (x.users ?? 0), 0);
     rows.push(rowOf('C1.chatUsers', `${(u0 / 1e6).toFixed(0)}M`, u0));
   }
-  // C5: the paid-share target for the start model at the going price.
+  // C5: the paid-share target of the start leader (B5: its paid model's coverage over its free tier's, at the going price).
   {
-    const p = paidShareTarget(0.14, 22, 22);
+    const g = day0();
+    const mx = worldMix(g);
+    const p = mx.consumer.US.paidTarget[mx.providers.findIndex((q) => q.key === 'player')];
     rows.push(rowOf('C5.paidShareTarget', `${(p * 100).toFixed(2)}%`, p));
   }
   // A7: a free message's energy. Since RD-P02 the free tier is the lab's cheapest lineup model, ~12× cheaper to serve than

@@ -105,7 +105,7 @@ export const GLOSSARY: Record<string, Meaning> = {
   "rivals.[].publicModel": { meaning: "A rival's current public model on sale.", changedBy: "rival release steps" },
   "world.aiIncomeShare": { meaning: "AI labs' revenue as a share of US GDP.", changedBy: "the daily world economy" },
   "world.fx.paid": { meaning: "Share of each provider's weekly chat users who pay, by region.", changedBy: "the daily revenue and price step" },
-  "world.fx.planM": { meaning: "Each closed chat seller's plan margin ($ per subscriber-month over serving cost): its pricing.", changedBy: "the daily price step, seeking the price equilibrium" },
+  "world.fx.planP": { meaning: "Each closed chat seller's plan list price ($ per subscriber-month, before a product's stance): its pricing.", changedBy: "the daily price step, moving toward the going rate" },
   "world.fx.reach": { meaning: "Share of online adults who use an AI chat app weekly, by region.", changedBy: "the daily world step" },
   "world.fx.robotUS": { meaning: "The US share of the world's humanoid robot stock.", changedBy: "the robot production step" },
   "world.fx.secReach": { meaning: "Share of sector buyers who buy from each provider at all, by region.", changedBy: "the daily revenue step" },

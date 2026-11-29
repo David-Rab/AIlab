@@ -7,7 +7,7 @@ import { sectorHoursOf } from './use';
 import { CONSUMER_MKT } from '../../../data/v2/serving';
 import { worldMix, type WorldMix } from './mix';
 import { consumerSpend, consumerUsers, regionSubscribers, sectorSpendParts } from './revenue';
-import { billedTokensPerWorkHour, lineupVersions, reachTarget, tokEff, tokenGrowth } from './serving';
+import { billedTokensPerWorkHour, chatGrowth, lineupVersions, reachTarget, tokEff, tokenGrowth } from './serving';
 import { versionById } from '../models/labs';
 
 /** Share of the work-hours of US remote-work (pure cognitive) sectors AI does (AI 2027 Oct 2027: 25% of remote-work
@@ -149,12 +149,14 @@ export function workBilling(s: GameStateV2, mix: WorldMix = worldMix(s)): { regi
   }
   let consumerTokens = 0;
   const P = CONSUMER_MKT.perDay;
+  const cgrowth = chatGrowth(s);
   for (const r of REGIONS) {
     const cm = mix.consumer[r];
     const u = consumerUsers(s, r);
     for (let i = 0; i < cm.share.length; i++) {
       const tau = i === pi ? depTau(cm.playerDep) : tauRival[i];
-      consumerTokens += cm.share[i] * u * (cm.paid[i] * outW(P.paid, tau) + (1 - cm.paid[i]) * outW(P.free, tau));
+      // Served tokens: the profile grown with the frontier (chatGrowth), the use above the allowance not served.
+      consumerTokens += cm.share[i] * u * cgrowth * (cm.paid[i] * (1 - cm.atLimit[i]) * outW(P.paid, tau) + (1 - cm.paid[i]) * (1 - cm.freeAtLimit[i]) * outW(P.free, tau));
     }
   }
   return { regions, world, consumerTokens };

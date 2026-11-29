@@ -26,7 +26,7 @@
 // coverage.
 import { controlOn } from '../safety/safeguards';
 import {
-  ATTENDED_AI_SHARE, BUSINESS_TOKENS, CHAT_WORK, CONSUMER_MKT, CONTROL_LAYER_DG, consumerPlanPrice, LINEUP, WIN_SHARE_FRACTION,
+  ATTENDED_AI_SHARE, BUSINESS_TOKENS, CHAT_WORK, CONSUMER_MKT, CONTROL_LAYER_DG, FREE_TIER, LINEUP, WIN_SHARE_FRACTION,
   SAFEGUARD_DG, SECTOR_REF, SECTOR_WORK, type TokenProfile,
 } from '../../../data/v2/serving';
 import { P05_ORCHESTRATION, TOOL_BY_ID, enablerNeed, type ToolId, type FeatureFx, type WorkScope } from '../../../data/v2/features';
@@ -89,19 +89,23 @@ export function workComputeHours(fpt: number, tau: number, ud: number, growth: n
   const t = businessTokens(growth);
   return hphOf(fpt, t.input + BUSINESS_TOKENS.cacheReadCost * t.cacheRead, t.output * tau, ud);
 }
-let growthMemo: { w: TimelineWorld; y: number; g: number } | undefined;
-/** Growth of tokens per business work-hour (BUSINESS_TOKENS.growthExp): (h50 of the continuous reference frontier today ÷
- *  its h50 at the profile's date)^e, on the reference clock (npc/reference.ts refGAt; frontier-path principle: models are
- *  snapshots trailing it, and the frontier itself is smooth, so costs and prices do not jump at releases). */
-export function tokenGrowth(s: GameStateV2): number {
+const growthMemo = new Map<number, { w: TimelineWorld; y: number; g: number }>();
+/** Growth of use per person from a profile's date (MARKET-V4 B5: one helper for business work-hours and consumer chat):
+ *  (h50 of the continuous reference frontier today ÷ its h50 at `year0`)^BUSINESS_TOKENS.growthExp, on the reference clock
+ *  (npc/reference.ts refGAt; frontier-path principle: models are snapshots trailing it, and the frontier itself is smooth,
+ *  so costs and prices do not jump at releases). */
+export function tokenGrowthSince(s: GameStateV2, year0: number): number {
   const w = s.hidden.timeline;
   const y = refYear(s);
-  if (growthMemo && growthMemo.w === w && growthMemo.y === y) return growthMemo.g;
+  const hit = growthMemo.get(year0);
+  if (hit && hit.w === w && hit.y === y) return hit.g;
   const x = (yr: number) => refGAt(s, yr) - gV0(w);
-  const g = Math.pow(h50Growth(w, x(y)) / h50Growth(w, x(BUSINESS_TOKENS.profileYear)), BUSINESS_TOKENS.growthExp);
-  growthMemo = { w, y, g };
+  const g = Math.pow(h50Growth(w, x(y)) / h50Growth(w, x(year0)), BUSINESS_TOKENS.growthExp);
+  growthMemo.set(year0, { w, y, g });
   return g;
 }
+/** Growth of tokens per business work-hour (BUSINESS_TOKENS): since the profile's date. */
+export const tokenGrowth = (s: GameStateV2) => tokenGrowthSince(s, BUSINESS_TOKENS.profileYear);
 /** Readout only: what one work-hour of the lab's internal agents costs to serve ($) on a model at FLOP per token `fpt`,
  *  reasoning-token factor `tau` and decode utilisation `ud` (computeHoursPerWorkHour × the market's $ per H100e-hour),
  *  before any markup; with the $ per H100e-hour it is priced at. */
@@ -449,7 +453,10 @@ export function productOffer(s: GameStateV2, d: Deployment, sid: SectorId, uses 
  *  output (reasoning) tokens: the model's τ (tokEff); `ud` the serving lab's decode utilisation. */
 export const chatHoursPerDay = (fpt: number, tok: TokenProfile, tau = 1, ud = U_DECODE) => hphOf(fpt, tok.input, tok.output * tau, ud);
 /** RD-P01a: the model in a Chat product's free-tier slot: Deployment.freeTierId when it is in the lineup (the main model
- *  or a lineup entry), else the lineup's cheapest model to serve (lowest FLOP per token; the main model alone: itself). */
+ *  or a lineup entry), else the cheapest model to serve (lowest FLOP per token) of the main model and its lineup that holds
+ *  the main model's chat fit less FREE_TIER.oom (the rule every lab's free tier follows, A7). MARKET-V4 B5: without the
+ *  hold, a lineup that collects every earlier cheap tier (the auto cheap-tier policy adds one per new main model) left the
+ *  free tier on the start's tiny nano for the whole game, 1.9 OOM under the main model and falling behind it. */
 export function freeTierVersion(s: GameStateV2, d: Deployment): ModelVersion | undefined {
   const main = versionById(s, d.versionId);
   if (!main) return undefined;
@@ -458,9 +465,10 @@ export function freeTierVersion(s: GameStateV2, d: Deployment): ModelVersion | u
   if (set) return set;
   let best = main;
   let bf = flopPerToken(s, main);
+  const floor = sectorFit(s, main, 'CHAT') - FREE_TIER.oom;
   for (const v of all) {
     const f = flopPerToken(s, v);
-    if (f < bf) {
+    if (f < bf && sectorFit(s, v, 'CHAT') >= floor) {
       best = v;
       bf = f;
     }
@@ -471,31 +479,58 @@ export function freeTierVersion(s: GameStateV2, d: Deployment): ModelVersion | u
  *  (freeTierVersion; with only the main model, the main model at its real serving cost). Consumer-chat fit at the
  *  product's settings and features, FLOP per token and reasoning-token
  *  multiplier τ (tokEff). */
-export function chatFreeTier(s: GameStateV2, d: Deployment): { fit: number; fpt: number; tau: number; id: string } | undefined {
+export function chatFreeTier(s: GameStateV2, d: Deployment): { fit: number; cover: number; fpt: number; tau: number; id: string } | undefined {
   const v = freeTierVersion(s, d);
   if (!v) return undefined;
   const x = fxOn(productFx(s, d), 'CHAT');
   const opts: OfferOpts = { dG: settingsDG(d) + x.dG, hMult: x.hMult, markup: 1, rate: serveDollarsPerHour(s), ud: decodeUtilNow(s) };
   const fpt = flopPerToken(s, v);
-  return { fit: offerOf(s, [{ v, fpt, w: 1 }], 'CHAT', opts).fit, fpt, tau: tokEff(v), id: v.id };
+  const o = offerOf(s, [{ v, fpt, w: 1 }], 'CHAT', opts);
+  return { fit: o.fit, cover: o.a, fpt, tau: tokEff(v), id: v.id };
 }
 
-/** Consumer subscription per month ($): a paying user's serving cost on the product's model (paid usage runs on the main
- *  model) and the plan's price. MK-9: cost + `margin` (the seller's plan margin × the product's stance factor, mix.ts),
- *  at most the willingness to pay, never below cost (consumerPlanPrice; a plan that must cost more than the willingness
- *  to pay finds no subscribers, paidShareTarget). */
-export function subPrice(s: GameStateV2, fpt: number, margin: number, tau = 1, ud = U_DECODE): { cost: number; price: number } {
-  const cost = chatHoursPerDay(fpt, CONSUMER_MKT.perDay.paid, tau, ud) * serveDollarsPerHour(s) * 30.4;
-  return { cost, price: consumerPlanPrice(cost, margin) };
+/** Days in a billing month (a plan's price per month, a chat user's use per day). */
+const DAYS_PER_MONTH = 30.4;
+/** The chat profiles' growth: use per user grows with the frontier's horizon from the profile's date (the business token
+ *  profile's helper, tokenGrowthSince). */
+export const chatGrowth = (s: GameStateV2) => tokenGrowthSince(s, CONSUMER_MKT.profileYear);
+
+/** A chat user's day in H100e-hours (MARKET-V4 B5): the mean use of the profile (paying or free, grown with the frontier),
+ *  the use served under the allowance and the share of users at their limit. Use across the users of a plan is exponential
+ *  about the mean (CONSUMER_MKT.limits), so the share at the limit is e^(−allowance ÷ mean) and the served use per user
+ *  mean × (1 − that); use above the limit is not served: no compute, no revenue. */
+export interface ChatDay { use: number; served: number; atLimit: number }
+function limitedDay(use: number, allowance: number): ChatDay {
+  if (!(use > 0)) return { use: 0, served: 0, atLimit: 0 };
+  const q = Math.exp(-Math.max(0, allowance) / use);
+  return { use, served: use * (1 - q), atLimit: q };
 }
-/** Target paid share of a provider's weekly users (A2b): (p0 + p1 · coverage of consumer chat) × (going price ÷ its
- *  price)^ε, capped; the going price is the users' share-weighted subscription price in the region among plans sold at
- *  or below the willingness to pay (default: the willingness to pay). A plan that must cost more than the willingness
- *  to pay (serving a subscriber alone costs more) finds no subscribers — the consumer analogue of the sector cost gate. */
-export function paidShareTarget(cover: number, price: number, going: number = CONSUMER_MKT.wtpMonth): number {
+/** A subscriber's day on a model (fpt, reasoning factor tau, decode utilisation ud) on a plan at `price` $/month: the
+ *  allowance is the compute whose serving cost is CONSUMER_MKT.limits.subShare of the price. */
+export function subscriberDay(s: GameStateV2, fpt: number, tau: number, ud: number, price: number): ChatDay {
+  const use = chatHoursPerDay(fpt, CONSUMER_MKT.perDay.paid, tau, ud) * chatGrowth(s);
+  return limitedDay(use, (CONSUMER_MKT.limits.subShare * price) / DAYS_PER_MONTH / serveDollarsPerHour(s));
+}
+/** A free user's day: a fixed allowance, CONSUMER_MKT.limits.freeShare of a subscriber's on the standard plan. */
+export function freeUserDay(s: GameStateV2, fpt: number, tau: number, ud: number): ChatDay {
+  const use = chatHoursPerDay(fpt, CONSUMER_MKT.perDay.free, tau, ud) * chatGrowth(s);
+  const L = CONSUMER_MKT.limits;
+  return limitedDay(use, (L.freeShare * L.subShare * CONSUMER_MKT.wtpMonth) / DAYS_PER_MONTH / serveDollarsPerHour(s));
+}
+/** A subscriber's month in dollars (serving cost) of a served day. */
+export const monthCost = (s: GameStateV2, day: ChatDay) => day.served * DAYS_PER_MONTH * serveDollarsPerHour(s);
+/** What a model's paying user's month costs to serve at the standard plan's allowance ($): the cost the going plan price
+ *  and the floor read (worldfx/mix.ts planTargets), the same for every lab. */
+export const planCost = (s: GameStateV2, fpt: number, tau: number, ud: number) => monthCost(s, subscriberDay(s, fpt, tau, ud, CONSUMER_MKT.wtpMonth));
+/** Target paid share of a provider's weekly users (A2b): (p0 + p1 · gap) × (going price ÷ its price)^ε, capped, gap the
+ *  paid model's coverage of consumer chat minus its free tier's (MARKET-V4 V9); the going price is the users'
+ *  share-weighted subscription price in the region among plans sold at or below the willingness to pay (default: the
+ *  willingness to pay). A plan that must cost more than the willingness to pay finds no subscribers — the consumer
+ *  analogue of the sector cost gate. */
+export function paidShareTarget(gap: number, price: number, going: number = CONSUMER_MKT.wtpMonth): number {
   const P = CONSUMER_MKT.paid;
   if (!(price > 0) || price > CONSUMER_MKT.wtpMonth * (1 + 1e-9)) return 0;
-  const q = P.p0 + P.p1 * Math.max(0, Math.min(1, cover));
+  const q = P.p0 + P.p1 * Math.max(0, Math.min(1, gap));
   return Math.min(P.max, q * Math.pow((going > 0 ? going : price) / price, P.elasticity));
 }
 /** Target weekly reach of AI chat in a region (share of online adults, A2b) at the best accessible model's coverage of
