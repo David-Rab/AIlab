@@ -333,6 +333,30 @@ await check('Menu opens', `!!document.querySelector('[data-test=menu-list]')`, (
 await check('Save slot 1', 'localStorage.getItem("ai27.v2.slot1") ? localStorage.getItem("ai27.v2.slot1").length : 0', () => page.click('[data-save="1"]'));
 await page.click('[data-test=menu]');
 await check('Pause toggle', '!store.pauseOn.milestone', () => page.evaluate(() => window.ai27v2.setPauseOn('milestone', false)));
+// TAGS: the Pause on menu, the nav pills and the seen watermark.
+await page.click('[data-test=pause-menu-btn]');
+await check('Pause on menu: a switch flips store.pauseOn', '!store.pauseOn.runDone', async () => { await page.waitForSelector('[data-test=pause-menu]'); await page.click('[data-test=pause-menu] [data-pause=runDone]'); });
+ok('Pause on menu: one switch per tag type, and the menu closes on Esc', await (async () => { const n = await page.$eval('[data-test=pause-menu] [data-pause]', (e) => e.length); await page.keyboard.press('Escape'); return n >= 20 && !(await page.$('[data-test=pause-menu]')); })());
+await page.evaluate(() => window.ai27v2.setPauseOn('runDone', true));
+{
+  await page.evaluate(() => { const st = window.ai27v2; st.state.tagSeen = {}; st.state.log.push({ day: st.state.time.day, kind: 'research', text: 'UI tag test: first eval.', severity: 1, tag: 'firstEval' }); st.notify(); });
+  await wait(100);
+  const navCheck = await page.evaluate(() => {
+    const tags = window.ai27v2.probe.tagsByPanel();
+    return [...document.querySelectorAll('[data-nav]:not([disabled])')].map((b) => {
+      const id = b.getAttribute('data-nav');
+      const shown = Number((b.querySelector('[data-tag-pill]')?.textContent ?? '0').replace('!', ''));
+      return { id, shown, want: tags[id]?.n ?? 0 };
+    }).filter((x) => x.shown !== x.want);
+  });
+  ok('Nav pill count equals tagsByPanel for every panel', navCheck.length === 0, JSON.stringify(navCheck));
+  const before = await page.evaluate(() => window.ai27v2.probe.tagsByPanel().models?.items.some((i) => i.type === 'firstEval'));
+  await page.click('[data-nav=models]');
+  await wait(100);
+  const after = await page.evaluate(() => window.ai27v2.probe.tagsByPanel().models?.items.some((i) => i.type === 'firstEval') ?? false);
+  ok('Visiting a sub-tab clears its new tags (seen watermark)', before === true && after === false, JSON.stringify({ before, after }));
+  await page.evaluate(() => { const st = window.ai27v2; st.state.log = st.state.log.filter((e) => !/^UI tag test:/.test(e.text)); st.notify(); });
+}
 await page.evaluate(() => window.ai27v2.step(3));
 await check('Load slot 1', 's.time.day', async () => {
   await page.click('[data-load="1"]');
@@ -1189,28 +1213,6 @@ async function b4Check(where) {
   ok(`W8b-3 ${where}: clicking a tech tile aims the moonshot at it`, /Autonomous labs/.test(await page.$eval('[data-test=world-tech] .wt-moon', (e) => e.textContent ?? '')));
   await tabTo('work');
   await shot(`82-${where.replace(' ', '')}-world-sectors-b4`);
-  // Log routing: a capability project's result opens Research › Projects; a safety entry opens Safety.
-  const cap = first;
-  await page.evaluate((id) => {
-    const s = window.ai27v2.state;
-    s.log.push({ day: s.time.day, kind: 'research', text: `B4 test: ${id} works.`, severity: 2, ref: id });
-    s.log.push({ day: s.time.day, kind: 'research', text: 'B4 test: new tool.', severity: 2, ref: 'no-such-technique' });
-    window.ai27v2.notify();
-  }, cap);
-  await wait(60);
-  await page.click('[data-test=alert-chip]');
-  await wait(80);
-  const routes = await page.$$eval('[data-test=alert-list] [data-alert-row=research]', (els) => els.map((e) => ({ r: e.getAttribute('data-route'), t: e.textContent ?? '' })));
-  const capRow = routes.find((x) => /B4 test: .* works/.test(x.t));
-  const safRow = routes.find((x) => /B4 test: new tool/.test(x.t));
-  ok(`B4 ${where}: log routing: capability research → Research › Projects, the rest of research → Safety`, (!cap || capRow?.r === 'research.projects') && safRow?.r === 'safety', JSON.stringify(routes.map((x) => x.r)));
-  if (cap) {
-    const idx = routes.indexOf(capRow);
-    await page.locator('[data-test=alert-list] [data-alert-row=research] [data-test=alert-open]').nth(idx).evaluate((b) => b.click());
-    await wait(80);
-    ok(`B4 ${where}: Open on a capability result opens its card drawer`, JSON.parse(await get(`store.panel === 'research' && store.tab.research === 'projects' && store.tab['research.drawer'] === ${JSON.stringify(cap)}`)));
-  } else await page.click('[data-test=alert-chip]');
-  await page.evaluate(() => { const s = window.ai27v2.state; s.log = s.log.filter((e) => !/^B4 test:/.test(e.text)); window.ai27v2.notify(); });
   await closeModals();
 }
 // ───────────────────────── D6: Models › Suites (day 1, 400, 900) ─────────────────────────
@@ -2047,12 +2049,8 @@ await page.evaluate(() => { window.ai27v2.state.player.finance.revenueRun = wind
   ok('FIN2: copyright litigation exposure is listed as contingent', !!(await page.$('[data-home=whatWeOwe] [data-contingent="litigation"]')) || JSON.parse(await get('s.player.dataAssets.unlicensedTokensT <= 0')));
   await shot('56-fin2-owe');
   await clearTips();
-  await page.click('[data-test=alert-chip]').catch(() => {});
-  await wait(200);
-  ok('FIN2: one Watch alert for the promise behind, linking to What we owe', !!(await page.$('[data-watch-row="owe"]')));
+  ok('FIN2: the promise behind is a needs-you tag on the What we owe tab', !!(await page.$('[data-tabs=finance] [data-tab=owe] [data-tag-pill]')));
   await shot('57-fin2-watch');
-  await page.keyboard.press('Escape');
-  await page.click('[data-test=alert-chip]').catch(() => {});
   await page.evaluate(() => { const f = window.ai27v2.state.player.finance; f.promises = f.promises.filter((p) => p.id !== 'PR-ui'); window.ai27v2.notify(); });
   await page.click('[data-tabs=finance] [data-tab=deals]'); await wait(80);
   ok('FIN2: the debt card links lease guarantees to What we owe (one home)', !!(await page.$('[data-test=lease-terms] [data-go="fin.go.guarantees"]')) && !/guarantees \$/.test(await page.evaluate(() => document.querySelector('[data-test=lease-terms]')?.textContent ?? '')));
@@ -2511,10 +2509,10 @@ await closeModals();
 await page.click('[data-speed="4"]');
 // Model v3 V2a: the day-400 fixture has no run in flight, so the first alert can take longer than 2 s; run until one
 // shows (at most 10 s).
-for (let i = 0; i < 20 && !(await page.$$('.queue-row .alert-chip2, .queue-row .dec-chip2')).length; i++) await wait(500);
+for (let i = 0; i < 20 && !(await page.$$('.queue-row .dec-chip2, .queue-row [data-test=ticker]')).length; i++) await wait(500);
 await pause();
 await closeModals();
-ok('Alerts/decisions shown in queue', (await page.$$('.queue-row .alert-chip2, .queue-row .dec-chip2')).length > 0);
+ok('Decisions or a headline shown in the bottom bar', (await page.$$('.queue-row .dec-chip2, .queue-row [data-test=ticker]')).length > 0);
 await shot('31-day400-running');
 }
 await page.evaluate((j) => window.ai27v2.importJson(j), fx9);

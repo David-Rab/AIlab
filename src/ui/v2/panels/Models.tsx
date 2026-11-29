@@ -88,7 +88,7 @@ export function Models({ s }: { s: GameStateV2 }) {
   const v = selectedVersion(s);
   const tab = tabOf('models', 'versions') === 'evals' ? 'evals' : 'versions';
   const testing = s.player.models.versions.filter((x) => x.status === 'evaluating');
-  const tabs = <Tabs panel="models" def="versions" tabs={[{ id: 'versions', label: 'Your models' }, { id: 'evals', label: 'Evals', icon: ListChecks, badge: s.player.models.evals?.length || undefined }]} />;
+  const tabs = <Tabs panel="models" def="versions" tabs={[{ id: 'versions', label: 'Your models' }, { id: 'evals', label: 'Evals', icon: ListChecks }]} />;
   const right = testing.length > 0 && (
     <Tip content={() => <TipCard title={<Term id="evaluating">In testing</Term>} rows={testing.map((x) => ({ label: x.name, value: 'evals running' }))}>Models your evals are measuring; the queue is on Evals.</TipCard>}>
       <button className="md-chip" data-test="models-testing" onClick={() => openEvalQueue(testing[0].id)}><Hourglass size={12} /> {testing.map((x) => x.name).join(', ')} in testing</button>

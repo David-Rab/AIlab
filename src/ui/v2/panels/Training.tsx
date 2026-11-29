@@ -156,8 +156,7 @@ function paramWindow(at: number): number[] {
 export function Training({ s }: { s: GameStateV2 }) {
   useV2();
   const tab = tabOf('blueprint', 'next');
-  const runs = s.player.models.runs.filter((r) => r.status === 'running' || r.status === 'paused').length;
-  const tabs = <Tabs panel="blueprint" def="next" tabs={[{ id: 'next', label: 'Next run' }, { id: 'data', label: 'Data' }, { id: 'suites', label: 'Environments' }, { id: 'runs', label: 'Runs', badge: runs || undefined }]} />;
+  const tabs = <Tabs panel="blueprint" def="next" tabs={[{ id: 'next', label: 'Next run' }, { id: 'data', label: 'Data' }, { id: 'suites', label: 'Environments' }, { id: 'runs', label: 'Runs' }]} />;
   return (
     <div className={`panel-v2 tr ${tab === 'next' ? 'tr-next' : ''}`} data-panel="blueprint">
       <PanelHead icon={ICON.runs} title="Training" tabs={tabs} />
