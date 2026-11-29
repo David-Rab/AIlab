@@ -517,15 +517,27 @@ await nav('blueprint');
 await tabTo('runs');
 {
   // UB-B: the timeline draws every running and finished run; Running now shows the run with the largest share, with its share and due date.
-  const rq = JSON.parse(await get(`(() => { const tl = document.querySelector('[data-test=runs-timeline]'); const now = document.querySelector('[data-home=runningNow]'); const n = s.player.models.runs.filter((r) => ['running', 'paused', 'done'].includes(r.status)).length; const live = s.player.models.runs.filter((r) => r.status === 'running' || r.status === 'paused').length; return [!!tl && tl.querySelectorAll('.rn-bar[data-run]').length === n && live >= 1 && !!now?.querySelector('[data-test=run-share]') && !!now?.querySelector('[data-test=run-eta]'), (now?.innerText ?? store.panel).slice(0, 160)]; })()`));
+  const rq = JSON.parse(await get(`(() => { const tl = document.querySelector('[data-test=runs-timeline]'); const now = document.querySelector('[data-home=runningNow]'); const n = s.player.models.runs.filter((r) => ['running', 'paused', 'done'].includes(r.status)).length; const live = s.player.models.runs.filter((r) => r.status === 'running' || r.status === 'paused').length; return [!!tl && tl.querySelectorAll('.rn-bar[data-run]').length === n && live >= 1 && !!now?.querySelector('[data-test=run-got]') && !!now?.querySelector('[data-test=run-eta]'), (now?.innerText ?? store.panel).slice(0, 160)]; })()`));
   ok('Runs (UB-B): the timeline shows every run; Running now has its share and due date', rq[0], rq[1]);
 }
-// UB-F: compute allocation's one home is LAB: Running now shows the run's share read-only with a link chip.
-ok('Runs (UB-F): Running now has no share −/+; its Allocation chip links to LAB', !(await page.$('[data-home=runningNow] [data-act^="run-share-"]')) && !!(await page.$('[data-home=runningNow] [data-ref=trainingAlloc]')));
+// Runs: the pool bar has a share slider per running run; moving it changes that run's ask (runs.setShare). Running now keeps a link chip to LAB.
+{
+  const ids = JSON.parse(await get(`JSON.stringify(s.player.models.runs.filter((r) => r.status === 'running').map((r) => r.id))`));
+  const sl = await page.$$eval('[data-test=pool-bar] ~ .rn-shares [data-test=run-share]', (els) => els.map((e) => e.getAttribute('data-value')));
+  ok('Runs: a share slider for each running run; the pool bar shows', !!(await page.$('[data-test=pool-bar]')) && ids.length > 0 && ids.every((id) => sl.includes(id)), JSON.stringify([ids, sl]));
+  if (ids.length) {
+    await check('Runs: moving a run share slider changes its ask', `s.player.models.runs.find((r) => r.id === '${ids[0]}').poolShare`, () => page.$eval(`[data-test=run-share][data-value="${ids[0]}"]`, (el) => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+      set.call(el, String(Number(el.value) > 0.5 ? 0.3 : 0.9));
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    }));
+  }
+}
+ok('Runs: Running now has its Allocation chip to LAB', !!(await page.$('[data-home=runningNow] [data-ref=trainingAlloc]')));
 await check('Runs (UB-F): the Allocation chip opens LAB', 'store.panel', () => page.click('[data-home=runningNow] [data-ref=trainingAlloc]'));
 await nav('blueprint');
 await tabTo('runs');
-ok('Runs (UB-B): training compute now (runs, idle) links to LAB', !!(await page.$('[data-test=runs-compute] .dv-chip')) && /idle/.test(await page.locator('[data-test=runs-compute]').innerText()));
+ok('Runs (UB-B): training compute (runs, unused) links to LAB', !!(await page.$('[data-home=runShares] .dv-chip')));
 await nav('lab');
 await tabTo('board');
 ok('LAB: idle training compute shows inside the training segment (RD-A05b)', !!(await page.$('[data-test=alloc-bar] [data-seg=training] .idle')));

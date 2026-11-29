@@ -16,11 +16,11 @@ import { TECHNIQUE_BY_ID } from '../../../data/v2/techniques';
 import { OPTION_NODE, TREE_BY_ID } from '../../../data/v2/tree';
 import { SPEC_CAP } from '../../../data/v2/dataAssets';
 import {
-  AGAINST, METHOD_BY_ID, PARAM_SNAPS, RUN_PARAM_DEFAULTS, RUN_POOL_DEFAULT, REF_TPP, STUDENT_DEFAULT, TPP_SNAPS,
+  AGAINST, METHOD_BY_ID, PARAM_RANGE, PARAM_SNAPS, RUN_PARAM_DEFAULTS, RUN_POOL_DEFAULT, REF_TPP, STUDENT_DEFAULT, TPP_SNAPS,
   againstOptions, baseFromParams, drawByDomain, mixTargetOf, dateOf, evalDaysFor, fmtDate, internalVersion, knowHowAreas, liveCommitments,
-  measuredSd, methodPolicyOn, milestoneMarks, nodeStatus, optionLocked, ownedMethods, planMilestone, plannedPressure, postDaysAfterBase,
+  measuredSd, methodPolicyOn, paramsOfVersion, milestoneMarks, nodeStatus, optionLocked, ownedMethods, planMilestone, plannedPressure, postDaysAfterBase,
   postFromParams, reAllocView, runCard, runTraitPressure, sightCurve, skillGains, skillMarksOf,
-  studentToHold, successorPullView, suitesView, tppLabel, versionById,
+  successorPullView, suitesView, tppLabel, versionById,
 } from '../../../engine/v2';
 import type { DomainId, GameStateV2, LaunchRunParams, RunPressure, TraitId } from '../../../engine/v2';
 import { store, useV2 } from '../store';
@@ -48,6 +48,9 @@ const SHAPE_WORD: Record<string, string> = { moe: 'Mixture of experts', dense: '
 const MIX_WORD: Record<string, string> = { balanced: 'Balanced', codeMath: 'Code & math', science: 'Science', synthetic: 'Synthetic-heavy', multimodal: 'Multimodal', natural: 'Natural' };
 const TECH_NAME: Record<string, string> = Object.fromEntries(Object.values(TECHNIQUE_BY_ID).map((d) => [d.id, d.name]));
 const STUDENT_WORDS = ({ 0.5: 'half', 0.25: 'a quarter', 0.125: 'an eighth' } as Record<number, string>)[STUDENT_DEFAULT] ?? `${F.pct(STUDENT_DEFAULT)} of`;
+/** The student sizes a distil offers, as fractions of the teacher's parameters. */
+const STUDENT_FRACTIONS = [1 / 2, 1 / 4, 1 / 8, 1 / 16];
+const FRACTION_LABEL: Record<number, string> = { 0.5: '½', 0.25: '¼', 0.125: '⅛', 0.0625: '1/16' };
 /** Compute as H100e-days (UB-4: never FLOP). */
 const hd = (flop: number) => { const d = flop / PHI_FLOP_PER_H100E_DAY; return d >= 1e6 ? `${(d / 1e6).toFixed(1)}M H100e-days` : d >= 1e3 ? `${(d / 1e3).toFixed(1)}k H100e-days` : `${d.toFixed(0)} H100e-days`; };
 /** A run longer than this reads "long" on the Compute limit [D: the reference base runs take 4–7 months]. */
@@ -109,8 +112,7 @@ function toLP(s: GameStateV2, kind: Kind, p: Params): LaunchRunParams {
   if (kind === 'distill') {
     lp.teacherVersionId = String(p.teacherVersionId || bestTeacher(s));
     const t = versionById(s, lp.teacherVersionId);
-    const hold = p.holdVersionId ? versionById(s, String(p.holdVersionId)) : undefined;
-    if (t && hold) lp.studentParams = studentToHold(s, t, hold);
+    if (t && p.studentFrac) { const nT = paramsOfVersion(s, t); lp.studentParams = Math.max(PARAM_RANGE[0], Math.min(nT, Number(p.studentFrac) * nT)); }
   }
   return lp;
 }
@@ -508,6 +510,8 @@ function BaseFacts({ s, p, kind }: { s: GameStateV2; p: Params; kind: Kind }) {
 }
 function DistilRows({ s, p, onPick }: { s: GameStateV2; p: Params; onPick: (p: Params) => void }) {
   const vs = s.player.models.versions.filter((v) => v.status !== 'retired' && v.status !== 'rolledBack');
+  const teacher = versionById(s, String(p.teacherVersionId || bestTeacher(s)));
+  const nT = teacher ? paramsOfVersion(s, teacher) : 0;
   return (
     <>
       <div className="tr-opt" data-line="teacher">
@@ -517,10 +521,13 @@ function DistilRows({ s, p, onPick }: { s: GameStateV2; p: Params; onPick: (p: P
       <div className="tr-opt" data-line="student">
         <span className="k"><Term id="cheapTier">Size</Term></span>
         <span className="v">
-          <Tip content={() => <TipCard title={<Term id="cheapTier">Student size</Term>}>{`${STUDENT_WORDS[0].toUpperCase()}${STUDENT_WORDS.slice(1)} the teacher's active parameters by default. "Match" sizes the smallest student that reaches that model's skill: a cheaper tier for a lineup.`}</TipCard>}>
-            <select className="text-input tr-sel" data-test="bp-hold" value={String(p.holdVersionId ?? '')} onChange={(e) => onPick({ ...p, holdVersionId: e.target.value })}>
-              <option value="">{STUDENT_WORDS} the teacher</option>
-              {vs.filter((v) => v.id !== p.teacherVersionId).map((v) => <option key={v.id} value={v.id}>match {v.name}</option>)}
+          <Tip content={() => <TipCard title={<Term id="cheapTier">Student size</Term>}>{`A fraction of the teacher's active parameters. Smaller students cost less to train and to serve, and land further below the teacher. Default: ${STUDENT_WORDS} the teacher.`}</TipCard>}>
+            <select className="text-input tr-sel" data-test="bp-hold" value={String(p.studentFrac ?? STUDENT_DEFAULT)} onChange={(e) => onPick({ ...p, studentFrac: e.target.value })}>
+              {STUDENT_FRACTIONS.map((f) => {
+                const n = nT * f;
+                const small = n < PARAM_RANGE[0];
+                return <option key={f} value={String(f)} disabled={small} title={small ? `Below the ${fmtParams(PARAM_RANGE[0])} parameter minimum` : undefined}>{FRACTION_LABEL[f]} · {fmtParams(n)} params{small ? ` (under ${fmtParams(PARAM_RANGE[0])} minimum)` : ''}</option>;
+              })}
             </select>
           </Tip>
         </span>
