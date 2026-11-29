@@ -391,11 +391,24 @@ const act = (s: GameStateV2, id: string, p: Record<string, string | number | boo
   const auto = planAssignment(t, projs);
   const n = (plan: typeof auto, id: string) => teams.filter((x) => plan.get(x.id)?.p === id).length;
   const idle = teams.filter((x) => !auto.get(x.id)?.p).length;
-  const vF = assignmentValue(t, projs, teams.map((x) => ({ t: x, p: fixed.get(x.id)?.p })));
-  const vA = assignmentValue(t, projs, teams.map((x) => ({ t: x, p: auto.get(x.id)?.p })));
   check(n(auto, 'L.scale') === 1 && n(auto, 'L.data') >= 1 && n(auto, 'L.rlalg') >= 1 && idle === 0 && projs.reduce((a2, id) => a2 + n(fixed, id), 0) === 6,
     'auto teams wanted: a fixed project gets its number, auto projects one team and then the spares; none idle',
     `auto: ${projs.map((id) => `${id} ${n(auto, id)}`).join(', ')}; all fixed at 1: ${projs.map((id) => `${id} ${n(fixed, id)}`).join(', ')}`);
+  // The planner places spares one team at a time, each where it adds the most, so "free choice is worth no less than the
+  // choice limited to the auto projects" is a theorem only when the teams are interchangeable. With different specialties
+  // it is not: an early spare can take the slot a better-matched later team would have filled (the 5%-of-optimum check
+  // above bounds that). So the comparison runs on six teams of one specialty.
+  const same = mk(2);
+  same.player.teams = [...others, ...cols.map((_, i): Team => ({ id: `B${i}`, role: 'sci', dept: 'cap', size: 40, heads: 40, specialty: 'systems' }))];
+  same.player.research.queue = [...projs];
+  for (const id of projs) same.player.research.want[id] = 1;
+  const sameValue = () => {
+    const plan = planAssignment(same, projs);
+    return assignmentValue(same, projs, capSciTeams(same).map((x) => ({ t: x, p: plan.get(x.id)?.p })));
+  };
+  const vF = sameValue();
+  same.player.research.wantAuto = ['L.data', 'L.rlalg'];
+  const vA = sameValue();
   check(vF >= vA * (1 - 1e-9), 'RD-A03 every project fixed: the spares go where they add the most value (no less than limited to the auto projects)', `value ${vA.toExponential(3)} → ${vF.toExponential(3)} OOM/day`);
   check(teams.filter((x) => auto.get(x.id)?.p === 'L.data' || auto.get(x.id)?.p === 'L.rlalg').some((x) => /^Auto: /.test(auto.get(x.id)?.why ?? '')), 'auto teams wanted: a spare team says it is there on auto');
   // The action: auto on, a number takes it off again; the view shows the placed count as the number.
@@ -424,11 +437,14 @@ const act = (s: GameStateV2, id: string, p: Record<string, string | number | boo
   check(before.re.exp > 0 && after.re.exp === 0 && Math.abs(after.total - sum(after) - (before.total - sum(before) + before.re.exp)) < 1e-9,
     'research engineers: with experiments capped, their capacity is idle',
     `exp ${before.re.exp.toFixed(1)} → ${after.re.exp}, idle ${(after.total - sum(after)).toFixed(2)}`);
-  const r0 = buildRates(s);
-  act(s, 'build.engAlloc', { need: 'builds', max: 0 });
-  const r1 = buildRates(s);
-  act(s, 'build.engAlloc', { order: 'builds,runs,upkeep', need: 'builds', max: -1 });
-  const r2 = buildRates(s);
+  // Engineers on a constructed state, not the 60-day one: by day 60 a growing product line's upkeep takes all of the start
+  // engineers (builds/day 0 under the default order), and a capped need can only be told from an empty one with spare.
+  const e = mk(4);
+  const r0 = buildRates(e);
+  act(e, 'build.engAlloc', { need: 'builds', max: 0 });
+  const r1 = buildRates(e);
+  act(e, 'build.engAlloc', { order: 'builds,runs,upkeep', need: 'builds', max: -1 });
+  const r2 = buildRates(e);
   check(r0.builds > 0 && r1.builds === 0 && r2.builds >= r0.builds - 1e-9, 'engineers: a capped need gets nothing, builds first get the most', `builds/day ${r0.builds.toFixed(2)} → ${r1.builds} → ${r2.builds.toFixed(2)}`);
 }
 
