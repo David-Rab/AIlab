@@ -19,7 +19,7 @@
 //                 default the lineup's cheapest; worldfx/serving.ts chatFreeTier), pay nothing and are
 //                 served last; need from usage per user-day (paid 30k/8k, free 7.5k/1.5k tokens)
 //   revenue     = demand $ × min(1, served ÷ need)   (consumer: paying users are served first)
-// MK-7 rationing (design/MARKET.md M7, research/MARKET-sources.md §4): a product short of serving compute keeps its list
+// MK-7 rationing (design/archive/MARKET.md M7, research/MARKET-sources.md §4): a product short of serving compute keeps its list
 // price and serves the work-hours its compute allows (paying users before free ones); every buyer of it is served the
 // same fraction (proportional rationing [D]). The turned-away work-hours re-run their market's choice without it
 // (worldfx/mix.ts rerunChoice): they go to their next-best offer among those on sale in that market, or to no AI (they
@@ -172,7 +172,7 @@ function providerHph(m: WorldMix['sec'][RegionId][SectorId], j: number): number 
   return ws > 0 ? hph / ws : (to[0]?.hph ?? 0);
 }
 
-/** MK-8 (design/MARKET.md M11), B6: a non-player seller's serving capacity, the serving its own buyers take, what it can
+/** MK-8 (design/archive/MARKET.md M11), B6: a non-player seller's serving capacity, the serving its own buyers take, what it can
  *  still take from buyers turned away by others, and the share of its paying buyers it can serve (H100e). A lab (rival or
  *  China):
  *    capacity = its online compute × the reference serving share (departments/split.ts shareRefAt: it serves as the
@@ -662,7 +662,7 @@ function divertOf(base: Choice, alt: Choice, p: number, tierDep: readonly string
 interface Src { key: string; prov: number; fr: number; rpH: number; away: TurnedAway; cells: Cell[] }
 
 /**
- * MK-7 (design/MARKET.md M7), B6: rationing at the list price and spillover, one rule for every seller. Each capacity-short
+ * MK-7 (design/archive/MARKET.md M7), B6: rationing at the list price and spillover, one rule for every seller. Each capacity-short
  * seller (in serving order: most revenue per H100e first) turns away (1 − served fraction) of its work-hours in every
  * sector × region: a player product by its serving split (served), a closed rival or China by its serving capacity against
  * its paying buyers (sellerCaps). In its own market (its hours there by w_g × the market's share of the seller, for a

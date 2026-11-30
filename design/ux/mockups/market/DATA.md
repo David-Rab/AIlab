@@ -11,7 +11,7 @@ selectors as `rd/_data.ts`. Run from the worktree root (it has no node_modules o
 `data.js` holds the rounded values on screen. `render.mjs` is `rd/render.mjs` that also scans `rd/shell.js` for icons.
 
 Basis: **F** = read from the save by today's engine. **D** = derived by hand from F values with the redesign's rules
-(MARKET.md M2, M5, M7, M9); the new engine will compute these itself and may land elsewhere. **I** = illustration (a
+(archive/MARKET.md M2, M5, M7, M9); the new engine will compute these itself and may land elsewhere. **I** = illustration (a
 plausible value with the stated reasoning; no engine computes it yet).
 
 ## The save's products and how they map to the four (M1)
@@ -39,7 +39,7 @@ The save's prices (cost × 2.5 markup) are replaced; Chat is its own market (M3)
 
 | On screen | Chat | API | Enterprise | Vetted | From | Basis |
 |---|---|---|---|---|---|---|
-| Buyers ("sells to") | the public | small firms & developers | large firms | government, military, critical infrastructure, regulated firms | MARKET.md M1/M2 | design |
+| Buyers ("sells to") | the public | small firms & developers | large firms | government, military, critical infrastructure, regulated firms | archive/MARKET.md M1/M2 | design |
 | Serving cost $/yr | $0.56B | $0.57B | $19.9B | $0.23B | `runCost` (served H100e × rental) | F |
 | Revenue $/yr | $25.6B | $2.46B | $54.3B | $0.96B | Chat, Enterprise `revenue`; API 0.936B h × $2.63; Vetted 0.358B h × $2.68 | F / F / D / D |
 | **Profit** $/yr | $25.0B | $1.89B | $34.4B | $0.72B | revenue − serving cost | F / D / F / D |
@@ -49,12 +49,12 @@ The save's prices (cost × 2.5 markup) are replaced; Chat is its own market (M3)
 | Price | $22 /month, at the cap | $2.63 /h | $3.18 /h | $2.68 /h | Chat `price` (= willingness to pay, $22, so the M5 price is capped: M3); API cost/h $0.613 + M; Enterprise above; Vetted cost/h $0.656 + M | F / D / D / D |
 | Serving compute served of needed (H100e) | 30.7k of 44.6k | 31.7k of 48.4k | 1.10M of 1.65M | 13.0k of 19.4k | `servedH100e`, `needH100e` | F |
 | Turned away $/yr | free users rate-limited, paying users all served | $1.3B | $9.1B | $85M | unserved hours (`hours` − `capHours`) × list price (M7: rationing at the list price). Chat: `needPaidH100e` = served, so the cut (13.9k H100e, 31%) is free use | D |
-| Price stance | Best profit (all four) | | | | MARKET.md M6; default | design |
+| Price stance | Best profit (all four) | | | | archive/MARKET.md M6; default | design |
 | Lineup, hours sold | paying / free users | Atlas-2.0 66%, Atlas-2.0-mini 34% | Atlas-3.0 76%, Atlas-3.0-mini 24% | Atlas-3.0 73%, Atlas-3.0-mini 27%, Atlas-2.0-mini 0% ("sells nothing") | `lineup[].share` | F |
 | Skill bars | | | | | the save's model `G`, scaled 0% = Atlas-2.0-mini-mini (26.59) … 100% = Atlas-4.0 (30.16). The build must read the player's **measured** skill, not `G` | F (true; build: measured) |
 | Add a model · N you could add | 7 | 7 | 7 | 6 | the player's 9 non-retired models minus those in the lineup | F |
-| Tools | Memory, Voice & vision, Companion | Coding harness, Computer use, Voice & vision | Research agent (certified Finance), Clinical assistant (certified Healthcare), Back-office agent (certified Government), Memory | Defence & intelligence suite (certified Military) | the save's features (`codingAgent` → Coding harness, `deepResearch` → Research agent); Enterprise's four sector adaptations mapped to the harness that covers the sector (MARKET.md tools table): FIN → Research agent, HEALTH → Clinical assistant, GOV → Back-office agent, MIL → Defence suite, which only Vetted carries, so it moves there | F + I (migration not specified, MK-11) |
-| Add a tool · N more fit | 1 | 4 | 6 | 9 | MARKET.md tools table: tools the product can carry minus those it has | design |
+| Tools | Memory, Voice & vision, Companion | Coding harness, Computer use, Voice & vision | Research agent (certified Finance), Clinical assistant (certified Healthcare), Back-office agent (certified Government), Memory | Defence & intelligence suite (certified Military) | the save's features (`codingAgent` → Coding harness, `deepResearch` → Research agent); Enterprise's four sector adaptations mapped to the harness that covers the sector (archive/MARKET.md tools table): FIN → Research agent, HEALTH → Clinical assistant, GOV → Back-office agent, MIL → Defence suite, which only Vetted carries, so it moves there | F + I (migration not specified, MK-11) |
+| Add a tool · N more fit | 1 | 4 | 6 | 9 | archive/MARKET.md tools table: tools the product can carry minus those it has | design |
 
 ## L1 #1 — totals strip
 

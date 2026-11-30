@@ -1,4 +1,4 @@
-// MK-10 (design/MARKET.md M9, M14, "Tools"): the 12 product tools that replaced the product features and the sector
+// MK-10 (design/archive/MARKET.md M9, M14, "Tools"): the 12 product tools that replaced the product features and the sector
 // adaptations. MK-11 switched the engine over: products carry these tools (Deployment.features holds their ids, the
 // lab's built ones are player.features), a harness certifies its product in the sectors it covers that have a certification (models/certs.ts), rivals hold the
 // tools their lab had shipped by the start (toolsAtStart) plus the lag rule (npc/market.ts rivalToolStep), and

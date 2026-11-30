@@ -726,7 +726,7 @@ export type DeploymentKind = 'product' | 'internal' | 'open';
 /** A product's price stance (MARKET-V4 B4): 'profit': each tier at its list price (the going rate, worldfx/mix.ts);
  *  'share': its serving cost + WIN_SHARE_FRACTION × (list price − cost) (data/v2/serving.ts). */
 export type PriceStance = 'profit' | 'share';
-/** MK-11 (design/MARKET.md M14): a product's certification in a sector that has one (data/v2/tools.ts CERT_SECTORS),
+/** MK-11 (design/archive/MARKET.md M14): a product's certification in a sector that has one (data/v2/tools.ts CERT_SECTORS),
  *  started the first day the product carries a harness covering the sector (models/certs.ts certStep); `certDone` the
  *  day it ends. It acts only while the product carries such a harness (certs.ts certifiedHere). */
 export interface Certification { sector: SectorId; certDone: Day }
@@ -2348,7 +2348,7 @@ export interface WorldFxState {
   /** Paid share of each provider's weekly chat users (A2b): by region, provider key (as in `cust`) → share who
    *  subscribe. A stock toward (p0 + p1·coverage)·(wtp ÷ price)^ε; empty entries start at their target. */
   paid: Record<RegionId, Record<string, number>>;
-  /** MK-7 (design/MARKET.md M7): revenue ($B/yr) other sellers (provider key) earned yesterday from the buyers the
+  /** MK-7 (design/archive/MARKET.md M7): revenue ($B/yr) other sellers (provider key) earned yesterday from the buyers the
    *  capacity-short products and rivals turned away (worldfx/revenue.ts); rival finance adds it to their market revenue. */
   spillRev?: Record<string, number>;
   /** B6: revenue ($B/yr, at its own price) a closed rival or China lost yesterday on the buyers its serving compute could

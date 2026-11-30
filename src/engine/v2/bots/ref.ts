@@ -642,7 +642,7 @@ function competeRelease(s: GameStateV2, api: EngineApi, skip: string[], c: RefBo
   }
 }
 
-// MK-6 (design/MARKET.md M5, M7): the bot's capacity pricing (premium tier while serving-cut) is gone with the price
+// MK-6 (design/archive/MARKET.md M5, M7): the bot's capacity pricing (premium tier while serving-cut) is gone with the price
 // tiers: prices are set by competition and capacity is rationed at the list price.
 
 /** Pool share each kind of run asks for (RefBot's launch shares; the base share is the one it launched with). */

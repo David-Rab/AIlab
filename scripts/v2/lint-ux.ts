@@ -131,7 +131,7 @@ ok(`Required terms present (${REQUIRED.length})`, req.length === 0, req.join(', 
   ok('No removed v2 concepts in the glossary, limits or UI text (B4)', hits.length === 0, hits.slice(0, 10).join(' | '));
 }
 
-// ── 4b. MK-12: no removed market concept in the glossary or the limits registry (design/MARKET.md "Removed": the Agents,
+// ── 4b. MK-12: no removed market concept in the glossary or the limits registry (design/archive/MARKET.md "Removed": the Agents,
 //    Gov and Trusted products, price tiers, thinking effort). The UI's text is MK-13's (the Products screen rebuild). ──
 {
   const REMOVED: [string, RegExp][] = [

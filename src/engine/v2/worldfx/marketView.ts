@@ -1,4 +1,4 @@
-// MK-12 (design/MARKET.md M12, M15; mockups design/ux/mockups/market/products.png, lineup-swap.png, DATA.md): the
+// MK-12 (design/archive/MARKET.md M12, M15; mockups design/ux/mockups/market/products.png, lineup-swap.png, DATA.md): the
 // Products screen's readouts and previews, so the screen (MK-13) only lays them out. Pure views; no hidden truth (model
 // skill is the player's MEASURED level, never the true G).
 //

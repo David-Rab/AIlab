@@ -1198,7 +1198,7 @@ for (const [label, s] of [['day 1', fresh()], ['day 400', fixture(400)], ['day 9
   const s = fresh();
   const api = prod(s, 'api');
   const plain = { ...api, channel: 'enterprise' as const, kyc: 0 as const, features: [] };
-  // MK-CP restatement: Trusted and its ×3 are gone (MARKET.md M1, M6, "Removed": CHANNEL_PRICE); the market sets prices
+  // MK-CP restatement: Trusted and its ×3 are gone (archive/MARKET.md M1, M6, "Removed": CHANNEL_PRICE); the market sets prices
   // (M5), so the offer carries no channel factor: Vetted's offer has Enterprise's price, cost and fit.
   const trusted = { ...plain, channel: 'vetted' as const };
   const o0 = productOffer(s, plain, 'FIN');

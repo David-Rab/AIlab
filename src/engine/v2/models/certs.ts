@@ -1,4 +1,4 @@
-// MK-11 (design/MARKET.md M14): sector certification follows the harness. A product is certified in a sector that has
+// MK-11 (design/archive/MARKET.md M14): sector certification follows the harness. A product is certified in a sector that has
 // a certification (data/v2/tools.ts CERT_SECTORS: FIN, HEALTH, GOV, MIL) when it carries a harness covering that sector
 // (built lab-wide, switched on for the product), CERT_DAYS after it first carried one, at CERT_CASH booked when the
 // certification starts. Once done it lowers the sector's adoption friction for that product's buyers only

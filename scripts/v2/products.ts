@@ -192,7 +192,7 @@ function cloneVersion(s: GameStateV2, from: ModelVersion, id: string, over: Part
     const paid = rd.deps.filter((x) => x.channel !== 'consumer');
     const freeFirst = chat.cutH100e <= (chat.needFree ?? 0) + 1e-6 && (chat.cutFree ?? 0) >= (chat.needFree ?? 0) - 1e-6 && (chat.needFree ?? 0) > 0;
     // MK-CP restatement: since MK-6 prices are set by competition, not cost-plus, so per-hour work no longer earns the same
-    // per H100e on every product; Auto serves the most revenue per H100e first (MARKET.md Capacity; revenue.ts
+    // per H100e on every product; Auto serves the most revenue per H100e first (archive/MARKET.md Capacity; revenue.ts
     // servingSplit), so the cut shares differ. Was: an equal cut share everywhere.
     check(freeFirst && paid.some((x) => x.cutH100e > 0) && paid.every((x) => cutShare(x) <= 1 + 1e-9),
       'P6 short of serving: Chat\'s free users are cut first, then work-hours (by revenue per H100e)', rd.deps.map((x) => `${x.channel} ${Math.round(x.rpH / 1e3)}K cut ${Math.round(x.cutH100e)}${x.needFree !== undefined ? ` (free need ${Math.round(x.needFree)})` : ''}`).join(', '));

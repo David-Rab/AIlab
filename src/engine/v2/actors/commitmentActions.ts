@@ -18,7 +18,7 @@ const available = (s: GameStateV2): boolean | string => (blockingCommitments(s).
 
 /** Honour a binding commitment as written. */
 export function honour(s: GameStateV2, ctx: SystemCtx, c: Commitment) {
-  const ext = (ch: string) => ch !== 'internal'; // Vetted is external too (MARKET.md M10)
+  const ext = (ch: string) => ch !== 'internal'; // Vetted is external too (archive/MARKET.md M10)
   switch (c.condition.predicate) {
     case 'preDeployTesting':
       for (const d of s.player.deployments) if (d.status === 'live' && ext(d.channel) && d.startDay >= ctx.day - 30) addSafeguard(s, d, 'restrict');

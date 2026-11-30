@@ -14,7 +14,7 @@
 //       Chat cost = subscribers × allowance (the mix and revenue readouts add no unlike hours)
 //   R5  AI work-hours ≤ the sector's work-hours (E0 × FTE hours); spend ≤ their value (fixtures + an extreme case)
 //   R6  shape: capability up → AI work-hours, business spend and tokens up, tokens faster than person-hours of use
-//   R7  the preview equals the outcome: TODO (B7's year-long preview is not merged here yet)
+//   R7  the preview equals the outcome: scripts/v2/previewYear.ts (year-mean formula vs the tick; paired simulated year)
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DOMAIN_IDS } from '../../src/data/v2/calibration';
@@ -341,10 +341,8 @@ function workLimits(s: GameStateV2): { bad: string[]; cells: number; maxShare: n
 }
 
 // ───────────────────────── R7 the preview equals the outcome ─────────────────────────
-// TODO(lead, after merging B7): B7 builds the year-long preview (marketView / productView editDelta over a year). Fill this in
-// then: take the day-400 fixture, apply a model swap (as `swapped` above) and a price change, read the year-long preview, tick
-// the same state for that year and check preview = outcome (buyers moving included), by product and in total, within the
-// preview's own stated tolerance. Not implemented here on purpose: until B7 is merged there is nothing to call.
-console.log('TODO  R7 the preview equals the outcome: not implemented (waits for B7)');
+// R7 (the preview equals the outcome over its year, buyers moving included) is checked in scripts/v2/previewYear.ts:
+// part A the year-mean formula against the tick's own daily steps, part B a paired simulated year on the day-400 fixture.
+
 
 finish('marketRules');

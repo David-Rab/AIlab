@@ -611,7 +611,7 @@ await closeModals();
 await nav('models');
 const vids = JSON.parse(await get('s.player.models.versions.map(v => v.id)'));
 if (vids.length > 1) await check('Select version in the family tree', 'store.sel.versionId', () => page.click(`[data-version="${vids[0]}"]`));
-// ── Products (MK-13; design/MARKET.md M12, M13): totals strip (profit, serving compute, business share), four cards in
+// ── Products (MK-13; design/archive/MARKET.md M12, M13): totals strip (profit, serving compute, business share), four cards in
 // screen order (live or the launch card in its place), the price-stance switch (tooltip: next-day cost and the gradual
 // move of buyers), the lineup popover (swap / remove / add through product.update), tools, the drawer (customers by
 // sector, Limited by, win back, retire), policies (Auto serving, manual split). ──

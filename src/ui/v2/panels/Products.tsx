@@ -1,4 +1,4 @@
-// PRODUCTS (MK-13; design/MARKET.md M12, M13, M15; approved mockups design/ux/mockups/market/products.png,
+// PRODUCTS (MK-13; design/archive/MARKET.md M12, M13, M15; approved mockups design/ux/mockups/market/products.png,
 // lineup-swap.png, DATA.md). Readouts and previews come from worldfx/marketView.ts (MK-12): the screen only lays them out.
 // L1 #1: the totals strip (profit from products; serving compute served vs needed, short by, buyers turned away; your
 // share of business buyers' AI spend, where it is heading and the top rival). L1 #2: one card per product in screen order

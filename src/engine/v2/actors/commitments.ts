@@ -11,7 +11,7 @@ import { approvalPush, PUBLIC } from '../world/public';
 
 export type CommitmentPredicate = (s: GameStateV2, params: Commitment['condition']['params'], c?: Commitment) => boolean;
 
-/** Every product but internal use is an external deployment; Vetted too (MARKET.md M10). */
+/** Every product but internal use is an external deployment; Vetted too (archive/MARKET.md M10). */
 const external = (ch: string) => ch !== 'internal';
 const versionOf = (s: GameStateV2, id: string): ModelVersion | undefined => s.player.models.versions.find((v) => v.id === id);
 

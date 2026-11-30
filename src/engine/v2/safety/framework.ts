@@ -36,7 +36,7 @@ export const worldHighL = (s: GameStateV2) => frameworkHighL(medianExpertLevel(s
 export const worldFrameworkRules = (s: GameStateV2) => defaultFrameworkRules(worldHighL(s));
 export const frameworkOf = (s: GameStateV2): SafetyFramework => (s.player.safety.framework ??= defaultFramework('full', false, worldHighL(s)));
 
-/** Every product but internal use is an external deployment; Vetted too (MARKET.md M10: no built-in exemption). */
+/** Every product but internal use is an external deployment; Vetted too (archive/MARKET.md M10: no built-in exemption). */
 const isExternal = (ch: string) => ch !== 'internal';
 const liveInternal = (s: GameStateV2) => s.player.deployments.filter((d) => d.channel === 'internal' && d.status === 'live');
 
