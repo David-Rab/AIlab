@@ -334,15 +334,15 @@ function Tiles({ c }: { c: ProductCard }) {
   const wk = c.work!;
   return (
     <div className="kv3">
-      <Tip as="div" content={() => <TipCard title={<Term id="workSold">Work sold</Term>} value={`${F.count(wk.hours)} h a year`} rows={[
+      <Tip as="div" content={() => <TipCard title={<Term id="productWork">Work done</Term>} value={`${F.count(wk.hours)} work-hours a year`} rows={[
         ...(wk.fromOwn > 0.5 ? [{ label: 'Taken from your other products', value: `${F.count(wk.fromOwn)} h` }] : []),
-      ]}>{'Work-hours a year its buyers get done with it and pay for, served: labour-equivalent hours of work, however many of their own hours they spent directing it ([[workLeverage|work per hour of use]]).'}</TipCard>}>
-        <div className="k">Work sold</div><div className="v" data-test={`prod-hours.${c.id}`}>{F.count(wk.hours)}</div><div className="s">hours of work a year</div>
+      ]}>{'Work-hours a year its buyers get done with it and pay for, served: labour-equivalent hours of work, however many of their own hours they spent directing it ([[workLeverage|work per hour using AI]]). Business buys nothing else, so this is the one quantity counted here.'}</TipCard>}>
+        <div className="k">Work done</div><div className="v" data-test={`prod-hours.${c.id}`}>{F.count(wk.hours)}</div><div className="s">work-hours a year, served</div>
       </Tip>
-      <Tip as="div" content={() => <TipCard title={<Term id="hourPrice">Price per hour</Term>} value={`${usd(wk.avgPrice)}/h`} rows={[
-        ...wk.perModel.map((x) => ({ label: x.name, value: `${usd(x.price)}/h` })),
-      ]}>{'Price per work-hour, averaged over what its buyers take. Each model sells at its own serving cost plus a margin set by competition ([[priceTier|price stance]]), never above the wage, what a work-hour is worth to the buyer.'}</TipCard>}>
-        <div className="k">Price</div><div className="v" data-test={`prod-price.${c.id}`}>{usd(wk.avgPrice)}</div><div className="s">per hour</div>
+      <Tip as="div" content={() => <TipCard title={<Term id="hourPrice">Price per work-hour</Term>} value={`${usd(wk.avgPrice)}/work-h`} rows={[
+        ...wk.perModel.map((x) => ({ label: x.name, value: `${usd(x.price)}/work-h` })),
+      ]}>{'Revenue ÷ work-hours done, averaged over what its buyers take. Each model sells at its own serving cost plus a margin set by competition ([[priceTier|price stance]]), never above the wage, what a work-hour is worth to the buyer.'}</TipCard>}>
+        <div className="k">Price</div><div className="v" data-test={`prod-price.${c.id}`}>{usd(wk.avgPrice)}</div><div className="s">per work-hour</div>
       </Tip>
     </div>
   );
@@ -360,8 +360,8 @@ function ServingSec({ c }: { c: ProductCard }) {
       ...(short ? [{ label: 'Short by', value: `${F.h100e(cp.short)} H100e`, tone: 'neg' as const }] : cp.spare > 0.5 ? [{ label: 'Spare', value: `${F.h100e(cp.spare)} H100e` }] : [])]}>
     {chat ? 'Paying users are served first; free users get fewer messages when compute is short (rate-limited), and they do not leave for it.' : 'A product short of serving compute keeps its price and serves the same share of every buyer\'s work; the rest buy from their next choice.'}</TipCard>;
   const awayTip = () => <TipCard title={<Term id="turnedAway">Buyers turned away</Term>} value={chat ? `${F.count(ta.subs)} paying users` : `${F.money(ta.dollars, { perYear: true })}`}
-    rows={[...(chat ? [] : [{ label: 'Work', value: `${F.count(ta.hours)} h a year` }]),
-      ...ta.to.slice(0, 6).map((x) => ({ label: x.kind === 'none' ? 'Buy no AI' : `To ${x.name}`, value: chat ? `${F.count(x.subs)} users` : `${F.count(x.hours)} h` }))]}>
+    rows={[...(chat ? [] : [{ label: 'Work', value: `${F.count(ta.hours)} work-h a year` }]),
+      ...ta.to.slice(0, 6).map((x) => ({ label: x.kind === 'none' ? 'Buy no AI' : `To ${x.name}`, value: chat ? `${F.count(x.subs)} users` : `${F.count(x.hours)} work-h` }))]}>
     At its list price, a year. It rations rather than raise its price: each buyer gets the same share of its work served.</TipCard>;
   let line: ReactNode = null;
   if (chat && (cp.freeLimited || cp.payingShort)) {
@@ -390,15 +390,15 @@ function ServingSec({ c }: { c: ProductCard }) {
 function StanceSwitch({ s, d, base }: { s: GameStateV2; d: Deployment; base: MarketBase }) {
   const chat = d.channel === 'consumer';
   const later = chat
-    ? 'Buyers move over the following weeks: your [[customerStock|share of users]] and the [[paidShare|paid share]] adjust gradually, so what the stance does to them comes later than this.'
-    : 'Buyers move over the following weeks: your [[customerStock|customer share]] adjusts gradually, so what the stance does to it comes later than this.';
+    ? 'Buyers move over the following months: your [[customerStock|share of users]] and the [[paidShare|paid share]] adjust gradually. The figure is the average over the coming year, as they move.'
+    : 'Buyers move over the following months: your [[customerStock|customer share]] adjusts gradually. The figure is the average over the coming year, as it moves.';
   const optTip = (t: PriceStance) => () => {
     if (t === d.stance) return <TipCard title={<Term id={t === 'profit' ? 'bestProfit' : 'winShare'}>{STANCE_LABEL[t]}</Term>} value="current">{t === 'profit' ? 'Each model at its list price, the going rate for the work it does.' :`Each model at its serving cost plus ${F.pct(WIN_SHARE_FRACTION)} of its list price's margin over that cost.`}</TipCard>;
     const pv = stancePreview(s, d.id, base);
     const dl = pv?.delta;
     return <TipCard title={<><Term id={t === 'profit' ? 'bestProfit' : 'winShare'}>{STANCE_LABEL[t]}</Term> from {fmtDate(dateOf(s, s.time.day + 1))}</>} value={dl && !dl.blocked ? <span className={dl.all.profit < 0 ? 'tone-neg' : 'tone-pos'}>{F.money(dl.all.profit, { signed: true, perYear: true })}</span> : undefined}
-      rows={dl && !dl.blocked ? [{ label: 'Profit a year, from tomorrow', value: F.money(dl.all.profit, { signed: true, perYear: true }), tone: dl.all.profit < 0 ? 'neg' : 'pos' }] : dl?.blocked ? [{ label: 'Blocked', value: dl.blocked, tone: 'neg' }] : []}
-      footer="At today's buyers.">{`${t === 'share' ? `Prices drop to ${F.pct(WIN_SHARE_FRACTION)} of the margin over serving cost.` : 'Prices go back to the full margin over serving cost.'} ${later}`}</TipCard>;
+      rows={dl && !dl.blocked ? [{ label: 'Profit, coming year', value: F.money(dl.all.profit, { signed: true, perYear: true }), tone: dl.all.profit < 0 ? 'neg' : 'pos' }] : dl?.blocked ? [{ label: 'Blocked', value: dl.blocked, tone: 'neg' }] : []}
+      footer="Over the coming year, as buyers move.">{`${t === 'share' ? `Prices drop to ${F.pct(WIN_SHARE_FRACTION)} of the margin over serving cost.` : 'Prices go back to the full margin over serving cost.'} ${later}`}</TipCard>;
   };
   return (
     <div className="setrow" data-test={`prod-stance.${d.id}`}>
@@ -425,12 +425,12 @@ function LineupSec({ c, pop, toggle }: { c: ProductCard; pop: PopAt | null; togg
   return (
     <div className="sec2" data-test={`prod-lineup.${c.id}`}>
       <div className="sh"><span className="cap"><Term id="lineup">Lineup</Term></span><span className="sp" />{!chat && <span className="t3 xs">buyers pick per task</span>}</div>
-      <div className="lu hd2"><span /><span>model</span><span><Term id="L">skill</Term></span><span>{chat ? 'serves' : <Term id="workSold">hours sold</Term>}</span></div>
+      <div className="lu hd2"><span /><span>model</span><span><Term id="L">skill</Term></span><span>{chat ? 'serves' : <Term id="productWork">work done</Term>}</span></div>
       {c.lineup.map((r, k) => {
         const sel = pop?.id === c.id && pop.mode === 'swap' && pop.slot === r.id;
         const rowTip = (x: LineupCardRow) => () => <TipCard title={x.name} value={x.main ? 'main model' : `lineup model ${k + 1}`} rows={[
           { label: <Term id="L">Skill on tests</Term>, value: F.level(x.skill) },
-          ...(chat ? [{ label: 'Serves', value: SERVES[x.serves ?? 'nobody'] }] : x.sellsNothing ? [{ label: 'Hours sold', value: 'none' }] : [{ label: 'Share of hours', value: F.pct(x.share, 1) }, { label: <Term id="hourPrice">Price per hour</Term>, value: `${usd(x.price)}/h` }]),
+          ...(chat ? [{ label: 'Serves', value: SERVES[x.serves ?? 'nobody'] }] : x.sellsNothing ? [{ label: <Term id="productWork">Work done</Term>, value: 'none' }] : [{ label: 'Share of the work', value: F.pct(x.share, 1) }, { label: <Term id="hourPrice">Price per work-hour</Term>, value: `${usd(x.price)}/work-h` }]),
         ]} footer={x.main ? 'Click to replace it (the main model cannot be removed).' : 'Click to replace it or remove it.'} />;
         const dead = chat ? r.serves === 'nobody' : r.sellsNothing;
         return (
@@ -445,13 +445,13 @@ function LineupSec({ c, pop, toggle }: { c: ProductCard; pop: PopAt | null; togg
               ? <span className={`t2 sm ${dead ? 't3' : ''}`}>{SERVES[r.serves ?? 'nobody']}</span>
               : dead
                 ? <Tip content={() => <TipCard title={`${r.name} sells nothing`}>In every band of tasks, buyers find a better offer for the price: another model in this lineup or a rival&apos;s.</TipCard>}><span className="t3 sm">sells nothing</span></Tip>
-                : <Tip content={() => <TipCard title={r.name} value={`${F.pct(r.share, 1)} of hours`} rows={[{ label: 'Hours sold a year', value: `${F.count(r.hours)} h` }, { label: <Term id="hourPrice">Price per hour</Term>, value: `${usd(r.price)}/h` }]}>{r.main ? 'Does the hardest tasks the product sells.' : 'Sells where buyers find it the best offer for the price.'}</TipCard>}>
+                : <Tip content={() => <TipCard title={r.name} value={`${F.pct(r.share, 1)} of the work`} rows={[{ label: 'Work done a year', value: `${F.count(r.hours)} work-h` }, { label: <Term id="hourPrice">Price per work-hour</Term>, value: `${usd(r.price)}/work-h` }]}>{r.main ? 'Does the hardest tasks the product sells.' : 'Sells where buyers find it the best offer for the price.'}</TipCard>}>
                   <span className="hbw"><span className="hb"><i style={{ width: `${Math.min(1, r.share) * 100}%` }} /></span><span className="pc">{F.pct(r.share)}</span></span>
                 </Tip>}
           </div>
         );
       })}
-      <Tip content={() => <TipCard title="Add a model" value={`${c.canAdd} you could add`}>{c.canAdd ? 'Ready models of yours this product can sell. Each row previews the change a year in profit, work sold and serving compute.' : 'No ready model of yours that this product can sell is left out of it.'}</TipCard>}>
+      <Tip content={() => <TipCard title="Add a model" value={`${c.canAdd} you could add`}>{c.canAdd ? 'Ready models of yours this product can sell. Each row previews the change over the coming year, as buyers move, in profit, work done and serving compute.' : 'No ready model of yours that this product can sell is left out of it.'}</TipCard>}>
         <button className={`addm ${pop?.id === c.id && pop.mode === 'add' ? 'sel' : ''}`} data-lu={`${c.id}:add`} data-test={`prod-lineup-add.${c.id}`} disabled={!c.canAdd} onClick={(e) => toggle(c.id, 'add', undefined, e)}>
           <Plus size={14} /> Add a model <span className="t3">· {c.canAdd} you could add</span>
         </button>
@@ -548,7 +548,7 @@ function LineupPop({ s, at, base, close }: { s: GameStateV2; at: PopAt; base: Ma
     const tn = (x: number, goodUp = true) => (Math.abs(x) < 1e-6 ? 't2' : (x > 0) === goodUp ? 'good' : 'bad');
     return <>
       <span className={`n ${tn(a.profit)}`}>{signed(a.profit, (x) => F.money(x, { signed: true }))}</span>
-      <span className={`n ${tn(chat ? a.paying : a.hours)}`}>{chat ? signed(a.paying, (x) => F.count(x, true)) : `${signed(a.hours, (x) => F.count(x, true))} h`}</span>
+      <span className={`n ${tn(chat ? a.paying : a.hours)}`}>{chat ? signed(a.paying, (x) => F.count(x, true)) : signed(a.hours, (x) => F.count(x, true))}</span>
       <span className={`n ${tn(a.need, false)}`}>{signed(a.need, (x) => F.count(x, true))}</span>
     </>;
   };
@@ -558,23 +558,23 @@ function LineupPop({ s, at, base, close }: { s: GameStateV2; at: PopAt; base: Ma
       const v = x(dl.all);
       return { label, value: `${f(x(dl.product))} here · ${f(v)} all products`, tone: (Math.abs(v) < 1e-6 ? 'neutral' : (v > 0) === goodUp ? 'pos' : 'neg') as 'pos' | 'neg' | 'neutral' };
     };
-    return <TipCard title={title} value="change a year" rows={[
+    return <TipCard title={title} value="change over the coming year" rows={[
       r(<Term id="profit">Profit</Term>, (n) => n.profit, (v) => F.money(v, { signed: true })),
       r('Revenue', (n) => n.revenue, (v) => F.money(v, { signed: true })),
-      chat ? r(<Term id="paidShare">Paying users</Term>, (n) => n.paying, (v) => F.count(v, true)) : r(<Term id="workSold">Work sold</Term>, (n) => n.hours, (v) => `${F.count(v, true)} h`),
+      chat ? r(<Term id="paidShare">Paying users</Term>, (n) => n.paying, (v) => F.count(v, true)) : r(<Term id="productWork">Work done</Term>, (n) => n.hours, (v) => `${F.count(v, true)} work-h`),
       r(<Term id="servingCompute">Serving compute need</Term>, (n) => n.need, (v) => `${F.count(v, true)} H100e`, false),
       r(<Term id="turnedAway">Buyers turned away</Term>, (n) => n.turnedAway, (v) => F.money(v, { signed: true }), false),
-    ]} footer={`From ${fmtDate(dateOf(s, dl.fromDay))}, at today's buyers. Buyers then move over the following weeks.`}>
-      {'Your other products gain or lose buyers and serving compute too: "all products" is the change to your lab.'}</TipCard>;
+    ]} footer={`The average of the year from ${fmtDate(dateOf(s, dl.fromDay))} with the change, against the average year without it.`}>
+      {'Over the coming year as buyers move: your share of buyers, the paid share and list prices each move toward where the change sends them, at their usual speed. Your other products gain or lose buyers and serving compute too: "all products" is the change to your lab.'}</TipCard>;
   };
   return (
     <div className={`lu-pop ${at.side}`} data-test="lu-pop" data-mode={at.mode} style={{ left: at.x, top: at.y, width: POP_W, ['--ay' as string]: `${at.arrowY}px` }}>
       <div className="phd">
         <span className="w">{at.mode === 'swap' ? <>Replace {slotName}</> : <>Add a model to {pname(d.channel)}</>}</span><span className="sp" />
-        <span className="t3 xs">change per year</span>
+        <span className="t3 xs">change over the coming year</span>
         <button className="x" aria-label="Close" data-test="lu-pop-close" onClick={close}><X size={14} /></button>
       </div>
-      <div className="po hd3"><span>model</span><span><Term id="L">skill</Term></span><span><Term id="servingFlop">cost to serve</Term></span><span><Term id="profit">profit</Term></span><span>{chat ? <Term id="paidShare">paying users</Term> : <Term id="workSold">hours sold</Term>}</span><span><Term id="servingCompute">compute need</Term></span></div>
+      <div className="po hd3"><span>model</span><span><Term id="L">skill</Term></span><span><Term id="servingFlop">cost to serve</Term></span><span><Term id="profit">profit</Term></span><span>{chat ? <Term id="paidShare">paying users</Term> : <Term id="productWork">work-hours</Term>}</span><span><Term id="servingCompute">compute need</Term></span></div>
       {opts.length === 0 && <div className="t3 sm pempty">No other ready model of yours can go here.</div>}
       {opts.map((o) => (
         <Tip key={o.id} as="div" content={rowTip(<>{at.mode === 'swap' ? `${slotName} → ${o.name}` : `Add ${o.name}`}</>, o.delta)}>
@@ -681,7 +681,7 @@ function WinBackSec({ s, d, close, openSwap }: { s: GameStateV2; d: Deployment; 
   const modelPv = useMemo(() => {
     const o = opts.find((x) => x.kind === 'model');
     if (!o || o.kind !== 'model' || o.testing || editBlock(s, d, { versionId: o.version.id })) return undefined;
-    const pv = previewEdit(s, d, { versionId: o.version.id });
+    const pv = previewEdit(s, d, { versionId: o.version.id }, undefined, 0); // where buyers head today
     return pv.before && pv.after ? { a: pv.before.cust.target, b: pv.after.cust.target } : undefined;
   }, [s, s.time.day, d, opts]);
 

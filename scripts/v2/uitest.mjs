@@ -792,7 +792,7 @@ if (await page.$('[data-test=product-guards-edit]')) {
   await page.click(`[data-test="pg-level.${pid}"] [data-opt=${to}]`);
   await wait(150);
   const pv = await page.$eval(`[data-test="pg-preview.${pid}"]`, (e) => e.innerText).catch(() => '');
-  ok('SAFETY › Safeguards (UB-F): a product safeguard edit shows its stop rate and revenue before → after', /Stop rate, misuse/.test(pv) && /→/.test(pv) && /Revenue now/.test(pv), pv.replace(/\n/g, ' ').slice(0, 140));
+  ok('SAFETY › Safeguards (UB-F): a product safeguard edit shows its stop rate and revenue before → after', /Stop rate, misuse/.test(pv) && /→/.test(pv) && /Revenue, coming year/.test(pv), pv.replace(/\n/g, ' ').slice(0, 140));
   await check('SAFETY › Safeguards (UB-F): Apply sets the product safeguard level', `s.player.deployments.find((d) => d.id === "${pid}")?.safeguards ?? ''`, () => page.click(`[data-act="pg-apply.${pid}"]`));
   await page.click(`[data-test="pg-level.${pid}"] [data-opt=${lvl}]`, { timeout: 3000 }).catch(() => {});
   await wait(100);
@@ -961,7 +961,7 @@ await check('Loss-of-control risk click opens Safety', 'store.panel', () => page
 // Every live card leads with profit and margin, a revenue bar (profit / serving cost) with a tooltip, the Users or Work
 // sold and Price tiles; a card short of serving compute says what rationing does (buyers turned away, or Chat's free
 // users rate-limited); every term there has a glossary tooltip.
-const B1_TERMS = ['profit', 'profitMargin', 'runCost', 'workSold', 'hourPrice', 'servingCompute', 'turnedAway', 'priceTier', 'lineup', 'paidShare', 'weeklyReach', 'buyerGroups', 'bindingCause'];
+const B1_TERMS = ['profit', 'profitMargin', 'runCost', 'productWork', 'hourPrice', 'servingCompute', 'turnedAway', 'priceTier', 'lineup', 'paidShare', 'weeklyReach', 'buyerGroups', 'bindingCause'];
 const b1Seen = new Set();
 const tipTerms = async (sel, seen) => {
   await clearTips();
@@ -982,7 +982,7 @@ async function b1Check(where) {
   })));
   for (const x of await page.$$eval('[data-panel=products] [data-term]', (els) => els.map((y) => y.getAttribute('data-term')))) b1Seen.add(x);
   const bad = cards.filter((c) => !/\$[\d.]+[BMT]?/.test(c.profit) || !/\d%/.test(c.margin) || !/\d/.test(c.tile) || !/\$[\d.]+/.test(c.price) || !c.bar);
-  ok(`B1 ${where}: every card leads with profit and margin, a revenue bar and the Users / Work sold and Price tiles`, cards.length >= 3 && bad.length === 0, bad.map((c) => `${c.ch}: ${c.profit} ${c.margin} ${c.tile} ${c.price}`).join(' ; '));
+  ok(`B1 ${where}: every card leads with profit and margin, a revenue bar and the Users / Work done and Price tiles`, cards.length >= 3 && bad.length === 0, bad.map((c) => `${c.ch}: ${c.profit} ${c.margin} ${c.tile} ${c.price}`).join(' ; '));
   const shortBad = cards.filter((c) => c.short && !/(turned away|rate-limited|short by)/.test(c.away));
   ok(`B1 ${where}: a card short of serving compute says what rationing does (${cards.filter((c) => c.short).length} short)`, shortBad.length === 0, cards.filter((c) => c.short).map((c) => `${c.ch}: ${c.away}`).join(' ; '));
   let tipped = 0;
@@ -1083,7 +1083,7 @@ async function b3Check(where, shotName) {
   ok(`B3 ${where}: card values equal the state (${c.sid} ${c.r}: W ${p0(st.W)}, A ${p1(st.A)} → ${p1(st.Astar)}, F ${p0(st.F)}, K ${p0(st.K)}, 1 − R ${p0(1 - st.R)})`,
     c.W.endsWith(p0(st.W)) && c.A.includes(`${p1(st.A)} → ${p1(st.Astar)}`) && c.lims[0].includes(p0(st.F)) && c.lims[1].includes(p0(st.K)) && c.lims[2].includes(p0(1 - st.R)) && c.bind.includes(st.b),
     JSON.stringify({ W: c.W, A: c.A, lims: c.lims, bind: c.bind }).slice(0, 300));
-  ok(`B3 ${where}: hours of use shown as a share of hours`, /[\d.]+% of hours/.test(c.U), c.U);
+  ok(`B3 ${where}: people's time using AI shown as a share of working time`, /[\d.]+% of working time/.test(c.U), c.U);
   ok(`B3 ${where}: binding limit highlighted (or diffusion)`, st.b === 'diffusion' ? c.limBind === '' : c.limBind === `ws-lim-${st.b}`, `${st.b} / ${c.limBind || 'none'}`);
   ok(`B3 ${where}: no providers table; a link to Finance › Story instead`, c.ref && !(await page.$('[data-provider]')), '');
   ok(`B3 ${where}: no clipped numbers on the sector card`, c.clipped.length === 0, c.clipped.join(' | '));

@@ -18,7 +18,8 @@ import { REFERENCE_BASE } from '../../../data/v2/runDesign';
 import { CONSUMER_MKT, CUSTOMER_TAU } from '../../../data/v2/serving';
 import { CHIP_HOURS_PER_YEAR } from '../../../data/v2/workTypes';
 import type { Deployment, GameStateV2, Money, RegionId, SectorId } from '../types';
-import { paidDeployments, worldMix, type TierKind, type WorldMix } from './mix';
+import { sectorsAtMeanAdoption } from './adoption';
+import { paidDeployments, worldMix, yearMeanBuyers, yearMeanPrices, type TierKind, type WorldMix } from './mix';
 import { consumerSpend, consumerUsers, revenueReadout, sectorSpend, type DeploymentRevenue, type RevenueReadout, type TurnedAway } from './revenue';
 
 export interface ProductRead {
@@ -401,13 +402,16 @@ export function hypothetical(s: GameStateV2, deps: Deployment[], over: { feature
 }
 
 export interface EditPreview {
+  /** The product's readout over the coming year without the edit and with it (year means, see `years`). */
   before?: ProductRead;
   after?: ProductRead;
-  /** Revenue of all products before and after ($B/yr): an edit moves serving between products. */
+  /** Revenue of all products over the year before and after ($B/yr): an edit moves serving between products. */
   totalBefore: Money;
   totalAfter: Money;
   /** Day the edit takes effect (the next tick, D7). */
   fromDay: number;
+  /** Years the readouts average over (PREVIEW_YEARS; 0: tomorrow, buyers and prices where they stand). */
+  years: number;
   /** MK-12: every product's readout before and after (an edit moves buyers and serving between products) and the
    *  revenue readouts they came from. */
   allBefore: Map<string, ProductRead>;
@@ -417,25 +421,54 @@ export interface EditPreview {
 }
 
 /** MK-12: today's market readouts (mix, revenue, product readouts), computed once and passed to every card and preview
- *  of one screen render. */
-export interface MarketBase { mix: WorldMix; rd: RevenueReadout; reads: Map<string, ProductRead> }
+ *  of one screen render. `ahead`: the same market averaged over the coming year with no edit (what every preview's
+ *  "before" is), filled when the first preview asks. */
+export interface MarketBase { mix: WorldMix; rd: RevenueReadout; reads: Map<string, ProductRead>; ahead?: YearRead }
 export function marketBase(s: GameStateV2): MarketBase {
   const mix = worldMix(s);
   const rd = revenueReadout(s, mix);
   return { mix, rd, reads: productReadouts(s, mix, rd) };
 }
 
-/** Before → after of replacing product `id` with `next` (or adding it, for a launch). */
-/** The market is recomputed on a copy of the state with the edited products by the revenue system's own path (worldMix →
- *  revenueReadout: buyer choice, prices, serving split, rationing and spillover), so the preview is what the next tick
- *  computes (MK-12, scripts/v2/_mk12/check.ts @ cd352aaa). `base`: today's readouts, if already computed. */
-export function previewDeployments(s: GameStateV2, deps: Deployment[], id: string, over: Parameters<typeof hypothetical>[2] = {}, base: MarketBase = marketBase(s)): EditPreview {
+/** The readouts of one market over a stretch of time: the revenue readout and every product's. */
+interface YearRead { years: number; rd: RevenueReadout; reads: Map<string, ProductRead> }
+
+/** MARKET-V4 V11 (rule 7): a preview is the year ahead, prices, buyers and adoption moving. Customer stocks, paid shares and
+ *  list prices move toward their targets on exponentials (CUSTOMER_TAU per segment, PRICE_TAU: the tick's own step, worldfx/mix.ts
+ *  advanceCustomers), so their mean over `years` is exact without simulating: s* + (s0 − s*)·(τ/T)(1 − e^(−T/τ)). Prices settle
+ *  in a month and buyers in most of a year, so the buyers' targets are read at the year's mean prices. The AI work share of each
+ *  sector (a Bass stock, not an exponential) is the tick's own daily step iterated (adoption.ts sectorsAtMeanAdoption). The market is
+ *  then read on a state holding those means: its mix, revenue and serving by the revenue system's own path. `mix`/`rd`: the
+ *  market read today on `s` (the going rates and served targets the stocks head for). */
+function readAhead(s: GameStateV2, mix: WorldMix, rd: RevenueReadout, years: number): YearRead {
+  if (!(years > 0)) return { years, rd, reads: productReadouts(s, mix, rd) };
+  const withFx = (st: GameStateV2, fx: Partial<GameStateV2['world']['fx']>): GameStateV2 => ({ ...st, world: { ...st.world, fx: { ...st.world.fx, ...fx } } });
+  const smP = withFx(s, yearMeanPrices(s, mix, years));
+  const mixP = worldMix(smP); // the targets at the year's prices
+  const sm1 = withFx(smP, yearMeanBuyers(s, mixP, years, rd.served));
+  const sm: GameStateV2 = { ...sm1, world: { ...sm1.world, sectors: sectorsAtMeanAdoption(sm1, mixP, years) } };
+  const mixM = worldMix(sm);
+  const rdM = revenueReadout(sm, mixM);
+  return { years, rd: rdM, reads: productReadouts(sm, mixM, rdM) };
+}
+
+/** The year the previews show (MARKET-V4 V11). */
+export const PREVIEW_YEARS = 1;
+
+/** Before → after of replacing product `id` with `next` (or adding it, for a launch), over the coming `years` (default
+ *  PREVIEW_YEARS) with buyers and prices moving (readAhead): before is the year without the edit, after the year with it, so the
+ *  difference is the edit's own effect. The market is recomputed on a copy of the state with the edited products by the revenue
+ *  system's own path (worldMix → revenueReadout: buyer choice, prices, serving split, rationing and spillover), so the day
+ *  after the edit is what the next tick computes (MK-12; `years` 0 returns exactly that). `base`: today's readouts, if already
+ *  computed. */
+export function previewDeployments(s: GameStateV2, deps: Deployment[], id: string, over: Parameters<typeof hypothetical>[2] = {}, base: MarketBase = marketBase(s), years = PREVIEW_YEARS): EditPreview {
   const s2 = hypothetical(s, deps, over);
   const mix1 = worldMix(s2);
   const rd1 = revenueReadout(s2, mix1);
-  const allAfter = productReadouts(s2, mix1, rd1);
+  const before = base.ahead?.years === years ? base.ahead : (base.ahead = readAhead(s, base.mix, base.rd, years));
+  const after = readAhead(s2, mix1, rd1, years);
   return {
-    before: base.reads.get(id), after: allAfter.get(id), totalBefore: base.rd.total, totalAfter: rd1.total, fromDay: s.time.day + 1,
-    allBefore: base.reads, allAfter, rdBefore: base.rd, rdAfter: rd1,
+    before: before.reads.get(id), after: after.reads.get(id), totalBefore: before.rd.total, totalAfter: after.rd.total, fromDay: s.time.day + 1, years,
+    allBefore: before.reads, allAfter: after.reads, rdBefore: before.rd, rdAfter: after.rd,
   };
 }

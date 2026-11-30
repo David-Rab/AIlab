@@ -3,7 +3,7 @@
 // skill is the player's MEASURED level, never the true G).
 //
 //   productCardView(s, id)   one product card: profit (revenue − serving cost at the rental rate), margin, revenue,
-//                            serving cost; Chat users / paying users / plan price (at the cap); business work sold
+//                            serving cost; Chat users / paying users / plan price (at the cap); business work done
 //                            (hours a year) and its average price per hour, per-model prices; serving compute needed
 //                            vs served; buyers turned away and where they went; stance; lineup rows; tools with their
 //                            certifications; the market it sells in (tooltip text)
@@ -11,7 +11,7 @@
 //                            need, short by), buyers turned away; your share of business buyers' AI spend, where it is
 //                            heading, and the top rival's
 //   lineupSwapOptions / lineupAddOptions / lineupRemovePreview / stancePreview
-//                            the popover rows and the stance switch: the change a year in profit, work sold and
+//                            the popover rows and the stance switch: the change a year in profit, work done and
 //                            serving compute need, from previewEdit (the revenue system's own path on the edited
 //                            state: buyers taken from your other products and rationing included)
 import { PRODUCT_DEFS } from '../../../data/v2/features';
@@ -79,7 +79,7 @@ export interface LineupCardRow {
   skill: number;
   skillPos: number;
   evaluating: boolean;
-  /** Business products: share of the hours sold, hours a year, price per hour ($); `sellsNothing` below SELLS_NOTHING. */
+  /** Business products: share of the work, work-hours a year, price per work-hour ($); `sellsNothing` below SELLS_NOTHING. */
   share: number;
   hours: number;
   price: number;
@@ -105,8 +105,8 @@ export interface ProductCard {
   stance: PriceStance;
   /** Chat: weekly users, paying users, the plan price ($/month) and whether it sits at the cap (what people pay at most). */
   chat?: { users: number; paying: number; price: number; cap: number; atCap: boolean; going: number; gap: number; allowance: number; atLimit: number; freeAtLimit: number; freeNeed: number };
-  /** Business: work sold (AI work-hours a year, served, incl. buyers taken from your other products), the average price
-   *  per work-hour (revenue ÷ work sold), and the parts for its tooltip. */
+  /** Business: work done (AI work-hours a year, served, incl. buyers taken from your other products), the average price
+   *  per work-hour (revenue ÷ work done), and the parts for its tooltip. */
   work?: {
     hours: number; avgPrice: number;
     perModel: { name: string; price: number }[];
@@ -143,9 +143,9 @@ export function moneyOf(r: ProductRead): MoneyLine {
   return { profit, revenue: r.revenue, servingCost: r.runCost, margin: r.revenue > 0 ? profit / r.revenue : 0 };
 }
 
-/** Work sold (AI work-hours a year): the served share of its work-hours, plus those taken in from your other products.
+/** Work done (AI work-hours a year): the served share of its work-hours, plus those taken in from your other products.
  *  0 for Chat. */
-export function workSoldOf(r: ProductRead): number {
+export function workDoneOf(r: ProductRead): number {
   if (r.channel === 'consumer') return 0;
   return Math.min(r.hours, r.capHours) + r.spillIn.hours;
 }
@@ -238,9 +238,9 @@ export function productCardView(s: GameStateV2, id: string, base: MarketBase = m
       going: e.going, gap: e.gap, allowance: CONSUMER_MKT.limits.subShare * price, atLimit: e.atLimit, freeAtLimit: e.freeAtLimit, freeNeed: e.needFree,
     };
   } else {
-    const hours = workSoldOf(r);
+    const hours = workDoneOf(r);
     card.work = {
-      hours, avgPrice: hours > 0 ? (r.revenue - e.partnerRevenue) / hours : r.price,
+      hours, avgPrice: hours > 0 ? ((r.revenue - e.partnerRevenue) * 1e9) / hours : r.price, // $B a year ÷ work-hours a year
       perModel: (r.lineup ?? []).map((x) => ({ name: x.name, price: x.price })),
       fromOwn: r.spillIn.hours,
     };
@@ -303,14 +303,14 @@ export function productsStrip(s: GameStateV2, base: MarketBase = marketBase(s)):
 
 // ───────────────────────────── previews ─────────────────────────────
 
-/** Profit, revenue, work sold (hours a year), Chat's paying users, serving compute need (H100e) and buyers turned away
+/** Profit, revenue, work done (work-hours a year), Chat's paying users, serving compute need (H100e) and buyers turned away
  *  ($B/yr). */
 export interface MarketNumbers { profit: Money; revenue: Money; hours: number; paying: number; need: number; turnedAway: Money }
 const ZERO: MarketNumbers = { profit: 0, revenue: 0, hours: 0, paying: 0, need: 0, turnedAway: 0 };
 function numbersOf(r: ProductRead | undefined, tco: number): MarketNumbers {
   if (!r) return { ...ZERO };
   const cost = Math.min(r.servedH100e, r.needH100e) * tco;
-  return { profit: r.revenue - cost, revenue: r.revenue, hours: workSoldOf(r), paying: r.subs ?? 0, need: r.needH100e, turnedAway: r.turnedAway.dollars };
+  return { profit: r.revenue - cost, revenue: r.revenue, hours: workDoneOf(r), paying: r.subs ?? 0, need: r.needH100e, turnedAway: r.turnedAway.dollars };
 }
 function sumOf(rs: Map<string, ProductRead>, tco: number): MarketNumbers {
   const a = { ...ZERO };

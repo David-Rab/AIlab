@@ -1,5 +1,5 @@
-// World › Work: the sector table (hours of use, work done by AI or your share, US / China / rest) and the selected sector's
-// card: the three adoption numbers (workers using AI, hours of use, work done by AI), the limits (attention, F, K, 1 − R)
+// World › Work: the sector table (people's time using AI, work done by AI or your share, US / China / rest) and the selected sector's
+// card: the three adoption numbers (workers using AI, people's time using AI, work done by AI), the limits (attention, F, K, 1 − R)
 // with the binding one, and a link to Finance › Story for the providers and your share. L3: tooltips (work type, survey
 // anchors, formulas).
 import { useState, type ReactNode } from 'react';
@@ -15,7 +15,7 @@ import './world.css';
 
 type Metric = 'use' | 'A' | 'you';
 const METRIC: { v: Metric; label: string; scale: number }[] = [
-  { v: 'use', label: 'Hours of use', scale: 0.6 },
+  { v: 'use', label: "People's time using AI", scale: 0.6 },
   { v: 'A', label: 'Done by AI', scale: 0.6 },
   { v: 'you', label: 'Your share', scale: 1 },
 ];
@@ -54,7 +54,7 @@ export function WorldSectors({ s, names, right }: { s: GameStateV2; names: (id: 
                     return (
                       <td key={r} style={{ background: seq(Math.sqrt(val / m.scale)) }} className={sel.sid === sec.id && sel.r === r ? 'sel' : ''} data-cell={`${sec.id}.${r}`} onClick={() => setSel({ sid: sec.id, r })}>
                         <Tip content={() => <TipCard title={`${sec.name} · ${REGION_LABEL[r]}`} rows={[
-                          { label: <Term id="hoursOfUse">Hours of use</Term>, value: F.pct(y.use, 1) },
+                          { label: <Term id="hoursOfUse">People&apos;s time using AI</Term>, value: F.pct(y.use, 1) },
                           { label: <Term id="sectorA">Work done by AI</Term>, value: F.pct(y.A, 1) },
                           { label: 'Your share', value: y.player ? F.pct(y.player.share) : 'no product' },
                           { label: <Term id="binding">Binding</Term>, value: BIND_WORD[y.binding] },
@@ -119,12 +119,12 @@ function SectorCard({ x, names }: { x: SectorRead; names: (id: string) => string
         { label: 'Target (base users + covered work)', value: F.pct(x.Wstar, 1) },
         { label: <Term id="firmAdoption">Firms using AI</Term>, value: F.pct(x.firms) },
       ]}>{'A different quantity from automation: most workers who use AI keep the task.'}</TipCard>} />
-      <AdoptRow test="ws-U" label={<Term id="hoursOfUse">Hours of use</Term>} v={x.use} anchor={x.anchor?.hours} text={`${F.pct(x.use, 1)} of hours`} tip={() => <TipCard title={<Term id="hoursOfUse">Hours of use</Term>} value={F.pct(x.use, 1)} rows={[
+      <AdoptRow test="ws-U" label={<Term id="hoursOfUse">People&apos;s time using AI</Term>} v={x.use} anchor={x.anchor?.hours} text={`${F.pct(x.use, 1)} of working time`} tip={() => <TipCard title={<Term id="hoursOfUse">People&apos;s time using AI</Term>} value={F.pct(x.use, 1)} rows={[
         { label: <Term id="workersUsingAI">Workers using AI</Term>, value: F.pct(x.W, 1) },
-        { label: '× share of their hours', value: F.pct(x.h, 1) },
-        { label: <Term id="workLeverage">Work per hour of use</Term>, value: `${x.perUse.toFixed(2)} h` },
+        { label: '× share of their working time', value: F.pct(x.h, 1) },
+        { label: <Term id="workLeverage">Work per hour using AI</Term>, value: `${x.perUse.toFixed(2)} work-h` },
         ...(x.anchor ? [{ label: `Survey: ${x.anchor.group}, ${x.anchor.when}`, value: `${F.pct(x.anchor.hours, 1)}${x.anchor.saved ? ` · saved ${F.pct(x.anchor.saved, 1)}` : ''}` }] : []),
-      ]} footer={x.anchor ? `Diamond = survey value. ${USE_ANCHOR_SRC}${x.anchor.tag === 'R' ? ' (2026 industry rows via FRED excerpts)' : ''}.` : x.r === 'US' ? 'No industry row in the worker survey for this sector.' : 'No hours survey outside the US.'}>{'Share of the sector\'s work-hours spent with AI.'}</TipCard>} />
+      ]} footer={x.anchor ? `Diamond = survey value. ${USE_ANCHOR_SRC}${x.anchor.tag === 'R' ? ' (2026 industry rows via FRED excerpts)' : ''}.` : x.r === 'US' ? 'No industry row in the worker survey for this sector.' : 'No hours survey outside the US.'}>{'People\'s own working time spent using AI, as a share of all the sector\'s working hours. Their time, not the work AI does: that is counted in work-hours.'}</TipCard>} />
       <AdoptRow test="ws-A" label={<Term id="sectorA">Work done by AI</Term>} v={x.A} mark={x.Astar} text={`${F.pct(x.A, 1)} → ${F.pct(x.Astar, 1)}`} tip={() => <TipCard title={<Term id="sectorA">Work done by AI</Term>} value={F.pct(x.A, 1)} rows={[
         { label: 'Target', value: F.pct(x.Astar, 1) },
         { label: <Term id="firmAdoption">Firms using AI</Term>, value: F.pct(x.firms) },

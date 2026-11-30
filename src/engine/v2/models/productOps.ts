@@ -163,10 +163,10 @@ export function editedLive(s: GameStateV2, d: Deployment, c: ProductChanges): { 
   return { n, parts: withFrameworkParts(s, n) };
 }
 
-/** Before → after of an edit (pure). */
-export function previewEdit(s: GameStateV2, d: Deployment, c: ProductChanges, base?: MarketBase): EditPreview {
+/** Before → after of an edit over the coming year, buyers moving (pure; `years` 0: tomorrow's market). */
+export function previewEdit(s: GameStateV2, d: Deployment, c: ProductChanges, base?: MarketBase, years?: number): EditPreview {
   const { n } = editedLive(s, d, c);
-  return previewDeployments(s, s.player.deployments.map((x) => (x.id === d.id ? n : x)), d.id, {}, base);
+  return previewDeployments(s, s.player.deployments.map((x) => (x.id === d.id ? n : x)), d.id, {}, base, years);
 }
 
 /** Upgrade policy (R6): each product moves to the newest cleared version of the same variant that measures better. */
@@ -200,11 +200,12 @@ function deltaLines(pv: EditPreview): { costs: CostLine[]; gains: CostLine[] } {
   const costs: CostLine[] = [];
   const gains: CostLine[] = [];
   const dRev = round2(pv.totalAfter - pv.totalBefore);
-  if (dRev > 0) gains.push({ currency: 'revenue', amount: dRev });
-  else if (dRev < 0) costs.push({ currency: 'revenue', amount: dRev });
+  const over = 'over the coming year, as buyers move';
+  if (dRev > 0) gains.push({ currency: 'revenue', amount: dRev, target: over });
+  else if (dRev < 0) costs.push({ currency: 'revenue', amount: dRev, target: over });
   const dNeed = Math.round((pv.after?.needH100e ?? 0) - (pv.before?.needH100e ?? 0));
-  if (dNeed > 0) costs.push({ currency: 'compute', amount: -dNeed, target: 'serving need (H100e)' });
-  else if (dNeed < 0) gains.push({ currency: 'compute', amount: -dNeed, target: 'serving need (H100e)' });
+  if (dNeed > 0) costs.push({ currency: 'compute', amount: -dNeed, target: 'serving need (H100e), coming year' });
+  else if (dNeed < 0) gains.push({ currency: 'compute', amount: -dNeed, target: 'serving need (H100e), coming year' });
   return { costs, gains };
 }
 

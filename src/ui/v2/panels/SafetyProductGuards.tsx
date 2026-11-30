@@ -79,12 +79,13 @@ function GuardPreview({ s, d, c, reset }: { s: GameStateV2; d: Deployment; c: Pr
     const b = actTable(s2, { deploymentId: d.id }, true);
     const v = versionById(s, d.versionId);
     const pv = previewEdit(s, d, c);
+    const today = previewEdit(s, d, c, undefined, 0); // where buyers head today, the target share
     return {
       misuse: [stopSpread(a, 'misuse'), stopSpread(b, 'misuse')] as const,
       misb: [stopSpread(a, 'misbehaviour'), stopSpread(b, 'misbehaviour')] as const,
       catch: [d.monitorId ? catchRate(s, v, productMonitorVersion(s, d), false, true).rate : 0, n.monitorId ? catchRate(s2, v, productMonitorVersion(s2, n), false, true).rate : 0] as const,
       rev: [pv.before?.revenue, pv.after?.revenue] as const,
-      tgt: [pv.before?.cust.target, pv.after?.cust.target] as const,
+      tgt: [today.before?.cust.target, today.after?.cust.target] as const,
     };
   }, [s, store.version, d, JSON.stringify(c)]);
   const params: Params = { id: d.id };
@@ -101,7 +102,7 @@ function GuardPreview({ s, d, c, reset }: { s: GameStateV2; d: Deployment; c: Pr
           {row(<Term id="actOversight">Stop rate, misuse</Term>, spread(view.misuse[0]), spread(view.misuse[1]), (view.misuse[1]?.hi ?? 0) >= (view.misuse[0]?.hi ?? 0), `pg-stop.${d.id}`)}
           {row(<Term id="actOversight">Stop rate, misbehaviour</Term>, spread(view.misb[0]), spread(view.misb[1]), (view.misb[1]?.hi ?? 0) >= (view.misb[0]?.hi ?? 0))}
           {(d.monitorId || n.monitorId) && row(<Term id="catchRate">Monitor catch</Term>, F.pct(view.catch[0]), F.pct(view.catch[1]), view.catch[1] >= view.catch[0])}
-          {view.rev[0] !== undefined && view.rev[1] !== undefined && row(<Term id="revenueNow">Revenue now</Term>, F.money(view.rev[0]), F.money(view.rev[1]), view.rev[1] >= view.rev[0])}
+          {view.rev[0] !== undefined && view.rev[1] !== undefined && row(<Term id="revenueNow">Revenue, coming year</Term>, F.money(view.rev[0]), F.money(view.rev[1]), view.rev[1] >= view.rev[0])}
           {view.tgt[0] !== undefined && view.tgt[1] !== undefined && row(<Term id="targetShare">Target share</Term>, F.pct(view.tgt[0], 1), F.pct(view.tgt[1], 1), view.tgt[1] >= view.tgt[0])}
         </div>
       )}

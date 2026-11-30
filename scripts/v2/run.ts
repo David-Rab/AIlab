@@ -98,6 +98,8 @@ const JOBS: Job[] = [
   { id: 'worldfx', script: 'worldfx.ts', budget: { quick: 20, full: 20 }, ...S(ALL, 20) } as Job,
   { id: 'directorEndings', script: 'directorEndings.ts', args: { quick: SMOKE }, mode: { quick: 'SMOKE' }, budget: { quick: 20, full: 60 }, ...S(ALL, 120) } as Job,
   { id: 'products', script: 'products.ts', budget: { quick: 20, full: 30 }, ...S(ALL, 30) } as Job,
+  // MARKET-V4 rule 7: a preview is the year ahead, buyers and prices moving (formula = the tick's; paired simulated year with the outside world held).
+  { id: 'previewYear', script: 'previewYear.ts', budget: { quick: 20, full: 20 }, ...S(ALL, 15) } as Job,
   { id: 'serving', script: 'serving.ts', args: { quick: SMOKE }, mode: { quick: 'SMOKE' }, budget: { quick: 25, full: 90 }, ...S(ALL, 60) } as Job,
   { id: 'money', script: 'money.ts', budget: { quick: 25, full: 30 }, ...S(ALL, 60) } as Job,
   { id: 'idle', script: 'idle.ts', budget: { quick: 15, full: 15 }, ...S(ALL, 150) } as Job,

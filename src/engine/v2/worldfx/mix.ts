@@ -41,7 +41,7 @@ import { lawsInForce } from '../../../data/v2/laws';
 import { memo } from '../core/memo';
 import { PUBLIC } from '../world/public';
 import { CHINA_ID } from '../models/labs';
-import type { Deployment, DomainId, GameStateV2, LabId, ModelVersion, RegionId, RivalLab, SectorId, SectorState, SimpleModel, SystemCtx } from '../types';
+import type { Deployment, DomainId, GameStateV2, LabId, ModelVersion, RegionId, RivalLab, SectorId, SectorState, SimpleModel, SystemCtx, WorldFxState } from '../types';
 import { robotAvail } from './robots';
 import { aiWorkTargets, humanHoursOf } from './use';
 import { mergeChoices, offerHoursIn, offersOf, ratioChoice, type Choice, type MarketWork, type Tier } from './choice';
@@ -140,6 +140,9 @@ export interface SectorMix {
    *  model's domain G, the player's products with their settings ΔG as in the offer); PHYS robot-bound. What the Bass q
    *  and the PHYS gate read. */
   g: Record<DomainId, number>;
+  /** RD-P04a: the factor on the Bass imitation rate q from the market's AGENCY level: 1 + 0.15 per display level of AGENCY above
+   *  Q_AGENCY_MID_L (per OOM of AGENCY G above λ⁻¹(8), the slope at that level). worldfx/adoption.ts. */
+  qAgency: number;
   /** Share-weighted price per work-hour ($) and buyer's cost per AI work-hour ($). */
   price: number;
   pCost: number;
@@ -229,6 +232,10 @@ export interface WorldMix {
   /** TIERS: every player sector product's lineup per sector (same key; productLineup order), valid as offerBy. */
   lineupBy: Map<string, Offer[]>;
 }
+
+/** RD-P04a: the Bass imitation rate rises +0.15 per AGENCY level above this display level (v2's L 8, read on the market's AGENCY
+ *  domain G through the one λ: SectorMix.g). */
+export const Q_AGENCY_MID_L = 8;
 
 /** Appeal of a version's character training for consumers (§3.11.3 "appeal (pref option)"): the version's own
  *  `appeal`, set from data/v2/runDesign.ts POST_PREF (V2-SPEC §3.3.2 D: minimal 0.7, engagement 1.2, constitution 1.0,
@@ -785,7 +792,7 @@ function computeMix(s: GameStateV2): WorldMix {
       const pCost = wsum > 0 ? pc : wage;
       const wk = sectorWork(s.world.sectors[r][t.id], si, r, share, autonomy, gate, cover, physF);
       rowOut[t.id] = {
-        share, target, fit, cover, prices, autonomy, gate, buyerCost, ...wk, g: domRecord(gw),
+        share, target, fit, cover, prices, autonomy, gate, buyerCost, ...wk, g: domRecord(gw), qAgency: 1 + (0.15 / oomPerLevel(w, Q_AGENCY_MID_L)) * Math.max(0, gw[DOMAIN_IDS.indexOf('AGENCY')] - gOfLevel(w, Q_AGENCY_MID_L)),
         price, pCost, F, K: wsum > 0 ? K : 0,
         ...(playerIdx >= 0 && pCand[si] >= 0 ? { playerDep: cands[pCand[si]].dep.id } : {}),
         playerPrice: pp,
@@ -955,16 +962,23 @@ export function rerunChoice(m: SectorMix, g: BuyerGroupId, playerIdx: number, dr
   return ratioChoice(x.lineups, x.brand, x.acc, x.work, x.groups, sold);
 }
 
-/** Move every segment's customer stock toward its logit target (daily; V4.2). Segments with no stock start at the target
- *  (no jump on day 0); providers that left drop out; a new provider starts at 0 and grows. */
-export function advanceCustomers(s: GameStateV2, mix: WorldMix, dt = 1 / 365, served?: ServedTargets) {
+/** The stocks that move toward their targets: the buyers' (customers per segment, paid shares) and the list prices. What the
+ *  tick advances and what a preview averages over a year. */
+type BuyerStocks = Pick<WorldFxState, 'cust' | 'paid'>;
+type PriceStocks = Pick<WorldFxState, 'planP' | 'going'>;
+
+/** The buyers' stocks after moving the fraction `frac(tau)` of the way toward their targets, tau the stock's time constant
+ *  in years (CUSTOMER_TAU per segment, CONSUMER_MKT.paid.tau). Pure: the tick (advanceCustomers) and the previews
+ *  (yearMeanBuyers) call this one function and differ only in `frac`. Segments with no stock start at the target (no jump on
+ *  day 0); providers that left drop out; a new provider starts at 0 and grows. */
+function movedBuyers(s: GameStateV2, mix: WorldMix, served: ServedTargets | undefined, frac: (tau: number) => number): BuyerStocks {
   const fx = s.world.fx;
-  fx.cust ??= { US: {}, CN: {}, ROW: {} };
   const ps = mix.providers;
+  const cust: BuyerStocks['cust'] = { US: {}, CN: {}, ROW: {} };
+  const paid: BuyerStocks['paid'] = { US: {}, CN: {}, ROW: {} };
   const step = (r: RegionId, seg: string, target: number[], tau: number) => {
-    const row = (fx.cust[r] ??= {});
-    const old = row[seg];
-    const k = Math.min(1, dt / tau);
+    const old = fx.cust?.[r]?.[seg];
+    const k = frac(tau);
     const out: Record<string, number> = {};
     const keys: string[] = [];
     let sum = 0;
@@ -978,42 +992,58 @@ export function advanceCustomers(s: GameStateV2, mix: WorldMix, dt = 1 / 365, se
       }
     }
     for (const key of keys) out[key] = Math.round((out[key] / (sum || 1)) * 1e6) / 1e6;
-    row[seg] = out;
+    cust[r][seg] = out;
   };
   // A2b: paid shares (not normalised: each provider's own share of its users who subscribe). A new provider starts at
   // its target (its users arrive through the user-share stock).
-  fx.paid ??= { US: {}, CN: {}, ROW: {} };
-  stepPrices(s, mix, Math.min(1, dt / PRICE_TAU));
-  const kPaid = Math.min(1, dt / CONSUMER_MKT.paid.tau);
+  const kPaid = frac(CONSUMER_MKT.paid.tau);
   for (const r of REGIONS) {
     // MK-7: toward the targets on served hours where the revenue system rationed (revenue.ts servedTargets).
     for (const t of SECTOR_TASKS) step(r, t.id, served?.sec[r]?.[t.id] ?? mix.sec[r][t.id].target, t.gov ? CUSTOMER_TAU.gov : CUSTOMER_TAU.sector);
     step(r, 'consumer', served?.consumer[r] ?? mix.consumer[r].target, CUSTOMER_TAU.consumer);
     const cm = mix.consumer[r];
-    const old = fx.paid[r] ?? {};
+    const old = fx.paid?.[r] ?? {};
     const out: Record<string, number> = {};
     mix.providers.forEach((p, i) => {
       if (cm.fit[i] === -Infinity) return;
       const x = old[p.key];
       out[p.key] = Math.round((x === undefined ? cm.paidTarget[i] : x + (cm.paidTarget[i] - x) * kPaid) * 1e7) / 1e7;
     });
-    fx.paid[r] = out;
+    paid[r] = out;
   }
+  return { cust, paid };
 }
+
+/** Move every segment's customer stock toward its logit target, and the list prices toward the going rates (daily; V4.2). */
+export function advanceCustomers(s: GameStateV2, mix: WorldMix, dt = 1 / 365, served?: ServedTargets) {
+  Object.assign(s.world.fx, movedBuyers(s, mix, served, (tau) => Math.min(1, dt / tau)), movedPrices(s, mix, Math.min(1, dt / PRICE_TAU)));
+}
+
+/** The fraction of the way to its target that a stock with time constant `tau` (years) has covered on average over the
+ *  next `years`: an exponential's mean, s* + (s0 − s*)·(τ/T)(1 − e^(−T/τ)), so 1 − (τ/T)(1 − e^(−T/τ)). 0 for no time. */
+export const yearMeanFrac = (years: number) => (tau: number) => (years > 0 ? 1 - (tau / years) * (1 - Math.exp(-years / tau)) : 0);
+
+/** The list prices as they average over the next `years` if the going rates held (MARKET-V4 V11, rule 7): the tick's own
+ *  step with the exponential's mean in place of a day's fraction. The state is not changed. */
+export const yearMeanPrices = (s: GameStateV2, mix: WorldMix, years: number): PriceStocks => movedPrices(s, mix, yearMeanFrac(years)(PRICE_TAU));
+
+/** The buyers' stocks as they average over the next `years` if their targets held, `mix` the market the targets are read
+ *  from (a preview reads them at the settled prices, which move in a month against a customer's eight); `served` as the tick
+ *  passes it (the revenue readout's served targets). The state is not changed. */
+export const yearMeanBuyers = (s: GameStateV2, mix: WorldMix, years: number, served?: ServedTargets): BuyerStocks => movedBuyers(s, mix, served, yearMeanFrac(years));
 
 const sig6 = (x: number) => Number(x.toPrecision(6));
 /** MARKET-V4 B4: each closed seller's listed going rate per sector and tier moves the fraction k toward the day's target
  *  (fx.going; a tier with no stock starts at its target, sellers and tiers that left drop out). B5: the Chat plans' list
  *  prices (fx.planP) the same way. */
-function stepPrices(s: GameStateV2, mix: WorldMix, k: number) {
+function movedPrices(s: GameStateV2, mix: WorldMix, k: number): PriceStocks {
   const fx = s.world.fx;
-  const plan: Record<string, number> = {};
+  const planP: Record<string, number> = {};
   mix.providers.forEach((p, i) => {
     const x = mix.plan.target[i];
-    if (Number.isFinite(x)) plan[p.key] = sig6(mix.plan.list[i] + (x - mix.plan.list[i]) * k);
+    if (Number.isFinite(x)) planP[p.key] = sig6(mix.plan.list[i] + (x - mix.plan.list[i]) * k);
   });
-  fx.planP = plan;
-  const going: NonNullable<typeof fx.going> = {};
+  const going: NonNullable<PriceStocks['going']> = {};
   for (const t of SECTOR_TASKS) {
     const g = mix.going[t.id];
     const old = fx.going?.[t.id];
@@ -1031,7 +1061,7 @@ function stepPrices(s: GameStateV2, mix: WorldMix, k: number) {
     });
     going[t.id] = out;
   }
-  fx.going = going;
+  return { planP, going };
 }
 
 /** The start state's customer stocks (core/init): every segment at its day-0 target (the consumer start is the reach,

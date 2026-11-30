@@ -41,7 +41,8 @@ import { lawsInForce } from '../../../data/v2/laws';
 import { USGOV } from '../world/usgov';
 import { ROBOT, advanceRobots } from './robots';
 import { advanceTechs, worldTechEffects } from './techtree';
-import { gOfLevel, levelGate, oomPerLevel, v2LevelGate } from '../models/capability';
+import { adoptStep, bassOf, wageOf } from './adoption';
+import { levelGate, v2LevelGate } from '../models/capability';
 import { CERT_FRICTION_CUT, needsCert } from '../../../data/v2/tools';
 import { certifiedBuyerShare } from '../models/certs';
 
@@ -60,22 +61,6 @@ export function feasibility(def: SectorDef, le: Record<DomainId, number>): numbe
   return F;
 }
 const TASK_ENTRIES = Object.fromEntries(SECTORS.map((d) => [d.id, Object.entries(d.tasks) as [DomainId, number][]])) as Record<SectorId, [DomainId, number][]>;
-
-/** Hourly wage of a sector's work in a region ($). */
-export const wageOf = (def: SectorDef, r: RegionId) => def.wage * REGION_SCALE[r].wage * ECON.W0;
-
-/** RD-P04a: the Bass imitation rate rises +0.15 per AGENCY level above this display level (v2's L 8, read on the
- *  market's AGENCY domain G through the one λ: mix.ts SectorMix.g). */
-export const Q_AGENCY_MID_L = 8;
-
-/** CAL3-A: Mansfield (1961; restated in Mansfield 1965, NBER c7056, eq. 13–14): the imitation rate is linear in the
- *  innovation's relative profitability π (required payout period ÷ the innovation's payout period), φ = Z + a·π. Here
- *  π = π_ref·v/v0, v the buyer's net saving per AI work-hour (the same 1 − P_cost/(Wage·W0) as costReduction), v0
- *  its first-tick value; the sector intercept Z is the fitted q (CAL2-X) at the reference, so Δq = a·π_ref·(v/v0 − 1)
- *  (per year, added to the fitted q, not scaled by bassFit). */
-export function mansfieldDq(v: number, v0: number): number {
-  return ECON.mansfieldA * ECON.mansfieldPiRef * (v / Math.max(1e-6, v0) - 1);
-}
 
 /** Pre-LLM (late 2022) feasibility per sector: hiring baseline for ΔF. */
 /** Consumer SOCIAL level at which the AI-friend share is half its ceiling (RD-P04b: read on the users' share-weighted
@@ -245,25 +230,15 @@ function updateRegion(s: GameStateV2, ctx: SystemCtx, r: RegionId, mix: WorldMix
   for (const def of SECTORS) {
     const st = row[def.id];
     const m = mix.sec[r][def.id];
-    const g = m.g;
     st.F = m.F;
     st.K = m.K;
     const certShare = r === 'US' && playerIdx >= 0 && needsCert(def.id) ? (m.share[playerIdx] ?? 0) * certifiedBuyerShare(s, def.id, m.playerProdW) : 0;
     st.R = frictionOf(s, r, def, certShare);
     // MARKET-V4 Demand: the target share of the work AI does, at today's friction.
     st.Astar = aiWorkTargets(st.R, m.share, m.cap, m.autonomy, REGION_SCALE[r].adopt).sum;
-    // RD-P04a: v2's +0.15 per AGENCY level above 8, per OOM of AGENCY G above λ⁻¹(8) (the slope at L 8).
-    // CAL2-X: R16's p, q × ECON.bassFit (fitted to the BTOS growth).
-    const p = def.p * ECON.bassFit;
-    let q = def.q * ECON.bassFit * (1 + (0.15 / oomPerLevel(w, Q_AGENCY_MID_L)) * Math.max(0, g.AGENCY - gOfLevel(w, Q_AGENCY_MID_L)));
-    if (def.id === 'SCI') q *= 1 + eff.sciQ;
-    // CAL3-A: Mansfield's imitation rate rises with the profitability of adopting (net saving per AI work-hour).
-    const v = 1 - m.pCost / wageOf(def, r);
+    const { p, q, v } = bassOf(eff, def, r, st, m);
     if (st.v0 === undefined && v > 0.05) st.v0 = v;
-    if (st.v0 !== undefined) q = Math.max(0, q + mansfieldDq(v, st.v0));
-    if (st.A < st.Astar) st.A += (p + (q * st.A) / Math.max(1e-6, st.Astar)) * (st.Astar - st.A) * dt * econ.diffMult * ECON.aiWorkSpeed;
-    else st.A -= 0.5 * (st.A - st.Astar) * dt;
-    st.A = clamp01(st.A);
+    st.A = adoptStep(st.A, st.Astar, p, q, dt);
     // A2a: workers who use AI at work (Bass at the sector's p and q toward W*; slow disadoption as for A).
     const Wstar = workerTarget(def, r, st.F);
     if (st.W < Wstar) st.W += (p + (q * st.W) / Math.max(1e-6, Wstar)) * (Wstar - st.W) * dt * econ.diffMult;
