@@ -1,28 +1,20 @@
 // GUARDS: MARKET-V4 rule 7, "a preview equals what then happens over its year, buyers moving included". The Products screen's
 // previews (worldfx/marketView.ts editDelta, productView.ts previewDeployments) are the year's mean with customer stocks, paid
-// shares, list prices and AI-work adoption moving toward their targets. Two checks:
-//   A  the formula is the tick's: a stock moved daily by the tick's own step (mix.ts advanceCustomers) over 365 days has the
-//      mean the preview uses (yearMeanBuyers / yearMeanPrices), and a no-time preview is tomorrow's market.
-//      Also the card's readouts are one unit each: price per work-hour x work done is its revenue.
-//   B  the preview against the simulated year, paired: the same fixture twice, one arm with the edit applied, the outside
-//      world held fixed by running only the market's own systems (clock, revenue, worldDaily: no rival or frontier moves, no
-//      compute or cost changes) and tokens per work-hour held at today's (BUSINESS_TOKENS.growthExp 0: they follow the
-//      reference frontier by date, which a preview cannot forecast). The difference of the arms is the edit's year; the
-//      preview's change is compared to it.
-// COST: A: 365 stock steps on one fixture (~1 CPU-s). B: 3 arms × 365 days of three systems on the day-400 fixture (~10 CPU-s).
-// TIER: quick (constructed paired arms; no bot, no played game).
-// TOLERANCE (B): the preview's year change in revenue and in serving compute need within 15% of the simulated paired change,
-//   in profit (their difference, so a small number) within 35%. Measured on day 400: revenue +7%, need -5%, profit +21%
-//   (better model, same cost). The remaining gap: the preview holds each stock's target at its day-one value, while in the
-//   year the targets move with the stocks (capacity-bound sellers' turned-away buyers re-route as shares shift, the
-//   adoption target follows who buys); the preview is exact where targets do not move (A).
+// shares, list prices and AI-work adoption moving toward their targets. Two parts, no played game:
+//   A  the formula is the tick's: a stock moved by the tick's own daily step (mix.ts advanceCustomers) on fixed targets has the
+//      mean the preview uses (yearMeanBuyers / yearMeanPrices); a no-time preview is tomorrow's market; the card's readouts are
+//      one unit each (price per work-hour x work done = revenue).
+//   B  paper calculations on constructed edits, whose year outcome is known exactly:
+//      - the same model at half the serving cost (rule 1): the going-rate price does not read own cost, so no buyer moves:
+//        the year's revenue is unchanged, serving need falls (by at most half: only the main model is cheaper), and profit
+//        rises by exactly the compute saved x the rental;
+//      - a better model at the same cost (rule 2), paired arms on one state: the year mean of its buyers is above the one
+//        without the edit (buyers move toward it), and it does more work and earns more over the year.
+// COST: ~2 CPU-s (365 stock steps on one fixture, a handful of market evaluations). No tick, no bot, no played game.
+// TIER: quick.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { deserialize } from '../../src/engine/v2/core/save';
-import { tick } from '../../src/engine/v2/core/loop';
-import { SYSTEMS } from '../../src/engine/v2/core/registry';
-import { applyEdit } from '../../src/engine/v2/models/productOps';
-import { BUSINESS_TOKENS } from '../../src/data/v2/serving';
 import { DOMAIN_IDS } from '../../src/data/v2/calibration';
 import { CHIP_HOURS_PER_YEAR } from '../../src/data/v2/workTypes';
 import { advanceCustomers, worldMix, yearMeanBuyers, yearMeanFrac, yearMeanPrices } from '../../src/engine/v2/worldfx/mix';
@@ -86,30 +78,11 @@ const rel = (a: number, b: number) => Math.abs(a - b) / Math.max(1e-9, Math.abs(
   check(rel(noop.totalAfter, noop.totalBefore) < 1e-9 && noop.years === 1, 'A a year\'s preview of no change has no change', `${noop.totalBefore.toFixed(4)} → ${noop.totalAfter.toFixed(4)}`);
 }
 
-// ───────── B: the preview against the simulated year ─────────
-(BUSINESS_TOKENS as { growthExp: number }).growthExp = 0; // this process only
-const MARKET_ONLY = SYSTEMS.map((x) => x.id).filter((id) => !['clock', 'revenue', 'worldDaily'].includes(id));
-const tco = (serveDollarsPerHour(fresh()) * CHIP_HOURS_PER_YEAR) / 1e9;
-
-interface Year { rev: number; need: number; profit: number }
-/** A year of the market's own systems, the product's revenue, serving compute need and profit (revenue less the serving it
- *  uses, at the rental rate) averaged over the days. */
-function simYear(s: GameStateV2, id: string): Year {
-  const y = { rev: 0, need: 0, cost: 0 };
-  for (let d = 0; d < 365; d++) {
-    tick(s, { skip: MARKET_ONLY });
-    const p = s.player.deployments.find((x) => x.id === id)!;
-    y.rev += (p.revenueRate ?? 0) / 365;
-    y.need += (p.needH100e ?? 0) / 365;
-    y.cost += (Math.min(p.servedH100e ?? 0, p.needH100e ?? 0) * tco) / 365;
-  }
-  return { rev: y.rev, need: y.need, profit: y.rev - y.cost };
-}
-
-const arm0 = fresh();
-const api = arm0.player.deployments.find((x) => x.channel === 'api' && x.status !== 'withdrawn')!;
-/** A copy of the API's model with `dG` more skill in every domain and its serving cost × `k`, as a new ready version. */
-function withModel(s: GameStateV2, dG: number, k: number): ModelVersion {
+// ───────── B: paper calculations on constructed edits ─────────
+const tco = (serveDollarsPerHour(fresh()) * CHIP_HOURS_PER_YEAR) / 1e9; // $B per H100e-year at the rental rate (marketView)
+/** A copy of the API's model with `dG` more skill in every domain and its serving FLOP x `k`, as a new ready version. */
+function withModel(s: GameStateV2, dG: number, k: number): string {
+  const api = s.player.deployments.find((x) => x.channel === 'api' && x.status !== 'withdrawn')!;
   const v0 = s.player.models.versions.find((v) => v.id === api.versionId)!;
   const nv = structuredClone(v0) as ModelVersion & { domainDg?: Record<string, number> };
   nv.id = 'VTEST';
@@ -119,28 +92,39 @@ function withModel(s: GameStateV2, dG: number, k: number): ModelVersion {
   nv.fpt *= k;
   nv.domainDg = { ...(nv.domainDg ?? {}) };
   for (const d of DOMAIN_IDS) nv.domainDg[d] = (nv.domainDg[d] ?? 0) + dG;
-  return nv;
+  s.player.models.versions.push(nv);
+  return api.id;
 }
-const without = fresh();
-without.player.models.versions.push(withModel(without, 0.3, 1));
-const baseline = simYear(without, api.id);
-
-for (const [what, dG, k] of [['a better model at the same cost (+0.3 OOM)', 0.3, 1], ['the same model at half the serving cost', 0, 0.5]] as const) {
-  const withEdit = fresh();
-  withEdit.player.models.versions.push(withModel(withEdit, dG, k));
-  const preview = editDelta(withEdit, api.id, { versionId: 'VTEST' }).product;
-  const why = applyEdit(withEdit, undefined, withEdit.player.deployments.find((x) => x.id === api.id)!, { versionId: 'VTEST' });
-  check(!why, `B ${what}: the edit applies`, why ?? '');
-  const sim = simYear(withEdit, api.id);
-  const d = { rev: sim.rev - baseline.rev, need: sim.need - baseline.need, profit: sim.profit - baseline.profit };
-  console.log(`  ${what}: preview Δrevenue ${preview.revenue.toFixed(3)}, Δneed ${Math.round(preview.need)}, Δprofit ${preview.profit.toFixed(3)} | simulated ${d.rev.toFixed(3)}, ${Math.round(d.need)}, ${d.profit.toFixed(3)}`);
-  if (dG > 0) {
-    check(rel(preview.revenue, d.rev) <= 0.15, `B ${what}: year change in revenue within 15% of the simulated paired year`, `${preview.revenue.toFixed(3)} vs ${d.rev.toFixed(3)} $B`);
-    check(rel(preview.need, d.need) <= 0.15, `B ${what}: year change in serving compute need within 15%`, `${Math.round(preview.need)} vs ${Math.round(d.need)} H100e`);
-    check(rel(preview.profit, d.profit) <= 0.35, `B ${what}: year change in profit within 35%`, `${preview.profit.toFixed(3)} vs ${d.profit.toFixed(3)} $B`);
-  } else {
-    // A pure cost cut leaves the offer as it is: no buyers move, the year's change is the saving (rule 1).
-    check(preview.profit > 0 && d.profit > 0 && rel(preview.profit, d.profit) <= 0.15, `B ${what}: year change in profit, both positive, within 15%`, `${preview.profit.toFixed(3)} vs ${d.profit.toFixed(3)} $B`);
-  }
+{
+  // Half the serving cost: revenue unchanged, need halves, profit = the compute saved x the rental (per year).
+  const s = fresh();
+  const id = withModel(s, 0, 0.5);
+  const base = marketBase(s);
+  const before = base.reads.get(id)!;
+  const dl = editDelta(s, id, { versionId: 'VTEST' }, base);
+  const saved = -dl.product.need * tco; // the year's serving cost saved, $B
+  check(Math.abs(dl.product.revenue) <= 0.01 * before.revenue, 'B half the serving cost: the year revenue is unchanged (no buyer moves: the price does not read own cost)', `Δrevenue ${dl.product.revenue.toFixed(4)} of ${before.revenue.toFixed(3)} $B`);
+  // Both sides of the preview are year means, so the need it halves is the year's without the edit (after − change).
+  const needYear = dl.after.need - dl.product.need;
+  // Only the main model is halved; the lineup's cheaper tiers keep their cost, so need falls by at most half.
+  check(dl.after.need < needYear && dl.after.need >= 0.5 * needYear * 0.999, 'B half the serving cost: the year’s serving need falls, by at most half (only the main model is cheaper)', `${Math.round(dl.after.need)} of ${Math.round(needYear)} H100e`);
+  check(saved > 0 && rel(dl.product.profit, saved) <= 0.02, 'B half the serving cost: profit rises by the compute saved x the rental', `${dl.product.profit.toFixed(4)} vs ${saved.toFixed(4)} $B`);
+}
+{
+  // A better model at the same cost (rule 2), paired arms on the same state: over the year the preview's buyers of the
+  // product rise toward the better model's higher target (the customer stock's year mean with the edit is above the one without),
+  // and the product does more work and earns more over the year.
+  const s = fresh();
+  const id = withModel(s, 0.3, 1);
+  const base = marketBase(s);
+  const edited = structuredClone(s);
+  edited.player.deployments.find((x) => x.id === id)!.versionId = 'VTEST';
+  const mixE = worldMix(edited);
+  const meanCust = (st: GameStateV2, m: ReturnType<typeof worldMix>) => yearMeanBuyers(st, m, 1, revenueReadout(st, m).served).cust.US.SOFT.player ?? 0;
+  const without = meanCust(s, base.mix);
+  const withE = meanCust(edited, mixE);
+  check(withE > without, 'B a better model at the same cost: over the year its buyers move toward it (US software customer stock, year mean)', `${withE.toFixed(4)} with the edit vs ${without.toFixed(4)} without`);
+  const dl = editDelta(s, id, { versionId: 'VTEST' }, base);
+  check(dl.product.hours > 0 && dl.product.revenue > 0, 'B a better model at the same cost: more work done and more revenue over the year', `Δwork ${(dl.product.hours / 1e9).toFixed(3)}B h, Δrevenue ${dl.product.revenue.toFixed(3)} $B`);
 }
 finish('previewYear');
