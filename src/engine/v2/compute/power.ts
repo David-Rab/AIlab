@@ -1,4 +1,5 @@
 // Online compute, power and O&M bills, and compute pools (V2-SPEC §2.2 order 20; sites: DATACENTERS.md). Owner: WS3.
+import { CHIP_HOURS_PER_YEAR } from '../../../data/v2/workTypes';
 import { OM_RATE, POWER_PRICE, SOURCES } from '../../../data/v2/deals';
 import type { ComputeSplit, Day, EngineSystem, GameStateV2, LabId, PowerGrid, Site } from '../types';
 import { ensureWs3 } from '../finance/ext';
@@ -60,7 +61,7 @@ export function poolsOf(s: GameStateV2, lab: LabId = 'player'): ComputeSplit {
   return lab === 'player' ? treatyCap(s, out) : out; // W6: a verified treaty caps the player's AI R&D compute
 }
 
-/** Power + O&M of owned sites, $B/yr: kW × 8760 h × $0.083/kWh × source multiplier (gas 0.5×), plus 3% a year of the
+/** Power + O&M of owned sites, $B/yr: kW × CHIP_HOURS_PER_YEAR h × $0.083/kWh × source multiplier (gas 0.5×), plus 3% a year of the
  *  capex of the buildings live today (a campus's capex × live MW ÷ total MW) and of the chip book [R15]. */
 export function powerAndOMPerYear(s: GameStateV2): number {
   const kW = s.power.kWPerH100e;
@@ -70,7 +71,7 @@ export function powerAndOMPerYear(s: GameStateV2): number {
     if (site.stage !== 'live') continue;
     const liveMW = siteLiveMW(site, s.time.day);
     const h = Math.min(site.installed, siteCapacityH(s, liveMW));
-    power += h * kW * 8760 * POWER_PRICE * SOURCES[site.path].powerCostMult;
+    power += h * kW * CHIP_HOURS_PER_YEAR * POWER_PRICE * SOURCES[site.path].powerCostMult;
     capex += site.mw > 0 ? site.capex * (liveMW / site.mw) : site.capex;
   }
   const chipBook = s.player.finance.ws3?.chipBook ?? 0;

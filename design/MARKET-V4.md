@@ -1,6 +1,6 @@
 # Market v4: hours, demand and prices (draft, 2026-11-29)
 
-Status: **adopted by the designer 2026-11-29 (P0c prototype passed); build next.** It replaces [MARKET.md](MARKET.md), which the designer does not trust; nothing here
+Status: **adopted by the designer 2026-11-29 (P0c prototype passed); build next.** It replaces [archive/MARKET.md](archive/MARKET.md), which the designer does not trust; nothing here
 relies on it. Branch `hours`. Measurements below are on master 91733bbf with the committed fixtures (tl-central RefBot,
 start 2025-07-01); probes in `C:/tmp/mkt-probe/`.
 

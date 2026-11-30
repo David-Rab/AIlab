@@ -15,7 +15,7 @@
 // v2's knot production function is gone (RD-C01); the shared CES maths is in ces.ts.
 import { DIFFUSION_TAU_DAYS, PHI_FLOP_PER_H100E_DAY } from '../../../data/v2/calibration';
 import { publicKnowhow } from '../npc/shocks';
-import { C_UNIT_FLOP_PER_DAY, DAY0_REF, RE_LABOUR_UNIT } from '../../../data/v2/workTypes';
+import { C_UNIT_FLOP_PER_DAY, CHIP_HOURS_PER_YEAR, DAY0_REF, RE_LABOUR_UNIT } from '../../../data/v2/workTypes';
 import { decimalYear } from '../core/time';
 import { FORCING } from '../core/forcing';
 import { PLAYER_ID, labCore } from '../models/labs';
@@ -239,7 +239,7 @@ export function evalProduction(s: GameStateV2, inp: LabInputs): ProductionReadou
 /** Annual TCO of one H100e ($B/yr): market rental when WS3 sets it, else R11's 14k·0.8^t [D]. */
 export function tcoPerH100eYear(s: GameStateV2, yr: number): number {
   const r = s.market.rental;
-  return r > 0 ? (r * 8760) / 1e9 : (14e3 * Math.pow(0.8, yr - 2025.5)) / 1e9;
+  return r > 0 ? (r * CHIP_HOURS_PER_YEAR) / 1e9 : (14e3 * Math.pow(0.8, yr - 2025.5)) / 1e9;
 }
 
 /** Build the player's production inputs from state on day `day` (default today; model v3 V3). The other labs have none

@@ -34,8 +34,8 @@ import { MARKET } from '../../../data/v2/deals';
 import { PRODUCT_TOOLS, PRODUCT_TOOL_BY_ID, type ProductToolId } from '../../../data/v2/tools';
 import { ECON, REGION_SCALE, SECTORS } from '../../../data/v2/sectors';
 import { DISTILL, REFERENCE_BASE, PARAM_RANGE } from '../../../data/v2/runDesign';
-import { COVER, PEAK_FLOPS, TOK_MIN, TOK_PER_RL_OOM, U_DECODE, U_PREFILL, type WorkTypeId } from '../../../data/v2/workTypes';
-import { computeHoursPerWorkHour, domainG, flopPerToken, lambdaOf, pSuccess, tcoDollarsPerH100eHour, workFit } from '../departments/workfit';
+import { COVER, TOK_MIN, TOK_PER_RL_OOM, U_DECODE, type WorkTypeId } from '../../../data/v2/workTypes';
+import { computeHours, computeHoursPerWorkHour, domainG, flopPerToken, lambdaOf, pSuccess, tcoDollarsPerH100eHour, workFit } from '../departments/workfit';
 import { gV0, h50Growth, h50Of } from '../models/capability';
 import { refGAt, refYear } from '../npc/reference';
 import { fptOfSimpleModel } from '../npc/model';
@@ -52,9 +52,7 @@ type Fitted = Pick<ModelVersion, 'G' | 'build'>;
 
 /** H100e-hours of serving per human work-hour at FLOP per token `fpt` and a token profile (FLOP-bearing tokens), at
  *  decode utilisation `ud` (the serving lab's: D10 stacks.ts decodeUtilOf; the 2025 reference 0.07 by default). */
-export const h100eHoursPer = (fpt: number, tok: TokenProfile, ud = U_DECODE) => (fpt * (tok.input / U_PREFILL + tok.output / ud)) / PEAK_FLOPS / 3600;
-/** The same without a profile object (hot loops). */
-const hphOf = (fpt: number, tin: number, tout: number, ud: number) => (fpt * (tin / U_PREFILL + tout / ud)) / PEAK_FLOPS / 3600;
+export const h100eHoursPer = (fpt: number, tok: TokenProfile, ud = U_DECODE) => computeHours(fpt, tok.input, tok.output, ud);
 
 /** Model v3 D10: a model's reasoning-token multiplier τ: the output tokens it needs for the same answer, relative to the
  *  2025 profiles, 10^(−TOK_PER_RL_OOM × its RL recipe's G-equivalent), ≥ TOK_MIN. Player versions read their build (the
@@ -87,7 +85,7 @@ export function billedTokensPerWorkHour(growth: number, tau = 1): number {
  *  utilisation `ud`: cache reads at BUSINESS_TOKENS.cacheReadCost of an uncached input token. */
 export function workComputeHours(fpt: number, tau: number, ud: number, growth: number): number {
   const t = businessTokens(growth);
-  return hphOf(fpt, t.input + BUSINESS_TOKENS.cacheReadCost * t.cacheRead, t.output * tau, ud);
+  return computeHours(fpt, t.input + BUSINESS_TOKENS.cacheReadCost * t.cacheRead, t.output * tau, ud);
 }
 const growthMemo = new Map<number, { w: TimelineWorld; y: number; g: number }>();
 /** Growth of use per person from a profile's date (MARKET-V4 B5: one helper for business work-hours and consumer chat):
@@ -271,7 +269,7 @@ export interface ModelUse { v: Fitted; fpt: number; w: number }
  *  cost and price ($) per work-hour (workComputeHours: the business token profile); λ, the work-hours one person-hour
  *  directs (its review cost wage ÷ λ is the buyer's, buyerCostOf); `autonomy` the most of the work it could do that AI
  *  does (1; ATTENDED_AI_SHARE where a person attends every AI work-hour). */
-export interface Offer { fit: number; a: number; hph: number; cost: number; price: number; lam: number; autonomy: number }
+export interface Offer { fit: number; a: number; hph: number; /** Output tokens one work-hour bills (business profile × the model's τ). */ tok: number; cost: number; price: number; lam: number; autonomy: number }
 /** ud: the serving lab's decode utilisation (D10; default the 2025 reference 0.07). tools (RD-P07): the product tools
  *  the provider has; in a sector that needs an enabler it lacks, coverage × (1 − toolGap). `attended`: a person attends
  *  every AI work-hour (the no-drop-in usage policy): autonomy ATTENDED_AI_SHARE.
@@ -320,6 +318,7 @@ export function offerOf(s: GameStateV2, uses: ModelUse[], sid: SectorId | 'CHAT'
   let fit = 0;
   let a = 0;
   let hph = 0;
+  let tok = 0;
   let lam = 0;
   for (const u of uses) {
     const { f, au, l } = useFit(s, w, u.v, sid, hd, dG, hm);
@@ -327,14 +326,16 @@ export function offerOf(s: GameStateV2, uses: ModelUse[], sid: SectorId | 'CHAT'
     a += u.w * au;
     lam += u.w * l;
     // D10: the model's reasoning tokens for the same answer (τ, on output tokens).
-    hph += u.w * workComputeHours(u.fpt, tokEff(u.v), ud, growth);
+    const tau = tokEff(u.v);
+    hph += u.w * workComputeHours(u.fpt, tau, ud, growth);
+    tok += u.w * businessTokens(growth).output * tau;
   }
   // RD-P07 (DD-03): tasks needing a tool the offer lacks are not covered (coverage × (1 − gap), the capability side of
   // the sector's target; λ stays that of the covered tasks, a stand-in).
   const keep = 1 - toolGap(sid, o.tools);
   if (keep < 1) a *= keep;
   const cost = hph * o.rate;
-  return { fit, a, hph, cost, price: o.markup * cost, lam, autonomy: o.attended ? ATTENDED_AI_SHARE : 1 };
+  return { fit, a, hph, tok, cost, price: o.markup * cost, lam, autonomy: o.attended ? ATTENDED_AI_SHARE : 1 };
 }
 
 /** Human wage per hour of a sector's work in a region ($): what a work-hour is worth to its buyer (the value cap). */
@@ -402,14 +403,14 @@ export function productLineup(s: GameStateV2, d: Deployment, sid: SectorId, main
 export function blendTiers(tiers: readonly Offer[], w: readonly number[] | undefined): Offer {
   const main = tiers[0];
   if (!w || tiers.length < 2 || !(w[0] < 1 - 1e-12)) return main;
-  let hph = 0, cost = 0, price = 0;
+  let hph = 0, tok = 0, cost = 0, price = 0;
   for (let k = 0; k < tiers.length; k++) {
     const x = w[k] ?? 0;
     if (!(x > 0)) continue;
     const t = tiers[k];
-    hph += x * t.hph; cost += x * t.cost; price += x * t.price;
+    hph += x * t.hph; tok += x * t.tok; cost += x * t.cost; price += x * t.price;
   }
-  return { ...main, hph, cost, price };
+  return { ...main, hph, tok, cost, price };
 }
 /** A provider's buyers' cost when they take the tiers `line` (prices already set) by work-hours shares `tw` (any sum;
  *  none, or all 0: the first tier alone): the hours-weighted cost gate K, buyer's cost per work-hour bc ($, buyerCostOf)
@@ -433,8 +434,6 @@ export function buyerCostMixOf(line: readonly Offer[], tw: readonly number[] | u
   return n > 0 ? { gate, bc, autonomy: au } : { gate: 0, bc: wageH, autonomy: 1 };
 }
 
-/** h50 (minutes) of a model on a sector's work (its horizon domain), as the offers read it. */
-export const sectorH50 = (s: GameStateV2, v: Fitted, sid: SectorId | 'CHAT', hMult = 1) => h50Of(s.hidden.timeline, v, horizonDomain(sid)) * hMult;
 /** ΔG of a product's settings (safeguards, control layer). */
 export const settingsDG = (d: Deployment) => (SAFEGUARD_DG[d.safeguards] ?? 0) + (controlOn(d) ? CONTROL_LAYER_DG : 0);
 
@@ -451,7 +450,7 @@ export function productOffer(s: GameStateV2, d: Deployment, sid: SectorId, uses 
 
 /** H100e-hours per user-day of consumer chat on a model (paying users' or free users' usage); `tau` multiplies the
  *  output (reasoning) tokens: the model's τ (tokEff); `ud` the serving lab's decode utilisation. */
-export const chatHoursPerDay = (fpt: number, tok: TokenProfile, tau = 1, ud = U_DECODE) => hphOf(fpt, tok.input, tok.output * tau, ud);
+export const chatHoursPerDay = (fpt: number, tok: TokenProfile, tau = 1, ud = U_DECODE) => computeHours(fpt, tok.input, tok.output * tau, ud);
 /** RD-P01a: the model in a Chat product's free-tier slot: Deployment.freeTierId when it is in the lineup (the main model
  *  or a lineup entry), else the cheapest model to serve (lowest FLOP per token) of the main model and its lineup that holds
  *  the main model's chat fit less FREE_TIER.oom (the rule every lab's free tier follows, A7). MARKET-V4 B5: without the
@@ -499,23 +498,23 @@ export const chatGrowth = (s: GameStateV2) => tokenGrowthSince(s, CONSUMER_MKT.p
  *  the use served under the allowance and the share of users at their limit. Use across the users of a plan is exponential
  *  about the mean (CONSUMER_MKT.limits), so the share at the limit is e^(−allowance ÷ mean) and the served use per user
  *  mean × (1 − that); use above the limit is not served: no compute, no revenue. */
-export interface ChatDay { use: number; served: number; atLimit: number }
-function limitedDay(use: number, allowance: number): ChatDay {
-  if (!(use > 0)) return { use: 0, served: 0, atLimit: 0 };
+export interface ChatDay { use: number; served: number; atLimit: number; /** Output tokens a user's served day bills (the profile's output × τ × growth, less the use above the limit). */ tokens: number }
+function limitedDay(use: number, allowance: number, outputTokens: number): ChatDay {
+  if (!(use > 0)) return { use: 0, served: 0, atLimit: 0, tokens: 0 };
   const q = Math.exp(-Math.max(0, allowance) / use);
-  return { use, served: use * (1 - q), atLimit: q };
+  return { use, served: use * (1 - q), atLimit: q, tokens: outputTokens * (1 - q) };
 }
 /** A subscriber's day on a model (fpt, reasoning factor tau, decode utilisation ud) on a plan at `price` $/month: the
  *  allowance is the compute whose serving cost is CONSUMER_MKT.limits.subShare of the price. */
 export function subscriberDay(s: GameStateV2, fpt: number, tau: number, ud: number, price: number): ChatDay {
   const use = chatHoursPerDay(fpt, CONSUMER_MKT.perDay.paid, tau, ud) * chatGrowth(s);
-  return limitedDay(use, (CONSUMER_MKT.limits.subShare * price) / DAYS_PER_MONTH / serveDollarsPerHour(s));
+  return limitedDay(use, (CONSUMER_MKT.limits.subShare * price) / DAYS_PER_MONTH / serveDollarsPerHour(s), CONSUMER_MKT.perDay.paid.output * tau * chatGrowth(s));
 }
 /** A free user's day: a fixed allowance, CONSUMER_MKT.limits.freeShare of a subscriber's on the standard plan. */
 export function freeUserDay(s: GameStateV2, fpt: number, tau: number, ud: number): ChatDay {
   const use = chatHoursPerDay(fpt, CONSUMER_MKT.perDay.free, tau, ud) * chatGrowth(s);
   const L = CONSUMER_MKT.limits;
-  return limitedDay(use, (L.freeShare * L.subShare * CONSUMER_MKT.wtpMonth) / DAYS_PER_MONTH / serveDollarsPerHour(s));
+  return limitedDay(use, (L.freeShare * L.subShare * CONSUMER_MKT.wtpMonth) / DAYS_PER_MONTH / serveDollarsPerHour(s), CONSUMER_MKT.perDay.free.output * tau * chatGrowth(s));
 }
 /** A subscriber's month in dollars (serving cost) of a served day. */
 export const monthCost = (s: GameStateV2, day: ChatDay) => day.served * DAYS_PER_MONTH * serveDollarsPerHour(s);

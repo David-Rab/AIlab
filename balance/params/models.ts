@@ -76,7 +76,7 @@ const COMPUTE_MARKET: Param[] = [
     evidence: 'market.ts:199 "geo_TW falls linearly 0.93 (2026) → 0.85 (2028) → 0.75 (2030) [R15]."', source: R15 }),
   inl('mod.market.premiumUpdate', CM, 'pi + 0.5 * (ds - 1) - 0.25 * pi', [0.5, 0.25], 'per quarter (demand response, mean reversion)', { ...MK, kind: 'sourced',
     evidence: 'market.ts:79 "π update [R15]: π\' = clamp(π + 0.5(D/S − 1) − 0.25π, −0.25, 1.5)."', source: R15, notes: 'Clamp bounds come from MARKET.premiumLo/Hi (data/v2/deals.ts).' }),
-  inl('mod.market.powerPrice', CM, '(kW * 8760 * 0.083) / 1000', 0.083, 'USD per kWh', { ...MK, kind: 'sourced',
+  inl('mod.market.powerPrice', CM, '(kW * CHIP_HOURS_PER_YEAR * 0.083) / 1000', 0.083, 'USD per kWh', { ...MK, kind: 'sourced',
     evidence: 'market.ts:62 "Owned TCO per H100e-year ($K): chips+network over 4 y, facility over 14 y, power, O&M 3%, cost of capital [R15 §1.2]."', source: R15,
     notes: 'Same price as POWER_PRICE in data/v2/deals.ts, written again here.' }),
   inl('mod.market.omRate', CM, '0.03 * (chips + facility)', 0.03, 'fraction of capex per year', { ...MK, kind: 'sourced',

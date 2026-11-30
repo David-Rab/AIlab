@@ -57,15 +57,3 @@ export function levelValues(g: number): Float64Array {
   }
   return v;
 }
-
-/** The level below which a share q of the hours at or below level `top` lie (the hours some model can do). */
-export function levelQuantile(top: number, q: number): number {
-  const total = 1 / (1 + Math.exp(-top / COVER.s));
-  let cum = 0;
-  for (let n = 0; n < LEVEL_NODES; n++) {
-    const w = LEVEL_MASS[n] * nodeFrac(n, -Infinity, top);
-    if (cum + w >= q * total) return LEVEL_LO + n * LEVEL_STEP + (LEVEL_STEP * (q * total - cum)) / Math.max(1e-300, w);
-    cum += w;
-  }
-  return top;
-}
