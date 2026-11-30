@@ -33,6 +33,10 @@
    "financeMarket",
    "rivalLabs"
   ],
+  "rivals.[].npc": [
+   "lab",
+   "rivalLabs"
+  ],
   "world.techs.{}": [
    "economy",
    "lab"
@@ -80,10 +84,6 @@
    "products",
    "research"
   ],
-  "player.safety.disagreements": [
-   "research",
-   "safety"
-  ],
   "player.teams.[]": [
    "people",
    "research"
@@ -106,7 +106,7 @@
   "action:cmp.buyChips": 4,
   "action:cmp.community": 0,
   "action:cmp.newSite": 1,
-  "action:cmp.rentCompute": 9,
+  "action:cmp.rentCompute": 4,
   "action:CMT_AMEND": 0,
   "action:CMT_BREAK": 0,
   "action:CMT_HONOUR": 0,
@@ -125,7 +125,7 @@
   "action:fin.drawDebt": 3,
   "action:fin.followOn": 0,
   "action:fin.ipo": 0,
-  "action:fin.partner": 14,
+  "action:fin.partner": 11,
   "action:fin.pullRepriced": 0,
   "action:fin.raise": 5,
   "action:fin.recap": 1,
@@ -186,6 +186,7 @@
   "action:SITE_DEAL": 0,
   "action:SITE_MOVE": 0,
   "action:SITE_SUE": 0,
+  "action:split.setLocks": 0,
   "action:splitPreset": 0,
   "action:starHire": 0,
   "action:startStream": 0,
@@ -199,12 +200,12 @@
   "action:tooling.build": 0,
   "action:wfx.moonshot": 16,
   "action:wfx.transitionFund": 0,
-  "system:actorsDaily": 1,
+  "system:actorsDaily": 0,
   "system:autoSplit": 0,
   "system:boardQ": 9,
   "system:build": 1,
   "system:capitalQ": 24,
-  "system:chinagovDaily": 12,
+  "system:chinagovDaily": 10,
   "system:clock": 0,
   "system:computeHistQ": 4,
   "system:computeOnline": 1,
@@ -215,26 +216,26 @@
   "system:endings": 0,
   "system:geoShocksQ": 0,
   "system:hiring": 3,
-  "system:incidents": 9,
+  "system:incidents": 3,
   "system:marketQ": 10,
   "system:milestones": 7,
-  "system:npcQ": 15,
+  "system:npcQ": 19,
   "system:opex": 5,
   "system:payroll": 6,
-  "system:production": 7,
+  "system:production": 6,
   "system:products": 1,
-  "system:publicDaily": 23,
+  "system:publicDaily": 25,
   "system:record": 0,
   "system:research": 2,
-  "system:revenue": 18,
-  "system:rivalsChina": 5,
+  "system:revenue": 19,
+  "system:rivalsChina": 7,
   "system:runs": 5,
   "system:safetyFramework": 1,
   "system:safetyResearch": 1,
   "system:security": 10,
   "system:sitesQ": 1,
   "system:traitsDaily": 1,
-  "system:usgovDaily": 21,
-  "system:worldDaily": 9
+  "system:usgovDaily": 20,
+  "system:worldDaily": 10
  }
 }
