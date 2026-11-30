@@ -166,9 +166,9 @@ export const PARAMS_WORLDFX = defineParams([
   }),
 
   // ---------------------------------------------------------------- sectors.ts (named)
-  exp('Q_AGENCY_MID_L', 'sectors.ts', 'Q_AGENCY_MID_L', [], 8, 'display level', {
+  exp('Q_AGENCY_MID_L', 'mix.ts', 'Q_AGENCY_MID_L', [], 8, 'display level', {
     ...W, kind: 'untagged',
-    evidence: 'no tag; sectors.ts Q_AGENCY_MID_L "the Bass imitation rate rises +0.15 per AGENCY level above this display level (v2\'s L 8 ...)" (a restatement of an earlier v2 value, no source)',
+    evidence: 'no tag; mix.ts Q_AGENCY_MID_L "the Bass imitation rate rises +0.15 per AGENCY level above this display level (v2\'s L 8 ...)" (a restatement of an earlier v2 value, no source)',
     notes: 'The L 8 reference of the q boost (was ALPHA_MID_L, also the midpoint of the substitution share α, gone in B2).',
   }),
   inl('sectors.FRIEND_SOCIAL_MID', 'sectors.ts', 'const FRIEND_SOCIAL_MID = 6.5;', 6.5, 'display level', {
@@ -203,10 +203,10 @@ export const PARAMS_WORLDFX = defineParams([
   }),
 
   // ---- sectors.ts
-  inl('sectors.qAgencyBoost', 'sectors.ts', '(1 + (0.15 / oomPerLevel(w, Q_AGENCY_MID_L))', 0.15, 'q per AGENCY level above L 8', {
+  inl('sectors.qAgencyBoost', 'mix.ts', 'qAgency: 1 + (0.15 / oomPerLevel(w, Q_AGENCY_MID_L))', 0.15, 'q per AGENCY level above L 8', {
     ...W, kind: 'untagged', evidence: 'no tag; sectors.ts:253 "v2\'s +0.15 per AGENCY level above 8, per OOM of AGENCY G above λ⁻¹(8)"',
   }),
-  inl('sectors.decayRate', 'sectors.ts', 'else st.A -= 0.5 * (st.A - st.Astar) * dt;', 0.5, '1/yr', {
+  inl('sectors.decayRate', 'adoption.ts', 'A - 0.5 * (A - Astar) * dt', 0.5, '1/yr', {
     ...W, kind: 'untagged', evidence: 'no tag; sectors.ts:12 header "A* < A → decays at 0.5/yr"; code :263',
     notes: 'The worker-use stock W decays at the same 0.5 (sectors.ts:268).',
   }),

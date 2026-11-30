@@ -99,7 +99,7 @@ const JOBS: Job[] = [
   { id: 'directorEndings', script: 'directorEndings.ts', args: { quick: SMOKE }, mode: { quick: 'SMOKE' }, budget: { quick: 20, full: 60 }, ...S(ALL, 120) } as Job,
   { id: 'products', script: 'products.ts', budget: { quick: 20, full: 30 }, ...S(ALL, 30) } as Job,
   // MARKET-V4 rule 7: a preview is the year ahead, buyers and prices moving (formula = the tick's; paired simulated year with the outside world held).
-  { id: 'previewYear', script: 'previewYear.ts', budget: { quick: 20, full: 20 }, ...S(ALL, 15) } as Job,
+  { id: 'previewYear', script: 'previewYear.ts', budget: { full: 40 }, ...S(['full'], 30) } as Job, // rule 7 (MARKET-V4): a paired simulated year, too heavy for the quick gate
   { id: 'serving', script: 'serving.ts', args: { quick: SMOKE }, mode: { quick: 'SMOKE' }, budget: { quick: 25, full: 90 }, ...S(ALL, 60) } as Job,
   // MARKET-V4 'What works means': the seven rules on hand-built markets and the day-0/400/900 fixtures (R7 the preview waits for B7). No sim; ~5 s wall.
   { id: 'marketRules', script: 'marketRules.ts', budget: { quick: 10, full: 10 }, ...S(ALL, 5) } as Job,
