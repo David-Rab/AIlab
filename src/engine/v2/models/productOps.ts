@@ -1,6 +1,6 @@
 // Product verbs (STRUCTURE §1 R2 "Launch / update a product", R4 live edit; BUILD-PLAN R6). Owner: WS1.
 //
-// product.launch, product.update (model, mini free tier, monitor, price tier, safeguards, KYC, features — the
+// product.launch, product.update (model, lineup, monitor, price tier, safeguards, KYC, features — the
 // product stays live; the change applies at the next tick, D7, with a before → after preview), product.retire,
 // product.serving (a hand-set share: turns the Auto serving policy off), feature.build (engineers' build queue + cash),
 // feature.toggle, and the product policies (Auto serving, upgrade to newest, auto-evaluate).
@@ -22,7 +22,6 @@ import { relaunchCerts } from './certs';
 import { evalPolicyView } from './evals';
 import { frameworkDeployBlock } from '../safety/framework';
 import { PACKAGE_LABEL, applyFrameworkParts, frameworkCandidate, withFrameworkParts } from '../safety/packages';
-import { autoCheapTiers, cheapTierPreview } from './cheapTier';
 
 type Params = Record<string, number | string | boolean>;
 const str = (p: Params, k: string, d: string) => (typeof p[k] === 'string' ? (p[k] as string) : d);
@@ -32,13 +31,11 @@ const fail = (why: string | undefined) => {
 const usable = (v: ModelVersion | undefined) => !!v && (v.status === 'ready' || v.status === 'deployed');
 const round2 = (x: number) => Math.round(x * 100) / 100;
 
-/** A live edit: unset fields stay; `null` removes the free-tier choice or the monitor. */
+/** A live edit: unset fields stay; `null` removes the monitor. */
 export interface ProductChanges {
   versionId?: string;
   /** RD-P01a: the lineup after the main model (version ids, in order; [] empties it). */
   lineup?: string[];
-  /** RD-P01a: Chat's free-tier slot (a lineup model; null: the lineup's cheapest). */
-  freeTierId?: string | null;
   monitorId?: string | null;
   /** MK-6 (M6): the price stance. */
   stance?: PriceStance;
@@ -47,12 +44,11 @@ export interface ProductChanges {
   features?: string[];
 }
 
-/** Changes from action params ('' or 'none' removes the free-tier choice / monitor; features and lineup as comma lists). */
+/** Changes from action params ('' or 'none' removes the monitor; features and lineup as comma lists). */
 export function changesFromParams(p: Params): ProductChanges {
   const c: ProductChanges = {};
   if (typeof p.versionId === 'string' && p.versionId) c.versionId = p.versionId;
   if (typeof p.lineup === 'string') c.lineup = p.lineup.split(',').map((x) => x.trim()).filter((x) => x && x !== 'none');
-  if (typeof p.freeTierId === 'string') c.freeTierId = p.freeTierId && p.freeTierId !== 'none' ? p.freeTierId : null;
   if (typeof p.monitorId === 'string') c.monitorId = p.monitorId && p.monitorId !== 'none' ? p.monitorId : null;
   if (p.stance === 'profit' || p.stance === 'share') c.stance = p.stance;
   if (typeof p.safeguards === 'string') c.safeguards = p.safeguards as Deployment['safeguards'];
@@ -68,10 +64,6 @@ export function editedProduct(d: Deployment, c: ProductChanges): Deployment {
   if (c.lineup !== undefined) {
     if (c.lineup.length) n.lineup = [...c.lineup];
     else delete n.lineup;
-  }
-  if (c.freeTierId !== undefined) {
-    if (c.freeTierId) n.freeTierId = c.freeTierId;
-    else delete n.freeTierId;
   }
   if (c.monitorId !== undefined) {
     if (c.monitorId) n.monitorId = c.monitorId;
@@ -118,10 +110,6 @@ export function editBlock(s: GameStateV2, d: Deployment, c: ProductChanges): str
       if (!allowed.includes(m.variant) && !(m.variant === 'mini' && allowed.includes('full'))) return `${PRODUCT_DEFS[d.channel]?.name ?? d.channel} cannot sell a ${m.variant} model`;
     }
   }
-  if (n.freeTierId && n.freeTierId !== d.freeTierId) {
-    if (d.channel !== 'consumer') return `${PRODUCT_DEFS[d.channel]?.name ?? d.channel} has no free tier`;
-    if (n.freeTierId !== n.versionId && !(n.lineup ?? []).includes(n.freeTierId)) return 'The free tier runs a model of the lineup';
-  }
   if (n.monitorId && n.monitorId !== d.monitorId && n.monitorId !== MONITOR_AUTO) {
     const m = versionById(s, n.monitorId);
     if (!usable(m)) return 'The monitor must be a ready model';
@@ -141,7 +129,6 @@ export function applyEdit(s: GameStateV2, ctx: SystemCtx | undefined, d: Deploym
   const swapped = n.versionId !== d.versionId;
   Object.assign(d, n);
   if (!n.lineup?.length) delete d.lineup;
-  if (!n.freeTierId) delete d.freeTierId;
   if (!n.monitorId) delete d.monitorId;
   if (swapped) {
     d.versionSince = s.time.day;
@@ -188,7 +175,6 @@ export const productsSystem: EngineSystem = {
     if (s.player.status !== 'active') return;
     autoEvaluate(s);
     upgradeProducts(s, ctx);
-    autoCheapTiers(s, ctx); // RD-P01b: after the upgrade policy, so a model it just deployed gets its cheap tier today
   },
 };
 
@@ -474,13 +460,11 @@ export const PRODUCT_ACTIONS: ActionDef[] = [
           costs.push({ currency: 'compute', amount: Math.round(pv.perSuite.h100eDays), target: 'H100e-days per re-run, from experiments' });
         }
       }
-      // RD-P01b: the distillation runs turning "Auto-make cheap tiers" on starts today (real FLOP, pool share, time).
-      if (p.autoCheapTier === true && !s.player.policies.autoCheapTier) costs.push(...cheapTierPreview(s));
       return { costs, gains, exposure };
     },
     apply: (s, ctx, p) => {
       const pol = s.player.policies;
-      for (const k of ['servingAuto', 'upgradeToNewest', 'autoEvaluate', 'autoCheapTier'] as const) if (typeof p[k] === 'boolean') pol[k] = p[k] as boolean;
+      for (const k of ['servingAuto', 'upgradeToNewest', 'autoEvaluate'] as const) if (typeof p[k] === 'boolean') pol[k] = p[k] as boolean;
       ctx.log('company', 'Product policies updated.', 1);
     },
   },

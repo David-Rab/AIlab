@@ -103,10 +103,9 @@
       "src/engine/v2/finance/plan.ts::pickThesis": 19,
       "src/engine/v2/finance/promises.ts::trendOf": 18,
       "src/engine/v2/finance/runway.ts::cashFlows": 46,
-      "src/engine/v2/models/cheapTier.ts::autoCheapTiers": 22,
-      "src/engine/v2/models/deployments.ts::deploy": 24,
+      "src/engine/v2/models/deployments.ts::deploy": 23,
       "src/engine/v2/models/evals.ts::cb#7": 31,
-      "src/engine/v2/models/productOps.ts::editBlock": 41,
+      "src/engine/v2/models/productOps.ts::editBlock": 34,
       "src/engine/v2/models/research.ts::capEta": 23,
       "src/engine/v2/models/research.ts::completeAdoption": 37,
       "src/engine/v2/models/research.ts::flowSim": 17,
@@ -175,7 +174,7 @@
       "src/engine/v2/worldfx/revenue.ts::revenueReadout": 25,
       "src/engine/v2/worldfx/revenue.ts::servingSplit": 16,
       "src/engine/v2/worldfx/robots.ts::advanceRobots": 18,
-      "src/engine/v2/worldfx/sectors.ts::updateRegion": 23,
+      "src/engine/v2/worldfx/sectors.ts::updateRegion": 20,
       "src/ui/v2/end/EndScreen.tsx::Tiles": 16,
       "src/ui/v2/end/EndScreen.tsx::Why": 19,
       "src/ui/v2/kit.tsx::lineAmt": 17,
@@ -232,7 +231,7 @@
   "escapes": {
     "asUnknownAs": 9,
     "any": 0,
-    "nonNull": 257,
+    "nonNull": 255,
     "tsDirectives": 0
   }
 }

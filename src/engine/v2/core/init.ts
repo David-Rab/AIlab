@@ -33,6 +33,7 @@ import { fillRecipe } from '../models/runs';
 import { distillGap, flopOfDesign, rlFamiliesAvailable, rlWeights, fptOfDesign } from '../models/effective';
 import { distilledBeliefs, distilledStart } from '../safety/traits';
 import { lineupSizes } from '../worldfx/serving';
+import { LINEUP } from '../../../data/v2/serving';
 import { PLAYER_ID } from '../models/labs';
 import { assignCapNow, assignSafTeams, initialResearch, initialTree } from '../models/tree';
 import { initialBuild } from '../departments/build';
@@ -195,9 +196,12 @@ function buildPlayer(rng: Rng, s: Pick<GameStateV2, 'setup' | 'hidden'>, startDa
     };
   });
   for (const m of minis) applyFit(hidden.timeline, m, () => 0, false); // RD-M01: measured like V0, from its start scores
+  // Chat's free users get the lineup's cheapest model, so its start lineup stops at the 1/5.7 student (the free tier the start
+  // leader's numbers were measured with, A7); the smallest student is for the sector products.
+  const chatFloor = LINEUP.ratios[1] * nT * (1 - 1e-6);
   const dep = (id: string, channel: Deployment['channel'], servingShare: number, kyc: Deployment['kyc']): Deployment => ({
     id, kind: channel === 'internal' ? 'internal' : 'product', versionId: 'V0', channel, startDay: -20, stance: 'profit', servingShare,
-    ...(channel === 'internal' || channel === 'open' || !minis.length ? {} : { lineup: minis.map((x) => x.id) }),
+    ...(channel === 'internal' || channel === 'open' || !minis.length ? {} : { lineup: minis.filter((x) => channel !== 'consumer' || (x.params ?? 0) >= chatFloor).map((x) => x.id) }),
     safeguards: channel === 'internal' ? 'standard' : 'classifiers', guards: channel === 'internal' ? [{ kind: 'review', since: -20 }] : [], certs: [], features: [],
     usagePolicy: { noDropInReplacement: false, noSurveillance: false, noAutonomousWeapons: false, minorsProtections: channel === 'consumer' },
     kyc, status: 'live',
@@ -260,7 +264,7 @@ function buildPlayer(rng: Rng, s: Pick<GameStateV2, 'setup' | 'hidden'>, startDa
     morale: { overall: 70, safety: 65 },
     dataPortfolio,
     suites: startSuites(def), // model v3 D5: the frontier, contender and capital positions hardened; the cheap ones (talent, scratch) not (data/v2/starts.ts exploitMult)
-    policies: { whistleblowerChannel: false, publishSafety: 'selective', govBriefing: 1, shareWithAllies: false, transitionFund: 0, communityBenefits: false, autoSplit: { on: false, to: ['experiments'] }, servingAuto: true, upgradeToNewest: false, autoEvaluate: true, autoCheapTier: true, trustedToAI: 0 },
+    policies: { whistleblowerChannel: false, publishSafety: 'selective', govBriefing: 1, shareWithAllies: false, transitionFund: 0, communityBenefits: false, autoSplit: { on: false, to: ['experiments'] }, servingAuto: true, upgradeToNewest: false, autoEvaluate: true, trustedToAI: 0 },
     agents: initialAgents('V0'),
   };
 }

@@ -104,7 +104,9 @@ export interface ProductCard {
   money: MoneyLine;
   stance: PriceStance;
   /** Chat: weekly users, paying users, the plan price ($/month) and whether it sits at the cap (what people pay at most). */
-  chat?: { users: number; paying: number; price: number; cap: number; atCap: boolean; going: number; gap: number; allowance: number; atLimit: number; freeAtLimit: number; freeNeed: number };
+  chat?: { users: number; paying: number; price: number; cap: number; atCap: boolean; going: number; gap: number; allowance: number; atLimit: number; freeAtLimit: number; freeNeed: number;
+    /** The model free users get (the cheapest to serve in the lineup) and what serving them costs a year ($B). */
+    freeModel: string; freeCost: number };
   /** Business: work done (AI work-hours a year, served, incl. buyers taken from your other products), the average price
    *  per work-hour (revenue ÷ work done), and the parts for its tooltip. */
   work?: {
@@ -236,6 +238,7 @@ export function productCardView(s: GameStateV2, id: string, base: MarketBase = m
     card.chat = {
       users: r.users ?? 0, paying: r.subs ?? 0, price, cap: e.wtp, atCap: price >= e.wtp * 0.999,
       going: e.going, gap: e.gap, allowance: CONSUMER_MKT.limits.subShare * price, atLimit: e.atLimit, freeAtLimit: e.freeAtLimit, freeNeed: e.needFree,
+      freeModel: versionById(s, freeTierVersion(s, d)?.id ?? d.versionId)?.name ?? '', freeCost: e.needFree * h100eYear(s),
     };
   } else {
     const hours = workDoneOf(r);
@@ -366,12 +369,9 @@ export interface LineupOption {
 }
 
 const lineupIds = (d: Deployment) => [d.versionId, ...(d.lineup ?? []).filter((x) => x !== d.versionId)];
-/** The edit that puts `withId` in place of `slot` (the main model or a lineup entry); Chat's free-tier choice follows the
- *  slot. */
+/** The edit that puts `withId` in place of `slot` (the main model or a lineup entry). */
 function swapChange(d: Deployment, slot: string, withId: string): ProductChanges {
-  const c: ProductChanges = slot === d.versionId ? { versionId: withId } : { lineup: (d.lineup ?? []).map((x) => (x === slot ? withId : x)) };
-  if (d.freeTierId === slot) c.freeTierId = withId;
-  return c;
+  return slot === d.versionId ? { versionId: withId } : { lineup: (d.lineup ?? []).map((x) => (x === slot ? withId : x)) };
 }
 
 function optionOf(s: GameStateV2, d: Deployment, refId: string, id: string, c: ProductChanges, base: MarketBase, rg: { lo: number; hi: number }): LineupOption {
@@ -406,9 +406,7 @@ export function lineupAddOptions(s: GameStateV2, id: string, base: MarketBase = 
 export function lineupRemovePreview(s: GameStateV2, id: string, slot: string, base: MarketBase = marketBase(s)): EditDelta | undefined {
   const d = s.player.deployments.find((x) => x.id === id);
   if (!d || slot === d.versionId || !(d.lineup ?? []).includes(slot)) return undefined;
-  const c: ProductChanges = { lineup: (d.lineup ?? []).filter((x) => x !== slot && x !== d.versionId) };
-  if (d.freeTierId === slot) c.freeTierId = null;
-  return editDelta(s, id, c, base);
+  return editDelta(s, id, { lineup: (d.lineup ?? []).filter((x) => x !== slot && x !== d.versionId) }, base);
 }
 
 /** The stance switch: the change of moving the product to the other stance. */

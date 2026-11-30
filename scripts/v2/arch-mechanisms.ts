@@ -86,7 +86,7 @@ export const QUANTITIES: Quantity[] = [
   { id: 'chNoDropIn', label: 'No drop-in agents', unit: 'pledge on/off', kind: 'choice', statePaths: ['player.deployments.[]'], targets: [] },
   { id: 'chTools', label: 'Product tools', unit: 'tool per product', kind: 'choice', statePaths: ['player.features', 'player.deployments.[]'], targets: [] },
   { id: 'chServing', label: 'Serving shares', unit: 'auto or share per product', kind: 'choice', statePaths: ['player.deployments.[]', 'player.policies.servingAuto'], targets: [] },
-  { id: 'chProductPolicy', label: 'Product auto policies', unit: 'upgrade newest, cheap tier', kind: 'choice', statePaths: ['player.policies.upgradeToNewest', 'player.policies.autoCheapTier'], targets: [] },
+  { id: 'chProductPolicy', label: 'Product auto policies', unit: 'upgrade newest', kind: 'choice', statePaths: ['player.policies.upgradeToNewest'], targets: [] },
   { id: 'chOpenWeights', label: 'Open-weights release', unit: 'version', kind: 'choice', statePaths: ['player.models.versions'], targets: [] },
   { id: 'chMethods', label: 'Alignment methods policy', unit: 'methods used in training', kind: 'choice', statePaths: ['player.safety.useAllMethods'], targets: [] },
   { id: 'chValidation', label: 'Validation policy', unit: 'instruments to validate', kind: 'choice', statePaths: ['player.safety.validation'], targets: [] },
@@ -518,10 +518,10 @@ export const MECHANISMS: Mechanism[] = [
   },
   {
     id: 'productPolicies', label: 'Products auto-upgrade their models', cadence: 'daily',
-    what: 'Under the policies, live products switch to the newest model the gate clears and get its cheap tier.',
+    what: 'Under the policies, live products switch to the newest model the gate clears.',
     inputs: ['chProductPolicy', 'versions', 'deployments'], outputs: ['deployments'],
-    spec: 'design/MODEL-V3.md §14 (products row: the game does serving split, customers)', code: `${E}models/productOps.ts:productsSystem / upgradeProducts / autoCheapTiers`,
-    note: 'No spec section for the upgrade and cheap-tier policies (R6, RD-P01b in code).',
+    spec: 'design/MODEL-V3.md §14 (products row: the game does serving split, customers)', code: `${E}models/productOps.ts:productsSystem / upgradeProducts`,
+    note: 'No spec section for the upgrade policy (R6 in code).',
   },
   {
     id: 'serving', label: 'Serving compute is split among products', cadence: 'daily',

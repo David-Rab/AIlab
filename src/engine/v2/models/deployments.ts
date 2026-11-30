@@ -112,7 +112,7 @@ export function deploy(s: GameStateV2, ctx: SystemCtx, p: DeployParams): Deploym
     versionId: v.id, channel: p.channel, startDay: s.time.day, stance: p.stance ?? 'profit',
     servingShare: p.servingShare ?? DEFAULT_SERVING[p.channel], safeguards: p.safeguards ?? 'classifiers', guards: (p.guards ?? []).map((g) => ({ ...g })),
     certs: re.certs.map((x) => ({ ...x })), features: [...(p.features ?? [])],
-    ...(p.monitorId ? { monitorId: p.monitorId } : {}), ...(p.lineup?.length ? { lineup: [...p.lineup] } : {}), ...(p.freeTierId ? { freeTierId: p.freeTierId } : {}),
+    ...(p.monitorId ? { monitorId: p.monitorId } : {}), ...(p.lineup?.length ? { lineup: [...p.lineup] } : {}),
     usagePolicy,
     kyc: p.kyc ?? (p.channel === 'api' ? 1 : 0), status: 'live',
   };

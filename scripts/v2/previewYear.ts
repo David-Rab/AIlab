@@ -29,7 +29,6 @@ const RAW = readFileSync(join(FIXTURE_DIR, 'day400.json'), 'utf8');
 const fresh = (): GameStateV2 => {
   const s = deserialize(RAW);
   s.player.policies.upgradeToNewest = false;
-  s.player.policies.autoCheapTier = false;
   return s;
 };
 const rel = (a: number, b: number) => Math.abs(a - b) / Math.max(1e-9, Math.abs(b));

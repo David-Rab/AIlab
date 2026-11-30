@@ -33,7 +33,7 @@ export const PRODUCT_DEFS: Partial<Record<Channel, ProductDef>> = {
 export const PRODUCT_ORDER: Channel[] = ['consumer', 'api', 'enterprise', 'vetted'];
 
 // RD-P01a (DD-01): any product offers a lineup of real models (Deployment.lineup); Chat's free users run one of them
-// (freeTierId; worldfx/serving.ts chatFreeTier), its paying users the main model. MINI_CHANNELS is gone.
+// (the lineup's cheapest to serve; worldfx/serving.ts freeTierVersion), its paying users the main model. MINI_CHANNELS is gone.
 /** Catch rate of a monitor as capable as the model it watches (model v3 E6: it falls with the capability gap in OOM,
  *  data/v2/oversight.ts, and rises with AI-control containment tools, AG07). */
 export { MONITOR_CATCH_BASE } from './oversight';

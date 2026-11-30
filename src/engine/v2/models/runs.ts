@@ -868,7 +868,6 @@ function completePretrain(s: GameStateV2, ctx: SystemCtx, run: TrainingRun, rec:
     v.nm = studentName(s, v); // MODEL-NAMING §7: the size band against its base, under its full-size ancestor
     v.name = versionLabel(s, v);
     run.resultId = v.id;
-    if (run.autoTier) v.autoTier = true; // RD-P01b: joins its teacher's lineups when ready (models/cheapTier.ts)
     m.versions.push(v);
     afterVersion(s, ctx, run, v);
     return;
@@ -952,7 +951,7 @@ function afterVersion(s: GameStateV2, ctx: SystemCtx, run: TrainingRun, v: Model
     v.traitsTrue = { ...idaTeacher.traitsTrue };
     applyIdaCycle(s, v, run);
   }
-  ctx.log('research', `${v.name} finished training (evaluating).`, 2, v.id, run.autoTier ? undefined : 'runDone');
+  ctx.log('research', `${v.name} finished training (evaluating).`, 2, v.id, 'runDone');
 }
 
 // ───────────────────────────── daily systems ─────────────────────────────

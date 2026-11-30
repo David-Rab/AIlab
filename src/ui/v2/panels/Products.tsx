@@ -65,7 +65,6 @@ function editParams(id: string, c: ProductChanges): Params {
   const p: Params = { id };
   if (c.versionId) p.versionId = c.versionId;
   if (c.lineup !== undefined) p.lineup = c.lineup.join(',');
-  if (c.freeTierId !== undefined) p.freeTierId = c.freeTierId ?? '';
   if (c.monitorId !== undefined) p.monitorId = c.monitorId ?? '';
   if (c.stance) p.stance = c.stance;
   if (c.safeguards) p.safeguards = c.safeguards;
@@ -75,7 +74,7 @@ function editParams(id: string, c: ProductChanges): Params {
 }
 
 /** What the readouts depend on besides the day: the products as edited (so an edit re-reads the market at once). */
-const depKey = (s: GameStateV2) => JSON.stringify([s.player.policies.servingAuto, s.player.features, s.player.deployments.map((d) => [d.id, d.status, d.versionId, d.lineup, d.freeTierId, d.stance, d.features, d.servingShare, d.safeguards, d.monitorId, (d.certs ?? []).length])]);
+const depKey = (s: GameStateV2) => JSON.stringify([s.player.policies.servingAuto, s.player.features, s.player.deployments.map((d) => [d.id, d.status, d.versionId, d.lineup, d.stance, d.features, d.servingShare, d.safeguards, d.monitorId, (d.certs ?? []).length])]);
 
 /** The lineup popover: swap a slot, or add a model (anchored beside the clicked row). */
 interface PopAt { id: string; mode: 'swap' | 'add'; slot?: string; x: number; y: number; arrowY: number; side: 'left' | 'right' }
@@ -157,7 +156,7 @@ function PolicySwitch({ on, k, label, term }: { on: boolean; k: string; label: s
 function Policies({ s, live }: { s: GameStateV2; live: Deployment[] }) {
   const [open, setOpen] = useState(false);
   const pol = s.player.policies;
-  const n = [pol.servingAuto, pol.autoCheapTier, pol.upgradeToNewest].filter(Boolean).length;
+  const n = [pol.servingAuto, pol.upgradeToNewest].filter(Boolean).length;
   const [shares, setShares] = useState<Record<string, number>>({});
   return (
     <span className="prd-polw">
@@ -165,7 +164,6 @@ function Policies({ s, live }: { s: GameStateV2; live: Deployment[] }) {
       {open && (
         <div className="prd-pop" data-test="prod-policies-pop">
           <PolicySwitch on={pol.servingAuto} k="servingAuto" term="autoServing" label="Serve the most profitable first" />
-          <PolicySwitch on={pol.autoCheapTier} k="autoCheapTier" term="cheapTierPolicy" label="Auto-make smaller sizes" />
           <PolicySwitch on={pol.upgradeToNewest} k="upgradeToNewest" term="upgradePolicy" label="Upgrade to the newest cleared model" />
           <Ref id="autoEvaluate" to={{ panel: 'models', tab: 'evals' }}>Re-test when</Ref>
           {!pol.servingAuto && (
@@ -318,8 +316,8 @@ function Tiles({ c }: { c: ProductCard }) {
           <div className="k">Price</div><div className="v" data-test={`prod-price.${c.id}`}>{usd(ch.price)}</div><div className="s">per month{ch.atCap ? ' · at the cap' : ''}</div>
         </Tip>
         <div className="chat3" data-test={`prod-chat3.${c.id}`}>
-          <Tip content={() => <TipCard title={<Term id="freeTier">Free tier</Term>} value={`${F.count(Math.max(0, ch.users - ch.paying))} free users`} rows={[{ label: 'Compute they need', value: `${F.h100e(ch.freeNeed)} H100e` }, { label: <Term id="usageLimit">At their limit</Term>, value: F.pct(ch.freeAtLimit, 0) }]}>Users pick the app whose free tier does most of what they ask. Each costs compute and pays nothing, but their use is usage data for you and they are who subscribers come from.</TipCard>}>
-            <div><b>Your free tier wins users.</b> <span className="t3">{F.count(Math.max(0, ch.users - ch.paying))} free users cost {F.h100e(ch.freeNeed)} H100e and pay nothing; they bring usage data and some subscribe.</span></div>
+          <Tip content={() => <TipCard title={<Term id="freeTier">Free tier</Term>} value={`${F.count(Math.max(0, ch.users - ch.paying))} free users`} rows={[{ label: 'Free users get', value: ch.freeModel }, { label: 'Compute they need', value: `${F.h100e(ch.freeNeed)} H100e` }, { label: 'Cost to serve them', value: F.money(ch.freeCost, { perYear: true }) }, { label: <Term id="usageLimit">At their limit</Term>, value: F.pct(ch.freeAtLimit, 0) }]}>Free users get the cheapest model to serve in your lineup, so the lineup you keep chooses their model. A smaller model costs less to serve but does less of what people ask, and users pick the app whose free tier does most of it. Free users pay nothing, but their use is usage data for you and they are who subscribers come from.</TipCard>}>
+            <div><b>Free users get {ch.freeModel}</b> <span className="t3">(the cheapest model in your lineup); serving them costs {F.money(ch.freeCost)} a year. They pay nothing; they bring usage data and some subscribe.</span></div>
           </Tip>
           <Tip content={() => <TipCard title={<Term id="paidShare">Paid share</Term>} value={F.pct(ch.users > 0 ? ch.paying / ch.users : 0, 1)} rows={[{ label: 'Paid model over free tier', value: `${F.pct(ch.gap, 0)} more of what people ask` }, { label: <Term id="goingPrice">Other apps' price</Term>, value: `${usd(ch.going)} a month` }, { label: 'Your price', value: `${usd(ch.price)} a month` }]}>More users subscribe when your paid model does clearly more of what people ask than your free one, and fewer when your price is above other apps'.</TipCard>}>
             <div><b>Some users subscribe.</b> <span className="t3">{F.pct(ch.users > 0 ? ch.paying / ch.users : 0, 1)} pay: more when the paid model beats the free one, fewer when the price is above other apps'.</span></div>

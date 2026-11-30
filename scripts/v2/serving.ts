@@ -62,6 +62,7 @@ import { offerGain, ratioChoice, type MarketWork, type Tier } from '../../src/en
 import { levelOfCover } from '../../src/engine/v2/worldfx/levels';
 import { levelValueG } from '../../src/data/v2/market';
 import { revenueReadout, sectorSpendParts, sellerCaps, servingPool } from '../../src/engine/v2/worldfx/revenue';
+import { productCardView } from '../../src/engine/v2/worldfx/marketView';
 import { aiWorkTargets, personHoursOf, sectorHoursOf } from '../../src/engine/v2/worldfx/use';
 import { REGION_SCALE, SECTORS } from '../../src/data/v2/sectors';
 import { BUY_BETA, CHAT_BETA, LINEUP, OPEN_PLAN_SHARE, PLAN_MARKUP, PRICE_FLOOR, PRICE_TAU, WIN_SHARE_FRACTION } from '../../src/data/v2/serving';
@@ -323,7 +324,7 @@ for (const d of [400, 900]) {
   const t0 = m0.consumer.US.paidTarget[pi];
   // Same price (same FLOP per token), better model: higher coverage of consumer chat → higher paid-share target.
   const better = cloneVersion(s, v0, 'VC', { build: { ...v0.build!, dg: (v0.build?.dg ?? 0) + 1 } });
-  chat.freeTierId = chatFreeTier(s, chat)!.id; // the free tier stays the same model: only the paid model improves
+  // the free tier stays the lineup's cheapest model (the better model has the main's cost): only the paid model improves
   chat.versionId = better.id;
   const m1 = worldMix(s);
   const sub0 = s.world.fx.paid.US.player;
@@ -383,7 +384,7 @@ for (const d of [400, 900]) {
   const v = versionById(s, chat.versionId)!;
   const pi = mix.providers.findIndex((p) => p.key === 'player');
   const gap = v ? mix.consumer.US.fit[pi] - ft.fit : 0;
-  // CP3 rewrite (RD-P01a / P02): the free tier is a real model (freeTierId, else the lineup's cheapest to serve), not a
+  // CP3 rewrite (RD-P01a / P02): the free tier is a real model (the player's: the lineup's cheapest to serve), not a
   // student one year below; with a lineup it sits below the consumer model's fit.
   check(bad === 0 && near(mix.consumer.US.freeFit[pi], ft.fit, 1e-6) && gap >= -1e-9 && (!chat.lineup?.length || gap > 0),
     'A7 every lab\'s free tier is a real model of its lineup at or below its consumer model\'s fit (below with a lineup); users choose on it',
@@ -467,11 +468,10 @@ for (const d of [400, 900]) {
     if (!near(cm.target[i] / cm.target[j], want, 1e-9)) bad++;
   }
   const t0 = cm.target[pi];
-  const mini = cloneVersion(s, v0, 'VH1', { variant: 'mini', build: { ...v0.build!, dg: (v0.build?.dg ?? 0) - 1 } });
-  chat.lineup = [mini.id];
-  chat.freeTierId = mini.id;
+  const mini = cloneVersion(s, v0, 'VH1', { variant: 'mini', fpt: v0.fpt / 2, build: { ...v0.build!, dg: (v0.build?.dg ?? 0) - 1 } });
+  chat.lineup = [mini.id]; // a worse model, half the main model's cost: the lineup's cheapest, so the free tier
   const tWorse = worldMix(s).consumer.US.target[pi];
-  chat.freeTierId = chat.versionId;
+  delete chat.lineup; // the main model alone: the free tier is the main model
   const tMain = worldMix(s).consumer.US.target[pi];
   check(rv.length >= 3 && bad === 0 && tWorse < t0 * 0.999 && tMain > t0,
     'H1 users choose by the ratio of free tiers\' coverage: shares\' odds = brand × access × (coverage ratio)^CHAT_BETA; a worse free tier gets fewer users, the main model as the free tier more',
@@ -482,18 +482,46 @@ for (const d of [400, 900]) {
   const s = fresh();
   const chat = prod(s, 'consumer');
   const v0 = versionById(s, chat.versionId)!;
-  const mini = cloneVersion(s, v0, 'VH2', { variant: 'mini', build: { ...v0.build!, dg: (v0.build?.dg ?? 0) - 1 } });
-  chat.lineup = [mini.id];
-  chat.freeTierId = chat.versionId;
+  const mini = cloneVersion(s, v0, 'VH2', { variant: 'mini', fpt: v0.fpt / 2, build: { ...v0.build!, dg: (v0.build?.dg ?? 0) - 1 } });
+  delete chat.lineup; // the main model alone: the free tier is the main model, gap 0
   const pi = worldMix(s).providers.findIndex((p) => p.key === 'player');
   const m0 = worldMix(s).consumer.US;
-  chat.freeTierId = mini.id;
+  chat.lineup = [mini.id]; // a worse model at half the cost is the lineup's cheapest: the free tier
   const m1 = worldMix(s).consumer.US;
   const formula = (m: typeof m0) => paidShareTarget(m.gap[pi], m.prices[pi], m.going);
   check(near(m0.gap[pi], 0, 1e-9) && m1.gap[pi] > 0.01 && m1.paidTarget[pi] > m0.paidTarget[pi] && near(m0.paidTarget[pi], formula(m0), 1e-9) && near(m1.paidTarget[pi], formula(m1), 1e-9)
     && paidShareTarget(0.1, 1.5 * m1.going, m1.going) < paidShareTarget(0.1, m1.going, m1.going) && paidShareTarget(0.1, 0.5 * m1.going, m1.going) > paidShareTarget(0.1, m1.going, m1.going),
     'H2 the paid-share target rises with the paid–free gap (free tier = the main model: gap 0) and falls with a price above the going price',
     `gap ${m0.gap[pi].toFixed(3)} → ${m1.gap[pi].toFixed(3)}, target ${(m0.paidTarget[pi] * 100).toFixed(2)}% → ${(m1.paidTarget[pi] * 100).toFixed(2)}%`);
+}
+{
+  // H2b the player's Chat free tier is the cheapest model to serve in its lineup (designer, 2026-11-30): the main model
+  // alone → the main model; a cheaper lineup model, in any position → that one; a dearer one changes nothing; free users'
+  // compute follows the free tier's cost; the product card's "serves" column says the same.
+  const s = fresh();
+  const chat = prod(s, 'consumer');
+  const v0 = versionById(s, chat.versionId)!;
+  const cheap = cloneVersion(s, v0, 'VF1', { variant: 'mini', fpt: v0.fpt / 4 });
+  const cheaper = cloneVersion(s, v0, 'VF2', { variant: 'mini', fpt: v0.fpt / 10 });
+  const dear = cloneVersion(s, v0, 'VF3', { variant: 'mini', fpt: v0.fpt * 2 });
+  const freeOf = () => chatFreeTier(s, chat)!.id;
+  const need = () => revenueReadout(s).deps.find((z) => z.id === chat.id)!.needFree ?? 0;
+  const serves = (id: string) => productCardView(s, chat.id)!.lineup.find((r) => r.id === id)?.serves;
+  delete chat.lineup;
+  const alone = freeOf();
+  const needAlone = need();
+  chat.lineup = [dear.id, cheap.id];
+  const one = freeOf();
+  const needCheap = need();
+  chat.lineup = [cheap.id, dear.id, cheaper.id];
+  const two = freeOf();
+  const servesRows = [serves(v0.id), serves(cheap.id), serves(cheaper.id), serves(dear.id)];
+  chat.lineup = [cheaper.id, cheap.id, dear.id];
+  const reordered = freeOf();
+  check(alone === v0.id && one === cheap.id && two === cheaper.id && reordered === cheaper.id && needCheap < needAlone * 0.5
+    && servesRows.join() === ['paying', 'nobody', 'free', 'nobody'].join(),
+    'H2b Chat free tier (yours) is the cheapest model to serve in its lineup (any order; the main model alone otherwise), the free-user compute follows its cost, and the lineup rows say who each serves',
+    `free tier: alone ${alone}, [dear, cheap] ${one}, [cheap, dear, cheaper] ${two}, reordered ${reordered}; need ${needAlone.toFixed(0)} → ${needCheap.toFixed(0)} H100e; serves ${servesRows.join('/')}`);
 }
 {
   // H3 automatic usage limits: a subscriber's served month costs at most subShare of the plan price (and the share at the

@@ -326,8 +326,9 @@ check(usageT > 0 && usageTokensPerDay(sU, consumer) > 0 && usageTokensPerDay(sU,
     const x = revenueReadout(sU).deps.find((r) => r.id === d.id)!;
     return { tokens: Object.values(x.servedBy).reduce((p, q) => p + q, 0), need: x.needH100e };
   };
-  const base = readout({ ...consumer, lineup: ['A6mini'], freeTierId: main.id });
-  const small = readout({ ...consumer, lineup: ['A6mini'], freeTierId: 'A6mini' });
+  const { lineup: _own, ...alone } = consumer; // the main model alone: its free users run the main model
+  const base = readout(alone);
+  const small = readout({ ...consumer, lineup: ['A6mini'] }); // the lineup's cheapest model is the free tier
   sU.player.deployments[i] = consumer;
   sU.player.models.versions.pop();
   check(base.tokens > 0 && small.tokens >= base.tokens && small.need < base.need * 0.5,

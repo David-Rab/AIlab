@@ -108,7 +108,6 @@ function settle(s: GameStateV2): GameStateV2 {
 function swapped(s0: GameStateV2, dG: number, k: number): GameStateV2 {
   const s = structuredClone(s0);
   s.player.policies.upgradeToNewest = false;
-  s.player.policies.autoCheapTier = false;
   const api = prod(s, 'api')!;
   const v0 = s.player.models.versions.find((v) => v.id === api.versionId)!;
   const nv = JSON.parse(JSON.stringify(v0)) as ModelVersion & { domainDg?: Partial<Record<(typeof DOMAIN_IDS)[number], number>> };

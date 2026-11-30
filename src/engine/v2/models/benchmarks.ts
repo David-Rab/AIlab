@@ -210,7 +210,7 @@ export function runEvalSuite(s: GameStateV2, ctx: SystemCtx, versionId: string, 
   v.evals.recipeAt = inPlaceRecipe(s, v);
   v.evals.depth = depth;
   refitMeasured(s, v);
-  if (n === 1 && !v.autoTier) ctx.log('research', `First eval result: ${v.name}.`, 1, v.id, 'firstEval');
+  if (n === 1) ctx.log('research', `First eval result: ${v.name}.`, 1, v.id, 'firstEval');
   checkSaturation(s, ctx);
 }
 

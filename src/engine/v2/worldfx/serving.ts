@@ -26,7 +26,7 @@
 // coverage.
 import { controlOn } from '../safety/safeguards';
 import {
-  ATTENDED_AI_SHARE, BUSINESS_TOKENS, CHAT_WORK, CONSUMER_MKT, CONTROL_LAYER_DG, FREE_TIER, LINEUP, WIN_SHARE_FRACTION,
+  ATTENDED_AI_SHARE, BUSINESS_TOKENS, CHAT_WORK, CONSUMER_MKT, CONTROL_LAYER_DG, LINEUP, WIN_SHARE_FRACTION,
   SAFEGUARD_DG, SECTOR_REF, SECTOR_WORK, type TokenProfile,
 } from '../../../data/v2/serving';
 import { P05_ORCHESTRATION, TOOL_BY_ID, enablerNeed, type ToolId, type FeatureFx, type WorkScope } from '../../../data/v2/features';
@@ -451,30 +451,24 @@ export function productOffer(s: GameStateV2, d: Deployment, sid: SectorId, uses 
 /** H100e-hours per user-day of consumer chat on a model (paying users' or free users' usage); `tau` multiplies the
  *  output (reasoning) tokens: the model's τ (tokEff); `ud` the serving lab's decode utilisation. */
 export const chatHoursPerDay = (fpt: number, tok: TokenProfile, tau = 1, ud = U_DECODE) => computeHours(fpt, tok.input, tok.output * tau, ud);
-/** RD-P01a: the model in a Chat product's free-tier slot: Deployment.freeTierId when it is in the lineup (the main model
- *  or a lineup entry), else the cheapest model to serve (lowest FLOP per token) of the main model and its lineup that holds
- *  the main model's chat fit less FREE_TIER.oom (the rule every lab's free tier follows, A7). MARKET-V4 B5: without the
- *  hold, a lineup that collects every earlier cheap tier (the auto cheap-tier policy adds one per new main model) left the
- *  free tier on the start's tiny nano for the whole game, 1.9 OOM under the main model and falling behind it. */
+/** The model a Chat product's free users get: the cheapest to serve (lowest FLOP per token) of its main model and its
+ *  lineup. The player curates the lineup (a few models), so choosing the lineup chooses the free tier. The rival labs' and
+ *  China's free tiers are a background rule instead (mix.ts labFreeTier). */
 export function freeTierVersion(s: GameStateV2, d: Deployment): ModelVersion | undefined {
   const main = versionById(s, d.versionId);
   if (!main) return undefined;
-  const all = [main, ...lineupVersions(s, d)];
-  const set = d.freeTierId ? all.find((v) => v.id === d.freeTierId) : undefined;
-  if (set) return set;
   let best = main;
   let bf = flopPerToken(s, main);
-  const floor = sectorFit(s, main, 'CHAT') - FREE_TIER.oom;
-  for (const v of all) {
+  for (const v of lineupVersions(s, d)) {
     const f = flopPerToken(s, v);
-    if (f < bf && sectorFit(s, v, 'CHAT') >= floor) {
+    if (f < bf) {
       best = v;
       bf = f;
     }
   }
   return best;
 }
-/** A7 / RD-P01a: what the free users of the player's Chat product get: the real model in its free-tier slot
+/** A7 / RD-P01a: what the free users of the player's Chat product get: the cheapest model in its lineup
  *  (freeTierVersion; with only the main model, the main model at its real serving cost). Consumer-chat fit at the
  *  product's settings and features, FLOP per token and reasoning-token
  *  multiplier τ (tokEff). */

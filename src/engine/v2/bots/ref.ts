@@ -25,7 +25,7 @@ import { sectorFit, studentParamsFor } from '../worldfx/serving';
 import { flopPerToken, workFit } from '../departments/workfit';
 import { agentCompute, agentVersion, monitorBudget } from '../departments/agents';
 import { MONITOR_SAME } from '../../../data/v2/agents';
-import { FREE_TIER } from '../../../data/v2/serving';
+import { FREE_TIER, LINEUP } from '../../../data/v2/serving';
 import { positionOf } from '../../../data/v2/starts';
 import { PRODUCT_TOOLS } from '../../../data/v2/tools';
 import { deployGate } from '../models/deployments';
@@ -457,7 +457,6 @@ export function refPlay(s: GameStateV2, api: EngineApi, o: RefPlayOpts = {}): vo
   const iv = m.versions.find((v) => v.id === p.agents.capRoutine.versionId);
   if (!p.policies.autoEvaluate) tryAct(s, api, 'products.policy', { autoEvaluate: true });
   if (!p.policies.servingAuto) tryAct(s, api, 'products.policy', { servingAuto: true });
-  if (!p.policies.autoCheapTier) tryAct(s, api, 'products.policy', { autoCheapTier: true }); // RD-P01b: cheap tiers by the player's policy
 
   // A distilled mini about every 6 months, deployed to consumer and API (frontier stays internal), or the newest
   // full version for bots that release their frontier.
@@ -520,6 +519,7 @@ export function refPlay(s: GameStateV2, api: EngineApi, o: RefPlayOpts = {}): vo
   if (release === 'compete' && day % c.releaseEvery === 0) {
     competeRelease(s, api, cheapIds, c);
   }
+  if (day % c.releaseEvery === 0) curateLineups(s, api, c);
   if (pub) {
     const mL = (id: string) => m.versions.find((v) => v.id === id)?.evals.measuredL ?? 0;
     const pubL = pub.evals.measuredL ?? 0;
@@ -551,6 +551,35 @@ export function refPlay(s: GameStateV2, api: EngineApi, o: RefPlayOpts = {}): vo
     for (const v of minis.slice(c.keepMinis)) tryAct(s, api, 'retireVersion', { versionId: v.id });
     // A5: cheap tiers no product serves any more (retireVersion keeps the one in use).
     for (const id of cheapIds) if (m.versions.find((v) => v.id === id)?.status === 'ready') tryAct(s, api, 'retireVersion', { versionId: id });
+  }
+}
+
+/** The size of a cheap tier: the middle lineup rung, 1/5.7 of the main model's active parameters (data/v2/serving.ts LINEUP). */
+const CHEAP_TIER_RATIO = LINEUP.ratios[1];
+
+/**
+ * Lineup curation, as a sensible player keeps their lineups: a product holds its main model and the current cheap tier of
+ * that model. Chat's free users get the cheapest model in its lineup (worldfx/serving.ts freeTierVersion), so holding only
+ * the current generation's tier keeps the free tier current (an old generation's smaller model would stay the cheapest and
+ * fall behind the main model). When a product's main model has no cheap tier in its lineup, distil one (the launchDistill
+ * action a player uses, once per main model); once it is ready it becomes the lineup, which drops the superseded models.
+ * Until then the lineup stays as it is. The start lineup (V0's students, one of them the cheap tier) is left alone.
+ */
+function curateLineups(s: GameStateV2, api: EngineApi, c: RefBotSettings = DEFAULT_REF) {
+  const m = s.player.models;
+  for (const d of s.player.deployments) {
+    if (!c.productChannels.includes(d.channel) || d.status !== 'live') continue;
+    const main = versionById(s, d.versionId);
+    if (!main) continue;
+    const size = CHEAP_TIER_RATIO * paramsOfVersion(s, main);
+    const isTier = (x: { params?: number }) => Math.abs((x.params ?? 0) / size - 1) < 0.02;
+    const tiers = m.versions.filter((v) => v.variant === 'mini' && v.parentVersionId === main.id && isTier(v) && v.status !== 'retired' && v.status !== 'rolledBack');
+    if (tiers.some((v) => (d.lineup ?? []).includes(v.id))) continue;
+    const ready = tiers.find((v) => v.status === 'ready' || v.status === 'deployed');
+    if (ready) tryAct(s, api, 'product.update', { id: d.id, lineup: ready.id });
+    else if (!tiers.length && !m.runs.some((r) => r.kind === 'distill' && r.teacherVersionId === main.id && (r.status === 'running' || r.status === 'paused') && isTier({ params: r.studentParams }))) {
+      tryAct(s, api, 'launchDistill', { teacherVersionId: main.id, studentParams: size });
+    }
   }
 }
 
