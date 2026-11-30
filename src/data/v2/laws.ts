@@ -39,7 +39,7 @@ export const COND_LAWS: CondLawRow[] = [
   { id: 'licensing', name: 'Frontier licensing', on: 'concern above 70 for 90 days', off: 'concern below 55', effect: 'worldfx/sectors.ts frictionOf (+0.1 LEGAL, HEALTH, FIN in the US); reportingLaw' },
   { id: 'relief', name: 'Worker relief', on: 'US unemployment up more than 1 point in 12 months', off: 'the rise under 0.5 points', effect: 'worldfx/sectors.ts retrainOf (+0.2)' },
   { id: 'ubi', name: 'Basic income', on: 'relief held 182 days with the rise still above 1 point', off: 'never (sticky)', effect: 'worldfx/sectors.ts displaced-pool exit x3; endings/scoring.ts' },
-  { id: 'hitl', name: 'Human-in-the-loop mandate', on: 'a leaked misalignment memo or a run of severe incidents, with concern above 75', off: 'concern below 55', effect: 'worldfx/sectors.ts AI substitution capped' },
+  { id: 'hitl', name: 'Human-in-the-loop mandate', on: 'a leaked misalignment memo or a run of severe incidents, with concern above 75', off: 'concern below 55', effect: 'worldfx/mix.ts US leverage capped at attended use' },
   { id: 'sez', name: 'Special economic zones', on: 'a superhuman AI researcher seen, concern below 60', off: 'concern above 70', effect: 'worldfx/robots.ts SEZ factories; techtree "needs sez"' },
   { id: 'fdaFastTrack', name: 'FDA fast track', on: 'an AI drug pipeline (W03) and security stage 1', off: 'never (sticky)', effect: 'worldfx/techtree.ts health lag x0.5' },
 ];

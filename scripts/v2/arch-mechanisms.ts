@@ -13,7 +13,7 @@
 //               `note` says how it differs; a mechanism found in only one of them says so in `note`.
 //
 // Sources, in order: design/MODEL-V3.md, design/FINANCE-V3.md, design/corp/CORPORATE.md, design/DATACENTERS.md,
-// design/MARKET.md (lab side), design/V2-SPEC.md (lab sections), design/world/OUTSIDE-WORLD.md §8 (the player's levers);
+// design/archive/MARKET.md (lab side), design/V2-SPEC.md (lab sections), design/world/OUTSIDE-WORLD.md §8 (the player's levers);
 // the engine's registry (src/engine/v2/core/registry.ts SYSTEMS, ACTIONS) and the lab systems/actions it lists;
 // balance/targets.ts (133 targets); design/arch/INPUT-MAP.md (recorded paths).
 // Left out by the brief: UI-only code, bots, the events catalog text, endings (Retire, ending checks).
@@ -506,14 +506,14 @@ export const MECHANISMS: Mechanism[] = [
     id: 'launch', label: 'Launches pass the deploy gate', cadence: 'on action',
     what: 'A product (channel, model line-up, price stance, safeguards, usage terms) goes live only if no evaluation, oversight review, charter, framework hold or commitment refuses it; engineers build the launch.',
     inputs: ['chProduct', 'chNoDropIn', 'versions', 'evalTasks', 'usgovRequirements', 'charterBlock', 'frameworkHolds', 'commitments', 'buildQueue'], outputs: ['deployments', 'buildQueue'],
-    spec: 'design/MODEL-V3.md §7.1; design/MARKET.md M1, M5-M6, M10', code: `${E}models/deployments.ts:deploy / deployGate; ${E}models/productOps.ts:product.launch / product.update / product.retire`,
+    spec: 'design/MODEL-V3.md §7.1; design/archive/MARKET.md M1, M5-M6, M10', code: `${E}models/deployments.ts:deploy / deployGate; ${E}models/productOps.ts:product.launch / product.update / product.retire`,
     note: 'MODEL-V3 §7.3 has budget/standard/premium markups; MARKET M6 (built) has two stances, Best profit and Win share; prices are set in the product market.',
   },
   {
     id: 'tools', label: 'Tools extend what products do', cadence: 'on action',
     what: 'A tool unlocked by research is built by engineers for cash, then needs upkeep; it opens work types or sectors, extends horizon or adds a scaffold gain on its product.',
     inputs: ['chTools', 'knownIdeas', 'buildQueue', 'cash'], outputs: ['deployments', 'buildQueue', 'cash'],
-    spec: 'design/MODEL-V3.md §7.2; design/MARKET.md M9, M14', code: `${E}models/productOps.ts:feature.build / feature.toggle`,
+    spec: 'design/MODEL-V3.md §7.2; design/archive/MARKET.md M9, M14', code: `${E}models/productOps.ts:feature.build / feature.toggle`,
     note: 'MODEL-V3 §7.2 has a thinking-effort feature; MARKET M8 removed it (effort fixed at max).',
   },
   {
@@ -527,7 +527,7 @@ export const MECHANISMS: Mechanism[] = [
     id: 'serving', label: 'Serving compute is split among products', cadence: 'daily',
     what: 'Auto: the serving pool serves the products earning most per H100e first and spreads spare by need; manual: the player\'s serving shares. A short product rations at its list price.',
     inputs: ['poolServing', 'chServing', 'servingNeed', 'productRevenue', 'frameworkHolds'], outputs: ['servingCompute'],
-    spec: 'design/MARKET.md M7 (Capacity); design/MODEL-V3.md §7.3', code: `${E}worldfx/revenue.ts:applyRevenue (servingPool); ${E}models/deployments.ts:setServing`,
+    spec: 'design/archive/MARKET.md M7 (Capacity); design/MODEL-V3.md §7.3', code: `${E}worldfx/revenue.ts:applyRevenue (servingPool); ${E}models/deployments.ts:setServing`,
     note: 'Runs inside the product market\'s revenue system, which also writes the lab\'s deployments (INPUT-REVIEW §2).',
   },
   {

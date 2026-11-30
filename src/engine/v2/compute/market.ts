@@ -1,5 +1,6 @@
 // Chip market: supply pipelines, clearing, prices, rationing, deliveries, geo shocks (V2-SPEC §3.8; research/15 §1.2).
 // Owner: WS3. Quarterly. Units: H100e, prices $K per H100e, money $B.
+import { CHIP_HOURS_PER_YEAR } from '../../../data/v2/workTypes';
 import { CAPEX_LEASE, COMPONENTS, DEBT_SIZING, EXPORT_POLICY, FIRM_TERMS, LESSOR, MARKET } from '../../../data/v2/deals';
 import { WORLD_START, refCapCompute } from '../../../data/world';
 import { asV1World } from '../world/calibration';
@@ -67,11 +68,11 @@ export function initialMarket(): ChipMarket {
 export function tcoPerYear(listPrice: number, kW: number): number {
   const chips = listPrice * (1 + MARKET.networkShare);
   const facility = 10 * kW; // $10B per GW facility = $10K per kW
-  const power = (kW * 8760 * 0.083) / 1000;
+  const power = (kW * CHIP_HOURS_PER_YEAR * 0.083) / 1000;
   return chips / MARKET.chipLifeY + facility / MARKET.facilityLifeY + power + 0.03 * (chips + facility) + (MARKET.wacc * (chips + facility)) / 2;
 }
-/** r_base: rental $/H100e-hour = owned TCO × 1.6 / 8760 [R15]. */
-export const rentalBase = (listPrice: number, kW: number) => (tcoPerYear(listPrice, kW) * MARKET.cloudMult * 1000) / 8760;
+/** r_base: rental $/H100e-hour = owned TCO × 1.6 / CHIP_HOURS_PER_YEAR [R15]. */
+export const rentalBase = (listPrice: number, kW: number) => (tcoPerYear(listPrice, kW) * MARKET.cloudMult * 1000) / CHIP_HOURS_PER_YEAR;
 /** Spot rental r_t = r_base · (D/S)^0.8 [R15]. */
 export const spotRental = (rBase: number, ds: number) => rBase * Math.pow(Math.max(0.05, ds), MARKET.spotElasticity);
 /** Cloud contract price, $K per H100e-year (1.6 × owned TCO) [R15]. */
@@ -97,7 +98,7 @@ export function expectedCloudPrice(s: GameStateV2, k: number): number {
   return tcoPerYear(expectedListPrice(s.market, k), kWPerH100eAt(s.power.kWPerH100e, k)) * MARKET.cloudMult;
 }
 /** Cancellable cloud ($K per H100e-year): indexed to today's spot rental × 1.15, re-priced every quarter (kept). */
-export const cancellablePricePerYear = (s: GameStateV2) => (s.market.rental * 8760 * FIRM_TERMS.cancellableMult) / 1000;
+export const cancellablePricePerYear = (s: GameStateV2) => (s.market.rental * CHIP_HOURS_PER_YEAR * FIRM_TERMS.cancellableMult) / 1000;
 
 // ───────────────────────────── Demand ─────────────────────────────
 

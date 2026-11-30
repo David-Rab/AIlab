@@ -5,6 +5,7 @@
 // `mult × refTotal(t)` online compute: chips 2–3 quarters ahead, sites ~6 quarters ahead (leased while a lessor will
 // fund them, FIN1), colocation and one-year neocloud capacity for near-term gaps; it raises equity when its cash
 // projection runs short, on the milestone it is surest to hit (FIN2), and borrows on the credit line when short.
+import { CHIP_HOURS_PER_YEAR } from '../../../data/v2/workTypes';
 import { CAMPUS, PARTNERS, SITE_MIN_MW, SITE_TIERS, type CampusBuildings } from '../../../data/v2/deals';
 import { POSITION_BY_ID, positionOf } from '../../../data/v2/starts';
 import { ownerFunded } from './control';
@@ -197,7 +198,7 @@ export function financeAutopilot(s: GameStateV2, o0: AutopilotOpts = REF_AUTOPIL
   // Last resort before insolvency: sell owned chips to cover a quarter's shortfall (a CEO who keeps the company).
   // (A division cannot go broke: it never sells its compute, R9.)
   if (f.state === 'distress' && !ownerFunded(s) && f.cash < Math.max(1, 0.5 * runwayOf(s).burnQ)) {
-    const perH = (s.market.rental * 8760 * 1.5) / 1e9; // fin.sellChips resale value per H100e ($B)
+    const perH = (s.market.rental * CHIP_HOURS_PER_YEAR * 1.5) / 1e9; // fin.sellChips resale value per H100e ($B)
     const need = Math.max(1, runwayOf(s).burnQ) - f.cash;
     if (perH > 0 && need > 0) tryAct('fin.sellChips', { qty: Math.max(1e4, need / perH) });
   }

@@ -287,8 +287,8 @@ export function ModelCard({ s, v }: { s: GameStateV2; v: ModelVersion }) {
         <span className="sp" />
         <button className={`tr-link ${drawer === 'bench' ? 'on' : ''}`} data-test="card-bench" onClick={() => toggle('bench')}>Benchmarks {nBench} <ChevronRight size={11} /></button>
         <button className={`tr-link ${drawer === 'trained' ? 'on' : ''}`} data-test="card-trained" onClick={() => toggle('trained')}>Trained with <ChevronRight size={11} /></button>
-        <Tip content={() => <TipCard title={<Term id="useHourCost">Cost per hour of work</Term>} value={`${F.usd(cost.hour)}/h`} rows={[{ label: <Term id="agentHour">Cost per agent-hour</Term>, value: F.usd(cost.agentHour) }, { label: <Term id="h100e">$ per H100e-hour</Term>, value: F.usd(cost.perH100eHour) }]} footer="Before markup and tool costs; prices per product are on Products.">Bigger models, longer reasoning and less serving know-how cost more per hour.</TipCard>}>
-          <span className="tr-link" data-test="card-cost"><Term id="useHourCost">Cost per hour of work</Term> <b className="num">{F.usd(cost.hour)}</b></span>
+        <Tip content={() => <TipCard title={<Term id="useHourCost">Cost per hour of work</Term>} value={`${F.usd(cost.workHour)}/h`} rows={[{ label: <Term id="h100e">$ per H100e-hour</Term>, value: F.usd(cost.perH100eHour) }]} footer="Before markup and tool costs; prices per product are on Products.">Bigger models, longer reasoning and less serving know-how cost more per hour.</TipCard>}>
+          <span className="tr-link" data-test="card-cost"><Term id="useHourCost">Cost per hour of work</Term> <b className="num">{F.usd(cost.workHour)}</b></span>
         </Tip>
         <button className={`tr-link ${drawer === 'actions' ? 'on' : ''}`} data-test="card-actions" onClick={() => toggle('actions')}>Actions <ChevronRight size={11} /></button>
       </div>

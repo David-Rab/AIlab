@@ -11,7 +11,7 @@ import { playerAttention, USGOV } from '../../src/engine/v2/world/usgov';
 import { publicMilestones, usLeadOverChina } from '../../src/engine/v2/world/observe';
 import { taiwanHazardQ } from '../../src/engine/v2/compute/market';
 import { poolsOf } from '../../src/engine/v2/compute/power';
-import { refYear } from '../../src/engine/v2/npc/shocks';
+import { refYear } from '../../src/engine/v2/npc/reference';
 import { signCommitment } from '../../src/engine/v2/actors/commitments';
 import { endingsSystem } from '../../src/engine/v2/endings/endings';
 import { securitySystem } from '../../src/engine/v2/security/security';

@@ -10,7 +10,7 @@
 //   Impact ramps as a logistic over Lag years after discovery, compressed by fast-track/in-silico trials (health)
 //   and SEZs (physical goods).
 // The player's moonshot adds S_player = M_sci(internal)·computeShare·10 [D] and opens the gate to the internal model.
-import { TECH_BY_ID, WORLD_TECHS, type TechEffects, type WorldTechDef } from '../../../data/v2/techs';
+import { TECH_BY_ID, WORLD_TECHS, type WorldTechDef } from '../../../data/v2/techs';
 import { internalVersion } from '../models/labs';
 import { domainRefShift, domainScaleGs, gOfLevel, gOfV2Level, levelOfG, oomPerLevel, v2LevelGate } from '../models/capability';
 import type { DomainId, GameStateV2, SystemCtx, TimelineWorld } from '../types';
@@ -21,6 +21,7 @@ import { lawsInForce } from '../../../data/v2/laws';
 import { USGOV } from '../world/usgov';
 
 export { techRamp };
+export { worldTechEffects } from './techEffects';
 
 /** S_player = M_sci(internal)·share·MOONSHOT_K (10% of compute at internal L_sci 12 ≈ +6 S). [D] */
 export const MOONSHOT_K = 10;
@@ -102,19 +103,6 @@ export function effectiveLag(s: GameStateV2, t: WorldTechDef): number {
   if (t.lagChannel === 'physical' && s.world.robots.sezOpen) lag *= 0.3;
   return lag;
 }
-
-/** Summed effects of all technologies at their current ramp. WS1 reads `computeEff`; macro reads `g`. */
-export function worldTechEffects(s: GameStateV2): Required<TechEffects> {
-  const out: Required<TechEffects> = { g: 0, expCap: 0, sciQ: 0, energy: 0, physFloor: 0, logPhys: 0, benefit: 0, computeEff: 0, persuasion: 0, milP: 0, infraP: 0 };
-  const techs = s.world.techs;
-  for (const [id, k, x] of EFFECT_LIST) {
-    const r = techs[id]?.ramp ?? 0;
-    if (r) out[k] += x * r;
-  }
-  return out;
-}
-const EFFECT_LIST: [string, keyof TechEffects, number][] = WORLD_TECHS.flatMap((t) =>
-  (Object.entries(t.effects) as [keyof TechEffects, number][]).map(([k, x]) => [t.id, k, x] as [string, keyof TechEffects, number]));
 
 /** Risk exposure 0..1 of a risk technology given the best accessible domain G (R16 §3.1 "Risks"; RD-P04b: v2's level
  *  gates through the one λ; CAL2-X: R16's BIO 10 / CYBER 8 / SOCIAL 12 are v2 levels → v2LevelGate). */

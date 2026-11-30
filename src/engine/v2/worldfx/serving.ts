@@ -1,18 +1,23 @@
 // Serving economics and sector work on work types (model v3 V4: design/MODEL-V3.md §6, §7.2–7.4; design/archive/V3-BUILD.md
 // "V4" and "V4 notes"). Owner: WS5. Data: src/data/v2/serving.ts.
 //
-//   cost per work-hour  c = H100e-hours per work-hour × $ per H100e-hour (market rental: the opportunity cost of a chip)
-//   H100e-h per w-hour  = FLOP per token (2·N_active of the served version) × (input ÷ U_prefill + output ÷ U_decode)
-//                         ÷ peak FLOP/s ÷ 3600, tokens per work-hour by work type × scaffolds
-//   capacity            = serving H100e × 8766 h ÷ (H100e-hours per work-hour)   (work-hours per year)
-//   price               MK-6 (design/MARKET.md M5): set per region in worldfx/mix.ts, p = min(c + M, value) per adopted
-//                         task-hour (never below c), M the seller's Nash–Bertrand margin; an adopted hour saves
-//                         (α + (1 − α)·g_aug) hours of the sector's work (substituted vs augmented), so value = wage × that.
-//                         The offer here carries price = markup × c with markup 1 for those sellers (OPEN_MARKUP for
+//   cost per work-hour  c = H100e-hours per work-hour × $ per H100e-hour (the market's serving cost: cloud price on the R11
+//                         TCO path, smooth; not today's spot rental, which falls in steps; the player's own compute costs
+//                         are elsewhere)
+//   H100e-h per w-hour  = FLOP per token (2·N_active of the served version) × ((uncached input + 0.1 × cache reads)
+//                         ÷ U_prefill + output × τ ÷ U_decode) ÷ peak FLOP/s ÷ 3600 on BUSINESS_TOKENS per work-hour
+//                         (the sourced developer-day ÷ D, × the frontier-horizon growth: workComputeHours)
+//   capacity            = serving H100e × CHIP_HOURS_PER_YEAR ÷ (H100e-hours per work-hour)   (work-hours per year)
+//   price               MARKET-V4 B4: set per region in worldfx/mix.ts, the going rate for the hours a tier does
+//                         (worldfx/prices.ts) within its cost × PRICE_FLOOR and the value of an hour at its level. The
+//                         offer here carries price = markup × c with markup 1 for those sellers (OPEN_MARKUP for
 //                         open-weight hosts, priced near cost)
-//   A2c agent work      k = a·λ agent-hours per supervising hour, λ = 1/(c/h80 + ρ(1 − a) + m), × the buyer's gate; price per
-//                         agent-hour = min(cost on the autonomous profile × p/c, wage) (mix.ts: the tier's price-to-cost ratio);
-//                         seat price = seat serving cost + the seller's seat margin (MK-9 mix.ts; data/v2/serving.ts SEATS)
+//   buyer's cost        price + wage ÷ λ per work-hour (λ = 1/(c/h80 + ρ(1 − a) + m), the work-hours one person-hour
+//                         directs and reviews, departments/workfit.ts lambdaOf) and the cost gate σ(ln(wage ÷ that)/kSpread)
+//                         against doing it by hand (buyerCostOf)
+//   attended            where a person attends every AI work-hour (a product's no-drop-in usage policy here; the US
+//                         human-in-the-loop law in mix.ts) AI does at most ATTENDED_AI_SHARE of the work it could
+//                         (Offer.autonomy)
 //   sector coverage     a = σ((fit − θ_s)/s) × p(H_s | h50): the work-type function of V3 (departments/workfit.ts) with
 //                         the sector's median professional as reference (θ_s, SECTOR_REF), fit = Σ ω_d G_d + ΔG(safeguards,
 //                         scaffolds), h50 × horizon extenders
@@ -21,22 +26,23 @@
 // coverage.
 import { controlOn } from '../safety/safeguards';
 import {
-  AGENT_WORK, CHAT_WORK, CONSUMER_MKT, CONTROL_LAYER_DG, consumerPlanPrice, LINEUP, WIN_SHARE_FRACTION,
-  SAFEGUARD_DG, SECTOR_REF, SECTOR_WORK, TOKENS, type TokenProfile,
+  ATTENDED_AI_SHARE, BUSINESS_TOKENS, CHAT_WORK, CONSUMER_MKT, CONTROL_LAYER_DG, FREE_TIER, LINEUP, WIN_SHARE_FRACTION,
+  SAFEGUARD_DG, SECTOR_REF, SECTOR_WORK, type TokenProfile,
 } from '../../../data/v2/serving';
 import { P05_ORCHESTRATION, TOOL_BY_ID, enablerNeed, type ToolId, type FeatureFx, type WorkScope } from '../../../data/v2/features';
-import { AGENT_TASK_HOURS, PRODUCT_TOOLS, PRODUCT_TOOL_BY_ID, type ProductToolId } from '../../../data/v2/tools';
+import { MARKET } from '../../../data/v2/deals';
+import { PRODUCT_TOOLS, PRODUCT_TOOL_BY_ID, type ProductToolId } from '../../../data/v2/tools';
 import { ECON, REGION_SCALE, SECTORS } from '../../../data/v2/sectors';
 import { DISTILL, REFERENCE_BASE, PARAM_RANGE } from '../../../data/v2/runDesign';
-import { ASSIST, COVER, H80_OVER_H50, PEAK_FLOPS, TOK_MIN, TOK_PER_RL_OOM, U_DECODE, U_PREFILL, type WorkTypeId } from '../../../data/v2/workTypes';
-import { dollarsPerH100eHour, domainG, flopPerToken, pSuccess, workFit } from '../departments/workfit';
-import { gV0, h50Of } from '../models/capability';
+import { COVER, TOK_MIN, TOK_PER_RL_OOM, U_DECODE, type WorkTypeId } from '../../../data/v2/workTypes';
+import { computeHours, computeHoursPerWorkHour, domainG, flopPerToken, lambdaOf, pSuccess, tcoDollarsPerH100eHour, workFit } from '../departments/workfit';
+import { gV0, h50Growth, h50Of } from '../models/capability';
+import { refGAt, refYear } from '../npc/reference';
 import { fptOfSimpleModel } from '../npc/model';
 import { versionById } from '../models/labs';
-import { activeFeatures, agentModeOn, agentsGate } from '../models/products';
+import { activeFeatures } from '../models/products';
 import { adopted } from '../models/paradigms';
 import { decodeUtilNow, rlGOfBuild } from '../models/stacks';
-import { savedAt, seatHoursPerMonth } from './use';
 import type { Deployment, DomainId, GameStateV2, ModelVersion, RegionId, SectorId, SimpleModel, TimelineWorld } from '../types';
 
 const sig = (x: number) => 1 / (1 + Math.exp(-x));
@@ -46,9 +52,7 @@ type Fitted = Pick<ModelVersion, 'G' | 'build'>;
 
 /** H100e-hours of serving per human work-hour at FLOP per token `fpt` and a token profile (FLOP-bearing tokens), at
  *  decode utilisation `ud` (the serving lab's: D10 stacks.ts decodeUtilOf; the 2025 reference 0.07 by default). */
-export const h100eHoursPer = (fpt: number, tok: TokenProfile, ud = U_DECODE) => (fpt * (tok.input / U_PREFILL + tok.output / ud)) / PEAK_FLOPS / 3600;
-/** The same without a profile object (hot loops). */
-const hphOf = (fpt: number, tin: number, tout: number, ud: number) => (fpt * (tin / U_PREFILL + tout / ud)) / PEAK_FLOPS / 3600;
+export const h100eHoursPer = (fpt: number, tok: TokenProfile, ud = U_DECODE) => computeHours(fpt, tok.input, tok.output, ud);
 
 /** Model v3 D10: a model's reasoning-token multiplier τ: the output tokens it needs for the same answer, relative to the
  *  2025 profiles, 10^(−TOK_PER_RL_OOM × its RL recipe's G-equivalent), ≥ TOK_MIN. Player versions read their build (the
@@ -60,16 +64,52 @@ export function tokEff(v: { build?: { eRL: number; aRL?: number; flopPre: number
   const g = v.build ? rlGOfBuild(v.build) : v.rlG ?? 0;
   return g > 0 ? Math.max(TOK_MIN, Math.pow(10, -TOK_PER_RL_OOM * g)) : 1;
 }
-/** $ per H100e-hour of serving (the market rental: what the chip-hour would fetch). */
-export const serveDollarsPerHour = (s: GameStateV2) => dollarsPerH100eHour(s);
-/** B4 (readout only): serving cost of a model at FLOP per token `fpt` for one hour of use (an assisted work-hour,
- *  TOKENS.assisted) and one agent-hour (TOKENS.autonomous), at today's $ per H100e-hour; before any markup or feature
- *  token multiplier. */
-export function useHourCost(s: GameStateV2, fpt: number, tau = 1, ud = decodeUtilNow(s)): { hour: number; agentHour: number; perH100eHour: number } {
+/** $ per H100e-hour of serving in the market (offers' costs, going rates, plan costs, product cards): what a chip-hour
+ *  rents for in the cloud, MARKET.cloudMult (1.6, R15) × the R11 owned-TCO path ($2.56 at mid-2025, −20% a year; MARKET-V4
+ *  B5 calibration: the compute market's spot rental falls in unsourced steps, $2.02 → 0.65 → 0.25 → 0.11 over four
+ *  years, and prices would follow them). The player's compute rental and finance do not read it. */
+export const serveDollarsPerHour = (s: GameStateV2) => MARKET.cloudMult * tcoDollarsPerH100eHour(s);
+
+/** Tokens per business work-hour today (BUSINESS_TOKENS): the developer-day's ÷ D, × `growth` (tokenGrowth). */
+export function businessTokens(growth: number): { cacheRead: number; input: number; output: number } {
+  const B = BUSINESS_TOKENS;
+  const k = growth / B.workHoursPerDevDay;
+  return { cacheRead: B.perDevDay.cacheRead * k, input: B.perDevDay.input * k, output: B.perDevDay.output * k };
+}
+/** Billed tokens per business work-hour on a model of reasoning factor τ (cache reads + uncached input + output × τ). */
+export function billedTokensPerWorkHour(growth: number, tau = 1): number {
+  const t = businessTokens(growth);
+  return t.cacheRead + t.input + t.output * tau;
+}
+/** H100e-hours of serving per business work-hour on a model at FLOP per token `fpt`, reasoning factor `tau` and decode
+ *  utilisation `ud`: cache reads at BUSINESS_TOKENS.cacheReadCost of an uncached input token. */
+export function workComputeHours(fpt: number, tau: number, ud: number, growth: number): number {
+  const t = businessTokens(growth);
+  return computeHours(fpt, t.input + BUSINESS_TOKENS.cacheReadCost * t.cacheRead, t.output * tau, ud);
+}
+const growthMemo = new Map<number, { w: TimelineWorld; y: number; g: number }>();
+/** Growth of use per person from a profile's date (MARKET-V4 B5: one helper for business work-hours and consumer chat):
+ *  (h50 of the continuous reference frontier today ÷ its h50 at `year0`)^BUSINESS_TOKENS.growthExp, on the reference clock
+ *  (npc/reference.ts refGAt; frontier-path principle: models are snapshots trailing it, and the frontier itself is smooth,
+ *  so costs and prices do not jump at releases). */
+export function tokenGrowthSince(s: GameStateV2, year0: number): number {
+  const w = s.hidden.timeline;
+  const y = refYear(s);
+  const hit = growthMemo.get(year0);
+  if (hit && hit.w === w && hit.y === y) return hit.g;
+  const x = (yr: number) => refGAt(s, yr) - gV0(w);
+  const g = Math.pow(h50Growth(w, x(y)) / h50Growth(w, x(year0)), BUSINESS_TOKENS.growthExp);
+  growthMemo.set(year0, { w, y, g });
+  return g;
+}
+/** Growth of tokens per business work-hour (BUSINESS_TOKENS): since the profile's date. */
+export const tokenGrowth = (s: GameStateV2) => tokenGrowthSince(s, BUSINESS_TOKENS.profileYear);
+/** Readout only: what one work-hour of the lab's internal agents costs to serve ($) on a model at FLOP per token `fpt`,
+ *  reasoning-token factor `tau` and decode utilisation `ud` (computeHoursPerWorkHour × the market's $ per H100e-hour),
+ *  before any markup; with the $ per H100e-hour it is priced at. */
+export function useHourCost(s: GameStateV2, fpt: number, tau = 1, ud = decodeUtilNow(s)): { workHour: number; perH100eHour: number } {
   const usd = serveDollarsPerHour(s);
-  const a = TOKENS.assisted;
-  const g = TOKENS.autonomous;
-  return { hour: hphOf(fpt, a.input, a.output * tau, ud) * usd, agentHour: hphOf(fpt, g.input, g.output * tau, ud) * usd, perH100eHour: usd };
+  return { workHour: computeHoursPerWorkHour(fpt, tau, ud) * usd, perH100eHour: usd };
 }
 
 /** Active parameters of the smallest student of a teacher with `nT` active parameters that lands at most `gap` OOM below
@@ -167,21 +207,16 @@ export function fxOn(fx: FeatureFx[], wt: SectorId | WorkTypeId | 'CHAT'): WorkF
  *  sectors is its scaffold here). */
 export const productFx = (s: GameStateV2, d: Deployment): FeatureFx[] => activeFeatures(s, d).flatMap((f) => f.fx);
 /** MK-11 (M11): a rival's or China's offer opts from its lab's product tools (RivalLab.tools): the same typed effects
- *  as the player's (scaffold ΔG and tokens, horizon ×) on one work type, and whether it sells agent-hours: Agent mode
- *  among its tools and its model's horizon on the sector's work ≥ AGENT_TASK_HOURS (its simplest form: the true h50,
- *  a rival measures its own). */
-export function labToolOpts(s: GameStateV2, tools: readonly string[] | undefined, sid: SectorId | 'CHAT', v?: Fitted): Pick<OfferOpts, 'dG' | 'hMult' | 'tok' | 'agents'> {
+ *  as the player's (scaffold ΔG, horizon ×; no token multiplier: the business token profile is already agentic) on one
+ *  work type. */
+export function labToolOpts(tools: readonly string[] | undefined, sid: SectorId | 'CHAT'): Pick<OfferOpts, 'dG' | 'hMult'> {
   const fx: FeatureFx[] = [];
-  let agent = false;
   for (const id of tools ?? []) {
     const t = PRODUCT_TOOL_BY_ID[id as ProductToolId];
-    if (!t) continue;
-    fx.push(...t.fx);
-    if (t.agentGateH !== undefined) agent = true;
+    if (t) fx.push(...t.fx);
   }
   const x = fxOn(fx, sid);
-  const agents = agent && sid !== 'CHAT' && !!v && sectorH50(s, v, sid, x.hMult) >= AGENT_TASK_HOURS * 60;
-  return { dG: x.dG, hMult: x.hMult, tok: x.tok, agents };
+  return { dG: x.dG, hMult: x.hMult };
 }
 /** Typed effects on the lab's internal agents on an internal work type: the internal tools it owns (RD-A06, DD-03:
  *  data/v2/features.ts INTERNAL_TOOLS, built by engineers; product features act only inside their product's offer) and
@@ -230,35 +265,26 @@ export const productTools = (s: GameStateV2, d: Deployment): string[] => activeF
 
 /** One model a provider serves a segment with, and its usage share (a product's free tier blends in its mini). */
 export interface ModelUse { v: Fitted; fpt: number; w: number }
-/** What a provider offers on one sector's work: fit (OOM, usage-weighted), coverage, H100e-hours and cost per adopted
- *  task-hour ($), price per adopted task-hour before the value cap ($). A2c agent work: agent-hours per supervising hour
- *  before the buyer's gate (k = a·λ), agent-hours one supervising hour sustains (λ), H100e-hours, cost and price per
- *  agent-hour (autonomous profile, before the value cap); H100e-hours per seated (assisted) hour and the seat price per
- *  seat-month ($: its serving cost × markup; MK-9 mix.ts reprices it: seat cost + the seller's seat margin). */
-export interface Offer { fit: number; a: number; hph: number; cost: number; price: number; k: number; lam: number; hphAg: number; costAg: number; priceAg: number; hphAs: number; seat: number }
-/** ud: the serving lab's decode utilisation (D10; default the 2025 reference 0.07). */
-/** tools (RD-P07): the product tools the provider has; in a sector that needs an enabler it lacks, coverage × (1 − toolGap). */
-/** `agents` (MK-11): whether the offer sells autonomous agent-hours (Agent mode on and its gate passed: productOffer,
- *  labToolOpts); false: k = 0. Unset: computed as before (readouts of a model's own agent leverage). */
-/** `markup` (MK-6): the price over cost the offer carries before the seller's margin: 1 for the sellers that price by
- *  competition (mix.ts adds their margin M per region), OPEN_MARKUP for open-weight hosts. */
-export interface OfferOpts { dG?: number; hMult?: number; tok?: number; markup: number; rate: number; ud?: number; tools?: readonly string[]; agents?: boolean }
-
-/** Agent-hours one supervising human-hour sustains at coverage a and 50% horizon h50 (minutes): 1 / (c/h80 + ρ·(1 − a) +
- *  m) (AGENT_WORK). */
-export function agentLeverage(a: number, h50: number): number {
-  const h80 = Math.max(1e-6, (h50 * H80_OVER_H50) / 60);
-  return 1 / (AGENT_WORK.checkInH / h80 + ASSIST.review * (1 - Math.min(1, Math.max(0, a))) + AGENT_WORK.floorH);
-}
-
+/** What a provider offers on one sector's work, per WORK-HOUR: fit (OOM, usage-weighted), coverage a, H100e-hours, serving
+ *  cost and price ($) per work-hour (workComputeHours: the business token profile); λ, the work-hours one person-hour
+ *  directs (its review cost wage ÷ λ is the buyer's, buyerCostOf); `autonomy` the most of the work it could do that AI
+ *  does (1; ATTENDED_AI_SHARE where a person attends every AI work-hour). */
+export interface Offer { fit: number; a: number; hph: number; /** Output tokens one work-hour bills (business profile × the model's τ). */ tok: number; cost: number; price: number; lam: number; autonomy: number }
+/** ud: the serving lab's decode utilisation (D10; default the 2025 reference 0.07). tools (RD-P07): the product tools
+ *  the provider has; in a sector that needs an enabler it lacks, coverage × (1 − toolGap). `attended`: a person attends
+ *  every AI work-hour (the no-drop-in usage policy): autonomy ATTENDED_AI_SHARE.
+ *  `markup` (MK-6): the price over cost the offer carries before the seller's margin: 1 for the sellers that price by the
+ *  going rate (mix.ts prices them per region), OPEN_MARKUP for open-weight hosts. */
+export interface OfferOpts { dG?: number; hMult?: number; markup: number; rate: number; ud?: number; tools?: readonly string[]; attended?: boolean }
+/** f: fit; au: coverage; l: λ. */
 interface UseFit { f: number; au: number; l: number }
 function useFitOf(s: GameStateV2, w: TimelineWorld, v: Fitted, sid: SectorId | 'CHAT', hd: DomainId, dG: number, hm: number): UseFit {
   const f = sectorFit(s, v, sid) + dG;
   const h50 = h50Of(w, v, hd) * hm;
   const au = sectorCover(w, sid, f, h50);
-  return { f, au, l: agentLeverage(au, h50) };
+  return { f, au, l: lambdaOf(au, h50) };
 }
-/** P2: a model without a build (rivals', China's: known only by G) has the same fit, coverage and leverage on a work
+/** P2: a model without a build (rivals', China's: known only by G) has the same fit, coverage and λ on a work
  *  type for the same G, ΔG and horizon multiplier, so those are cached on exactly
  *  these inputs (per world). Player versions (with a build) are computed every time. */
 type FitMemo = Map<number, Map<number, Map<number, Map<string, UseFit>>>>; // G → ΔG → h multiplier → work type
@@ -280,103 +306,50 @@ function useFit(s: GameStateV2, w: TimelineWorld, v: Fitted, sid: SectorId | 'CH
   }
   return x;
 }
-/** A token profile scaled by the feature token multiplier tk. Module level: no per-call closure. */
-const scaleTok = (b: TokenProfile, tk: number): TokenProfile => ({ input: b.input * tk, output: b.output * tk });
-const CHAT_OFFER_TOKENS: TokenProfile = { input: 3e3, output: 8e2 };
-/** The offer of a set of model uses on one sector's work (or consumer chat: fit and coverage; cost per work-hour of chat
- *  is not used). */
+/** The offer of a set of model uses on one sector's work (or consumer chat: fit and coverage; its cost per work-hour is
+ *  not used). */
 export function offerOf(s: GameStateV2, uses: ModelUse[], sid: SectorId | 'CHAT', o: OfferOpts): Offer {
   const w = s.hidden.timeline;
   const dG = o.dG ?? 0;
   const hm = o.hMult ?? 1;
-  const tk = o.tok ?? 1;
-  const chat = sid === 'CHAT';
-  const tok = scaleTok(chat ? CHAT_OFFER_TOKENS : adoptedTokens(s, sid), tk);
-  const tokAg = scaleTok(TOKENS.autonomous, tk);
-  const tokAs = scaleTok(chat ? TOKENS.assisted : SECTOR_WORK[sid].tokens, tk);
   const hd = horizonDomain(sid);
   const ud = o.ud ?? U_DECODE;
+  const growth = tokenGrowth(s);
   let fit = 0;
   let a = 0;
   let hph = 0;
-  let hphAg = 0;
-  let hphAs = 0;
-  let k = 0;
+  let tok = 0;
   let lam = 0;
   for (const u of uses) {
     const { f, au, l } = useFit(s, w, u.v, sid, hd, dG, hm);
     fit += u.w * f;
     a += u.w * au;
-    k += u.w * au * l;
     lam += u.w * l;
     // D10: the model's reasoning tokens for the same answer (τ, on output tokens).
     const tau = tokEff(u.v);
-    hph += u.w * hphOf(u.fpt, tok.input, tok.output * tau, ud);
-    hphAg += u.w * hphOf(u.fpt, tokAg.input, tokAg.output * tau, ud);
-    hphAs += u.w * hphOf(u.fpt, tokAs.input, tokAs.output * tau, ud);
+    hph += u.w * workComputeHours(u.fpt, tau, ud, growth);
+    tok += u.w * businessTokens(growth).output * tau;
   }
-  // RD-P07 (DD-03): tasks needing a tool the offer lacks are not covered (coverage and agent work × (1 − gap); the agent
-  // leverage λ keeps the covered tasks' review, a stand-in).
+  // RD-P07 (DD-03): tasks needing a tool the offer lacks are not covered (coverage × (1 − gap), the capability side of
+  // the sector's target; λ stays that of the covered tasks, a stand-in).
   const keep = 1 - toolGap(sid, o.tools);
-  if (keep < 1) {
-    a *= keep;
-    k *= keep;
-  }
-  // MK-11: agent-hours only where Agent mode sells them (the leverage λ stays: readouts of supervision).
-  if (o.agents === false) k = 0;
+  if (keep < 1) a *= keep;
   const cost = hph * o.rate;
-  const costAg = hphAg * o.rate;
-  const seatCost = chat ? 0 : seatHoursPerMonth(sid) * hphAs * o.rate;
-  return {
-    fit, a, hph, cost, price: o.markup * cost, k, lam, hphAg, costAg, priceAg: o.markup * costAg, hphAs,
-    seat: chat ? 0 : seatCost * o.markup,
-  };
+  return { fit, a, hph, tok, cost, price: o.markup * cost, lam, autonomy: o.attended ? ATTENDED_AI_SHARE : 1 };
 }
 
-/** Human wage per hour of a sector's work in a region ($). */
+/** Human wage per hour of a sector's work in a region ($): what a work-hour is worth to its buyer (the value cap). */
 export const wagePerHour = (sid: SectorId, r: RegionId) => SECTOR_DEF[sid].wage * REGION_SCALE[r].wage * ECON.W0;
-/** Hours of the sector's work an adopted task-hour saves (A2c: the hours billed per hour are the adopted ones, A):
- *  substituted tasks a whole hour, augmented ones g_aug (research/16 step 6): α + (1 − α)·g_aug. (An hour of use
- *  overall saves α_use + (1 − α_use)·g_aug with α_use = α·A/U, measured 0.35: worldfx/use.ts, readouts workUse.) */
-export const savedPerAdoptedHour = (s: GameStateV2, r: RegionId, sid: SectorId) => savedAt(s.world.sectors[r][sid].alpha);
-/** FLOP-bearing tokens per adopted task-hour in a sector: α·autonomous + (1 − α)·assisted (α the US substitution
- *  share): substituted tasks run as agents, augmented ones with an assistant the whole hour. */
-export function adoptedTokens(s: GameStateV2, sid: SectorId): TokenProfile {
-  const st = s.world.sectors.US[sid];
-  const a = st ? st.alpha : 0.25;
-  const x = SECTOR_WORK[sid].tokens;
-  const y = TOKENS.autonomous;
-  return { input: a * y.input + (1 - a) * x.input, output: a * y.output + (1 - a) * x.output };
-}
-/** Value of an adopted task-hour in a sector and region ($): the wage of the work it saves. */
-export const valuePerHour = (s: GameStateV2, sid: SectorId, r: RegionId) => wagePerHour(sid, r) * savedPerAdoptedHour(s, r, sid);
-/** Agent-hours a supervising hour buys from an offer in a region (A2c), and the price per agent-hour: k × the buyer's gate
- *  σ(ln(wage ÷ (price + wage/λ))/kSpread) — an agent-hour plus the human time it takes against the human hour; the price
- *  is its cost × the tier's price-to-cost ratio (MK-6, mix.ts), capped at the wage (an agent-hour is a human-equivalent hour of the work), never below cost. */
-export function agentDemandOf(o: Pick<Offer, 'k' | 'lam' | 'priceAg' | 'costAg'>, wageH: number): { k: number; price: number } {
-  const price = Math.max(o.costAg, Math.min(o.priceAg, wageH));
-  if (!(o.k > 0)) return { k: 0, price };
+/** A buyer's cost of one AI work-hour of a tier at its price per work-hour `price`: bc = price + wage ÷ λ (the review
+ *  each work-hour takes), and the cost gate σ(ln(wage ÷ bc)/kSpread) against doing it by hand (research/16 step 3). */
+export function buyerCostOf(o: Pick<Offer, 'lam'>, price: number, wageH: number): { gate: number; bc: number } {
   const bc = price + wageH / Math.max(1e-9, o.lam);
-  return { k: o.k * sig(Math.log(wageH / Math.max(1e-9, bc)) / ECON.kSpread), price };
+  return { gate: sig(Math.log(wageH / Math.max(1e-9, bc)) / ECON.kSpread), bc };
 }
-/** Target seat share of the workers who use AI (A2c): the seat's cost gate σ(ln(value ÷ price)/kSpread) × (1 − friction),
- *  value of a seat-month = a seat-holder's assisted hours a month × wage × g_aug. */
-export function seatTarget(sid: SectorId, r: RegionId, seatPrice: number, R: number): number {
-  if (!(seatPrice > 0)) return 0;
-  const value = seatHoursPerMonth(sid) * wagePerHour(sid, r) * ECON.gAug;
-  return sig(Math.log(value / seatPrice) / ECON.kSpread) * (1 - Math.max(0, Math.min(1, R)));
-}
-
-/** Buyer's cost of an AI work-hour ($): the price plus the human review the AI's output still needs on the work it cannot
- *  do alone (GDPval review ≈ 0.27 of the human time, R20 E2) [D]. */
-export const buyerCost = (price: number, a: number, wageH: number) => price + ASSIST.review * wageH * (1 - Math.min(1, a));
-/** Cost gate of one offer (research/16 step 3 on the physical cost): σ(ln(wage ÷ buyer cost) / kSpread). */
-export const costGateOf = (price: number, a: number, wageH: number) => sig(Math.log(wageH / Math.max(1e-9, buyerCost(price, a, wageH))) / ECON.kSpread);
-
 // ───────────────────────────── the player's products ─────────────────────────────
 
-/** MK-6 (design/MARKET.md M6): the share of the lab's margin M a product's stance takes (Best profit 1, Win share
- *  WIN_SHARE_FRACTION): its tiers sell at their serving cost + this × M (mix.ts). */
+/** The share of its margin a product's stance takes (Best profit 1, Win share WIN_SHARE_FRACTION): its tiers sell at
+ *  their serving cost + this × (list price − cost) (mix.ts pricedTiers; Chat: × the plan margin). */
 export const stanceFactor = (d: Pick<Deployment, 'stance'>) => (d.stance === 'share' ? WIN_SHARE_FRACTION : 1);
 
 /** The model a product's paying customers use: its main version. RD-B11 (B15) / RD-P01a: Chat's free users run its
@@ -426,81 +399,63 @@ export function productLineup(s: GameStateV2, d: Deployment, sid: SectorId, main
   return out;
 }
 /** TIERS: a product's offer when its buyers take its tiers by hours shares `w` (product order, sum 1): costs and prices
- *  blend by hours; fit, coverage and agent leverage stay the main model's (the lineup does the hardest tasks on it). */
+ *  blend by work-hours; fit, coverage, λ and autonomy stay the main model's (the lineup does the hardest tasks on it). */
 export function blendTiers(tiers: readonly Offer[], w: readonly number[] | undefined): Offer {
   const main = tiers[0];
   if (!w || tiers.length < 2 || !(w[0] < 1 - 1e-12)) return main;
-  let hph = 0, cost = 0, price = 0, hphAg = 0, costAg = 0, priceAg = 0, hphAs = 0, seat = 0;
+  let hph = 0, tok = 0, cost = 0, price = 0;
   for (let k = 0; k < tiers.length; k++) {
     const x = w[k] ?? 0;
     if (!(x > 0)) continue;
     const t = tiers[k];
-    hph += x * t.hph; cost += x * t.cost; price += x * t.price; hphAg += x * t.hphAg; costAg += x * t.costAg; priceAg += x * t.priceAg; hphAs += x * t.hphAs; seat += x * t.seat;
+    hph += x * t.hph; tok += x * t.tok; cost += x * t.cost; price += x * t.price;
   }
-  return { ...main, hph, cost, price, hphAg, costAg, priceAg, hphAs, seat };
+  return { ...main, hph, tok, cost, price };
 }
-/** MK-5c (design/MARKET.md M2): the agent-hours a supervising hour buys when buyers take the tiers `line` by hours
- *  shares `tw` (any sum; none, or all 0: the first tier alone): Σ_k tw_k · k_k ÷ Σ tw, each tier at its own leverage k, λ
- *  and agent price after the buyer's gate (agentDemandOf; a tier without Agent mode or failing its gate, k = 0, adds 0
- *  agent-hours, MK-11); the price per agent-hour, the buyer's cost per agent-hour (price + wage ÷ λ) and the serving
- *  H100e-hours and cost per agent-hour weighted by the tiers' agent-hours (ag: those weights, sum 1; undefined when no
- *  tier sells any). The sector mix (the player's whole lineup by its tier mix) and the revenue (each product by its
- *  playerTierW) both read it, so the products' agent-hours sum to the mix's agentK. */
-export function agentMixOf(line: readonly Offer[], tw: readonly number[] | undefined, wageH: number): { k: number; price: number; bc: number; hphAg: number; costAg: number; ag?: number[] } {
+/** A provider's buyers' cost when they take the tiers `line` (prices already set) by work-hours shares `tw` (any sum;
+ *  none, or all 0: the first tier alone): the hours-weighted cost gate K, buyer's cost per work-hour bc ($, buyerCostOf)
+ *  and autonomy (Offer.autonomy). The sector mix reads it for every provider (the player: its whole lineup by its tier mix). */
+export function buyerCostMixOf(line: readonly Offer[], tw: readonly number[] | undefined, wageH: number): { gate: number; bc: number; autonomy: number } {
   let z = 0;
   if (tw) for (let j = 0; j < line.length; j++) if ((tw[j] ?? 0) > 0) z += tw[j];
-  let k = 0;
-  let sp = 0;
+  let gate = 0;
   let bc = 0;
-  let h = 0;
-  let c = 0;
-  const ag: number[] = new Array(line.length).fill(0);
+  let au = 0;
+  let n = 0;
   for (let j = 0; j < line.length; j++) {
     const x = z > 0 ? (tw![j] ?? 0) / z : j === 0 ? 1 : 0;
     if (!(x > 0)) continue;
-    const o = line[j];
-    const d = agentDemandOf(o, wageH);
-    const kk = x * d.k;
-    if (!(kk > 0)) continue;
-    ag[j] = kk;
-    k += kk;
-    sp += kk * d.price;
-    bc += kk * (d.price + wageH / Math.max(1e-9, o.lam));
-    h += kk * o.hphAg;
-    c += kk * o.costAg;
+    const b = buyerCostOf(line[j], line[j].price, wageH);
+    gate += x * b.gate;
+    bc += x * b.bc;
+    au += x * line[j].autonomy;
+    n += x;
   }
-  if (!(k > 0)) {
-    const o = line[0];
-    const price = o ? agentDemandOf(o, wageH).price : 0;
-    return { k: 0, price, bc: price + wageH / Math.max(1e-9, o?.lam ?? 1), hphAg: o?.hphAg ?? 0, costAg: o?.costAg ?? 0 };
-  }
-  for (let j = 0; j < ag.length; j++) ag[j] /= k;
-  return { k, price: sp / k, bc: bc / k, hphAg: h / k, costAg: c / k, ag };
+  return n > 0 ? { gate, bc, autonomy: au } : { gate: 0, bc: wageH, autonomy: 1 };
 }
 
-/** h50 (minutes) of a model on a sector's work (its horizon domain), as the offers read it. */
-export const sectorH50 = (s: GameStateV2, v: Fitted, sid: SectorId | 'CHAT', hMult = 1) => h50Of(s.hidden.timeline, v, horizonDomain(sid)) * hMult;
 /** ΔG of a product's settings (safeguards, control layer). */
 export const settingsDG = (d: Deployment) => (SAFEGUARD_DG[d.safeguards] ?? 0) + (controlOn(d) ? CONTROL_LAYER_DG : 0);
 
 /** A product's offer on a sector. RD-B11 (B16): at its serving cost (markup 1): MK-6 the market (mix.ts) adds the lab's
  *  margin per region, and the revenue reads those prices (SectorMix.playerLines). RD-P07: its tools (productTools) widen
- *  the tasks it covers where the sector needs them; MK-11: its harnesses' fit is in its typed effects (fx), and it sells
- *  agent-hours only with Agent mode on and a model (the use's version: each lineup model on its own) whose measured time
- *  horizon passes the gate (models/products.ts agentsGate). */
+ *  the tasks it covers where the sector needs them; MK-11: its harnesses' fit is in its typed effects (fx; their token
+ *  multipliers act only on the internal agents). Under the no-drop-in usage policy its use is attended (Offer.autonomy). */
 export function productOffer(s: GameStateV2, d: Deployment, sid: SectorId, uses = productUses(s, d), fx = productFx(s, d), tools = productTools(s, d)): Offer {
   const x = fxOn(fx, sid);
-  const agents = tools.includes('agentMode') && agentModeOn(s, d) && uses.length > 0 && uses.every((u) => agentsGate(u.v as ModelVersion) === true);
-  return offerOf(s, uses, sid, { dG: settingsDG(d) + x.dG, hMult: x.hMult, tok: x.tok, markup: 1, rate: serveDollarsPerHour(s), ud: decodeUtilNow(s), tools, agents });
+  return offerOf(s, uses, sid, { dG: settingsDG(d) + x.dG, hMult: x.hMult, markup: 1, rate: serveDollarsPerHour(s), ud: decodeUtilNow(s), tools, attended: d.usagePolicy.noDropInReplacement });
 }
 
 // ───────────────────────────── consumer chat ─────────────────────────────
 
 /** H100e-hours per user-day of consumer chat on a model (paying users' or free users' usage); `tau` multiplies the
  *  output (reasoning) tokens: the model's τ (tokEff); `ud` the serving lab's decode utilisation. */
-export const chatHoursPerDay = (fpt: number, tok: TokenProfile, tau = 1, ud = U_DECODE) => hphOf(fpt, tok.input, tok.output * tau, ud);
+export const chatHoursPerDay = (fpt: number, tok: TokenProfile, tau = 1, ud = U_DECODE) => computeHours(fpt, tok.input, tok.output * tau, ud);
 /** RD-P01a: the model in a Chat product's free-tier slot: Deployment.freeTierId when it is in the lineup (the main model
- *  or a lineup entry), else the lineup's cheapest model to serve (lowest FLOP per token; the main model alone: itself). */
+ *  or a lineup entry), else the cheapest model to serve (lowest FLOP per token) of the main model and its lineup that holds
+ *  the main model's chat fit less FREE_TIER.oom (the rule every lab's free tier follows, A7). MARKET-V4 B5: without the
+ *  hold, a lineup that collects every earlier cheap tier (the auto cheap-tier policy adds one per new main model) left the
+ *  free tier on the start's tiny nano for the whole game, 1.9 OOM under the main model and falling behind it. */
 export function freeTierVersion(s: GameStateV2, d: Deployment): ModelVersion | undefined {
   const main = versionById(s, d.versionId);
   if (!main) return undefined;
@@ -509,9 +464,10 @@ export function freeTierVersion(s: GameStateV2, d: Deployment): ModelVersion | u
   if (set) return set;
   let best = main;
   let bf = flopPerToken(s, main);
+  const floor = sectorFit(s, main, 'CHAT') - FREE_TIER.oom;
   for (const v of all) {
     const f = flopPerToken(s, v);
-    if (f < bf) {
+    if (f < bf && sectorFit(s, v, 'CHAT') >= floor) {
       best = v;
       bf = f;
     }
@@ -522,31 +478,58 @@ export function freeTierVersion(s: GameStateV2, d: Deployment): ModelVersion | u
  *  (freeTierVersion; with only the main model, the main model at its real serving cost). Consumer-chat fit at the
  *  product's settings and features, FLOP per token and reasoning-token
  *  multiplier τ (tokEff). */
-export function chatFreeTier(s: GameStateV2, d: Deployment): { fit: number; fpt: number; tau: number; id: string } | undefined {
+export function chatFreeTier(s: GameStateV2, d: Deployment): { fit: number; cover: number; fpt: number; tau: number; id: string } | undefined {
   const v = freeTierVersion(s, d);
   if (!v) return undefined;
   const x = fxOn(productFx(s, d), 'CHAT');
   const opts: OfferOpts = { dG: settingsDG(d) + x.dG, hMult: x.hMult, markup: 1, rate: serveDollarsPerHour(s), ud: decodeUtilNow(s) };
   const fpt = flopPerToken(s, v);
-  return { fit: offerOf(s, [{ v, fpt, w: 1 }], 'CHAT', opts).fit, fpt, tau: tokEff(v), id: v.id };
+  const o = offerOf(s, [{ v, fpt, w: 1 }], 'CHAT', opts);
+  return { fit: o.fit, cover: o.a, fpt, tau: tokEff(v), id: v.id };
 }
 
-/** Consumer subscription per month ($): a paying user's serving cost on the product's model (paid usage runs on the main
- *  model) and the plan's price. MK-9: cost + `margin` (the seller's plan margin × the product's stance factor, mix.ts),
- *  at most the willingness to pay, never below cost (consumerPlanPrice; a plan that must cost more than the willingness
- *  to pay finds no subscribers, paidShareTarget). */
-export function subPrice(s: GameStateV2, fpt: number, margin: number, tau = 1, ud = U_DECODE): { cost: number; price: number } {
-  const cost = chatHoursPerDay(fpt, CONSUMER_MKT.perDay.paid, tau, ud) * serveDollarsPerHour(s) * 30.4;
-  return { cost, price: consumerPlanPrice(cost, margin) };
+/** Days in a billing month (a plan's price per month, a chat user's use per day). */
+const DAYS_PER_MONTH = 30.4;
+/** The chat profiles' growth: use per user grows with the frontier's horizon from the profile's date (the business token
+ *  profile's helper, tokenGrowthSince). */
+export const chatGrowth = (s: GameStateV2) => tokenGrowthSince(s, CONSUMER_MKT.profileYear);
+
+/** A chat user's day in H100e-hours (MARKET-V4 B5): the mean use of the profile (paying or free, grown with the frontier),
+ *  the use served under the allowance and the share of users at their limit. Use across the users of a plan is exponential
+ *  about the mean (CONSUMER_MKT.limits), so the share at the limit is e^(−allowance ÷ mean) and the served use per user
+ *  mean × (1 − that); use above the limit is not served: no compute, no revenue. */
+export interface ChatDay { use: number; served: number; atLimit: number; /** Output tokens a user's served day bills (the profile's output × τ × growth, less the use above the limit). */ tokens: number }
+function limitedDay(use: number, allowance: number, outputTokens: number): ChatDay {
+  if (!(use > 0)) return { use: 0, served: 0, atLimit: 0, tokens: 0 };
+  const q = Math.exp(-Math.max(0, allowance) / use);
+  return { use, served: use * (1 - q), atLimit: q, tokens: outputTokens * (1 - q) };
 }
-/** Target paid share of a provider's weekly users (A2b): (p0 + p1 · coverage of consumer chat) × (going price ÷ its
- *  price)^ε, capped; the going price is the users' share-weighted subscription price in the region among plans sold at
- *  or below the willingness to pay (default: the willingness to pay). A plan that must cost more than the willingness
- *  to pay (serving a subscriber alone costs more) finds no subscribers — the consumer analogue of the sector cost gate. */
-export function paidShareTarget(cover: number, price: number, going: number = CONSUMER_MKT.wtpMonth): number {
+/** A subscriber's day on a model (fpt, reasoning factor tau, decode utilisation ud) on a plan at `price` $/month: the
+ *  allowance is the compute whose serving cost is CONSUMER_MKT.limits.subShare of the price. */
+export function subscriberDay(s: GameStateV2, fpt: number, tau: number, ud: number, price: number): ChatDay {
+  const use = chatHoursPerDay(fpt, CONSUMER_MKT.perDay.paid, tau, ud) * chatGrowth(s);
+  return limitedDay(use, (CONSUMER_MKT.limits.subShare * price) / DAYS_PER_MONTH / serveDollarsPerHour(s), CONSUMER_MKT.perDay.paid.output * tau * chatGrowth(s));
+}
+/** A free user's day: a fixed allowance, CONSUMER_MKT.limits.freeShare of a subscriber's on the standard plan. */
+export function freeUserDay(s: GameStateV2, fpt: number, tau: number, ud: number): ChatDay {
+  const use = chatHoursPerDay(fpt, CONSUMER_MKT.perDay.free, tau, ud) * chatGrowth(s);
+  const L = CONSUMER_MKT.limits;
+  return limitedDay(use, (L.freeShare * L.subShare * CONSUMER_MKT.wtpMonth) / DAYS_PER_MONTH / serveDollarsPerHour(s), CONSUMER_MKT.perDay.free.output * tau * chatGrowth(s));
+}
+/** A subscriber's month in dollars (serving cost) of a served day. */
+export const monthCost = (s: GameStateV2, day: ChatDay) => day.served * DAYS_PER_MONTH * serveDollarsPerHour(s);
+/** What a model's paying user's month costs to serve at the standard plan's allowance ($): the cost the going plan price
+ *  and the floor read (worldfx/mix.ts planTargets), the same for every lab. */
+export const planCost = (s: GameStateV2, fpt: number, tau: number, ud: number) => monthCost(s, subscriberDay(s, fpt, tau, ud, CONSUMER_MKT.wtpMonth));
+/** Target paid share of a provider's weekly users (A2b): (p0 + p1 · gap) × (going price ÷ its price)^ε, capped, gap the
+ *  paid model's coverage of consumer chat minus its free tier's (MARKET-V4 V9); the going price is the users'
+ *  share-weighted subscription price in the region among plans sold at or below the willingness to pay (default: the
+ *  willingness to pay). A plan that must cost more than the willingness to pay finds no subscribers — the consumer
+ *  analogue of the sector cost gate. */
+export function paidShareTarget(gap: number, price: number, going: number = CONSUMER_MKT.wtpMonth): number {
   const P = CONSUMER_MKT.paid;
   if (!(price > 0) || price > CONSUMER_MKT.wtpMonth * (1 + 1e-9)) return 0;
-  const q = P.p0 + P.p1 * Math.max(0, Math.min(1, cover));
+  const q = P.p0 + P.p1 * Math.max(0, Math.min(1, gap));
   return Math.min(P.max, q * Math.pow((going > 0 ? going : price) / price, P.elasticity));
 }
 /** Target weekly reach of AI chat in a region (share of online adults, A2b) at the best accessible model's coverage of

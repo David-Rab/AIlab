@@ -13,19 +13,18 @@ import { SERIES_ANCHOR } from '../../../data/v2/timelineSeries';
 import { CHINA_POSTURE_BASE, KIND_CLAUSE, KIND_POSTURES } from '../../../data/v2/postures';
 import { PRE_GAME_G_PER_YEAR, REFERENCE_BASE } from '../../../data/v2/runDesign';
 import { flopOfDesign } from '../models/effective';
-import { clockOfG, refG } from './reference';
-import { refYear } from './shocks';
-import { anchorOffset, gV0 } from '../models/capability';
+import { clockOfG, refGAt, refYear } from './reference';
+import { gV0 } from '../models/capability';
 import { baseParams, setModelG } from './model';
 import { seedRivalLineup } from './market';
 import { referenceProfileModel } from '../departments/workfit';
-import { frontierRunShareAt, normalizeSplit, shareRefAt } from '../departments/split';
+import { normalizeSplit, shareRefAt } from '../departments/split';
 import { refreshPublic } from './public';
 import { initialSecurity } from '../security/security';
-import { hRef } from '../production/ces';
+import { frontierFlop, hRef } from '../production/ces';
 import { RIVAL_GROWTH } from '../compute/market';
 import { decimalYear, quarterIndex } from '../core/time';
-import type { GameStateV2, SetupV2, LabId, NpcLabState, RivalLab, SafetyPosture, SimpleModel, StaffByRole, TimelineWorld } from '../types';
+import type { GameStateV2, SetupV2, LabId, NpcLabState, RivalLab, SafetyPosture, SimpleModel, StaffByRole } from '../types';
 
 
 // ───────────────────────────── parameters (N2b-1; new, listed in design/archive/npc/N2b1-RESULT.md) ─────────────────────────────
@@ -54,25 +53,11 @@ export const npcModelYear = (s: GameStateV2, d: number, extra = 0) => refYear(s)
  *  H_REF_BASE, DAY0_REF) [D: one typical ratio, NPC-LABS Appendix A "staff from compute × one typical ratio"]. */
 export const STAFF_PER_H100E = 2050 / 1e6;
 
-/** The reference start base's FLOP (B0) and the leader's day-0 run budget (1e6 H100e × the 2025 run share 0.4) it was
- *  sized on: an NPC model's training FLOP is B0's scaled by the lab's run budget today (the old rivals' start base sizing). */
+/** The reference start base's FLOP (B0): the training FLOP of the player's start model V0, the anchor of an NPC model's size (npcModelFlop). */
 const B0_FLOP = flopOfDesign(REFERENCE_BASE);
-const LEADER_DAY0_RUN = 1e6 * 0.4;
 
 // ───────────────────────────── the reference frontier, extended ─────────────────────────────
 
-/** G of the reference frontier at clock year `y`: refG on the game's draw; before the anchor (2025.445) it falls back
- *  at the stated pre-game pace PRE_GAME_G_PER_YEAR (the rate the start gaps in months were converted at, RD-L03); in a
- *  world without a draw (a game built without a seed), the anchor G(V0) + anchorOffset (models/capability.ts) + the pre-game
- *  pace × (y − anchor) [D stand-in]. */
-export function refGAt(s: Pick<GameStateV2, 'setup' | 'hidden'>, y: number): number {
-  const g0 = gV0(s.hidden.timeline) + anchorOffset(s.hidden.timeline);
-  if (y <= SERIES_ANCHOR) {
-    const a = refG(s, SERIES_ANCHOR) ?? g0;
-    return a - (SERIES_ANCHOR - y) * PRE_GAME_G_PER_YEAR;
-  }
-  return refG(s, y) ?? g0 + (y - SERIES_ANCHOR) * PRE_GAME_G_PER_YEAR;
-}
 /** The inverse of refGAt: the earliest clock year the reference reaches G (Infinity: never on this run). */
 export function clockOfGAt(s: Pick<GameStateV2, 'setup' | 'hidden'>, G: number): number {
   const a = refGAt(s, SERIES_ANCHOR);
@@ -117,16 +102,24 @@ export function npcPublicG(s: GameStateV2, r: RivalLab): number {
   const L = persOf(n).releaseLagDays;
   return n.hist.length > L ? n.hist[n.hist.length - 1 - L] : refGAt(s, npcModelYear(s, n.d, L));
 }
-/** Training FLOP of a model the lab makes today: the reference base B0 scaled by its run budget (compute × the typical
- *  base-run share frontierRunShareAt) over the leader's day-0 run budget. Its size: baseParams (paramsForFlop). */
-export const npcRunFlop = (C: number, yr: number) => Math.max(1e24, B0_FLOP * (C * frontierRunShareAt(yr)) / LEADER_DAY0_RUN);
+/** Training FLOP of an NPC model of capability G, one rule for every lab (B6; MARKET-V4 "Prices"): the size the frontier run had
+ *  on the reference path when the path reached G. A model of capability G is a snapshot of the continuous frontier (the settled
+ *  principle above), so it is as big as the reference lab's base run (frontierFlop: the reference compute × its run share) at the
+ *  clock year the reference reaches G, anchored so the player's start model V0 (G(V0), B0's FLOP) is its own size. The
+ *  lab's own compute plays no part: it sets the lag (npcTarget) and the serving capacity (revenue.ts sellerCaps), so a lab
+ *  with a quarter of the leader's compute is behind in time or short of serving, not small and near the frontier at once.
+ *  Its size is baseParams (paramsForFlop), its serving cost per token the one chain of the player's models (fptOfParams). */
+export function npcModelFlop(s: Pick<GameStateV2, 'setup' | 'hidden'>, G: number): number {
+  const w = s.hidden.timeline;
+  return (B0_FLOP * frontierFlop(w, clockOfGAt(s, G))) / frontierFlop(w, clockOfGAt(s, gV0(w)));
+}
 
-/** Set a model to capability G at the lab's compute: the reference-profile build (as milestones read a model known by G),
- *  domains, level, FLOP, size and FLOP per token (setModelG). */
-export function setNpcModel(w: TimelineWorld, m: SimpleModel, G: number, C: number, yr: number) {
-  const flop = npcRunFlop(C, yr);
+/** Set a model to capability G: the reference-profile build (as milestones read a model known by G), domains, level, FLOP,
+ *  size and FLOP per token (setModelG), the size from G alone (npcModelFlop). */
+export function setNpcModel(s: Pick<GameStateV2, 'setup' | 'hidden'>, m: SimpleModel, G: number) {
+  const flop = npcModelFlop(s, G);
   m.build = referenceProfileModel(G, flop).build;
-  setModelG(w, m, G, { flop, params: baseParams(flop) });
+  setModelG(s.hidden.timeline, m, G, { flop, params: baseParams(flop) });
 }
 
 /** The release days: phase + k × RELEASE_CADENCE_DAYS. */
@@ -144,15 +137,12 @@ export function opensRelease(s: GameStateV2, n: Pick<NpcLabState, 'kind' | 'pers
  *  the public model is replaced. Returns the public model replaced (`prev`) when it released today. */
 export function npcCapabilityDay(s: GameStateV2, r: RivalLab, day: number): { released: boolean; prev?: SimpleModel } {
   const n = r.npc;
-  const w = s.hidden.timeline;
-  const yr = decimalYear(s);
   const t = npcTarget(s, r);
   n.short = t.short;
   n.slope = t.slope;
   n.dStar = t.dStar;
   n.d = t.dStar + (n.d - t.dStar) * Math.exp(-1 / DIFFUSION_TAU_DAYS);
-  const C = r.core.computeOnline;
-  setNpcModel(w, r.internal, npcG(s, r), C, yr);
+  setNpcModel(s, r.internal, npcG(s, r));
   n.hist.push(r.internal.G);
   if (n.hist.length > persOf(n).releaseLagDays + 1) n.hist.shift();
   let out: { released: boolean; prev?: SimpleModel } = { released: false };
@@ -163,7 +153,7 @@ export function npcCapabilityDay(s: GameStateV2, r: RivalLab, day: number): { re
       ...r.internal, id: `${r.core.id}-v${n.rel}`, name: `${n.family}-${n.rel}`, day,
       isPublic: true, openWeights: opensRelease(s, n),
     };
-    setNpcModel(w, pub, npcPublicG(s, r), C, yr);
+    setNpcModel(s, pub, npcPublicG(s, r));
     r.publicModel = pub;
     r.internal = { ...r.internal, id: `${r.core.id}-v${n.rel + 1}i`, name: `${n.family}-${n.rel + 1}`, day };
     out = { released: true, prev };
@@ -210,12 +200,12 @@ export function initialNpcLab(s: Pick<GameStateV2, 'setup' | 'hidden' | 'time'>,
     id: mid, name, day, G: 0, Lg: 0, domains: {} as SimpleModel['domains'], isPublic, openWeights: false,
   });
   const internal = blank(`${id}-v2i`, `${e.family}-2`, phase - RELEASE_CADENCE_DAYS, false);
-  setNpcModel(w, internal, refGAt(s, yr0 - (d0 + trainDays) / 365.25), C0, yr0);
+  setNpcModel(s, internal, refGAt(s, yr0 - (d0 + trainDays) / 365.25));
   // The public model at the start: the internal one a release lag ago (none for a lab without a public model: the upstart).
   let publicModel: SimpleModel | undefined;
   if (e.start.publicLagMonths !== null) {
     publicModel = blank(`${id}-v1`, `${e.family}-1`, phase - RELEASE_CADENCE_DAYS, true);
-    setNpcModel(w, publicModel, refGAt(s, yr0 - (d0 + trainDays + k.releaseLagDays) / 365.25), C0, yr0);
+    setNpcModel(s, publicModel, refGAt(s, yr0 - (d0 + trainDays + k.releaseLagDays) / 365.25));
     publicModel.openWeights = k.openness.mode === 'open' || k.openness.mode === 'chinaRung';
   } else npc.rel = 0;
   if (npc.rel === 0) Object.assign(internal, { id: `${id}-v1i`, name: `${e.family}-1` });

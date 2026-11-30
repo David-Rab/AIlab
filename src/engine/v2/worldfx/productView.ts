@@ -15,9 +15,11 @@ import { versionById } from '../models/labs';
 import { lineupVersions, serveDollarsPerHour } from './serving';
 import { flopPerToken, workFit } from '../departments/workfit';
 import { REFERENCE_BASE } from '../../../data/v2/runDesign';
-import { CONSUMER_MKT, CUSTOMER_TAU, SERVE_HOURS_PER_YEAR } from '../../../data/v2/serving';
+import { CONSUMER_MKT, CUSTOMER_TAU } from '../../../data/v2/serving';
+import { CHIP_HOURS_PER_YEAR } from '../../../data/v2/workTypes';
 import type { Deployment, GameStateV2, Money, RegionId, SectorId } from '../types';
-import { paidDeployments, worldMix, type TierKind, type WorldMix } from './mix';
+import { sectorsAtMeanAdoption } from './adoption';
+import { paidDeployments, worldMix, yearMeanBuyers, yearMeanPrices, type TierKind, type WorldMix } from './mix';
 import { consumerSpend, consumerUsers, revenueReadout, sectorSpend, type DeploymentRevenue, type RevenueReadout, type TurnedAway } from './revenue';
 
 export interface ProductRead {
@@ -66,8 +68,8 @@ export interface ProductRead {
 
 /** TIERS / RD-P01a: one real model of a sector product's lineup (`id` its version). `gap` OOM of its work fit (SWE)
  *  below the main model's; `ratio` its FLOP per token ÷ the main model's (its price per token ÷ the main model's at the
- *  product's markup); `price` $ per billed hour (adopted task-hours and agent-hours,
- *  demand-weighted; for a tier that sells nothing, the main model's × ratio); `share` of the product's billed hours. */
+ *  product's markup); `price` $ per work-hour (demand-weighted; for a tier that sells
+ *  nothing, the main model's × ratio); `share` of the product's work-hours. */
 export interface LineupRow { kind: TierKind; id: string; name: string; params: number; ratio: number; gap: number; hours: number; share: number; price: number }
 
 /** TIERS: the lineup rows of a sector product from its revenue readout. */
@@ -245,29 +247,14 @@ export function toolRivalsView(s: GameStateV2, id: string): { have: number; of: 
   return { have: labs.filter((r) => r.tools?.includes(id)).length, of: labs.length, lag: TOOL_LAG_DAYS };
 }
 
-/** B1 (product card): revenue by source and capacity of one product. Sector products: adopted task-hours and agent-hours
- *  billed per hour, paid seats; Chat: weekly users, subscribers, paid share and its target, the going price and the
- *  willingness to pay; serving need split into seats / per-hour work or paying / free users. */
+/** B1 (product card): capacity and Chat economics of one product. Sector products bill AI work-hours per work-hour (their
+ *  figures are on ProductRead); Chat: weekly users, subscribers, paid share and its target, the going price and the
+ *  willingness to pay; serving need split into paying / free users. */
 export interface ProductEcon {
   kind: 'sector' | 'chat';
-  /** Demand by source ($B/yr; before the serving cut). */
-  adoptedDemand: Money;
-  agentDemand: Money;
-  seatDemand: Money;
-  adoptedHours: number;
-  agentHours: number;
-  /** Price per adopted task-hour and per agent-hour ($; demand-weighted). */
-  adoptedPrice: number;
-  agentPrice: number;
-  seats: number;
-  seatHours: number;
-  seatPrice: number;
-  seatCost: number;
-  /** Hours asked (adopted + agent + seated) and servable on the served H100e (sector products). */
-  askedHours: number;
-  /** Serving need (H100e incl. monitor) of seats and of per-hour work; Chat: of paying and free users and the free cut. */
-  needSeat: number;
-  needWork: number;
+  /** Revenue from the hyperscaler partner's customers ($B/yr; in the product's revenue, C7c). */
+  partnerRevenue: Money;
+  /** Chat: serving need (H100e incl. monitor) of paying and free users and the free cut. */
   needPaid: number;
   needFree: number;
   cutFree: number;
@@ -277,7 +264,15 @@ export interface ProductEcon {
   paidTarget: number;
   going: number;
   wtp: number;
+  /** Chat: the share of subscribers and of free users at their usage limit, and the paid model's coverage of consumer chat
+   *  over its free tier's (the gap the paid share rises with; MARKET-V4 V9, V10). */
+  atLimit: number;
+  freeAtLimit: number;
+  gap: number;
 }
+
+/** The player's paid–free gap (paid model's coverage of consumer chat less its free tier's) in the rest of the world, 0 without a Chat product. */
+const playerGap = (mix: WorldMix, pi: number) => mix.consumer.ROW.gap[pi] ?? 0;
 
 /** Going subscription price ($/month): the regions' going prices weighted by their weekly users (B1 readout). */
 export function goingPrice(s: GameStateV2, mix: WorldMix = worldMix(s)): number {
@@ -292,26 +287,18 @@ export function goingPrice(s: GameStateV2, mix: WorldMix = worldMix(s)): number 
   return w > 0 ? p / w : CONSUMER_MKT.wtpMonth;
 }
 
-function econOf(x: DeploymentRevenue, going: number): ProductEcon {
+function econOf(x: DeploymentRevenue, going: number, gap: number): ProductEcon {
   const chat = x.channel === 'consumer';
-  const adoptedH = x.adoptedHours ?? 0;
-  const agentH = x.agentHours ?? 0;
   const needPaid = x.needPaid ?? 0;
   const needFree = x.needFree ?? 0;
   const cutFree = x.cutFree ?? 0;
-  const needSeat = x.needSeat ?? 0;
   return {
     kind: chat ? 'chat' : 'sector',
-    adoptedDemand: x.adoptedDemand ?? 0, agentDemand: x.agentDemand ?? 0, seatDemand: x.seatDemand ?? 0,
-    adoptedHours: adoptedH, agentHours: agentH,
-    adoptedPrice: adoptedH > 0 ? ((x.adoptedDemand ?? 0) * 1e9) / adoptedH : 0,
-    agentPrice: agentH > 0 ? ((x.agentDemand ?? 0) * 1e9) / agentH : 0,
-    seats: x.seats ?? 0, seatHours: x.seatHours ?? 0, seatPrice: x.seatPrice ?? 0, seatCost: x.seatCost ?? 0,
-    askedHours: adoptedH + agentH + (x.seatHours ?? 0),
-    needSeat, needWork: chat ? 0 : Math.max(0, x.needH100e - needSeat),
+    partnerRevenue: x.partner?.revenue ?? 0,
     needPaid, needFree, cutFree, cutPaid: chat ? Math.max(0, x.cutH100e - cutFree) : 0,
     paidShare: chat && (x.users ?? 0) > 0 ? (x.subs ?? 0) / (x.users ?? 1) : 0,
     paidTarget: x.paidTarget ?? 0, going, wtp: CONSUMER_MKT.wtpMonth,
+    atLimit: x.atLimit, freeAtLimit: x.freeAtLimit, gap,
   };
 }
 
@@ -341,7 +328,7 @@ export function segmentShares(s: GameStateV2, mix: WorldMix, channel: Deployment
     }
     for (const def of SECTORS) {
       const m = mix.sec[r][def.id];
-      const sp = sectorSpend(s, r, def.id, mix);
+      const sp = sectorSpend(mix, r, def.id);
       tot += sp;
       for (let i = 0; i < n; i++) acc[i] += sp * m.share[i];
       if (pi >= 0) segs.push({ r, seg: def.id, w: sp, stock: m.share[pi], target: m.target[pi], tauDays: GOV_SECTORS.has(def.id) ? TAU_DAYS.gov : TAU_DAYS.sector });
@@ -365,7 +352,7 @@ function usersAtTarget(s: GameStateV2, mix: WorldMix, pi: number, users: number)
 /** Readouts of every product (paid deployments) from one revenue computation. */
 export function productReadouts(s: GameStateV2, mix: WorldMix = worldMix(s), rd: RevenueReadout = revenueReadout(s, mix)): Map<string, ProductRead> {
   const out = new Map<string, ProductRead>();
-  const tco = (serveDollarsPerHour(s) * SERVE_HOURS_PER_YEAR) / 1e9;
+  const tco = (serveDollarsPerHour(s) * CHIP_HOURS_PER_YEAR) / 1e9;
   const shareCache = new Map<string, ReturnType<typeof segmentShares>>();
   const pi = mix.providers.findIndex((p) => p.key === 'player');
   const going = goingPrice(s, mix);
@@ -394,7 +381,7 @@ export function productReadouts(s: GameStateV2, mix: WorldMix = worldMix(s), rd:
       valueCapped: x.valueCapped, hours: x.hours, capHours: x.capHours, ...(x.users !== undefined ? { users: x.users, subs: x.subs } : {}),
       monitorOverhead: monitorOverhead(s, d),
       catchRate: d.monitorId ? catchRate(s, versionById(s, d.versionId), productMonitorVersion(s, d), false, true).rate : 0,
-      markup: x.costPerHour > 0 ? x.pricePerHour / x.costPerHour : 1, econ: econOf(x, going),
+      markup: x.costPerHour > 0 ? x.pricePerHour / x.costPerHour : 1, econ: econOf(x, going, playerGap(mix, pi)),
       cust: d.channel === 'consumer' && pi >= 0 ? { ...seg.cust, users: x.users ?? 0, usersTarget: usersAtTarget(s, mix, pi, x.users ?? 0) } : seg.cust,
       ...(d.channel !== 'consumer' ? { lineup: lineupRows(s, d, x) } : {}),
     });
@@ -415,13 +402,16 @@ export function hypothetical(s: GameStateV2, deps: Deployment[], over: { feature
 }
 
 export interface EditPreview {
+  /** The product's readout over the coming year without the edit and with it (year means, see `years`). */
   before?: ProductRead;
   after?: ProductRead;
-  /** Revenue of all products before and after ($B/yr): an edit moves serving between products. */
+  /** Revenue of all products over the year before and after ($B/yr): an edit moves serving between products. */
   totalBefore: Money;
   totalAfter: Money;
   /** Day the edit takes effect (the next tick, D7). */
   fromDay: number;
+  /** Years the readouts average over (PREVIEW_YEARS; 0: tomorrow, buyers and prices where they stand). */
+  years: number;
   /** MK-12: every product's readout before and after (an edit moves buyers and serving between products) and the
    *  revenue readouts they came from. */
   allBefore: Map<string, ProductRead>;
@@ -431,25 +421,54 @@ export interface EditPreview {
 }
 
 /** MK-12: today's market readouts (mix, revenue, product readouts), computed once and passed to every card and preview
- *  of one screen render. */
-export interface MarketBase { mix: WorldMix; rd: RevenueReadout; reads: Map<string, ProductRead> }
+ *  of one screen render. `ahead`: the same market averaged over the coming year with no edit (what every preview's
+ *  "before" is), filled when the first preview asks. */
+export interface MarketBase { mix: WorldMix; rd: RevenueReadout; reads: Map<string, ProductRead>; ahead?: YearRead }
 export function marketBase(s: GameStateV2): MarketBase {
   const mix = worldMix(s);
   const rd = revenueReadout(s, mix);
   return { mix, rd, reads: productReadouts(s, mix, rd) };
 }
 
-/** Before → after of replacing product `id` with `next` (or adding it, for a launch). */
-/** The market is recomputed on a copy of the state with the edited products by the revenue system's own path (worldMix →
- *  revenueReadout: buyer choice, prices, serving split, rationing and spillover), so the preview is what the next tick
- *  computes (MK-12, scripts/v2/_mk12/check.ts @ cd352aaa). `base`: today's readouts, if already computed. */
-export function previewDeployments(s: GameStateV2, deps: Deployment[], id: string, over: Parameters<typeof hypothetical>[2] = {}, base: MarketBase = marketBase(s)): EditPreview {
+/** The readouts of one market over a stretch of time: the revenue readout and every product's. */
+interface YearRead { years: number; rd: RevenueReadout; reads: Map<string, ProductRead> }
+
+/** MARKET-V4 V11 (rule 7): a preview is the year ahead, prices, buyers and adoption moving. Customer stocks, paid shares and
+ *  list prices move toward their targets on exponentials (CUSTOMER_TAU per segment, PRICE_TAU: the tick's own step, worldfx/mix.ts
+ *  advanceCustomers), so their mean over `years` is exact without simulating: s* + (s0 − s*)·(τ/T)(1 − e^(−T/τ)). Prices settle
+ *  in a month and buyers in most of a year, so the buyers' targets are read at the year's mean prices. The AI work share of each
+ *  sector (a Bass stock, not an exponential) is the tick's own daily step iterated (adoption.ts sectorsAtMeanAdoption). The market is
+ *  then read on a state holding those means: its mix, revenue and serving by the revenue system's own path. `mix`/`rd`: the
+ *  market read today on `s` (the going rates and served targets the stocks head for). */
+function readAhead(s: GameStateV2, mix: WorldMix, rd: RevenueReadout, years: number): YearRead {
+  if (!(years > 0)) return { years, rd, reads: productReadouts(s, mix, rd) };
+  const withFx = (st: GameStateV2, fx: Partial<GameStateV2['world']['fx']>): GameStateV2 => ({ ...st, world: { ...st.world, fx: { ...st.world.fx, ...fx } } });
+  const smP = withFx(s, yearMeanPrices(s, mix, years));
+  const mixP = worldMix(smP); // the targets at the year's prices
+  const sm1 = withFx(smP, yearMeanBuyers(s, mixP, years, rd.served));
+  const sm: GameStateV2 = { ...sm1, world: { ...sm1.world, sectors: sectorsAtMeanAdoption(sm1, mixP, years) } };
+  const mixM = worldMix(sm);
+  const rdM = revenueReadout(sm, mixM);
+  return { years, rd: rdM, reads: productReadouts(sm, mixM, rdM) };
+}
+
+/** The year the previews show (MARKET-V4 V11). */
+export const PREVIEW_YEARS = 1;
+
+/** Before → after of replacing product `id` with `next` (or adding it, for a launch), over the coming `years` (default
+ *  PREVIEW_YEARS) with buyers and prices moving (readAhead): before is the year without the edit, after the year with it, so the
+ *  difference is the edit's own effect. The market is recomputed on a copy of the state with the edited products by the revenue
+ *  system's own path (worldMix → revenueReadout: buyer choice, prices, serving split, rationing and spillover), so the day
+ *  after the edit is what the next tick computes (MK-12; `years` 0 returns exactly that). `base`: today's readouts, if already
+ *  computed. */
+export function previewDeployments(s: GameStateV2, deps: Deployment[], id: string, over: Parameters<typeof hypothetical>[2] = {}, base: MarketBase = marketBase(s), years = PREVIEW_YEARS): EditPreview {
   const s2 = hypothetical(s, deps, over);
   const mix1 = worldMix(s2);
   const rd1 = revenueReadout(s2, mix1);
-  const allAfter = productReadouts(s2, mix1, rd1);
+  const before = base.ahead?.years === years ? base.ahead : (base.ahead = readAhead(s, base.mix, base.rd, years));
+  const after = readAhead(s2, mix1, rd1, years);
   return {
-    before: base.reads.get(id), after: allAfter.get(id), totalBefore: base.rd.total, totalAfter: rd1.total, fromDay: s.time.day + 1,
-    allBefore: base.reads, allAfter, rdBefore: base.rd, rdAfter: rd1,
+    before: before.reads.get(id), after: after.reads.get(id), totalBefore: before.rd.total, totalAfter: after.rd.total, fromDay: s.time.day + 1, years,
+    allBefore: before.reads, allAfter: after.reads, rdBefore: before.rd, rdAfter: after.rd,
   };
 }

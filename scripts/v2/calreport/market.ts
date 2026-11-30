@@ -5,7 +5,8 @@
 // No seeds: every row reads seed 2027, tl-central (CALREPORT_SEEDS does not apply).
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { TOKENS, CONSUMER_MKT } from '../../../src/data/v2/serving';
+import { CONSUMER_MKT } from '../../../src/data/v2/serving';
+import { INTERNAL_TOKENS_PER_WORK_HOUR } from '../../../src/data/v2/workTypes';
 import { SECTORS } from '../../../src/data/v2/sectors';
 import { defaultSetupV2, newGame } from '../../../src/engine/v2/core/init';
 import { tick } from '../../../src/engine/v2/core/loop';
@@ -15,8 +16,9 @@ import { workFit } from '../../../src/engine/v2/departments/workfit';
 import { versionById } from '../../../src/engine/v2/models/labs';
 import { decodeUtilNow } from '../../../src/engine/v2/models/stacks';
 import { worldMix } from '../../../src/engine/v2/worldfx/mix';
-import { revenueReadout, sectorHours, sectorSpendParts } from '../../../src/engine/v2/worldfx/revenue';
-import { chatFreeTier, h100eHoursPer, paidShareTarget, serveDollarsPerHour, tokEff } from '../../../src/engine/v2/worldfx/serving';
+import { revenueReadout, sectorSpendParts } from '../../../src/engine/v2/worldfx/revenue';
+import { personHoursOf } from '../../../src/engine/v2/worldfx/use';
+import { chatFreeTier, h100eHoursPer, serveDollarsPerHour, tokEff } from '../../../src/engine/v2/worldfx/serving';
 import type { Deployment, GameStateV2 } from '../../../src/engine/v2/types';
 import { cheapestAt } from '../cheapest';
 import { FIXTURE_DIR } from '../lib';
@@ -40,9 +42,11 @@ export function targets(): Target[] {
     const u0 = revenueReadout(g0).deps.filter((x) => x.channel === 'consumer').reduce((a, x) => a + (x.users ?? 0), 0);
     rows.push(rowOf('C1.chatUsers', `${(u0 / 1e6).toFixed(0)}M`, u0));
   }
-  // C5: the paid-share target for the start model at the going price.
+  // C5: the paid-share target of the start leader (B5: its paid model's coverage over its free tier's, at the going price).
   {
-    const p = paidShareTarget(0.14, 22, 22);
+    const g = day0();
+    const mx = worldMix(g);
+    const p = mx.consumer.US.paidTarget[mx.providers.findIndex((q) => q.key === 'player')];
     rows.push(rowOf('C5.paidShareTarget', `${(p * 100).toFixed(2)}%`, p));
   }
   // A7: a free message's energy. Since RD-P02 the free tier is the lab's cheapest lineup model, ~12× cheaper to serve than
@@ -64,8 +68,7 @@ export function targets(): Target[] {
     let sp = 0;
     let pl = 0;
     for (const r of ['US', 'ROW'] as const) for (const def of SECTORS) {
-      const x = sectorSpendParts(s, r, def.id, mix);
-      const y = x.adopted + x.agent + x.seat;
+      const y = sectorSpendParts(mix, r, def.id).spend;
       sp += y;
       pl += y * mix.sec[r][def.id].share[pi];
     }
@@ -73,15 +76,13 @@ export function targets(): Target[] {
     let us = 0;
     let rw = 0;
     for (const def of SECTORS) {
-      const a = sectorSpendParts(s, 'US', def.id, mix);
-      const b = sectorSpendParts(s, 'ROW', def.id, mix);
-      us += a.adopted + a.agent + a.seat;
-      rw += b.adopted + b.agent + b.seat;
+      us += sectorSpendParts(mix, 'US', def.id).spend;
+      rw += sectorSpendParts(mix, 'ROW', def.id).spend;
     }
-    const hrs = (r: 'US' | 'ROW') => SECTORS.reduce((x, def) => x + sectorHours(s, r, def.id), 0);
+    const hrs = (r: 'US' | 'ROW') => SECTORS.reduce((x, def) => x + personHoursOf(s.world.sectors[r][def.id], def.id), 0);
     const hr = hrs('ROW') / hrs('US');
     rows.push(rowOf('A8.usBuyerShare', `US ${us.toFixed(2)}B of ${(us + rw).toFixed(2)}B (${((100 * us) / (us + rw)).toFixed(0)}%)`, us / (us + rw)));
-    rows.push(rowOf('A8.hoursRatio', `hours ROW / US ${hr.toFixed(2)}`, hr));
+    rows.push(rowOf('A8.hoursRatio', `person-hours of use ROW / US ${hr.toFixed(2)}`, hr));
     run(s, 1);
     const rd = revenueReadout(s);
     const chatRev = rd.deps.find((z) => z.channel === 'consumer')!.revenue;
@@ -93,7 +94,7 @@ export function targets(): Target[] {
   {
     const states = [fixture(0), fixture(900)];
     const fixedG = workFit(states[0], states[0].player.models.versions[0], 'SWE').fit; // V0's capability, held fixed
-    const tok = TOKENS.agentic;
+    const tok = INTERNAL_TOKENS_PER_WORK_HOUR;
     const snaps = states.map((st) => {
       const c = cheapestAt(st, fixedG)!;
       const tau = tokEff(versionById(st, c.versionId)!); // a student reasons like its teacher (it learns from its traces)

@@ -20,21 +20,22 @@
 //   MK-11: features and sector adaptations are the product tools of data/v2/tools.ts (FEATURES / FEATURE_BY_ID below
 //   are PRODUCT_TOOLS / PRODUCT_TOOL_BY_ID); certification follows a harness (models/certs.ts).
 import type { FeatureFx } from '../../src/data/v2/features';
-import { AGENT_TASK_HOURS, CERT_CASH, CERT_DAYS, PRODUCT_TOOLS as FEATURES, PRODUCT_TOOL_BY_ID as FEATURE_BY_ID } from '../../src/data/v2/tools';
+import { CERT_CASH, CERT_DAYS, PRODUCT_TOOLS as FEATURES, PRODUCT_TOOL_BY_ID as FEATURE_BY_ID } from '../../src/data/v2/tools';
 import { PRODUCT_MONITOR_WATCH } from '../../src/data/v2/oversight';
 import { SECTORS } from '../../src/data/v2/sectors';
 import { engDemand, featureInUse, featureUpkeepTW, upkeepLines } from '../../src/engine/v2/departments/build';
-import { fxOn, settingsDG } from '../../src/engine/v2/worldfx/serving';
+import { fxOn, productOffer, settingsDG } from '../../src/engine/v2/worldfx/serving';
+import { ATTENDED_AI_SHARE } from '../../src/data/v2/serving';
 import { productGVec } from '../../src/engine/v2/worldfx/mix';
 import { domainScaleGs } from '../../src/engine/v2/models/capability';
 import { DOMAIN_IDS } from '../../src/data/v2/calibration';
-import { featureView } from '../../src/engine/v2/worldfx/productView';
+import { featureView, previewDeployments } from '../../src/engine/v2/worldfx/productView';
 import { defaultSetupV2, newGame } from '../../src/engine/v2/core/init';
 import { act, makeCtx, tick } from '../../src/engine/v2/core/loop';
 import { deserialize, serialize, stateHash } from '../../src/engine/v2/core/save';
 import { deployGate } from '../../src/engine/v2/models/deployments';
 import { previewEdit } from '../../src/engine/v2/models/productOps';
-import { agentsGate, catchRate, monitorOverhead } from '../../src/engine/v2/models/products';
+import { catchRate, monitorOverhead } from '../../src/engine/v2/models/products';
 import { catchOf, deploymentRows, incidentsSystem } from '../../src/engine/v2/safety/incidents';
 import type { Deployment, GameStateV2, ModelVersion, SectorId } from '../../src/engine/v2/types';
 import { applyRevenue, revenueReadout, servingPool } from '../../src/engine/v2/worldfx/revenue';
@@ -102,16 +103,17 @@ function cloneVersion(s: GameStateV2, from: ModelVersion, id: string, over: Part
   const id = api.id;
   const start = api.startDay;
   const v0 = s.player.models.versions[0];
-  const pv = previewEdit(s, api, { stance: 'share', monitorId: v0.id });
-  check(!!pv.before && !!pv.after && pv.fromDay === s.time.day + 1, 'P3 preview has before and after and takes effect at the next tick', `from ${pv.fromDay}`);
+  const pv = previewEdit(s, api, { stance: 'share', monitorId: v0.id }, undefined, 0); // the edit's first day: what the next tick computes
+  const year = previewEdit(s, api, { stance: 'share', monitorId: v0.id });
+  check(!!pv.before && !!pv.after && pv.fromDay === s.time.day + 1 && year.years === 1 && !!year.after, 'P3 preview has before and after, for the next day and for the coming year, and takes effect at the next tick', `from ${pv.fromDay}`);
   const err = act(s, 'product.update', { id, stance: 'share', monitorId: v0.id });
   check(!err, 'P3 product.update applies', err ?? '');
   const d = prod(s, 'api');
   check(d.id === id && d.startDay === start && d.status === 'live' && d.stance === 'share' && d.monitorId === v0.id, 'P3 the product stays live (same id and start day) with the new stance and monitor');
   tick(s, { skip: ['endings'] });
   const after = d.revenueRate ?? 0;
-  check(near(after, pv.after!.revenue, 0.03), 'P3 the preview\'s revenue is what the next tick computes (±3%)', `${pv.after!.revenue.toFixed(3)} vs ${after.toFixed(3)}`);
-  check(near(d.needH100e ?? 0, pv.after!.needH100e, 0.05), 'P3 the preview\'s serving need (incl. monitor) matches the next tick (±5%)', `${pv.after!.needH100e.toFixed(0)} vs ${d.needH100e}`);
+  check(near(after, pv.after!.revenue, 0.03), 'P3 the preview of the first day is what the next tick computes: revenue (±3%)', `${pv.after!.revenue.toFixed(3)} vs ${after.toFixed(3)}`);
+  check(near(d.needH100e ?? 0, pv.after!.needH100e, 0.05), 'P3 the preview of the first day: serving need (incl. monitor) matches the next tick (±5%)', `${pv.after!.needH100e.toFixed(0)} vs ${d.needH100e}`);
   const err2 = act(s, 'product.update', { id, monitorId: 'none', stance: 'profit' });
   check(!err2 && !prod(s, 'api').monitorId && prod(s, 'api').stance === 'profit', 'P3 a monitor can be removed live; the stance changed back');
   const bad = act(s, 'product.update', { id, versionId: 'nope' });
@@ -183,21 +185,17 @@ function cloneVersion(s: GameStateV2, from: ModelVersion, id: string, over: Part
   check(near(served, pool, 1e-6), 'P6 Auto uses the whole serving pool', `${served.toFixed(0)} of ${pool.toFixed(0)}`);
   const short = rd.deps.reduce((a, x) => a + x.needH100e, 0) > pool;
   if (short) {
-    // V4: prices are markups over cost, so per-hour work earns about the same per H100e on every product: Auto serves it
-    // pro rata, and Chat's free users (earning nothing) last. A2c: seat-holders (seat revenue, more per H100e) are served
-    // before the per-hour work, so the cut falls on the per-hour work: its cut share is the same on every sector product.
-    // A6b: Chat's paying users (a $22 plan) earn the most per H100e and are served first.
+    // A6b: Chat's paying users (a $22 plan) earn the most per H100e and are served first, then the work-hours by revenue
+    // per H100e, and Chat's free users (earning nothing) last.
     const chat = rd.deps.find((x) => x.channel === 'consumer')!;
-    const cutShare = (x: (typeof rd.deps)[number]) => x.cutH100e / Math.max(1, x.needH100e - (x.needSeat ?? 0));
+    const cutShare = (x: (typeof rd.deps)[number]) => x.cutH100e / Math.max(1, x.needH100e);
     const paid = rd.deps.filter((x) => x.channel !== 'consumer');
-    const seatsServed = paid.every((x) => x.servingH100e >= (x.needSeat ?? 0) - 1e-6);
     const freeFirst = chat.cutH100e <= (chat.needFree ?? 0) + 1e-6 && (chat.cutFree ?? 0) >= (chat.needFree ?? 0) - 1e-6 && (chat.needFree ?? 0) > 0;
     // MK-CP restatement: since MK-6 prices are set by competition, not cost-plus, so per-hour work no longer earns the same
-    // per H100e on every product; Auto serves the most revenue per H100e first by segment (MARKET.md Capacity; revenue.ts
-    // servingSplit), so the cut shares differ (here Enterprise's per-hour work is cut in full, the API's 86%; a product's
-    // average revenue per H100e includes its seats, so it does not order the cuts). Was: an equal cut share everywhere.
-    check(freeFirst && seatsServed && paid.some((x) => x.cutH100e > 0) && paid.every((x) => cutShare(x) <= 1 + 1e-9),
-      'P6 short of serving: Chat\'s free users are cut first, then per-hour work (by revenue per H100e); seats and paying chat users served', rd.deps.map((x) => `${x.channel} ${Math.round(x.rpH / 1e3)}K cut ${Math.round(x.cutH100e)}${x.needSeat ? ` (seats ${Math.round(x.needSeat)} served)` : ''}${x.needFree !== undefined ? ` (free need ${Math.round(x.needFree)})` : ''}`).join(', '));
+    // per H100e on every product; Auto serves the most revenue per H100e first (archive/MARKET.md Capacity; revenue.ts
+    // servingSplit), so the cut shares differ. Was: an equal cut share everywhere.
+    check(freeFirst && paid.some((x) => x.cutH100e > 0) && paid.every((x) => cutShare(x) <= 1 + 1e-9),
+      'P6 short of serving: Chat\'s free users are cut first, then work-hours (by revenue per H100e)', rd.deps.map((x) => `${x.channel} ${Math.round(x.rpH / 1e3)}K cut ${Math.round(x.cutH100e)}${x.needFree !== undefined ? ` (free need ${Math.round(x.needFree)})` : ''}`).join(', '));
     check(s.player.deployments.some((d) => (d.cutH100e ?? 0) > 0), 'P6 the cut is recorded on the product (cutH100e)');
   } else check(false, 'P6 a fifth of the serving share is short of serving');
   // Plenty of serving: no cut.
@@ -239,14 +237,15 @@ function cloneVersion(s: GameStateV2, from: ModelVersion, id: string, over: Part
   }
   check(s.player.features.includes('companion'), 'P7 the engineers build it', `${days} d`);
   const c = prod(s, 'consumer');
-  const pv = previewEdit(s, c, { features: [...c.features, 'companion'] }) // the product's other tools stay on (RF-P1 start tools);
+  const pv = previewEdit(s, c, { features: [...c.features, 'companion'] }, undefined, 0); // the product's other tools stay on (RF-P1 start tools); the first day
+  const yr = previewEdit(s, c, { features: [...c.features, 'companion'] }); // and the year: users arrive as the customer stock moves
   const on = act(s, 'feature.toggle', { product: c.id, feature: 'companion', on: true });
   // RD-B11 (B14): the enabler acts once, in the users' app choice: the preview shows it in the users at the target
   // share (the customer stock moves there gradually), not as a same-day jump in demand.
   const uT = (x: typeof pv.before) => x?.cust.usersTarget ?? 0;
-  check(!on && c.features.includes('companion') && uT(pv.after) > uT(pv.before) * 1.001 && pv.after!.demand <= pv.before!.demand * (1 + 1e-9),
-    'P7 switched on for Chat: the companion segment (a task enabler) raises the users at the target share (preview), arriving through the customer stock',
-    `target users ${(uT(pv.before) / 1e6).toFixed(0)}M → ${(uT(pv.after) / 1e6).toFixed(0)}M; demand today ${pv.before!.demand.toFixed(2)} → ${pv.after!.demand.toFixed(2)}`);
+  check(!on && c.features.includes('companion') && uT(pv.after) > uT(pv.before) * 1.001 && pv.after!.demand <= pv.before!.demand * (1 + 1e-9) && yr.after!.demand > yr.before!.demand,
+    'P7 switched on for Chat: the companion segment (a task enabler) raises the users at the target share (preview); no jump in demand the first day, demand rises over the year as the customer stock moves',
+    `target users ${(uT(pv.before) / 1e6).toFixed(0)}M → ${(uT(pv.after) / 1e6).toFixed(0)}M; demand first day ${pv.before!.demand.toFixed(2)} → ${pv.after!.demand.toFixed(2)}, year ${yr.before!.demand.toFixed(2)} → ${yr.after!.demand.toFixed(2)}`);
   const api = prod(s, 'api');
   const wrong = act(s, 'feature.toggle', { product: api.id, feature: 'companion', on: true });
   check(!!wrong, 'P7 a feature is offered only on its products', wrong ?? '');
@@ -258,27 +257,41 @@ function cloneVersion(s: GameStateV2, from: ModelVersion, id: string, over: Part
   const v0 = s.player.models.versions[0];
   v0.evals.suiteDay = -200;
   check(deployGate(s, v0, 'api') === true, 'P8 an old eval suite no longer blocks a launch (no expiry)', String(deployGate(s, v0, 'api')));
-  const h = { ...v0, evals: { ...v0.evals, bench: { ...v0.evals.bench, horizon: { score: (AGENT_TASK_HOURS - 1) * 60, sd: 0, day: 0, by: 'self' as const } } } };
-  const g = agentsGate(h);
-  check(typeof g === 'string' && g.includes(`${AGENT_TASK_HOURS} h`), 'P8 Agent mode needs a measured time horizon ≥ the task length', String(g));
-  h.evals.bench.horizon.score = (AGENT_TASK_HOURS + 1) * 60;
-  check(agentsGate(h) === true, 'P8 a long enough horizon passes the Agent mode gate');
-  // MK-11: agent-hours only on a product with Agent mode, and only with a model that passes the gate.
+  // MARKET-V4 B4c: Agent mode is an ordinary harness: a horizon extender, no gate. Its effect reaches the offer through
+  // the same typed path as Memory's, for a weak model and a strong one alike (the weak model gains a little, the strong a lot).
+  {
+    const am = FEATURE_BY_ID.agentMode;
+    check(am.fx.length === 1 && am.fx[0].kind === 'horizon' && am.fx[0].mult > 1 && am.fx[0].work === 'all', 'P8 Agent mode is a horizon extender on all work (no gate field)', JSON.stringify(am.fx));
+    const gains: number[] = [];
+    for (const dg of [-2, 3]) {
+      const a = clone(s);
+      const ap = prod(a, 'api');
+      const mv = a.player.models.versions.find((v) => v.id === ap.versionId)!;
+      mv.build = { ...mv.build!, dg: (mv.build?.dg ?? 0) + dg };
+      const before = productOffer(a, ap, 'SOFT').a;
+      a.player.features.push('agentMode');
+      ap.features.push('agentMode');
+      gains.push(productOffer(a, ap, 'SOFT').a - before);
+    }
+    check(gains.every((g) => g > 0), 'P8 Agent mode raises coverage on a weak model and on a strong one, with no horizon requirement', `coverage gain weak ${gains[0].toFixed(4)}, strong ${gains[1].toFixed(4)}`);
+  }
+  // MARKET-V4 B5: a product's buyers hand AI all the work it can do (autonomy 1) unless its no-drop-in usage policy makes
+  // a person attend every AI work-hour (ATTENDED_AI_SHARE); Agent mode and its gate do not change it.
   {
     const a = clone(s);
     const ap = prod(a, 'api');
-    const agH = (g2: GameStateV2) => revenueReadout(g2).deps.find((x) => x.id === ap.id)?.agentHours ?? 0;
-    const off = agH(a);
+    const mv = a.player.models.versions.find((v) => v.id === ap.versionId)!;
+    mv.build = { ...mv.build!, dg: (mv.build?.dg ?? 0) + 3 };
+    const lev = () => productOffer(a, ap, 'SOFT').autonomy;
+    const off = lev();
     a.player.features.push('agentMode');
     ap.features.push('agentMode');
-    const mv = a.player.models.versions.find((v) => v.id === ap.versionId)!;
-    const hv = mv.evals.bench.horizon;
-    mv.evals.bench.horizon = { score: (AGENT_TASK_HOURS + 1) * 60, sd: 0, day: 0, by: 'self' };
-    const onPass = agH(a);
-    mv.evals.bench.horizon = { score: (AGENT_TASK_HOURS - 1) * 60, sd: 0, day: 0, by: 'self' };
-    const onFail = agH(a);
-    mv.evals.bench.horizon = hv;
-    check(off === 0 && onPass > 0 && onFail === 0, 'P8 (MK-11) agent-hours only with Agent mode on and a model past its gate', `off ${off}, on+pass ${onPass.toExponential(2)}, on+fail ${onFail}`);
+    const on = lev();
+    const A = ATTENDED_AI_SHARE;
+    ap.usagePolicy.noDropInReplacement = true;
+    const noDrop = lev();
+    ap.usagePolicy.noDropInReplacement = false;
+    check(off === 1 && on === 1 && noDrop === A, 'P8 (MARKET-V4 B5) a no-drop-in product is attended (AI does ATTENDED_AI_SHARE of the work it could); Agent mode leaves autonomy at 1', `autonomy off ${off}, on ${on}, no drop-in ${noDrop}`);
   }
   // Model v3 D7: a re-run is a suite as work (models/evals.ts); auto-evaluate queues one for a policy model whose suite is
   // REEVAL_DAYS old. Constructed (was: play 45 days and read the age; a running suite costs ~1 CPU-s a day): a fresh suite
@@ -404,7 +417,6 @@ function cloneVersion(s: GameStateV2, from: ModelVersion, id: string, over: Part
   const deadFx: string[] = [];
   const viewOff: string[] = [];
   for (const f of FEATURES) {
-    if (f.agentGateH !== undefined) continue; // MK-11: Agent mode's effect is the agent-hours (P8), not a typed effect
     for (const ch of f.products) {
       if (!f.fx.some((fx) => acts(fx, ch))) deadPairs.push(`${f.id}@${ch}`);
       if (!featureView(f, ch).lines.some((l) => l.here)) viewOff.push(`${f.id}@${ch}`);
@@ -518,18 +530,21 @@ function cloneVersion(s: GameStateV2, from: ModelVersion, id: string, over: Part
   const paid = certCauses().slice(n0).reduce((a, x) => a + x.delta, 0);
   check((ce.certs ?? []).some((x) => x.sector === 'HEALTH') && near(paid, -CERT_CASH, 1e-9),
     'MK-11 a harness switched on books its certification\'s cash (Clinical assistant → Healthcare)', `${JSON.stringify(ce.certs)} paid ${paid}`);
-  // Retire: revenue, serving compute and rivals' distillation exactly as the withdrawal leaves them (same day).
+  // Retire: the preview is the coming year without the product (buyers moving; the same market the revenue system computes on
+  // the withdrawn state), its first day exactly the withdrawal's revenue; serving compute and rivals' distillation as it leaves them.
   const api = prod(s, 'api');
   const rt = pvOf(s, 'product.retire', { id: api.id });
   const r = clone(s);
   const rd0 = revenueReadout(r).total;
   const dd0 = distillDaysPerYear(r);
+  const without = s.player.deployments.map((x) => (x.id === api.id ? { ...x, status: 'withdrawn' as const } : x));
+  const yearRev = (y: number) => { const e = previewDeployments(s, without, api.id, {}, undefined, y); return e.totalAfter - e.totalBefore; };
   act(r, 'product.retire', { id: api.id });
   const lead = signed(rt, 'leadDays');
   // CP3 rewrite (RD-P01a / P08): the retired product's model may stay public through the other products' lineups, so
   // the distillation line is whatever the retirement really ends (possibly none), not always > 0.
-  check(only(rt, ['revenue', 'compute', 'leadDays']) && Math.abs(signed(rt, 'revenue') - (revenueReadout(r).total - rd0)) <= 0.006 && Math.abs(lead + Math.round(distillDaysPerYear(r) - dd0)) <= 0.5,
-    'RD-B20 retire preview: the revenue the market loses (its serving goes to the other products) and the distillation it really ends; no trust risk', `${JSON.stringify(rt)} real rev ${revenueReadout(r).total - rd0} lead ${distillDaysPerYear(r) - dd0}`);
+  check(only(rt, ['revenue', 'compute', 'leadDays']) && Math.abs(signed(rt, 'revenue') - yearRev(1)) <= 0.006 && Math.abs(yearRev(0) - (revenueReadout(r).total - rd0)) <= 0.006 && Math.abs(lead + Math.round(distillDaysPerYear(r) - dd0)) <= 0.5,
+    'RD-B20 retire preview: the revenue over the coming year without the product (its first day exactly what the withdrawal leaves) and the distillation it really ends; no trust risk', `${JSON.stringify(rt)} real rev ${revenueReadout(r).total - rd0} lead ${distillDaysPerYear(r) - dd0}`);
   // Update (model swap), serving share, feature toggle, product policy: no product-team time, no invented lead / approval risks.
   const up = pvOf(s, 'product.update', { id: api.id, stance: 'share' });
   const sv = pvOf(s, 'product.serving', { id: api.id, share: 0.1 });

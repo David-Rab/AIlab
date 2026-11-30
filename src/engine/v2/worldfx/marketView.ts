@@ -1,22 +1,22 @@
-// MK-12 (design/MARKET.md M12, M15; mockups design/ux/mockups/market/products.png, lineup-swap.png, DATA.md): the
+// MK-12 (design/archive/MARKET.md M12, M15; mockups design/ux/mockups/market/products.png, lineup-swap.png, DATA.md): the
 // Products screen's readouts and previews, so the screen (MK-13) only lays them out. Pure views; no hidden truth (model
 // skill is the player's MEASURED level, never the true G).
 //
 //   productCardView(s, id)   one product card: profit (revenue − serving cost at the rental rate), margin, revenue,
-//                            serving cost; Chat users / paying users / plan price (at the cap); business work sold
+//                            serving cost; Chat users / paying users / plan price (at the cap); business work done
 //                            (hours a year) and its average price per hour, per-model prices; serving compute needed
 //                            vs served; buyers turned away and where they went; stance; lineup rows; tools with their
-//                            certifications; the buyer groups it reaches (ladder in the tooltip text)
+//                            certifications; the market it sells in (tooltip text)
 //   productsStrip(s)         the totals strip: profit from products, revenue, serving cost; serving compute (pool vs
 //                            need, short by), buyers turned away; your share of business buyers' AI spend, where it is
 //                            heading, and the top rival's
 //   lineupSwapOptions / lineupAddOptions / lineupRemovePreview / stancePreview
-//                            the popover rows and the stance switch: the change a year in profit, work sold and
+//                            the popover rows and the stance switch: the change a year in profit, work done and
 //                            serving compute need, from previewEdit (the revenue system's own path on the edited
 //                            state: buyers taken from your other products and rationing included)
 import { PRODUCT_DEFS } from '../../../data/v2/features';
 import { SECTOR_BY_ID } from '../../../data/v2/sectors';
-import { SERVE_HOURS_PER_YEAR } from '../../../data/v2/serving';
+import { CHIP_HOURS_PER_YEAR } from '../../../data/v2/workTypes';
 import { PRODUCT_TOOLS, PRODUCT_TOOL_BY_ID, toolCertSectors, type ProductToolDef, type ProductToolId, type ToolKind } from '../../../data/v2/tools';
 import type { Deployment, GameStateV2, Money, PriceStance, SectorId } from '../types';
 import { certDoneBy } from '../models/certs';
@@ -24,6 +24,7 @@ import { measuredLOf, versionById } from '../models/labs';
 import { editBlock, previewEdit, type ProductChanges } from '../models/productOps';
 import { CHANNEL_VARIANTS } from '../models/deployments';
 import { flopPerToken } from '../departments/workfit';
+import { CONSUMER_MKT } from '../../../data/v2/serving';
 import { freeTierVersion, lineupVersions, serveDollarsPerHour } from './serving';
 import { servingPool } from './revenue';
 import { marketBase, segmentShares, type MarketBase, type ProductRead } from './productView';
@@ -34,17 +35,17 @@ export const SELLS_NOTHING = 0.005;
 const isProduct = (d: Deployment) => d.kind === 'product' && d.status !== 'withdrawn' && d.channel !== 'internal' && d.channel !== 'open';
 const productName = (ch: Deployment['channel']) => PRODUCT_DEFS[ch]?.name ?? ch;
 /** Serving cost of an H100e-year at the rental rate ($B). */
-const h100eYear = (s: GameStateV2) => (serveDollarsPerHour(s) * SERVE_HOURS_PER_YEAR) / 1e9;
+const h100eYear = (s: GameStateV2) => (serveDollarsPerHour(s) * CHIP_HOURS_PER_YEAR) / 1e9;
 
 // ───────────────────────────── buyer groups (M1, M2) ─────────────────────────────
 
-/** Who a product sells to, in player words, and the ladder (M2) for its tooltip. */
+/** Who a product sells to, in player words, for its tooltip (each business product is its own market, MARKET-V4 V3). */
 export interface BuyerGroupsView { label: string; tip: string }
 export const BUYER_GROUPS: Record<'consumer' | 'api' | 'enterprise' | 'vetted', BuyerGroupsView> = {
   consumer: { label: 'the public', tip: 'People with a personal chat plan, most of them on the free plan. Chat is its own market: business buyers do not buy it.' },
-  api: { label: 'small firms & developers', tip: 'Small firms and developers buy only from API. Large firms and vetted buyers may buy here too, task by task, when it serves them better than Enterprise or Vetted.' },
-  enterprise: { label: 'large firms', tip: 'Large firms buy from Enterprise or API. Vetted buyers may buy here too, task by task; small firms cannot.' },
-  vetted: { label: 'government, military, critical infrastructure, regulated firms', tip: 'Vetted buyers: government, the military and defence industry, critical infrastructure and large regulated firms. Only they buy from Vetted; they may also buy from Enterprise and API, task by task.' },
+  api: { label: 'small firms & developers', tip: 'Small firms and developers buy from API, and only from API. Large organisations buy Enterprise and vetted buyers Vetted; a buyer never falls back to another product.' },
+  enterprise: { label: 'large firms & government', tip: 'Large firms and government (schools, state and local agencies included) buy from Enterprise, and only from Enterprise. Small firms buy API and vetted buyers Vetted; a buyer never falls back to another product.' },
+  vetted: { label: 'trusted, security-regulated organisations', tip: 'Vetted buyers: banks and large financial firms, federal and health agencies, defence contractors, trusted cyber firms and national security. They buy from Vetted, and only from Vetted; without a Vetted product you sell them nothing.' },
 };
 
 // ───────────────────────────── the product card ─────────────────────────────
@@ -78,7 +79,7 @@ export interface LineupCardRow {
   skill: number;
   skillPos: number;
   evaluating: boolean;
-  /** Business products: share of the hours sold, hours a year, price per hour ($); `sellsNothing` below SELLS_NOTHING. */
+  /** Business products: share of the work, work-hours a year, price per work-hour ($); `sellsNothing` below SELLS_NOTHING. */
   share: number;
   hours: number;
   price: number;
@@ -103,14 +104,12 @@ export interface ProductCard {
   money: MoneyLine;
   stance: PriceStance;
   /** Chat: weekly users, paying users, the plan price ($/month) and whether it sits at the cap (what people pay at most). */
-  chat?: { users: number; paying: number; price: number; cap: number; atCap: boolean };
-  /** Business: work sold (hours a year, served, incl. seat hours and buyers taken from your other products), the average
-   *  price per hour (revenue ÷ work sold), and the parts for its tooltip. */
+  chat?: { users: number; paying: number; price: number; cap: number; atCap: boolean; going: number; gap: number; allowance: number; atLimit: number; freeAtLimit: number; freeNeed: number };
+  /** Business: work done (AI work-hours a year, served, incl. buyers taken from your other products), the average price
+   *  per work-hour (revenue ÷ work done), and the parts for its tooltip. */
   work?: {
     hours: number; avgPrice: number;
     perModel: { name: string; price: number }[];
-    seats?: { seats: number; price: number };
-    agentHour?: number;
     fromOwn: number;
   };
   /** Serving compute (H100e): needed, served, short by; Chat: whether free users are rate-limited, paying users short. */
@@ -144,12 +143,11 @@ export function moneyOf(r: ProductRead): MoneyLine {
   return { profit, revenue: r.revenue, servingCost: r.runCost, margin: r.revenue > 0 ? profit / r.revenue : 0 };
 }
 
-/** Work sold (hours a year): the served share of its billed and seated hours, plus buyers taken in from your other
- *  products. 0 for Chat. */
-export function workSoldOf(r: ProductRead): number {
+/** Work done (AI work-hours a year): the served share of its work-hours, plus those taken in from your other products.
+ *  0 for Chat. */
+export function workDoneOf(r: ProductRead): number {
   if (r.channel === 'consumer') return 0;
-  const asked = r.hours + r.econ.seatHours;
-  return Math.min(asked, r.capHours) + r.spillIn.hours;
+  return Math.min(r.hours, r.capHours) + r.spillIn.hours;
 }
 
 /** Measured level range over your live (not retired) models, for the skill bars. */
@@ -235,14 +233,15 @@ export function productCardView(s: GameStateV2, id: string, base: MarketBase = m
   };
   if (ch === 'consumer') {
     const price = r.price;
-    card.chat = { users: r.users ?? 0, paying: r.subs ?? 0, price, cap: e.wtp, atCap: price >= e.wtp * 0.999 };
+    card.chat = {
+      users: r.users ?? 0, paying: r.subs ?? 0, price, cap: e.wtp, atCap: price >= e.wtp * 0.999,
+      going: e.going, gap: e.gap, allowance: CONSUMER_MKT.limits.subShare * price, atLimit: e.atLimit, freeAtLimit: e.freeAtLimit, freeNeed: e.needFree,
+    };
   } else {
-    const hours = workSoldOf(r);
+    const hours = workDoneOf(r);
     card.work = {
-      hours, avgPrice: hours > 0 ? (r.revenue * 1e9) / hours : 0,
+      hours, avgPrice: hours > 0 ? ((r.revenue - e.partnerRevenue) * 1e9) / hours : r.price, // $B a year ÷ work-hours a year
       perModel: (r.lineup ?? []).map((x) => ({ name: x.name, price: x.price })),
-      ...(e.seats > 0 ? { seats: { seats: e.seats, price: e.seatPrice } } : {}),
-      ...(e.agentHours > 0 ? { agentHour: e.agentPrice } : {}),
       fromOwn: r.spillIn.hours,
     };
   }
@@ -304,14 +303,14 @@ export function productsStrip(s: GameStateV2, base: MarketBase = marketBase(s)):
 
 // ───────────────────────────── previews ─────────────────────────────
 
-/** Profit, revenue, work sold (hours a year), Chat's paying users, serving compute need (H100e) and buyers turned away
+/** Profit, revenue, work done (work-hours a year), Chat's paying users, serving compute need (H100e) and buyers turned away
  *  ($B/yr). */
 export interface MarketNumbers { profit: Money; revenue: Money; hours: number; paying: number; need: number; turnedAway: Money }
 const ZERO: MarketNumbers = { profit: 0, revenue: 0, hours: 0, paying: 0, need: 0, turnedAway: 0 };
 function numbersOf(r: ProductRead | undefined, tco: number): MarketNumbers {
   if (!r) return { ...ZERO };
   const cost = Math.min(r.servedH100e, r.needH100e) * tco;
-  return { profit: r.revenue - cost, revenue: r.revenue, hours: workSoldOf(r), paying: r.subs ?? 0, need: r.needH100e, turnedAway: r.turnedAway.dollars };
+  return { profit: r.revenue - cost, revenue: r.revenue, hours: workDoneOf(r), paying: r.subs ?? 0, need: r.needH100e, turnedAway: r.turnedAway.dollars };
 }
 function sumOf(rs: Map<string, ProductRead>, tco: number): MarketNumbers {
   const a = { ...ZERO };

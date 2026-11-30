@@ -6,7 +6,7 @@ import { tick } from '../../src/engine/v2/core/loop';
 import { decimalYear } from '../../src/engine/v2/core/time';
 import { KINDS } from '../../src/data/v2/npcLabs';
 import { gV0 } from '../../src/engine/v2/models/capability';
-import { refGAt } from '../../src/engine/v2/npc/lab';
+import { refGAt } from '../../src/engine/v2/npc/reference';
 import { mWorld } from '../../src/engine/v2/npc/misalignment';
 import { H0_PER_YEAR, npcM, npcModelRow, npcRacePressure } from '../../src/engine/v2/npc/risk';
 import type { GameStateV2, RivalLab } from '../../src/engine/v2/types';

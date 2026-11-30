@@ -195,8 +195,6 @@ const HISTORY: Checkpoint[] = [
   hist('H23.paidShare2026', 'adoption', 'Paid share of AI users, 2026', 2026.5, 'fraction', 'research/22 row 2e (50M subscribers of 900M weekly users)', 'research/22 row 2e (targets.ts:1029)', { value: 0.056, notes: 'Written "~5.6%".' }),
   hist('H24.chatgptWAU.2025-07', 'adoption', 'ChatGPT weekly active users, Jul 2025', 2025.5, 'users', 'NBER w34255; OpenAI', 'research/22:23-61 row 2c', { value: m(700) }),
   hist('H24.chatgptWAU.2026-02', 'adoption', 'ChatGPT weekly active users, Feb 2026', 2026.13, 'users', 'NBER w34255; OpenAI', 'research/22:23-61 row 2c', { value: m(900), notes: 'Source reads ">900M": a lower bound.' }),
-  hist('H24.copilotSeats.2026-01', 'adoption', 'Microsoft 365 Copilot paid seats, Jan 2026', 2026.04, 'seats', 'Microsoft earnings', 'research/22:23-61 row 4e', { value: m(15) }),
-  hist('H24.copilotSeats.2026-07', 'adoption', 'Microsoft 365 Copilot paid seats, Jul 2026', 2026.54, 'seats', 'Microsoft earnings', 'research/22:23-61 row 4e', { value: m(30), notes: 'Source reads "30M+": a lower bound.' }),
   hist('H24.devDaily.2025', 'adoption', 'Developers using AI daily, 2025', 2025.5, 'fraction', 'Stack Overflow Developer Survey', 'research/22:23-61 row 6a', { value: 0.506 }),
   hist('H24.devDaily.2026', 'adoption', 'Developers using AI daily, 2026', 2026.5, 'fraction', 'Stack Overflow Developer Survey', 'research/22:23-61 row 6a', { value: 0.73 }),
   hist('H24.hoursAssisted.2024-Q3', 'adoption', 'Share of US work hours assisted by AI, Q3 2024', 2024.62, 'fraction', 'Bick, Blandin, Deming RPS', 'research/22:23-61 row 1b; :354-360', { value: 0.041, notes: 'The quarters for the four values come from research/22 row 1b (Q3 2024, Q4 2025, Q2 2026, Q3 2026).' }),

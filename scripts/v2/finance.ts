@@ -9,6 +9,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { CAPEX_LEASE, DEBT_TERMS, LEGACY_NORTHWIND, MARKET, PARTNER_TERMS } from '../../src/data/v2/deals';
+import { CHIP_HOURS_PER_YEAR } from '../../src/data/v2/workTypes';
 import { defaultSetupV2, newGame } from '../../src/engine/v2/core/init';
 import { act, makeCtx, resolve, tick } from '../../src/engine/v2/core/loop';
 import { deserialize, serialize } from '../../src/engine/v2/core/save';
@@ -224,7 +225,7 @@ for (const a of FINANCE_ACTIONS) {
     s.market.rental *= 1.5;
     repriceCancellableCloud(s);
     const l = s.player.finance.ledger.find((x) => x.id === `L-${c.id}`)!;
-    check(c.cancellableNoticeQ === 1 && Math.abs(l.perQuarter - (2e5 * s.market.rental * 8760 * 1.15) / 1e9 / 4) < 1e-9, 'FIN1 cancellable cloud is spot-indexed × 1.15, re-priced each quarter');
+    check(c.cancellableNoticeQ === 1 && Math.abs(l.perQuarter - (2e5 * s.market.rental * CHIP_HOURS_PER_YEAR * 1.15) / 1e9 / 4) < 1e-9, 'FIN1 cancellable cloud is spot-indexed × 1.15, re-priced each quarter');
     const tr = chipQuote(s, 8, 1e5);
     check(tr.prices!.every((x, i) => i === 0 || x <= tr.prices![i - 1] + 1e-9) && tr.discount === 0.05 && orderWeight(s, true, 0) > orderWeight(s, false, 0), 'FIN1 two-year chip supply: expected-path prices −5%, firm orders get rationing priority', `$${tr.prices![0].toFixed(1)}K → $${tr.prices![7].toFixed(1)}K`);
   }

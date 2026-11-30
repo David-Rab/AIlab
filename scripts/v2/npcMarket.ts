@@ -6,7 +6,6 @@ import { h50Of } from '../../src/engine/v2/models/capability';
 import { npcDecodeU, npcServeOom } from '../../src/engine/v2/npc/model';
 import { setNpcModel } from '../../src/engine/v2/npc/lab';
 import { npcBuildDays, rivalToolStep, toolInFocus } from '../../src/engine/v2/npc/market';
-import { decimalYear } from '../../src/engine/v2/core/time';
 import type { GameStateV2, RivalLab } from '../../src/engine/v2/types';
 import { check, finish } from './lib';
 
@@ -21,9 +20,8 @@ for (const lab of s.rivals.filter((r) => r.npc && r.publicModel)) {
   const r = c.rivals.find((x) => x.core.id === lab.core.id)!;
   r.tools = (r.tools ?? []).filter((t) => t !== 'coding');
   const kind = r.npc!.kind;
-  const yr = decimalYear(c);
   const pub = r.publicModel!;
-  const set = (g: number) => setNpcModel(w, pub, g, r.core.computeOnline, yr);
+  const set = (g: number) => setNpcModel(c, pub, g);
   // G where h50 just passes 60 min, found on this model's own readout
   let lo = -5, hi = 40;
   for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; set(m); if (h50Of(w, pub) >= 60) hi = m; else lo = m; }
@@ -44,7 +42,7 @@ for (const lab of s.rivals.filter((r) => r.npc && r.publicModel)) {
 }
 check(s.rivals.some((r) => !toolInFocus(r.npc!.kind, coding)) && s.rivals.some((r) => toolInFocus(r.npc!.kind, coding)), '(a) the cast has labs with and without coding in focus');
 const req = PRODUCT_TOOLS.filter((t) => t.npcHorizonMin !== undefined).map((t) => `${t.id}:${t.npcHorizonMin}`).sort().join(' ');
-check(req === 'agentMode:120 coding:60 computerUse:20 research:11', '(a) requirements live on the tool data', req);
+check(req === 'coding:60 computerUse:20 research:11', '(a) requirements live on the tool data', req);
 
 // (b) domains: G alone (no focus offsets).
 for (const r of s.rivals.slice(0, 3)) check(!r.internal.domainDg || Object.values(r.internal.domainDg).every((x) => !x), `(b) ${r.core.name}: no domain offsets`);

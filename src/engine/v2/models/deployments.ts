@@ -46,7 +46,7 @@ export const kycDemandFactor = (d: Pick<Deployment, 'channel' | 'kyc'>) => 1 - k
 // CAL-P: the review cost (2% of the verified buyers' revenue) is deleted (review/products.md F5). A check costs about
 // $0.06-1.50 once (Ofcom 2026: median per-check cost about GBP 0.06; Stripe Identity: $1.50 per ID check), under 1% of
 // a year of a $20/month account, so it rounds to nothing (research/CAL-products-sources.md K2).
-/** Default serving-pool reservation per channel [D]. Vetted keeps Government's 0.05 (the smallest buyer group, MARKET.md
+/** Default serving-pool reservation per channel [D]. Vetted keeps Government's 0.05 (the smallest buyer group, archive/MARKET.md
  *  §2); Agents' 0.2 went with the product (MK-1). */
 export const DEFAULT_SERVING: Record<Channel, number> = { consumer: 0.4, api: 0.3, enterprise: 0.15, vetted: 0.05, internal: 0, open: 0 };
 
@@ -82,8 +82,7 @@ export function deployGate(s: GameStateV2, v: ModelVersion, channel: Channel, op
   const cand = frameworkCandidate(s, v, channel, { safeguards: opts.safeguards ?? 'classifiers', guards: opts.guards ?? [] }, opts.frameworkApplied);
   const held = frameworkDeployBlock(s, v, channel, cand);
   if (held) return held;
-  // MK-11: no time-horizon gate on a launch: Agent mode, a product tool, gates the agent-hours only (agentsGate in
-  // worldfx/serving.ts productOffer).
+  // MK-11: no time-horizon gate on a launch.
   const block = commitmentDeployBlock(s, {
     versionId: v.id, channel, safeguards: cand.safeguards, usagePolicy: opts.usagePolicy ?? committedUsagePolicy(s, channel),
   });

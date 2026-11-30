@@ -83,11 +83,11 @@ const REQUIRED = [
   'effectiveLabour', 'humanShare', 'reNeeds', 'engNeeds', 'allocCap', 'overflow', 'laborBound', 'humanBound', 'tasteBound', 'aiFte',
   'detector', 'estimateBand', 'deadEnd', 'seriousStaffing', 'followUp', 'investigation', 'caseStaffing', 'clarity',
   // model v3 B1: serving economics on the product card.
-  'paidSeat', 'unseatedUse', 'supervisingHour', 'agentHour', 'agentLeverage', 'weeklyReach', 'paidShare', 'goingPrice', 'wtp', 'valueCap', 'markup', 'serveOrder', 'adoptedHour',
+  'workLeverage', 'weeklyReach', 'paidShare', 'goingPrice', 'wtp', 'valueCap', 'markup', 'serveOrder',
   // model v3 B2: customers as a stock, typed features.
   'customerStock', 'targetShare', 'customerSpeed', 'featEnabler', 'featHorizon', 'featScaffold',
   // model v3 B3: the World panel's sector view.
-  'workersUsingAI', 'hoursOfUse', 'savedPerHour', 'unseatedUse', 'seatShare', 'agentLeverage', 'costGate', 'feasibility', 'aiWorkHourCost', 'verifiability',
+  'workersUsingAI', 'hoursOfUse', 'costGate', 'feasibility', 'aiWorkHourCost', 'verifiability',
   // model v3 B4: serving as FLOP per token and cost per hour of use (replaces the relative serve cost).
   'useHourCost', 'teamsWantedAuto',
   // model v3 D5/D6: RL environment suites (Models › Suites).
@@ -131,7 +131,7 @@ ok(`Required terms present (${REQUIRED.length})`, req.length === 0, req.join(', 
   ok('No removed v2 concepts in the glossary, limits or UI text (B4)', hits.length === 0, hits.slice(0, 10).join(' | '));
 }
 
-// ── 4b. MK-12: no removed market concept in the glossary or the limits registry (design/MARKET.md "Removed": the Agents,
+// ── 4b. MK-12: no removed market concept in the glossary or the limits registry (design/archive/MARKET.md "Removed": the Agents,
 //    Gov and Trusted products, price tiers, thinking effort). The UI's text is MK-13's (the Products screen rebuild). ──
 {
   const REMOVED: [string, RegExp][] = [

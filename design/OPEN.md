@@ -75,8 +75,7 @@ Spec [npc/NPC-LABS.md](npc/NPC-LABS.md); build log archive/npc/NPC-TASKS.md (mer
 | Tool capability bars: questions 2–6 | Check (N4 may have settled them) | npc/TOOL-REQUIREMENTS.md; archive/npc/N4-RESULT.md |
 | Rival distillation into the player (balance fix E) | Later | memory ai27-balance-deferred |
 | NPC labs have no data-centre sites (count only through the outside-world waits) | Later | DATACENTERS.md; dc/CALIBRATION-NOTE.md |
-| NPC models are sized by the lab's compute but priced/qualified as the frontier (Pellory serves near-frontier quality at ~1/4 the serving FLOP; player 2026 revenue $7.1B vs $17.5B without Pellory) | Later (outside-world market work) | bal/NPC-FIX.md; AI27-cal/.scratch/npcaudit/AUDIT.md #2 |
-| NPC demand above serving capacity is not rationed (worldfx/revenue.ts sellerCaps; Pellory serves 4.6–5.8× its compute; predates the NPC merge) | Later (outside-world market work) | AUDIT.md #3 |
+| Hours a capacity-short NPC lab turns away (B6) go mostly to open-weight hosts, which have no capacity limit (China 41–50%, Wolderfield 30–48% in the reference run): US shares of China 3.6% → 17% by mid-2028. Decide whether hosting open weights needs a limit or a price that rises with load | Decide (designer; calibration) | MARKET-V4.md B6 row |
 | Pellory's placeholder numbers (30k H100e, 3-month lag "capability unknown") and the race-pressure band they pin at 1 all game (npc/risk.ts) | Later (numbers pass) | npcLabs.ts:262–275; AUDIT.md #8 |
 
 ## Data centres
@@ -92,15 +91,11 @@ Spec [DATACENTERS.md](DATACENTERS.md); calibration [dc/CALIBRATION-NOTE.md](dc/C
 
 ## Market and revenue
 
-Spec [MARKET.md](MARKET.md); checkpoint report archive/MARKET-CP.md.
+Spec [MARKET-V4.md](MARKET-V4.md) (the old [archive/MARKET.md](archive/MARKET.md) is superseded); checkpoint report archive/MARKET-CP.md.
 
 | Item | Kind | Detail |
 |---|---|---|
-| Seat price readout is the last sector × region cell's, not the average (`a.seatPrice = o.seat`, src/engine/v2/worldfx/revenue.ts:575, verified 2026-11-27; fix: seatDemand × 1e9 ÷ (seats × 12)) | Bug (KNOWN in serving B3) | archive/MARKET-CP.md (b)1 |
-| Agent mode's row in Products › Add a tool shows no type and no effect (data/v2/tools.ts agentMode fx empty; productView.featureView returns no kinds) | Bug (KNOWN in uitest B2) | archive/MARKET-CP.md (b)2; test-audit/G7-report.md |
-| μ elasticity has no source at market level | Later | MARKET.md |
-| Does a seller's own model set the scale its other models face? (as built: yes, trade-off shown truthfully; MK-6d alternative withdrawn) | Later (revisit when the designer says) | MARKET.md |
-| Vetted "Usage terms" link and an explicit Chat free-tier picker are not on the screen | Later | MARKET.md |
+| Vetted "Usage terms" link and an explicit Chat free-tier picker are not on the screen | Later | archive/MARKET.md |
 | 2027 revenue $73B vs ≈ $140B sourced (F11) | Check (after M4) | bal/B6-PREP.md |
 | Sector value per $ of revenue rises in the game, falls in the sources (VAL) | Check | archive/V3-TASKS.md |
 
@@ -164,7 +159,7 @@ From the R&D UI phase follow-ups (archive/RD-AUDIT/UI-BUILD.md) unless noted.
 
 | Item | Kind | Detail |
 |---|---|---|
-| `scripts/v2/_mk6/`, `_w1b/` stay tracked only because balance/params/market.ts and worldfx.ts name them as `fit.script`; re-point to a committed script, then delete (the other `_*` dirs were removed 2026-11-28) | Parked (balance session) | test-audit/P1b-report.md |
+| `scripts/v2/_w1b/` stays tracked only because balance/params/worldfx.ts names it as `fit.script`; re-point to a committed script, then delete (the other `_*` dirs were removed 2026-11-28; `_mk6` went with the Nash prices in MARKET-V4 B4) | Parked (balance session) | test-audit/P1b-report.md |
 | Untracked scratch in the main checkout: `scripts/v2/_sabtmp/`, `design/ux/mockups/_icons-compute.txt`, `_render-compute.html` | Parked | — |
 | Leftover folders (not worktrees): AI27-npc (locked at removal), AI27-compute, AI27-rd, AI27-rf-s2, two `AI27-agent120-*.log` folders | Parked | — |
 | Balance docs still link to `../AI27-vision/...` and to docs now in archive/; fix when that session ends | Parked | BAL-TASKS.md; bal/HANDOFF-CALIBRATION.md |

@@ -7,7 +7,7 @@
 //   horizon    h50 = 203 min × 4.2^(G_h − G_V0) × h80Mult (G_h: CODE for software, AGENCY otherwise); p(H) = 1/(1 + (H/h50)^β)
 //   coverage   a_w = σ((F_w − θ_w)/s) × p(H_w), θ_w = F*_w − s·ln(top/(1 − top)) + κ_v·(0.9 − v_w); s, top = COVER or the world's covS, covTop (R3.3)
 //   assist     win rate w = Φ((F_w − F^med)/S_WIN); human speed-up 1/(M + R + (1 − w)) when > 1 (GDPval)
-//   AI labour  FTE = compute × 8766 h ÷ (H100e-hours per work-hour) ÷ 2000 h; H100e-hours per work-hour = 2·N_active ×
+//   AI labour  FTE = compute × CHIP_HOURS_PER_YEAR ÷ (H100e-hours per work-hour) ÷ 2000 h; H100e-hours per work-hour = 2·N_active ×
 //              (200k uncached input ÷ 0.35 + 40k output ÷ 0.07) ÷ 1e15 ÷ 3600 (physical: FLOP per token, utilisation)
 //   labour     optimal human/AI task split (production/ces.ts optimalLabour; LABOUR-ROUND §1). h = H·assist: AI scarce
 //              (AI ≤ a·(h + AI)): L = h + AI; else AI takes every covered task: L = [(1 − a)^(1−ρc)·h^ρc + a^(1−ρc)·AI^ρc]^(1/ρc)
@@ -19,10 +19,11 @@
 // Nothing here reads pm, the level bridge, the knot tables or a reference path.
 import { LOCKDOWN_SLOWDOWN, controlComputeShare, labControlSetting, lockdownOn } from '../safety/safeguards';
 import {
-  ASSIST, COGNITIVE_WORK, COPY_TOKENS_PER_S, COVER, FTE_HOURS_PER_YEAR, HORIZON_BETA,
-  MILESTONE_COVER, PEAK_FLOPS, refDelta, SPEED_CAP, S_WIN, TASTE_LIMIT_MEDIAN, TOKENS_PER_WORK_HOUR, TOP_SD,
+  ASSIST, CHIP_HOURS_PER_YEAR, COGNITIVE_WORK, COPY_TOKENS_PER_S, COVER, FTE_HOURS_PER_YEAR, H80_OVER_H50, HORIZON_BETA,
+  MILESTONE_COVER, PEAK_FLOPS, refDelta, SPEED_CAP, S_WIN, TASTE_LIMIT_MEDIAN, INTERNAL_TOKENS_PER_WORK_HOUR, TOP_SD,
   U_DECODE, U_PREFILL, WORK_TYPES, type WorkTypeDef, type WorkTypeId,
 } from '../../../data/v2/workTypes';
+import { AGENT_WORK } from '../../../data/v2/serving';
 import { AG17_HARNESS, P27_AAR } from '../../../data/v2/safetyIdeas';
 import { LINE_MULT_MAX, SERIOUS_CAP } from '../../../data/v2/agendas';
 import { TEAM_SIZE } from '../../../data/v2/teams';
@@ -135,29 +136,46 @@ export const flopPerToken = (_s: GameStateV2, v: Pick<ModelVersion, 'fpt'>): num
  *  `fpt` does at reasoning-token multiplier τ (output tokens) and decode utilisation `ud` (exact for this one profile:
  *  the internal agents' readers keep their fpt signatures). */
 export const agentFptEq = (fpt: number, tau = 1, ud = U_DECODE) =>
-  (fpt * (TOKENS_PER_WORK_HOUR.input / U_PREFILL + (TOKENS_PER_WORK_HOUR.output * tau) / ud)) /
-  (TOKENS_PER_WORK_HOUR.input / U_PREFILL + TOKENS_PER_WORK_HOUR.output / U_DECODE);
+  (fpt * (INTERNAL_TOKENS_PER_WORK_HOUR.input / U_PREFILL + (INTERNAL_TOKENS_PER_WORK_HOUR.output * tau) / ud)) /
+  (INTERNAL_TOKENS_PER_WORK_HOUR.input / U_PREFILL + INTERNAL_TOKENS_PER_WORK_HOUR.output / U_DECODE);
 /** The player's internal agents on version v: its FLOP per token, its reasoning tokens (tokEff) and the lab's decode
  *  utilisation (its serving stack), as an equivalent FLOP per token. */
 export const agentFpt = (s: GameStateV2, v: Parameters<typeof flopPerToken>[1] & Parameters<typeof tokEff>[0]) =>
   agentFptEq(flopPerToken(s, v), tokEff(v), decodeUtilNow(s));
-/** H100e-hours of serving per human work-hour of agentic work (uncached input at prefill utilisation, output at decode). */
-export const h100eHoursPerWorkHour = (fpt: number) =>
-  (fpt * (TOKENS_PER_WORK_HOUR.input / U_PREFILL + TOKENS_PER_WORK_HOUR.output / U_DECODE)) / PEAK_FLOPS / 3600;
+/** The one FLOP-per-token chain: H100e-hours to serve `input` uncached input tokens (at prefill utilisation) and `output`
+ *  output tokens (at decode utilisation `ud`) on a model of `fpt` FLOP per token, ÷ peak FLOP/s ÷ 3600. Every
+ *  compute-hours figure (internal agents, the market's work-hours, a chat user's day) reads this. */
+export const computeHours = (fpt: number, input: number, output: number, ud = U_DECODE) => (fpt * (input / U_PREFILL + output / ud)) / PEAK_FLOPS / 3600;
+/** H100e compute-hours per work-hour of the lab's INTERNAL agents (a labour-equivalent hour), on their token table
+ *  INTERNAL_TOKENS_PER_WORK_HOUR: FLOP per token × (uncached input at prefill utilisation + output × the model's
+ *  reasoning-token factor `tau` at decode utilisation `ud`) ÷ peak ÷ 3600. Read by the internal agents (AI FTE per H100e)
+ *  and the Models card's cost per hour of work. The market's work-hours read worldfx/serving.ts workComputeHours. */
+export const computeHoursPerWorkHour = (fpt: number, tau = 1, ud = U_DECODE) =>
+  computeHours(fpt, INTERNAL_TOKENS_PER_WORK_HOUR.input, INTERNAL_TOKENS_PER_WORK_HOUR.output * tau, ud);
+/** λ: work-hours one person-hour of attention keeps running, 1 / (check-in ÷ h80 + review × (1 − a) + floor)
+ *  (AGENT_WORK; review = ASSIST.review): the check-in per autonomous stretch (h80 = the 80% horizon), the review of the
+ *  work the model cannot do alone (a its coverage of the work type), and a floor of direction per work-hour. A buyer pays
+ *  wage ÷ λ of review on top of the price of each AI work-hour (worldfx/serving.ts buyerCostOf). */
+export function lambdaOf(a: number, h50: number): number {
+  const h80 = Math.max(1e-6, (h50 * H80_OVER_H50) / 60);
+  return 1 / (AGENT_WORK.checkInH / h80 + ASSIST.review * (1 - Math.min(1, Math.max(0, a))) + AGENT_WORK.floorH);
+}
 /** AI FTE per H100e running a version (24/7 against a 2,000-hour human year). */
-export const fteOfFpt = (fpt: number) => 8766 / h100eHoursPerWorkHour(fpt) / FTE_HOURS_PER_YEAR;
+export const fteOfFpt = (fpt: number) => CHIP_HOURS_PER_YEAR / computeHoursPerWorkHour(fpt) / FTE_HOURS_PER_YEAR;
 /** Serial speed of a copy vs a human (its decode tokens/s over the output a human work-hour needs), capped. */
-export const speedOfCopy = () => Math.min(SPEED_CAP, (COPY_TOKENS_PER_S * 3600) / TOKENS_PER_WORK_HOUR.output);
+export const speedOfCopy = () => Math.min(SPEED_CAP, (COPY_TOKENS_PER_S * 3600) / INTERNAL_TOKENS_PER_WORK_HOUR.output);
 /** Copies running on `h100e` of a version: work-hours per hour ÷ serial speed. */
-export const copiesOf = (h100e: number, fpt: number) => h100e / h100eHoursPerWorkHour(fpt) / speedOfCopy();
+export const copiesOf = (h100e: number, fpt: number) => h100e / computeHoursPerWorkHour(fpt) / speedOfCopy();
+/** The R11 TCO path's $ per H100e-hour: $14k per H100e-year at mid-2025, falling 20% a year (smooth). */
+export const tcoDollarsPerH100eHour = (s: GameStateV2) => (14e3 * Math.pow(0.8, decimalYear(s) - 2025.5)) / CHIP_HOURS_PER_YEAR;
 /** $ per H100e-hour today (market rental, else the R11 TCO path's hourly equivalent). */
 export function dollarsPerH100eHour(s: GameStateV2): number {
   const r = s.market.rental;
-  return r > 0 ? r : (14e3 * Math.pow(0.8, decimalYear(s) - 2025.5)) / 8766;
+  return r > 0 ? r : tcoDollarsPerH100eHour(s);
 }
 /** AI cost per work-hour of a version ($) and the lab's engineers' ($: the lab's engineering pay, p.pay.eng, over 2,000 hours). */
 export function costPerWorkHour(s: GameStateV2, fpt: number): { ai: number; human: number } {
-  return { ai: h100eHoursPerWorkHour(fpt) * dollarsPerH100eHour(s), human: (s.player.pay.eng * 1e6) / FTE_HOURS_PER_YEAR };
+  return { ai: computeHoursPerWorkHour(fpt) * dollarsPerH100eHour(s), human: (s.player.pay.eng * 1e6) / FTE_HOURS_PER_YEAR };
 }
 
 // ───────────────────────────── effective labour ─────────────────────────────

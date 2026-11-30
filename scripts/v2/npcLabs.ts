@@ -6,7 +6,8 @@ import { tick } from '../../src/engine/v2/core/loop';
 import { decimalYear } from '../../src/engine/v2/core/time';
 import { DIFFUSION_TAU_DAYS } from '../../src/data/v2/calibration';
 import { KINDS, REALISTIC_CAST, RELEASE_CADENCE_DAYS } from '../../src/data/v2/npcLabs';
-import { DAYS_PER_MONTH, npcCapabilityDay, npcTarget, npcTrainDays, refGAt, startLagDays } from '../../src/engine/v2/npc/lab';
+import { DAYS_PER_MONTH, npcCapabilityDay, npcTarget, npcTrainDays, startLagDays } from '../../src/engine/v2/npc/lab';
+import { refGAt } from '../../src/engine/v2/npc/reference';
 import type { GameStateV2, RivalLab } from '../../src/engine/v2/types';
 import { check, finish } from './lib';
 

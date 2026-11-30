@@ -139,8 +139,8 @@ export function govAdviceG(s: GameStateV2, mix: WorldMix): number {
 }
 const REASON_IX = DOMAIN_IDS.indexOf('REASON');
 
-/** Daily control update (called from worldDaily). No law acts here: the US human-in-the-loop mandate caps substitution
- *  in the sectors (worldfx/sectors.ts), and the other old policy terms (government AI advisors, arms race, human
+/** Daily control update (called from worldDaily). No law acts here: the US human-in-the-loop mandate caps leverage in
+ *  the sector market (worldfx/mix.ts), and the other old policy terms (government AI advisors, arms race, human
  *  judgment over force removed, advice transparency, multi-vendor) are gone with the old government actor. */
 export function updateControl(s: GameStateV2, _ctx: SystemCtx, mix: WorldMix): void {
   const W = s.world;

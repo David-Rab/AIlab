@@ -20,7 +20,7 @@ import {
 import { TREE_BY_ID } from '../../src/data/v2/tree';
 import { candidateTruth, completeAdoption, freshCap } from '../../src/engine/v2/models/research';
 import { versionById } from '../../src/engine/v2/models/labs';
-import { chatFreeTier } from '../../src/engine/v2/worldfx/serving';
+import { revenueReadout } from '../../src/engine/v2/worldfx/revenue';
 import { flopPerToken } from '../../src/engine/v2/departments/workfit';
 import { REFERENCE_BASE, REFERENCE_POST } from '../../src/data/v2/runDesign';
 import { EXPERT_PRICE_B_PER_T, SUITE_BUILD } from '../../src/data/v2/suites';
@@ -307,23 +307,31 @@ const api = sU.player.deployments.find((d) => d.channel === 'api')!;
 const usageT = owned(sU, 'usage')!.tokensT;
 check(usageT > 0 && usageTokensPerDay(sU, consumer) > 0 && usageTokensPerDay(sU, api) === 0, 'usage: live consumer products add usage tokens; API traffic is not trained on by default',
   `${usageT.toFixed(2)}T in 20 days; consumer ${(usageTokensPerDay(sU, consumer) * 1000).toFixed(1)}B/day on ${consumer.servedH100e?.toFixed(0)} H100e, API 0`);
-// A6: Chat's free users run on its free tier, so served compute beyond the paying need counts the free tier's tokens
-// (×8 per H100e for an eighth-size mini; RD-P02: ×1/r for the free-tier slot model),
-// the paying need's the main model's.
+// RD-P10 / X: usage tokens are the product's own served tokens (Deployment.servedTokensDay: Chat's users × their day's output, a
+// sector product's work-hours × its output tokens per work-hour; revenue system), × the channel's eligibility × the policy
+// share. Spare compute serves no tokens. The free users' tokens come from the users, not from the compute: a smaller free-tier
+// model (RD-P01a) serves their use on far less compute (and fewer of them reach their compute allowance).
 {
-  const c = { ...consumer, servedH100e: 1000, needH100e: 1000, needPaidH100e: 400 };
-  const flat = usageTokensPerDay(sU, { ...c, needPaidH100e: 1000 });
-  const auto = usageTokensPerDay(sU, c);
-  const vMain = versionById(sU, consumer.versionId);
-  const rAuto = vMain ? (chatFreeTier(sU, consumer)?.fpt ?? 1) / flopPerToken(sU, vMain) : 1; // RD-P02: the Chat free-tier slot's real model
-  const V0 = sU.player.models.versions[0];
-  const mini = { ...V0, id: 'A6mini', variant: 'mini' as const, fpt: (V0.fpt ?? 2e12) / 8 };
+  const pol = sU.player.dataPortfolio.usageShare;
+  check(consumer.servedTokensDay! > 0 && near(usageTokensPerDay(sU, consumer), (consumer.servedTokensDay! * pol) / T, 1e-9) && usageTokensPerDay(sU, api) === 0,
+    'usage: a product adds its served tokens × the policy share (Chat only)', `${(consumer.servedTokensDay! / 1e9).toFixed(0)}B served tokens/day × ${pol}`);
+  const spare = { ...consumer, servedTokensDay: 0, servedH100e: 1e6 };
+  check(usageTokensPerDay(sU, spare) === 0, 'usage: compute kept on a product that serves no tokens adds no usage');
+  const main = versionById(sU, consumer.versionId)!;
+  const mini = { ...main, id: 'A6mini', variant: 'mini' as const, fpt: flopPerToken(sU, main) / 8 };
   sU.player.models.versions.push(mini);
-  const tiered = usageTokensPerDay(sU, { ...c, lineup: ['A6mini'] });
-  const allPaid = usageTokensPerDay(sU, { ...c, lineup: ['A6mini'], needPaidH100e: 1000 });
+  const i = sU.player.deployments.indexOf(consumer);
+  const readout = (d: typeof consumer) => {
+    sU.player.deployments[i] = d;
+    const x = revenueReadout(sU).deps.find((r) => r.id === d.id)!;
+    return { tokens: Object.values(x.servedBy).reduce((p, q) => p + q, 0), need: x.needH100e };
+  };
+  const base = readout({ ...consumer, lineup: ['A6mini'], freeTierId: main.id });
+  const small = readout({ ...consumer, lineup: ['A6mini'], freeTierId: 'A6mini' });
+  sU.player.deployments[i] = consumer;
   sU.player.models.versions.pop();
-  check(near(tiered / flat, 0.4 + 0.6 * 8, 1e-3) && near(allPaid, flat, 1e-9) && near(auto / flat, 0.4 + 0.6 / rAuto, 1e-3), 'usage: the free tier (a Chat mini, else the cheapest lineup model, RD-P01a) serves the free users\' tokens at its own FLOP per token (A6)',
-    `all paying ${(flat * 1e3).toFixed(2)} → mini ${(tiered * 1e3).toFixed(2)} / auto free tier ${(auto * 1e3).toFixed(2)}B/day on 1000 H100e (400 paying need)`);
+  check(base.tokens > 0 && small.tokens >= base.tokens && small.need < base.need * 0.5,
+    'usage: a smaller free-tier model serves the free users tokens (at least as many, as fewer reach their compute allowance) on far less compute', `${(base.tokens / 1e9).toFixed(0)}B tokens/day on ${base.need.toFixed(0)} H100e → ${small.tokens > 0 ? (small.tokens / 1e9).toFixed(0) : 0}B on ${small.need.toFixed(0)} H100e with an eighth-size free tier`);
 }
 const startUsage = owned(s0, 'usage')!.tokensT;
 for (const d of sU.player.deployments) d.status = 'withdrawn';

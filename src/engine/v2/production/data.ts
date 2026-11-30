@@ -24,9 +24,6 @@ import {
 import { DOMAIN_IDS, PHI_FLOP_PER_H100E_DAY } from '../../../data/v2/calibration';
 import { BASE_DATA, HAZARD_FILTER, QUALITY_FILTER, REFERENCE_BASE } from '../../../data/v2/runDesign';
 import { effectiveTokens, fDataEff } from '../models/effective';
-import { TOKENS } from '../../../data/v2/serving';
-import { chatFreeTier } from '../worldfx/serving';
-import { PEAK_FLOPS, U_DECODE, U_PREFILL } from '../../../data/v2/workTypes';
 import { gOfBuild, gV0, versionDomainG } from '../models/capability';
 import { internalVersion, versionById } from '../models/labs';
 import type { BaseDesign, DataAsset, DataKind, DataPortfolio, Deployment, DomainId, GameStateV2, ModelVersion, OwnedDataAsset, SystemCtx } from '../types';
@@ -415,29 +412,12 @@ function generate(s: GameStateV2, t: ModelVersion | undefined, h100e: number) {
 
 // ───────────────────────────── usage data ─────────────────────────────
 
-/** Output tokens a product serves per H100e-day at `fpt` FLOP per token, on the assisted token profile (the serving
- *  model's cost chain, worldfx/serving.ts h100eHoursPer). */
-export function outputTokensPerH100eDay(fpt: number): number {
-  const tok = TOKENS.assisted;
-  const h100eHoursPerHour = (Math.max(1, fpt) * (tok.input / U_PREFILL + tok.output / U_DECODE)) / PEAK_FLOPS / 3600;
-  return (24 * tok.output) / h100eHoursPerHour;
-}
-/** Usage tokens (T/day) a deployment adds: its served output tokens × the channel's eligibility × the policy share.
- *  Served = the compute that met demand, min(served, need): headroom kept on a product (spare serving 'headroom')
- *  serves no tokens (model v3 F6: it counted, ×1.9 at day 400). */
+/** Usage tokens (T/day) a deployment adds: its served output tokens (Deployment.servedTokensDay, set by the revenue system:
+ *  Chat's users × their day's output, a sector product's work-hours × its output tokens per work-hour) × the channel's
+ *  eligibility × the policy share. Spare compute (headroom kept on a product) serves no tokens (model v3 F6). */
 export function usageTokensPerDay(s: GameStateV2, d: Deployment, share = s.player.dataPortfolio.usageShare): number {
-  if (d.kind !== 'product' || d.status === 'withdrawn' || !(d.servedH100e! > 0)) return 0;
-  const elig = USAGE_ELIGIBLE[d.channel] ?? 0;
-  if (elig <= 0) return 0;
-  const h = Math.min(d.servedH100e ?? 0, d.needH100e ?? Infinity);
-  const main = outputTokensPerH100eDay(fptOf(versionById(s, d.versionId)));
-  // A6: Chat's free users run on its free tier (worldfx/revenue.ts: paying users are served first, on the main model),
-  // so the served compute beyond the paying need serves the free tier's tokens (×N_main/N_free per H100e). A7: the free
-  // tier is the real model in its free-tier slot (RD-P01a; worldfx/serving.ts chatFreeTier).
-  const free = d.needPaidH100e !== undefined && d.channel === 'consumer' ? chatFreeTier(s, d) : undefined;
-  if (!free) return (h * main * elig * share) / 1e12;
-  const paid = Math.min(h, d.needPaidH100e!);
-  return ((paid * main + (h - paid) * outputTokensPerH100eDay(free.fpt)) * elig * share) / 1e12;
+  if (d.kind !== 'product' || d.status === 'withdrawn') return 0;
+  return ((d.servedTokensDay ?? 0) * (USAGE_ELIGIBLE[d.channel] ?? 0) * share) / 1e12;
 }
 /** Usage tokens (T/day) all live products add at policy share `share` (today's traffic; the usage-policy preview). */
 export const usageRateAt = (s: GameStateV2, share: number) => s.player.deployments.reduce((a, d) => a + usageTokensPerDay(s, d, share), 0);

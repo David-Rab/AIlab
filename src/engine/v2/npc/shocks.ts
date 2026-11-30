@@ -15,9 +15,8 @@ import { licensedModel } from '../finance/observe';
 import { missionPowers } from '../finance/control';
 import { CHINA_ID, PLAYER_ID, activeRivals, bestG, versionById } from '../models/labs';
 import { playerRecipeG, startRecipeG } from '../models/stacks';
-import { decimalYear } from '../core/time';
 import { clockOfGAt, npcTrainDays, persOf } from './lab';
-import { clockOfS, refS } from './reference';
+import { clockOfS, refS, refYear } from './reference';
 import type { GameStateV2, LabId, RivalLab } from '../types';
 
 // ───────────────────────────── parameters (N6; listed in design/archive/npc/N6-RESULT.md) ─────────────────────────────
@@ -32,10 +31,6 @@ export const SPILL_DAYS = 7;
 
 // ───────────────────────────── the reference clock and positions ─────────────────────────────
 
-/** The year on the reference clock (what every NPC lab reads in place of the calendar year): decimalYear less the days a
- *  verified treaty has held the clock back (world/chinagov.ts: it runs at CHINAGOV.treatyClockRate while the treaty holds;
- *  the NPC labs' side of the treaty's compute cap). */
-export const refYear = (s: GameStateV2) => decimalYear(s) - (s.chinagov?.clockLostDays ?? 0) / 365.25;
 
 /** The lag (days behind the reference) of a lab whose model would be at G: the model's place on the reference clock less the training time
  *  (a model trails its lab's lag position by npcTrainDays, npc/lab.ts); undefined when G is not on the reference run. */

@@ -11,7 +11,7 @@ import { START_DATE, decimalYearOf } from '../../../src/engine/v2/core/time';
 import { h50Ratio, levelKnotsG } from '../../../src/engine/v2/models/capability';
 import { fOver } from '../../../src/engine/v2/models/effective';
 import { clockOfG } from '../../../src/engine/v2/npc/reference';
-import { refGAt } from '../../../src/engine/v2/npc/lab';
+import { refGAt } from '../../../src/engine/v2/npc/reference';
 import type { GameStateV2 } from '../../../src/engine/v2/types';
 import { estOf, type Estimate } from './types';
 

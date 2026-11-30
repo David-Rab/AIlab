@@ -13,7 +13,7 @@ import type { Channel, SectorId, TraitId } from '../../engine/v2/types';
 import type { WorkTypeId } from './workTypes';
 
 /** Products by engine channel: display name, segment and blurb. Customer counts come from the customer stock
- *  (ProductRead.cust), paid seats and Chat's users and subscribers; sector products have no count, only a share (B4). */
+ *  (ProductRead.cust) and Chat's users and subscribers; sector products have no count, only a share (B4). */
 export interface ProductDef {
   channel: Channel;
   name: string;
@@ -26,7 +26,7 @@ export const PRODUCT_DEFS: Partial<Record<Channel, ProductDef>> = {
   consumer: { channel: 'consumer', name: 'Chat', segment: 'consumer spend', blurb: 'The chat app for the public. Large demand, low price per user.' },
   api: { channel: 'api', name: 'API', segment: 'sector spend', blurb: 'Developers pay per token. The most exposed to distillation.' },
   enterprise: { channel: 'enterprise', name: 'Enterprise', segment: 'sector spend', blurb: 'Contracts with firms, adapted to their sectors.' },
-  vetted: { channel: 'vetted', name: 'Vetted', segment: 'sector spend', blurb: 'For vetted buyers: government, military, critical infrastructure and large regulated firms. Usage terms on the product.' },
+  vetted: { channel: 'vetted', name: 'Vetted', segment: 'sector spend', blurb: 'For vetted buyers: banks and large financial firms, federal and health agencies, defence contractors, trusted cyber firms and national security. Usage terms on the product.' },
   open: { channel: 'open', name: 'Open weights', segment: '—', blurb: 'A release, not a product: no revenue, full leak, cannot be undone.' },
 };
 /** Products shown as cards, in order. */

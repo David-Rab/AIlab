@@ -4,6 +4,7 @@
 // expected market path (compute/market.ts): a firm contract pays that path × (1 − firm discount) quarter by quarter
 // (one ledger entry per quarter), so it is a bet on the path, and gets priority in a shortage. Cancellable cloud is
 // spot-indexed × 1.15 with a quarter's notice.
+import { CHIP_HOURS_PER_YEAR } from '../../../data/v2/workTypes';
 import { firmDiscount, FIRM_TERMS, MARKET } from '../../../data/v2/deals';
 import { dateOf, dayOfDate, dayOfQuarter } from '../core/time';
 import type { ChipOrder, CloudContract, GameStateV2, Money, SystemCtx } from '../types';
@@ -198,6 +199,6 @@ export const spotRentalCap = (s: GameStateV2) => MARKET.spotRentalPoolShare * MA
 export function addSpotRental(s: GameStateV2, h100e: number): number {
   const used = s.player.finance.ws3.rentals.reduce((a, r) => a + (r.endDay > s.time.day ? r.h100e : 0), 0);
   const h = Math.max(0, Math.min(h100e, spotRentalCap(s) - used));
-  if (h > 0) s.player.finance.ws3.rentals.push({ h100e: h, endDay: s.time.day + 91, perYear: (h * s.market.rental * 8760) / 1e9 });
+  if (h > 0) s.player.finance.ws3.rentals.push({ h100e: h, endDay: s.time.day + 91, perYear: (h * s.market.rental * CHIP_HOURS_PER_YEAR) / 1e9 });
   return h;
 }

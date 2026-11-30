@@ -93,7 +93,12 @@ scaled by the player's public security and access facts, like publishing.
 ## 6. Lineups, tools, prices
 
 - **Lineup:** on each release the public model gets students at the existing tier sizes (DD-01), by the existing
-  distillation rule. Model size and serving cost from the lab's compute.
+  distillation rule. **Model size from capability, not from the lab's compute (B6, MARKET-V4):** a model of capability G
+  is as big as the reference lab's base run was on the reference path when the path reached G (npc/lab.ts `npcModelFlop`:
+  frontierFlop at the clock year of G, anchored so the player's start model V0 has its own size), its serving cost per
+  token by the one chain of the player's models (FLOP per token = 2 × active parameters, serving stack, decode
+  utilisation). The lab's compute sets its lag (§4) and its **serving capacity**: the work-hours and chat users it
+  cannot serve are turned away to the sellers with room, as for a capacity-short player product (revenue.ts `ration`).
 - **Domains:** G plus the kind's focus offsets.
 - **Tools:** at the start, what the lab had. Then a tool ships once the public model's task horizon meets the tool's
   requirement (TOOL-REQUIREMENTS.md: coding 60 min, computer use 20, research agent 11, Agent mode 120 — the same 2 h
@@ -181,7 +186,7 @@ kind, status, computeOnline, milestoneDays, security), an `internal` and a `publ
 | Endings | endings.ts catastropheCheck | rival severity-5 misuse incidents | Generated misuse incidents (§7) |
 | Endings | epilogue.ts `misOf`, `projectedMisAtAsi` | trait-graph Mis, `projectLabMis` | m at the ASI capability (§7); no projection loop |
 | Endings | epilogue.ts power and survival; view.ts | posture, archetype, G, lag, intel band | Safety emphasis, kind, G, lag; the public values |
-| Market | mix.ts providers and tiers; revenue.ts `sellerCaps`; control.ts; productView.ts; serving.ts | public model, lineup, tools, serving cost, pressure | Generated public model, lineup, tools (§6); serving cost from model size; race pressure (§4) |
+| Market | mix.ts providers and tiers; revenue.ts `sellerCaps`; control.ts; productView.ts; serving.ts | public model, lineup, tools, serving cost, pressure | Generated public model, lineup, tools (§6); serving cost from model size (capability, B6); race pressure (§4) |
 | Market | macro.ts | revenue | Revenue (kept) |
 | Finance | observe.ts, story.ts, investors.ts, acquire.ts, board.ts | finance, public level, lead estimate | rivalFinance kept; public values |
 | Finance | deals.ts `affiliatedLab`, IP access | kind `bigtech`, id | Kind; the IP-access shock |

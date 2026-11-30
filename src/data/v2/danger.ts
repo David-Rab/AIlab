@@ -73,9 +73,8 @@ export const DANGER_ACTS: Partial<Record<TraitId, ActDef>> = {
 /** U-modes borrow their mapped trait's act; a U-mode on a trait with no act uses this one (v2: κ 3e-4, severity 2–3). */
 export const UMODE_ACT: ActDef = { act: 'Unexplained behaviour', kappa: 2e-3, domain: 'AGENCY', thetaV2: 4.5, s: 1, alpha: 0.5, floor: 2, span: 1 };
 
-/** Task horizon a deployment gives the model (hours) [D]: chat turns, API calls, enterprise workflows. MK-11: a product
- *  with Agent mode runs its tasks (data/v2/tools.ts AGENT_TASK_HOURS = 2) at least that long
- *  (models/products.ts productSiteTerms). Internal uses read their work types' horizons (workTypes.ts H). */
+/** Task horizon a deployment gives the model (hours) [D]: chat turns, API calls, enterprise workflows. A product's horizon
+ *  extenders (Memory, Agent mode) multiply it (models/products.ts productSiteTerms). Internal uses read their work types' horizons (workTypes.ts H). */
 export const CHANNEL_HORIZON_H: Record<Exclude<Channel, 'internal'>, number> = {
   consumer: 0.1, api: 0.5, enterprise: 1, vetted: 1, open: 2,
 };
@@ -99,13 +98,13 @@ export const HUMAN_REVIEW = 0.3;
  *  1e-4·max(0, L − 7) within ±30% on L 8–12 [C]. */
 export const MISUSE = { kappa: 5e-4, theta: 9, s: 1, floor: 3, span: 1.5 };
 /** RD-P10: tokens a day of one model's served usage that give misuse reach 1 (× MISUSE_REACH): reach = its served
- *  tokens ÷ this. [D stand-in] about the player's total served tokens a day at the ai2027 start (2.9e12), so day-0 exposure
+ *  tokens ÷ this. [D stand-in] about the player's total served tokens a day at the ai2027 start (1.5e12), so day-0 exposure
  *  sits near the old serving-share reach; it then grows with usage. To source from abuse-report rates per query. */
-export const MISUSE_TOKENS_REF = 3e12;
+export const MISUSE_TOKENS_REF = 1.5e12;
 /** Misuse reach by channel (v2's exposure table, V2-SPEC exposure_c): the misuse opportunity per served token, a
  *  multiplier on the usage term (served tokens ÷ MISUSE_TOKENS_REF, safety/incidents.ts misuseReach) of the bio / cyber
  *  misuse hazard. Vetted 0.5 [D, no source], Government's value, not Trusted's 0.3: Trusted was a short list of partners
- *  picked one by one; Vetted is a whole buyer rung (every government, military and critical-infrastructure buyer and the
+ *  picked one by one; Vetted is a whole market (every government, military and critical-infrastructure buyer and the
  *  large regulated firms), its biggest users are defence and intelligence agencies whose work includes offensive cyber and
  *  whose use the lab sees least (classified, on government clouds). Being named under contract already cuts it below
  *  Chat and Enterprise (1.0); the usage terms and the framework's safeguards (M10) act on top of it, not in it. */

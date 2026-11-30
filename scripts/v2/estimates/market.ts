@@ -4,15 +4,16 @@
 // stocks at their sourced 2026 values (F7.revenue2026, the diagnostic of the RefBot economy collapse), plus the software
 // hire-rate date.
 import { REGIONS, SECTORS } from '../../../src/data/v2/sectors';
-import { RIVAL_GROWTH, rentalBase, spotRental } from '../../../src/engine/v2/compute/market';
+import { rentalBase, spotRental } from '../../../src/engine/v2/compute/market';
 import { defaultSetupV2, newGame } from '../../../src/engine/v2/core/init';
 import { dayOfDate } from '../../../src/engine/v2/core/time';
 import { storyNow } from '../../../src/engine/v2/finance/story';
-import { cPlanQ, refGAt, setNpcModel } from '../../../src/engine/v2/npc/lab';
-import { refTotal } from '../../../src/engine/v2/production/ces';
+import { setNpcModel } from '../../../src/engine/v2/npc/lab';
+import { refGAt } from '../../../src/engine/v2/npc/reference';
 import { worldMix } from '../../../src/engine/v2/worldfx/mix';
-import { consumerUse, workBilling, workUse } from '../../../src/engine/v2/worldfx/readouts';
-import { labMarketRevenue, revenueReadout, sectorHours, sectorSpendParts } from '../../../src/engine/v2/worldfx/revenue';
+import { consumerUse, workUse } from '../../../src/engine/v2/worldfx/readouts';
+import { labMarketRevenue, revenueReadout, sectorSpendParts } from '../../../src/engine/v2/worldfx/revenue';
+import { personHoursOf } from '../../../src/engine/v2/worldfx/use';
 import { hireRateOf } from '../../../src/engine/v2/worldfx/sectors';
 import type { GameStateV2 } from '../../../src/engine/v2/types';
 import { bandOf } from '../calreport/types';
@@ -31,23 +32,20 @@ const band = (id: string, k: 'p50' | 'lo' | 'hi') => {
 };
 const SOURCED = ['US', 'ROW'] as const;
 
-/** Sourced mid-2026 world stocks (read from the registry entries): US workers using AI (A2a.workers2026) and hours of use
- *  (A2a.hoursOfUse2026), paid enterprise seats outside China (A2c.seats.jul2026), US weekly chat reach (A2b.usReach), the
- *  paid share of chat users (A2b.paidShare2026, the band's middle). Set as fields on the state: no tick. The US factor of
- *  each stock is applied to ROW too (no separate ROW source). */
+/** Sourced mid-2026 world stocks (read from the registry entries): US workers using AI (A2a.workers2026) and the share
+ *  of the work-hours AI does (A2a.hoursSaved2026), US weekly chat reach (A2b.usReach), the paid share of chat users (A2b.paidShare2026, the band's middle). Set as fields on the
+ *  state: no tick. The US factor of each stock is applied to ROW too (no separate ROW source). The person-hours of use
+ *  follow from the workers (W·h), so A2a.hoursOfUse2026 is not set. */
 function setSourced2026Stocks(s: GameStateV2) {
   const wk = band('A2a.workers2026', 'p50') / workUse(s).workers;
   for (const r of SOURCED) for (const d of SECTORS) { const st = s.world.sectors[r][d.id]; st.W = Math.min(1, st.W * wk); }
-  // Hours of use: scale A until workUse's hours equal the sourced share (bisection on the engine's readout).
-  const hoursT = band('A2a.hoursOfUse2026', 'p50');
+  // AI work: scale A until workUse's AI share equals the sourced share (bisection on the engine's readout).
+  const aiT = band('A2a.hoursSaved2026', 'p50');
   const a0 = Object.fromEntries(SECTORS.map((d) => [d.id, s.world.sectors.US[d.id].A])) as Record<string, number>;
-  const setA = (k: number) => { for (const r of SOURCED) for (const d of SECTORS) { const st = s.world.sectors[r][d.id]; st.A = Math.min(st.W, a0[d.id] * k); } };
+  const setA = (k: number) => { for (const r of SOURCED) for (const d of SECTORS) { const st = s.world.sectors[r][d.id]; st.A = Math.min(1, a0[d.id] * k); } };
   let lo = 0, hi = 4;
-  for (let i = 0; i < 30; i++) { const k = (lo + hi) / 2; setA(k); if (workUse(s).hours < hoursT) lo = k; else hi = k; }
+  for (let i = 0; i < 30; i++) { const k = (lo + hi) / 2; setA(k); if (workUse(s).ai < aiT) lo = k; else hi = k; }
   setA((lo + hi) / 2);
-  const seatsOf = () => { const b = workBilling(s); return b.world.seats - b.regions.CN.seats; };
-  const sk = band('A2c.seats.jul2026', 'p50') / seatsOf();
-  for (const r of SOURCED) for (const d of SECTORS) { const st = s.world.sectors[r][d.id]; st.seat = Math.min(1, st.seat * sk); }
   const f = s.world.fx;
   const k = band('A2b.usReach', 'p50') / f.reach.US;
   for (const r of REGIONS) f.reach[r] *= k;
@@ -62,16 +60,13 @@ function setSourced2026Stocks(s: GameStateV2) {
 export function putLabsAtReference(s: GameStateV2, y: number) {
   const yr = Math.floor(y);
   s.time.day = dayOfDate(START, `${yr}-01-01`) + Math.round((y - yr) * 365.25);
-  const w = s.hidden.timeline;
   const lead = s.rivals.reduce((a, r) => (r.npc.d < a.npc.d ? r : a));
   for (const r of s.rivals) {
     const G = refGAt(s, r === lead ? y : y - r.npc.d / 365.25);
-    const C = r === lead ? refTotal(w, y) : cPlanQ(s, r, 0);
-    for (const m of [r.internal, r.publicModel]) if (m) setNpcModel(w, m, G, C, y);
+    for (const m of [r.internal, r.publicModel]) if (m) setNpcModel(s, m, G);
   }
   const cn = s.china.lab;
-  const cnC = cn.npc.c0 * Math.pow(RIVAL_GROWTH, y - 2025.5);
-  for (const m of [cn.internal, cn.publicModel]) if (m) setNpcModel(w, m, refGAt(s, y - cn.npc.d / 365.25), cnC, y);
+  for (const m of [cn.internal, cn.publicModel]) if (m) setNpcModel(s, m, refGAt(s, y - cn.npc.d / 365.25));
   for (const d of s.player.deployments) d.status = 'withdrawn';
 }
 
@@ -94,21 +89,20 @@ export function estimates(): Estimate[] {
     const pi = mix.providers.findIndex((p) => p.key === 'player');
     let sp = 0, pl = 0, us = 0, rw = 0;
     for (const r of SOURCED) for (const d of SECTORS) {
-      const x = sectorSpendParts(g0, r, d.id, mix);
-      const y = x.adopted + x.agent + x.seat;
+      const y = sectorSpendParts(mix, r, d.id).spend;
       sp += y;
       pl += y * mix.sec[r][d.id].share[pi];
       if (r === 'US') us += y; else rw += y;
     }
     rows.push(estOf('A8.leaderShare', `leader ${(pl / sp).toFixed(3)} of $${sp.toFixed(1)}B`, pl / sp, 'worldMix → sectorSpendParts × the leader\'s share, US + ROW'));
     rows.push(estOf('A8.usBuyerShare', `US ${(us / (us + rw)).toFixed(2)}`, us / (us + rw), 'sectorSpendParts, US / (US + ROW)'));
-    const hrs = (r: 'US' | 'ROW') => SECTORS.reduce((x, d) => x + sectorHours(g0, r, d.id), 0);
-    rows.push(estOf('A8.hoursRatio', `ROW / US ${(hrs('ROW') / hrs('US')).toFixed(2)}`, hrs('ROW') / hrs('US'), 'sectorHours(ROW) / sectorHours(US)'));
+    const hrs = (r: 'US' | 'ROW') => SECTORS.reduce((x, d) => x + personHoursOf(g0.world.sectors[r][d.id], d.id), 0);
+    rows.push(estOf('A8.hoursRatio', `ROW / US ${(hrs('ROW') / hrs('US')).toFixed(2)}`, hrs('ROW') / hrs('US'), 'Σ personHoursOf(ROW) / Σ personHoursOf(US) (person-hours of use)'));
 
     const cu = consumerUse(g0, mix);
     rows.push(estOf('C5.paidShareTarget', `${(100 * cu.regions.US.playerPaidTarget).toFixed(2)}%`, cu.regions.US.playerPaidTarget, 'consumerUse(newGame).regions.US.playerPaidTarget (the start model\'s own cover and price)'));
     rows.push(estOf('A2b.rowBelowUs', `ROW ${cu.regions.ROW.reachTarget.toFixed(2)} vs US ${cu.regions.US.reachTarget.toFixed(2)}`, cu.regions.ROW.reachTarget < cu.regions.US.reachTarget, 'consumerUse(newGame).regions reachTarget (the targets at the same cover)'));
-    rows.push(estOf('A2a.savedPerHour', `${workUse(g0).savedPerHour.toFixed(3)}`, workUse(g0).savedPerHour, 'workUse(newGame).savedPerHour'));
+    rows.push(estOf('A2a.savedPerHour', `${workUse(g0).perUse.toFixed(3)}`, workUse(g0).perUse, 'workUse(newGame).perUse (AI work-hours per person-hour of use)'));
     const shock = spotRental(rentalBase(15, 0.7), 1.5) / spotRental(rentalBase(15, 0.7), 1) - 1;
     rows.push(estOf('F5.spotDemandShock', `+${(100 * shock).toFixed(1)}%`, shock, 'spotRental(rentalBase(15, 0.7), 1.5) / spotRental(…, 1) − 1 (a pure formula)'));
     const marks = storyNow(g0).labs.reduce((a, l) => a + l.valuation, 0);
@@ -117,8 +111,8 @@ export function estimates(): Estimate[] {
 
   // ── revenue at reference capability: the diagnostic of the integrated economy collapse ──
   // The chain is long on purpose (every step an engine function or a field write):
-  //   newGame → setSourced2026Stocks (readouts workUse / workBilling steer the sector, seat, reach and paid fields)
-  //   → putLabsAtReference (refGAt, refTotal, cPlanQ, setNpcModel on every lab; the player's products withdrawn)
+  //   newGame → setSourced2026Stocks (readouts workUse steers the sector, reach and paid fields)
+  //   → putLabsAtReference (refGAt, setNpcModel on every lab; the player's products withdrawn)
   //   → worldMix → labMarketRevenue per lab (sector hours × price × share, plus chat users × paid × price).
   {
     const s = newState();
@@ -134,7 +128,7 @@ export function estimates(): Estimate[] {
       : 'between the two: parameters are part of it';
     console.log(`  [diagnostic F7.revenue2026] labs at the reference frontier, sourced mid-2026 stocks: lead lab ${leader.key} $${leader.v.toFixed(1)}B/yr, all labs $${total.toFixed(1)}B/yr (${rev.map((r) => `${r.key} ${r.v.toFixed(1)}`).join(', ')}) → ${verdict}`);
     rows.push(estOf('F7.revenue2026', `lead lab $${leader.v.toFixed(1)}B/yr, all labs $${total.toFixed(1)}B/yr`, leader.v,
-      'newGame → setSourced2026Stocks(workUse, workBilling) → putLabsAtReference(refGAt, refTotal, cPlanQ, setNpcModel) → worldMix → labMarketRevenue (demand side: serving capacity not applied), mid-2026 run-rate', 'demand'));
+      'newGame → setSourced2026Stocks(workUse, workBilling) → putLabsAtReference(refGAt, setNpcModel) → worldMix → labMarketRevenue (demand side: serving capacity not applied), mid-2026 run-rate', 'demand'));
   }
 
   // ── W.hireRate10: the first year the software hire rate is at or below 10% with the labs at the reference ──

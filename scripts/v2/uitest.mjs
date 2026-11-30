@@ -50,9 +50,7 @@ let fail = 0;
 const fails = [];
 // Documented deviations (as scripts/v2/lib.ts KNOWN): a failing check listed here prints WARN with its design/OPEN.md item
 // and does not fail the run. "day *" stands for day 1 / 400 / 900.
-const KNOWN = {
-  'B2 day *: Agent mode shows what it does (a type chip and an effect line)': "OPEN.md § Market and revenue: Agent mode's row in Products › Add a tool shows no type and no effect (its fx list is empty; the 2 h horizon gate is only in its tooltip)",
-};
+const KNOWN = {};
 const KNOWN_LIMITS = {
   'research.rePerProject': 'OPEN.md § UI: Two registry limits have no readout where they bind: research.rePerProject has no data-limit readout on Research › Projects (the number shows on Lab › Work as "Base need each")',
   'response.hardenFloor': 'OPEN.md § UI: Two registry limits have no readout where they bind: response.hardenFloor has no readout on Safety › Cases (hardenLevel() in safety/responses.ts is unused by the UI)',
@@ -613,8 +611,8 @@ await closeModals();
 await nav('models');
 const vids = JSON.parse(await get('s.player.models.versions.map(v => v.id)'));
 if (vids.length > 1) await check('Select version in the family tree', 'store.sel.versionId', () => page.click(`[data-version="${vids[0]}"]`));
-// ── Products (MK-13; design/MARKET.md M12, M13): totals strip (profit, serving compute, business share), four cards in
-// ladder order (live or the launch card in its place), the price-stance switch (tooltip: next-day cost and the gradual
+// ── Products (MK-13; design/archive/MARKET.md M12, M13): totals strip (profit, serving compute, business share), four cards in
+// screen order (live or the launch card in its place), the price-stance switch (tooltip: next-day cost and the gradual
 // move of buyers), the lineup popover (swap / remove / add through product.update), tools, the drawer (customers by
 // sector, Limited by, win back, retire), policies (Auto serving, manual split). ──
 await nav('products');
@@ -625,7 +623,7 @@ ok('Products: one card per live product', (await page.$$('[data-panel=products] 
     total: document.querySelector('[data-test=prod-profit-total]')?.textContent ?? '',
     share: document.querySelector('[data-test=prod-share]')?.parentElement?.textContent ?? '',
   }));
-  ok('Products (MK-13): four places in ladder order (Chat, API, Enterprise, Vetted; a launch card where not live)', lay.order.length === 4 && ['consumer', 'api', 'enterprise', 'vetted'].every((c, i) => lay.order[i] === c || lay.order[i] === `launch:${c}`), lay.order.join(','));
+  ok('Products (MK-13): four places in screen order (Chat, API, Enterprise, Vetted; a launch card where not live)', lay.order.length === 4 && ['consumer', 'api', 'enterprise', 'vetted'].every((c, i) => lay.order[i] === c || lay.order[i] === `launch:${c}`), lay.order.join(','));
   ok('Products (MK-13): the strip leads with profit from products and your share of business buyers', /\$[\d.]+[BMT]/.test(lay.total) && /\d%/.test(lay.share), `${lay.total} | ${lay.share.slice(0, 60)}`);
   ok('Products (MK-13): no business-share number on the cards (one home: the strip)', !(await page.$('[data-panel=products] [data-product] [data-test^="prod-cust-stock."]')));
   ok('Products: no serving split on Products (its home is LAB); a serving link instead', !(await page.$('[data-home=servingSplit]')) && !!(await page.$('[data-test=prod-serving-link]')));
@@ -639,12 +637,12 @@ if (apiId) {
   ok('Products (UB-F): the drawer has no safeguard controls; the card links to SAFETY › Safeguards (their home)', !(await page.$(`[data-test=prod-drawer] [data-test="prod-monitor.${apiId}"]`)) && !(await page.$(`[data-test=prod-drawer] [data-test="prod-sg.${apiId}"]`)) && !!(await page.$(`[data-panel=products] [data-product="${apiId}"] [data-ref=productSafeguards]`)));
   await page.click('[data-test=prod-drawer-close]');
   await wait(80);
-  // Price stance: the Win share tooltip shows only its cost from tomorrow and says buyers move over the following weeks.
+  // Price stance: the Win share tooltip shows the change in profit over the coming year (money, not a target share) and says buyers move over the following months (MARKET-V4 rule 7).
   await clearTips();
   await page.hover(`[data-test="prod-stance-opt.${apiId}.share"]`);
   await tipUp();
   const tip = await page.evaluate(() => document.querySelector('.tip')?.innerText ?? '');
-  ok('Products (MK-13): Win share previews its next-day cost and says buyers move over the following weeks', /\$[\d.]+[BMT]/.test(tip) && /following weeks/.test(tip) && !/Target share/.test(tip), tip.replace(/\n/g, ' ').slice(0, 160));
+  ok('Products (MK-13): Win share previews its profit change over the coming year and says buyers move over the following months', /\$[\d.]+[BMT]/.test(tip) && /Profit, coming year/.test(tip) && /Buyers move[^.]*following months/.test(tip) && /coming year, with that movement/.test(tip) && !/Target share/.test(tip), tip.replace(/\n/g, ' ').slice(0, 160));
   await clearTips();
   await check('Products (MK-13): the stance switch sets Win share (product.update)', `s.player.deployments.find(x => x.id === "${apiId}").stance`, () => page.click(`[data-test="prod-stance-opt.${apiId}.share"]`));
   ok('Products: the product stayed live with its start day', JSON.parse(await get(`(() => { const d = s.player.deployments.find(x => x.id === "${apiId}"); return d.status === 'live' && d.stance === 'share'; })()`)));
@@ -792,7 +790,7 @@ if (await page.$('[data-test=product-guards-edit]')) {
   await page.click(`[data-test="pg-level.${pid}"] [data-opt=${to}]`);
   await wait(150);
   const pv = await page.$eval(`[data-test="pg-preview.${pid}"]`, (e) => e.innerText).catch(() => '');
-  ok('SAFETY › Safeguards (UB-F): a product safeguard edit shows its stop rate and revenue before → after', /Stop rate, misuse/.test(pv) && /→/.test(pv) && /Revenue now/.test(pv), pv.replace(/\n/g, ' ').slice(0, 140));
+  ok('SAFETY › Safeguards (UB-F): a product safeguard edit shows its stop rate and revenue before → after', /Stop rate, misuse/.test(pv) && /→/.test(pv) && /Revenue, coming year/.test(pv), pv.replace(/\n/g, ' ').slice(0, 140));
   await check('SAFETY › Safeguards (UB-F): Apply sets the product safeguard level', `s.player.deployments.find((d) => d.id === "${pid}")?.safeguards ?? ''`, () => page.click(`[data-act="pg-apply.${pid}"]`));
   await page.click(`[data-test="pg-level.${pid}"] [data-opt=${lvl}]`, { timeout: 3000 }).catch(() => {});
   await wait(100);
@@ -961,7 +959,7 @@ await check('Loss-of-control risk click opens Safety', 'store.panel', () => page
 // Every live card leads with profit and margin, a revenue bar (profit / serving cost) with a tooltip, the Users or Work
 // sold and Price tiles; a card short of serving compute says what rationing does (buyers turned away, or Chat's free
 // users rate-limited); every term there has a glossary tooltip.
-const B1_TERMS = ['profit', 'profitMargin', 'runCost', 'workSold', 'hourPrice', 'servingCompute', 'turnedAway', 'priceTier', 'lineup', 'paidShare', 'weeklyReach', 'buyerGroups', 'bindingCause'];
+const B1_TERMS = ['profit', 'profitMargin', 'runCost', 'productWork', 'hourPrice', 'servingCompute', 'turnedAway', 'priceTier', 'lineup', 'paidShare', 'weeklyReach', 'buyerGroups', 'bindingCause'];
 const b1Seen = new Set();
 const tipTerms = async (sel, seen) => {
   await clearTips();
@@ -982,7 +980,7 @@ async function b1Check(where) {
   })));
   for (const x of await page.$$eval('[data-panel=products] [data-term]', (els) => els.map((y) => y.getAttribute('data-term')))) b1Seen.add(x);
   const bad = cards.filter((c) => !/\$[\d.]+[BMT]?/.test(c.profit) || !/\d%/.test(c.margin) || !/\d/.test(c.tile) || !/\$[\d.]+/.test(c.price) || !c.bar);
-  ok(`B1 ${where}: every card leads with profit and margin, a revenue bar and the Users / Work sold and Price tiles`, cards.length >= 3 && bad.length === 0, bad.map((c) => `${c.ch}: ${c.profit} ${c.margin} ${c.tile} ${c.price}`).join(' ; '));
+  ok(`B1 ${where}: every card leads with profit and margin, a revenue bar and the Users / Work done and Price tiles`, cards.length >= 3 && bad.length === 0, bad.map((c) => `${c.ch}: ${c.profit} ${c.margin} ${c.tile} ${c.price}`).join(' ; '));
   const shortBad = cards.filter((c) => c.short && !/(turned away|rate-limited|short by)/.test(c.away));
   ok(`B1 ${where}: a card short of serving compute says what rationing does (${cards.filter((c) => c.short).length} short)`, shortBad.length === 0, cards.filter((c) => c.short).map((c) => `${c.ch}: ${c.away}`).join(' ; '));
   let tipped = 0;
@@ -1045,11 +1043,11 @@ async function b2Check(where) {
   ok(`B2 ${where}: tools-editor tooltips show cost, upkeep, on here and the gate`, fmiss.length === 0, fmiss.slice(0, 3).join(' ; '));
 }
 // ───────────────────────── B3: World › Sectors (day 1, 400, 900) ─────────────────────────
-// The region strip shows workers using AI, hours of use, hours saved per hour, paid seats and agent-hours; the sector card
-// shows adoption in two quantities (W and U vs A, values equal to the state), the limits F / K / 1 − R with the binding
-// one, who pays (hours by payer, paid seat share → target) and the providers' cost of an AI work-hour vs the wage; every
-// row opens a tooltip; the work-type tooltip has the work data; a cell click selects the sector; every new term is reached.
-const B3_TERMS = ['workersUsingAI', 'hoursOfUse', 'savedPerHour', 'costGate', 'feasibility', 'aiWorkHourCost', 'verifiability'];
+// The sector card shows adoption in two units (W and the hours of use vs the work done by AI A, values equal to the
+// state), the limits F / K / 1 − R with the binding one and the providers' cost of an AI work-hour vs the
+// wage; every row opens a tooltip; the work-type tooltip has the work data; a cell click selects the sector; every new
+// term is reached.
+const B3_TERMS = ['workersUsingAI', 'hoursOfUse', 'workLeverage', 'costGate', 'feasibility', 'aiWorkHourCost', 'verifiability'];
 const b3Seen = new Set();
 const b3Tip = async (sel) => {
   await clearTips();
@@ -1067,7 +1065,7 @@ async function b3Check(where, shotName) {
     const tx = (k) => c?.querySelector(`[data-test="${k}"]`)?.textContent ?? '';
     return {
       sid: c?.getAttribute('data-sector'), r: c?.getAttribute('data-region'),
-      W: tx('ws-W'), U: tx('ws-U'), A: tx('ws-A'), bind: tx('ws-binding'), wt: tx('ws-worktype'),
+      W: tx('ws-W'), U: tx('ws-U'), Ubar: c?.querySelector('[data-test="ws-U"] .ws-bar i')?.style.width ?? '', A: tx('ws-A'), bind: tx('ws-binding'), wt: tx('ws-worktype'),
       lims: ['capability', 'cost', 'friction'].map((k) => tx(`ws-lim-${k}`)), limBind: c?.querySelector('.ws-chip.bind')?.getAttribute('data-test') ?? '',
       ref: !!c?.querySelector('[data-ref=customerStock]'),
       tiles: [...document.querySelectorAll('[data-test^="wk-tile."]')].map((e) => e.textContent ?? ''), jobs: document.querySelector('[data-test=wk-jobs]')?.textContent ?? '', chart: !!document.querySelector('[data-test=wk-chart]'), macro: !!document.querySelector('[data-test=macro]'), relief: !!document.querySelector('[data-ref=lawRelief]'),
@@ -1077,13 +1075,14 @@ async function b3Check(where, shotName) {
   const c = await card();
   for (const x of await page.$$eval('[data-test=world-sectors] [data-term]', (els) => els.map((e) => e.getAttribute('data-term')))) b3Seen.add(x);
   ok(`B3 ${where}: four economy tiles (unemployment, GDP growth, AI share of income, work done by AI), no macro strip`, c.tiles.length === 4 && /Unemployment/.test(c.tiles[0]) && /GDP/i.test(c.tiles[1]) && /AI share/i.test(c.tiles[2]) && /Work done/i.test(c.tiles[3]) && !c.macro, c.tiles.join(' | ').slice(0, 200));
-  const st = JSON.parse(await get(`(() => { const x = s.world.sectors['${c.r}']['${c.sid}']; return { W: x.W, A: x.A, Astar: x.Astar, F: x.F, K: x.K, R: x.R, b: x.binding, seat: x.seat }; })()`));
+  const st = JSON.parse(await get(`(() => { const x = s.world.sectors['${c.r}']['${c.sid}']; return { W: x.W, A: x.A, Astar: x.Astar, F: x.F, K: x.K, R: x.R, b: x.binding }; })()`));
   const p0 = (x) => { const v = x * 100; return `${v > 0 && v < 1 ? v.toFixed(1) : v.toFixed(0)}%`; };
   const p1 = (x) => `${(x * 100).toFixed(1)}%`;
   ok(`B3 ${where}: card values equal the state (${c.sid} ${c.r}: W ${p0(st.W)}, A ${p1(st.A)} → ${p1(st.Astar)}, F ${p0(st.F)}, K ${p0(st.K)}, 1 − R ${p0(1 - st.R)})`,
     c.W.endsWith(p0(st.W)) && c.A.includes(`${p1(st.A)} → ${p1(st.Astar)}`) && c.lims[0].includes(p0(st.F)) && c.lims[1].includes(p0(st.K)) && c.lims[2].includes(p0(1 - st.R)) && c.bind.includes(st.b),
     JSON.stringify({ W: c.W, A: c.A, lims: c.lims, bind: c.bind }).slice(0, 300));
-  ok(`B3 ${where}: hours of use shown as a share of hours`, /[\d.]+% of hours/.test(c.U), c.U);
+  // B7 relabelled the row "People's time using AI"; its value is a bare percent (the tooltip says: of the sector's working hours) so it fits the card.
+  ok(`B3 ${where}: people's time using AI shown as a percent of the sector's time`, /^People.s time using AI\s*[\d.]+%$/.test(c.U.trim()) && Math.abs(parseFloat(c.U.trim().match(/([\d.]+)%$/)[1]) - parseFloat(c.Ubar)) < 0.06, `${c.U} (bar ${c.Ubar})`);
   ok(`B3 ${where}: binding limit highlighted (or diffusion)`, st.b === 'diffusion' ? c.limBind === '' : c.limBind === `ws-lim-${st.b}`, `${st.b} / ${c.limBind || 'none'}`);
   ok(`B3 ${where}: no providers table; a link to Finance › Story instead`, c.ref && !(await page.$('[data-provider]')), '');
   ok(`B3 ${where}: no clipped numbers on the sector card`, c.clipped.length === 0, c.clipped.join(' | '));
@@ -1098,7 +1097,7 @@ async function b3Check(where, shotName) {
     if (tx.length > 20) tipped++; else miss.push(r);
   }
   ok(`B3 ${where}: every sector-view row opens a tooltip (${rows.length})`, tipped === rows.length, miss.join(', '));
-  ok(`B3 ${where}: work-type tooltip has domain weights, task length, verifiability, θ vs fit, tokens`, /Typical task length/.test(texts['ws-worktype']) && /Verifiability/.test(texts['ws-worktype']) && /Median professional/.test(texts['ws-worktype']) && /Tokens per agent-hour/.test(texts['ws-worktype']), texts['ws-worktype'].replace(/\n/g, ' ').slice(0, 120));
+  ok(`B3 ${where}: work-type tooltip has domain weights, task length, verifiability, θ vs fit, tokens`, /Typical task length/.test(texts['ws-worktype']) && /Verifiability/.test(texts['ws-worktype']) && /Median professional/.test(texts['ws-worktype']) && /Tokens per work-hour/.test(texts['ws-worktype']), texts['ws-worktype'].replace(/\n/g, ' ').slice(0, 120));
   ok(`B3 ${where}: cost gate tooltip compares the AI work-hour with the wage`, /Wage/.test(texts['ws-lim-cost']) && /Cost of an AI work-hour/.test(texts['ws-lim-cost']), texts['ws-lim-cost'].replace(/\n/g, ' ').slice(0, 100));
   if (c.r === 'US' && c.sid === 'SOFT') ok(`B3 ${where}: US Software hours of use names its survey anchor`, /Survey: Information/.test(texts['ws-U']) && /Real-Time Population Survey/.test(texts['ws-U']), texts['ws-U'].replace(/\n/g, ' ').slice(0, 140));
   await clearTips();
@@ -1114,14 +1113,14 @@ async function b3Check(where, shotName) {
   await wait(60);
   const afterA = await cellA();
   const stA = JSON.parse(await get('s.world.sectors.US.SOFT.A'));
-  ok(`B3 ${where}: heatmap metric switch shows automated A`, afterA === p0(stA) && afterA !== before, `${before} → ${afterA} (A ${p0(stA)})`);
-  await page.click('[data-test=ws-metric] [data-opt=U]');
+  ok(`B3 ${where}: heatmap metric switch shows the work done by AI A`, afterA === p0(stA) && afterA !== before, `${before} → ${afterA} (A ${p0(stA)})`);
+  await page.click('[data-test=ws-metric] [data-opt=use]');
   await page.click('[data-cell="SOFT.US"]');
   await wait(60);
 }
 // ───────────────────────── B4: model-v3 leftovers (day 1, 400, 900) ─────────────────────────
-// Real customer counts in the top-strip revenue tooltip and the Core loop (Chat: weekly users and paying; seats where
-// sold; otherwise the share → target, never revenue ÷ ARPU); serving as FLOP per token and cost per hour of use on the
+// Real customer counts in the top-strip revenue tooltip and the Core loop (Chat: weekly users and paying;
+// otherwise the share → target, never revenue ÷ ARPU); serving as FLOP per token and cost per hour of use on the
 // Blueprint and Models (no relative "serve cost"); the products' launch card and serving split beside the cards; the
 // project card under the priority list; jobs under the sector heatmap; "auto" teams wanted and the keyboard reorder;
 // capability research log entries open Research › Projects.
@@ -1137,7 +1136,7 @@ async function b4Check(where) {
   ok(`B4 ${where}: the cash tooltip carries revenue (30-day average)`, /Revenue · 30-day average/.test(rev), rev.replace(/\n/g, ' ').slice(0, 220));
   await clearTips();
   // UB-A: customers live on the product cards only; the Overview hub's Products box gives a verdict, no customer numbers.
-  // UB-10: cost per hour of work is on the MODELS card (tooltip: per agent-hour, $ per H100e-hour); no "serve cost".
+  // UB-10: cost per hour of work is on the MODELS card (tooltip: the cost of a work-hour, $ per H100e-hour); no "serve cost".
   await nav('blueprint');
   await tabTo('next');
   const bpText = await page.locator('[data-panel=blueprint]').innerText();
@@ -1147,7 +1146,7 @@ async function b4Check(where) {
   await page.hover('[data-test=card-cost] b', { timeout: 3000 }).catch(() => {}); // a missing card already failed the check above
   await tipUp();
   const tt = await page.evaluate(() => document.querySelector('.tip')?.innerText ?? '');
-  ok(`B4 ${where}: cost tooltip: per agent-hour, $ per H100e-hour`, /Cost per agent-hour/.test(tt) && /per H100e-hour/.test(tt), tt.replace(/\n/g, ' ').slice(0, 160));
+  ok(`B4 ${where}: cost tooltip: cost of a work-hour, $ per H100e-hour`, /Cost per hour of work/.test(tt) && /per H100e-hour/.test(tt), tt.replace(/\n/g, ' ').slice(0, 160));
   await clearTips();
   await page.click('[data-test=card-trained]');
   await wait(100);
@@ -1226,8 +1225,13 @@ const tipText = async (sel) => {
   return page.evaluate(() => document.querySelector('.tip')?.innerText ?? '');
 };
 const suiteQueue = `s.player.build.queue.filter((q) => q.kind === 'suite').map((q) => q.ref).join(',')`;
+/** The player puts a queued suite item at the head of the engineers' build queue (action build.first). A day-400 lab has feature builds queued
+   ahead of it and little slack after upkeep, so the suite work would otherwise wait most of a hundred days: what is checked is that the finished work equals its preview, not how long the queue is. */
+async function buildFirst(ref) {
+  await page.evaluate((r) => { const it = window.ai27v2.state.player.build.queue.find((q) => q.kind === 'suite' && q.ref === r); if (it) window.ai27v2.act('build.first', { id: it.id }); }, ref);
+}
 /** Step the game a day at a time until no suite work `ref` is queued (at most `max` days). */
-async function stepUntilDone(ref, max = 40) {
+async function stepUntilDone(ref, max = 120) {
   for (let i = 0; i < max; i++) {
     if (!JSON.parse(await get(`s.player.build.queue.some((q) => q.kind === 'suite' && q.ref === ${JSON.stringify(ref)})`))) return true;
     await page.evaluate(() => window.ai27v2.step(1));
@@ -1389,6 +1393,7 @@ async function d6Check(where, complete) {
     ok(`D6 ${where}: Expand queues the work, pays the expert data and shows it pending with an ETA`, JSON.parse(await get(suiteQueue)).split(',').includes(`${fam}:build`) && cash0 - cash1 > 0.09 && /Expanding.*(done in|waits)/.test(pill),
       `cash ${cash0.toFixed(2)} → ${cash1.toFixed(2)} · ${pill}`);
     if (complete) {
+      await buildFirst(`${fam}:build`);
       const done = await stepUntilDone(`${fam}:build`);
       await toSuites();
       const fid = (await page.$eval(`[data-suite="${fam}"] [data-test=suite-fid]`, (e) => e.textContent ?? '')).match(/\d+%/)?.[0];
@@ -1405,6 +1410,7 @@ async function d6Check(where, complete) {
     const after = (await page.$eval(`[data-suite="${famH}"] [data-test="suite-after.harden"]`, (e) => e.textContent ?? '')).match(/→ (\d+(\.\d)?%)/)?.[1];
     await check(`D6 ${where}: Harden queues the work`, suiteQueue, () => page.click(`[data-suite="${famH}"] [data-act="suite.harden"][data-family="${famH}"]`));
     if (complete) {
+      await buildFirst(`${famH}:harden`);
       const done = await stepUntilDone(`${famH}:harden`);
       await toSuites();
       const x = (await page.$eval(`[data-suite="${famH}"] [data-test=suite-exploit]`, (e) => e.textContent ?? '')).match(/\d+(\.\d)?%/)?.[0];
@@ -1713,14 +1719,14 @@ if (want('D6')) {
 }
 await nav('products');
 if (want('B2')) {
-  // MK-13: the stance switch previews Win share by its next-day cost only (buyers move later: said in words, no number).
+  // MK-13 + rule 7: the stance switch previews Win share as the change in profit over the coming year, buyers moving included (money, never a target share).
   const api = JSON.parse(await get(`(s.player.deployments.find((d) => d.channel === 'api' && d.status === 'live') || {}).id || ''`));
   if (api) {
     await clearTips();
     await page.hover(`[data-test="prod-stance-opt.${api}.share"]`).catch(() => {});
     await tipUp();
     const pv = await page.evaluate(() => document.querySelector('.tip')?.innerText ?? '');
-    ok('B2: the Win share preview shows its cost from tomorrow, not a target share', /Profit a year, from tomorrow/.test(pv) && !/Target share/.test(pv), pv.replace(/\n/g, ' ').slice(0, 120));
+    ok('B2: the Win share preview shows its profit change over the coming year, not a target share', /Profit, coming year/.test(pv) && /\$[\d.]+[BMT]/.test(pv) && /Over the coming year, as buyers move/.test(pv) && !/Target share/.test(pv), pv.replace(/\n/g, ' ').slice(0, 120));
     await clearTips();
   }
 }

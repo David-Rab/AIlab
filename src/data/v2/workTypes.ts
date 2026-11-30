@@ -183,15 +183,19 @@ export const TOK_PER_RL_OOM = 1;
 /** The answer itself stays: reasoning tokens fall at most to this share of the 2025 profiles (about one FrontierMath
  *  fall, ×0.12) [D]. */
 export const TOK_MIN = 0.1;
-/** Tokens that cost FLOP per human work-hour of agentic work: uncached input 200k and output 40k (Claude Code: an hour's
- *  agentic task ≈ 2M input tokens, 90% cache reads, and 40k output; R20 D2). Cache reads are bandwidth, not FLOP. [D] */
-export const TOKENS_PER_WORK_HOUR = { input: 2e5, output: 4e4 };
+/** Tokens that cost FLOP per work-hour of the lab's INTERNAL research agents (and the evals): uncached input 200k and
+ *  output 40k (Claude Code: an hour's agentic task ≈ 2M input tokens, 90% cache reads, and 40k output; R20 D2). Cache
+ *  reads are bandwidth, not FLOP. AI staff per H100e and Stage 1 rest on it. The work-hours the market sells read the
+ *  other table, data/v2/serving.ts BUSINESS_TOKENS (all billed tokens, from the sourced developer-day). [D] */
+export const INTERNAL_TOKENS_PER_WORK_HOUR = { input: 2e5, output: 4e4 };
 /** Decode speed of one agent copy (tokens/s; DeepSeek production 20–22 user-visible, fast modes ×2.5; R20 D1) [D]. */
 export const COPY_TOKENS_PER_S = 60;
 /** Agent serial speed cap ×50 (research/13 R11 #23: min(8 + 10.8·log2 M, 50); workfit speedOfCopy, production speedOf). */
 export const SPEED_CAP = 50;
-/** Hours a human FTE works per year. */
+/** Hours a human FTE works per year (the one conversion between a person's year and work-hours). */
 export const FTE_HOURS_PER_YEAR = 2000;
+/** Hours a chip runs per year, 24/7 (the one conversion between H100e-years and H100e-hours). */
+export const CHIP_HOURS_PER_YEAR = 8766;
 
 // ───────────────────────────── research in physical units (V3.4) ─────────────────────────────
 
