@@ -1,3 +1,5 @@
+Superseded by design/MARKET-V4.md (2026-11-29); kept for provenance, not trusted.
+
 # Market, customers and pricing (redesign, 2026-11-24)
 
 Status: **built** (MK-1..13 merged to master cd352aa, 2026-11-24). Checkpoint report: [archive/MARKET-CP.md](archive/MARKET-CP.md); its open bugs are in [OPEN.md](OPEN.md).

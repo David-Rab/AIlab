@@ -91,15 +91,11 @@ Spec [DATACENTERS.md](DATACENTERS.md); calibration [dc/CALIBRATION-NOTE.md](dc/C
 
 ## Market and revenue
 
-Spec [MARKET.md](MARKET.md); checkpoint report archive/MARKET-CP.md.
+Spec [MARKET-V4.md](MARKET-V4.md) (the old [archive/MARKET.md](archive/MARKET.md) is superseded); checkpoint report archive/MARKET-CP.md.
 
 | Item | Kind | Detail |
 |---|---|---|
-| Seat price readout is the last sector × region cell's, not the average (`a.seatPrice = o.seat`, src/engine/v2/worldfx/revenue.ts:575, verified 2026-11-27; fix: seatDemand × 1e9 ÷ (seats × 12)) | Bug (KNOWN in serving B3) | archive/MARKET-CP.md (b)1 |
-| Agent mode's row in Products › Add a tool shows no type and no effect (data/v2/tools.ts agentMode fx empty; productView.featureView returns no kinds) | Bug (KNOWN in uitest B2) | archive/MARKET-CP.md (b)2; test-audit/G7-report.md |
-| μ elasticity has no source at market level | Later | MARKET.md |
-| Does a seller's own model set the scale its other models face? (as built: yes, trade-off shown truthfully; MK-6d alternative withdrawn) | Later (revisit when the designer says) | MARKET.md |
-| Vetted "Usage terms" link and an explicit Chat free-tier picker are not on the screen | Later | MARKET.md |
+| Vetted "Usage terms" link and an explicit Chat free-tier picker are not on the screen | Later | archive/MARKET.md |
 | 2027 revenue $73B vs ≈ $140B sourced (F11) | Check (after M4) | bal/B6-PREP.md |
 | Sector value per $ of revenue rises in the game, falls in the sources (VAL) | Check | archive/V3-TASKS.md |
 

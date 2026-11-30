@@ -12,12 +12,6 @@ import type { DomainId, RegionId, SectorId } from '../../engine/v2/types';
 
 /** FLOP-bearing tokens (uncached input, output) of one hour of use (uncached input and output of a profile). */
 export type TokenProfile = { input: number; output: number };
-/** Tokens per PERSON-hour of assisted use (a person working with an assistant; not a work-hour): ≈ 10 reasoning turns of
- *  R20 D2's 3k/0.8k (prompt and context, answer) = 30k/8k, the paying consumer's daily budget in one hour of use [D; R22
- *  §3: chat is 3.75 messages per weekly-user-day, ≈ 8–20k tokens; Claude Enterprise non-coding users spend < $75 a month
- *  incl. a $20 seat, R22 §4]. A work-hour is the other unit (BUSINESS_TOKENS below; the internal agents'
- *  workTypes INTERNAL_TOKENS_PER_WORK_HOUR); this one prices only consumer chat. */
-export const TOKENS_PER_ASSISTED_HOUR: TokenProfile = { input: 3e4, output: 8e3 };
 
 /** A sector as a work type (V4.1): research/16's task weights (data/v2/sectors.ts; PHYS stays robot-bound) plus a
  *  typical task length H (hours of a human's work) and verifiability v (R20 E3 classes: code with tests 0.9, ML experiments

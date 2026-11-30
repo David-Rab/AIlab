@@ -142,12 +142,16 @@ export const agentFptEq = (fpt: number, tau = 1, ud = U_DECODE) =>
  *  utilisation (its serving stack), as an equivalent FLOP per token. */
 export const agentFpt = (s: GameStateV2, v: Parameters<typeof flopPerToken>[1] & Parameters<typeof tokEff>[0]) =>
   agentFptEq(flopPerToken(s, v), tokEff(v), decodeUtilNow(s));
+/** The one FLOP-per-token chain: H100e-hours to serve `input` uncached input tokens (at prefill utilisation) and `output`
+ *  output tokens (at decode utilisation `ud`) on a model of `fpt` FLOP per token, ÷ peak FLOP/s ÷ 3600. Every
+ *  compute-hours figure (internal agents, the market's work-hours, a chat user's day) reads this. */
+export const computeHours = (fpt: number, input: number, output: number, ud = U_DECODE) => (fpt * (input / U_PREFILL + output / ud)) / PEAK_FLOPS / 3600;
 /** H100e compute-hours per work-hour of the lab's INTERNAL agents (a labour-equivalent hour), on their token table
  *  INTERNAL_TOKENS_PER_WORK_HOUR: FLOP per token × (uncached input at prefill utilisation + output × the model's
  *  reasoning-token factor `tau` at decode utilisation `ud`) ÷ peak ÷ 3600. Read by the internal agents (AI FTE per H100e)
  *  and the Models card's cost per hour of work. The market's work-hours read worldfx/serving.ts workComputeHours. */
 export const computeHoursPerWorkHour = (fpt: number, tau = 1, ud = U_DECODE) =>
-  (fpt * (INTERNAL_TOKENS_PER_WORK_HOUR.input / U_PREFILL + (INTERNAL_TOKENS_PER_WORK_HOUR.output * tau) / ud)) / PEAK_FLOPS / 3600;
+  computeHours(fpt, INTERNAL_TOKENS_PER_WORK_HOUR.input, INTERNAL_TOKENS_PER_WORK_HOUR.output * tau, ud);
 /** λ: work-hours one person-hour of attention keeps running, 1 / (check-in ÷ h80 + review × (1 − a) + floor)
  *  (AGENT_WORK; review = ASSIST.review): the check-in per autonomous stretch (h80 = the 80% horizon), the review of the
  *  work the model cannot do alone (a its coverage of the work type), and a floor of direction per work-hour. A buyer pays

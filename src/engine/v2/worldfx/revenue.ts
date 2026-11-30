@@ -62,7 +62,6 @@ import {
 } from './serving';
 import { decodeUtilNow } from '../models/stacks';
 import { kycDemandFactor } from '../models/deployments';
-import { PEAK_FLOPS } from '../../../data/v2/workTypes';
 import { levelValueG } from '../../../data/v2/market';
 import { levelOfCover } from './levels';
 
@@ -347,16 +346,21 @@ interface Acc {
   /** RD-P10: serving need (H100e, before the monitor) per sector lineup tier (index into the lineup); Chat's free users'
    *  need runs on `freeId`. */
   tN: number[]; freeId?: string;
+  /** RD-P10: output tokens a year the demand bills per sector lineup tier (work-hours × the tier's output tokens per
+   *  work-hour), and Chat's a day at full service: paying users' and free users'. */
+  tT: number[]; tokPaid: number; tokFree: number;
 }
 const acc0 = (): Acc => ({
   dem: 0, hours: 0, need: 0, cost: 0, capped: 0, users: 0, subs: 0, needPaid: 0, subCost: 0, subPrice: 0, paidTarget: 0, limitSubs: 0, limitFree: 0,
-  tH: [], tD: [], tN: [],
+  tH: [], tD: [], tN: [], tT: [], tokPaid: 0, tokFree: 0,
 });
 /** RD-P10: add `x` work-hours a year's serving need per tier (each tier's own H100e-hours per work-hour), split by `tw`. */
 function addTierNeed(a: Acc, line: readonly Offer[], tw: readonly number[] | undefined, x: number) {
   for (let k = 0; k < line.length; k++) {
     const w = tw ? tw[k] ?? 0 : k === 0 ? 1 : 0;
-    if (w > 0) a.tN[k] = (a.tN[k] ?? 0) + (x * w * line[k].hph) / CHIP_HOURS_PER_YEAR;
+    if (w <= 0) continue;
+    a.tN[k] = (a.tN[k] ?? 0) + (x * w * line[k].hph) / CHIP_HOURS_PER_YEAR;
+    a.tT[k] = (a.tT[k] ?? 0) + x * w * line[k].tok;
   }
 }
 /** TIERS readout: add `x` work-hours at per-tier prices `priceOf(k)` split by the tier weights `tw` (main model alone
@@ -499,6 +503,8 @@ export function revenueReadout(s: GameStateV2, mix: WorldMix = worldMix(s), offe
         // MARKET-V4 V10: served use is what the allowance lets through (the use above it is not served: no compute, no revenue).
         const paid = (subs * x.sd.served) / 24;
         const free = ((u - subs) * x.fd.served) / 24;
+        a.tokPaid += subs * x.sd.tokens;
+        a.tokFree += (u - subs) * x.fd.tokens;
         a.needPaid += paid;
         a.freeId = x.freeId;
         a.need += paid + free;
@@ -1107,25 +1113,25 @@ function shiftTarget(t: readonly number[], p: number, tp: number, w: readonly nu
   return out;
 }
 
-/** RD-P10: tokens a day per model of product `d` from its demand as served: Chat in serving order (paying users on the
- *  main model first, then free users on the free tier); sector products at the served share of their need, split by
- *  each lineup tier's own need. Spare H100e beyond the need serve nobody. Each model at its own FLOP per token. */
+/** RD-P10: output tokens a day per model of product `d` from its demand as served: Chat's users × their day's output,
+ *  paying users on the main model first, then free users on the free tier; sector products' work-hours × their tier's
+ *  output tokens per work-hour (business profile × τ), at the served share of their need. Spare H100e beyond the need
+ *  serve nobody. */
 function servedByModel(s: GameStateV2, d: Deployment, a: Acc, h: number, mon: number, extra = 0): Record<string, number> {
   const out: Record<string, number> = {};
-  const tok = (id: string, need: number) => {
-    const v = versionById(s, id);
-    if (!v || !(need > 0)) return;
-    out[id] = (out[id] ?? 0) + (need * PEAK_FLOPS * decodeUtilNow(s) * 86400) / flopPerToken(s, v);
+  const add = (id: string, tokens: number) => {
+    if (tokens > 0 && versionById(s, id)) out[id] = (out[id] ?? 0) + tokens;
   };
   if (d.channel === 'consumer') {
-    const paid = Math.min(a.needPaid, h / mon);
-    tok(d.versionId, paid);
-    tok(a.freeId ?? d.versionId, Math.min(a.need - a.needPaid, Math.max(0, h / mon - a.needPaid)));
+    const paidShare = a.needPaid > 0 ? Math.min(1, h / mon / a.needPaid) : 0;
+    const freeNeed = a.need - a.needPaid;
+    add(d.versionId, a.tokPaid * paidShare);
+    add(a.freeId ?? d.versionId, freeNeed > 0 ? a.tokFree * Math.min(1, Math.max(0, h / mon - a.needPaid) / freeNeed) : 0);
     return out;
   }
   const f = a.need > 0 ? Math.min(1, h / (a.need * mon)) : 0;
   const ids = [d.versionId, ...lineupVersions(s, d).map((v) => v.id)];
-  a.tN.forEach((n, k) => { if (ids[k]) tok(ids[k], n * (f + extra)); });
+  a.tT.forEach((n, k) => { if (ids[k]) add(ids[k], (n * (f + extra)) / 365); });
   return out;
 }
 

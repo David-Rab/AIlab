@@ -1,6 +1,7 @@
 // Player actions in the Finance and Compute spheres (ActionDef catalog, V2-SPEC §3.7–3.8). Owner: WS3.
 // Every preview shows what apply() does (§2.7 preview truth). Units: cash $B, compute H100e,
 // dilution % points, boardConf points.
+import { CHIP_HOURS_PER_YEAR } from '../../../data/v2/workTypes';
 import { CAPEX_LEASE, DEBT_SIZING, LEVERS, MARKET, NEOCLOUD, PARTNER_DEFS, PARTNER_TERMS, partnerDef, RENT, SITE_MIN_MW, SITE_TIERS, SOURCES, type CampusBuildings, type PartnerSupply } from '../../../data/v2/deals';
 import { dateOfDay, dayOfQuarter } from '../core/time';
 import { addCloud, addSpotRental, chipQuote, placeOrder, rentQuote, RENT_Q_MAX, spotRentalCap, TRANCHE_Q } from '../compute/orders';
@@ -639,7 +640,7 @@ const rentCompute: ActionDef = {
     const r = rentParams(p);
     if (r.term <= 1) {
       const got = Math.min(r.h100e, Math.max(0, spotRentalCap(s) - (s.player.finance.ws3?.rentals ?? []).reduce((a, x) => a + (x.endDay > s.time.day ? x.h100e : 0), 0)));
-      return { costs: [{ currency: 'cash', amount: -(got * s.market.rental * 8760) / 1e9 / 4, target: 'spot rental for one quarter' }], gains: [{ currency: 'compute', amount: got, lagDays: 0 }], exposure: got < r.h100e ? [{ currency: 'compute', amount: -(r.h100e - got), target: 'spot rental cap' }] : [] };
+      return { costs: [{ currency: 'cash', amount: -(got * s.market.rental * CHIP_HOURS_PER_YEAR) / 1e9 / 4, target: 'spot rental for one quarter' }], gains: [{ currency: 'compute', amount: got, lagDays: 0 }], exposure: got < r.h100e ? [{ currency: 'compute', amount: -(r.h100e - got), target: 'spot rental cap' }] : [] };
     }
     const qt = rentQuote(s, r.h100e, r.term, r.firm);
     const lag = nextQDays(s);
@@ -799,7 +800,7 @@ const renegotiate: ActionDef = {
 };
 
 /** Resale/sublease value of chips: ~1.5 years of spot rental [D]. */
-const chipSaleValue = (s: GameStateV2, h: number) => (h * s.market.rental * 8760 * 1.5) / 1e9;
+const chipSaleValue = (s: GameStateV2, h: number) => (h * s.market.rental * CHIP_HOURS_PER_YEAR * 1.5) / 1e9;
 
 const sell: ActionDef = {
   id: 'fin.sellChips', verb: 'deal', system: 'compute', sphere: 'finance', owner: 'WS3', title: 'Sell chips',

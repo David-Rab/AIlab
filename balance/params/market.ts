@@ -28,9 +28,6 @@ const SV = 'src/data/v2/serving.ts';
 
 // ---------- src/data/v2/serving.ts ----------
 const SERVING: Param[] = [
-  ...grp(SV, 'TOKENS_PER_ASSISTED_HOUR', [], { input: [3e4, 'tokens per person-hour'], output: [8e3, 'tokens per person-hour'] }, { ...W, kind: 'designer',
-    evidence: 'serving.ts:12-17 "Tokens per PERSON-hour of assisted use ... = 30k/8k ... [D; R22 §3: chat is 3.75 messages per weekly-user-day ...]"',
-    notes: 'Tagged [D] with R22 §3 as rationale. The agent-work table is cap.INTERNAL_TOKENS_PER_WORK_HOUR.', source: 'research/22 §3' }),
   one(SV, 'SECTOR_WORK', ['*', 'H'], undefined, 'hours', { ...W, kind: 'designer',
     evidence: 'serving.ts:28-32 "a typical task length H (hours of a human\'s work), verifiability v ... and the token profile ... [D]"; records carry no per-record source',
     notes: 'Field family over 14 sectors.' }),

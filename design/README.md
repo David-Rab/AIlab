@@ -13,7 +13,7 @@
 | Model naming | [MODEL-NAMING.md](MODEL-NAMING.md) |
 | Finance | [FINANCE-V3.md](FINANCE-V3.md) (governance, board, partners and starts superseded by corp) |
 | Corporate structure, partners, lab kinds | [corp/CORPORATE.md](corp/CORPORATE.md), audit [corp/DEALS-AUDIT.md](corp/DEALS-AUDIT.md), tasks [corp/CORP-TASKS.md](corp/CORP-TASKS.md) |
-| Market, customers, pricing | [MARKET.md](MARKET.md) |
+| Market, customers, pricing | [MARKET-V4.md](MARKET-V4.md), sources [../research/MARKET-V4-sources.md](../research/MARKET-V4-sources.md) (the old [archive/MARKET.md](archive/MARKET.md) is superseded and not trusted) |
 | Data centres | [DATACENTERS.md](DATACENTERS.md), calibration note [dc/CALIBRATION-NOTE.md](dc/CALIBRATION-NOTE.md) |
 | NPC labs | [npc/NPC-LABS.md](npc/NPC-LABS.md), sources [npc/CAST-2025.md](npc/CAST-2025.md), [npc/MISALIGNMENT.md](npc/MISALIGNMENT.md), [npc/TOOL-REQUIREMENTS.md](npc/TOOL-REQUIREMENTS.md) |
 | UI | [ux/IA.md](ux/IA.md), [ux/TAGS.md](ux/TAGS.md) (notification tags), [ux/DESIGN-SYSTEM.md](ux/DESIGN-SYSTEM.md), [ux/GLOSSARY.md](ux/GLOSSARY.md) (generated), mockups in ux/mockups*, diagrams in diagrams/ |

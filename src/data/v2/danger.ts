@@ -98,9 +98,9 @@ export const HUMAN_REVIEW = 0.3;
  *  1e-4·max(0, L − 7) within ±30% on L 8–12 [C]. */
 export const MISUSE = { kappa: 5e-4, theta: 9, s: 1, floor: 3, span: 1.5 };
 /** RD-P10: tokens a day of one model's served usage that give misuse reach 1 (× MISUSE_REACH): reach = its served
- *  tokens ÷ this. [D stand-in] about the player's total served tokens a day at the ai2027 start (2.9e12), so day-0 exposure
+ *  tokens ÷ this. [D stand-in] about the player's total served tokens a day at the ai2027 start (1.5e12), so day-0 exposure
  *  sits near the old serving-share reach; it then grows with usage. To source from abuse-report rates per query. */
-export const MISUSE_TOKENS_REF = 3e12;
+export const MISUSE_TOKENS_REF = 1.5e12;
 /** Misuse reach by channel (v2's exposure table, V2-SPEC exposure_c): the misuse opportunity per served token, a
  *  multiplier on the usage term (served tokens ÷ MISUSE_TOKENS_REF, safety/incidents.ts misuseReach) of the bio / cyber
  *  misuse hazard. Vetted 0.5 [D, no source], Government's value, not Trusted's 0.3: Trusted was a short list of partners

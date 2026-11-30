@@ -13,6 +13,7 @@ const leaseLimit = (s: GameStateV2) => {
   const g = leaseGuarantor(s);
   return r === undefined ? `no lease at ${s.player.finance.rating}` : `lease ${F.pct(r)} at ${s.player.finance.rating}${g ? ` · ${g} guarantee` : ''}`;
 };
+import { CHIP_HOURS_PER_YEAR } from '../../../data/v2/workTypes';
 import { CAMPUS, CHIP_TIERS, LEVERS, OPPOSITION, RENT, SITE_TIERS, SOURCES, type CampusBuildings } from '../../../data/v2/deals';
 import { store } from '../store';
 import { act as engineAct, runwayOf } from '../../../engine/v2';
@@ -834,7 +835,7 @@ function CloudCard({ s }: { s: GameStateV2 }) {
   const spot = term <= 1;
   const params = { h100e, term, firm };
   const qt = rentQuote(s, h100e, Math.max(4, term), firm);
-  const perH = spot ? (s.market.rental * 8760) / 1000 : qt.perH[0];
+  const perH = spot ? (s.market.rental * CHIP_HOURS_PER_YEAR) / 1000 : qt.perH[0];
   return (
     <Card title={<span className="row-i"><ICON.cloud size={14} /><Term id="cloudContract">Rent compute</Term></span>} className="cac" id="ctl-cloud"
       right={<Tip content={() => <TipCard title={<Term id="cloudContract">Cloud price</Term>} value={`$${perH.toFixed(1)}K per H100e-year`} rows={[{ label: 'Market today', value: `$${cloudPricePerYear(s).toFixed(1)}K` }, { label: <Term id="cancellable">Cancellable</Term>, value: `$${cancellablePricePerYear(s).toFixed(1)}K, re-priced quarterly` }]}>{spot ? 'Spot rental at today\'s rental rate.' : firm ? 'First quarter of a firm contract on the expected path, less the firm discount.' : 'Spot-indexed × 1.15.'}</TipCard>}><span className="dim small"><b className="num">${perH.toFixed(1)}K</b> / H100e-yr</span></Tip>}>

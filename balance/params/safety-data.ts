@@ -879,11 +879,11 @@ export const PARAMS_SAFETY_DATA = defineParams([
   {
     id: 'saf.MISUSE_TOKENS_REF',
     ref: { kind: 'export', module: 'src/data/v2/danger.ts', symbol: 'MISUSE_TOKENS_REF' },
-    value: 3e12,
+    value: 1.5e12,
     unit: 'tokens per day',
     area: 'safety', layer: 'world',
     kind: 'stand-in',
-    evidence: 'danger.ts:102-103 "[D stand-in] about the player\'s total served tokens a day at the ai2027 start (2.9e12) ... To source from abuse-report rates per query."',
+    evidence: 'danger.ts:102-103 "[D stand-in] about the player\'s total served tokens a day at the ai2027 start (1.5e12) ... To source from abuse-report rates per query."',
   },
   {
     id: 'saf.MISUSE_REACH',
