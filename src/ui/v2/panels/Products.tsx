@@ -386,12 +386,12 @@ function ServingSec({ c }: { c: ProductCard }) {
   );
 }
 
-/** Price stance: Best profit / Win share, through product.update (stance). The tooltip previews tomorrow's change. */
+/** Price stance: Best profit / Win share, through product.update (stance). The tooltip previews the change over the coming year, buyers moving included. */
 function StanceSwitch({ s, d, base }: { s: GameStateV2; d: Deployment; base: MarketBase }) {
   const chat = d.channel === 'consumer';
   const later = chat
-    ? 'Buyers move over the following months: your [[customerStock|share of users]] and the [[paidShare|paid share]] adjust gradually. The figure is the average over the coming year, as they move.'
-    : 'Buyers move over the following months: your [[customerStock|customer share]] adjusts gradually. The figure is the average over the coming year, as it moves.';
+    ? 'Buyers move gradually, over the following months: your [[customerStock|share of users]] and the [[paidShare|paid share]] adjust as they do. The figure is the change in profit over the coming year, with that movement included.'
+    : 'Buyers move gradually, over the following months: your [[customerStock|customer share]] adjusts as they do. The figure is the change in profit over the coming year, with that movement included.';
   const optTip = (t: PriceStance) => () => {
     if (t === d.stance) return <TipCard title={<Term id={t === 'profit' ? 'bestProfit' : 'winShare'}>{STANCE_LABEL[t]}</Term>} value="current">{t === 'profit' ? 'Each model at its list price, the going rate for the work it does.' :`Each model at its serving cost plus ${F.pct(WIN_SHARE_FRACTION)} of its list price's margin over that cost.`}</TipCard>;
     const pv = stancePreview(s, d.id, base);

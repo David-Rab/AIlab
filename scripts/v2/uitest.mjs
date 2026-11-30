@@ -637,12 +637,12 @@ if (apiId) {
   ok('Products (UB-F): the drawer has no safeguard controls; the card links to SAFETY › Safeguards (their home)', !(await page.$(`[data-test=prod-drawer] [data-test="prod-monitor.${apiId}"]`)) && !(await page.$(`[data-test=prod-drawer] [data-test="prod-sg.${apiId}"]`)) && !!(await page.$(`[data-panel=products] [data-product="${apiId}"] [data-ref=productSafeguards]`)));
   await page.click('[data-test=prod-drawer-close]');
   await wait(80);
-  // Price stance: the Win share tooltip shows only its cost from tomorrow and says buyers move over the following weeks.
+  // Price stance: the Win share tooltip shows the change in profit over the coming year (money, not a target share) and says buyers move over the following months (MARKET-V4 rule 7).
   await clearTips();
   await page.hover(`[data-test="prod-stance-opt.${apiId}.share"]`);
   await tipUp();
   const tip = await page.evaluate(() => document.querySelector('.tip')?.innerText ?? '');
-  ok('Products (MK-13): Win share previews its next-day cost and says buyers move over the following weeks', /\$[\d.]+[BMT]/.test(tip) && /following weeks/.test(tip) && !/Target share/.test(tip), tip.replace(/\n/g, ' ').slice(0, 160));
+  ok('Products (MK-13): Win share previews its profit change over the coming year and says buyers move over the following months', /\$[\d.]+[BMT]/.test(tip) && /Profit, coming year/.test(tip) && /Buyers move[^.]*following months/.test(tip) && /coming year, with that movement/.test(tip) && !/Target share/.test(tip), tip.replace(/\n/g, ' ').slice(0, 160));
   await clearTips();
   await check('Products (MK-13): the stance switch sets Win share (product.update)', `s.player.deployments.find(x => x.id === "${apiId}").stance`, () => page.click(`[data-test="prod-stance-opt.${apiId}.share"]`));
   ok('Products: the product stayed live with its start day', JSON.parse(await get(`(() => { const d = s.player.deployments.find(x => x.id === "${apiId}"); return d.status === 'live' && d.stance === 'share'; })()`)));
@@ -1065,7 +1065,7 @@ async function b3Check(where, shotName) {
     const tx = (k) => c?.querySelector(`[data-test="${k}"]`)?.textContent ?? '';
     return {
       sid: c?.getAttribute('data-sector'), r: c?.getAttribute('data-region'),
-      W: tx('ws-W'), U: tx('ws-U'), A: tx('ws-A'), bind: tx('ws-binding'), wt: tx('ws-worktype'),
+      W: tx('ws-W'), U: tx('ws-U'), Ubar: c?.querySelector('[data-test="ws-U"] .ws-bar i')?.style.width ?? '', A: tx('ws-A'), bind: tx('ws-binding'), wt: tx('ws-worktype'),
       lims: ['capability', 'cost', 'friction'].map((k) => tx(`ws-lim-${k}`)), limBind: c?.querySelector('.ws-chip.bind')?.getAttribute('data-test') ?? '',
       ref: !!c?.querySelector('[data-ref=customerStock]'),
       tiles: [...document.querySelectorAll('[data-test^="wk-tile."]')].map((e) => e.textContent ?? ''), jobs: document.querySelector('[data-test=wk-jobs]')?.textContent ?? '', chart: !!document.querySelector('[data-test=wk-chart]'), macro: !!document.querySelector('[data-test=macro]'), relief: !!document.querySelector('[data-ref=lawRelief]'),
@@ -1081,7 +1081,8 @@ async function b3Check(where, shotName) {
   ok(`B3 ${where}: card values equal the state (${c.sid} ${c.r}: W ${p0(st.W)}, A ${p1(st.A)} → ${p1(st.Astar)}, F ${p0(st.F)}, K ${p0(st.K)}, 1 − R ${p0(1 - st.R)})`,
     c.W.endsWith(p0(st.W)) && c.A.includes(`${p1(st.A)} → ${p1(st.Astar)}`) && c.lims[0].includes(p0(st.F)) && c.lims[1].includes(p0(st.K)) && c.lims[2].includes(p0(1 - st.R)) && c.bind.includes(st.b),
     JSON.stringify({ W: c.W, A: c.A, lims: c.lims, bind: c.bind }).slice(0, 300));
-  ok(`B3 ${where}: people's time using AI shown as a share of working time`, /[\d.]+% of working time/.test(c.U), c.U);
+  // B7 relabelled the row "People's time using AI"; its value is a bare percent (the tooltip says: of the sector's working hours) so it fits the card.
+  ok(`B3 ${where}: people's time using AI shown as a percent of the sector's time`, /^People.s time using AI\s*[\d.]+%$/.test(c.U.trim()) && Math.abs(parseFloat(c.U.trim().match(/([\d.]+)%$/)[1]) - parseFloat(c.Ubar)) < 0.06, `${c.U} (bar ${c.Ubar})`);
   ok(`B3 ${where}: binding limit highlighted (or diffusion)`, st.b === 'diffusion' ? c.limBind === '' : c.limBind === `ws-lim-${st.b}`, `${st.b} / ${c.limBind || 'none'}`);
   ok(`B3 ${where}: no providers table; a link to Finance › Story instead`, c.ref && !(await page.$('[data-provider]')), '');
   ok(`B3 ${where}: no clipped numbers on the sector card`, c.clipped.length === 0, c.clipped.join(' | '));
@@ -1224,8 +1225,13 @@ const tipText = async (sel) => {
   return page.evaluate(() => document.querySelector('.tip')?.innerText ?? '');
 };
 const suiteQueue = `s.player.build.queue.filter((q) => q.kind === 'suite').map((q) => q.ref).join(',')`;
+/** The player puts a queued suite item at the head of the engineers' build queue (action build.first). A day-400 lab has feature builds queued
+   ahead of it and little slack after upkeep, so the suite work would otherwise wait most of a hundred days: what is checked is that the finished work equals its preview, not how long the queue is. */
+async function buildFirst(ref) {
+  await page.evaluate((r) => { const it = window.ai27v2.state.player.build.queue.find((q) => q.kind === 'suite' && q.ref === r); if (it) window.ai27v2.act('build.first', { id: it.id }); }, ref);
+}
 /** Step the game a day at a time until no suite work `ref` is queued (at most `max` days). */
-async function stepUntilDone(ref, max = 40) {
+async function stepUntilDone(ref, max = 120) {
   for (let i = 0; i < max; i++) {
     if (!JSON.parse(await get(`s.player.build.queue.some((q) => q.kind === 'suite' && q.ref === ${JSON.stringify(ref)})`))) return true;
     await page.evaluate(() => window.ai27v2.step(1));
@@ -1387,6 +1393,7 @@ async function d6Check(where, complete) {
     ok(`D6 ${where}: Expand queues the work, pays the expert data and shows it pending with an ETA`, JSON.parse(await get(suiteQueue)).split(',').includes(`${fam}:build`) && cash0 - cash1 > 0.09 && /Expanding.*(done in|waits)/.test(pill),
       `cash ${cash0.toFixed(2)} → ${cash1.toFixed(2)} · ${pill}`);
     if (complete) {
+      await buildFirst(`${fam}:build`);
       const done = await stepUntilDone(`${fam}:build`);
       await toSuites();
       const fid = (await page.$eval(`[data-suite="${fam}"] [data-test=suite-fid]`, (e) => e.textContent ?? '')).match(/\d+%/)?.[0];
@@ -1403,6 +1410,7 @@ async function d6Check(where, complete) {
     const after = (await page.$eval(`[data-suite="${famH}"] [data-test="suite-after.harden"]`, (e) => e.textContent ?? '')).match(/→ (\d+(\.\d)?%)/)?.[1];
     await check(`D6 ${where}: Harden queues the work`, suiteQueue, () => page.click(`[data-suite="${famH}"] [data-act="suite.harden"][data-family="${famH}"]`));
     if (complete) {
+      await buildFirst(`${famH}:harden`);
       const done = await stepUntilDone(`${famH}:harden`);
       await toSuites();
       const x = (await page.$eval(`[data-suite="${famH}"] [data-test=suite-exploit]`, (e) => e.textContent ?? '')).match(/\d+(\.\d)?%/)?.[0];
@@ -1711,14 +1719,14 @@ if (want('D6')) {
 }
 await nav('products');
 if (want('B2')) {
-  // MK-13: the stance switch previews Win share by its next-day cost only (buyers move later: said in words, no number).
+  // MK-13 + rule 7: the stance switch previews Win share as the change in profit over the coming year, buyers moving included (money, never a target share).
   const api = JSON.parse(await get(`(s.player.deployments.find((d) => d.channel === 'api' && d.status === 'live') || {}).id || ''`));
   if (api) {
     await clearTips();
     await page.hover(`[data-test="prod-stance-opt.${api}.share"]`).catch(() => {});
     await tipUp();
     const pv = await page.evaluate(() => document.querySelector('.tip')?.innerText ?? '');
-    ok('B2: the Win share preview shows its cost from tomorrow, not a target share', /Profit a year, from tomorrow/.test(pv) && !/Target share/.test(pv), pv.replace(/\n/g, ' ').slice(0, 120));
+    ok('B2: the Win share preview shows its profit change over the coming year, not a target share', /Profit, coming year/.test(pv) && /\$[\d.]+[BMT]/.test(pv) && /Over the coming year, as buyers move/.test(pv) && !/Target share/.test(pv), pv.replace(/\n/g, ' ').slice(0, 120));
     await clearTips();
   }
 }

@@ -119,7 +119,7 @@ function SectorCard({ x, names }: { x: SectorRead; names: (id: string) => string
         { label: 'Target (base users + covered work)', value: F.pct(x.Wstar, 1) },
         { label: <Term id="firmAdoption">Firms using AI</Term>, value: F.pct(x.firms) },
       ]}>{'A different quantity from automation: most workers who use AI keep the task.'}</TipCard>} />
-      <AdoptRow test="ws-U" label={<Term id="hoursOfUse">People&apos;s time using AI</Term>} v={x.use} anchor={x.anchor?.hours} text={`${F.pct(x.use, 1)} of working time`} tip={() => <TipCard title={<Term id="hoursOfUse">People&apos;s time using AI</Term>} value={F.pct(x.use, 1)} rows={[
+      <AdoptRow test="ws-U" label={<Term id="hoursOfUse">People&apos;s time using AI</Term>} v={x.use} anchor={x.anchor?.hours} text={F.pct(x.use, 1)} tip={() => <TipCard title={<Term id="hoursOfUse">People&apos;s time using AI</Term>} value={F.pct(x.use, 1)} rows={[
         { label: <Term id="workersUsingAI">Workers using AI</Term>, value: F.pct(x.W, 1) },
         { label: '× share of their working time', value: F.pct(x.h, 1) },
         { label: <Term id="workLeverage">Work per hour using AI</Term>, value: `${x.perUse.toFixed(2)} work-h` },
