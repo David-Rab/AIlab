@@ -96,7 +96,7 @@ Spec [MARKET-V4.md](MARKET-V4.md) (the old [archive/MARKET.md](archive/MARKET.md
 | Item | Kind | Detail |
 |---|---|---|
 | Vetted "Usage terms" link and an explicit Chat free-tier picker are not on the screen | Later | archive/MARKET.md |
-| A new top model can still take next-day hours from the seller's own cheaper models: a market's AI work is one stock split by coverage, so the day after a big model is added its buyers' hours come partly out of the cheap models' (compute-short day 400: −0.015% of revenue; day-622 save: −$1.0B of $32B the next day, +$4.8B over the year). A fix would be demand per level (new coverage adds hours as adoption grows; the levels already done keep theirs) | Decide | scripts/v2/queueRules.ts Q2; MARKET-V4.md "Serving" |
+| When a seller becomes able to do levels other sellers already do (a better model below the market frontier), it takes its buyers' part of those levels' adopted work at once, from the sellers that did it, as the per-seller split always has (each level's work is split by the able sellers' parts); only the market's total per level waits for adoption (day-622 save, Aedile-1.0 as Enterprise's main model, below the rivals' frontier: the player's own work in the large-firm markets 1.40B → 2.69B work-hours a year the next day, every market's total unchanged). Decide whether a seller's part of a level should also be a stock | Decide | MARKET-V4.md "Demand"; worldfx/mix.ts levelHours |
 | 2027 revenue $73B vs ≈ $140B sourced (F11) | Check (after M4) | bal/B6-PREP.md |
 | Sector value per $ of revenue rises in the game, falls in the sources (VAL) | Check | archive/V3-TASKS.md |
 

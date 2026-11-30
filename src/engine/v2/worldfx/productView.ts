@@ -457,8 +457,9 @@ interface YearRead { years: number; rd: RevenueReadout; reads: Map<string, Produ
 /** MARKET-V4 V11 (rule 7): a preview is the year ahead, prices, buyers and adoption moving. Customer stocks, paid shares and
  *  list prices move toward their targets on exponentials (CUSTOMER_TAU per segment, PRICE_TAU: the tick's own step, worldfx/mix.ts
  *  advanceCustomers), so their mean over `years` is exact without simulating: s* + (s0 − s*)·(τ/T)(1 − e^(−T/τ)). Prices settle
- *  in a month and buyers in most of a year, so the buyers' targets are read at the year's mean prices. The AI work share of each
- *  sector (a Bass stock, not an exponential) is the tick's own daily step iterated (adoption.ts sectorsAtMeanAdoption). The market is
+ *  in a month and buyers in most of a year, so the buyers' targets are read at the year's mean prices. Each market's AI work by
+ *  level (its adoption groups, Bass stocks, not exponentials) is the tick's own daily step iterated (adoption.ts
+ *  sectorsAtMeanAdoption). The market is
  *  then read on a state holding those means: its mix, revenue and serving by the revenue system's own path. `mix`/`rd`: the
  *  market read today on `s` (the going rates and served targets the stocks head for). */
 function readAhead(s: GameStateV2, mix: WorldMix, rd: RevenueReadout, years: number): YearRead {

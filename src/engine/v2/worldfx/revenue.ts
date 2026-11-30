@@ -2,10 +2,11 @@
 // queue on the seller's serving compute (V2-SPEC §3.11.3; design/MARKET-V4.md "Markets", "Serving"). Owner: WS5.
 //
 //   work        a product's buyers' AI work-hours a year in each sector × region: the player's work in the product's own
-//               market (worldfx/mix.ts MarketMix.work: that market's AI share × its weight × E0·2000, split by each
-//               seller's part of its target; small firms buy API, large organisations Enterprise, vetted buyers Vetted),
-//               on each model of its lineup by its buyers' tier mix there (MarketMix.depTierW), billed per work-hour at
-//               that model's list price (worldfx/mix.ts playerLines); business buys per work-hour only (MARKET-V4 V7)
+//               market (worldfx/mix.ts MarketMix.work: that market's AI work level by level, each level's split between the
+//               sellers able to do it by their parts of its target; small firms buy API, large organisations Enterprise,
+//               vetted buyers Vetted), on each model of its lineup as that work falls on them (MarketMix.depTierW: each level
+//               on the cheapest model able to do it), billed per work-hour at that model's list price (worldfx/mix.ts
+//               playerLines); business buys per work-hour only (MARKET-V4 V7)
 //   Chat        users (online adults × reach × user share, both stocks) × paid share (a stock) = subscribers, each paying
 //               the plan price a month; free users (users − subscribers) run on the free tier and pay nothing
 //   need        work-hours × the model's H100e-hours per work-hour ÷ CHIP_HOURS_PER_YEAR × (1 + monitor and safeguards);

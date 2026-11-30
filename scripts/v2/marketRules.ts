@@ -28,12 +28,13 @@ import { monitorOverhead } from '../../src/engine/v2/models/products';
 import { productSafeguardOverhead } from '../../src/engine/v2/safety/safeguards';
 import { offerHoursIn, ratioChoice, type MarketWork, type Tier } from '../../src/engine/v2/worldfx/choice';
 import { levelOfCover, levelQuantile } from '../../src/engine/v2/worldfx/levels';
-import { BUYER_GROUP_IDS, worldMix } from '../../src/engine/v2/worldfx/mix';
+import { worldMix } from '../../src/engine/v2/worldfx/mix';
 import { goingRateTargets, type PriceSeller } from '../../src/engine/v2/worldfx/prices';
 import { productReadouts } from '../../src/engine/v2/worldfx/productView';
 import { workBilling } from '../../src/engine/v2/worldfx/readouts';
 import { revenueReadout, sectorSpendParts } from '../../src/engine/v2/worldfx/revenue';
 import { serveDollarsPerHour, wagePerHour } from '../../src/engine/v2/worldfx/serving';
+import { settleAiWork } from '../../src/engine/v2/worldfx/sectors';
 import type { Deployment, GameStateV2, ModelVersion, RegionId } from '../../src/engine/v2/types';
 import { FIXTURE_DIR, check, finish } from './lib';
 
@@ -92,7 +93,8 @@ const withA = (f: (t: Tier) => Tier): Lab[] => LABS.map((l, i) => (i === 0 ? { t
 
 // ───────────────────────── fixtures: swap a model and let the market settle ─────────────────────────
 /** Put every stock at its target in one pass: listed prices (fx.going, fx.planP), customer stocks and paid shares (fx.cust,
- *  fx.paid: absent stocks start at their targets), and each market's AI share at its target A* (A* reads no A). */
+ *  fx.paid: absent stocks start at their targets), and each market's AI work at its targets level by level (they read no
+ *  adoption). */
 function settle(s: GameStateV2): GameStateV2 {
   const fx = s.world.fx;
   delete fx.going;
@@ -103,9 +105,7 @@ function settle(s: GameStateV2): GameStateV2 {
   for (const r of REGIONS) for (const def of SECTORS) {
     const st = s.world.sectors[r][def.id];
     const m = mix.sec[r][def.id];
-    st.Am = {};
-    for (const g of BUYER_GROUP_IDS) if (m.mk[g]) st.Am[g] = m.mk[g]!.Astar;
-    st.A = m.Astar;
+    settleAiWork(st, r, m);
   }
   return s;
 }
@@ -222,7 +222,8 @@ const base400 = business(settle(structuredClone(D400)));
 // ───────────────────────── R4 units ─────────────────────────
 // The readouts and the revenue read one unit each: a business product's serving need is its work-hours × the compute-hours
 // per work-hour ÷ CHIP_HOURS_PER_YEAR (× its monitor), its demand is work-hours × price per work-hour, Chat's serving need is
-// its subscribers × the allowance. The mix's work-hours add up to A·E0·FTE hours and are not added to person-hours of use.
+// its subscribers × the allowance. The mix's work-hours and the adopted work no seller does (on levels above a market frontier
+// that fell, MarketMix.stranded) add up to A·E0·FTE hours and are not added to person-hours of use.
 for (const d of [0, 400, 900]) {
   const s = fixture(d);
   const mix = worldMix(s);
@@ -250,7 +251,8 @@ for (const d of [0, 400, 900]) {
     if (!near(x.needH100e - (x.partner?.needH100e ?? 0), exp, 1e-9)) bad.push(`${x.channel} need ${x.needH100e.toFixed(0)} vs hours × hph ÷ chip-hours ${exp.toFixed(0)}`);
     if (!near(x.demand * 1e9, x.hours * x.pricePerHour, 1e-9)) bad.push(`${x.channel} demand ${x.demand}B != work-hours × price`);
   }
-  // the mix: Σ providers' AI work-hours = A·E0·FTE hours per cell; spend = Σ work × price; the world's totals are those sums
+  // the mix: Σ providers' AI work-hours + the work no seller does = A·E0·FTE hours per cell; spend = Σ work × price; the
+  // world's totals are those sums
   let cells = 0;
   let sumHours = 0;
   let sumSpend = 0;
@@ -259,10 +261,11 @@ for (const d of [0, 400, 900]) {
     const m = mix.sec[r][def.id];
     const p = sectorSpendParts(mix, r, def.id);
     const work = m.work.reduce((a, b) => a + b, 0);
+    const stranded = Object.values(m.mk).reduce((a, x) => a + x.stranded, 0);
     cells++;
-    sumHours += work;
+    sumHours += work + stranded;
     sumSpend += p.spend;
-    if (!near(work, st.A * st.E0 * FTE_HOURS_PER_YEAR, 1e-9) || !near(p.workHours, work, 1e-12)) bad.push(`${r}/${def.id} work ${work} != A·E0·FTE ${st.A * st.E0 * FTE_HOURS_PER_YEAR}`);
+    if (!near(work + stranded, st.A * st.E0 * FTE_HOURS_PER_YEAR, 1e-9) || !near(p.workHours, work, 1e-12)) bad.push(`${r}/${def.id} work ${work} + stranded ${stranded} != A·E0·FTE ${st.A * st.E0 * FTE_HOURS_PER_YEAR}`);
     if (!near(p.spend * 1e9, m.work.reduce((a, w, i) => a + w * m.prices[i], 0), 1e-12)) bad.push(`${r}/${def.id} spend != Σ work × price`);
   }
   const bil = workBilling(s, mix).world;
@@ -275,7 +278,7 @@ for (const d of [0, 400, 900]) {
   for (const t of aways) for (const k in t.to) taken += t.to[k].dollars;
   if (!near(bil.ai, sumHours, 1e-9) || !near(bil.spendWork, sumSpend, 1e-9) || (rationed ? spendRd > sumSpend + taken + 1e-9 : !near(spendRd, sumSpend, 1e-9))) bad.push(`world readout: work-hours ${bil.ai} vs Σ ${sumHours}, spend ${bil.spendWork} / ${spendRd} vs ${sumSpend}`);
   check(nBiz >= 2 && nChat >= 1 && cells > 0 && bad.length === 0,
-    `R4 day ${d}: serving need = work-hours × compute-hours per work-hour ÷ chip-hours a year, spend = work-hours × price, Chat cost = subscribers × allowance, the mix's work-hours = A·E0·FTE (no readout adds unlike hours)`,
+    `R4 day ${d}: serving need = work-hours × compute-hours per work-hour ÷ chip-hours a year, spend = work-hours × price, Chat cost = subscribers × allowance, the mix's work-hours (with the work no seller does) = A·E0·FTE (no readout adds unlike hours)`,
     bad.length ? bad.slice(0, 3).join('; ') : `${nBiz} business products, ${nChat} chat product, ${cells} sector × region cells; AI work-hours ${(bil.ai / 1e9).toFixed(1)}B, spend $${bil.spendWork.toFixed(1)}B, person-hours of use ${(bil.person / 1e9).toFixed(0)}B (kept apart)`);
 }
 

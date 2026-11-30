@@ -63,9 +63,10 @@ import { levelOfCover } from '../../src/engine/v2/worldfx/levels';
 import { levelValueG } from '../../src/data/v2/market';
 import { consumerUsers, providerSectorRevenue, revenueReadout, sectorSpendParts, sellerServing, servingPool } from '../../src/engine/v2/worldfx/revenue';
 import { productCardView } from '../../src/engine/v2/worldfx/marketView';
-import { aiWorkTargets, personHoursOf, sectorHoursOf } from '../../src/engine/v2/worldfx/use';
+import { adoptionRoom, personHoursOf, sectorHoursOf } from '../../src/engine/v2/worldfx/use';
+import { targetShare, type LevelWork } from '../../src/engine/v2/worldfx/adoption';
 import { REGIONS, REGION_SCALE, SECTORS } from '../../src/data/v2/sectors';
-import { setAiShare } from '../../src/engine/v2/worldfx/sectors';
+import { scaleAiWork } from '../../src/engine/v2/worldfx/sectors';
 import { BUY_BETA, CHAT_BETA, LINEUP, OPEN_PLAN_SHARE, PLAN_MARKUP, PRICE_FLOOR, PRICE_TAU, WIN_SHARE_FRACTION } from '../../src/data/v2/serving';
 import {
   blendTiers, buyerCostMixOf, businessTokens, lineupSizes, studentToHold, fxOn, h100eHoursPer, internalFx, offerOf, paidShareTarget, productOffer, reachTarget, sectorCover, sectorTheta, serveDollarsPerHour,
@@ -343,8 +344,9 @@ for (const d of [400, 900]) {
   const chat = prod(s, 'consumer');
   const x0 = revenueReadout(s).deps.find((x) => x.id === chat.id)!;
   const line = ((x0.subs ?? 0) * (x0.subPrice ?? 0) * 12) / 1e9;
-  for (const row of Object.values(s.world.sectors)) for (const st of Object.values(row)) {
-    setAiShare(st, 0);
+  for (const r of REGIONS) for (const def of SECTORS) {
+    const st = s.world.sectors[r][def.id];
+    scaleAiWork(def, r, st, 0);
     st.W = 0;
   }
   const x1 = revenueReadout(s).deps.find((x) => x.id === chat.id)!;
@@ -596,7 +598,8 @@ for (const d of [400, 900]) {
 // ───────── B who pays for work, the review a work-hour takes, tokens (MARKET-V4 B2, B3, B5; research/22 §3–7) ─────────
 {
   // B1 business pays per work-hour only (no seats); B2 the units: person-hours of use P = W·h·E0·2000, the providers' AI
-  // work-hours add up to A·E0·2000 ≤ E0·2000 (rule 5), their spend ≤ that × the value of an hour at the best tier's level.
+  // work-hours and the adopted work no seller does (levels above a market frontier that fell, MarketMix.stranded) add up to
+  // A·E0·2000 ≤ E0·2000 (rule 5), their spend ≤ that × the value of an hour at the best tier's level.
   for (const [label, s] of [['start', fresh()], ['day 400', fixture(400)], ['day 900', fixture(900)]] as const) {
     let bad2 = 0;
     const mix = worldMix(s);
@@ -604,12 +607,13 @@ for (const d of [400, 900]) {
       const st = s.world.sectors[r][sid];
       const h = sectorHoursOf(st, sid);
       const sp = sectorSpendParts(mix, r, sid);
+      const stranded = Object.values(mix.sec[r][sid].mk).reduce((a, x) => a + x.stranded, 0);
       let aTop = 0;
       for (const L of mix.sec[r][sid].tiers.offers) for (const o of L) aTop = Math.max(aTop, o.a);
       const value = h.H0 * wagePerHour(sid, r) * Math.max(1, Math.pow(levelValueG(sid), levelOfCover(aTop)));
-      if (!near(h.person, personHoursOf(st, sid), 1e-12) || !near(sp.workHours, h.ai, 1e-9) || h.ai > h.H0 * (1 + 1e-9) || sp.spend * 1e9 > value * (1 + 1e-9)) bad2++;
+      if (!near(h.person, personHoursOf(st, sid), 1e-12) || !near(sp.workHours + stranded, h.ai, 1e-9) || h.ai > h.H0 * (1 + 1e-9) || sp.spend * 1e9 > value * (1 + 1e-9)) bad2++;
     }
-    check(bad2 === 0, `B2 ${label}: the providers' AI work-hours add up to A·E0·2000 ≤ E0·2000, their spend ≤ that × the value of an hour at the best tier's level (rule 5); person-hours of use = W·h·E0·2000`);
+    check(bad2 === 0, `B2 ${label}: the providers' AI work-hours (with the adopted work no seller does) add up to A·E0·2000 ≤ E0·2000, their spend ≤ that × the value of an hour at the best tier's level (rule 5); person-hours of use = W·h·E0·2000`);
   }
   // B4 person-hours of use bill no one and set no demand: more of them (W × 1.5) change neither the billed AI work-hours
   // nor the target A* (MARKET-V4 B5: A* = Σ share·coverage·K·(1 − R)·autonomy reads no hours of use).
@@ -1028,17 +1032,23 @@ for (const d of [400, 900]) {
     `US SOFT A* ${(us(free) * 100).toFixed(2)}% → ${(us(law) * 100).toFixed(2)}%`);
 }
 {
-  // D5 the target: A* = Σ share × cap × (1 − R) × autonomy × the region's adoption scale, never above (1 − R).
-  const share = [0.6, 0.4];
-  const cap = [0.3, 0.2];
+  // D5 the target (MARKET-V4 "Demand", level by level since the cohorts task): each level's target is room × Σ share ×
+  // gate × autonomy over the sellers able to do it, room = (1 − R) × the region's adoption scale; summed over the levels'
+  // masses it is the closed form Σ share × coverage × gate × autonomy × room when each seller is one tier, and at most 1 − R.
+  // Constructed: seller 0 (share 0.6, coverage 0.3, gate 0.9, unattended), seller 1 (0.4, coverage 0.2, gate 0.8, attended).
   const R = 0.1;
-  const t = aiWorkTargets(R, share, cap, [1, ATTENDED_AI_SHARE], 1);
-  const want = (0.6 * 0.3 + 0.4 * 0.2 * ATTENDED_AI_SHARE) * (1 - R);
-  const top = aiWorkTargets(R, share, [1, 1], [1, 1], 1);
-  const row = aiWorkTargets(R, share, cap, [1, 1], REGION_SCALE.ROW.adopt);
-  check(near(t.sum, want, 1e-12) && near(top.sum, 1 - R, 1e-12) && near(row.sum, (0.6 * 0.3 + 0.4 * 0.2) * (1 - R) * REGION_SCALE.ROW.adopt, 1e-12) && near(t.term[0] + t.term[1], t.sum, 1e-12),
-    'D5 the target A* = Σ share × coverage × gate × (1 − R) × autonomy × the region\'s adoption scale, at most 1 − R',
-    `${(t.sum * 100).toFixed(2)}% (attended second provider), full coverage ${(top.sum * 100).toFixed(0)}%`);
+  const sh = [0.6, 0.4];
+  const cov = [0.3, 0.2];
+  const gu = [0.9, 0.8 * ATTENDED_AI_SHARE];
+  const L = cov.map(levelOfCover);
+  const lv: LevelWork = { top: [L[1], L[0]], who: [[{ i: 0, k: 0, part: sh[0] * gu[0] }, { i: 1, k: 0, part: sh[1] * gu[1] }], [{ i: 0, k: 0, part: sh[0] * gu[0] }]], cover: [sh[0] * gu[0] + sh[1] * gu[1], sh[0] * gu[0]], phys: 0 };
+  const want = (0.6 * 0.3 * 0.9 + 0.4 * 0.2 * 0.8 * ATTENDED_AI_SHARE) * (1 - R);
+  const t = targetShare(lv, adoptionRoom(R, 1), 0);
+  const row = targetShare(lv, adoptionRoom(R, REGION_SCALE.ROW.adopt), 0);
+  const all: LevelWork = { top: [Infinity], who: [[{ i: 0, k: 0, part: 1 }]], cover: [1], phys: 1 };
+  check(near(t, want, 1e-9) && near(row, want * REGION_SCALE.ROW.adopt, 1e-9) && near(targetShare(all, adoptionRoom(R, 1), 0.4), 1 - R, 1e-12),
+    'D5 the target A* = Σ over levels of mass × (1 − R) × adoption scale × Σ share × gate × autonomy of the sellers able to do the level: the closed form Σ share × coverage × gate × autonomy for one-tier sellers, at most 1 − R',
+    `${(t * 100).toFixed(3)}% vs ${(want * 100).toFixed(3)}% (attended second seller); everything covered at gate 1: ${(targetShare(all, adoptionRoom(R, 1), 0.4) * 100).toFixed(0)}%`);
 }
 
 // ───────── E1–E8 cheap tiers and the whole-offer choice (MARKET-V4 B4, B5; worldfx/choice.ts) ─────────
@@ -1112,7 +1122,6 @@ for (const [label, s] of [['day 1', fresh()], ['day 400', fixture(400)], ['day 9
   const pi = mix0.providers.findIndex((p) => p.key === 'player');
   const w0 = mix0.sec.US.SOFT.mk.small?.depTierW ?? [];
   const main = productOffer(s, api, 'SOFT');
-  const before = revenueReadout(s, mix0).deps.find((x) => x.id === api.id)!;
   const t0 = mix0.sec.US.SOFT.target[pi];
   const sh0 = mix0.sec.US.SOFT.share[pi];
   const stud = 1 - (w0[0] ?? 1);
@@ -1125,16 +1134,37 @@ for (const [label, s] of [['day 1', fresh()], ['day 400', fixture(400)], ['day 9
   api.lineup = [...(api.lineup ?? []), mini.id];
   const mix1 = worldMix(s);
   const w1 = mix1.sec.US.SOFT.mk.small?.depTierW ?? [];
-  const after = revenueReadout(s, mix1).deps.find((x) => x.id === api.id)!;
+  // The mini takes the levels below its own from the dearer tier that did them (each level's work on the cheapest tier able
+  // to do it); since each level's work is split by the parts of the sellers able to do it (share × the serving tier's gate ×
+  // autonomy, MARKET-V4 "Demand"), the levels it takes keep the player's work only as far as its gate holds (at its going-rate
+  // price it may hold fewer), so the check is on those levels: the tiers it displaces and it serve them cheaper per hour, and
+  // every other tier keeps its hours (the API's US Software small-firm market, the next day).
+  const hrs = (m: typeof mix0, n: number) => {
+    const x = m.sec.US.SOFT.mk.small!;
+    return Array.from({ length: n }, (_, k) => x.work[pi] * (x.depTierW[k] ?? 0));
+  };
+  const cost = (mix1.lineupBy.get(`${api.id}|SOFT`) ?? []).map((o) => o.cost);
+  const h0 = hrs(mix0, w1.length);
+  const h1 = hrs(mix1, w1.length);
+  const moved = h0.map((x, k) => k < w0.length && h1[k] < x - 1e-9 * Math.max(1, x));
+  const kept = h0.every((x, k) => k >= w0.length || moved[k] || Math.abs(h1[k] - x) <= 1e-9 * Math.max(1, x));
+  const perHour = (h: number[], on: (k: number) => boolean) => {
+    let c = 0;
+    let z = 0;
+    h.forEach((x, k) => { if (on(k)) { c += x * cost[k]; z += x; } });
+    return z > 0 ? c / z : NaN;
+  };
+  const c0 = perHour(h0, (k) => moved[k]);
+  const c1 = perHour(h1, (k) => moved[k] || k === w1.length - 1);
   const pk = mix1.sec.US.SOFT.tiers.kind[pi];
   run(s, 1);
   const sh1 = worldMix(s).sec.US.SOFT.share[pi];
   // CP3 rewrite (RD-P01a): the start lineups are already kind 'mini' tiers, so the appended mini adds exactly one.
   const minis0 = mix0.sec.US.SOFT.tiers.kind[pi].filter((k) => k === 'mini').length;
   check(w1.length === w0.length + 1 && pk.filter((k) => k === 'mini').length === minis0 + 1 && near(w1.reduce((a, x) => a + x, 0), 1, 1e-9) && near(w1[w1.length - 1], w1[w1.length - 1], 1e-12)
-    && after.costPerHour <= before.costPerHour + 1e-9 && mix1.sec.US.SOFT.target[pi] >= t0 - 1e-9 && Math.abs(sh1 - sh0) < 0.02,
-    'A5 E7 a mini of the player\'s own is one more tier of the API\'s lineup: hours by tier still sum to 1, the API\'s cost per hour does not rise, the player\'s share target does not fall and the stock moves gradually',
-    `tiers ${w0.length} → ${w1.length}, kinds ${pk.join('/')}; mini ${(w1[w1.length - 1] * 100).toFixed(0)}% of the API's US Software hours; cost $${before.costPerHour.toFixed(3)} → $${after.costPerHour.toFixed(3)} per hour; target ${t0.toFixed(3)} → ${mix1.sec.US.SOFT.target[pi].toFixed(3)}, stock ${sh0.toFixed(3)} → ${sh1.toFixed(3)}`);
+    && moved.some(Boolean) && kept && c1 < c0 && mix1.sec.US.SOFT.target[pi] >= t0 - 1e-9 && Math.abs(sh1 - sh0) < 0.02,
+    'A5 E7 a mini of the player\'s own is one more tier of the API\'s lineup: hours by tier still sum to 1, the levels it takes are served cheaper per hour and every other tier keeps its hours, the player\'s share target does not fall and the stock moves gradually',
+    `tiers ${w0.length} → ${w1.length}, kinds ${pk.join('/')}; mini ${(w1[w1.length - 1] * 100).toFixed(0)}% of the API's US Software small-firm hours; on the levels it takes $${c0.toFixed(3)} → $${c1.toFixed(3)} per hour; target ${t0.toFixed(3)} → ${mix1.sec.US.SOFT.target[pi].toFixed(3)}, stock ${sh0.toFixed(3)} → ${sh1.toFixed(3)}`);
 }
 {
   // TIERS E8 parity: every provider's lineup is its model and the LINEUP students of it (data/v2/serving.ts): rivals'

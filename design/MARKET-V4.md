@@ -91,32 +91,59 @@ Rules, checked on constructed cases and the fixtures; the build is not done unti
   cost the market reads (offers, going rates, plan costs, product cards). The compute market's spot rental
   (s.market.rental, $2.02 → 0.65 → 0.25 → 0.11 in steps) still sets the player's real compute costs and finance.
 
-### Demand (V5, as built B4b; per buyer market since V13)
+### Demand (V5, as built B4b; per buyer market since V13; per level since task L)
 
-Per sector × region and, since V13 (2026-11-30), per buyer market of it (worldfx/use.ts, mix.ts `marketWork` /
-`MarketMix`, sectors.ts `advanceMarkets`): every term below is the market's own (its customer stock, each seller's offer to
-its buyers), and the sector's A, A*, F and K are the markets' weighted by their sizes w_g (AI work-hours summed).
+Per sector × region, per buyer market of it (V13, 2026-11-30) and, since task L (2026-11-30, the paper test
+C:/tmp/ladder/paper.mjs, rule "perLvl"), per level of the work (worldfx/adoption.ts, use.ts, mix.ts `levelBands` /
+`levelHours` / `MarketMix`, sectors.ts `advanceMarkets`): every term below is the market's own (its customer stock, each
+seller's offer to its buyers), and the sector's A, A*, F and K are the markets' weighted by their sizes w_g (AI work-hours
+summed).
 
-- **Target share of the work AI does**: A* = Σ_i share_i × cap_i × (1 − R) × u_i × c_r ≈ F × K × (1 − R), with
-  cap_i = provider i's coverage (its best tiers bought; PHYS robot-bound) × its cost gate K_i = σ(ln(wage ÷ (price +
-  wage ÷ λ)) ÷ 0.7) over its customers' tier mix, R friction / policy / incidents / certification, c_r the region's
-  adoption scale (US 1) and u_i its autonomy.
+- **Levels** ("Work by level" below): an hour of the sector's cognitive work needs a level ℓ (OOM against the median
+  professional) on the coverage curve's logistic; a tier does every hour up to its level COVER.s·logit(a). In a market each
+  seller serves a level on its cheapest-cost tier able to do it, among the tiers its buyers buy (the choice's order), so
+  the market's levels fall into **bands**, cut at every such tier's level of every seller on offer; within a band each
+  seller's serving tier is one. The top edge is the **market frontier**: the best tier on offer from any seller.
+- **Target share of a level's work AI does**: a*(ℓ) = (1 − R) × c_r × Σ over the sellers able to do ℓ of share_i ×
+  K × u, K = σ(ln(wage ÷ (price + wage ÷ λ)) ÷ 0.7) the cost gate and u the autonomy of the tier serving ℓ; R friction /
+  policy / incidents / certification, c_r the region's adoption scale (US 1). A seller that cannot do ℓ adds nothing:
+  its buyers' work there is not done by AI. The market's A* = Σ_ℓ mass(ℓ) × a*(ℓ) ≈ F × K × (1 − R) (for one-tier
+  sellers exactly the old Σ share × coverage × gate × (1 − R) × u; serving.ts D5).
 - **Attended use** (the new home of the US human-in-the-loop law and the no-drop-in policy, which capped α at 0.5 before
   B2): u_i = ATTENDED_AI_SHARE = 0.5 for a product with the no-drop-in usage policy, and for every offer in the US while
   the human-in-the-loop law holds; else 1. So AI does at most half of the covered work there. Agent mode does not
   change demand through attendance (B2 also counted "no Agent mode" as attended; the brief named only the law and the
   policy, and with it the start target halves). Since B4c Agent mode is an ordinary harness: a horizon ×1.5 on all work (data/v2/tools.ts,
   sourced on the logit of its benchmark gains), no gate, and its +0.3 incident affordances.
-- **A**, a Bass stock per market (SectorState.Am) toward the market's A* at the sector's p, q × ECON.bassFit ×
-  ECON.aiWorkSpeed, with the market's AGENCY and Mansfield terms (its buyers' AGENCY level and cost per AI work-hour) and
-  decay 0.5/yr above A*; each starts at its A*(0) (sectors.ts `initSectorStart`, after the start's customer stocks), so the
-  start neither grows nor decays by construction. The sector's A = Σ w_g × Am_g. SectorDef.A0 and the start constants
-  K_START / PCOST_START are gone.
-- **AI work-hours** of a market = Am_g × w_g × E0 × 2000, split between providers by their parts of the market's A* (share ×
-  coverage × gate × autonomy). Business demand reads no person-hours of use and no leverage. Work ≤ E0·2000 and A* ≤ 1 − R
-  by construction. Known (OPEN.md § Market and revenue): within a market the AI work of a day is one stock split by
-  coverage, so a seller that adds a model covering harder hours takes part of its own cheaper models' hours the next day
-  (they come back as A grows toward the higher A*).
+- **Adoption by level, stored as groups** (SectorState.cohorts, per market): a group is a range of levels with one
+  adoption a, the share of those levels' work AI does. Each day the groups are cut at today's bands (a piece keeps its
+  group's a) and each a moves toward its band's a* by the old Bass step (`adoptStep`: the sector's p, q × ECON.bassFit ×
+  ECON.aiWorkSpeed, the market's AGENCY and Mansfield terms from its buyers' level and cost per AI work-hour; decay
+  0.5/yr above a*). A group whose bands' targets lie within COHORT_TOL (5%) of each other moves as one toward their
+  mass-weighted mean; adjacent pieces whose adoptions and targets are both within 5% merge. Levels above the stored groups
+  are not adopted: **when the frontier rises the new levels start at 0** and grow at the adoption speed (about 99% of
+  their target in 30 days at today's aiWorkSpeed, US Software day 400); the levels already done keep their a, so a model
+  that only reaches harder work never moves the next day's hours on them. When the frontier falls (a model withdrawn, a
+  top tier no longer bought) the levels above it have no seller and a* = 0: they decay at 0.5/yr, count in A (jobs
+  adjust at the disadoption rate) and are done by no seller (`MarketMix.stranded`; CN Services, day-900 fixture: 0.1% of
+  the market). The physical (robot-bound) part of the work is one more stock per market (cohorts.phys) toward
+  (1 − R) × c_r × the PHYS gate × Σ share × the offer's gate × autonomy. Each market starts at its targets level by level
+  (sectors.ts `initSectorStart` / `settleAiWork`), so the start neither grows nor decays by construction. A merged
+  settled market holds a handful of groups (day 400: about 10); in play the tl-central RefBot game holds median 9–15,
+  at most 14–23 (the after table of task L).
+- **A** of a market = (1 − w_PHYS) × Σ_groups a × level mass + w_PHYS × phys (`cohortShare`); the sector's A = Σ w_g ×
+  A_g. Everything that read the old A reads this sum unchanged: jobs and unemployment, the automation share, GDP,
+  control, the readouts.
+- **AI work-hours** of a market: each piece's a × its level mass × (1 − w_PHYS) × w_g × E0 × 2000, split between the
+  sellers able to do the level by their parts (share × the serving tier's gate × autonomy; none with a part: by share),
+  and inside a seller onto that serving tier. This is the old split (by the parts of A*) applied level by level. The
+  physical work-hours go as the cognitive ones do, seller by seller and tier by tier. A seller's gate, buyer's cost,
+  autonomy and price per work-hour (the offer readouts, K, the buyers' cost per AI work-hour that jobs and the Mansfield
+  term read) are those of the tiers its buyers' work is done on (`workedOffers`; with no work yet, its customers' tier
+  mix), so a tier nobody's work has reached moves none of them. Business demand reads no person-hours of use and no
+  leverage. Work ≤ E0·2000 and A* ≤ 1 − R by construction. Known (OPEN.md § Market and revenue): when a seller becomes
+  able to do levels other sellers already do, it takes its buyers' part of those levels' adopted work at once, as the
+  per-seller split always has.
 - **Jobs**: E = E0·(1 − A)(1 + η·CR) as before; the binding limit is capability, cost, friction or diffusion (no attention).
 
 ### Markets and products (V3, V7)
@@ -130,7 +157,7 @@ enterprise use alike). A model on two products has a price on each.
 it was split between its products by their current targets, so a better Enterprise offer took hours from API, whose
 small-firm buyers cannot buy Enterprise (day-622 save: US Software's API hours 0.220B → 0.077B while the small firms' own
 target was unchanged). Now each market has its own customer stock (fx.cust `<sector>:<market>`, mix.ts `marketSeg`), its
-own AI share (SectorState.Am), and each seller's offer to it (other labs sell one offer everywhere; the player's is its
+own AI work by level (SectorState.cohorts, "Demand"), and each seller's offer to it (other labs sell one offer everywhere; the player's is its
 product of that market's channel, MK-5b the hours-weighted mix of the tiers its buyers buy). Nothing in a market reads
 another's: a better Enterprise model leaves every seller's work-hours in the small firms' market unchanged
 (scripts/v2/queueRules.ts Q3). Readers that want the sector read the markets' sums (SectorMix share, target, work, A*).
@@ -170,12 +197,15 @@ served in the same order); spare compute is spread over the products by need, as
   (average $19.6K per H100e-year with the big model) below Chat and API, every model of Enterprise was then cut by the
   same fraction (its cheap models earning $82–174K per H100e-year with the big one earning $16K), and the rivals'
   turned-away buyers ($3–4B per product) were booked only into spare compute. The preview said −$15.0B revenue the next
-  day and −$14.3B profit over the year. As built: −$1.0B the next day (the within-market split, "Demand"), +$4.75B revenue
-  and +$2.45B profit over the year.
+  day and −$14.3B profit over the year. As built (task Q): −$1.0B the next day (the market's work was then one stock split
+  by coverage), +$4.75B revenue and +$2.45B profit over the year; since task L (adoption by level) +$2.4B the next day
+  (Aedile-1.0 sits below the rivals' frontier, so it adds no new levels; it takes its buyers' part of levels other sellers
+  did) and +$5.2B revenue, +$3.3B profit over the year (on the save with each market's groups seeded from its A).
 - **Checks**: scripts/v2/queueRules.ts (quick, no sim): Q1 the queue's order and the day-622 shape at any model or pool size;
-  Q2 compute-short day 400, adding a big low-margin model / swapping in a better one never lowers the next-day earnings
-  (the add is KNOWN: −0.015%, the within-market split); Q3 a better Enterprise model leaves the small firms' market
-  unchanged.
+  Q2 compute-short day 400, adding a big low-margin model / swapping in a better one never lowers the next-day earnings;
+  Q3 a better Enterprise model leaves the small firms' market unchanged; Q4 (task L) a model reaching above every seller
+  leaves every market's work-hours and the seller's old models' hours unchanged the next day, settled and mid-adoption, and
+  the new levels grow from zero on adoptStep's path.
 
 ### Work by level (V4b)
 
@@ -392,7 +422,8 @@ Small, one concern each; own cheap check; no heavy runs without asking. Calibrat
 | B5 | Chat: free tier, paid share on the paid–free gap, automatic limits, growing use | **done 2026-11-29**: see "Chat (V8–V10, as built B5)" and "Calibration (minimal)". **Diagnosis of the collapse** (tl-central RefBot, seed 2027, before: Chat revenue $8.0B → $0.38B by day 730, users 672M → 26M): (1) the player's free tier was frozen: the default free tier was the cheapest-to-serve model of the lineup, and the auto cheap-tier policy only adds students to it, so it stayed on the start's 4.5B nano (Agent-1-1.0-nano, 9 GFLOP/token, fit 25.65, 1.94 OOM under the main model) for the whole game while every rival's free tier rose with its models; (2) the user-share logit, exp(4 × ΔOOM), made a 1.74 OOM gap a ×1000 (day 120: a new rival whose free tier was its main model at 27.39 took target 0.999, the player's stock 0.72 → 0.10 in 60 days, 0.007 by day 180); (3) consumers moved at τ = 3 weeks, so the stock followed the target at once, and the share swung 0.72 → 0.01 (day 180) → 0.48 (day 300) → 0.02 (day 730) with every rival release. Not the reach (it kept growing), nor the paid share (4.5–6%), nor RefBot's models (its paid model led the whole game). Fix: the ratio choice, one free-tier rule for every lab, τ 1 year. After: users 701M → 478M (day 365) → 411M → 545M → 596M, the leader's share 0.57 → 0.34 → 0.26 → 0.28 → 0.26 (five similar labs; falls as rivals catch up, not to zero); start revenue run-rate $13.0B (F11 $12–15B ✓), Chat 71% (60–75% ✓), start paid share 5.7% (R22 5.6% ✓), subscribers at their limit 4% at the start, 27% in 2027, 72% in 2028–29 (use grows ×4.8 by day 900 against a flat $22 plan: a readout, not tuned) |
 | B6 | NPC sellers on the same chain | **done 2026-11-29**: (1) **size from capability, one rule**: an NPC model's training FLOP = B0's (the player's V0) × frontierFlop at the clock year the reference reaches its G ÷ frontierFlop at V0's year (npc/lab.ts `npcModelFlop`, `setNpcModel(s, m, G)`; its parameters √(FLOP ÷ 6·400), FLOP per token 2 × parameters, serving stack and decode utilisation as the player's); the lab's compute plays no part in size (it sets the lag and the capacity). Day 400 FLOP per token (G): Lanternworks 905G (28.08), Tarnwick 1067G (28.32), Zorvane 968G (28.18), Wolderfield 643G (27.44), Pellory 940G (28.14, was 215G, a quarter), China 890G (28.06); the player's 646G at G 28.02 (RefBot's smaller base). (2) **capacity binds for every seller**: worldfx/revenue.ts `sellerCaps` gives each closed rival and China (and an open-weight lab's own Chat app) a served share, capacity ÷ its paying need (work-hours and subscribers; free users last); `ration` treats them as capacity-short sellers beside the player's products: the excess re-runs its market's choice without them and without every seller with no room, billed at the receivers' own prices (spillRev; the player's products take them into spare compute, Chat subscribers too); the seller's loss is `fx.cutRev`, subtracted in `labMarketRevenue`; the buyers' spend (marketSpend, consumerSpend) follows the hours as served; the lab's customer stock moves toward min(target, stock × served share). Open-weight labs' business hours stay unlimited (many hosts). Checks: serving.ts S8. Results in the 1,500-day RefBot run: Pellory's margin 84–86% → 32–39% and its US share 14–19% → 0.6–2.6%; the leader's margin 9–22% → 38–48%; capacity binds for Pellory from day 150, Lanternworks / Tarnwick / Zorvane from day 600–660; the turned-away hours go to open-weight hosts first (China ≈ 41–50%, Wolderfield 30–48%) |
 | B7 | Readouts and the year-long preview | **done 2026-11-30**: (1) **Readouts**: a business card shows Work done (work-hours a year, served), Price per work-hour (revenue x 1e9 / work-hours: it showed $0.00, the $B were not scaled), profit and serving compute; Chat keeps its three B5 lines; "Work sold", "hours sold", "Price per hour" gone from the screen and glossary (terms `productWork`, `hourPrice`); the World screen's "Hours of use" now reads "People's time using AI" (person-hours, never mixed with work-hours). (2) **Preview = the coming year** (rule 7): `previewDeployments` (worldfx/productView.ts) returns year means for before (no edit) and after (edit), so the difference is the edit's own effect; every preview goes through it (lineup swap / add / remove, stance, launch, retire, tool and safeguard edits, Safety package parts); `years` 0 gives tomorrow's market (what the first tick computes). Prices, customer stocks and paid shares: the tick's own step with the exponential's mean, s* + (s0 - s*)(tau/T)(1 - e^(-T/tau)) (mix.ts `movedBuyers`, `yearMeanBuyers`, `yearMeanPrices`, `yearMeanFrac`; `advanceCustomers` calls the same `movedBuyers`); the buyers' targets are read at the year's mean prices (prices settle in a month, buyers in most of a year); the AI work share A (a Bass stock, not an exponential) is the tick's own daily step iterated (worldfx/adoption.ts `sectorsAtMeanAdoption`; `bassOf`, `adoptStep` moved there from sectors.ts, SectorMix gains `qAgency`); the tick is bit-identical (state hash after 120 days unchanged). (3) **Check**: scripts/v2/previewYear.ts (quick, ~15 CPU-s): A the formula against 365 steps of the tick; B the preview against a paired simulated year on the day-400 fixture with only clock, revenue and worldDaily running (rivals, frontier, compute, costs held) and tokens per work-hour held (BUSINESS_TOKENS.growthExp 0; they follow the reference frontier by date). Better model at the same cost on API: change in revenue +2.74 vs +2.56 $B simulated (+7%), serving compute need +74.9k vs +79.2k H100e (-5%), profit +1.42 vs +1.17 $B (+21%). Remaining gap: the preview holds each stock's target at its day-one value; in the year the targets move with the stocks (served targets of capacity-bound sellers, the adoption target following who buys). Without holding the world, the day-400 simulated change is 3.2 $B revenue (the market grows about 50% a year as tokens per work-hour and prices follow the reference frontier by date): a preview does not forecast the world. `products.ts` P3, P7 and RD-B20 asserted the one-day preview (next tick, no demand jump, same-day retire revenue); restated for the first day (`years` 0) plus the year. |
-| Q | One queue and each market's own work (V12, V13; designer 2026-11-30, after the day-622 save) | **done 2026-11-30**: see "Markets and products", "Serving: one queue" and "Previews and readouts". Day-622 save, Aedile-1.0 as Enterprise's main model: next day −$15.0B → −$1.0B revenue, year −$14.3B → +$2.45B profit (+$4.75B revenue). tl-central RefBot (seed 2027, 1,500 days), before → after: total product revenue mid-2026 $14.6B → $14.2B, 2027 $26.4B → $24.5B, 2028 $63.6B → $62.6B, 2029 $103.6B → $107.5B (Chat lower every year, −5% to −23%: a full rival now cuts its lowest-earning business hours first and keeps its Chat subscribers, who earn more per H100e (day-900 fixture: Lanternworks, Tarnwick and Zorvane turn away 6.6B work-hours and no subscriber), so fewer users leave rivals for the player's Chat, and those turned away spread over every app with room; the player's own subscribers are fully served on both fixtures, its free users are the ones rate-limited; API and Enterprise higher from 2028); world business spend $28.4B → $28.2B, $158B → $160B, $432B → $456B, $712B → $739B; US AI share of work 2.47% → 2.45%, 7.44% → 7.46%, 15.8% → 16.5%, 25.4% → 25.7%; the player's turned-away work-hours 0 / 0 / 0.76B / 0 → 0 / 0 / 5.9B / 3.6B (it now takes full rivals' buyers as its own, and turns away what it cannot serve). 1,500 days 57.8 → 61.1 CPU-s. Checks: scripts/v2/queueRules.ts (new, quick); restated serving.ts S2, D1/D2 billing, B14, S8; marketRules R4; previewYear's customer stock (per market). Known: OPEN.md § Market and revenue (within-market split, Q2's add) |
+| Q | One queue and each market's own work (V12, V13; designer 2026-11-30, after the day-622 save) | **done 2026-11-30**: see "Markets and products", "Serving: one queue" and "Previews and readouts". Day-622 save, Aedile-1.0 as Enterprise's main model: next day −$15.0B → −$1.0B revenue, year −$14.3B → +$2.45B profit (+$4.75B revenue). tl-central RefBot (seed 2027, 1,500 days), before → after: total product revenue mid-2026 $14.6B → $14.2B, 2027 $26.4B → $24.5B, 2028 $63.6B → $62.6B, 2029 $103.6B → $107.5B (Chat lower every year, −5% to −23%: a full rival now cuts its lowest-earning business hours first and keeps its Chat subscribers, who earn more per H100e (day-900 fixture: Lanternworks, Tarnwick and Zorvane turn away 6.6B work-hours and no subscriber), so fewer users leave rivals for the player's Chat, and those turned away spread over every app with room; the player's own subscribers are fully served on both fixtures, its free users are the ones rate-limited; API and Enterprise higher from 2028); world business spend $28.4B → $28.2B, $158B → $160B, $432B → $456B, $712B → $739B; US AI share of work 2.47% → 2.45%, 7.44% → 7.46%, 15.8% → 16.5%, 25.4% → 25.7%; the player's turned-away work-hours 0 / 0 / 0.76B / 0 → 0 / 0 / 5.9B / 3.6B (it now takes full rivals' buyers as its own, and turns away what it cannot serve). 1,500 days 57.8 → 61.1 CPU-s. Checks: scripts/v2/queueRules.ts (new, quick); restated serving.ts S2, D1/D2 billing, B14, S8; marketRules R4; previewYear's customer stock (per market). Q2's add, KNOWN here (the within-market split), is fixed by task L |
+| L | Adoption by level (designer 2026-11-30, after the paper test C:/tmp/ladder/paper.mjs: rule "perLvl" is the only one right in every case) | **done 2026-11-30**: see "Demand". SectorState.Am → SectorState.cohorts (SCHEMA_REV 131); worldfx/adoption.ts `LevelWork`, `cohortPieces`, `stepCohorts`, `cohortsAtTarget`, `meanCohorts`, `cohortShare`, `sectorShareOf`, `targetShare`; mix.ts `levelBands`, `levelHours`, `workedOffers`, `MarketMix.lv` / `tierWork` / `stranded`; use.ts `adoptionRoom` (`aiWorkTargets`, `MarketMix.cap`, `setAiShare` gone; `settleAiWork`, `scaleAiWork` for constructed states). Day-622 save, Aedile-1.0 as Enterprise's main model: next day −$1.0B → +$2.4B revenue, year +$4.75B → +$5.2B revenue, +$2.45B → +$3.3B profit. tl-central RefBot (seed 2027, 1,500 days), task Q → task L: product revenue mid-2026 $14.2B → $14.7B, 2027 $24.5B → $24.8B, 2028 $62.6B → $62.5B, 2029 $107.5B → $107.4B; world business spend $28.2B → $30.7B, $160B → $160B, $456B → $435B, $739B → $685B; US AI share of work 2.45% → 2.50%, 7.46% → 7.45%, 16.5% → 16.0%, 25.7% → 25.0%; US unemployment 4.3%, 4.8%, 6.2%, 6.3%; groups per market median 15 / 13 / 13 / 9, max 23 / 21 / 20 / 14. Checks: queueRules Q2's add a strict pass, Q4 new; previewYear A (adoption's year mean = the tick's steps) new; restated serving.ts B2, D5, E7, marketRules R4 |
 | T | The seven rules as checks (constructed cases + fixtures) | all pass |
 | C | Calibration with the designer: revenue path 2025–27, margins, token growth, unemployment, Stage 1 | designer accepts |
 | X | Cleanup: the mixed adopted hour, cost-anchored μ, ratio seed, seats, the ladder, duplicate token tables, "Work sold"; the 8760-hour years in compute and finance onto CHIP_HOURS_PER_YEAR; the FLOP-per-token formula repeated for non-agent profiles (worldfx/serving.ts h100eHoursPer, hphOf; production/data.ts); usage data from served tokens, not the chat profile (B1 notes); MARKET.md to archive; README and OPEN.md updated | nothing of the old market left in code or docs |

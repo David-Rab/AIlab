@@ -23,12 +23,14 @@ export interface SectorProviderRead {
   fit: number;
   cover: number;
   /** Price per work-hour ($); the buyer's cost per AI work-hour (price + wage ÷ λ) and its cost gate
-   *  σ(ln(wage ÷ cost)/0.7); its autonomy (1, or ATTENDED_AI_SHARE where a person attends every AI work-hour). */
+   *  σ(ln(wage ÷ cost)/0.7); its autonomy (1, or ATTENDED_AI_SHARE where a person attends every AI work-hour): of the tiers
+   *  its buyers' work is done on (with none yet, the tiers they buy). */
   price: number;
   buyerCost: number;
   gate: number;
   autonomy: number;
-  /** Its part of the target A* (share × coverage × gate × (1 − R) × autonomy) and its AI work-hours a year here. */
+  /** Its part of the target A* (over the levels it can do: share × the serving tier's gate × autonomy × (1 − R), by the
+   *  levels' mass) and its AI work-hours a year here. */
   part: number;
   aiHours: number;
 }

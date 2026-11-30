@@ -2,15 +2,16 @@
 // previews (worldfx/marketView.ts editDelta, productView.ts previewDeployments) are the year's mean with customer stocks, paid
 // shares, list prices and AI-work adoption moving toward their targets. Two parts, no played game:
 //   A  the formula is the tick's: a stock moved by the tick's own daily step (mix.ts advanceCustomers) on fixed targets has the
-//      mean the preview uses (yearMeanBuyers / yearMeanPrices); a no-time preview is tomorrow's market; the card's readouts are
-//      one unit each (price per work-hour x work done = revenue).
+//      mean the preview uses (yearMeanBuyers / yearMeanPrices); each market's AI work by level, moved by the tick's step
+//      (adoption.ts stepCohorts) from half its targets, has the preview's year mean (meanCohorts); a no-time preview is
+//      tomorrow's market; the card's readouts are one unit each (price per work-hour x work done = revenue).
 //   B  paper calculations on constructed edits, whose year outcome is known exactly:
 //      - the same model at half the serving cost (rule 1): the going-rate price does not read own cost, so no buyer moves:
 //        the year's revenue is unchanged, serving need falls (by at most half: only the main model is cheaper), and profit
 //        rises by exactly the compute saved x the rental;
 //      - a better model at the same cost (rule 2), paired arms on one state: the year mean of its buyers is above the one
 //        without the edit (buyers move toward it), and it does more work and earns more over the year.
-// COST: ~2 CPU-s (365 stock steps on one fixture, a handful of market evaluations). No tick, no bot, no played game.
+// COST: ~3 CPU-s (365 stock steps on one fixture, 365 adoption steps of its ~100 markets, a handful of market evaluations). No tick, no bot, no played game.
 // TIER: quick.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -22,6 +23,11 @@ import { revenueReadout } from '../../src/engine/v2/worldfx/revenue';
 import { editDelta, productCardView } from '../../src/engine/v2/worldfx/marketView';
 import { marketBase, previewDeployments } from '../../src/engine/v2/worldfx/productView';
 import { serveDollarsPerHour } from '../../src/engine/v2/worldfx/serving';
+import { bassOf, cohortShare, meanCohorts, scaledCohorts, stepCohorts } from '../../src/engine/v2/worldfx/adoption';
+import { worldTechEffects } from '../../src/engine/v2/worldfx/techEffects';
+import { adoptionRoom } from '../../src/engine/v2/worldfx/use';
+import { REGIONS, REGION_SCALE, SECTORS } from '../../src/data/v2/sectors';
+import { BUYER_GROUP_IDS } from '../../src/data/v2/market';
 import type { GameStateV2, ModelVersion } from '../../src/engine/v2/types';
 import { FIXTURE_DIR, check, finish } from './lib';
 
@@ -66,6 +72,33 @@ const rel = (a: number, b: number) => Math.abs(a - b) / Math.max(1e-9, Math.abs(
     // Within 1% of the stock's movement over the year (the daily step is (1 − dt/τ)^t, the preview's e^(−t/τ)).
     check(Math.abs(tickMean - preview) <= 0.01 * Math.max(range, 1e-9) + 1e-9, `A ${what}: the tick's 365 daily steps average ${tickMean.toFixed(4)}, the preview ${preview.toFixed(4)}`, `movement ${range.toFixed(4)}`);
   }
+  // Adoption: every market's groups at half their stored adoption, its targets and speed held.
+  const eff = worldTechEffects(s);
+  let markets = 0;
+  let worst = 0;
+  let move = 0;
+  for (const r of REGIONS) for (const def of SECTORS) for (const g of BUYER_GROUP_IDS) {
+    const st = s.world.sectors[r][def.id];
+    const x = mix.sec[r][def.id].mk[g];
+    if (!x || !st.cohorts[g]) continue;
+    const room = adoptionRoom(st.R, REGION_SCALE[r].adopt);
+    const physW = def.tasks.PHYS ?? 0;
+    const { p, q } = bassOf(eff, def, r, st, x);
+    let co = scaledCohorts(st.cohorts[g]!, 0.5);
+    const preview = cohortShare(meanCohorts(co, x.lv, room, p, q, 365), physW);
+    const a0 = cohortShare(co, physW);
+    let sum = 0;
+    for (let k = 0; k < 365; k++) {
+      sum += cohortShare(co, physW);
+      co = stepCohorts(co, x.lv, room, p, q, 1 / 365);
+    }
+    if (!(a0 > 0)) continue;
+    markets++;
+    worst = Math.max(worst, rel(preview, sum / 365));
+    move = Math.max(move, cohortShare(co, physW) / a0 - 1);
+  }
+  check(markets > 0 && worst < 1e-9 && move > 0.5, `A AI work by level (every market from half its targets): the tick's 365 daily steps average the preview's year mean`,
+    `${markets} markets, worst relative gap ${worst.toExponential(1)}; the share AI does grows up to +${(move * 100).toFixed(0)}% over the year`);
   const base = marketBase(s);
   const d = s.player.deployments.find((x) => x.channel === 'api' && x.status !== 'withdrawn')!;
   const tomorrow = previewDeployments(s, s.player.deployments, d.id, {}, base, 0);

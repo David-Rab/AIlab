@@ -2380,14 +2380,20 @@ export interface WorldFxState {
 /** A sector's buyer markets (MARKET-V4 V3): small firms buy API, large organisations Enterprise, vetted buyers Vetted. */
 export type BuyerGroupId = 'small' | 'large' | 'vetted';
 
+/** A buyer market's AI work by level (design/MARKET-V4.md "Demand", worldfx/adoption.ts): groups of levels (OOM against the
+ *  sector's median professional) sharing one adoption. Group j holds the levels (top[j − 1], top[j]] (the first from −∞)
+ *  and a[j] the share of their cognitive work AI does; above the last top none is done. phys: the share of the market's
+ *  physical (robot-bound) work AI does. */
+export interface Cohorts { top: number[]; a: number[]; phys: number }
+
 export interface SectorState {
   /** F coverage of the sector's work on the market's mix (PHYS robot-bound), K the share-weighted cost gate, R friction;
-   *  A the share of the sector's work-hours AI does (AI work-hours ÷ E0·2000) and A* its target (worldfx/use.ts
-   *  aiWorkTargets): the sums over the sector's buyer markets, Σ w_g·Am_g (data/v2/market.ts buyerGroups weights). */
+   *  A the share of the sector's work-hours AI does (AI work-hours ÷ E0·2000) and A* its target: the sums over the sector's
+   *  buyer markets weighted by their sizes (data/v2/market.ts buyerGroups), A from their groups (worldfx/adoption.ts). */
   F: number; K: number; R: number; Astar: number; A: number;
-  /** The share of each buyer market's work-hours AI does (MARKET-V4 "each market keeps its own work"): a Bass stock per
-   *  market toward that market's target (worldfx/sectors.ts); a market with no entry holds the sector's A. */
-  Am: Partial<Record<BuyerGroupId, number>>;
+  /** Each buyer market's AI work by level (MARKET-V4 "each market keeps its own work"): its groups, moving toward the
+   *  market's targets level by level (worldfx/sectors.ts); a market with no entry does no AI work. */
+  cohorts: Partial<Record<BuyerGroupId, Cohorts>>;
   /** Share of the sector's workers who use AI at work (weekly; a Bass stock, A2a). Person-hours of use P = W·h·E0·2000. */
   W: number;
   E: number; E0: number; hireRate: number; binding: 'capability' | 'cost' | 'friction' | 'diffusion';

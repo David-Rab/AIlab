@@ -60,7 +60,7 @@ export const US_EMPLOYMENT = 160e6;
  *  0.3 × US wage [D]. `use` scales the workers' base use share W_b (A2a: CN and ROW workers use AI at 0.6 × the US
  *  rate, at the US intensity; A8 check: ROW / US hours of use 6 × 0.6 = 3.6, and Claude.ai usage outside the US and
  *  China is 78% of the world's against the US's 21.6%, 3.6× [P: Anthropic Economic Index, Sep 2025]). `adopt` scales
- *  the target share of the work AI does (worldfx/use.ts aiWorkTargets): the part of the work the models could do there,
+ *  the target share of the work AI does (worldfx/use.ts adoptionRoom): the part of the work the models could do there,
  *  where it pays, that firms buy from AI labs, against the US. [D, MARKET-V4 B5 calibration "choose something reasonable"]:
  *  CN 0.11 and ROW 0.05 put the US at ≈ 60–65% of world business AI spend in 2026–28, as measured: Anthropic's revenue
  *  by billing address ≈ 2/3 US in 2025 and 72% in H1 2026 [UNVERIFIED: secondary readings of its S-1]; Menlo's US

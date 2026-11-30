@@ -1,5 +1,5 @@
 // Work by level (design/MARKET-V4.md "Work by level", B4). Owner: WS5. Pure (data only): worldfx/choice.ts (the buyers'
-// offers) and worldfx/prices.ts (the going rates) read it.
+// offers), worldfx/prices.ts (the going rates) and worldfx/adoption.ts (each market's AI work by level) read it.
 //
 //   level   ℓ (OOM against the sector's median professional) of the skill an hour of a sector's work needs. All the
 //           sector's hours, including those no model can do yet, lie on one logistic density of spread COVER.s around 0:
@@ -25,6 +25,10 @@ export const LEVEL_MASS = new Float64Array(LEVEL_NODES);
     LEVEL_MASS[n] = (n === LEVEL_NODES - 1 ? 1 : cdf(l + LEVEL_STEP / 2)) - (n === 0 ? 0 : cdf(l - LEVEL_STEP / 2));
   }
 }
+
+/** The share of a sector's hours at levels in (lo, hi] (OOM; lo may be −∞): the density's own logistic, exact (what the
+ *  adoption groups of worldfx/adoption.ts weigh their levels by). */
+export const levelMass = (lo: number, hi: number) => (hi > lo ? 1 / (1 + Math.exp(-hi / COVER.s)) - 1 / (1 + Math.exp(-lo / COVER.s)) : 0);
 
 /** A model's level (OOM) from its coverage a: L = COVER.s·logit(a), a floored at 0.003 (a model that does nearly nothing
  *  sits low, not at −∞). */

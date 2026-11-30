@@ -7,15 +7,16 @@
 //                                         stock toward W* = W_b + (1 − W_b)·F) × the share of their hours they use it (h)
 //   W_b     = useW·√r̂_s·(region scale),  h = useH·√r̂_s   r̂_s the sector's relative use (employment-normalised)
 //   H0      = E0·2000                    the sector's human work-hours a year
-//   term_i  = share_i·cap_i·(1 − R)·u_i·c_r  provider i's part of the target share of the work AI does (MARKET-V4 B5): its
-//                                         customer share × what its offers can do where the buyer gains (cap_i = coverage
-//                                         × cost gate K_i, worldfx/mix.ts) × (1 − friction) × its autonomy u_i (1, or
-//                                         ATTENDED_AI_SHARE where a person attends every AI work-hour) × the region's
-//                                         adoption scale c_r (data/v2/sectors.ts REGION_SCALE.adopt; US 1)
-//   A*      = Σ term_i  ≈ F·K·(1 − R)    the target share, per buyer market (worldfx/mix.ts MarketMix); the market's AI
-//                                         share, a Bass stock, moves toward it (sectors.ts); its AI work-hours (that share
-//                                         × its part of H0) split between providers in proportion to term_i
-// AI work ≤ H0 by construction (cap_i·(1 − R)·u_i ≤ 1, Σ share = 1). A tier's price per work-hour is at most the value of
+//   room    = (1 − R)·c_r                the most of a covered hour's work AI can do: friction R and the region's adoption
+//                                         scale c_r (data/v2/sectors.ts REGION_SCALE.adopt; US 1)
+//   a*(ℓ)   = room·Σ share_i·K_i(ℓ)·u_i(ℓ)  the target share of the work at level ℓ AI does (MARKET-V4 "Demand", per buyer
+//                                         market): over the providers able to do ℓ, its customer share × the cost gate K and
+//                                         autonomy u (1, or ATTENDED_AI_SHARE where a person attends every AI work-hour) of
+//                                         the tier serving ℓ (worldfx/mix.ts LevelWork); each market's AI work by level moves
+//                                         toward it (worldfx/adoption.ts)
+//   A*      = Σ_ℓ mass(ℓ)·a*(ℓ) ≈ F·K·(1 − R)   the market's target share; its AI work-hours split between providers level by
+//                                         level in proportion to their parts there
+// AI work ≤ H0 by construction (K, u, room ≤ 1, Σ share = 1). A tier's price per work-hour is at most the value of
 // an hour at its own level (worldfx/mix.ts, MARKET-V4 B4).
 import { ECON, REGION_SCALE, SECTORS, type SectorDef } from '../../../data/v2/sectors';
 import { FTE_HOURS_PER_YEAR } from '../../../data/v2/workTypes';
@@ -60,17 +61,6 @@ export function sectorHoursOf(st: Pick<SectorState, 'A' | 'W' | 'E0'>, sid: Sect
 export const costReduction = (share: number, cost: number, wage: number) => share * Math.max(0, 1 - cost / wage);
 /** Expansion of a sector's work demand at a cost reduction CR (research/16 step 7, the Jevons term): 1 + η_s·CR. */
 export const demandExpansion = (def: SectorDef, CR: number) => 1 + def.eta * CR;
-/** Per provider its part of the target share of the sector's work AI does (term_i, see the header) and their sum A*:
- *  `R` friction; per provider its customer share, `cap` = coverage × cost gate (a share of the work) and `autonomy`;
- *  `adopt` the region's adoption scale (REGION_SCALE). */
-export function aiWorkTargets(R: number, share: readonly number[], cap: readonly number[], autonomy: readonly number[], adopt: number): { term: number[]; sum: number } {
-  const room = Math.max(0, 1 - R) * adopt;
-  const term: number[] = [];
-  let sum = 0;
-  for (let i = 0; i < share.length; i++) {
-    const x = share[i] > 0 ? share[i] * cap[i] * room * autonomy[i] : 0;
-    term.push(x);
-    sum += x;
-  }
-  return { term, sum };
-}
+/** The most of a covered hour's work AI can do in a market: (1 − R)·`adopt`, R friction and `adopt` the region's adoption
+ *  scale (REGION_SCALE). */
+export const adoptionRoom = (R: number, adopt: number) => Math.max(0, 1 - R) * adopt;
