@@ -106,7 +106,7 @@ export function npcPublicG(s: GameStateV2, r: RivalLab): number {
  *  on the reference path when the path reached G. A model of capability G is a snapshot of the continuous frontier (the settled
  *  principle above), so it is as big as the reference lab's base run (frontierFlop: the reference compute × its run share) at the
  *  clock year the reference reaches G, anchored so the player's start model V0 (G(V0), B0's FLOP) is its own size. The
- *  lab's own compute plays no part: it sets the lag (npcTarget) and the serving capacity (revenue.ts sellerCaps), so a lab
+ *  lab's own compute plays no part: it sets the lag (npcTarget) and the serving capacity (revenue.ts sellerServing), so a lab
  *  with a quarter of the leader's compute is behind in time or short of serving, not small and near the frontier at once.
  *  Its size is baseParams (paramsForFlop), its serving cost per token the one chain of the player's models (fptOfParams). */
 export function npcModelFlop(s: Pick<GameStateV2, 'setup' | 'hidden'>, G: number): number {

@@ -19,7 +19,7 @@
 //   small    = 1 − largeOrg
 // p_s PUBLIC_SHARE (same in every region), V_s VETTED_SHARE (same in every region, capped by the region's large
 // organisations), so no group is negative. Shares of employment stand for shares of the sector's work-hours.
-import type { RegionId, SectorId } from '../../engine/v2/types';
+import type { BuyerGroupId, RegionId, SectorId } from '../../engine/v2/types';
 import { COVER } from './workTypes';
 
 /** L_s: US share of private employment in firms with ≥ 500 employees, 1 − ("<500" ÷ "Total") [Census SUSB 2022, enterprise
@@ -122,6 +122,8 @@ export const REGION_LARGE_SCALE: Record<RegionId, number> = {
 };
 
 export interface BuyerGroups { small: number; large: number; vetted: number }
+/** The buyer markets, in order. */
+export const BUYER_GROUP_IDS: readonly BuyerGroupId[] = ['small', 'large', 'vetted'];
 
 /** The three markets' shares of a sector's business work in a region (sum 1, none negative): small firms (API),
  *  large organisations less the vetted (Enterprise), vetted buyers (Vetted). Vetted never exceeds the region's large

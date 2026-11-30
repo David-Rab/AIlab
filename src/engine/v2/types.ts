@@ -2337,12 +2337,10 @@ export interface WorldFxState {
   /** Paid share of each provider's weekly chat users (A2b): by region, provider key (as in `cust`) → share who
    *  subscribe. A stock toward (p0 + p1·coverage)·(wtp ÷ price)^ε; empty entries start at their target. */
   paid: Record<RegionId, Record<string, number>>;
-  /** MK-7 (design/archive/MARKET.md M7): revenue ($B/yr) other sellers (provider key) earned yesterday from the buyers the
-   *  capacity-short products and rivals turned away (worldfx/revenue.ts); rival finance adds it to their market revenue. */
-  spillRev?: Record<string, number>;
-  /** B6: revenue ($B/yr, at its own price) a closed rival or China lost yesterday on the buyers its serving compute could
-   *  not serve (provider key; worldfx/revenue.ts ration); rival finance subtracts it from their market revenue. */
-  cutRev?: Record<string, number>;
+  /** Each non-player seller's market revenue ($B/yr; provider key) as served at the last revenue tick: its buyers its
+   *  serving compute served, plus the buyers turned away by full sellers that it took, at its own prices
+   *  (worldfx/revenue.ts; design/MARKET-V4.md "Serving"). Rival finance reads it (labMarketRevenue). */
+  servedRev?: Record<string, number>;
   /** US employment of 22–25-year-olds vs counterfactual, by sector (Canaries, research/16 §1A.2 step 8). */
   youthRel: Record<SectorId, number>;
   /** Friction added by major incidents (+0.05 each) and court rulings; decays over a year. Per sector. */
@@ -2362,14 +2360,10 @@ export interface WorldFxState {
   robotUS: number;
   /** Headline id → last day fired. */
   hl: Record<string, Day>;
-  /** Customer stocks (model v3 V4.2): per region and segment (a sector id or 'consumer'), each provider's share of the
-   *  customers (provider keys as in the world mix: 'player', 'player:open', rival ids, 'china'). They move toward the
+  /** Customer stocks (model v3 V4.2): per region and segment (a sector's buyer market, worldfx/mix.ts marketSeg
+   *  `<sector>:<market>`, or 'consumer'), each provider's share of the customers (provider keys as in the world mix: 'player', 'player:open', rival ids, 'china'). They move toward the
    *  market's logit shares at the segment's speed (CUSTOMER_TAU). Empty until the first revenue tick. */
   cust: Record<RegionId, Record<string, Record<string, number>>>;
-  /** A8 multi-homing: per region, each provider's reach among sector buyers (the share who buy from it at all, ≤ its
-   *  access; provider keys as in `cust`). A stock toward MULTI_HOMING's target; absent entries start at the region's
-   *  even spread (data/v2/serving.ts MULTI_HOMING). */
-  secReach?: Record<RegionId, Record<string, number>>;
   /** MARKET-V4 B4: per sector, closed seller (provider keys as in `cust`) and tier (worldfx/mix.ts tier keys: a model's
    *  version id; the player's `<product id>|<version id>`), the going rate it lists at ($ per work-hour, before the floor,
    *  the cap and the stance), a stock moving toward the day's target (worldfx/prices.ts) with PRICE_TAU. Absent (a new
@@ -2383,11 +2377,17 @@ export interface WorldFxState {
   toolShip?: Record<string, Day>;
 }
 
+/** A sector's buyer markets (MARKET-V4 V3): small firms buy API, large organisations Enterprise, vetted buyers Vetted. */
+export type BuyerGroupId = 'small' | 'large' | 'vetted';
+
 export interface SectorState {
   /** F coverage of the sector's work on the market's mix (PHYS robot-bound), K the share-weighted cost gate, R friction;
-   *  A the share of the sector's work-hours AI does (a Bass stock: AI work-hours ÷ E0·2000) and A* the target it moves
-   *  toward (worldfx/use.ts aiWorkTargets). */
+   *  A the share of the sector's work-hours AI does (AI work-hours ÷ E0·2000) and A* its target (worldfx/use.ts
+   *  aiWorkTargets): the sums over the sector's buyer markets, Σ w_g·Am_g (data/v2/market.ts buyerGroups weights). */
   F: number; K: number; R: number; Astar: number; A: number;
+  /** The share of each buyer market's work-hours AI does (MARKET-V4 "each market keeps its own work"): a Bass stock per
+   *  market toward that market's target (worldfx/sectors.ts); a market with no entry holds the sector's A. */
+  Am: Partial<Record<BuyerGroupId, number>>;
   /** Share of the sector's workers who use AI at work (weekly; a Bass stock, A2a). Person-hours of use P = W·h·E0·2000. */
   W: number;
   E: number; E0: number; hireRate: number; binding: 'capability' | 'cost' | 'friction' | 'diffusion';

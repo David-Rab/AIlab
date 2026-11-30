@@ -1,52 +1,42 @@
-// Revenue per product: demand in AI work-hours (sectors) and subscribers (consumer) × the product's price, against its
-// serving capacity (V2-SPEC §3.11.3; model v3 V4.2: design/MODEL-V3.md §7.3, design/archive/V3-BUILD.md "V4 notes";
-// design/MARKET-V4.md B2). Owner: WS5.
+// Revenue per product: its buyers' AI work-hours (sector products) and subscribers (Chat) × their prices, served by one
+// queue on the seller's serving compute (V2-SPEC §3.11.3; design/MARKET-V4.md "Markets", "Serving"). Owner: WS5.
 //
-//   work_s,r,i  = provider i's AI work-hours a year in a sector × region (worldfx/mix.ts SectorMix.work: A·E0·2000 split
-//                 by each provider's part of A*, worldfx/use.ts aiWorkTargets), billed per work-hour at its list price
-//                 (MARKET-V4 B4: the going rate within the floor and the value of an hour at the tier's level, × the
-//                 stance; worldfx/mix.ts playerLines)
-//   business is billed per work-hour only (no seats, MARKET-V4 V7)
-//   player      = its work-hours here (SectorMix.work) × each product's part (RD-P03: the buyers' choice among the
-//                 player's products, each its own offer in the buyers' choice, mix playerProdW: a product sells only in
-//                 its own market, small firms API, large firms Enterprise, vetted buyers Vetted; a product's tools act in
-//                 its offer, RD-P07)
-//   demand $    = Σ work-hours × price;  need H100e = Σ work-hours × H100e-hours per work-hour ÷ 8766 (+ monitor)
-//   consumer    = users (online adults × reach R_r × user share, both stocks) × paid share P (a stock, A2b) = subscribers;
-//                 revenue line = subscribers × price per month × 12 (A6b: the market's flat plan price, the willingness to
-//                 pay on Standard, not cost-plus), independent of work
-//                 hours; free users (users − subscribers) run on its free tier (A7 / RD-P01a: the real model in its free-tier slot,
-//                 default the lineup's cheapest; worldfx/serving.ts chatFreeTier), pay nothing and are
-//                 served last; need from usage per user-day (paid 30k/8k, free 7.5k/1.5k tokens)
-//   revenue     = demand $ × min(1, served ÷ need)   (consumer: paying users are served first)
-// MK-7 rationing (design/archive/MARKET.md M7, research/MARKET-sources.md §4): a product short of serving compute keeps its list
-// price and serves the work-hours its compute allows (paying users before free ones); every buyer of it is served the
-// same fraction (proportional rationing [D]). The turned-away work-hours re-run their market's choice without it
-// (worldfx/mix.ts rerunChoice): they go to their next-best offer among those on sale in that market, or to no AI (they
-// do the work by hand, MARKET-V4 B4). One pass over the capped products in serving order
-// (most revenue per H100e first): a receiving player product takes work-hours only into its spare serving compute, the
-// excess goes to the cell's other destinations with room, else no AI (not re-run). MK-8: a closed rival (and DeepCent)
-// takes work-hours into its room only, its serving capacity less its own buyers' serving (sellerCaps); one with no room is
-// left out of the re-run; open weights take every hour (many hosts). Spilled work-hours are billed at the receiver's price
-// per work-hour (a rival's SectorMix.prices, a player product's own lineup price). Chat: free users are rate-limited (no spillover, no share
-// loss); turned-away subscribers go to the other apps with room by their user shares (the logit's IIA), up to that room. Customers stay with the lab (M4): its stock
-// moves toward the target on served work-hours, min(choice target, stock × (served + spare) ÷ asked), the released share
-// to the sellers that took its buyers (no AI is not a stock: normalisation spreads it).
-// Serving split (R6): with the Auto policy (default) each product needs its H100e; the pool serves the products earning
-// most per H100e first and records what it cuts; spare pool is spread over the products in proportion to need. With Auto
-// off the products keep the shares set by hand (scaled if > 100%). Capacity-bound products ration (MK-7, above);
-// demand-bound ones report quality or price.
-// C7c distribution (finance/distribution.ts): while a hyperscaler deal runs, an API or enterprise product's customers are
-// ×(1 + X): its need segments again × X (the partner's cloud customers), served after its own and ranked in the split at
-// what they earn the lab after the partner's fee; their served revenue is the product's revenue with X less without it,
-// in the same pass. They stay out of rationing and the customer stocks (MK-7: ration reads the product's own need).
+//   work        a product's buyers' AI work-hours a year in each sector × region: the player's work in the product's own
+//               market (worldfx/mix.ts MarketMix.work: that market's AI share × its weight × E0·2000, split by each
+//               seller's part of its target; small firms buy API, large organisations Enterprise, vetted buyers Vetted),
+//               on each model of its lineup by its buyers' tier mix there (MarketMix.depTierW), billed per work-hour at
+//               that model's list price (worldfx/mix.ts playerLines); business buys per work-hour only (MARKET-V4 V7)
+//   Chat        users (online adults × reach × user share, both stocks) × paid share (a stock) = subscribers, each paying
+//               the plan price a month; free users (users − subscribers) run on the free tier and pay nothing
+//   need        work-hours × the model's H100e-hours per work-hour ÷ CHIP_HOURS_PER_YEAR × (1 + monitor and safeguards);
+//               Chat: users × their served compute a day (under the allowances)
+//
+// One queue: "a customer is a customer" (designer, 2026-11-30). A seller short of serving compute serves every hour it is
+// asked for in ONE order, by what it earns per H100e: each model's hours in each sector × region of each product, Chat's
+// paying users, free users last (they pay nothing). Buyers who arrive because a rival was full are ordinary buyers of the
+// receiving product's models, at its prices, in the same queue (no class or priority of their own). The rest is turned
+// away: those hours re-run their market's choice without the seller and without every seller with no room left
+// (worldfx/mix.ts rerunChoice: their next-best offer on sale in that market, else no AI); Chat's turned-away subscribers go
+// to the other apps with room by user share; free users are rate-limited (no spillover, no share loss). The same queue
+// serves the rival labs and DeepCent (B6: their serving capacity = online compute × the reference serving share), first, so
+// that their turned-away buyers reach the player's queue; a rival takes buyers turned away by others only into the room
+// its own paying buyers leave (its free users come after them). Open-weight labs' business hours are served by many hosts
+// (no limit); their own Chat app by their compute.
+// Customers stay with the lab (M4): a seller's customer stock in a market moves toward min(choice target, stock × its served
+// share there × (served + spare) ÷ served), the released share to the sellers that took its buyers (no AI is not a stock).
+// Serving split (R6): with the Auto policy (default) the products' compute is the one queue above; spare compute is spread
+// over the products in proportion to need. With Auto off each product gets the share set by hand (scaled if > 100%) and
+// serves its own buyers in the same order.
+// C7c distribution (finance/distribution.ts): while a hyperscaler deal runs, an API or Enterprise product's own buyers are
+// ×(1 + X): the partner's cloud customers, X × its own on each model, ranked in the queue at what they earn the lab after
+// the partner's fee. They stay out of rationing and the customer stocks.
 // Gov and trusted contract lump sums arrive through events/actions (WS4), not here.
 import { productSafeguardOverhead, productUsageMult } from '../safety/safeguards';
 import { REGIONS, SECTORS } from '../../../data/v2/sectors';
 import { CHAT_BETA, CONSUMER_MKT } from '../../../data/v2/serving';
 import { CHIP_HOURS_PER_YEAR } from '../../../data/v2/workTypes';
 import type { Channel, Deployment, EngineSystem, GameStateV2, LabId, Money, RegionId, SectorId, SystemCtx } from '../types';
-import { BUYER_GROUP_IDS, SECTOR_CHANNELS, advanceCustomers, paidDeployments, rerunChoice, worldMix, type BuyerGroupId, type SectorMix, type ServedTargets, type WorldMix } from './mix';
+import { BUYER_GROUP_IDS, advanceCustomers, marketSeg, paidDeployments, rerunChoice, worldMix, type BuyerGroupId, type MarketMix, type ServedTargets, type WorldMix } from './mix';
 import type { Choice } from './choice';
 import { monitorOverhead } from '../models/products';
 import { CHINA_ID, versionById } from '../models/labs';
@@ -57,7 +47,7 @@ import { revenueToParent } from '../finance/parent';
 import { distributes, distributionFee, distributionReach } from '../finance/distribution';
 import { flopPerToken } from '../departments/workfit';
 import {
-  blendTiers, chatFreeTier, freeUserDay, lineupVersions, fxOn, monthCost, offerOf, planCost, productFx, stanceFactor, productLineup, productOffer, productUses, serveDollarsPerHour,
+  chatFreeTier, freeUserDay, lineupVersions, fxOn, monthCost, offerOf, planCost, productFx, stanceFactor, productLineup, productOffer, productUses, serveDollarsPerHour,
   settingsDG, subscriberDay, tokEff, wagePerHour, type Offer,
 } from './serving';
 import { decodeUtilNow } from '../models/stacks';
@@ -65,34 +55,35 @@ import { kycDemandFactor } from '../models/deployments';
 import { levelValueG } from '../../../data/v2/market';
 import { levelOfCover } from './levels';
 
-// RD-P03 (DD-02): the player's sector work-hours split between its products by the buyers' choice (each product its own
-// seller in its own market, worldfx/mix.ts playerProdW), not by channel weights. Trusted access's ×3 price is in its offer
-// (RD-B11 B16).
+/** One model of a sector product's lineup (worldfx/serving.ts productLineup order) over all its cells: the work-hours a
+ *  year its buyers ask for and their demand ($B/yr), the work-hours served, and its serving need and what the queue gave
+ *  it (H100e incl. the monitor; the partner's customers excluded). */
+export interface TierRevenue { hours: number; dem: Money; served: number; needH100e: number; servedH100e: number }
 
 export interface DeploymentRevenue {
   id: string;
   channel: Channel;
+  /** What its buyers ask for and what it earns ($B/yr; the partner's customers included), and what its serving compute could
+   *  earn (revenue + spare compute at its buyers' mean $ per H100e). */
   demand: Money;
   capacity: Money;
   revenue: Money;
   bound: NonNullable<Deployment['demandBound']>;
+  /** Serving compute it gets (H100e, spare included), its buyers' need (incl. monitor) and what the queue did not serve. */
   servingH100e: number;
-  /** Revenue per serving H100e-year at its demand ($, incl. the monitor overhead). */
-  rpH: number;
-  /** Serving H100e the demand needs (incl. monitor), and what the split cut from it (Auto: lowest $/H100e first). */
   needH100e: number;
   cutH100e: number;
-  /** AI work-hours a year it is asked for (sector products) and the work-hours its served compute can do;
-   *  demand-weighted cost and price per work-hour ($) and the share of its demand $ sold at the value cap (the value of
-   *  an hour at the tier's level). */
+  /** AI work-hours a year its buyers ask for (sector products; the buyers who came because a rival was full included) and
+   *  the work-hours it serves; demand-weighted cost and price per work-hour ($) and the share of its demand $ sold at the
+   *  value cap (the value of an hour at the tier's level). */
   hours: number;
-  capHours: number;
+  served: number;
   costPerHour: number;
   pricePerHour: number;
   valueCapped: number;
-  /** Consumer: weekly users and paying subscribers it serves (its customer stock × the paid-share stock), cost and price
-   *  per subscriber-month; the paid share's target (A2b); serving need (H100e, incl. monitor) of paying and free users,
-   *  and how much of the free users' need the split cut (free users are served last). */
+  /** Consumer: weekly users and paying subscribers (its customer stock × the paid-share stock, plus subscribers who came
+   *  because another app was full), cost and price per subscriber-month; the paid share's target (A2b); serving need (H100e,
+   *  incl. monitor) of paying and free users, and how much of the free users' need the queue did not serve. */
   users?: number;
   subs?: number;
   subCost?: number;
@@ -104,23 +95,20 @@ export interface DeploymentRevenue {
   needPaid?: number;
   needFree?: number;
   cutFree?: number;
-  /** TIERS (sector products): per tier of its lineup (worldfx/serving.ts productLineup order) the work-hours a year and
-   *  their demand ($B/yr) before the serving cut. */
-  tiers?: { hours: number; dem: Money }[];
+  /** Sector products: per model of its lineup. */
+  tiers?: TierRevenue[];
   /** RD-P10: output tokens a day each of its models serves (Deployment.servedBy). */
   servedBy: Record<string, number>;
-  /** MK-7 (M7): the buyers it turned away (short of serving compute) and where they went; the work-hours it took from
-   *  the player's capacity-short products into its spare compute (in revenue). */
+  /** MK-7 (M7): the buyers it turned away (short of serving compute) and where they went. */
   turnedAway: TurnedAway;
-  spillIn: { hours: number; dollars: Money };
   /** C7c: what its partner distribution adds (in demand, revenue, needH100e and servingH100e): demand and served revenue
    *  ($B/yr), serving need and what it got (H100e incl. monitor). */
   partner?: { demand: Money; revenue: Money; needH100e: number; servedH100e: number };
 }
 
-/** MK-7: buyers turned away: AI work-hours a year (sector products) and Chat subscribers, their revenue at the product's
- *  list price ($B/yr); `to` by destination (a player product id, a rival's provider key, 'none' = no
- *  AI): the work-hours or subscribers and what the receiving seller earns on them ($B/yr at its own price; 0 for no AI). */
+/** MK-7: buyers turned away: AI work-hours a year (sector products) and Chat subscribers, their revenue at the seller's
+ *  list price ($B/yr); `to` by destination (a player product id, a rival's provider key, 'none' = no AI): the work-hours
+ *  or subscribers and what they pay the receiving seller ($B/yr at its own price; 0 for no AI). */
 export interface TurnedAway {
   hours: number;
   subs: number;
@@ -140,19 +128,19 @@ export interface RevenueReadout {
   total: Money;
   demand: Money;
   capacity: Money;
-  /** Total AI spend by sector buyers and consumers ($B/yr), by region. */
+  /** Total AI spend by sector buyers and consumers ($B/yr), by region, as served. */
   marketSpend: Record<RegionId, Money>;
   consumerSpend: Record<RegionId, Money>;
-  /** MK-7: buyers turned away by all the player's products; what other sellers earn on them (provider key → $B/yr);
-   *  the customer-stock targets on served work-hours where they differ from the choice's. */
+  /** MK-7: buyers turned away by all the player's products. */
   turnedAway: TurnedAway;
-  spillRev: Record<string, Money>;
-  /** B6: the same for the closed rivals and China (provider key): the buyers their serving compute could not serve, where
-   *  they went, and the revenue (at their own price, $B/yr) they lost. */
+  /** B6: the same for the other sellers (provider key) short of serving compute. */
   rivalAway: Record<string, TurnedAway>;
-  cutRev: Record<string, Money>;
+  /** Each non-player seller's market revenue as served ($B/yr; provider key): its own buyers served plus the buyers turned
+   *  away by full sellers that it took, at its own prices (WorldFxState.servedRev). */
+  sellerRev: Record<string, Money>;
+  /** The customer-stock targets on served work-hours where they differ from the choice's. */
   served: ServedTargets;
-  /** C7c: revenue sold through partner distribution ($B/yr, in total): total with the extra reach less total without. */
+  /** C7c: revenue sold through partner distribution ($B/yr, in total). */
   partnerRevenue: Money;
 }
 
@@ -172,73 +160,134 @@ function providerHph(m: WorldMix['sec'][RegionId][SectorId], j: number): number 
   return ws > 0 ? hph / ws : (to[0]?.hph ?? 0);
 }
 
-/** MK-8 (design/archive/MARKET.md M11), B6: a non-player seller's serving capacity, the serving its own buyers take, what it can
- *  still take from buyers turned away by others, and the share of its paying buyers it can serve (H100e). A lab (rival or
- *  China):
+// ───────────────────────────── the queue ─────────────────────────────
+
+/** One item of a seller's serving queue: the compute it needs (H100e) and what it pays ($B/yr); `rank`, what it earns the
+ *  seller per H100e-year ($), orders the queue. */
+export interface QueueItem { need: number; dem: Money; rank: number }
+
+/**
+ * The one queue (designer, 2026-11-30: "a customer is a customer"): `pool` H100e serve the items most earning per H100e
+ * first, until it runs out; items within 1% of each other's rank share what is left pro rata (no knife-edge between near
+ * equals). Returns the compute each item gets (≤ its need). Adding an item never lowers what the pool earns.
+ */
+export function serveQueue(items: readonly QueueItem[], pool: number): number[] {
+  const got = items.map(() => 0);
+  const order = items.map((_, i) => i).filter((i) => items[i].need > 0).sort((a, b) => items[b].rank - items[a].rank || a - b);
+  let left = Math.max(0, pool);
+  for (let i = 0; i < order.length && left > 0; ) {
+    const top = items[order[i]].rank;
+    let j = i + 1;
+    while (j < order.length && (top > 0 ? items[order[j]].rank >= top * 0.99 : items[order[j]].rank <= 0)) j++;
+    let want = 0;
+    for (let x = i; x < j; x++) want += items[order[x]].need;
+    const f = want > 0 ? Math.min(1, left / want) : 0;
+    for (let x = i; x < j; x++) got[order[x]] = items[order[x]].need * f;
+    left = Math.max(0, left - want * f);
+    i = j;
+  }
+  return got;
+}
+
+// ───────────────────────────── the other sellers ─────────────────────────────
+
+/** A non-player seller's serving (B6, the one queue): its capacity, its paying buyers' need, the share of each
+ *  sector × region's work-hours (`frCell`, key `<region>|<sector>`) and of each region's subscribers (`frChat`) it serves,
+ *  and its room for buyers turned away by others (H100e): in sectors (`secRoom`; open weights: many hosts, no limit) and in
+ *  Chat (`chatRoom`), both what its paying buyers leave of its compute (its free users come after them). A lab:
  *    capacity = its online compute × the reference serving share (departments/split.ts shareRefAt: it serves as the
  *               reference lab does [D]);
- *    own      = Σ over sectors × regions of its AI work-hours × hph ÷ CHIP_HOURS_PER_YEAR, hph its tier mix there
- *               (providerHph: its served model's FLOP per token and decode utilisation, as its offers price cost), plus
- *               its chat users (users × its user share: subscribers on its model, free users on its cheapest tier, the
- *               player's usage per user-day);
- *    room     = max(0, capacity − own);
- *    served   = min(1, capacity ÷ its paying buyers' serving): free chat users are served last, so a lab that serves its
- *               paying buyers has nothing left for them; the rest of its paying buyers are turned away (ration, revenue.ts).
- *  An open-weight lab's business hours are served by many hosts (no limit: room and `frSec` Infinity and 1), its own chat app
- *  by its own compute. The player's open release: many hosts, no limit. */
-export interface SellerCap { cap: number; own: number; ownSec: number; ownChat: number; room: number; chatRoom: number; frSec: number; frChat: number; over: number }
-export function sellerCaps(s: GameStateV2, mix: WorldMix): Map<string, SellerCap> {
-  const out = new Map<string, SellerCap>();
+ *    queue    = its models' hours per sector × region (its tier mix there, providerHph) and its Chat subscribers per region
+ *               (under the allowance), by revenue per H100e.
+ *  The player's open release and a lab that is gone: many hosts, no limit. */
+export interface SellerServing { cap: number; need: number; served: number; secRoom: number; chatRoom: number; frCell: Map<string, number>; frChat: Partial<Record<RegionId, number>> }
+/** A queue item of another seller's: its hours of one model in a sector × region (`cell` `<region>|<sector>`), or its
+ *  subscribers in a region. */
+interface SItem extends QueueItem { cell?: string; r: RegionId; n: number }
+const item = (need: number, dem: Money, at: Omit<SItem, keyof QueueItem>): SItem => ({ need, dem, rank: need > 0 ? (dem * 1e9) / need : 0, ...at });
+/** Provider j's queue: its models' hours per sector × region (closed labs only: open weights are served by hosts) and its
+ *  Chat subscribers per region. */
+function sellerItems(s: GameStateV2, mix: WorldMix, j: number, open: boolean): SItem[] {
+  const items: SItem[] = [];
+  if (!open) for (const r of REGIONS) for (const def of SECTORS) {
+    const m = mix.sec[r][def.id];
+    if (!m.share[j] || !(m.work[j] > 0)) continue;
+    const tw = m.tiers.weight[j] ?? [];
+    const to = m.tiers.offers[j] ?? [];
+    for (let k = 0; k < tw.length; k++) {
+      if (!to[k] || !(tw[k] > 0)) continue;
+      const h = m.work[j] * tw[k];
+      items.push(item((h * to[k].hph) / CHIP_HOURS_PER_YEAR, (h * m.tiers.price[j][k]) / 1e9, { cell: `${r}|${def.id}`, r, n: h }));
+    }
+  }
+  for (const r of REGIONS) {
+    const cm = mix.consumer[r];
+    const subs = consumerUsers(s, r) * (cm.share[j] ?? 0) * (cm.paid[j] ?? 0);
+    // MARKET-V4 V10: served use, under the allowance.
+    if (subs > 0) items.push(item((subs * cm.servedSub[j]) / 24, (subs * cm.prices[j] * 12) / 1e9, { r, n: subs }));
+  }
+  return items;
+}
+/** A seller's queue on its capacity: the share of each cell's work-hours and of each region's subscribers it serves. */
+function sellerQueue(items: readonly SItem[], cap: number, open: boolean): SellerServing {
+  const got = serveQueue(items, cap);
+  const frCell = new Map<string, number>();
+  const cellH = new Map<string, number>();
+  const frChat: Partial<Record<RegionId, number>> = {};
+  let need = 0;
+  let served = 0;
+  items.forEach((it, i) => {
+    need += it.need;
+    served += got[i];
+    const f = it.need > 0 ? got[i] / it.need : 1;
+    if (!it.cell) {
+      frChat[it.r] = f;
+      return;
+    }
+    frCell.set(it.cell, (frCell.get(it.cell) ?? 0) + it.n * f);
+    cellH.set(it.cell, (cellH.get(it.cell) ?? 0) + it.n);
+  });
+  for (const [k, h] of cellH) frCell.set(k, h > 0 ? frCell.get(k)! / h : 1);
+  const room = Math.max(0, cap - served);
+  return { cap, need, served, secRoom: open ? Infinity : room, chatRoom: room, frCell, frChat };
+}
+export function sellerServing(s: GameStateV2, mix: WorldMix): Map<string, SellerServing> {
+  const out = new Map<string, SellerServing>();
   const serveShare = shareRefAt(decimalYear(s)).serving;
   mix.providers.forEach((q, j) => {
     if (q.key === 'player') return;
     const lab = q.key === CHINA_ID ? s.china.lab : s.rivals.find((r) => r.core.id === q.key);
-    if (!lab) {
-      out.set(q.key, { cap: Infinity, own: 0, ownSec: 0, ownChat: 0, room: Infinity, chatRoom: Infinity, frSec: 1, frChat: 1, over: 0 });
-      return;
-    }
-    let sec = 0;
-    if (!q.open) for (const r of REGIONS) {
-      for (const def of SECTORS) {
-        const m = mix.sec[r][def.id];
-        if (m.share[j]) sec += (m.work[j] * providerHph(m, j)) / CHIP_HOURS_PER_YEAR;
-      }
-    }
-    let subs = 0;
-    let chat = 0;
-    for (const r of REGIONS) {
-      const cm = mix.consumer[r];
-      const u = consumerUsers(s, r) * (cm.share[j] ?? 0);
-      if (!(u > 0)) continue;
-      const n = u * (cm.paid[j] ?? 0);
-      subs += (n * cm.servedSub[j]) / 24; // MARKET-V4 V10: served use, under the allowances
-      chat += (n * cm.servedSub[j] + (u - n) * cm.servedFree[j]) / 24;
-    }
-    const cap = Math.max(0, lab.core.computeOnline * serveShare);
-    const own = sec + chat;
-    const paid = sec + subs;
-    const fr = paid > cap ? cap / paid : 1;
-    out.set(q.key, {
-      cap, own, ownSec: sec, ownChat: chat, room: q.open ? Infinity : Math.max(0, cap - own), chatRoom: Math.max(0, cap - own),
-      frSec: q.open ? 1 : fr, frChat: fr, over: Math.max(0, own - cap),
-    });
+    out.set(q.key, lab
+      ? sellerQueue(sellerItems(s, mix, j, q.open), Math.max(0, lab.core.computeOnline * serveShare), q.open)
+      : { cap: Infinity, need: 0, served: 0, secRoom: Infinity, chatRoom: Infinity, frCell: new Map(), frChat: {} });
   });
   return out;
 }
-/** AI spend of one sector in one region ($B/yr, all providers: their AI work-hours × their price per work-hour) and the AI
- *  work-hours a year. */
+
+/** AI spend of one sector in one region ($B/yr, all providers: their AI work-hours × their price per work-hour, as asked)
+ *  and the AI work-hours a year. */
 export function sectorSpendParts(mix: WorldMix, r: RegionId, sid: SectorId): { spend: Money; workHours: number } {
   const m = mix.sec[r][sid];
   let wk = 0;
   let wkH = 0;
-  for (let i = 0; i < m.share.length; i++) {
-    wkH += m.work[i];
-    wk += m.work[i] * m.prices[i];
+  for (const g of BUYER_GROUP_IDS) {
+    const x = m.mk[g];
+    if (!x) continue;
+    for (let i = 0; i < x.work.length; i++) {
+      wkH += x.work[i];
+      wk += x.work[i] * x.prices[i];
+    }
   }
   return { spend: wk / 1e9, workHours: wkH };
 }
 /** AI spend of one sector in one region ($B/yr, sectorSpendParts). */
 export const sectorSpend = (mix: WorldMix, r: RegionId, sid: SectorId): Money => sectorSpendParts(mix, r, sid).spend;
+/** AI spend of one buyer market of a sector in a region ($B/yr, as asked). */
+export function marketSpendOf(x: MarketMix): Money {
+  let wk = 0;
+  for (let i = 0; i < x.work.length; i++) wk += x.work[i] * x.prices[i];
+  return wk / 1e9;
+}
 /** Consumer users of a region (weekly: online adults × reach, A2b: the reach stock of that region). */
 export const consumerUsers = (s: GameStateV2, r: RegionId) => CONSUMER_MKT.adults[r] * (s.world.fx.reach?.[r] ?? 0);
 /** Consumer subscribers of a region, all providers: users × each provider's user share × its paid share. */
@@ -287,139 +336,35 @@ export function idleServing(s: GameStateV2): number {
   return spare > 0.5 * n ? spare : 0;
 }
 
-export interface ServingRow { h: number; need: number; cut: number; rpH: number }
-/** A product's serving need in segments: paying work first (its revenue per H100e-year), then any free use (Chat's free
- *  users: revenue 0, served last). */
-export interface NeedSeg { need: number; rpH: number }
+// ───────────────────────────── the player's buyers ─────────────────────────────
 
-/**
- * Serving split (R6). Auto (policy, default): serve the products' need segments in order of revenue per H100e (most
- * first; free users last) until the pool runs out; the rest is the cut. Segments within 1% of each other's revenue per
- * H100e share what is left pro rata (MK-6: with every tier at its cost + one margin, a product with cheaper tiers earns more per H100e
- * of its need). Spare pool goes to every product in proportion to need. Manual: the products' own shares of the pool (scaled
- * down if they add up to more than 100%).
- */
-export function servingSplit(s: GameStateV2, deps: Deployment[], segs: (d: Deployment) => NeedSeg[]): Map<string, ServingRow> {
-  const pool = servingPool(s);
-  const out = new Map<string, ServingRow>();
-  const rows = deps.map((d) => {
-    const sg = segs(d);
-    const need = sg.reduce((a, x) => a + x.need, 0);
-    const dem = sg.reduce((a, x) => a + x.need * x.rpH, 0);
-    return { d, sg, need, rpH: need > 0 ? dem / need : 0 };
-  });
-  if (s.player.policies.servingAuto) {
-    const flat = rows.flatMap((r) => r.sg.map((x, k) => ({ id: r.d.id, k, ...x }))).filter((x) => x.need > 0);
-    flat.sort((a, b) => b.rpH - a.rpH || (a.id < b.id ? -1 : a.id > b.id ? 1 : a.k - b.k));
-    let left = pool;
-    const got = new Map<string, number>();
-    for (let i = 0; i < flat.length; ) {
-      let j = i + 1;
-      while (j < flat.length && flat[j].rpH >= flat[i].rpH * 0.99 && (flat[i].rpH > 0 || flat[j].rpH <= 0)) j++;
-      const grp = flat.slice(i, j);
-      const want = grp.reduce((a, x) => a + x.need, 0);
-      const f = want > 0 ? Math.min(1, left / want) : 0;
-      for (const x of grp) got.set(x.id, (got.get(x.id) ?? 0) + x.need * f);
-      left = Math.max(0, left - want * f);
-      i = j;
-    }
-    const needSum = rows.reduce((a, r) => a + r.need, 0);
-    for (const r of rows) {
-      const g = got.get(r.d.id) ?? 0;
-      const spare = left > 0 ? (needSum > 0 ? (left * r.need) / needSum : left / rows.length) : 0;
-      out.set(r.d.id, { h: g + spare, need: r.need, cut: Math.max(0, r.need - g), rpH: r.rpH });
-    }
-    return out;
-  }
-  const sum = deps.reduce((a, d) => a + d.servingShare, 0);
-  const scale = sum > 1 ? 1 / sum : 1;
-  for (const r of rows) {
-    const h = pool * r.d.servingShare * scale;
-    out.set(r.d.id, { h, need: r.need, cut: Math.max(0, r.need - h), rpH: r.rpH });
-  }
-  return out;
-}
-
-interface Acc {
-  dem: number; hours: number; need: number; cost: number; capped: number; users: number; subs: number; needPaid: number; subCost: number; subPrice: number; paidTarget: number; limitSubs: number; limitFree: number;
-  tH: number[]; tD: number[];
-  /** RD-P10: serving need (H100e, before the monitor) per sector lineup tier (index into the lineup); Chat's free users'
-   *  need runs on `freeId`. */
-  tN: number[]; freeId?: string;
-  /** RD-P10: output tokens a year the demand bills per sector lineup tier (work-hours × the tier's output tokens per
-   *  work-hour), and Chat's a day at full service: paying users' and free users'. */
-  tT: number[]; tokPaid: number; tokFree: number;
-}
-const acc0 = (): Acc => ({
-  dem: 0, hours: 0, need: 0, cost: 0, capped: 0, users: 0, subs: 0, needPaid: 0, subCost: 0, subPrice: 0, paidTarget: 0, limitSubs: 0, limitFree: 0,
-  tH: [], tD: [], tN: [], tT: [], tokPaid: 0, tokFree: 0,
-});
-/** RD-P10: add `x` work-hours a year's serving need per tier (each tier's own H100e-hours per work-hour), split by `tw`. */
-function addTierNeed(a: Acc, line: readonly Offer[], tw: readonly number[] | undefined, x: number) {
-  for (let k = 0; k < line.length; k++) {
-    const w = tw ? tw[k] ?? 0 : k === 0 ? 1 : 0;
-    if (w <= 0) continue;
-    a.tN[k] = (a.tN[k] ?? 0) + (x * w * line[k].hph) / CHIP_HOURS_PER_YEAR;
-    a.tT[k] = (a.tT[k] ?? 0) + x * w * line[k].tok;
-  }
-}
-/** TIERS readout: add `x` work-hours at per-tier prices `priceOf(k)` split by the tier weights `tw` (main model alone
- *  without weights). */
-function addTiers(a: Acc, line: readonly Offer[], tw: readonly number[] | undefined, x: number, priceOf: (t: Offer) => number) {
-  for (let k = 0; k < line.length; k++) {
-    const w = tw ? tw[k] ?? 0 : k === 0 ? 1 : 0;
-    if (!(w > 0)) continue;
-    a.tH[k] = (a.tH[k] ?? 0) + x * w;
-    a.tD[k] = (a.tD[k] ?? 0) + (x * w * priceOf(line[k])) / 1e9;
-  }
-}
 /** The share of a product's buyers it keeps: RD-P09 anonymous buyers asked to verify who refuse are lost; SR-13b
  *  restriction and the control protocol's Slowdown. RD-P07 (DD-03): its tools act inside its offer (coverage,
  *  worldfx/serving.ts offerOf), so they reach the work-hours only through the buyers' choice; no multiplier here. */
 const keptShareOf = (d: Deployment) => kycDemandFactor(d) * productUsageMult(d);
 
-/** A player sector product on one sector: its main offer and its lineup. */
-interface Row { d: Deployment; o: Offer; line: Offer[] }
-/** The player's demand in one sector × region (MARKET-V4 B2, B3): its AI work-hours here (SectorMix.work, the part of A·H0 its
- *  share, coverage, cost gate and autonomy earn) split between its products by the buyers' choice (playerProdW: a product's own market),
- *  each billed per work-hour at its lineup's list prices here (mix playerLines: within the floor and the value of an hour at
- *  each tier's level) by its buyers' tier mix (playerTierW). Adds to each product's Acc and its MK-7 cell. */
-function playerSectorDemand(r: RegionId, sid: SectorId, m: SectorMix, pi: number, rows: readonly Row[], acc: Map<string, Acc>, cells: Map<string, Cell[]>) {
-  const wage = wagePerHour(sid, r);
-  const g = levelValueG(sid);
-  const ws = rows.map((x) => {
-    const line = m.playerLines?.[x.d.id] ?? x.line;
-    const tw = line.length > 1 ? m.playerTierW?.[x.d.id] : undefined;
-    return { ...x, line, tw, o: tw ? blendTiers(line, tw) : line[0], w: m.playerProdW?.[x.d.id] ?? 0 };
-  });
-  for (const { d, w, o, line, tw } of ws) {
-    if (!(w > 0)) continue;
-    const a = acc.get(d.id)!;
-    const c0 = { hours: a.hours, dem: a.dem, need: a.need };
-    // AI work-hours, billed per work-hour at the region's list price.
-    const x = m.work[pi] * w * keptShareOf(d);
-    a.dem += (x * o.price) / 1e9;
-    a.hours += x;
-    addTiers(a, line, tw, x, (t) => t.price);
-    a.need += (x * o.hph) / CHIP_HOURS_PER_YEAR;
-    addTierNeed(a, line, tw, x);
-    a.cost += (x * o.cost) / 1e9;
-    // The dollars of tiers at the value cap (the value of an hour at the tier's level).
-    for (let k = 0; k < line.length; k++) {
-      const wk = tw ? tw[k] ?? 0 : k === 0 ? 1 : 0;
-      if (wk > 0 && line[k].price >= wage * Math.pow(g, levelOfCover(line[k].a)) * (1 - 1e-9)) a.capped += (x * wk * line[k].price) / 1e9;
-    }
-    // MK-7: this sector-region's part of the product's demand (rationing and spillover read it).
-    const cell: Cell = { r, sid, work: a.hours - c0.hours, dem: a.dem - c0.dem, need: a.need - c0.need };
-    if (cell.work > 0) (cells.get(d.id) ?? cells.set(d.id, []).get(d.id)!).push(cell);
-  }
+/** A sector product's buyers in one sector × region (its market there): its own buyers' work-hours (`own`) and those of
+ *  buyers who came because a rival was full (`inH`), on its lineup (`line`, at this region's prices) by its buyers' tier
+ *  mix (`tw`). */
+interface PCell { r: RegionId; sid: SectorId; g: BuyerGroupId; own: number; inH: number; line: Offer[]; tw: number[] }
+/** A Chat product's users in one region: its own subscribers and free users, and subscribers who came because another app
+ *  was full. */
+interface CCell { r: RegionId; subs: number; free: number; inSubs: number }
+
+/** One player product: its cells, its monitor factor, and (Chat) its plan and users' days. */
+interface Prod {
+  d: Deployment;
+  mon: number;
+  cells: PCell[];
+  chat?: { price: number; cost: number; sd: ReturnType<typeof subscriberDay>; fd: ReturnType<typeof freeUserDay>; freeId: string; paidTarget: number; cells: CCell[] };
+  away: TurnedAway;
 }
 
 /** One player Chat product's side of the consumer market (MARKET-V4 B5): the lab's plan list price (mix.plan, the going rate) at
  *  the product's stance (a 'share' stance takes WIN_SHARE_FRACTION of the margin over a paying user's month's cost at the
  *  standard allowance, as in business), a subscriber's and a free user's day under their allowances, and the free tier's
  *  coverage of consumer chat (what users choose on). D10: reasoning tokens × the model's τ (tokEff). A7: free users run
- *  the product's free tier (RD-P01a: the real model in its free-tier slot, chatFreeTier); paying users the main model. */
+ *  the product's free tier (the cheapest model in its lineup, chatFreeTier); paying users the main model. */
 function chatProductOf(s: GameStateV2, d: Deployment, uses: ReturnType<typeof productUses>, rate: number, list: number) {
   const x = fxOn(productFx(s, d), 'CHAT');
   const ud = decodeUtilNow(s);
@@ -435,188 +380,128 @@ function chatProductOf(s: GameStateV2, d: Deployment, uses: ReturnType<typeof pr
   return { d, price, sd, fd, cost: monthCost(s, sd), freeId: ft?.id ?? d.versionId, freeCover: ft?.cover ?? o.a };
 }
 
-/** The shares of a Chat product's subscribers and free users at their usage limit. */
-const limitSharesOf = (a: Acc) => ({ atLimit: a.subs > 0 ? a.limitSubs / a.subs : 0, freeAtLimit: a.users > a.subs ? a.limitFree / (a.users - a.subs) : 0 });
-
-/** A product's need segments with their demand $ (B/yr), in serving order. */
-interface Seg { need: number; dem: Money; /** C7c: the partner's customers (served after the product's own). */ partner?: true }
-
-/** Full revenue computation (pure; the system applies it). */
-export function revenueReadout(s: GameStateV2, mix: WorldMix = worldMix(s), offers?: Map<string, Offer>): RevenueReadout {
-  const deps = paidDeployments(s);
-  const playerIdx = mix.providers.findIndex((p) => p.key === 'player');
-  const acc = new Map<string, Acc>(deps.map((d) => [d.id, acc0()]));
-  const marketSpend = { US: 0, CN: 0, ROW: 0 } as Record<RegionId, Money>;
-  const consumerSpendR = { US: 0, CN: 0, ROW: 0 } as Record<RegionId, Money>;
-  const rate = serveDollarsPerHour(s);
-  const cells = new Map<string, Cell[]>();
-  const ccells = new Map<string, CCell[]>();
-
-  // Sector demand: offers per (product, sector) are region-independent: compute once.
-  const sectorDeps = deps.filter((d) => SECTOR_CHANNELS.includes(d.channel));
-  const fxs = new Map(sectorDeps.map((d) => [d.id, productFx(s, d)]));
-  const usesOf = new Map(deps.map((d) => [d.id, productUses(s, d)]));
-  const secW = SECTORS.map((def) => {
-    const ws: Row[] = [];
-    for (const d of sectorDeps) {
-      // P2: `offers` = the mix's own player offers when the state has not changed since (same inputs, same values).
-      const o = offers?.get(`${d.id}|${def.id}`) ?? productOffer(s, d, def.id, usesOf.get(d.id), fxs.get(d.id));
-      // TIERS: the product's lineup (main model, then its real lineup entries), blended per region by the hours its buyers
-      // take on each tier (the mix's playerTierW).
-      let line = offers ? mix.lineupBy?.get(`${d.id}|${def.id}`) : undefined;
-      if (!line) {
-        line = productLineup(s, d, def.id, o, fxs.get(d.id));
-      }
-      ws.push({ d, o, line });
-    }
-    return ws;
-  });
-  for (const r of REGIONS) {
-    SECTORS.forEach((def, si) => {
-      const m = mix.sec[r][def.id];
-      marketSpend[r] += sectorSpend(mix, r, def.id);
-      if (playerIdx >= 0 && m.share[playerIdx]) playerSectorDemand(r, def.id, m, playerIdx, secW[si], acc, cells);
-    });
-    // Consumer demand: users of the player's chat products (customer stock × reach), paying subscribers × price.
-    consumerSpendR[r] = consumerSpend(s, mix, r);
-    const cm = mix.consumer[r];
-    if (playerIdx >= 0 && cm.share[playerIdx] > 0) {
-      const cdeps = deps.filter((d) => d.channel === 'consumer');
-      const offs = cdeps.map((d) => chatProductOf(s, d, usesOf.get(d.id) ?? [], rate, mix.plan.list[playerIdx] ?? 0));
-      // A5: users pick by quality alone (most pay nothing), as the market's user-share choice; MARKET-V4 B5: by the free
-      // tier's coverage of consumer chat, q^CHAT_BETA.
-      const ws = offs.map((x) => Math.pow(Math.max(0, x.freeCover), CHAT_BETA));
-      const wsum = ws.reduce((a, b) => a + b, 0) || 1;
-      const users = cm.share[playerIdx] * consumerUsers(s, r);
-      // A2b: the player's paid share (stock) applies to each of its chat products; subscribers × price × 12 is the line.
-      const P = cm.paid[playerIdx];
-      offs.forEach((x, i) => {
-        // RD-B11 (B14) / RD-P07: Chat's tools act once, in the users' app choice (worldfx/mix.ts appeal), not again here.
-        let u = (users * ws[i]) / wsum;
-        u *= productUsageMult(x.d); // SR-13b: restriction and the control protocol's Slowdown
-        const subs = u * P;
-        const a = acc.get(x.d.id)!;
-        a.users += u;
-        a.subs += subs;
-        a.dem += (subs * x.price * 12) / 1e9;
-        a.cost += (subs * x.cost * 12) / 1e9;
-        // MARKET-V4 V10: served use is what the allowance lets through (the use above it is not served: no compute, no revenue).
-        const paid = (subs * x.sd.served) / 24;
-        const free = ((u - subs) * x.fd.served) / 24;
-        a.tokPaid += subs * x.sd.tokens;
-        a.tokFree += (u - subs) * x.fd.tokens;
-        a.needPaid += paid;
-        a.freeId = x.freeId;
-        a.need += paid + free;
-        a.limitSubs += subs * x.sd.atLimit;
-        a.limitFree += (u - subs) * x.fd.atLimit;
-        a.subCost = x.cost;
-        a.subPrice = x.price;
-        a.paidTarget = cm.paidTarget[playerIdx];
-        (ccells.get(x.d.id) ?? ccells.set(x.d.id, []).get(x.d.id)!).push({ r, subs, dem: (subs * x.price * 12) / 1e9 });
-      });
+/** The player's products and their own buyers (before anyone is turned away): per sector product its work-hours in its own
+ *  market of each sector × region (MarketMix.work × the share of buyers it keeps), per Chat product its users per region. */
+function playerBuyers(s: GameStateV2, mix: WorldMix, pi: number, deps: Deployment[], offers?: Map<string, Offer>): Map<string, Prod> {
+  const prods = new Map<string, Prod>();
+  for (const d of deps) prods.set(d.id, { d, mon: 1 + monitorOverhead(s, d) + productSafeguardOverhead(d), cells: [], away: noneAway() }); // SR-13b: control compute billed to serving
+  if (pi < 0) return prods;
+  for (const r of REGIONS) for (const def of SECTORS) {
+    const m = mix.sec[r][def.id];
+    for (const g of BUYER_GROUP_IDS) {
+      const x = m.mk[g];
+      const p = x?.dep ? prods.get(x.dep) : undefined;
+      if (!x || !p) continue;
+      // The product's lineup at this region's prices (the mix's; P2: else rebuilt from the product's offer).
+      const line = m.playerLines[p.d.id] ?? mix.lineupBy.get(`${p.d.id}|${def.id}`) ?? productLineup(s, p.d, def.id, offers?.get(`${p.d.id}|${def.id}`) ?? productOffer(s, p.d, def.id), productFx(s, p.d));
+      p.cells.push({ r, sid: def.id, g, own: x.work[pi] * keptShareOf(p.d), inH: 0, line, tw: x.depTierW.length ? x.depTierW : line.map((_, k) => (k === 0 ? 1 : 0)) });
     }
   }
-
-  // Serving split, capacity and the binding cause. Need segments in serving order: Chat's paying users, then its free
-  // users (earning nothing, served last); a sector product's work.
-  const xD = distributionReach(s);
-  const keep = 1 - distributionFee(s);
-  const segsOf = (d: Deployment): Seg[] => {
-    const a = acc.get(d.id)!;
-    const mon = 1 + monitorOverhead(s, d) + productSafeguardOverhead(d); // SR-13b: control compute billed to serving
-    if (d.channel === 'consumer') return [{ need: a.needPaid * mon, dem: a.dem }, { need: (a.need - a.needPaid) * mon, dem: 0 }];
-    const own: Seg[] = [{ need: a.need * mon, dem: a.dem }];
-    // C7c: the partner's customers, the product's own × the extra reach, after them.
-    return xD > 0 && distributes(d) ? [...own, ...own.map((x): Seg => ({ need: x.need * xD, dem: x.dem * xD, partner: true }))] : own;
-  };
-  const segs = new Map(deps.map((d) => [d.id, segsOf(d)]));
-  // The split ranks the partner's customers at what they earn the lab after its fee.
-  const split = servingSplit(s, deps, (d) => segs.get(d.id)!.map((x) => ({ need: x.need, rpH: x.need > 0 ? (x.dem * 1e9 * (x.partner ? keep : 1)) / x.need : 0 })));
-  const out: DeploymentRevenue[] = [];
-  const served = new Map<string, number>();
-  let total = 0;
-  let D = 0;
-  let C = 0;
-  let pRevenue = 0;
-  for (const d of deps) {
-    const a = acc.get(d.id)!;
-    const sg = segs.get(d.id)!;
-    const sp = split.get(d.id)!;
-    const h = sp.h;
-    const mon = 1 + monitorOverhead(s, d) + productSafeguardOverhead(d); // SR-13b: control compute billed to serving
-    const need = sp.need;
-    const demand = sg.reduce((x, y) => x + y.dem, 0);
-    // Segments are served in order (paying consumers before free users).
-    let left = h;
-    let revenue = 0;
-    const fr: number[] = [];
-    let pDem = 0;
-    let pRev = 0;
-    let pNeed = 0;
-    let pGot = 0;
-    for (const x of sg) {
-      const got = Math.min(left, x.need);
-      const rv = x.need > 0 ? (x.dem * got) / x.need : x.dem;
-      revenue += rv;
-      if (x.partner) {
-        pDem += x.dem;
-        pRev += rv;
-        pNeed += x.need;
-        pGot += got;
-      } else fr.push(x.need > 0 ? got / x.need : 1);
-      left -= got;
-    }
-    pRevenue += pRev;
-    // MK-7: the served fraction of its work-hours (Chat: of its paying users).
-    served.set(d.id, fr[0]);
-    // Capacity ($B/yr the served H100e could earn): consumers at the paying users' rate; sector products: H100e beyond
-    // the need at the work-hours' rate.
-    let capacity: number;
-    if (d.channel === 'consumer') capacity = a.needPaid * mon > 0 ? (demand * h) / (a.needPaid * mon) : 0;
-    else {
-      const last = sg[sg.length - 1];
-      capacity = revenue + (last.need > 0 ? (last.dem * Math.max(0, left)) / last.need : 0);
-    }
-    let bound: DeploymentRevenue['bound'];
-    if (demand <= 1e-6) bound = 'demand';
-    else if (need > h * 1.0001) bound = 'capacity';
-    else bound = 'quality';
-    // C7c: the partner's customers' tokens on top of the product's own (their need is the product's × X, served pGot).
-    const ownNeed = need - pNeed;
-    const servedBy = servedByModel(s, d, a, h - pGot, mon, ownNeed > 0 ? pGot / ownNeed : 0);
-    out.push({
-      // C7c: serving and need without the partner's customers until rationing is done (added back below).
-      id: d.id, channel: d.channel, demand, capacity, revenue, bound, servingH100e: h - pGot, rpH: sp.rpH, needH100e: ownNeed, cutH100e: sp.cut,
-      hours: a.hours, capHours: a.need > 0 ? (a.hours * Math.max(0, h - pGot)) / (a.need * mon) : 0,
-      costPerHour: a.hours > 0 ? (a.cost * 1e9) / a.hours : 0, pricePerHour: a.hours > 0 ? (a.dem * 1e9) / a.hours : 0,
-      valueCapped: demand > 0 ? a.capped / demand : 0, ...limitSharesOf(a), servedBy, turnedAway: noneAway(), spillIn: { hours: 0, dollars: 0 },
-      ...(d.channel === 'consumer' ? {
-        users: a.users, subs: a.subs, subCost: a.subCost, subPrice: a.subPrice, paidTarget: a.paidTarget,
-        needPaid: a.needPaid * mon, needFree: (a.need - a.needPaid) * mon, cutFree: Math.max(0, Math.min((a.need - a.needPaid) * mon, sp.cut)),
-      } : {
-        tiers: Array.from({ length: Math.max(a.tH.length, a.tD.length) }, (_, k) => ({ hours: a.tH[k] ?? 0, dem: a.tD[k] ?? 0 })),
-      }),
-      ...(pNeed > 0 || pDem > 0 ? { partner: { demand: pDem, revenue: pRev, needH100e: pNeed, servedH100e: pGot } } : {}),
-    });
-    D += demand;
-    C += capacity;
-  }
-  const ra = ration(s, mix, playerIdx, out, cells, ccells, served, marketSpend, consumerSpendR);
-  for (const x of out) {
-    total += x.revenue;
-    if (x.partner) {
-      x.needH100e += x.partner.needH100e;
-      x.servingH100e += x.partner.servedH100e;
-    }
-  }
-  return { deps: out, total, demand: D, capacity: C, marketSpend, consumerSpend: consumerSpendR, ...ra, partnerRevenue: pRevenue };
+  playerChatUsers(s, mix, pi, deps, prods);
+  return prods;
 }
 
-/** MK-7: one product's demand in one sector × region (hours a year; $B/yr; serving need in H100e before the monitor). */
-interface Cell { r: RegionId; sid: SectorId; work: number; dem: Money; need: number }
-/** MK-7: a Chat product's paying subscribers in one region and their revenue ($B/yr). */
-interface CCell { r: RegionId; subs: number; dem: Money }
+/** Chat: the player's users per region (customer stock × reach) split between its Chat products by their free tiers (as
+ *  the users' app choice, q^CHAT_BETA); the paid share (a stock) gives the subscribers. */
+function playerChatUsers(s: GameStateV2, mix: WorldMix, pi: number, deps: Deployment[], prods: Map<string, Prod>) {
+  const rate = serveDollarsPerHour(s);
+  const offs = deps.filter((d) => d.channel === 'consumer').map((d) => chatProductOf(s, d, productUses(s, d), rate, mix.plan.list[pi] ?? 0));
+  const ws = offs.map((x) => Math.pow(Math.max(0, x.freeCover), CHAT_BETA));
+  const wsum = ws.reduce((a, b) => a + b, 0) || 1;
+  for (const r of REGIONS) {
+    const cm = mix.consumer[r];
+    const users = (cm.share[pi] ?? 0) * consumerUsers(s, r);
+    offs.forEach((x, i) => {
+      // RD-B11 (B14) / RD-P07: Chat's tools act once, in the users' app choice (worldfx/mix.ts appeal), not again here.
+      const u = ((users * ws[i]) / wsum) * productUsageMult(x.d); // SR-13b: restriction and the control protocol's Slowdown
+      const subs = u * cm.paid[pi];
+      const p = prods.get(x.d.id)!;
+      p.chat ??= { price: x.price, cost: x.cost, sd: x.sd, fd: x.fd, freeId: x.freeId, paidTarget: 0, cells: [] };
+      p.chat.paidTarget = cm.paidTarget[pi]; // the last region's (rest of the world), as the card reads it
+      p.chat.cells.push({ r, subs, free: u - subs, inSubs: 0 });
+    });
+  }
+}
+
+/** A queue item of the player's: which product, cell and model (sector), or Chat region and paying / free users. */
+interface PItem extends QueueItem { p: Prod; cell?: PCell; k: number; partner?: true; chat?: CCell; free?: true }
+
+/** The player's queue items: per sector product, cell and model its buyers' hours (own and those who came from full
+ *  rivals alike) and the partner's customers (C7c: X × its own, ranked after the partner's fee); per Chat product and
+ *  region its paying users and its free users (rank 0, last). */
+function playerItems(s: GameStateV2, prods: Map<string, Prod>): PItem[] {
+  const xD = distributionReach(s);
+  const keep = 1 - distributionFee(s);
+  const items: PItem[] = [];
+  for (const p of prods.values()) {
+    const partner = xD > 0 && distributes(p.d);
+    for (const c of p.cells) {
+      for (let k = 0; k < c.line.length; k++) {
+        const w = c.tw[k] ?? 0;
+        if (!(w > 0)) continue;
+        const o = c.line[k];
+        const h = (c.own + c.inH) * w;
+        const need = ((h * o.hph) / CHIP_HOURS_PER_YEAR) * p.mon;
+        const dem = (h * o.price) / 1e9;
+        items.push({ p, cell: c, k, need, dem, rank: need > 0 ? (dem * 1e9) / need : 0 });
+        if (partner) {
+          const hp = c.own * w * xD;
+          const np = ((hp * o.hph) / CHIP_HOURS_PER_YEAR) * p.mon;
+          const dp = (hp * o.price) / 1e9;
+          items.push({ p, cell: c, k, partner: true, need: np, dem: dp, rank: np > 0 ? (dp * keep * 1e9) / np : 0 });
+        }
+      }
+    }
+    const ch = p.chat;
+    if (ch) for (const c of ch.cells) {
+      const n = c.subs + c.inSubs;
+      const need = ((n * ch.sd.served) / 24) * p.mon;
+      const dem = (n * ch.price * 12) / 1e9;
+      items.push({ p, chat: c, k: 0, need, dem, rank: need > 0 ? (dem * 1e9) / need : 0 });
+      items.push({ p, chat: c, k: 0, free: true, need: ((c.free * ch.fd.served) / 24) * p.mon, dem: 0, rank: 0 });
+    }
+  }
+  return items;
+}
+
+/** The player's serving split (R6): Auto, one queue over every product's items on the pool, spare compute spread over the
+ *  products by need; manual, each product its share of the pool (scaled down if the shares add up to more than 100%),
+ *  serving its own items in the same order. Per item the compute it gets, and per product its spare compute. */
+function playerQueue(s: GameStateV2, prods: Map<string, Prod>, items: PItem[]): { got: number[]; spare: Map<string, number> } {
+  const pool = servingPool(s);
+  const spare = new Map<string, number>();
+  if (s.player.policies.servingAuto) {
+    const got = serveQueue(items, pool);
+    let left = pool;
+    for (const x of got) left -= x;
+    const need = new Map<string, number>();
+    let needSum = 0;
+    items.forEach((x) => {
+      need.set(x.p.d.id, (need.get(x.p.d.id) ?? 0) + x.need);
+      needSum += x.need;
+    });
+    for (const p of prods.values()) spare.set(p.d.id, left > 1e-9 ? (needSum > 0 ? (left * (need.get(p.d.id) ?? 0)) / needSum : left / prods.size) : 0);
+    return { got, spare };
+  }
+  const sum = [...prods.values()].reduce((a, p) => a + p.d.servingShare, 0);
+  const scale = sum > 1 ? 1 / sum : 1;
+  const got = items.map(() => 0);
+  for (const p of prods.values()) {
+    const idx = items.map((x, i) => (x.p === p ? i : -1)).filter((i) => i >= 0);
+    const h = pool * p.d.servingShare * scale;
+    const g = serveQueue(idx.map((i) => items[i]), h);
+    let used = 0;
+    idx.forEach((i, j) => {
+      got[i] = g[j];
+      used += g[j];
+    });
+    spare.set(p.d.id, Math.max(0, h - used));
+  }
+  return { got, spare };
+}
+
+// ───────────────────────────── turned away: where they go ─────────────────────────────
+
 /** MK-7: where a market's turned-away buyers of one seller go: per provider index (not the player's) and per player
  *  product the share of their hours; the rest buy no AI. */
 interface Divert { to: number[]; prod: Record<string, number>; none: number }
@@ -632,7 +517,7 @@ function productPart(ch: Choice, p: number, tierDep: readonly string[], id: stri
 /** MK-7: the diversion of a seller's buyers from choice `base` (with it) to `alt` (the same without it): each other
  *  seller's gain (shares of all buyers: target × Choice.labs) over the seller's share; the rest (where no other offer gains
  *  anything) no AI. The seller is the player's product `dep` (provider `p`) or, with no `dep`, the provider `self`
- *  (a closed rival or China, B6); the player's products are destinations by their own parts (`prod`), not through `to`.
+ *  (a rival or China, B6); the player's products are destinations by their own parts (`prod`), not through `to`.
  *  A seller the choice gives no share (its buyers come from the stock): the alternative's shares. */
 function divertOf(base: Choice, alt: Choice, p: number, tierDep: readonly string[], dep: string | undefined, self: number): Divert {
   const n = base.target.length;
@@ -657,446 +542,172 @@ function divertOf(base: Choice, alt: Choice, p: number, tierDep: readonly string
   return { to, prod, none: Math.max(0, 1 - sum) };
 }
 
-/** A seller short of serving compute, whose buyers are turned away: a player product (`prov` −1) or a closed rival or
- *  China (`prov` its provider index; B6). `fr` is the share of its sector work-hours it serves, `cells` its demand. */
-interface Src { key: string; prov: number; fr: number; rpH: number; away: TurnedAway; cells: Cell[] }
+/** Turned-away work-hours of one seller in one sector × region market: how many, what they paid it ($B/yr), and where they
+ *  go (Divert). */
+interface Away { r: RegionId; sid: SectorId; g: BuyerGroupId; hours: number; dollars: Money; dv: Divert }
 
-/**
- * MK-7 (design/archive/MARKET.md M7), B6: rationing at the list price and spillover, one rule for every seller. Each capacity-short
- * seller (in serving order: most revenue per H100e first) turns away (1 − served fraction) of its work-hours in every
- * sector × region: a player product by its serving split (served), a closed rival or China by its serving capacity against
- * its paying buyers (sellerCaps). In its own market (its hours there by w_g × the market's share of the seller, for a
- * player product × its part) the market's choice is re-run without it and without every seller that has no room left at
- * that point (the player's products without spare serving compute; MK-8: rivals with none), and the buyers go to the offers
- * on sale in that market that gain (divertOf), else to no AI. A player product takes them into its spare compute only (the
- * excess: to the cell's other destinations that took theirs in full, else no AI). Chat: turned-away subscribers go to the
- * other apps (the player's too) by user share, up to their room; free users are rate-limited. Spilled work-hours are
- * billed at the receiver's own price: the receiving products' revenue is added to `out`, a rival's to spillRev; what a
- * rival loses is cutRev. The buyers' spend (marketSpend, consumerSpend) follows the hours as served. Customer-stock targets
- * on served hours: min(choice target, stock × (served + spare) ÷ asked), the released share to the sellers that took its
- * buyers there (else by their targets).
- */
-function ration(
-  s: GameStateV2, mix: WorldMix, p: number, out: DeploymentRevenue[], cells: Map<string, Cell[]>, ccells: Map<string, CCell[]>, served: Map<string, number>,
-  marketSpend: Record<RegionId, Money>, consumerSpendR: Record<RegionId, Money>,
-): Pick<RevenueReadout, 'turnedAway' | 'rivalAway' | 'spillRev' | 'cutRev' | 'served'> {
-  const total = noneAway();
-  const spillRev: Record<string, Money> = {};
-  const cutRev: Record<string, Money> = {};
-  const rivalAway: Record<string, TurnedAway> = {};
-  const servedT: ServedTargets = { sec: { US: {}, CN: {}, ROW: {} }, consumer: {} };
-  if (p < 0) return { turnedAway: total, rivalAway, spillRev, cutRev, served: servedT };
-  const n = mix.providers.length;
-  const byId = new Map(out.map((x) => [x.id, x]));
-  const depById = new Map(paidDeployments(s).map((d) => [d.id, d]));
-  const monOf = (id: string) => {
-    const d = depById.get(id);
-    return d ? 1 + monitorOverhead(s, d) + productSafeguardOverhead(d) : 1;
-  };
-  const cellAt = new Map<string, Cell>();
-  for (const [id, cs] of cells) for (const c of cs) cellAt.set(`${id}|${c.r}|${c.sid}`, c);
-  // Room (H100e): a player product's spare serving compute; other sellers' (MK-8 sellerCaps; open weights unlimited in sectors).
-  const room = new Map<string, number>();
-  for (const x of out) room.set(x.id, Math.max(0, x.servingH100e - x.needH100e));
-  const caps = sellerCaps(s, mix);
-  const provRoom = mix.providers.map((q, i) => (i === p ? 0 : (caps.get(q.key)?.room ?? Infinity)));
-  const chatRoom = mix.providers.map((q, i) => (i === p ? 0 : (caps.get(q.key)?.chatRoom ?? Infinity)));
-  const rsRival = new Map<string, number[]>();
-  const rsAbs = new Map<string, number>();
-  const rvAway = (key: string) => (rivalAway[key] ??= noneAway());
-  const spendAt = (r: RegionId, d: Money) => (marketSpend[r] = Math.max(0, marketSpend[r] + d));
-  const spendChat = (r: RegionId, d: Money) => (consumerSpendR[r] = Math.max(0, consumerSpendR[r] + d));
-  const chMemo = new Map<string, Choice | undefined>();
-  const memoCh = (k: string, f: () => Choice | undefined) => {
-    if (!chMemo.has(k)) chMemo.set(k, f());
-    return chMemo.get(k);
-  };
-  const zeros = () => mix.providers.map(() => 0);
-  const order = out.filter((x) => x.channel !== 'consumer').sort((a, b) => b.rpH - a.rpH || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  // The capacity-short sellers: player products, then rivals (by revenue per H100e).
-  const srcs: Src[] = [];
-  for (const x of order) {
-    const fr = served.get(x.id);
-    if (fr !== undefined && 1 - fr > 1e-9) srcs.push({ key: x.id, prov: -1, fr, rpH: x.rpH, away: x.turnedAway, cells: cells.get(x.id) ?? [] });
-  }
-  srcs.push(...rivalSources(mix, p, caps, rvAway));
-  srcs.sort((a, b) => b.rpH - a.rpH || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
-  const recv = new Map<string, number[]>(); // per rival source and cell: the hours each provider took from it
-  for (const x of srcs) {
-    const uW = Math.max(0, 1 - x.fr);
-    const dropDeps = new Set<string>(x.prov < 0 ? [x.key] : []);
-    for (const y of order) if (!((room.get(y.id) ?? 0) > 1e-9)) dropDeps.add(y.id);
-    const dropProv = new Set<number>();
-    const baseProv = new Set<number>();
-    provRoom.forEach((v, i) => {
-      if (i === p || v > 1e-9) return;
-      dropProv.add(i);
-      if (i !== x.prov) baseProv.add(i);
-    });
-    const without = new Set([...dropDeps].filter((id) => id !== x.key));
-    const kBase = `${[...without].sort().join(',')}|${[...baseProv].join(',')}`;
-    const kAlt = `${[...dropDeps].sort().join(',')}|${[...dropProv].join(',')}`;
-    interface Dest { c: Cell; th: number; td: number; to: number[]; prod: Record<string, number>; none: number }
-    const dests: Dest[] = [];
-    for (const c of x.cells) {
-      // Turned-away work-hours re-run their market's choice.
-      const th = c.work * uW;
-      if (!(th > 0)) continue;
-      const td = c.dem * uW;
-      const m = mix.sec[c.r][c.sid];
-      const tierDep = m.rerun.tierDep;
-      const to = zeros();
-      const prod: Record<string, number> = {};
-      let none = 0;
-      const gs: [BuyerGroupId, number][] = [];
-      let W = 0;
-      for (const g of BUYER_GROUP_IDS) {
-        const bg = m.byGroup[g];
-        const wg = bg ? bg.w * (x.prov < 0 ? bg.target[p] * (bg.playerProdW[x.key] ?? 0) : (bg.target[x.prov] ?? 0)) : 0;
-        if (wg > 0) {
-          gs.push([g, wg]);
-          W += wg;
-        }
-      }
-      if (!(W > 0) && x.prov < 0) for (const g of BUYER_GROUP_IDS) {
-        const bg = m.byGroup[g];
-        if (bg && tierDep.some((id, k) => id === x.key && (bg.sold[p]?.[k] ?? true))) {
-          gs.push([g, bg.w]);
-          W += bg.w;
-        }
-      }
-      if (!(W > 0)) none = 1;
-      for (const [g, wg] of gs) {
-        const base = memoCh(`${c.r}|${c.sid}|${g}|${kBase}`, () => (without.size || baseProv.size ? rerunChoice(m, g, p, without, baseProv) : m.byGroup[g]?.ch));
-        const alt = memoCh(`${c.r}|${c.sid}|${g}|${kAlt}`, () => rerunChoice(m, g, p, dropDeps, dropProv));
-        const f = wg / W;
-        if (!base || !alt) {
-          none += f;
-          continue;
-        }
-        const dv = divertOf(base, alt, p, tierDep, x.prov < 0 ? x.key : undefined, x.prov < 0 ? p : x.prov);
-        for (let j = 0; j < n; j++) to[j] += f * dv.to[j];
-        for (const id in dv.prod) prod[id] = (prod[id] ?? 0) + f * dv.prod[id];
-        none += f * dv.none;
-      }
-      dests.push({ c, th, td, to, prod, none });
-    }
-    // Per hour: a receiving player product's serving need (H100e incl. its monitor) and price ($) in the cell (else its
-    // average); a rival's need from its tier mix there (only where its room is finite: MK-8).
-    const prodHph = (id: string, c: Cell) => {
-      const cc = cellAt.get(`${id}|${c.r}|${c.sid}`);
-      const hh = cc ? cc.work : 0;
-      if (cc && hh > 0) return (cc.need / hh) * monOf(id);
-      const e = byId.get(id)!;
-      return e.hours > 0 ? e.needH100e / e.hours : 0;
-    };
-    const prodPrice = (id: string, c: Cell) => {
-      const cc = cellAt.get(`${id}|${c.r}|${c.sid}`);
-      const hh = cc ? cc.work : 0;
-      return cc && hh > 0 ? (cc.dem * 1e9) / hh : byId.get(id)!.pricePerHour;
-    };
-    const rivalHph = (j: number, c: Cell) => providerHph(mix.sec[c.r][c.sid], j) / CHIP_HOURS_PER_YEAR;
-    // Room: the share of what each finite-room destination is asked for that it can take.
-    const wantP = new Map<string, number>();
-    const wantR = zeros();
-    for (const z of dests) {
-      for (const id in z.prod) wantP.set(id, (wantP.get(id) ?? 0) + z.th * z.prod[id] * prodHph(id, z.c));
-      for (let j = 0; j < n; j++) if (z.to[j] > 0 && Number.isFinite(provRoom[j])) wantR[j] += z.th * z.to[j] * rivalHph(j, z.c);
-    }
-    const okP = new Map<string, number>();
-    for (const [id, w] of wantP) okP.set(id, w > 0 ? Math.min(1, (room.get(id) ?? 0) / w) : 1);
-    const okR = wantR.map((w, j) => (Number.isFinite(provRoom[j]) && w > 0 ? Math.min(1, provRoom[j] / w) : 1));
-    const ta = x.away;
-    for (const z of dests) {
-      const c = z.c;
-      const m = mix.sec[c.r][c.sid];
-      const k = `${c.r}|${c.sid}`;
-      ta.hours += z.th;
-      ta.dollars += z.td;
-      if (x.prov >= 0) cutRev[x.key] = (cutRev[x.key] ?? 0) + z.td;
-      spendAt(c.r, -z.td);
-      // The hours each destination takes, and the excess over its room (to the destinations that took theirs in full).
-      let over = 0;
-      let full = 0;
-      const takeP: Record<string, number> = {};
-      const takeR = zeros();
-      for (const id in z.prod) {
-        const h = z.th * z.prod[id];
-        const a = okP.get(id) ?? 1;
-        takeP[id] = h * a;
-        over += h * (1 - a);
-        if (a >= 1) full += h;
-      }
-      for (let j = 0; j < n; j++) if (z.to[j] > 0) {
-        const h = z.th * z.to[j];
-        takeR[j] = h * okR[j];
-        over += h * (1 - okR[j]);
-        if (okR[j] >= 1) full += h;
-      }
-      let noneH = z.th * z.none;
-      if (over > 0) {
-        if (full > 0) {
-          const g = 1 + over / full;
-          for (const id in takeP) if ((okP.get(id) ?? 1) >= 1) takeP[id] *= g;
-          for (let j = 0; j < n; j++) if (okR[j] >= 1) takeR[j] *= g;
-        } else noneH += over;
-      }
-      const took = x.prov >= 0 ? getSet(recv, `${x.key}|${k}`, zeros) : undefined;
-      for (const id in takeP) {
-        const h = takeP[id];
-        if (!(h > 0)) continue;
-        const e = byId.get(id)!;
-        const dol = (h * prodPrice(id, c)) / 1e9;
-        const need = h * prodHph(id, c);
-        e.revenue += dol;
-        e.needH100e += need; // served from its spare compute
-        e.spillIn.hours += h;
-        e.spillIn.dollars += dol;
-        room.set(id, Math.max(0, (room.get(id) ?? 0) - need));
-        spendAt(c.r, dol);
-        if (took) took[p] += h;
-        else rsAbs.set(k, (rsAbs.get(k) ?? 0) + h);
-        addAway(ta, id, h, 0, dol);
-      }
-      const rv = took ?? getSet(rsRival, k, zeros);
-      for (let j = 0; j < n; j++) {
-        const h = takeR[j];
-        if (!(h > 0)) continue;
-        const key = mix.providers[j].key;
-        const dol = (h * m.prices[j]) / 1e9;
-        spillRev[key] = (spillRev[key] ?? 0) + dol;
-        spendAt(c.r, dol);
-        if (Number.isFinite(provRoom[j])) {
-          const need = h * rivalHph(j, c);
-          provRoom[j] = Math.max(0, provRoom[j] - need);
-          chatRoom[j] = Math.max(0, chatRoom[j] - need);
-        }
-        rv[j] += h;
-        addAway(ta, key, h, 0, dol);
-      }
-      if (noneH > 0) addAway(ta, 'none', noneH, 0, 0);
-    }
-  }
-  const book: RoomBook = { room, provRoom, chatRoom, spillRev, cutRev, spendSec: spendAt, spendChat };
-  playerSectorTargets(mix, p, order, cells, rsAbs, rsRival, servedT);
-  rivalSectorTargets(mix, srcs, recv, servedT);
-  chatRation(s, mix, p, out, ccells, served, caps, book, rvAway, monOf);
-  chatTargets(mix, p, ccells, out, served, caps, servedT);
-  for (const x of out) {
-    const t = x.turnedAway;
-    total.hours += t.hours;
-    total.subs += t.subs;
-    total.dollars += t.dollars;
-    for (const k in t.to) addAway(total, k, t.to[k].hours, t.to[k].subs, t.to[k].dollars);
-  }
-  return { turnedAway: total, rivalAway, spillRev, cutRev, served: servedT };
-}
-
-/** The closed rivals and China short of serving compute as sellers whose buyers are turned away (B6): their demand per
- *  sector × region at their own price and need. */
-function rivalSources(mix: WorldMix, p: number, caps: Map<string, SellerCap>, awayOf: (key: string) => TurnedAway): Src[] {
-  const srcs: Src[] = [];
-  mix.providers.forEach((q, j) => {
-    const fr = caps.get(q.key)?.frSec ?? 1;
-    if (j === p || !(1 - fr > 1e-9)) return;
-    const cs: Cell[] = [];
-    let need = 0;
-    let dem = 0;
-    for (const r of REGIONS) for (const def of SECTORS) {
-      const m = mix.sec[r][def.id];
-      if (!m.share[j] || !(m.work[j] > 0)) continue;
-      const c: Cell = { r, sid: def.id, work: m.work[j], dem: (m.work[j] * m.prices[j]) / 1e9, need: (m.work[j] * providerHph(m, j)) / CHIP_HOURS_PER_YEAR };
-      cs.push(c);
-      need += c.need;
-      dem += c.dem;
-    }
-    srcs.push({ key: q.key, prov: j, fr, rpH: need > 0 ? (dem * 1e9) / need : 0, away: awayOf(q.key), cells: cs });
-  });
-  return srcs;
-}
-
-/** What one ration pass shares: the serving room left (H100e) of every destination (the player's products, the other
- *  sellers in sectors and in Chat: an open-weight lab has no sector limit but its own app's), the money that moves. */
-interface RoomBook {
-  room: Map<string, number>;
-  provRoom: number[];
+/** What one pass of turned-away buyers moves: the room left (H100e) of the other sellers in sectors and in Chat, their
+ *  served revenue, the buyers' spend as served, and per (seller, market) the hours each provider took from it. */
+interface Book {
+  secRoom: number[];
   chatRoom: number[];
-  spillRev: Record<string, Money>;
-  cutRev: Record<string, Money>;
+  sellerRev: Record<string, Money>;
   spendSec: (r: RegionId, d: Money) => void;
   spendChat: (r: RegionId, d: Money) => void;
+  /** key `<seller>|<market seg>|<region>` → hours per provider index (the player's: hours its product took as demand). */
+  took: Map<string, number[]>;
 }
 
-/** MK-7: the customer-stock targets of the player's sector products on served work-hours per sector × region: min(choice
- *  target, stock × (served + spare) ÷ asked), the released share to the sellers that took its buyers there, else by their
- *  targets. */
-function playerSectorTargets(
-  mix: WorldMix, p: number, order: DeploymentRevenue[], cells: Map<string, Cell[]>,
-  rsAbs: Map<string, number>, rsRival: Map<string, number[]>, servedT: ServedTargets,
+/** One turned-away cell's hours by destination: per provider what it takes (`take`; a rival with finite room its `ok`
+ *  share of what it is asked, the excess to the destinations that took theirs in full), per player product (`takeP`, all
+ *  of it) and to no AI. */
+function splitAway(a: Away, ok: readonly number[]): { take: number[]; takeP: Record<string, number>; none: number } {
+  const take = a.dv.to.map(() => 0);
+  let over = 0;
+  let full = 0;
+  a.dv.to.forEach((x, j) => {
+    if (!(x > 0)) return;
+    const h = a.hours * x;
+    take[j] = h * ok[j];
+    over += h * (1 - ok[j]);
+    if (ok[j] >= 1) full += h;
+  });
+  const takeP: Record<string, number> = {};
+  for (const id in a.dv.prod) full += takeP[id] = a.hours * a.dv.prod[id];
+  let none = a.hours * a.dv.none;
+  if (over > 0 && full > 0) {
+    const f = 1 + over / full;
+    take.forEach((_, j) => {
+      if (ok[j] >= 1) take[j] *= f;
+    });
+    for (const id in takeP) takeP[id] *= f;
+  } else none += over;
+  return { take, takeP, none };
+}
+
+/**
+ * The turned-away work-hours of one seller (`self`: a provider index, or the player's product `dep`) in its markets, each
+ * with where its buyers go (Away.dv: the market's choice re-run without the seller and the sellers with no room; else no
+ * AI). A rival with finite room takes them up to it (the excess: to the destinations that took theirs in full, else no AI);
+ * open weights take all; the player's product of the market takes all as buyers of its own (`toPlayer`: they join its
+ * queue; it returns what they ask to pay, $B/yr). Books the seller's loss, the takers' revenue and room, the buyers' spend
+ * and who took them (Book.took).
+ */
+function sendAway(
+  mix: WorldMix, p: number, sellerKey: string, self: number, dep: string | undefined, aways: Away[], book: Book,
+  ta: TurnedAway, toPlayer?: (a: Away, id: string, hours: number) => Money,
 ) {
-  const asked = new Map<string, number>();
-  const capH = new Map<string, number>();
-  for (const x of order) {
-    const need = x.needH100e; // incl. the turned-away buyers it took
-    const f = need > 0 ? x.servingH100e / need : 1;
-    for (const c of cells.get(x.id) ?? []) {
-      const k = `${c.r}|${c.sid}`;
-      asked.set(k, (asked.get(k) ?? 0) + c.work);
-      capH.set(k, (capH.get(k) ?? 0) + c.work * f);
+  const n = mix.providers.length;
+  const rivalHph = (j: number, a: Away) => providerHph(mix.sec[a.r][a.sid], j) / CHIP_HOURS_PER_YEAR;
+  const want = new Array<number>(n).fill(0);
+  for (const a of aways) for (let j = 0; j < n; j++) if (a.dv.to[j] > 0 && Number.isFinite(book.secRoom[j])) want[j] += a.hours * a.dv.to[j] * rivalHph(j, a);
+  const ok = want.map((w, j) => (Number.isFinite(book.secRoom[j]) && w > 0 ? Math.min(1, book.secRoom[j] / w) : 1));
+  for (const a of aways) {
+    ta.hours += a.hours;
+    ta.dollars += a.dollars;
+    book.spendSec(a.r, -a.dollars);
+    if (self !== p) book.sellerRev[sellerKey] = (book.sellerRev[sellerKey] ?? 0) - a.dollars;
+    const x = splitAway(a, ok);
+    const tk = getSet(book.took, `${dep ?? sellerKey}|${marketSeg(a.sid, a.g)}|${a.r}`, () => new Array<number>(n).fill(0));
+    x.take.forEach((h, j) => {
+      if (!(h > 0)) return;
+      const key = mix.providers[j].key;
+      const dol = (h * mix.sec[a.r][a.sid].prices[j]) / 1e9;
+      book.sellerRev[key] = (book.sellerRev[key] ?? 0) + dol;
+      book.spendSec(a.r, dol);
+      useRoom(book, j, h * rivalHph(j, a), false);
+      tk[j] += h;
+      addAway(ta, key, h, 0, dol);
+    });
+    for (const id in x.takeP) {
+      const h = x.takeP[id];
+      if (!(h > 0) || !toPlayer) continue;
+      const dol = toPlayer(a, id, h);
+      book.spendSec(a.r, dol);
+      tk[p] += h;
+      addAway(ta, id, h, 0, dol);
     }
-  }
-  for (const [k, a] of asked) {
-    if (!(a > 0)) continue;
-    const [r, sid] = k.split('|') as [RegionId, SectorId];
-    const m = mix.sec[r][sid];
-    const kap = ((capH.get(k) ?? 0) + (rsAbs.get(k) ?? 0)) / a;
-    const t = m.target;
-    const tp = Math.min(t[p], m.share[p] * kap);
-    if (tp < t[p] - 1e-9) servedT.sec[r][sid] = shiftTarget(t, p, tp, rsRival.get(k));
+    if (x.none > 0) addAway(ta, 'none', x.none, 0, 0);
   }
 }
 
-/** B6: the same for each capacity-short rival: min(target, stock × its served share), the released share to the sellers
- *  that took its buyers there (`recv`), else by their targets. */
-function rivalSectorTargets(mix: WorldMix, srcs: Src[], recv: Map<string, number[]>, servedT: ServedTargets) {
-  for (const x of srcs) {
-    if (x.prov < 0) continue;
-    for (const c of x.cells) {
-      const m = mix.sec[c.r][c.sid];
-      const t = servedT.sec[c.r][c.sid] ?? m.target;
-      const tj = Math.min(t[x.prov], m.share[x.prov] * x.fr);
-      if (tj < t[x.prov] - 1e-9) servedT.sec[c.r][c.sid] = shiftTarget(t, x.prov, tj, recv.get(`${x.key}|${c.r}|${c.sid}`));
-    }
-  }
+/** `need` H100e of seller j's compute taken by buyers it took (`chat`: subscribers, on its own compute; else business
+ *  hours, which open weights' hosts serve, so they use none of the lab's). */
+function useRoom(book: Book, j: number, need: number, chat: boolean) {
+  if (!chat && !Number.isFinite(book.secRoom[j])) return;
+  if (Number.isFinite(book.secRoom[j])) book.secRoom[j] = Math.max(0, book.secRoom[j] - need);
+  if (Number.isFinite(book.chatRoom[j])) book.chatRoom[j] = Math.max(0, book.chatRoom[j] - need);
+}
+
+/** The re-run choices of a market's turned-away buyers, memoised per (cell, market, sets left out). */
+function diverter(mix: WorldMix, p: number) {
+  const memo = new Map<string, Choice | undefined>();
+  const memoCh = (k: string, f: () => Choice | undefined) => {
+    if (!memo.has(k)) memo.set(k, f());
+    return memo.get(k);
+  };
+  /** Where seller `self` (or the player's product `dep`)'s turned-away buyers in market g of a cell go, the sellers in
+   *  `noRoom` left out of both choices. */
+  return (r: RegionId, sid: SectorId, g: BuyerGroupId, self: number, dep: string | undefined, noRoom: ReadonlySet<number>): Divert | undefined => {
+    const m = mix.sec[r][sid];
+    const x = m.mk[g];
+    if (!x) return undefined;
+    const others = new Set([...noRoom].filter((i) => i !== self));
+    const drop = new Set(noRoom);
+    if (dep === undefined) drop.add(self);
+    const dropDeps = new Set<string>(dep !== undefined ? [dep] : []);
+    const ko = [...others].sort().join(',');
+    const kd = [...drop].sort().join(',');
+    const base = memoCh(`${r}|${sid}|${g}||${ko}`, () => (others.size ? rerunChoice(m, g, p, new Set(), others) : x.ch));
+    const alt = memoCh(`${r}|${sid}|${g}|${dep ?? ''}|${kd}`, () => rerunChoice(m, g, p, dropDeps, drop));
+    if (!base || !alt) return { to: new Array<number>(mix.providers.length).fill(0), prod: {}, none: 1 };
+    return divertOf(base, alt, p, m.rerun.tierDep, dep, dep !== undefined ? p : self);
+  };
 }
 
 /** A Chat destination of turned-away subscribers: provider `j`, by `w` its target share, `mine` the player's Chat product
- *  taking them (the first with spare compute), `per` the serving (H100e) one subscriber takes from its room. */
-interface ChatDest { j: number; w: number; mine?: DeploymentRevenue; per: number }
+ *  (it takes them all as subscribers of its own), `per` the serving (H100e) one subscriber takes from a rival's room. */
+interface ChatDest { j: number; w: number; mine?: Prod; per: number }
 
-/** The apps that can take turned-away subscribers of provider `from` in a region: those with serving room left (the
- *  player's Chat product is a destination for a rival's subscribers). */
-function chatDests(mix: WorldMix, p: number, book: RoomBook, monOf: (id: string) => number, playerChat: DeploymentRevenue[], from: number, r: RegionId): ChatDest[] {
+/** The apps that can take turned-away subscribers of provider `from` in a region: the rivals with room left, and the
+ *  player's Chat product (a buyer of its own; not for its own turned-away subscribers). */
+function chatDests(mix: WorldMix, p: number, book: Book, playerChat: Prod | undefined, from: number, r: RegionId): ChatDest[] {
   const cm = mix.consumer[r];
-  const mine = from === p ? undefined : playerChat.find((x) => (book.room.get(x.id) ?? 0) > 1e-9);
   const out: ChatDest[] = [];
   for (let j = 0; j < mix.providers.length; j++) {
-    const own = j === p ? mine : undefined;
-    if (j === from || !(cm.fit[j] > -Infinity) || !(cm.target[j] > 0) || (j === p ? !own : !(book.chatRoom[j] > 1e-9))) continue;
-    out.push({ j, w: cm.target[j], ...(own ? { mine: own } : {}), per: (cm.servedSub[j] / 24) * (own ? monOf(own.id) : 1) });
+    const mine = j === p && from !== p ? playerChat : undefined;
+    if (j === from || !(cm.fit[j] > -Infinity) || !(cm.target[j] > 0) || (j === p ? !mine : !(book.chatRoom[j] > 1e-9))) continue;
+    out.push({ j, w: cm.target[j], ...(mine ? { mine } : {}), per: cm.servedSub[j] / 24 });
   }
   return out;
 }
 
-/** `want` subscribers placed in a destination's room (H100e): how many fit; its room is used up by them. */
-function takeChatRoom(book: RoomBook, d: ChatDest, want: number): number {
-  const left = d.mine ? (book.room.get(d.mine.id) ?? 0) : book.chatRoom[d.j];
-  const fit = Number.isFinite(left) && d.per > 0 ? Math.min(want, left / d.per) : want;
-  if (!Number.isFinite(left)) return fit;
-  if (d.mine) book.room.set(d.mine.id, Math.max(0, left - fit * d.per));
-  else {
-    book.chatRoom[d.j] = Math.max(0, left - fit * d.per);
-    if (Number.isFinite(book.provRoom[d.j])) book.provRoom[d.j] = Math.max(0, book.provRoom[d.j] - fit * d.per);
-  }
-  return fit;
-}
-
-/** One region's turned-away subscribers of provider `from` (and the plan revenue they were): to the apps with serving room
- *  left by user share, a subscriber taking its plan's serving from that room; the subscribers beyond it go to no AI. */
-function chatSpill(
-  mix: WorldMix, p: number, book: RoomBook, monOf: (id: string) => number, playerChat: DeploymentRevenue[],
-  ta: TurnedAway, from: number, r: RegionId, subs: number, dollars: Money,
-) {
-  const dests = chatDests(mix, p, book, monOf, playerChat, from, r);
+/** One region's turned-away subscribers of provider `from` (and the plan revenue they were): to the other apps by user
+ *  share, a rival's up to its room, the player's Chat product all of them (they join its queue at its price); the rest buy
+ *  no AI. */
+function chatSpill(mix: WorldMix, p: number, book: Book, playerChat: Prod | undefined, ta: TurnedAway, from: number, r: RegionId, subs: number, dollars: Money) {
+  const dests = chatDests(mix, p, book, playerChat, from, r);
   const z = dests.reduce((a, d) => a + d.w, 0);
   ta.subs += subs;
   ta.dollars += dollars;
   book.spendChat(r, -dollars);
   let placed = 0;
   for (const d of dests) {
-    const sj = takeChatRoom(book, d, (subs * d.w) / z);
-    placed += sj;
-    const dol = (sj * (d.mine?.subPrice ?? mix.consumer[r].prices[d.j]) * 12) / 1e9;
+    const want = (subs * d.w) / z;
+    const c = d.mine?.chat?.cells.find((x) => x.r === r);
+    const left = book.chatRoom[d.j];
+    const fit = d.mine ? (c ? want : 0) : Number.isFinite(left) && d.per > 0 ? Math.min(want, left / d.per) : want;
+    if (!(fit > 0)) continue;
+    placed += fit;
+    if (c) c.inSubs += fit;
+    else useRoom(book, d.j, fit * d.per, true);
+    const key = d.mine ? d.mine.d.id : mix.providers[d.j].key;
+    const dol = (fit * (d.mine ? d.mine.chat!.price : mix.consumer[r].prices[d.j]) * 12) / 1e9;
     book.spendChat(r, dol);
-    if (d.mine) {
-      d.mine.revenue += dol;
-      d.mine.needH100e += sj * d.per;
-      d.mine.spillIn.dollars += dol;
-      addAway(ta, d.mine.id, 0, sj, dol);
-    } else {
-      const key = mix.providers[d.j].key;
-      book.spillRev[key] = (book.spillRev[key] ?? 0) + dol;
-      addAway(ta, key, 0, sj, dol);
-    }
+    if (!d.mine) book.sellerRev[key] = (book.sellerRev[key] ?? 0) + dol;
+    addAway(ta, key, 0, fit, dol);
   }
   if (subs - placed > 1e-9) addAway(ta, 'none', 0, subs - placed, 0);
-}
-
-/** MK-7, B6: Chat. Turned-away subscribers of the player's capacity-short products and of rivals short of serving compute
- *  (their paying users first: free users are rate-limited, no spillover, no share loss) go to the other apps by user share. */
-function chatRation(
-  s: GameStateV2, mix: WorldMix, p: number, out: DeploymentRevenue[], ccells: Map<string, CCell[]>, served: Map<string, number>,
-  caps: Map<string, SellerCap>, book: RoomBook, awayOf: (key: string) => TurnedAway, monOf: (id: string) => number,
-) {
-  const playerChat = out.filter((x) => x.channel === 'consumer');
-  const spill = (ta: TurnedAway, from: number, r: RegionId, subs: number, dollars: Money) => chatSpill(mix, p, book, monOf, playerChat, ta, from, r, subs, dollars);
-  for (const x of playerChat) {
-    const u = Math.max(0, 1 - (served.get(x.id) ?? 1));
-    if (!(u > 1e-9)) continue;
-    for (const c of ccells.get(x.id) ?? []) if (c.subs * u > 0) spill(x.turnedAway, p, c.r, c.subs * u, c.dem * u);
-  }
-  mix.providers.forEach((q, j) => {
-    const fr = caps.get(q.key)?.frChat ?? 1;
-    if (j === p || !(1 - fr > 1e-9)) return;
-    for (const r of REGIONS) {
-      const cm = mix.consumer[r];
-      const subs = consumerUsers(s, r) * (cm.share[j] ?? 0) * (cm.paid[j] ?? 0) * (1 - fr);
-      if (!(subs > 0)) continue;
-      const dol = (subs * cm.prices[j] * 12) / 1e9;
-      book.cutRev[q.key] = (book.cutRev[q.key] ?? 0) + dol;
-      spill(awayOf(q.key), j, r, subs, dol);
-    }
-  });
-}
-
-/** MK-7, B6: Chat's customer-stock targets on served users per region: the player's (its subscribers served) and each
- *  capacity-short rival's (min(target, stock × its served share)). */
-function chatTargets(mix: WorldMix, p: number, ccells: Map<string, CCell[]>, out: DeploymentRevenue[], served: Map<string, number>, caps: Map<string, SellerCap>, servedT: ServedTargets) {
-  for (const r of REGIONS) {
-    let sub = 0;
-    let got = 0;
-    for (const x of out) if (x.channel === 'consumer') for (const c of ccells.get(x.id) ?? []) if (c.r === r) {
-      sub += c.subs;
-      got += c.subs * (served.get(x.id) ?? 1);
-    }
-    const cm = mix.consumer[r];
-    let t = cm.target;
-    let moved = false;
-    if (sub > 0 && got < sub * (1 - 1e-9)) {
-      const tp = Math.min(t[p], cm.share[p] * (got / sub));
-      if (tp < t[p] - 1e-9) {
-        t = shiftTarget(t, p, tp, undefined);
-        moved = true;
-      }
-    }
-    mix.providers.forEach((q, j) => {
-      const fr = caps.get(q.key)?.frChat ?? 1;
-      if (j === p || !(1 - fr > 1e-9)) return;
-      const tj = Math.min(t[j], cm.share[j] * fr);
-      if (tj < t[j] - 1e-9) {
-        t = shiftTarget(t, j, tj, undefined);
-        moved = true;
-      }
-    });
-    if (moved) servedT.consumer[r] = t;
-  }
-}
-
-/** The value at `k`, made and kept if there is none. */
-function getSet<T>(m: Map<string, T>, k: string, make: () => T): T {
-  let v = m.get(k);
-  if (v === undefined) m.set(k, (v = make()));
-  return v;
 }
 
 /** MK-7: a target with provider p's share lowered to `tp`, the released share to the others by `w` (the hours they took
@@ -1113,26 +724,378 @@ function shiftTarget(t: readonly number[], p: number, tp: number, w: readonly nu
   return out;
 }
 
-/** RD-P10: output tokens a day per model of product `d` from its demand as served: Chat's users × their day's output,
- *  paying users on the main model first, then free users on the free tier; sector products' work-hours × their tier's
- *  output tokens per work-hour (business profile × τ), at the served share of their need. Spare H100e beyond the need
- *  serve nobody. */
-function servedByModel(s: GameStateV2, d: Deployment, a: Acc, h: number, mon: number, extra = 0): Record<string, number> {
+/** The value at `k`, made and kept if there is none. */
+function getSet<K, T>(m: Map<K, T>, k: K, make: () => T): T {
+  let v = m.get(k);
+  if (v === undefined) m.set(k, (v = make()));
+  return v;
+}
+
+// ───────────────────────────── the readout ─────────────────────────────
+
+/** What one revenue pass shares between its stages. */
+interface Pass {
+  s: GameStateV2;
+  mix: WorldMix;
+  /** The player's provider index (−1: none). */
+  p: number;
+  prods: Map<string, Prod>;
+  sv: Map<string, SellerServing>;
+  book: Book;
+  divert: ReturnType<typeof diverter>;
+}
+/** The player's queue as served: per item the compute it got and the share of its need; per product its spare compute;
+ *  per sector cell the hours asked and served (partner customers apart) and what the turned-away ones paid ($B/yr). */
+interface Served { items: PItem[]; got: number[]; fr: number[]; spare: Map<string, number>; cells: Map<PCell, { asked: number; served: number; dollars: Money }> }
+
+const cellOf = (x: Pass, id: string, r: RegionId, sid: SectorId) => x.prods.get(id)?.cells.find((c) => c.r === r && c.sid === sid);
+/** The sellers (not the player) with no room left for buyers turned away by others. */
+function noRoomNow(x: Pass): Set<number> {
+  const out = new Set<number>();
+  x.book.secRoom.forEach((v, j) => {
+    if (j !== x.p && !(v > 1e-9)) out.add(j);
+  });
+  return out;
+}
+
+/** Each other seller's market revenue as asked ($B/yr): its work-hours × its prices and its subscribers × its plan. */
+function askedRevenue(s: GameStateV2, mix: WorldMix, p: number): Record<string, Money> {
+  const out: Record<string, Money> = {};
+  mix.providers.forEach((q, j) => {
+    if (j === p) return;
+    let x = 0;
+    for (const r of REGIONS) {
+      for (const def of SECTORS) x += providerSectorRevenue(mix, r, def.id, j);
+      const cm = mix.consumer[r];
+      x += (cm.share[j] * consumerUsers(s, r) * cm.paid[j] * cm.prices[j] * 12) / 1e9;
+    }
+    out[q.key] = x;
+  });
+  return out;
+}
+
+/** The other sellers short of serving compute turn buyers away first: their business hours to the sellers with room, the
+ *  player's product of each market (as buyers of its own) included; their subscribers to the other apps. */
+function rivalsTurnAway(x: Pass): Record<string, TurnedAway> {
+  const { s, mix, p, book } = x;
+  const out: Record<string, TurnedAway> = {};
+  const noRoom = noRoomNow(x);
+  const chatProd = [...x.prods.values()].find((pr) => pr.chat);
+  const toPlayer = (a: Away, id: string, h: number): Money => {
+    const c = cellOf(x, id, a.r, a.sid);
+    if (!c) return 0;
+    c.inH += h;
+    let price = 0;
+    c.line.forEach((o, k) => (price += (c.tw[k] ?? 0) * o.price));
+    return (h * price) / 1e9;
+  };
+  mix.providers.forEach((q, j) => {
+    const v = x.sv.get(q.key);
+    if (j === p || !v) return;
+    const ta = noneAway();
+    const aways = rivalAways(x, j, v, noRoom);
+    if (aways.length) sendAway(mix, p, q.key, j, undefined, aways, book, ta, toPlayer);
+    for (const r of REGIONS) {
+      const cm = mix.consumer[r];
+      const subs = consumerUsers(s, r) * (cm.share[j] ?? 0) * (cm.paid[j] ?? 0) * (1 - (v.frChat[r] ?? 1));
+      if (!(subs > 1e-9)) continue;
+      const dol = (subs * cm.prices[j] * 12) / 1e9;
+      book.sellerRev[q.key] = (book.sellerRev[q.key] ?? 0) - dol;
+      chatSpill(mix, p, book, chatProd, ta, j, r, subs, dol);
+    }
+    if (ta.hours || ta.subs) out[q.key] = ta;
+  });
+  return out;
+}
+
+/** A rival's (provider j's) turned-away work-hours per sector × region market and where they go (`noRoom` the sellers left
+ *  out of the re-run). */
+function rivalAways(x: Pass, j: number, v: SellerServing, noRoom: ReadonlySet<number>): Away[] {
+  const aways: Away[] = [];
+  for (const [key, f] of v.frCell) {
+    if (!(1 - f > 1e-9)) continue;
+    const [r, sid] = key.split('|') as [RegionId, SectorId];
+    const m = x.mix.sec[r][sid];
+    for (const g of BUYER_GROUP_IDS) {
+      const hours = (m.mk[g]?.work[j] ?? 0) * (1 - f);
+      const dv = hours > 0 ? x.divert(r, sid, g, j, undefined, noRoom) : undefined;
+      if (dv) aways.push({ r, sid, g, hours, dollars: (hours * m.prices[j]) / 1e9, dv });
+    }
+  }
+  return aways;
+}
+
+/** The player's one queue, over its own buyers and those who came from full rivals alike. */
+function playerServes(x: Pass): Served {
+  const items = playerItems(x.s, x.prods);
+  const { got, spare } = playerQueue(x.s, x.prods, items);
+  const fr = items.map((it, i) => (it.need > 0 ? got[i] / it.need : 1));
+  const cells = new Map<PCell, { asked: number; served: number; dollars: Money }>();
+  items.forEach((it, i) => {
+    if (!it.cell || it.partner) return;
+    const h = (it.cell.own + it.cell.inH) * (it.cell.tw[it.k] ?? 0);
+    const e = getSet(cells, it.cell, () => ({ asked: 0, served: 0, dollars: 0 }));
+    e.asked += h;
+    e.served += h * fr[i];
+    e.dollars += it.dem * (1 - fr[i]);
+  });
+  return { items, got, fr, spare, cells };
+}
+
+/** The player's turned-away buyers: work-hours to the other sellers with room left (its other products sell in other
+ *  markets), paying users to the other apps with room left. */
+function playerTurnsAway(x: Pass, q: Served) {
+  const noRoom = noRoomNow(x);
+  for (const pr of x.prods.values()) {
+    const aways: Away[] = [];
+    for (const c of pr.cells) {
+      const e = q.cells.get(c);
+      if (!e || !(e.asked - e.served > 1e-6)) continue;
+      const dv = x.divert(c.r, c.sid, c.g, x.p, pr.d.id, noRoom);
+      if (dv) aways.push({ r: c.r, sid: c.sid, g: c.g, hours: e.asked - e.served, dollars: e.dollars, dv });
+    }
+    if (aways.length) sendAway(x.mix, x.p, pr.d.id, x.p, pr.d.id, aways, x.book, pr.away);
+  }
+  q.items.forEach((it, i) => {
+    if (!it.chat || it.free || !(1 - q.fr[i] > 1e-9)) return;
+    const subs = (it.chat.subs + it.chat.inSubs) * (1 - q.fr[i]);
+    if (subs > 0) chatSpill(x.mix, x.p, x.book, undefined, it.p.away, x.p, it.chat.r, subs, it.dem * (1 - q.fr[i]));
+  });
+}
+
+/** Customer-stock targets on served hours. The player's in each market it sells in: min(target, stock × its served share
+ *  × (served + spare) ÷ served), the released share to the sellers that took its buyers; then each rival short of compute:
+ *  min(target, stock × its served share there), released to those that took its buyers (the player's product by the part
+ *  it served); then Chat (chatTargets). */
+function servedTargets(x: Pass, q: Served): ServedTargets {
+  const { mix, p } = x;
+  const out: ServedTargets = { sec: { US: {}, CN: {}, ROW: {} }, consumer: {} };
+  const used = new Map<string, number>();
+  q.items.forEach((it, i) => used.set(it.p.d.id, (used.get(it.p.d.id) ?? 0) + q.got[i]));
+  for (const pr of x.prods.values()) for (const c of pr.cells) {
+    const e = q.cells.get(c);
+    const m = mix.sec[c.r][c.sid].mk[c.g];
+    if (!e || !m || !(e.asked > 0)) continue;
+    const u = used.get(pr.d.id) ?? 0;
+    const kap = (e.served / e.asked) * (u > 0 ? (u + (q.spare.get(pr.d.id) ?? 0)) / u : 1);
+    const tp = Math.min(m.target[p], m.share[p] * kap);
+    const seg = marketSeg(c.sid, c.g);
+    if (tp < m.target[p] - 1e-9) out.sec[c.r][seg] = shiftTarget(m.target, p, tp, x.book.took.get(`${pr.d.id}|${seg}|${c.r}`));
+  }
+  mix.providers.forEach((pq, j) => {
+    const v = x.sv.get(pq.key);
+    if (j !== p && v) for (const [key, f] of v.frCell) if (1 - f > 1e-9) rivalTargets(x, q, out, pq.key, j, key, f);
+  });
+  chatTargets(mix, p, q.items, q.fr, x.sv, out);
+  return out;
+}
+
+/** servedTargets for a rival `key` (provider j) serving the share `f` of its work-hours in one sector × region `cell`. */
+function rivalTargets(x: Pass, q: Served, out: ServedTargets, key: string, j: number, cell: string, f: number) {
+  const [r, sid] = cell.split('|') as [RegionId, SectorId];
+  for (const g of BUYER_GROUP_IDS) {
+    const mk = x.mix.sec[r][sid].mk[g];
+    if (!mk || !(mk.work[j] > 0)) continue;
+    const seg = marketSeg(sid, g);
+    const t = out.sec[r][seg] ?? mk.target;
+    const tj = Math.min(t[j], mk.share[j] * f);
+    if (!(tj < t[j] - 1e-9)) continue;
+    const tk = x.book.took.get(`${key}|${seg}|${r}`)?.slice();
+    if (tk && x.p >= 0) {
+      // The player's product took them as buyers; it keeps the part its queue served.
+      const c = mk.dep ? cellOf(x, mk.dep, r, sid) : undefined;
+      const e = c ? q.cells.get(c) : undefined;
+      tk[x.p] *= e && e.asked > 0 ? e.served / e.asked : 0;
+    }
+    out.sec[r][seg] = shiftTarget(t, j, tj, tk);
+  }
+}
+
+/** A product's sums over its queue items. */
+interface Tally {
+  demand: Money; revenue: Money; need: number; used: number; hours: number; served: number; cost: Money; capped: Money;
+  pDem: Money; pRev: Money; pNeed: number; pGot: number;
+  needPaid: number; needFree: number; gotFree: number; subs: number; users: number; limitSubs: number; limitFree: number; tokPaid: number; tokFree: number;
+  tiers: TierRevenue[]; tok: number[];
+}
+const tally0 = (nT: number): Tally => ({
+  demand: 0, revenue: 0, need: 0, used: 0, hours: 0, served: 0, cost: 0, capped: 0, pDem: 0, pRev: 0, pNeed: 0, pGot: 0,
+  needPaid: 0, needFree: 0, gotFree: 0, subs: 0, users: 0, limitSubs: 0, limitFree: 0, tokPaid: 0, tokFree: 0,
+  tiers: Array.from({ length: nT }, () => ({ hours: 0, dem: 0, served: 0, needH100e: 0, servedH100e: 0 })), tok: new Array<number>(nT).fill(0),
+});
+/** Add one sector queue item (a model's hours in a cell; the partner's customers apart) to a product's sums. */
+function tallySector(s: GameStateV2, a: Tally, it: PItem, g: number, f: number) {
+  const c = it.cell!;
+  const o = c.line[it.k];
+  const h = (it.partner ? c.own * distributionReach(s) : c.own + c.inH) * (c.tw[it.k] ?? 0);
+  a.tok[it.k] += h * f * o.tok;
+  if (it.partner) return;
+  const t = a.tiers[it.k];
+  t.hours += h;
+  t.dem += it.dem;
+  t.served += h * f;
+  t.needH100e += it.need;
+  t.servedH100e += g;
+  a.hours += h;
+  a.served += h * f;
+  a.cost += (h * o.cost) / 1e9;
+  // The dollars of models at the value cap (the value of an hour at the model's level).
+  if (o.price >= wagePerHour(c.sid, c.r) * Math.pow(levelValueG(c.sid), levelOfCover(o.a)) * (1 - 1e-9)) a.capped += it.dem;
+}
+/** Add one Chat queue item (a region's paying or free users) to a product's sums. */
+function tallyChat(a: Tally, it: PItem, ch: NonNullable<Prod['chat']>, g: number, f: number) {
+  const c = it.chat!;
+  if (it.free) {
+    a.needFree += it.need;
+    a.gotFree += g;
+    a.users += c.free;
+    a.limitFree += c.free * ch.fd.atLimit;
+    a.tokFree += c.free * ch.fd.tokens * f;
+    return;
+  }
+  const n = c.subs + c.inSubs;
+  a.needPaid += it.need;
+  a.subs += n;
+  a.users += n;
+  a.limitSubs += n * ch.sd.atLimit;
+  a.tokPaid += n * ch.sd.tokens * f;
+  a.cost += (n * ch.cost * 12) / 1e9;
+}
+
+/** One product's readout from the queue as served. */
+function productRevenue(s: GameStateV2, pr: Prod, q: Served): DeploymentRevenue {
+  const d = pr.d;
+  const a = tally0(pr.cells.reduce((m, c) => Math.max(m, c.line.length), 0));
+  q.items.forEach((it, i) => {
+    if (it.p !== pr) return;
+    const g = q.got[i];
+    a.demand += it.dem;
+    a.revenue += it.dem * q.fr[i];
+    a.need += it.need;
+    a.used += g;
+    if (it.partner) {
+      a.pDem += it.dem;
+      a.pRev += it.dem * q.fr[i];
+      a.pNeed += it.need;
+      a.pGot += g;
+    }
+    if (it.cell) tallySector(s, a, it, g, q.fr[i]);
+    else if (pr.chat) tallyChat(a, it, pr.chat, g, q.fr[i]);
+  });
+  const sp = q.spare.get(d.id) ?? 0;
+  const h = a.used + sp;
+  const chat = pr.chat;
+  return {
+    id: d.id, channel: d.channel, demand: a.demand, capacity: a.revenue + (a.need > 0 ? (sp * a.demand) / a.need : 0), revenue: a.revenue,
+    bound: a.demand <= 1e-6 ? 'demand' : a.need > h * 1.0001 ? 'capacity' : 'quality',
+    servingH100e: h, needH100e: a.need, cutH100e: Math.max(0, a.need - a.used),
+    hours: a.hours, served: a.served, costPerHour: a.hours > 0 ? (a.cost * 1e9) / a.hours : 0, pricePerHour: a.hours > 0 ? ((a.demand - a.pDem) * 1e9) / a.hours : 0,
+    valueCapped: a.demand > 0 ? a.capped / a.demand : 0,
+    atLimit: a.subs > 0 ? a.limitSubs / a.subs : 0, freeAtLimit: a.users > a.subs ? a.limitFree / (a.users - a.subs) : 0,
+    servedBy: servedByModel(s, pr, a), turnedAway: pr.away,
+    ...(chat ? {
+      users: a.users, subs: a.subs, subCost: chat.cost, subPrice: chat.price, paidTarget: chat.paidTarget, needPaid: a.needPaid, needFree: a.needFree, cutFree: Math.max(0, a.needFree - a.gotFree),
+    } : { tiers: a.tiers }),
+    ...(a.pNeed > 0 || a.pDem > 0 ? { partner: { demand: a.pDem, revenue: a.pRev, needH100e: a.pNeed, servedH100e: a.pGot } } : {}),
+  };
+}
+
+/** RD-P10: output tokens a day each model of a product serves: Chat's paying users on the main model and free users on
+ *  the free tier; a sector product's served work-hours (and its partner's customers) × each model's output tokens per
+ *  work-hour. Spare compute serves nobody. */
+function servedByModel(s: GameStateV2, pr: Prod, a: Tally): Record<string, number> {
   const out: Record<string, number> = {};
   const add = (id: string, tokens: number) => {
     if (tokens > 0 && versionById(s, id)) out[id] = (out[id] ?? 0) + tokens;
   };
-  if (d.channel === 'consumer') {
-    const paidShare = a.needPaid > 0 ? Math.min(1, h / mon / a.needPaid) : 0;
-    const freeNeed = a.need - a.needPaid;
-    add(d.versionId, a.tokPaid * paidShare);
-    add(a.freeId ?? d.versionId, freeNeed > 0 ? a.tokFree * Math.min(1, Math.max(0, h / mon - a.needPaid) / freeNeed) : 0);
+  if (pr.chat) {
+    add(pr.d.versionId, a.tokPaid);
+    add(pr.chat.freeId, a.tokFree);
     return out;
   }
-  const f = a.need > 0 ? Math.min(1, h / (a.need * mon)) : 0;
-  const ids = [d.versionId, ...lineupVersions(s, d).map((v) => v.id)];
-  a.tT.forEach((n, k) => { if (ids[k]) add(ids[k], (n * (f + extra)) / 365); });
+  const ids = [pr.d.versionId, ...lineupVersions(s, pr.d).map((v) => v.id)];
+  a.tok.forEach((x, k) => {
+    if (ids[k]) add(ids[k], x / 365);
+  });
   return out;
+}
+
+/** Full revenue computation (pure; the system applies it). In order: the player's buyers; the other sellers' queues and
+ *  where their turned-away buyers go (the player's products among them); the player's queue; where its turned-away buyers
+ *  go; the customer-stock targets on served hours; the readouts. `offers` (P2): the mix's own player offers when the state
+ *  has not changed since it was computed. */
+export function revenueReadout(s: GameStateV2, mix: WorldMix = worldMix(s), offers?: Map<string, Offer>): RevenueReadout {
+  const p = mix.providers.findIndex((q) => q.key === 'player');
+  const marketSpend = { US: 0, CN: 0, ROW: 0 } as Record<RegionId, Money>;
+  const consumerSpendR = { US: 0, CN: 0, ROW: 0 } as Record<RegionId, Money>;
+  for (const r of REGIONS) {
+    for (const def of SECTORS) marketSpend[r] += sectorSpend(mix, r, def.id);
+    consumerSpendR[r] = consumerSpend(s, mix, r);
+  }
+  const sv = sellerServing(s, mix);
+  const x: Pass = {
+    s, mix, p, prods: playerBuyers(s, mix, p, paidDeployments(s), offers), sv, divert: diverter(mix, p),
+    book: {
+      secRoom: mix.providers.map((q, j) => (j === p ? 0 : (sv.get(q.key)?.secRoom ?? Infinity))),
+      chatRoom: mix.providers.map((q, j) => (j === p ? 0 : (sv.get(q.key)?.chatRoom ?? Infinity))),
+      sellerRev: askedRevenue(s, mix, p),
+      spendSec: (r, d) => (marketSpend[r] = Math.max(0, marketSpend[r] + d)),
+      spendChat: (r, d) => (consumerSpendR[r] = Math.max(0, consumerSpendR[r] + d)),
+      took: new Map(),
+    },
+  };
+  const rivalAway = rivalsTurnAway(x);
+  const q = playerServes(x);
+  playerTurnsAway(x, q);
+  const served = servedTargets(x, q);
+  const deps = [...x.prods.values()].map((pr) => productRevenue(s, pr, q));
+  const turnedAway = noneAway();
+  for (const d of deps) {
+    const t = d.turnedAway;
+    turnedAway.hours += t.hours;
+    turnedAway.subs += t.subs;
+    turnedAway.dollars += t.dollars;
+    for (const k in t.to) addAway(turnedAway, k, t.to[k].hours, t.to[k].subs, t.to[k].dollars);
+  }
+  const sum = (f: (d: DeploymentRevenue) => number) => deps.reduce((a, d) => a + f(d), 0);
+  return {
+    deps, total: sum((d) => d.revenue), demand: sum((d) => d.demand), capacity: sum((d) => d.capacity), marketSpend, consumerSpend: consumerSpendR,
+    turnedAway, rivalAway, sellerRev: x.book.sellerRev, served, partnerRevenue: sum((d) => d.partner?.revenue ?? 0),
+  };
+}
+
+/** MK-7, B6: Chat's customer-stock targets on served users per region: the player's (its subscribers served) and each
+ *  rival short of compute (min(target, stock × its served share)). */
+function chatTargets(mix: WorldMix, p: number, items: PItem[], fr: number[], sv: Map<string, SellerServing>, servedT: ServedTargets) {
+  for (const r of REGIONS) {
+    let sub = 0;
+    let got = 0;
+    items.forEach((x, i) => {
+      if (!x.chat || x.free || x.chat.r !== r) return;
+      sub += x.chat.subs;
+      got += x.chat.subs * fr[i];
+    });
+    const cm = mix.consumer[r];
+    let t = cm.target;
+    let moved = false;
+    if (p >= 0 && sub > 0 && got < sub * (1 - 1e-9)) {
+      const tp = Math.min(t[p], cm.share[p] * (got / sub));
+      if (tp < t[p] - 1e-9) {
+        t = shiftTarget(t, p, tp, undefined);
+        moved = true;
+      }
+    }
+    mix.providers.forEach((q, j) => {
+      const f = sv.get(q.key)?.frChat[r];
+      if (j === p || f === undefined || !(1 - f > 1e-9)) return;
+      const tj = Math.min(t[j], cm.share[j] * f);
+      if (tj < t[j] - 1e-9) {
+        t = shiftTarget(t, j, tj, undefined);
+        moved = true;
+      }
+    });
+    if (moved) servedT.consumer[r] = t;
+  }
 }
 
 /** Revenue rate ($B/yr) of a deployment, as last computed by the revenue system. */
@@ -1140,14 +1103,18 @@ export function revenueOf(s: GameStateV2, deploymentId: string): Money {
   return s.player.deployments.find((d) => d.id === deploymentId)?.revenueRate ?? 0;
 }
 
-/** Market revenue ($B/yr) of provider index i in a sector and region: its AI work-hours there × its price per work-hour. */
+/** Market revenue ($B/yr) of provider index i in a sector and region, as asked: its AI work-hours there × its price per
+ *  work-hour. */
 export function providerSectorRevenue(mix: WorldMix, r: RegionId, sid: SectorId, i: number): Money {
   const m = mix.sec[r][sid];
   return m.share[i] ? (m.work[i] * m.prices[i]) / 1e9 : 0;
 }
-/** Market revenue ($B/yr) a non-player lab earns from its public model (demand-side: its AI work-hours at its prices,
- *  consumer subscribers at its price; WS4 uses it for rival finance). */
+/** Market revenue ($B/yr) a non-player lab earns from its public models (WS4 uses it for rival finance): as served at the
+ *  last revenue tick (WorldFxState.servedRev); before the first, as asked (its AI work-hours at its prices, consumer
+ *  subscribers at its price). */
 export function labMarketRevenue(s: GameStateV2, lab: LabId, mix: WorldMix = worldMix(s)): Money {
+  const served = s.world.fx.servedRev?.[lab];
+  if (served !== undefined) return served;
   const i = mix.providers.findIndex((p) => p.key === lab);
   if (i < 0) return 0;
   let x = 0;
@@ -1156,20 +1123,49 @@ export function labMarketRevenue(s: GameStateV2, lab: LabId, mix: WorldMix = wor
     const cm = mix.consumer[r];
     x += (cm.share[i] * consumerUsers(s, r) * cm.paid[i] * cm.prices[i] * 12) / 1e9;
   }
-  // MK-7, B6: less what its own serving compute could not serve, plus what it earns on the buyers other capacity-short
-  // sellers turned away (the last revenue tick).
-  return Math.max(0, x - (s.world.fx.cutRev?.[lab] ?? 0)) + (s.world.fx.spillRev?.[lab] ?? 0);
+  return x;
 }
 
-/** revenue (60, daily): demand vs capacity per deployment → revenueRate (Auto serving split, R6); books revenue/365 ONCE
- *  through the finance ledger (kind 'revenue'); moves the customer stocks toward the market's logit shares (V4.2). WS3's
- *  opex system derives revenueRun (30-day smoothing of Σ revenueRate) from it. */
+/** revenue (60, daily): every seller's buyers through its serving queue → the player's revenueRate per product; books
+ *  revenue/365 ONCE through the finance ledger (kind 'revenue'); moves the customer stocks toward the market's targets on
+ *  served hours (V4.2) and records the other sellers' served revenue. WS3's opex system derives revenueRun (30-day
+ *  smoothing of Σ revenueRate) from it. */
 export const revenueSystem: EngineSystem = {
   id: 'revenue', owner: 'WS5', cadence: 'daily', order: 60, system: 'products',
   run(s, ctx) {
     applyRevenue(s, ctx);
   },
 };
+
+/** Write one product's readout onto its deployment (`x` undefined: it earned nothing today). */
+function recordProduct(s: GameStateV2, ctx: SystemCtx, d: Deployment, x: DeploymentRevenue | undefined) {
+  if (!x) {
+    if (d.revenueRate !== undefined) d.revenueRate = 0;
+    if (d.servedTokensDay !== undefined) d.servedTokensDay = 0;
+    if (d.servedBy !== undefined) d.servedBy = {};
+    if (d.partnerRate !== undefined) d.partnerRate = 0;
+    return;
+  }
+  d.revenueRate = Math.round(x.revenue * 1e4) / 1e4;
+  if (x.partner || d.partnerRate !== undefined) d.partnerRate = Math.round((x.partner?.revenue ?? 0) * 1e4) / 1e4;
+  d.demandBound = x.bound;
+  d.needH100e = Math.round(x.needH100e);
+  d.servedH100e = Math.round(x.servingH100e);
+  d.cutH100e = Math.round(x.cutH100e);
+  if (x.needPaid !== undefined) d.needPaidH100e = Math.round(x.needPaid);
+  // RD-P10: usage per model (spare compute excluded); the RD-P09 leak reads its sum.
+  d.servedBy = x.servedBy;
+  d.servedTokensDay = Object.values(x.servedBy).reduce((a, b) => a + b, 0);
+  if (ctx.day % 30 === 0) {
+    (d.hist ??= []).push(d.revenueRate);
+    if (d.hist.length > 12) d.hist.shift();
+  }
+  // Auto: the share it actually gets (the manual starting point reads it; RD-P10: incidents read servedBy, not this).
+  if (s.player.policies.servingAuto) {
+    const pool = servingPool(s);
+    d.servingShare = pool > 0 ? x.servingH100e / pool : 0;
+  }
+}
 
 export function applyRevenue(s: GameStateV2, ctx: SystemCtx): RevenueReadout {
   const fresh = !ctx.memo.has('WS5:mix'); // computed just now: nothing has changed since, so its offers can be reused
@@ -1179,44 +1175,15 @@ export function applyRevenue(s: GameStateV2, ctx: SystemCtx): RevenueReadout {
   let top: DeploymentRevenue | undefined;
   for (const d of s.player.deployments) {
     const x = byId.get(d.id);
-    if (!x) {
-      if (d.revenueRate !== undefined) d.revenueRate = 0;
-      if (d.servedTokensDay !== undefined) d.servedTokensDay = 0;
-      if (d.servedBy !== undefined) d.servedBy = {};
-      if (d.partnerRate !== undefined) d.partnerRate = 0;
-      continue;
-    }
-    d.revenueRate = Math.round(x.revenue * 1e4) / 1e4;
-    if (x.partner || d.partnerRate !== undefined) d.partnerRate = Math.round((x.partner?.revenue ?? 0) * 1e4) / 1e4;
-    d.demandBound = x.bound;
-    d.needH100e = Math.round(x.needH100e);
-    d.servedH100e = Math.round(x.servingH100e);
-    d.cutH100e = Math.round(x.cutH100e);
-    if (x.needPaid !== undefined) d.needPaidH100e = Math.round(x.needPaid);
-    // RD-P10: usage per model (spare compute excluded); the RD-P09 leak reads its sum.
-    d.servedBy = x.servedBy;
-    d.servedTokensDay = Object.values(x.servedBy).reduce((a, b) => a + b, 0);
-    if (ctx.day % 30 === 0) {
-      (d.hist ??= []).push(d.revenueRate);
-      if (d.hist.length > 12) d.hist.shift();
-    }
-    // Auto: the share it actually gets (the manual starting point reads it; RD-P10: incidents read servedBy, not this).
-    if (s.player.policies.servingAuto) {
-      const pool = servingPool(s);
-      d.servingShare = pool > 0 ? x.servingH100e / pool : 0;
-    }
-    if (!top || x.revenue > top.revenue) top = x;
+    recordProduct(s, ctx, d, x);
+    if (x && (!top || x.revenue > top.revenue)) top = x;
   }
   if (rd.total > 0) bookCash(s, ctx, rd.total / 365, 'revenue', 'revenue', top ? `${top.channel} ${top.bound}-bound` : undefined);
   revenueToParent(s, ctx, rd.total / 365); // a division's revenue goes to the parent (R9)
-  // MK-7: customer stocks toward the targets on served hours; other sellers' revenue on the turned-away buyers.
+  // MK-7: customer stocks toward the targets on served hours; the other sellers' revenue as served.
   advanceCustomers(s, mix, undefined, rd.served);
-  const roundKeep = (from: Record<string, number>) => {
-    const to: Record<string, number> = {};
-    for (const k in from) if (from[k] > 1e-6) to[k] = Number(from[k].toPrecision(6));
-    return to;
-  };
-  s.world.fx.spillRev = roundKeep(rd.spillRev);
-  s.world.fx.cutRev = roundKeep(rd.cutRev);
+  const served: Record<string, number> = {};
+  for (const k in rd.sellerRev) served[k] = Math.max(0, Number(rd.sellerRev[k].toPrecision(6)));
+  s.world.fx.servedRev = served;
   return rd;
 }

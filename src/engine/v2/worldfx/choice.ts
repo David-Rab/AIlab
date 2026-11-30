@@ -153,35 +153,3 @@ export function ratioChoice(lineups: readonly (readonly Tier[])[], brand: readon
   if (z > 0) for (let i = 0; i < n; i++) target[i] /= z;
   return { target, tierW, labs: z > 0 ? 1 : 0 };
 }
-
-/**
- * One sector's choice from its markets' choices (`w` the market's share of the work; weights sum 1): target and labs are
- * the weighted sums; a provider's tier split is its markets' splits weighted by its hours there (by the market weights
- * where no market buys from it). A single part is returned as is.
- */
-export function mergeChoices(parts: readonly { w: number; ch: Choice }[]): Choice {
-  if (parts.length === 1) return parts[0].ch;
-  const c0 = parts[0].ch;
-  const target = zeros(c0.target.length);
-  let labs = 0;
-  for (const { w, ch } of parts) {
-    labs += w * ch.labs;
-    for (let i = 0; i < target.length; i++) target[i] += w * ch.target[i];
-  }
-  const tierW = c0.tierW.map((row0, i) => {
-    const by = zeros(row0.length);
-    const fb = zeros(row0.length);
-    for (const { w, ch } of parts) {
-      const x = w * ch.target[i];
-      for (let k = 0; k < row0.length; k++) {
-        by[k] += x * ch.tierW[i][k];
-        fb[k] += w * ch.tierW[i][k];
-      }
-    }
-    const row = by.some((x) => x > 0) ? by : fb;
-    let z = 0;
-    for (const x of row) z += x;
-    return z > 0 ? row.map((x) => x / z) : row;
-  });
-  return { target, tierW, labs };
-}

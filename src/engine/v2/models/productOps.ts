@@ -182,6 +182,9 @@ const productOf = (s: GameStateV2, id: string) => s.player.deployments.find((d) 
 const firstProduct = (s: GameStateV2) => s.player.deployments.find((d) => isProduct(d) && d.status !== 'withdrawn');
 
 /** Preview cost lines of a before → after (revenue, serving compute). */
+/** H100e in a preview line: 2.3M, 450k, 900. */
+const fmtH100e = (x: number) => (x >= 1e6 ? `${(x / 1e6).toFixed(1)}M` : x >= 1e4 ? `${Math.round(x / 1e3)}k` : `${Math.round(x)}`);
+
 function deltaLines(pv: EditPreview): { costs: CostLine[]; gains: CostLine[] } {
   const costs: CostLine[] = [];
   const gains: CostLine[] = [];
@@ -190,8 +193,12 @@ function deltaLines(pv: EditPreview): { costs: CostLine[]; gains: CostLine[] } {
   if (dRev > 0) gains.push({ currency: 'revenue', amount: dRev, target: over });
   else if (dRev < 0) costs.push({ currency: 'revenue', amount: dRev, target: over });
   const dNeed = Math.round((pv.after?.needH100e ?? 0) - (pv.before?.needH100e ?? 0));
-  if (dNeed > 0) costs.push({ currency: 'compute', amount: -dNeed, target: 'serving need (H100e), coming year' });
-  else if (dNeed < 0) gains.push({ currency: 'compute', amount: -dNeed, target: 'serving need (H100e), coming year' });
+  // C (designer, 2026-11-30): say plainly when a model's buyers would need more serving compute than is available to them.
+  const short = pv.short.map((x) => `${x.name}'s buyers would need ${fmtH100e(x.need)} H100e; about ${fmtH100e(x.available)} is available to them`).join('; ');
+  const cond = short ? { condition: short } : {};
+  if (dNeed > 0) costs.push({ currency: 'compute', amount: -dNeed, target: 'serving need (H100e), coming year', ...cond });
+  else if (dNeed < 0) gains.push({ currency: 'compute', amount: -dNeed, target: 'serving need (H100e), coming year', ...cond });
+  else if (short) costs.push({ currency: 'compute', amount: -Math.round(pv.short.reduce((a, x) => a + x.need - x.available, 0)), target: 'H100e short of serving compute, coming year', ...cond });
   return { costs, gains };
 }
 

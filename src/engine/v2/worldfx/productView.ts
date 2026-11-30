@@ -19,8 +19,8 @@ import { CONSUMER_MKT, CUSTOMER_TAU } from '../../../data/v2/serving';
 import { CHIP_HOURS_PER_YEAR } from '../../../data/v2/workTypes';
 import type { Deployment, GameStateV2, Money, RegionId, SectorId } from '../types';
 import { sectorsAtMeanAdoption } from './adoption';
-import { paidDeployments, worldMix, yearMeanBuyers, yearMeanPrices, type TierKind, type WorldMix } from './mix';
-import { consumerSpend, consumerUsers, revenueReadout, sectorSpend, type DeploymentRevenue, type RevenueReadout, type TurnedAway } from './revenue';
+import { BUYER_GROUP_IDS, GROUP_CHANNEL, paidDeployments, worldMix, yearMeanBuyers, yearMeanPrices, type TierKind, type WorldMix } from './mix';
+import { consumerSpend, consumerUsers, marketSpendOf, revenueReadout, type DeploymentRevenue, type RevenueReadout, type TurnedAway } from './revenue';
 
 export interface ProductRead {
   id: string;
@@ -31,8 +31,6 @@ export interface ProductRead {
   share: number;
   rival?: { name: string; share: number };
   bound: NonNullable<Deployment['demandBound']>;
-  /** Revenue per serving H100e-year ($, incl. monitor overhead). */
-  rpH: number;
   needH100e: number;
   servedH100e: number;
   cutH100e: number;
@@ -40,19 +38,16 @@ export interface ProductRead {
   unserved: Money;
   /** MK-7: buyers turned away for want of serving compute and where they went (revenue.ts TurnedAway). */
   turnedAway: TurnedAway;
-  /** MK-7: buyers it took from the player's capacity-short products into its spare compute (hours a year, $B/yr; in
-   *  revenue). */
-  spillIn: { hours: number; dollars: Money };
   /** Serving compute cost ($B/yr) at the rental price of an H100e. */
   runCost: Money;
   /** Cost and price per work-hour ($; Chat: per subscriber-month), margin 1 − cost/price, share sold at the value cap,
-   *  AI work-hours a year asked for and servable (sector products), users and subscribers (Chat). */
+   *  AI work-hours a year its buyers ask for and that it serves (sector products), users and subscribers (Chat). */
   cost: number;
   price: number;
   margin: number;
   valueCapped: number;
   hours: number;
-  capHours: number;
+  served: number;
   users?: number;
   subs?: number;
   monitorOverhead: number;
@@ -68,9 +63,10 @@ export interface ProductRead {
 
 /** TIERS / RD-P01a: one real model of a sector product's lineup (`id` its version). `gap` OOM of its work fit (SWE)
  *  below the main model's; `ratio` its FLOP per token ÷ the main model's (its price per token ÷ the main model's at the
- *  product's markup); `price` $ per work-hour (demand-weighted; for a tier that sells
- *  nothing, the main model's × ratio); `share` of the product's work-hours. */
-export interface LineupRow { kind: TierKind; id: string; name: string; params: number; ratio: number; gap: number; hours: number; share: number; price: number }
+ *  product's markup); `price` $ per work-hour (demand-weighted; for a model that sells nothing, the main model's × ratio);
+ *  `hours` the work-hours a year it serves and `share` its part of the product's served work-hours; `need` its buyers'
+ *  serving need and `servedH100e` what the queue gives them (H100e incl. the monitor). */
+export interface LineupRow { kind: TierKind; id: string; name: string; params: number; ratio: number; gap: number; hours: number; share: number; price: number; need: number; servedH100e: number }
 
 /** TIERS: the lineup rows of a sector product from its revenue readout. */
 function lineupRows(s: GameStateV2, d: Deployment, x: DeploymentRevenue): LineupRow[] | undefined {
@@ -78,19 +74,20 @@ function lineupRows(s: GameStateV2, d: Deployment, x: DeploymentRevenue): Lineup
   const v = versionById(s, d.versionId);
   if (!v) return undefined;
   const nT = v.params ?? s.player.models.bases.find((b) => b.id === v.baseId)?.params ?? REFERENCE_BASE.params;
-  const rows: Omit<LineupRow, 'hours' | 'share' | 'price'>[] = [{ kind: 'model', id: v.id, name: v.name, params: nT, ratio: 1, gap: 0 }];
+  const rows: Omit<LineupRow, 'hours' | 'share' | 'price' | 'need' | 'servedH100e'>[] = [{ kind: 'model', id: v.id, name: v.name, params: nT, ratio: 1, gap: 0 }];
   // RD-P01a: then the product's real lineup entries (no phantom students).
   for (const m of lineupVersions(s, d)) {
     const nM = m.params ?? s.player.models.bases.find((b) => b.id === m.baseId)?.params ?? REFERENCE_BASE.params;
     rows.push({ kind: 'mini', id: m.id, name: m.name, params: nM, ratio: flopPerToken(s, m) / flopPerToken(s, v), gap: workFit(s, v, 'SWE').fit - workFit(s, m, 'SWE').fit });
   }
   const t = x.tiers ?? [];
-  const H = t.reduce((a, y) => a + y.hours, 0);
+  const H = t.reduce((a, y) => a + y.served, 0);
   const p0 = t[0] && t[0].hours > 0 ? (t[0].dem * 1e9) / t[0].hours : x.pricePerHour;
   return rows.map((r, k) => {
     const y = t[k];
-    const hours = y?.hours ?? 0;
-    return { ...r, hours, share: H > 0 ? hours / H : k === 0 ? 1 : 0, price: hours > 0 ? (y!.dem * 1e9) / hours : p0 * r.ratio };
+    const asked = y?.hours ?? 0;
+    const hours = y?.served ?? 0;
+    return { ...r, hours, share: H > 0 ? hours / H : k === 0 ? 1 : 0, price: asked > 0 ? (y!.dem * 1e9) / asked : p0 * r.ratio, need: y?.needH100e ?? 0, servedH100e: y?.servedH100e ?? 0 };
   });
 }
 
@@ -310,13 +307,15 @@ function providerName(s: GameStateV2, key: string): string {
   return s.rivals.find((r) => r.core.id === key)?.core.name ?? key;
 }
 
-/** Spend-weighted share of each provider in the segment a product sells into (consumer, all sectors, or GOV/MIL), and
- *  the player's customer view there (B2). */
-export function segmentShares(s: GameStateV2, mix: WorldMix, channel: Deployment['channel'], pi: number): { shares: number[]; cust: CustomerView } {
+/** Spend-weighted share of each provider among the buyers a product sells to (Chat: consumers; a business product: its own
+ *  market, MARKET-V4 V3; 'business': the three business markets together), and the player's customer view there (B2):
+ *  per region and sector the market's customer stock and target, weighted by the market's spend. */
+export function segmentShares(s: GameStateV2, mix: WorldMix, channel: Deployment['channel'] | 'business', pi: number): { shares: number[]; cust: CustomerView } {
   const n = mix.providers.length;
   const acc = new Array<number>(n).fill(0);
   const segs: CustomerSeg[] = [];
   let tot = 0;
+  const groups = BUYER_GROUP_IDS.filter((g) => channel === 'business' || GROUP_CHANNEL[g] === channel);
   for (const r of REGIONS) {
     if (channel === 'consumer') {
       const cs = consumerSpend(s, mix, r);
@@ -326,12 +325,13 @@ export function segmentShares(s: GameStateV2, mix: WorldMix, channel: Deployment
       if (pi >= 0 && CONSUMER_MKT.adults[r] > 0) segs.push({ r, seg: 'consumer', w: cs, stock: cm.share[pi], target: cm.target[pi], tauDays: TAU_DAYS.consumer });
       continue;
     }
-    for (const def of SECTORS) {
-      const m = mix.sec[r][def.id];
-      const sp = sectorSpend(mix, r, def.id);
+    for (const def of SECTORS) for (const g of groups) {
+      const x = mix.sec[r][def.id].mk[g];
+      if (!x) continue;
+      const sp = marketSpendOf(x);
       tot += sp;
-      for (let i = 0; i < n; i++) acc[i] += sp * m.share[i];
-      if (pi >= 0) segs.push({ r, seg: def.id, w: sp, stock: m.share[pi], target: m.target[pi], tauDays: GOV_SECTORS.has(def.id) ? TAU_DAYS.gov : TAU_DAYS.sector });
+      for (let i = 0; i < n; i++) acc[i] += sp * x.share[i];
+      if (pi >= 0) segs.push({ r, seg: def.id, w: sp, stock: x.share[pi], target: x.target[pi], tauDays: GOV_SECTORS.has(def.id) ? TAU_DAYS.gov : TAU_DAYS.sector });
     }
   }
   return { shares: acc.map((x) => (tot > 0 ? x / tot : 0)), cust: customerOf(segs) };
@@ -359,7 +359,7 @@ export function productReadouts(s: GameStateV2, mix: WorldMix = worldMix(s), rd:
   for (const d of paidDeployments(s)) {
     const x = rd.deps.find((r) => r.id === d.id);
     if (!x) continue;
-    const segKey = d.channel === 'consumer' ? 'c' : 's';
+    const segKey = d.channel;
     let seg = shareCache.get(segKey);
     if (!seg) {
       seg = segmentShares(s, mix, d.channel, pi);
@@ -373,12 +373,12 @@ export function productReadouts(s: GameStateV2, mix: WorldMix = worldMix(s), rd:
     });
     out.set(d.id, {
       id: d.id, channel: d.channel, revenue: x.revenue, demand: x.demand,
-      share: pi >= 0 ? sh[pi] : 0, rival, bound: x.bound, rpH: x.rpH,
-      needH100e: x.needH100e, servedH100e: x.servingH100e, cutH100e: x.cutH100e, unserved: Math.max(0, x.demand - x.revenue), turnedAway: x.turnedAway, spillIn: x.spillIn,
+      share: pi >= 0 ? sh[pi] : 0, rival, bound: x.bound,
+      needH100e: x.needH100e, servedH100e: x.servingH100e, cutH100e: x.cutH100e, unserved: Math.max(0, x.demand - x.revenue), turnedAway: x.turnedAway,
       runCost: Math.min(x.servingH100e, x.needH100e) * tco,
       cost: d.channel === 'consumer' ? x.subCost ?? 0 : x.costPerHour, price: d.channel === 'consumer' ? x.subPrice ?? 0 : x.pricePerHour,
       margin: (d.channel === 'consumer' ? x.subPrice ?? 0 : x.pricePerHour) > 0 ? 1 - (d.channel === 'consumer' ? (x.subCost ?? 0) / (x.subPrice ?? 1) : x.costPerHour / x.pricePerHour) : 0,
-      valueCapped: x.valueCapped, hours: x.hours, capHours: x.capHours, ...(x.users !== undefined ? { users: x.users, subs: x.subs } : {}),
+      valueCapped: x.valueCapped, hours: x.hours, served: x.served, ...(x.users !== undefined ? { users: x.users, subs: x.subs } : {}),
       monitorOverhead: monitorOverhead(s, d),
       catchRate: d.monitorId ? catchRate(s, versionById(s, d.versionId), productMonitorVersion(s, d), false, true).rate : 0,
       markup: x.costPerHour > 0 ? x.pricePerHour / x.costPerHour : 1, econ: econOf(x, going, playerGap(mix, pi)),
@@ -418,6 +418,27 @@ export interface EditPreview {
   allAfter: Map<string, ProductRead>;
   rdBefore: RevenueReadout;
   rdAfter: RevenueReadout;
+  /** The edited product's models whose buyers would need more serving compute than is available to them with the edit
+   *  (shortOf), over the same year. */
+  short: ModelShort[];
+}
+
+/** A model of a product whose buyers need more serving compute than the queue gives them: its name, their need and what is
+ *  available to them (H100e incl. the monitor; Chat: its paying users). */
+export interface ModelShort { id: string; name: string; need: number; available: number }
+
+/** The models of a product readout whose buyers are short of serving compute (by more than 5% of their need). */
+export function shortOf(s: GameStateV2, r: ProductRead | undefined): ModelShort[] {
+  if (!r) return [];
+  const short = (need: number, got: number) => need - got > Math.max(1, 0.05 * need);
+  if (r.channel === 'consumer') {
+    const need = r.econ.needPaid;
+    const got = need - r.econ.cutPaid;
+    const d = s.player.deployments.find((x) => x.id === r.id);
+    const v = d ? versionById(s, d.versionId) : undefined;
+    return v && short(need, got) ? [{ id: v.id, name: v.name, need, available: Math.max(0, got) }] : [];
+  }
+  return (r.lineup ?? []).filter((x) => short(x.need, x.servedH100e)).map((x) => ({ id: x.id, name: x.name, need: x.need, available: x.servedH100e }));
 }
 
 /** MK-12: today's market readouts (mix, revenue, product readouts), computed once and passed to every card and preview
@@ -467,8 +488,9 @@ export function previewDeployments(s: GameStateV2, deps: Deployment[], id: strin
   const rd1 = revenueReadout(s2, mix1);
   const before = base.ahead?.years === years ? base.ahead : (base.ahead = readAhead(s, base.mix, base.rd, years));
   const after = readAhead(s2, mix1, rd1, years);
+  const a = after.reads.get(id);
   return {
-    before: before.reads.get(id), after: after.reads.get(id), totalBefore: before.rd.total, totalAfter: after.rd.total, fromDay: s.time.day + 1, years,
-    allBefore: before.reads, allAfter: after.reads, rdBefore: before.rd, rdAfter: after.rd,
+    before: before.reads.get(id), after: a, totalBefore: before.rd.total, totalAfter: after.rd.total, fromDay: s.time.day + 1, years,
+    allBefore: before.reads, allAfter: after.reads, rdBefore: before.rd, rdAfter: after.rd, short: shortOf(s2, a),
   };
 }

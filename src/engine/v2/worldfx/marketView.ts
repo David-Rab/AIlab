@@ -27,7 +27,7 @@ import { flopPerToken } from '../departments/workfit';
 import { CONSUMER_MKT } from '../../../data/v2/serving';
 import { freeTierVersion, lineupVersions, serveDollarsPerHour } from './serving';
 import { servingPool } from './revenue';
-import { marketBase, segmentShares, type MarketBase, type ProductRead } from './productView';
+import { marketBase, segmentShares, type MarketBase, type ModelShort, type ProductRead } from './productView';
 
 /** A share of hours below this counts as "sells nothing" on the card. */
 export const SELLS_NOTHING = 0.005;
@@ -107,12 +107,11 @@ export interface ProductCard {
   chat?: { users: number; paying: number; price: number; cap: number; atCap: boolean; going: number; gap: number; allowance: number; atLimit: number; freeAtLimit: number; freeNeed: number;
     /** The model free users get (the cheapest to serve in the lineup) and what serving them costs a year ($B). */
     freeModel: string; freeCost: number };
-  /** Business: work done (AI work-hours a year, served, incl. buyers taken from your other products), the average price
-   *  per work-hour (revenue ÷ work done), and the parts for its tooltip. */
+  /** Business: work done (AI work-hours a year, served), the average price per work-hour (revenue ÷ work done) and each
+   *  model's price, for its tooltip. */
   work?: {
     hours: number; avgPrice: number;
     perModel: { name: string; price: number }[];
-    fromOwn: number;
   };
   /** Serving compute (H100e): needed, served, short by; Chat: whether free users are rate-limited, paying users short. */
   compute: { need: number; served: number; short: number; spare: number; freeLimited?: boolean; payingShort?: boolean };
@@ -145,11 +144,9 @@ export function moneyOf(r: ProductRead): MoneyLine {
   return { profit, revenue: r.revenue, servingCost: r.runCost, margin: r.revenue > 0 ? profit / r.revenue : 0 };
 }
 
-/** Work done (AI work-hours a year): the served share of its work-hours, plus those taken in from your other products.
- *  0 for Chat. */
+/** Work done (AI work-hours a year): the work-hours its buyers ask for that it serves. 0 for Chat. */
 export function workDoneOf(r: ProductRead): number {
-  if (r.channel === 'consumer') return 0;
-  return Math.min(r.hours, r.capHours) + r.spillIn.hours;
+  return r.channel === 'consumer' ? 0 : r.served;
 }
 
 /** Measured level range over your live (not retired) models, for the skill bars. */
@@ -245,7 +242,6 @@ export function productCardView(s: GameStateV2, id: string, base: MarketBase = m
     card.work = {
       hours, avgPrice: hours > 0 ? ((r.revenue - e.partnerRevenue) * 1e9) / hours : r.price, // $B a year ÷ work-hours a year
       perModel: (r.lineup ?? []).map((x) => ({ name: x.name, price: x.price })),
-      fromOwn: r.spillIn.hours,
     };
   }
   return card;
@@ -264,9 +260,8 @@ export interface ProductsStrip {
   money: MoneyLine;
   /** Serving compute (H100e): the products' compute (pool), what they need, short by (Σ each product's need − served). */
   compute: { pool: number; need: number; short: number };
-  /** Buyers turned away by all products ($B/yr at their list prices) and the part your other products took ($B/yr at
-   *  their prices). */
-  turnedAway: { dollars: Money; hours: number; subs: number; keptByYou: Money };
+  /** Buyers turned away by all products ($B/yr at their list prices). */
+  turnedAway: { dollars: Money; hours: number; subs: number };
   /** Your share of business buyers' AI spend (all sectors and regions, spend-weighted customer stock), where it is heading
    *  (the target share) and in how many days it gets there if the target held (Infinity: more than 3 years); the top
    *  rival's share. */
@@ -287,10 +282,8 @@ export function productsStrip(s: GameStateV2, base: MarketBase = marketBase(s)):
     short += Math.max(0, r.needH100e - r.servedH100e);
   }
   const T = base.rd.turnedAway;
-  let kept = 0;
-  for (const k in T.to) if (s.player.deployments.some((d) => d.id === k)) kept += T.to[k].dollars;
   const pi = base.mix.providers.findIndex((p) => p.key === 'player');
-  const seg = segmentShares(s, base.mix, 'enterprise', pi);
+  const seg = segmentShares(s, base.mix, 'business', pi);
   let rival: ProductsStrip['business']['rival'];
   base.mix.providers.forEach((p, i) => {
     if (p.lab === 'player') return;
@@ -299,7 +292,7 @@ export function productsStrip(s: GameStateV2, base: MarketBase = marketBase(s)):
   return {
     money: { profit: revenue - cost, revenue, servingCost: cost, margin: revenue > 0 ? (revenue - cost) / revenue : 0 },
     compute: { pool: servingPool(s), need, short },
-    turnedAway: { dollars: T.dollars, hours: T.hours, subs: T.subs, keptByYou: kept },
+    turnedAway: { dollars: T.dollars, hours: T.hours, subs: T.subs },
     business: { share: pi >= 0 ? seg.shares[pi] : 0, target: seg.cust.target, days: seg.cust.days, rival },
   };
 }
@@ -326,8 +319,9 @@ function sumOf(rs: Map<string, ProductRead>, tco: number): MarketNumbers {
 const diff = (a: MarketNumbers, b: MarketNumbers): MarketNumbers => ({ profit: a.profit - b.profit, revenue: a.revenue - b.revenue, hours: a.hours - b.hours, paying: a.paying - b.paying, need: a.need - b.need, turnedAway: a.turnedAway - b.turnedAway });
 
 /** The change a year of one edit (after − today): on the edited product and on all your products together (an edit
- *  moves buyers and serving compute between your products), with the edited product's numbers after; `allServed`:
- *  after the edit it turns no buyers away. `blocked`: why the edit is not allowed (then no numbers). */
+ *  moves serving compute between your products), with the edited product's numbers after; `allServed`: after the edit it
+ *  turns no buyers away; `short`: its models whose buyers would need more serving compute than is available to them.
+ *  `blocked`: why the edit is not allowed (then no numbers). */
 export interface EditDelta {
   changes: ProductChanges;
   blocked?: string;
@@ -335,13 +329,14 @@ export interface EditDelta {
   all: MarketNumbers;
   after: MarketNumbers;
   allServed: boolean;
+  short: ModelShort[];
   fromDay: number;
 }
 
 /** Preview one edit through previewEdit (the revenue system's path on the edited state). */
 export function editDelta(s: GameStateV2, id: string, changes: ProductChanges, base: MarketBase = marketBase(s)): EditDelta {
   const d = s.player.deployments.find((x) => x.id === id);
-  const z = { changes, product: { ...ZERO }, all: { ...ZERO }, after: { ...ZERO }, allServed: false, fromDay: s.time.day + 1 };
+  const z = { changes, product: { ...ZERO }, all: { ...ZERO }, after: { ...ZERO }, allServed: false, short: [], fromDay: s.time.day + 1 };
   if (!d) return { ...z, blocked: 'Unknown product' };
   const why = editBlock(s, d, changes);
   if (why) return { ...z, blocked: why };
@@ -351,7 +346,7 @@ export function editDelta(s: GameStateV2, id: string, changes: ProductChanges, b
   return {
     changes, product: diff(after, numbersOf(pv.before, tco)), all: diff(sumOf(pv.allAfter, tco), sumOf(pv.allBefore, tco)), after,
     allServed: !!pv.after && pv.after.turnedAway.hours + pv.after.turnedAway.subs < 1 && pv.after.needH100e <= pv.after.servedH100e * 1.0001,
-    fromDay: pv.fromDay,
+    short: pv.short, fromDay: pv.fromDay,
   };
 }
 

@@ -28,10 +28,10 @@ import {
 } from '../../../engine/v2';
 import type {
   Channel, Deployment, FeatureKind, GameStateV2, ModelVersion, PriceStance, ProductChanges, ProductRead,
-  ProductCard, ProductsStrip, EditDelta, LineupOption, LineupCardRow, ToolOnProduct, MarketNumbers,
+  ProductCard, ProductsStrip, EditDelta, LineupOption, LineupCardRow, ToolOnProduct, MarketNumbers, ModelShort,
 } from '../../../engine/v2';
 import { store, useV2 } from '../store';
-import { ActBtn, Limit, Term, Tip, TipCard, type Params } from '../ui';
+import { ActBtn, Limit, Rich, Term, Tip, TipCard, type Params } from '../ui';
 import { PanelHead, Ref } from '../kit';
 import * as F from '../fmt';
 import { ICON } from '../icons';
@@ -210,9 +210,8 @@ function Strip({ strip, cards }: { strip: ProductsStrip; cards: ProductCard[] })
       ...cards.filter((c) => c.compute.short > 0.5).map((c) => ({ label: `${c.name} short by`, value: `${F.h100e(c.compute.short)} H100e` }))]}>
     {'What your products\' buyers need against the compute the products get (your [[split|compute allocation]] on LAB). A product short of it keeps its price and serves only what it can: the rest of its buyers are [[turnedAway|turned away]].'}</TipCard>;
   const awayTip = () => <TipCard title={<Term id="turnedAway">Buyers turned away</Term>} value={F.money(strip.turnedAway.dollars, { perYear: true })}
-    rows={[...cards.filter((c) => c.turnedAway.dollars > 0.0005).map((c) => ({ label: c.name, value: F.money(c.turnedAway.dollars, { perYear: true }) })),
-      { label: 'Taken by your other products', value: F.money(strip.turnedAway.keptByYou, { perYear: true }) }]}>
-    At each product&apos;s list price, a year: buyers it could not serve for want of serving compute. They buy from their next choice: a rival, another product of yours, or no AI.</TipCard>;
+    rows={cards.filter((c) => c.turnedAway.dollars > 0.0005).map((c) => ({ label: c.name, value: F.money(c.turnedAway.dollars, { perYear: true }) }))}>
+    At each product&apos;s list price, a year: buyers it could not serve for want of serving compute. They buy from their next choice: a rival with room, or no AI.</TipCard>;
   const shareTip = () => <TipCard title={<Term id="segmentShare">Your share of business buyers&apos; AI spend</Term>} value={`${F.pct(b.share, 1)} → ${F.pct(b.target, 1)}`}
     rows={[{ label: 'Now', value: F.pct(b.share, 1) }, { label: <Term id="targetShare">Where buyers are heading</Term>, value: F.pct(b.target, 1), tone: moving ? (lose ? 'neg' : 'pos') : 'neutral' },
       { label: 'Time to get there', value: !moving ? 'there now' : Number.isFinite(b.days) ? about(b.days) : 'more than 3 yr' },
@@ -332,9 +331,7 @@ function Tiles({ c }: { c: ProductCard }) {
   const wk = c.work!;
   return (
     <div className="kv3">
-      <Tip as="div" content={() => <TipCard title={<Term id="productWork">Work done</Term>} value={`${F.count(wk.hours)} work-hours a year`} rows={[
-        ...(wk.fromOwn > 0.5 ? [{ label: 'Taken from your other products', value: `${F.count(wk.fromOwn)} h` }] : []),
-      ]}>{'Work-hours a year its buyers get done with it and pay for, served: labour-equivalent hours of work, however many of their own hours they spent directing it ([[workLeverage|work per hour using AI]]). Business buys nothing else, so this is the one quantity counted here.'}</TipCard>}>
+      <Tip as="div" content={() => <TipCard title={<Term id="productWork">Work done</Term>} value={`${F.count(wk.hours)} work-hours a year`}>{'Work-hours a year its buyers get done with it and pay for, served: labour-equivalent hours of work, however many of their own hours they spent directing it ([[workLeverage|work per hour using AI]]). Business buys nothing else, so this is the one quantity counted here.'}</TipCard>}>
         <div className="k">Work done</div><div className="v" data-test={`prod-hours.${c.id}`}>{F.count(wk.hours)}</div><div className="s">work-hours a year, served</div>
       </Tip>
       <Tip as="div" content={() => <TipCard title={<Term id="hourPrice">Price per work-hour</Term>} value={`${usd(wk.avgPrice)}/work-h`} rows={[
@@ -525,6 +522,9 @@ function LaunchCard({ s, ch }: { s: GameStateV2; ch: Ch4 }) {
   );
 }
 
+/** A model whose buyers would need more serving compute than is available to them, in player words. */
+const shortWords = (x: ModelShort) => `${x.name}'s buyers would need ${F.h100e(x.need)} H100e; about ${F.h100e(x.available)} is available to them.`;
+
 // ───────── L2: the lineup popover (M13) ─────────
 function LineupPop({ s, at, base, close }: { s: GameStateV2; at: PopAt; base: MarketBase; close: () => void }) {
   const d = s.player.deployments.find((x) => x.id === at.id);
@@ -563,7 +563,8 @@ function LineupPop({ s, at, base, close }: { s: GameStateV2; at: PopAt; base: Ma
       r(<Term id="servingCompute">Serving compute need</Term>, (n) => n.need, (v) => `${F.count(v, true)} H100e`, false),
       r(<Term id="turnedAway">Buyers turned away</Term>, (n) => n.turnedAway, (v) => F.money(v, { signed: true }), false),
     ]} footer={`The average of the year from ${fmtDate(dateOf(s, dl.fromDay))} with the change, against the average year without it.`}>
-      {'Over the coming year as buyers move: your share of buyers, the paid share and list prices each move toward where the change sends them, at their usual speed. Your other products gain or lose buyers and serving compute too: "all products" is the change to your lab.'}</TipCard>;
+      <Rich text={'Over the coming year as buyers move: your share of buyers, the paid share and list prices each move toward where the change sends them, at their usual speed. Your products share one [[servingCompute|serving compute]] queue, so the others gain or lose compute too: "all products" is the change to your lab.'} />
+      {dl.short.map((x) => <div key={x.id} className="tone-neg"><Rich text={`${shortWords(x)} Your compute serves the buyers who pay most per H100e first; the rest are [[turnedAway|turned away]].`} /></div>)}</TipCard>;
   };
   return (
     <div className={`lu-pop ${at.side}`} data-test="lu-pop" data-mode={at.mode} style={{ left: at.x, top: at.y, width: POP_W, ['--ay' as string]: `${at.arrowY}px` }}>
@@ -583,6 +584,7 @@ function LineupPop({ s, at, base, close }: { s: GameStateV2; at: PopAt; base: Ma
             {o.delta.blocked ? <span className="n bad span3">{o.delta.blocked}</span> : cells(o.delta)}
           </button>
           {short && o.delta.allServed && !o.delta.blocked && <div className="pnote"><CircleCheck size={12} /> all buyers served</div>}
+          {!o.delta.blocked && o.delta.short.map((x) => <div key={x.id} className="pnote warn" data-test={`lu-short.${x.id}`}><TriangleAlert size={12} /> {shortWords(x)}</div>)}
         </Tip>
       ))}
       {rm && (

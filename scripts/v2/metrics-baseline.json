@@ -165,16 +165,11 @@
       "src/engine/v2/world/usgov.ts::stepUsgov": 29,
       "src/engine/v2/worldfx/actions.ts::preview#2": 17,
       "src/engine/v2/worldfx/control.ts::updateControl": 26,
-      "src/engine/v2/worldfx/mix.ts::cb#13": 53,
-      "src/engine/v2/worldfx/mix.ts::computeMix": 30,
+      "src/engine/v2/worldfx/mix.ts::computeMix": 28,
       "src/engine/v2/worldfx/mix.ts::providersOf": 22,
-      "src/engine/v2/worldfx/productView.ts::productReadouts": 24,
-      "src/engine/v2/worldfx/revenue.ts::applyRevenue": 20,
-      "src/engine/v2/worldfx/revenue.ts::ration": 75,
-      "src/engine/v2/worldfx/revenue.ts::revenueReadout": 25,
-      "src/engine/v2/worldfx/revenue.ts::servingSplit": 16,
+      "src/engine/v2/worldfx/productView.ts::productReadouts": 23,
       "src/engine/v2/worldfx/robots.ts::advanceRobots": 18,
-      "src/engine/v2/worldfx/sectors.ts::updateRegion": 20,
+      "src/engine/v2/worldfx/sectors.ts::updateRegion": 19,
       "src/ui/v2/end/EndScreen.tsx::Tiles": 16,
       "src/ui/v2/end/EndScreen.tsx::Why": 19,
       "src/ui/v2/kit.tsx::lineAmt": 17,
@@ -231,7 +226,7 @@
   "escapes": {
     "asUnknownAs": 9,
     "any": 0,
-    "nonNull": 255,
+    "nonNull": 253,
     "tsDirectives": 0
   }
 }

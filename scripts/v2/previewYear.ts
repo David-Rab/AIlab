@@ -17,7 +17,7 @@ import { join } from 'node:path';
 import { deserialize } from '../../src/engine/v2/core/save';
 import { DOMAIN_IDS } from '../../src/data/v2/calibration';
 import { CHIP_HOURS_PER_YEAR } from '../../src/data/v2/workTypes';
-import { advanceCustomers, worldMix, yearMeanBuyers, yearMeanFrac, yearMeanPrices } from '../../src/engine/v2/worldfx/mix';
+import { advanceCustomers, marketSeg, worldMix, yearMeanBuyers, yearMeanFrac, yearMeanPrices } from '../../src/engine/v2/worldfx/mix';
 import { revenueReadout } from '../../src/engine/v2/worldfx/revenue';
 import { editDelta, productCardView } from '../../src/engine/v2/worldfx/marketView';
 import { marketBase, previewDeployments } from '../../src/engine/v2/worldfx/productView';
@@ -26,6 +26,8 @@ import type { GameStateV2, ModelVersion } from '../../src/engine/v2/types';
 import { FIXTURE_DIR, check, finish } from './lib';
 
 const RAW = readFileSync(join(FIXTURE_DIR, 'day400.json'), 'utf8');
+/** The US Software small firms' market (the API's buyers): its customer stock. */
+const SEG = marketSeg('SOFT', 'small');
 const fresh = (): GameStateV2 => {
   const s = deserialize(RAW);
   s.player.policies.upgradeToNewest = false;
@@ -48,7 +50,7 @@ const rel = (a: number, b: number) => Math.abs(a - b) / Math.max(1e-9, Math.abs(
   const goingKey = Object.keys(going0)[0];
   const trace = { cust: [] as number[], paid: [] as number[], going: [] as number[] };
   for (let d = 0; d < 365; d++) {
-    trace.cust.push(t.world.fx.cust.US.SOFT.player ?? 0);
+    trace.cust.push(t.world.fx.cust.US[SEG].player ?? 0);
     trace.paid.push(t.world.fx.paid.US.player ?? 0);
     trace.going.push(t.world.fx.going!.SOFT!.player[goingKey]);
     advanceCustomers(t, mix, 1 / 365, rd.served);
@@ -56,7 +58,7 @@ const rel = (a: number, b: number) => Math.abs(a - b) / Math.max(1e-9, Math.abs(
   const buyers = yearMeanBuyers(s, mix, 1, rd.served);
   const prices = yearMeanPrices(s, mix, 1);
   const pairs: [string, number, number, number][] = [
-    ['customer stock (US software)', meanOf(trace.cust), buyers.cust.US.SOFT.player ?? 0, Math.abs(s.world.fx.cust.US.SOFT.player - (rd.served.sec.US.SOFT?.[pi] ?? mix.sec.US.SOFT.target[pi]))],
+    ['customer stock (US software, small firms)', meanOf(trace.cust), buyers.cust.US[SEG].player ?? 0, Math.abs(s.world.fx.cust.US[SEG].player - (rd.served.sec.US[SEG]?.[pi] ?? mix.sec.US.SOFT.mk.small!.target[pi]))],
     ['paid share (US Chat)', meanOf(trace.paid), buyers.paid.US.player, Math.abs(s.world.fx.paid.US.player - mix.consumer.US.paidTarget[pi])],
     ['list price (software, API tier)', meanOf(trace.going), prices.going!.SOFT!.player[goingKey], Math.abs(going0[goingKey] - mix.going.SOFT.target[pi][mix.going.SOFT.key[pi].indexOf(goingKey)])],
   ];
@@ -119,10 +121,10 @@ function withModel(s: GameStateV2, dG: number, k: number): string {
   const edited = structuredClone(s);
   edited.player.deployments.find((x) => x.id === id)!.versionId = 'VTEST';
   const mixE = worldMix(edited);
-  const meanCust = (st: GameStateV2, m: ReturnType<typeof worldMix>) => yearMeanBuyers(st, m, 1, revenueReadout(st, m).served).cust.US.SOFT.player ?? 0;
+  const meanCust = (st: GameStateV2, m: ReturnType<typeof worldMix>) => yearMeanBuyers(st, m, 1, revenueReadout(st, m).served).cust.US[SEG].player ?? 0;
   const without = meanCust(s, base.mix);
   const withE = meanCust(edited, mixE);
-  check(withE > without, 'B a better model at the same cost: over the year its buyers move toward it (US software customer stock, year mean)', `${withE.toFixed(4)} with the edit vs ${without.toFixed(4)} without`);
+  check(withE > without, 'B a better model at the same cost: over the year its buyers move toward it (US software small firms customer stock, year mean)', `${withE.toFixed(4)} with the edit vs ${without.toFixed(4)} without`);
   const dl = editDelta(s, id, { versionId: 'VTEST' }, base);
   check(dl.product.hours > 0 && dl.product.revenue > 0, 'B a better model at the same cost: more work done and more revenue over the year', `Δwork ${(dl.product.hours / 1e9).toFixed(3)}B h, Δrevenue ${dl.product.revenue.toFixed(3)} $B`);
 }

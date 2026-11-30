@@ -6,13 +6,15 @@
 //              (1 − w_PHYS)·Σ share·a_cog + w_PHYS·σ((Le_PHYS − fMid − θ_s)/fSpread)
 //   3 K      = Σ share·σ(ln(Wage·W0 / (price + Wage·W0/λ))/0.7)   the cost gate on each provider's price per work-hour
 //              and the review each work-hour takes (worldfx/serving.ts buyerCostOf)
-//   4 A*     = Σ share_i·a_i·K_i·(1 − R)·u_i ≈ F·K·(1 − R)   design/MARKET-V4.md "Demand" (worldfx/use.ts aiWorkTargets):
+//   4 A*     = Σ share_i·a_i·K_i·(1 − R)·u_i ≈ F·K·(1 − R)   design/MARKET-V4.md "Demand" (worldfx/use.ts aiWorkTargets), per
+//              buyer market (small firms / large organisations / vetted buyers, worldfx/mix.ts MarketMix: each keeps its own work):
 //              a_i provider i's coverage, u_i its autonomy (ATTENDED_AI_SHARE where a person attends every AI work-hour:
 //              no Agent mode, the no-drop-in policy, the US human-in-the-loop law); R = R0·frictionScale + policy +
 //              incidents − certification
-//   5 A     += (p + q'·A/A*)(A* − A)/365·DiffMult   A the share of the sector's work-hours AI does (p, q: R16's ×
-//              ECON.bassFit, CAL2-X; q' + the AGENCY term + Mansfield's profitability term a·π_ref·(v/v0 − 1), CAL3-A);
-//              A* < A → decays at 0.5/yr; A starts at A* (initSectorStart)
+//   5 A     += (p + q'·A/A*)(A* − A)/365·DiffMult   per market, Am_g the share of the market's work-hours AI does (p, q:
+//              R16's × ECON.bassFit, CAL2-X; q' + the market's AGENCY term + Mansfield's profitability term
+//              a·π_ref·(v/v0 − 1), CAL3-A); A* < A → decays at 0.5/yr; each starts at its A* (initSectorStart). The sector's A
+//              and A* (jobs, readouts) are Σ w_g·Am_g and Σ w_g·A*_g
 //     W     += (p + q'·W/W*)(W* − W)/365·DiffMult   workers using AI at work, W* = W_b + (1 − W_b)·F (A2a,
 //              worldfx/use.ts); person-hours of use P = W·h_s·E0·2000 (readouts and Chat only)
 //   6 (no substitution share: AI's work is A itself)
@@ -32,7 +34,7 @@ import type {
 import { initialControl, updateControl } from './control';
 import { G_BASE } from './economy';
 import { fireHeadlines } from './headlines';
-import { worldMix, type WorldMix } from './mix';
+import { BUYER_GROUP_IDS, playerCustomerParts, worldMix, type WorldMix } from './mix';
 import { preLlmCover, reachTarget } from './serving';
 import { CONSUMER_MKT } from '../../../data/v2/serving';
 import { aiWorkTargets, costReduction, demandExpansion, workerTarget } from './use';
@@ -108,12 +110,12 @@ function sectorState(def: SectorDef, r: RegionId, le: Record<DomainId, number>, 
   const hireRate = clamp01(1 - ECON.hireSlope * Math.max(0, F - F_PRE_START[def.id]));
   // A2a: the workers' use stock starts at its ceiling (the measured share of workers using AI at work).
   const W = workerTarget(def, r, F);
-  return { F, K: 0, R, Astar: 0, A: 0, W, E: E0, E0, hireRate, binding: 'diffusion' };
+  return { F, K: 0, R, Astar: 0, A: 0, Am: {}, W, E: E0, E0, hireRate, binding: 'diffusion' };
 }
 
 /** The start state's AI work (core/init, after the customer stocks): per sector × region F, K and the target A* on the
- *  day-0 market, A at A* (so the start neither grows nor decays by construction; MARKET-V4 B5 calibration) and employment
- *  at its target, so the start makes no day-1 layoffs. */
+ *  day-0 market, each market's A at its A* (so the start neither grows nor decays by construction; MARKET-V4 B5
+ *  calibration) and employment at its target, so the start makes no day-1 layoffs. */
 export function initSectorStart(s: GameStateV2) {
   const mix = worldMix(s);
   for (const r of REGIONS) for (const def of SECTORS) {
@@ -122,10 +124,18 @@ export function initSectorStart(s: GameStateV2) {
     st.F = m.F;
     st.K = m.K;
     st.Astar = m.Astar;
+    st.Am = {};
+    for (const g of BUYER_GROUP_IDS) if (m.mk[g]) st.Am[g] = m.mk[g]!.Astar;
     st.A = m.Astar;
     st.E = employmentTarget(def, r, st.E0, st.A, m.pCost);
     st.binding = bindingOf(st.F, st.K, st.R, st.A, st.Astar);
   }
+}
+
+/** Set a sector's AI share of the work to `A` in every buyer market (constructed states: checks and estimates). */
+export function setAiShare(st: SectorState, A: number) {
+  st.A = A;
+  st.Am = { small: A, large: A, vetted: A };
 }
 
 /** E = E0·(1 − A)(1 + η·CR), floored (R16 §1A.2 step 7): A the share of the sector's work-hours AI does; CR = A·(1 −
@@ -216,6 +226,26 @@ export function retrainOf(s: GameStateV2): number {
   return Math.min(0.5, (0.1 * s.player.policies.transitionFund) / 10 + (lawsInForce(s).relief ? USGOV.reliefRetrain : 0));
 }
 
+/** MARKET-V4 Demand, per buyer market (each keeps its own work): its target share of the work AI does at today's friction,
+ *  and its AI share Am moving toward it at the market's own speed (its buyers' AGENCY level and cost); the sector's A and
+ *  A* are their sums. */
+function advanceMarkets(eff: ReturnType<typeof worldTechEffects>, def: SectorDef, r: RegionId, st: SectorState, m: WorldMix['sec'][RegionId][SectorId], dt: number) {
+  let A = 0;
+  let Astar = 0;
+  for (const g of BUYER_GROUP_IDS) {
+    const x = m.mk[g];
+    if (!x) continue;
+    const star = aiWorkTargets(st.R, x.share, x.cap, x.autonomy, REGION_SCALE[r].adopt).sum;
+    const { p, q } = bassOf(eff, def, r, st, x);
+    const a = adoptStep(st.Am[g] ?? st.A, star, p, q, dt);
+    st.Am[g] = a;
+    A += x.w * a;
+    Astar += x.w * star;
+  }
+  st.A = A;
+  st.Astar = Astar;
+}
+
 /** One region's sector update. Returns US layoffs today. */
 function updateRegion(s: GameStateV2, ctx: SystemCtx, r: RegionId, mix: WorldMix): number {
   const econ = ADOPTION;
@@ -232,13 +262,11 @@ function updateRegion(s: GameStateV2, ctx: SystemCtx, r: RegionId, mix: WorldMix
     const m = mix.sec[r][def.id];
     st.F = m.F;
     st.K = m.K;
-    const certShare = r === 'US' && playerIdx >= 0 && needsCert(def.id) ? (m.share[playerIdx] ?? 0) * certifiedBuyerShare(s, def.id, m.playerProdW) : 0;
+    const certShare = r === 'US' && playerIdx >= 0 && needsCert(def.id) ? certifiedBuyerShare(s, def.id, playerCustomerParts(m, playerIdx)) : 0;
     st.R = frictionOf(s, r, def, certShare);
-    // MARKET-V4 Demand: the target share of the work AI does, at today's friction.
-    st.Astar = aiWorkTargets(st.R, m.share, m.cap, m.autonomy, REGION_SCALE[r].adopt).sum;
     const { p, q, v } = bassOf(eff, def, r, st, m);
     if (st.v0 === undefined && v > 0.05) st.v0 = v;
-    st.A = adoptStep(st.A, st.Astar, p, q, dt);
+    advanceMarkets(eff, def, r, st, m, dt);
     // A2a: workers who use AI at work (Bass at the sector's p and q toward W*; slow disadoption as for A).
     const Wstar = workerTarget(def, r, st.F);
     if (st.W < Wstar) st.W += (p + (q * st.W) / Math.max(1e-6, Wstar)) * (Wstar - st.W) * dt * econ.diffMult;

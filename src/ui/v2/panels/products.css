@@ -154,6 +154,7 @@ button.po:disabled { cursor: default; opacity: .55; }
 .po.hd3 { font-size: 11px; color: var(--text-3); letter-spacing: .05em; text-transform: uppercase; font-weight: 650; padding: 2px 6px; }
 .po.hd3 > span:nth-child(n+3) { text-align: right; }
 .pnote { font-size: 12px; color: var(--pos); padding: 0 6px 4px; margin-top: -4px; display: flex; gap: 5px; align-items: center; }
+.pnote.warn { color: var(--warn); }
 .po.rm { border-top: 1px solid var(--line); border-radius: 0; margin-top: 4px; padding-top: 9px; }
 .po.rm .mn { color: var(--neg); }
 .lu-pop .pempty { padding: 8px 6px; }

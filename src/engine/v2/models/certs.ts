@@ -25,9 +25,9 @@ export function certifiedHere(s: GameStateV2, d: Deployment, sector: SectorId): 
   const c = (d.certs ?? []).find((x) => x.sector === sector);
   return !!c && certDoneBy(c, s.time.day) && certHarnesses(s, d, sector).length > 0;
 }
-/** The part of the player's buyers in a sector who buy from a live product certified there: the sum of those
- *  products' parts of the player's hours (SectorMix.playerProdW). The sector's friction cut is this × the player's
- *  customer share × CERT_FRICTION_CUT (worldfx/sectors.ts). */
+/** The share of a sector's buyers who buy from a live product of the player's certified there: the sum of those
+ *  products' shares of the sector's buyers (worldfx/mix.ts playerCustomerParts). The sector's friction cut is this ×
+ *  CERT_FRICTION_CUT (worldfx/sectors.ts frictionOf). */
 export function certifiedBuyerShare(s: GameStateV2, sector: SectorId, prodW: Record<string, number>): number {
   let x = 0;
   for (const d of s.player.deployments) {

@@ -2,8 +2,8 @@
 // what price (V2-SPEC §3.11.1; model v3 V4: design/MODEL-V3.md §7.3–7.4, design/archive/V3-BUILD.md "V4 notes"). Owner: WS5.
 //
 // Providers: the player (RD-P03: each of its paid sector products its own seller inside the choice, sharing the
-// player's brand and access; its fit / level readouts are its best product's), the player's open-weights release, each
-// active rival's public model, and DeepCent's public model. Per sector s (its work type, worldfx/serving.ts):
+// player's brand and access), the player's open-weights release, each active rival's public model, and DeepCent's public
+// model. Per sector s (its work type, worldfx/serving.ts):
 //   offer_X   = fit (OOM), coverage a, cost and price per work-hour of X's model and its lineup's tiers. MARKET-V4 B4
 //               going-rate prices: every closed seller's tier (the player's per product, each rival's, DeepCent's) lists
 //               at the going rate for the hours it does (worldfx/prices.ts: GOING_MARKUP × the median of the OTHER labs'
@@ -12,28 +12,33 @@
 //               the player's 'share' stance takes WIN_SHARE_FRACTION of the margin. MARKET-V4 B5: Chat plans
 //               at the going rate of the other labs' cost of a paying user's month × PLAN_MARKUP (planTargets, ≤ wtp, a stock
 //               fx.planP at PRICE_TAU). Open weights: hosts at cost × OPEN_MARKUP. Business buys per work-hour only.
-//   target_X  = MARKET-V4 B5: the buyers' choice of a whole offer by ratio (worldfx/choice.ts: ∝ brand × access × gain^β,
-//               gain the value of the hours its lineup does less their price) among every provider's lineup (TIERS: its
-//               model and its real lineup models; each player product its own offer, playerProdW its part of the player's
-//               hours); MARKET-V4 V3 (B3): one choice per market (small firms → API, large firms → Enterprise, vetted
-//               buyers → Vetted; data/v2/market.ts buyerGroups), each over the offers of its own market only (every other
-//               provider's, and the player's product of that channel if it has one: no buyer falls back to another
-//               product, GROUP_CHANNEL), target and the player's split the markets' weighted sum (one customer stock per
-//               provider, M4); X's prices and costs are its customers' tier mix. Consumers: brand × access ×
-//               q^CHAT_BETA, q the free tier's coverage of consumer chat (users choose by quality, most pay nothing)
-//   share_X   = the segment's customer stock, moving toward target_X at the segment's speed (CUSTOMER_TAU)
+// Each sector × region's business work is three buyer markets (MARKET-V4 V3: small firms → API, large organisations →
+// Enterprise, vetted buyers → Vetted; data/v2/market.ts buyerGroups, weights w_g), and each keeps its own work
+// ("each market keeps its own work", designer 2026-11-30; MarketMix): per market g
+//   target_X  = the buyers' choice of a whole offer by ratio (worldfx/choice.ts: ∝ brand × access × gain^β, gain the value
+//               of the hours its lineup does less their price) among the offers on sale in g: every other provider's
+//               lineup (TIERS: its model and its real lineup models) and the player's product of g's channel, if it has one
+//               (no buyer falls back to another product, GROUP_CHANNEL)
+//   share_X   = g's customer stock (fx.cust at marketSeg), moving toward target_X at the segment's speed (CUSTOMER_TAU)
+//   offer     = X's coverage, price, cost gate and autonomy to g's buyers: its customers' tier mix there (the player's:
+//               its product of g, MK-5b, its coverage what the most capable tier bought covers)
+//   cap_X     = X's coverage (PHYS robot-bound) × its cost gate K_X = σ(ln(wage ÷ (price + wage/λ))/0.7); with its share,
+//               the friction and its autonomy (1, or ATTENDED_AI_SHARE in the US under the human-in-the-loop law and on
+//               no-drop-in products) it is X's part of g's target A*_g (worldfx/use.ts aiWorkTargets)
+//   work_X    = g's AI share Am_g (a Bass stock, worldfx/sectors.ts) × w_g × H0, split by those parts
+// Nothing in a market reads another market's, so a change to one of the player's products cannot move another market's
+// hours. The sector's numbers are the markets': share, target, A* and F, K weighted by w_g, work-hours summed.
 //   F         = (1 − w_PHYS)·Σ share·a + w_PHYS·σ((Le_PHYS − fMid − θ)/fSpread)    (PHYS stays robot-bound)
-//   K         = Σ share·σ(ln(wage ÷ (price + wage/λ))/0.7)     the cost gate on a work-hour (serving.ts buyerCostOf)
-//   cap_X     = X's coverage (PHYS robot-bound) × its cost gate; with its share, the friction and its autonomy (1, or
-//               ATTENDED_AI_SHARE in the US under the human-in-the-loop law and on no-drop-in products) it is X's part of the
-//               sector's target A* (worldfx/use.ts aiWorkTargets) and of its AI work-hours A·H0 (SectorMix.work)
-// The consumer market is the same on the consumer-chat work type, priced per subscriber-month; each provider's paid share
-// of its users is a second stock (A2b, CONSUMER_MKT.paid). prices[] are per work-hour, each tier's at most the value of an
-// hour at its level (data/v2/market.ts levelValueG).
+//   K         = Σ share·K_X
+// The consumer market is the same on the consumer-chat work type, priced per subscriber-month (users: brand × access ×
+// q^CHAT_BETA, q the free tier's coverage of consumer chat); each provider's paid share of its users is a second stock
+// (A2b, CONSUMER_MKT.paid). prices[] are per work-hour, each tier's at most the value of an hour at its level
+// (data/v2/market.ts levelValueG).
 // RD-P04: capability reaches the world by one path: each model's domain G (OOM, models/capability.ts domainScaleG; the
-// player's products with the settings ΔG their offer has; MK-5b: the player's fit, coverage and G per sector-region the
-// hours-weighted mix of the tiers its buyers buy, per market, not its best product's). SectorMix.g (share-weighted), the consumer SOCIAL G and
-// bestPublic (max) are what the Bass q, the PHYS gate, control and the tech tree read; no display levels here.
+// player's products with the settings ΔG their offer has; MK-5b: the player's fit, coverage and G in a market the
+// hours-weighted mix of the tiers its buyers buy there). Each market's share-weighted G (its Bass q factor), SectorMix.g, the
+// consumer SOCIAL G and bestPublic (max) are what the Bass q, the PHYS gate, control and the tech tree read; no display
+// levels here.
 import { SECTORS, REGIONS, REGION_SCALE, ECON } from '../../../data/v2/sectors';
 import { DOMAIN_IDS } from '../../../data/v2/calibration';
 import { ATTENDED_AI_SHARE, CHAT_BETA, CONSUMER_MKT, CUSTOMER_TAU, FREE_TIER, GOING_MARKUP, OPEN_PLAN_SHARE, PLAN_MARKUP, PRICE_FLOOR, PRICE_TAU } from '../../../data/v2/serving';
@@ -41,13 +46,13 @@ import { lawsInForce } from '../../../data/v2/laws';
 import { memo } from '../core/memo';
 import { PUBLIC } from '../world/public';
 import { CHINA_ID } from '../models/labs';
-import type { Deployment, DomainId, GameStateV2, LabId, ModelVersion, RegionId, RivalLab, SectorId, SectorState, SimpleModel, SystemCtx, WorldFxState } from '../types';
+import type { BuyerGroupId, Deployment, DomainId, GameStateV2, LabId, ModelVersion, RegionId, RivalLab, SectorId, SectorState, SimpleModel, SystemCtx, WorldFxState } from '../types';
 import { robotAvail } from './robots';
 import { aiWorkTargets, humanHoursOf } from './use';
-import { mergeChoices, offerHoursIn, offersOf, ratioChoice, type Choice, type MarketWork, type Tier } from './choice';
+import { offerHoursIn, offersOf, ratioChoice, type Choice, type MarketWork, type Tier } from './choice';
 import { goingRateTargets } from './prices';
 import { levelOfCover } from './levels';
-import { buyerGroups, levelValueG } from '../../../data/v2/market';
+import { BUYER_GROUP_IDS, buyerGroups, levelValueG } from '../../../data/v2/market';
 import { techRamp } from './util';
 import { V2_DOMAIN_OFF, domainScaleG, gOfLevel, gOfV2Level, oomPerLevel, v2LevelGate } from '../models/capability';
 import { flopPerToken } from '../departments/workfit';
@@ -67,8 +72,10 @@ export const OPEN_MARKUP = 1.2;
 export const SECTOR_CHANNELS: Deployment['channel'][] = ['api', 'enterprise', 'vetted'];
 
 /** A sector's business markets by buyer group (shares: data/v2/market.ts buyerGroups). */
-export const BUYER_GROUP_IDS = ['small', 'large', 'vetted'] as const;
-export type BuyerGroupId = (typeof BUYER_GROUP_IDS)[number];
+export { BUYER_GROUP_IDS };
+export type { BuyerGroupId };
+/** The customer-stock segment of a sector's buyer market (WorldFxState.cust, ServedTargets.sec). */
+export const marketSeg = (sid: SectorId, g: BuyerGroupId) => `${sid}:${g}`;
 /** The player product that sells in each buyer group's market (MARKET-V4 V3): small firms buy the API product, large firms
  *  Enterprise, vetted buyers Vetted, and no group buys another market's product. Every other provider sells in all three. */
 export const GROUP_CHANNEL: Record<BuyerGroupId, Deployment['channel']> = { small: 'api', large: 'enterprise', vetted: 'vetted' };
@@ -113,61 +120,85 @@ export interface Provider {
   tools?: readonly string[];
 }
 
-export interface SectorMix {
-  /** Customer stock shares by provider index (what the sector uses today), and the logit target they move toward. */
+/** One buyer market of a sector × region (MARKET-V4 V3 and "each market keeps its own work", designer 2026-11-30): its
+ *  buyers' choice among the offers on sale in it, its own customer stock, each provider's offer to it and its own AI work.
+ *  Nothing here reads another market, so a change to one of the player's products cannot move another market's hours. */
+export interface MarketMix {
+  /** The market's share of the sector's work-hours (data/v2/market.ts buyerGroups). */
+  w: number;
+  /** The player's product sold here (GROUP_CHANNEL), if it has one. */
+  dep?: string;
+  /** The buyers' choice, and per provider the tiers on sale here (the player's: those of `dep`; undefined: every tier). */
+  ch: Choice;
+  sold: readonly (readonly boolean[] | undefined)[];
+  /** Customer stock shares by provider index (fx.cust at marketSeg) and the choice's target they move toward. */
   share: number[];
   target: number[];
-  /** Per provider: fit (OOM), coverage of the sector's cognitive work, price per work-hour ($, its customers' tier mix's).
-   *  MK-5b: the player's fit and coverage are the hours-weighted mix of the tiers its buyers buy here (its products of
-   *  the markets they sell in, and their tiers; no target share: its best product's main model). */
-  fit: number[];
+  /** `dep`'s buyers' hours here by tier of its lineup (worldfx/serving.ts productLineup order; sum 1; empty: no `dep`). */
+  depTierW: number[];
+  /** Per provider its offer to these buyers (its tier mix here): coverage of the sector's cognitive work (the player's: what
+   *  its most capable tier bought covers), price per work-hour ($), autonomy (ATTENDED_AI_SHARE in the US under the
+   *  human-in-the-loop law), cost gate K_i, buyer's cost per work-hour ($: price + wage ÷ λ); cap = its coverage (PHYS
+   *  robot-bound) × K_i and term its part of the market's target A* (worldfx/use.ts aiWorkTargets at the stored friction). */
   cover: number[];
   prices: number[];
-  /** MARKET-V4 Demand, per provider: autonomy (its tier mix's Offer.autonomy; ATTENDED_AI_SHARE in the US under the
-   *  human-in-the-loop law), cost gate K_i, buyer's cost per work-hour ($: price + wage ÷ λ), cap = its coverage of the
-   *  sector's work (PHYS robot-bound) × K_i, its part of the target A* (worldfx/use.ts aiWorkTargets at the sector's stored
-   *  friction) and its AI work-hours a year here (A·H0 split by those parts). */
   autonomy: number[];
   gate: number[];
   buyerCost: number[];
   cap: number[];
   term: number[];
-  work: number[];
-  /** The target share of the sector's work AI does (Σ term) and its human work-hours a year H0. */
+  /** The target share of the market's work AI does (Σ term) and, per provider, its AI work-hours a year here: the market's
+   *  AI share (SectorState.Am) × w × H0, split by term (none anywhere: by customer share). */
   Astar: number;
-  H0: number;
-  /** RD-P04a: the market's share-weighted domain G on the general λ scale (OOM; models/capability.ts domainScaleG: each
-   *  model's domain G, the player's products with their settings ΔG as in the offer); PHYS robot-bound. What the Bass q
-   *  and the PHYS gate read. */
-  g: Record<DomainId, number>;
-  /** RD-P04a: the factor on the Bass imitation rate q from the market's AGENCY level: 1 + 0.15 per display level of AGENCY above
-   *  Q_AGENCY_MID_L (per OOM of AGENCY G above λ⁻¹(8), the slope at that level). worldfx/adoption.ts. */
-  qAgency: number;
-  /** Share-weighted price per work-hour ($) and buyer's cost per AI work-hour ($). */
-  price: number;
+  work: number[];
+  /** Share-weighted over the market's customers: buyer's cost per AI work-hour ($), price per work-hour ($), coverage F,
+   *  cost gate K and the Bass q factor from their AGENCY level (what the market's adoption speed reads, adoption.ts). */
   pCost: number;
-  /** Feasibility (coverage, PHYS robot-bound) and cost gate on the market's mix of models. */
+  price: number;
   F: number;
   K: number;
-  /** For the player: the deployment that serves this sector (its product whose main model covers most), its price per
-   *  work-hour. */
-  playerDep?: string;
+  qAgency: number;
+}
+
+export interface SectorMix {
+  /** Customer shares by provider index over the sector's buyers (the markets' stocks weighted by w), and their targets. */
+  share: number[];
+  target: number[];
+  /** Per provider over the sector's buyers: fit (OOM), coverage, price per work-hour ($), autonomy, cost gate, buyer's
+   *  cost per work-hour, its part of A* (Σ w·term) and its AI work-hours a year (Σ over the markets). Other providers sell
+   *  the same offer in every market; the player's are its products' offers weighted by their work-hours (MK-5b: the
+   *  hours-weighted mix of the tiers its buyers buy). */
+  fit: number[];
+  cover: number[];
+  prices: number[];
+  autonomy: number[];
+  gate: number[];
+  buyerCost: number[];
+  term: number[];
+  work: number[];
+  /** The target share of the sector's work AI does (Σ w·A*_g) and its human work-hours a year H0. */
+  Astar: number;
+  H0: number;
+  /** RD-P04a: the sector's buyers' share-weighted domain G on the general λ scale (OOM; models/capability.ts
+   *  domainScaleG: each model's domain G, the player's products with their settings ΔG as in the offer); PHYS
+   *  robot-bound. What control, the PHYS readouts and the tech tree read. */
+  g: Record<DomainId, number>;
+  /** RD-P04a: the factor on the Bass imitation rate q from the AGENCY level (the markets' w-weighted; each market's own
+   *  drives its adoption, MarketMix.qAgency). */
+  qAgency: number;
+  /** Over the sector's buyers (the markets' w-weighted): price per work-hour ($), buyer's cost per AI work-hour ($),
+   *  coverage F (PHYS robot-bound) and cost gate K. */
+  price: number;
+  pCost: number;
+  F: number;
+  K: number;
+  /** The player's price per work-hour here (its products' work-weighted). */
   playerPrice: number;
-  /** The buyers' choice (the markets' merged: targets, the labs' share of buyers, each provider's tier split), every
-   *  provider's tiers (offers at cost, their kind and list price here) and its customers' hours by tier (weight[i][k],
-   *  sum 1). */
-  tiers: { choice: Choice; offers: Offer[][]; kind: TierKind[][]; price: number[][]; weight: number[][] };
-  /** TIERS: per player product, its buyers' hours here by tier of its lineup (worldfx/serving.ts productLineup order:
-   *  main model, then its real lineup entries; sum 1). */
-  playerTierW: Record<string, number[]>;
-  /** RD-P03 (DD-02): per player product, its part of the player's hours here (sum 1 over its sector products): the
-   *  buyers' choice among the player's products, each its own seller in the market's choice. */
-  playerProdW: Record<string, number>;
-  /** Per market present here (share w > 0; market.ts buyerGroups; GROUP_CHANNEL: the product it buys), its choice's
-   *  provider targets and its split of the player's hours between the player's products (only those of the market's
-   *  channel have any). `sold`: per provider the tiers on sale in this market (the player's: those of the market's channel;
-   *  undefined: every tier). target and playerProdW above are these weighted by w and by the player's hours. */
-  byGroup: Partial<Record<BuyerGroupId, { w: number; target: number[]; playerProdW: Record<string, number>; ch: Choice; sold: readonly (readonly boolean[] | undefined)[] }>>;
+  /** Every provider's tiers (offers at cost, their kind and list price here) and its customers' hours by tier over the
+   *  markets (weight[i][k], sum 1; the player's all 0 where it sells nothing here). */
+  tiers: { offers: Offer[][]; kind: TierKind[][]; price: number[][]; weight: number[][] };
+  /** The sector's buyer markets present here (w > 0). */
+  mk: Partial<Record<BuyerGroupId, MarketMix>>;
   /** MK-7 (M7): the choice's inputs, to re-run it for buyers turned away (rerunChoice) and for the level readouts
    *  (levelPaid): the priced tiers, brand, access, the market's buyers and the player's seller groups; tierDep: the player
    *  product of each of its tiers (its lineup in the choice's order). */
@@ -224,8 +255,6 @@ export interface WorldMix {
    *  public general level λ(G) (the hype term). */
   bestPublic: Record<DomainId, number>;
   bestPublicLg: number;
-  /** The player's offer per sector (its best product's). */
-  playerOffers: Partial<Record<SectorId, Offer>>;
   /** P2: every player product's offer per sector as computed for this mix (key `<deployment id>|<sector>`). Only valid
    *  while the state is unchanged since the mix was computed (applyRevenue reuses it right after computing the mix). */
   offerBy: Map<string, Offer>;
@@ -258,11 +287,11 @@ function filled(n: number, x: number): number[] {
   return a;
 }
 
-/** A provider's customers' tier mix (sum 1): its split in the choice; where nothing of it is on sale in any market here,
- *  its own model alone (the player: none, 0 on every tier, as it sells nothing here). */
-function tierMix(ch: Choice, i: number, len: number, player: boolean): number[] {
+/** A non-player provider's customers' tier mix (sum 1): its split in the choice (the same in every market: it sells one
+ *  offer everywhere); where it buys nothing, its own model alone. */
+function tierMix(ch: Choice, i: number, len: number): number[] {
   const row = ch.tierW[i] ?? [];
-  let any = player;
+  let any = false;
   for (const x of row) if (x > 0) any = true;
   if (any) return row.slice();
   const tw = filled(len, 0);
@@ -270,30 +299,18 @@ function tierMix(ch: Choice, i: number, len: number, player: boolean): number[] 
   return tw;
 }
 
-/** RD-P03: the player's tier mix (tw, its lineups in pTiers order) → per product its part of the player's hours
- *  (prodW, sum 1) and its buyers' hours by tier of its lineup (tierW, sum 1). No choice at all (tw all 0): the best
- *  product by offer utility (`best`, a cands index) holds the player's customers. */
-function prodSplit(tw: readonly number[], pt: readonly { c: number; k: number }[], best: number, cands: readonly { dep: Deployment }[]): { tierW: Record<string, number[]>; prodW: Record<string, number> } {
-  const tierW: Record<string, number[]> = {};
-  const prodW: Record<string, number> = {};
-  let any = 0;
-  for (const x of tw) any += x;
-  for (let j = 0; j < pt.length; ) {
-    const c = pt[j].c;
-    let e = j;
-    while (e < pt.length && pt[e].c === c) e++;
-    let sum = 0;
-    for (let k = j; k < e; k++) sum += tw[k] ?? 0;
-    if (!(any > 0)) sum = c === best ? 1 : 0;
-    const w = filled(e - j, 0);
-    if (sum > 0 && any > 0) for (let k = j; k < e; k++) w[k - j] = (tw[k] ?? 0) / sum;
-    else w[0] = 1;
-    const dep = cands[c].dep;
-    tierW[dep.id] = w;
-    prodW[dep.id] = sum;
-    j = e;
-  }
-  return { tierW, prodW };
+/** The player's customers' tier mix in one market (sum 1, indexed like its tiers, pTiers order): the choice's split over
+ *  the tiers of the product `c` sold there; where it buys none of them (no gain), that product's main model. All 0 where
+ *  the player sells no product in the market. */
+function playerTierMix(ch: Choice, pi: number, pt: readonly { c: number; k: number }[], c: number): number[] {
+  const tw = filled(pt.length, 0);
+  if (c < 0) return tw;
+  const row = ch.tierW[pi] ?? [];
+  let z = 0;
+  for (let k = 0; k < pt.length; k++) if (pt[k].c === c && row[k] > 0) z += (tw[k] = row[k]);
+  if (z > 0) for (let k = 0; k < pt.length; k++) tw[k] /= z;
+  else tw[pt.findIndex((x) => x.c === c && x.k === 0)] = 1;
+  return tw;
 }
 
 /** Domain vector (DOMAIN_IDS order) → record, as a fixed-shape literal (fast property access). */
@@ -410,20 +427,18 @@ export function bestPublicOf(s: GameStateV2): Record<DomainId, number> {
   return bestPublicFrom(s, cands, providersOf(s, paid, ver).map((p) => (p.model ? gvecOf(s, p.model) : undefined)));
 }
 
-/** MARKET-V4 Demand (worldfx/use.ts): one sector × region's human work-hours H0, per provider `cap` = its coverage of the
- *  sector's work (cognitive coverage, the market's robot-bound PHYS part) × its cost gate, its part of the target A*
- *  (aiWorkTargets at the stored friction) and its AI work-hours a year: A·H0 split by those parts (none anywhere: by
- *  customer share). */
-function sectorWork(st: SectorState, si: number, r: RegionId, share: readonly number[], autonomy: readonly number[], gate: readonly number[], cover: readonly number[], physF: number): Pick<SectorMix, 'H0' | 'Astar' | 'cap' | 'term' | 'work'> {
-  const t = SECTOR_TASKS[si];
-  const H0 = humanHoursOf(st);
-  const cap = gate.map((g, i) => ((1 - t.physW) * Math.min(1, cover[i]) + t.physW * physF) * g);
+/** MARKET-V4 Demand (worldfx/use.ts), one buyer market: per provider `cap` = its coverage of the sector's work (cognitive
+ *  coverage, the market's robot-bound PHYS part) × its cost gate, its part of the market's target A* (aiWorkTargets at the
+ *  stored friction) and its AI work-hours a year: the market's AI share Am × its weight w × H0 split by those parts (none
+ *  anywhere: by customer share). Reads nothing of the sector's other markets. */
+function marketWork(st: SectorState, physW: number, r: RegionId, g: BuyerGroupId, w: number, H0: number, share: readonly number[], autonomy: readonly number[], gate: readonly number[], cover: readonly number[], physF: number): Pick<MarketMix, 'Astar' | 'cap' | 'term' | 'work'> {
+  const cap = gate.map((x, i) => ((1 - physW) * Math.min(1, cover[i]) + physW * physF) * x);
   const tm = aiWorkTargets(st.R, share, cap, autonomy, REGION_SCALE[r].adopt);
-  const ai = st.A * H0;
+  const ai = (st.Am[g] ?? st.A) * w * H0;
   let z = 0;
   for (const x of share) z += x > 0 ? x : 0;
   const work = share.map((x, i) => (tm.sum > 0 ? (ai * tm.term[i]) / tm.sum : z > 0 && x > 0 ? (ai * x) / z : 0));
-  return { H0, Astar: tm.sum, cap, term: tm.term, work };
+  return { Astar: tm.sum, cap, term: tm.term, work };
 }
 
 /** A player sector product's candidate data (computeMix's list). */
@@ -433,8 +448,8 @@ interface Cand { dep: Deployment; g: number[]; tierG: number[][]; ch: Deployment
  *  TIERS / RD-P02: other providers' real lineup models after it, lab state; RD-P01a: the player's products one after
  *  another, each its main model then its lineup entries), their kinds, for the player which product (cands index) and
  *  which tier of its lineup (productLineup order) each tier is, and per tier its key in the going-rate stock (a model's
- *  version id; the player's `<product id>|<version id>`, a model on two products priced on each). `best`: the player's
- *  product whose main model covers most of the sector's work (the readouts' product here; row[playerIdx] its offer). */
+ *  version id; the player's `<product id>|<version id>`, a model on two products priced on each). row[i]: provider i's own
+ *  model's offer (the player's: its product whose main model covers most; unset where it sells nothing here). */
 function sectorLines(s: GameStateV2, providers: readonly Provider[], playerIdx: number, cands: readonly Cand[], sid: SectorId, rate: number, offerBy: Map<string, Offer>, lineupBy: Map<string, Offer[]>) {
   const n = providers.length;
   const row: (Offer | undefined)[] = new Array(n);
@@ -456,14 +471,13 @@ function sectorLines(s: GameStateV2, providers: readonly Provider[], playerIdx: 
     }
   }
   const pt: { c: number; k: number }[] = [];
-  const best = playerIdx >= 0 ? playerLines(s, cands, sid, { row, lines, kind, keys, pt }, playerIdx, offerBy, lineupBy) : -1;
-  return { row, lines, kind, keys, pt, best };
+  if (playerIdx >= 0) playerLines(s, cands, sid, { row, lines, kind, keys, pt }, playerIdx, offerBy, lineupBy);
+  return { row, lines, kind, keys, pt };
 }
 
 /** sectorLines' player part: each sector product's lineup appended to the player's tiers (with its kinds, keys and pTiers
- *  entries); returns the product whose main model covers most (its offer in row[playerIdx]), −1 if none sells here. */
-function playerLines(s: GameStateV2, cands: readonly Cand[], sid: SectorId, out: { row: (Offer | undefined)[]; lines: Offer[][]; kind: TierKind[][]; keys: string[][]; pt: { c: number; k: number }[] }, pi: number, offerBy: Map<string, Offer>, lineupBy: Map<string, Offer[]>): number {
-  let best = -1;
+ *  entries); row[playerIdx] the offer of its product whose main model covers most (unset: it sells nothing here). */
+function playerLines(s: GameStateV2, cands: readonly Cand[], sid: SectorId, out: { row: (Offer | undefined)[]; lines: Offer[][]; kind: TierKind[][]; keys: string[][]; pt: { c: number; k: number }[] }, pi: number, offerBy: Map<string, Offer>, lineupBy: Map<string, Offer[]>) {
   for (let c = 0; c < cands.length; c++) {
     const cd = cands[c];
     if (cd.ch === 'consumer') continue;
@@ -477,9 +491,8 @@ function playerLines(s: GameStateV2, cands: readonly Cand[], sid: SectorId, out:
       out.keys[pi].push(`${cd.dep.id}|${k === 0 ? cd.dep.versionId : (cd.tiers[k - 1][0].v as ModelVersion).id}`);
       out.pt.push({ c, k });
     }
-    if (best < 0 || o.a > out.row[pi]!.a) (best = c), (out.row[pi] = o);
+    if (!out.row[pi] || o.a > out.row[pi]!.a) out.row[pi] = o;
   }
-  return best;
 }
 
 /** A sector's listed going rates: per provider and tier its stock (fx.going), else the day's target (a new tier lists at
@@ -526,6 +539,255 @@ function pricedTiers(providers: readonly Provider[], lines: readonly Offer[][], 
   return { lineups, tierPrice, priced };
 }
 
+/** What a sector × region's markets read of computeMix's per-sector arrays (indexed by sector). */
+interface SecCtx {
+  s: GameStateV2;
+  providers: Provider[];
+  pi: number;
+  cands: Cand[];
+  offers: (Offer | undefined)[][];
+  lineOff: Offer[][][];
+  kinds: TierKind[][][];
+  goingNow: number[][][];
+  pStance: number[][];
+  pTiers: { c: number; k: number }[][];
+  pTierG: number[][][];
+  gOnSale: { sold: (boolean[] | undefined)[][]; key: number[]; dep: number[] }[];
+  groups: (number[] | undefined)[][];
+  brandPow: number[];
+  acc: number[][];
+  pg: (number[] | undefined)[];
+  /** The PHYS gate's robot floor and its LOG bonus (domain G, OOM). */
+  pfFloorG: number;
+  pfLogG: number;
+  hitlLaw: boolean;
+}
+
+/** One provider's offer to a market's buyers: its tier mix there and what it gives them (coverage, price, autonomy, cost
+ *  gate, buyer's cost per work-hour, PHYS level). */
+interface OfferTo { tw: number[]; fit: number; cover: number; price: number; autonomy: number; gate: number; bc: number; phys: number }
+
+/** A sector × region's priced tiers and what every market reads of them. */
+interface SecView {
+  si: number;
+  t: (typeof SECTOR_TASKS)[number];
+  wage: number;
+  hitl: boolean;
+  lines: Offer[][];
+  lineups: Tier[][];
+  priced: Offer[][];
+  physOf: (gPhys: number) => number;
+}
+
+/** A provider's offer to buyers taking its tiers by `tw` (sum 1): its tiers' coverage (the most capable bought), price
+ *  and fit by the mix, and the cost gate, buyer's cost and autonomy of serving.ts buyerCostMixOf (attended in the US under
+ *  the human-in-the-loop law). `phys`: its PHYS level, from the tiers' PHYS G (`tierPhys`). */
+function offerTo(v: SecView, i: number, tw: number[], tierPhys: (k: number) => number): OfferTo {
+  const L = v.lines[i];
+  let fit = 0;
+  let a = 0;
+  let price = 0;
+  let phys = 0;
+  for (let k = 0; k < L.length; k++) {
+    const x = tw[k];
+    if (!(x > 0)) continue;
+    fit += x * L[k].fit;
+    a = Math.max(a, L[k].a);
+    price += x * v.lineups[i][k].price;
+    phys += x * v.physOf(tierPhys(k));
+  }
+  const bm = buyerCostMixOf(v.priced[i], tw, v.wage);
+  return { tw, fit, cover: a, price, autonomy: v.hitl ? ATTENDED_AI_SHARE : bm.autonomy, gate: bm.gate, bc: bm.bc, phys };
+}
+
+/** A market's customers' share-weighted numbers: domain G (PHYS robot-bound), PHYS level, price, buyer's cost, coverage
+ *  and cost gate (the providers with a share and an offer here; normalised over them). */
+function marketCustomers(sh: readonly number[], here: (i: number) => boolean, gv: (i: number) => number[] | undefined, o: Pick<MarketMix, 'prices' | 'buyerCost' | 'cover' | 'gate'>, phys: readonly number[]) {
+  const mg = filled(ND, 0);
+  let gsum = 0;
+  let lePhys = 0;
+  let px = 0;
+  let pc = 0;
+  let aCog = 0;
+  let K = 0;
+  let wsum = 0;
+  for (let i = 0; i < sh.length; i++) {
+    const x = sh[i];
+    if (!x || !here(i)) continue;
+    wsum += x;
+    const g = gv(i);
+    if (g) {
+      for (let k = 0; k < ND; k++) mg[k] += x * (k === PHYS ? phys[i] : g[k]);
+      gsum += x;
+    }
+    lePhys += x * phys[i];
+    px += x * o.prices[i];
+    pc += x * o.buyerCost[i];
+    aCog += x * o.cover[i];
+    K += x * o.gate[i];
+  }
+  const z = wsum > 0 ? wsum : 1;
+  if (gsum > 0) for (let k = 0; k < ND; k++) mg[k] /= gsum;
+  return { mg, gsum, wsum, lePhys: lePhys / z, price: px / z, pCost: pc / z, aCog: aCog / z, K: K / z };
+}
+
+/** Every provider's offer before the markets (the other providers' is the same in every market: the choice splits a
+ *  provider's buyers between its tiers by its own lineup alone), and their fit and tier mix. The player's entries are
+ *  filled per market (marketOf) and over the markets (playerOverMarkets). */
+interface BaseOffers { cover: number[]; prices: number[]; autonomy: number[]; gate: number[]; buyerCost: number[]; phys: number[]; fit: number[]; tierW: number[][] }
+function otherOffers(c: SecCtx, v: SecView, ch0: Choice): BaseOffers {
+  const { providers, pi } = c;
+  const has = (i: number) => i !== pi && !!c.offers[v.si][i];
+  const other = providers.map((_, i) => (has(i) ? offerTo(v, i, tierMix(ch0, i, v.lines[i].length), () => c.pg[i]![PHYS]) : undefined));
+  return {
+    cover: providers.map((_, i) => (has(i) ? c.offers[v.si][i]!.a : 0)), // its own model's coverage
+    prices: other.map((o) => o?.price ?? 0),
+    autonomy: other.map((o) => o?.autonomy ?? 1),
+    gate: other.map((o) => o?.gate ?? 0),
+    buyerCost: other.map((o) => o?.bc ?? v.wage),
+    phys: other.map((o) => o?.phys ?? 0),
+    fit: providers.map((_, i) => (has(i) ? c.offers[v.si][i]!.fit : -Infinity)),
+    tierW: providers.map((_, i) => other[i]?.tw ?? filled(v.lines[i].length, 0)),
+  };
+}
+
+/** One buyer market `gi` of a sector × region: its stock, the player's offer to it (its product of the market's channel,
+ *  MK-5b the hours-weighted mix of the tiers its buyers buy, each at its own fit, G and price; none: it offers these buyers
+ *  nothing, and any stock it still holds does no work), its customers' numbers and its own AI work. */
+function marketOf(c: SecCtx, v: SecView, r: RegionId, gi: number, wg: number, ch: Choice, base: BaseOffers): { m: MarketMix; po?: OfferTo; cu: ReturnType<typeof marketCustomers> } {
+  const { s, providers, pi } = c;
+  const w = s.hidden.timeline;
+  const g = BUYER_GROUP_IDS[gi];
+  const st = s.world.sectors[r][v.t.id];
+  const sh = stockShares(s, providers, r, marketSeg(v.t.id, g), ch.target);
+  const o = { cover: base.cover.slice(), prices: base.prices.slice(), autonomy: base.autonomy.slice(), gate: base.gate.slice(), buyerCost: base.buyerCost.slice() };
+  const phys = base.phys.slice();
+  const dc = pi >= 0 ? c.gOnSale[v.si].dep[gi] : -1;
+  const po = dc >= 0 ? offerTo(v, pi, playerTierMix(ch, pi, c.pTiers[v.si], dc), (k) => c.pTierG[v.si][k][PHYS]) : undefined;
+  if (pi >= 0) putOffer(o, phys, pi, po ?? { tw: [], fit: -Infinity, cover: 0, price: 0, autonomy: 1, gate: 0, bc: v.wage, phys: 0 });
+  const pGv = po ? mixG(po.tw, c.pTierG[v.si]) : undefined;
+  const cu = marketCustomers(sh, (i) => !!c.offers[v.si][i] && (i !== pi || !!po), (i) => (i === pi ? pGv : c.pg[i]), o, phys);
+  const physF = v.t.physW > 0 ? v2LevelGate(w, 'PHYS', cu.lePhys, ECON.fMid + v.t.theta, ECON.fSpread) : 0;
+  const m: MarketMix = {
+    w: wg, ...(po ? { dep: c.cands[dc].dep.id } : {}), ch, sold: c.gOnSale[v.si].sold[gi], share: sh, target: ch.target,
+    depTierW: po ? c.pTiers[v.si].flatMap((x, k) => (x.c === dc ? [po.tw[k]] : [])) : [], ...o,
+    ...marketWork(st, v.t.physW, r, g, wg, humanHoursOf(st), sh, o.autonomy, o.gate, o.cover, physF),
+    pCost: cu.wsum > 0 ? cu.pCost : v.wage, price: cu.wsum > 0 ? cu.price : 0, F: (1 - v.t.physW) * cu.aCog + v.t.physW * physF, K: cu.wsum > 0 ? cu.K : 0,
+    qAgency: 1 + (0.15 / oomPerLevel(w, Q_AGENCY_MID_L)) * Math.max(0, cu.mg[I.AGENCY] - gOfLevel(w, Q_AGENCY_MID_L)),
+  };
+  return { m, ...(po ? { po } : {}), cu };
+}
+
+/** Provider i's offer `x` into a market's per-provider arrays. */
+function putOffer(o: Pick<MarketMix, 'cover' | 'prices' | 'autonomy' | 'gate' | 'buyerCost'>, phys: number[], i: number, x: OfferTo) {
+  o.cover[i] = x.cover;
+  o.prices[i] = x.price;
+  o.autonomy[i] = x.autonomy;
+  o.gate[i] = x.gate;
+  o.buyerCost[i] = x.bc;
+  phys[i] = x.phys;
+}
+
+/** The sector over its markets: stocks, targets, A*, F, K, costs and G weighted by w; work-hours summed. */
+interface MarketSum { share: number[]; target: number[]; work: number[]; term: number[]; g: number[]; gz: number; Astar: number; F: number; K: number; pCost: number; price: number; qAgency: number }
+function addMarket(sum: MarketSum, m: MarketMix, cu: ReturnType<typeof marketCustomers>) {
+  const wg = m.w;
+  for (let i = 0; i < m.share.length; i++) {
+    sum.share[i] += wg * m.share[i];
+    sum.target[i] += wg * m.target[i];
+    sum.work[i] += m.work[i];
+    sum.term[i] += wg * m.term[i];
+  }
+  sum.Astar += wg * m.Astar;
+  sum.F += wg * m.F;
+  sum.K += wg * m.K;
+  sum.pCost += wg * m.pCost;
+  sum.price += wg * m.price;
+  sum.qAgency += wg * m.qAgency;
+  if (cu.gsum > 0) {
+    for (let k = 0; k < ND; k++) sum.g[k] += wg * cu.mg[k];
+    sum.gz += wg;
+  }
+}
+
+/** The player over the sector's buyers (into `base` at `pi`): its products' offers weighted by their work-hours there (by
+ *  w where it has none); its customers' tier mix over the markets (all 0 where it sells nothing here). */
+function playerOverMarkets(base: BaseOffers, pi: number, pv: readonly { o: OfferTo; x: number; w: number }[], wage: number, nTiers: number) {
+  const z = pv.reduce((a, p) => a + p.x, 0);
+  const zw = pv.reduce((a, p) => a + p.w, 0);
+  const mean = (f: (o: OfferTo) => number, dflt: number) => (z > 0 ? pv.reduce((a, p) => a + p.x * f(p.o), 0) / z : zw > 0 ? pv.reduce((a, p) => a + p.w * f(p.o), 0) / zw : dflt);
+  base.fit[pi] = mean((o) => o.fit, -Infinity);
+  base.cover[pi] = mean((o) => o.cover, 0);
+  base.prices[pi] = mean((o) => o.price, 0);
+  base.autonomy[pi] = mean((o) => o.autonomy, 1);
+  base.gate[pi] = mean((o) => o.gate, 0);
+  base.buyerCost[pi] = mean((o) => o.bc, wage);
+  base.tierW[pi] = z > 0 ? Array.from({ length: nTiers }, (_, k) => pv.reduce((a, p) => a + p.x * p.o.tw[k], 0) / z) : filled(nTiers, 0);
+}
+
+/** One sector × region of the world mix: the priced tiers, every buyer market's choice, stock, offers and own work
+ *  (MarketMix), and the sector's numbers over its markets. */
+function sectorMixOf(c: SecCtx, r: RegionId, ri: number, si: number): SectorMix {
+  const { s, providers, pi } = c;
+  const n = providers.length;
+  const t = SECTOR_TASKS[si];
+  const physCap = t.physW > 0 ? 15 * robotAvail(s, r, t.id) : 15;
+  const physCapG = physCap >= 15 ? Infinity : gOfV2Level(s.hidden.timeline, 'PHYS', physCap);
+  // A work-hour is worth the wage (the value cap of every price per work-hour).
+  const wage = wagePerHour(t.id, r);
+  const lines = c.lineOff[si];
+  const gS = levelValueG(t.id);
+  // The tiers at their list prices here (going rates within floor and cap; pricedTiers).
+  const { lineups, tierPrice, priced } = pricedTiers(providers, lines, c.goingNow[si], (i, k) => (i === pi ? c.pStance[si][k] : 1), wage, gS);
+  const v: SecView = {
+    si, t, wage, hitl: r === 'US' && c.hitlLaw, lines, lineups, priced,
+    physOf: (gPhys) => Math.min(Math.max(gPhys, c.pfFloorG) + (t.id === 'LOG' ? c.pfLogG : 0), physCapG),
+  };
+  const mw: MarketWork = { V: wage, g: gS };
+  const pt = c.pTiers[si];
+  // RD-P03 (DD-02): each player product is its own offer (its lineup's tiers a group), sharing the player's brand and
+  // access. MARKET-V4 V3: the sector's business work is three markets (small firms / large firms / vetted buyers,
+  // market.ts buyerGroups), each choosing among the offers on sale in it (every other provider's; the player's product of
+  // its channel); markets with the same offers make one choice.
+  const bg = buyerGroups(t.id, r);
+  const gr = c.gOnSale[si];
+  const chOf = new Map<number, Choice>();
+  const choiceOf = (gi: number) => {
+    let ch = chOf.get(gr.key[gi]);
+    if (!ch) chOf.set(gr.key[gi], (ch = ratioChoice(lineups, c.brandPow, c.acc[ri], mw, c.groups[si], gr.sold[gi])));
+    return ch;
+  };
+  const base = otherOffers(c, v, choiceOf(Math.max(0, BUYER_GROUP_IDS.findIndex((g) => bg[g] > 0))));
+  const mk: SectorMix['mk'] = {};
+  const sum: MarketSum = { share: filled(n, 0), target: filled(n, 0), work: filled(n, 0), term: filled(n, 0), g: filled(ND, 0), gz: 0, Astar: 0, F: 0, K: 0, pCost: 0, price: 0, qAgency: 0 };
+  const pv: { o: OfferTo; x: number; w: number }[] = [];
+  BUYER_GROUP_IDS.forEach((g, gi) => {
+    if (!(bg[g] > 0)) return;
+    const x = marketOf(c, v, r, gi, bg[g], choiceOf(gi), base);
+    mk[g] = x.m;
+    addMarket(sum, x.m, x.cu);
+    if (x.po) pv.push({ o: x.po, x: x.m.work[pi], w: bg[g] });
+  });
+  if (sum.gz > 0) for (let k = 0; k < ND; k++) sum.g[k] /= sum.gz;
+  if (pi >= 0) playerOverMarkets(base, pi, pv, wage, lines[pi].length);
+  const playerLines: Record<string, Offer[]> = {};
+  if (pi >= 0) for (let j = 0; j < pt.length; j++) (playerLines[c.cands[pt[j].c].dep.id] ??= []).push(priced[pi][j]);
+  return {
+    share: sum.share, target: sum.target, fit: base.fit, cover: base.cover, prices: base.prices, autonomy: base.autonomy, gate: base.gate, buyerCost: base.buyerCost,
+    term: sum.term, work: sum.work, Astar: sum.Astar, H0: humanHoursOf(s.world.sectors[r][t.id]), g: domRecord(sum.g), qAgency: sum.qAgency,
+    price: sum.price, pCost: sum.pCost, F: sum.F, K: sum.K, playerPrice: pi >= 0 ? base.prices[pi] : 0,
+    tiers: { offers: lines, kind: c.kinds[si], price: tierPrice, weight: base.tierW }, mk, playerLines,
+    rerun: { lineups, brand: c.brandPow, acc: c.acc[ri], work: mw, groups: c.groups[si], tierDep: pt.map((x) => c.cands[x.c].dep.id) },
+  };
+}
+
+/** The domain G of buyers taking tiers by `tw`: the tiers' G vectors (`tierG`) by the mix. */
+function mixG(tw: readonly number[], tierG: readonly number[][]): number[] {
+  const gv = filled(ND, 0);
+  for (let k = 0; k < tw.length; k++) if (tw[k] > 0) for (let d = 0; d < ND; d++) gv[d] += tw[k] * tierG[k][d];
+  return gv;
+}
+
 function computeMix(s: GameStateV2): WorldMix {
   const paid = paidDeployments(s);
   const ver = versionMap(s);
@@ -566,8 +828,6 @@ function computeMix(s: GameStateV2): WorldMix {
   // there, and the going rates (worldfx/prices.ts) with the keys of their stock.
   const S = SECTOR_TASKS.length;
   const offers: (Offer | undefined)[][] = [];
-  const pCand: number[] = [];
-  const playerOffers: Partial<Record<SectorId, Offer>> = {};
   const offerBy = new Map<string, Offer>();
   const lineupBy = new Map<string, Offer[]>();
   const lineOff: Offer[][][] = [];
@@ -578,12 +838,10 @@ function computeMix(s: GameStateV2): WorldMix {
   for (let si = 0; si < S; si++) {
     const t = SECTOR_TASKS[si];
     const x = sectorLines(s, providers, playerIdx, cands, t.id, rate, offerBy, lineupBy);
-    if (x.best >= 0) playerOffers[t.id] = x.row[playerIdx];
     const target = goingRateTargets(providers.map((p, i) => ({ lab: p.lab, closed: !p.open, tiers: x.lines[i], ...(i === playerIdx ? { lineup: x.pt.map((y) => y.c) } : {}) })), GOING_MARKUP);
     going[t.id] = { key: x.keys, target };
     goingNow.push(listedGoing(s.world.fx.going?.[t.id], providers, going[t.id]));
     offers.push(x.row);
-    pCand.push(x.best);
     lineOff.push(x.lines);
     kinds.push(x.kind);
     pTiers.push(x.pt);
@@ -594,27 +852,27 @@ function computeMix(s: GameStateV2): WorldMix {
   // RD-P03: seller groups per sector: the player's tiers grouped by product (cands index).
   const groups = pTiers.map((pt) => providers.map((_, i) => (i === playerIdx ? pt.map((x) => x.c) : undefined)));
   // MARKET-V4 V3: per sector and market (buyer group), which of the player's tiers are on sale there (its products of the
-  // market's channel; undefined: every tier) and a key of it (equal keys: the same choice; markets in which the player sells
-  // nothing are the same choice).
+  // market's channel; undefined: every tier), a key of it (equal keys: the same choice; markets in which the player sells
+  // nothing are the same choice) and the product sold there (cands index, -1: none).
   const gOnSale = pTiers.map((pt) => {
     const sold: (boolean[] | undefined)[][] = [];
     const key: number[] = [];
+    const dep: number[] = [];
     for (let g = 0; g < BUYER_GROUP_IDS.length; g++) {
       if (playerIdx < 0) {
         sold.push(providers.map(() => undefined));
         key.push(-1);
+        dep.push(-1);
         continue;
       }
       const ok = pt.map((x) => cands[x.c].ch === GROUP_CHANNEL[BUYER_GROUP_IDS[g]]);
       sold.push(providers.map((_, i) => (i === playerIdx ? ok : undefined)));
       key.push(ok.some(Boolean) ? g : -1);
+      dep.push(pt.find((_, k) => ok[k])?.c ?? -1);
     }
-    return { sold, key };
+    return { sold, key, dep };
   });
-  // Domain G vectors per sector (the player's is its best candidate's: the fallback where it has no buyers; MK-5b mixes
-  // its tiers' below) and per sector the player's tiers' G (pTiers order).
-  const gvecs: (number[] | undefined)[][] = [];
-  for (let si = 0; si < S; si++) gvecs.push(providers.map((_, i) => (i === playerIdx ? cands[pCand[si]]?.g : pg[i])));
+  // Per sector the player's tiers' domain G (pTiers order; MK-5b: its G in a market is the mix of the tiers its buyers buy).
   const pTierG = pTiers.map((pt) => pt.map((x) => cands[x.c].tierG[x.k]));
   // RD-P04a: the PHYS gate on domain G (OOM): v2's robot-bound PHYS level (floor 10·W16 ramp, +3·W19 on LOG, cap
   // 15·robots) and σ((Le_PHYS − fMid − θ)/fSpread) restated through the one λ (thresholds exact; +3 L at its 10 L slope).
@@ -622,186 +880,12 @@ function computeMix(s: GameStateV2): WorldMix {
   // a full robot cap (15) does not bind, as v2's clamp at 15.
   const pfFloorG = gOfV2Level(w, 'PHYS', pfFloor);
   const pfLogG = pfLog * oomPerLevel(w, 10 - (V2_DOMAIN_OFF.PHYS ?? 0));
+  const ctx: SecCtx = { s, providers, pi: playerIdx, cands, offers, lineOff, kinds, goingNow, pStance, pTiers, pTierG, gOnSale, groups, brandPow, acc, pg, pfFloorG, pfLogG, hitlLaw: lawsInForce(s).hitl };
   const sec = {} as Record<RegionId, Record<SectorId, SectorMix>>;
-  const hitlLaw = lawsInForce(s).hitl;
   REGIONS.forEach((r, ri) => {
-    const rowOut = {} as Record<SectorId, SectorMix>;
-    // The US human-in-the-loop mandate (world/usgov.ts): a person attends every AI work-hour, so AI does at most
-    // ATTENDED_AI_SHARE of the work it could, on every offer.
-    const hitl = r === 'US' && hitlLaw;
-    for (let si = 0; si < S; si++) {
-      const t = SECTOR_TASKS[si];
-      const physCap = t.physW > 0 ? 15 * robotAvail(s, r, t.id) : 15;
-      // A work-hour is worth the wage (the value cap of every price per work-hour).
-      const wage = wagePerHour(t.id, r);
-      const value = wage;
-      const fit = filled(n, -Infinity);
-      const cover = filled(n, 0);
-      const prices = filled(n, 0);
-      const autonomy = filled(n, 1);
-      const gate = filled(n, 0);
-      const buyerCost = filled(n, wage);
-      const physG = filled(n, 0);
-      const gs = gvecs[si];
-      const physCapG = physCap >= 15 ? Infinity : gOfV2Level(w, 'PHYS', physCap);
-      // The tiers at their list prices here (going rates within floor and cap; pricedTiers) and the market's buyers.
-      const lines = lineOff[si];
-      const gS = levelValueG(t.id);
-      const { lineups, tierPrice, priced } = pricedTiers(providers, lines, goingNow[si], (i, k) => (i === playerIdx ? pStance[si][k] : 1), value, gS);
-      const mw: MarketWork = { V: value, g: gS };
-      // RD-P03 (DD-02): each player product is its own offer (its lineup's tiers a group), sharing the player's brand and
-      // access. MARKET-V4 V3: the sector's business work is three markets (small firms / large firms / vetted buyers,
-      // market.ts buyerGroups), each choosing among the offers on sale in it (every other provider's; the player's
-      // products of its channel); markets with the same offers make one choice. The sector's choice is their weighted sum.
-      const bg = buyerGroups(t.id, r);
-      const gr = gOnSale[si];
-      const parts: { w: number; ch: Choice; gs: BuyerGroupId[] }[] = [];
-      for (let g = 0; g < 3; g++) {
-        const wg = bg[BUYER_GROUP_IDS[g]];
-        if (!(wg > 0)) continue;
-        const same = parts.find((p) => gr.key[BUYER_GROUP_IDS.indexOf(p.gs[0])] === gr.key[g]);
-        if (same) {
-          same.w += wg;
-          same.gs.push(BUYER_GROUP_IDS[g]);
-        } else parts.push({ w: wg, ch: ratioChoice(lineups, brandPow, acc[ri], mw, groups[si], gr.sold[g]), gs: [BUYER_GROUP_IDS[g]] });
-      }
-      const ch = parts.length ? mergeChoices(parts) : ratioChoice(lineups, brandPow, acc[ri], mw, groups[si]);
-      const target = ch.target;
-      const tierW: number[][] = [];
-      for (let i = 0; i < n; i++) {
-        const o = offers[si][i];
-        const L = lines[i];
-        // The provider's customers' tier mix (its own model alone when nothing of it is on sale here; the player: none).
-        const tw = tierMix(ch, i, L.length, i === playerIdx);
-        tierW.push(tw);
-        if (!o) continue;
-        fit[i] = o.fit;
-        cover[i] = o.a;
-        // Its price per work-hour: its customers' tier mix's (no tier on sale in any market here, as the player's in a sector
-        // whose buyers all buy a product it does not sell: its first tier's, as buyerCostMixOf reads it).
-        let price = 0;
-        let tws = 0;
-        const P = priced[i];
-        for (let k = 0; k < L.length; k++) if (tw[k] > 0) {
-          price += tw[k] * lineups[i][k].price;
-          tws += tw[k];
-        }
-        prices[i] = tws > 0 ? price : (lineups[i][0]?.price ?? 0);
-        // MARKET-V4: the provider's cost gate, buyer's cost per work-hour and autonomy are the mix of the tiers its buyers
-        // buy (its tier mix tierW; the player's: its whole lineup, MK-5c), each tier at its own λ and price (serving.ts
-        // buyerCostMixOf). The US human-in-the-loop law makes every offer attended there.
-        const bm = buyerCostMixOf(P, tw, wage);
-        autonomy[i] = hitl ? ATTENDED_AI_SHARE : bm.autonomy;
-        gate[i] = bm.gate;
-        buyerCost[i] = bm.bc;
-        const gv = gs[i];
-        if (gv) physG[i] = Math.min(Math.max(gv[PHYS], pfFloorG) + (t.id === 'LOG' ? pfLogG : 0), physCapG);
-      }
-      // MK-5b (M2): the player's fit and domain G here (what the cost gate's review, g, the PHYS gate, control and the
-      // readouts read) are the hours-weighted mix of the tiers its buyers buy: its tier mix tierW (the merged choice: per
-      // market the player's hours on its product of that channel and its tiers, weighted by the market's hours with the
-      // player), each tier at its own fit and G (the PHYS gate's robot floor and cap per tier). Its coverage (what F and the
-      // capability side of its AI work read) is each product's, by the product's part of those hours: a product's lineup
-      // covers what its most capable tier bought covers (its cheap tiers do part of the same hours, worldfx/levels.ts).
-      // Small firms so count with the API product's coverage, not Enterprise's. No target share here: its best product's
-      // main model (as before).
-      let pGv: number[] | undefined;
-      if (playerIdx >= 0 && offers[si][playerIdx] && target[playerIdx] > 1e-12) {
-        const tw = tierW[playerIdx];
-        const L = lines[playerIdx];
-        const tg = pTierG[si];
-        const pt = pTiers[si];
-        const gv = filled(ND, 0);
-        const zc = filled(cands.length, 0);
-        const ac = filled(cands.length, 0);
-        let f = 0;
-        let ph = 0;
-        let z = 0;
-        for (let k = 0; k < L.length; k++) {
-          const x = tw[k];
-          if (!(x > 0)) continue;
-          f += x * L[k].fit;
-          zc[pt[k].c] += x;
-          ac[pt[k].c] = Math.max(ac[pt[k].c], L[k].a);
-          const gk = tg[k];
-          for (let d = 0; d < ND; d++) gv[d] += x * gk[d];
-          ph += x * Math.min(Math.max(gk[PHYS], pfFloorG) + (t.id === 'LOG' ? pfLogG : 0), physCapG);
-          z += x;
-        }
-        if (z > 0) {
-          fit[playerIdx] = f / z;
-          cover[playerIdx] = zc.reduce((sum, x, c) => sum + x * ac[c], 0) / z;
-          physG[playerIdx] = ph / z;
-          for (let d = 0; d < ND; d++) gv[d] /= z;
-          pGv = gv;
-        }
-      }
-      // RD-P03: the player's products, each its own seller: a product's part of the player's hours here (playerProdW, sum
-      // 1: the choice among its products) and its buyers' hours by tier of its lineup (playerTierW, sum 1).
-      // Over the markets (the merged choice weights each market's split by its hours with the player); per market too.
-      const split = playerIdx >= 0 ? prodSplit(tierW[playerIdx], pTiers[si], pCand[si], cands) : { tierW: {}, prodW: {} };
-      const byGroup: SectorMix['byGroup'] = {};
-      for (const p of parts) {
-        const prodW = playerIdx >= 0 ? (parts.length === 1 ? split.prodW : prodSplit(tierMix(p.ch, playerIdx, lines[playerIdx].length, true), pTiers[si], pCand[si], cands).prodW) : {};
-        for (const g of p.gs) byGroup[g] = { w: bg[g], target: p.ch.target, playerProdW: prodW, ch: p.ch, sold: gr.sold[BUYER_GROUP_IDS.indexOf(g)] };
-      }
-      const playerLines: Record<string, Offer[]> = {};
-      if (playerIdx >= 0) {
-        const pt = pTiers[si];
-        for (let j = 0; j < pt.length; j++) (playerLines[cands[pt[j].c].dep.id] ??= []).push(priced[playerIdx][j]);
-      }
-      const tierWOut = split.tierW;
-      const prodWOut = split.prodW;
-      const share = stockShares(s, providers, r, t.id, target);
-      const gw = filled(ND, 0);
-      let gsum = 0;
-      let px = 0;
-      let pc = 0;
-      let aCog = 0;
-      let K = 0;
-      let lePhys = 0;
-      let wsum = 0;
-      for (let i = 0; i < n; i++) {
-        const x = share[i];
-        const oi = offers[si][i];
-        if (!x || !oi) continue;
-        wsum += x;
-        const gv = i === playerIdx && pGv ? pGv : gs[i];
-        if (gv) {
-          for (let k = 0; k < ND; k++) gw[k] += x * (k === PHYS ? physG[i] : gv[k]);
-          gsum += x;
-        }
-        lePhys += x * physG[i];
-        px += x * prices[i];
-        pc += x * buyerCost[i];
-        aCog += x * cover[i];
-        K += x * gate[i];
-      }
-      if (wsum > 0 && Math.abs(wsum - 1) > 1e-9) {
-        px /= wsum;
-        pc /= wsum;
-        aCog /= wsum;
-        K /= wsum;
-        lePhys /= wsum;
-      }
-      if (gsum > 0) for (let k = 0; k < ND; k++) gw[k] /= gsum;
-      const physF = t.physW > 0 ? v2LevelGate(w, 'PHYS', lePhys, ECON.fMid + t.theta, ECON.fSpread) : 0;
-      const F = (1 - t.physW) * aCog + t.physW * physF;
-      const pp = playerIdx >= 0 ? prices[playerIdx] : 0;
-      const price = wsum > 0 ? px : 0;
-      const pCost = wsum > 0 ? pc : wage;
-      const wk = sectorWork(s.world.sectors[r][t.id], si, r, share, autonomy, gate, cover, physF);
-      rowOut[t.id] = {
-        share, target, fit, cover, prices, autonomy, gate, buyerCost, ...wk, g: domRecord(gw), qAgency: 1 + (0.15 / oomPerLevel(w, Q_AGENCY_MID_L)) * Math.max(0, gw[DOMAIN_IDS.indexOf('AGENCY')] - gOfLevel(w, Q_AGENCY_MID_L)),
-        price, pCost, F, K: wsum > 0 ? K : 0,
-        ...(playerIdx >= 0 && pCand[si] >= 0 ? { playerDep: cands[pCand[si]].dep.id } : {}),
-        playerPrice: pp,
-        tiers: { choice: ch, offers: lines, kind: kinds[si], price: tierPrice, weight: tierW }, playerTierW: tierWOut, playerProdW: prodWOut, byGroup,
-        playerLines,
-        rerun: { lineups, brand: brandPow, acc: acc[ri], work: mw, groups: groups[si], tierDep: pTiers[si].map((x) => cands[x.c].dep.id) },
-      };
-    }
-    sec[r] = rowOut;
+    const row = {} as Record<SectorId, SectorMix>;
+    for (let si = 0; si < S; si++) row[SECTOR_TASKS[si].id] = sectorMixOf(ctx, r, ri, si);
+    sec[r] = row;
   });
 
   // Consumer market (the consumer-chat work type; price per subscriber-month).
@@ -894,7 +978,7 @@ function computeMix(s: GameStateV2): WorldMix {
       ...(cDep ? { playerDep: cDep } : {}), playerPrice: pp,
     };
   });
-  return { providers, sec, consumer, plan, going, bestPublic, bestPublicLg, playerOffers, offerBy, lineupBy };
+  return { providers, sec, consumer, plan, going, bestPublic, bestPublicLg, offerBy, lineupBy };
 }
 
 const chatOpts = (p: Provider, rate: number) => ({ markup: p.markup, rate, ud: p.ud, ...labToolOpts(p.tools, 'CHAT') });
@@ -940,9 +1024,21 @@ function planTargets(s: GameStateV2, providers: readonly Provider[], cost: reado
   return { list, target, cost: [...cost] };
 }
 
-/** MK-7 (M7): customer-stock targets on served hours (revenue.ts), per region and sector and for consumers; absent: the
- *  choice's target. */
-export interface ServedTargets { sec: Record<RegionId, Partial<Record<SectorId, number[]>>>; consumer: Partial<Record<RegionId, number[]>> }
+/** Per player sector product, the share of the sector's buyers who buy from it: over the markets it sells in, the
+ *  market's weight × the player's customer stock there (certification's friction cut reads it, worldfx/sectors.ts). */
+export function playerCustomerParts(m: SectorMix, pi: number): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (pi < 0) return out;
+  for (const g of BUYER_GROUP_IDS) {
+    const x = m.mk[g];
+    if (x?.dep) out[x.dep] = (out[x.dep] ?? 0) + x.w * (x.share[pi] ?? 0);
+  }
+  return out;
+}
+
+/** MK-7 (M7): customer-stock targets on served hours (revenue.ts), per region and sector market (marketSeg) and for
+ *  consumers; absent: the choice's target. */
+export interface ServedTargets { sec: Record<RegionId, Record<string, number[]>>; consumer: Partial<Record<RegionId, number[]>> }
 
 /**
  * MK-7 (M7): the choice of market `g` here re-run without some offers: the player's products in `dropDeps` (their
@@ -950,7 +1046,7 @@ export interface ServedTargets { sec: Record<RegionId, Partial<Record<SectorId, 
  * rivals). The same priced tiers, brands and access as the market's choice, so shares compare one to one; Choice.labs is 0 where no offer is left that gains.
  */
 export function rerunChoice(m: SectorMix, g: BuyerGroupId, playerIdx: number, dropDeps: ReadonlySet<string>, dropProv?: ReadonlySet<number>): Choice | undefined {
-  const bg = m.byGroup[g];
+  const bg = m.mk[g];
   if (!bg) return undefined;
   const x = m.rerun;
   const sold = x.lineups.map((L, i) => {
@@ -999,7 +1095,15 @@ function movedBuyers(s: GameStateV2, mix: WorldMix, served: ServedTargets | unde
   const kPaid = frac(CONSUMER_MKT.paid.tau);
   for (const r of REGIONS) {
     // MK-7: toward the targets on served hours where the revenue system rationed (revenue.ts servedTargets).
-    for (const t of SECTOR_TASKS) step(r, t.id, served?.sec[r]?.[t.id] ?? mix.sec[r][t.id].target, t.gov ? CUSTOMER_TAU.gov : CUSTOMER_TAU.sector);
+    for (const t of SECTOR_TASKS) {
+      const mk = mix.sec[r][t.id].mk;
+      for (const g of BUYER_GROUP_IDS) {
+        const x = mk[g];
+        if (!x) continue;
+        const seg = marketSeg(t.id, g);
+        step(r, seg, served?.sec[r]?.[seg] ?? x.target, t.gov ? CUSTOMER_TAU.gov : CUSTOMER_TAU.sector);
+      }
+    }
     step(r, 'consumer', served?.consumer[r] ?? mix.consumer[r].target, CUSTOMER_TAU.consumer);
     const cm = mix.consumer[r];
     const old = fx.paid?.[r] ?? {};
@@ -1078,14 +1182,17 @@ export function initCustomerStocks(s: GameStateV2) {
     fx.cust[r][seg] = row;
   };
   for (const r of REGIONS) {
-    for (const t of SECTOR_TASKS) put(r, t.id, mix.sec[r][t.id].target);
+    for (const t of SECTOR_TASKS) for (const g of BUYER_GROUP_IDS) {
+      const x = mix.sec[r][t.id].mk[g];
+      if (x) put(r, marketSeg(t.id, g), x.target);
+    }
     put(r, 'consumer', mix.consumer[r].target);
   }
 }
 
 /** What buyers pay for the hours at levels (lo, hi] (OOM; e.g. just below V0's level) of a sector's work in a region, at
- *  the customer stocks: per market (SectorMix.byGroup), each provider's stock × the market's weight (the player's: × each
- *  product's part of its hours there) × the hours its offer buys in the window on each tier (choice.ts offerHoursIn). */
+ *  the customer stocks: per market (SectorMix.mk), each provider's stock there × the market's weight × the hours its offer
+ *  on sale there buys in the window on each tier (choice.ts offerHoursIn). */
 export interface LevelPaid {
   /** Price per work-hour ($) and the H100e-hours per work-hour of the tiers bought there. */
   price: number;
@@ -1101,19 +1208,16 @@ export function levelPaid(mix: WorldMix, r: RegionId, sid: SectorId, lo: number,
   const m = mix.sec[r][sid];
   const { offers, kind, price } = m.tiers;
   const x = m.rerun;
-  const pi = mix.providers.findIndex((p) => p.key === 'player');
   const parts: { i: number; k: number; q: number }[] = [];
   let sum = 0;
   for (const g of BUYER_GROUP_IDS) {
-    const bg = m.byGroup[g];
+    const bg = m.mk[g];
     if (!bg || !(bg.w > 0)) continue;
-    m.share.forEach((sh, i) => {
+    bg.share.forEach((sh, i) => {
       if (!(sh > 0)) return;
       for (const idx of offersOf(x.lineups[i].length, x.groups[i], bg.sold[i])) {
-        const part = i === pi ? (bg.playerProdW[x.tierDep[idx[0]]] ?? 0) : 1;
-        if (!(part > 0)) continue;
         offerHoursIn(x.lineups[i], idx, x.work, lo, hi).forEach((h, k) => {
-          const q = sh * bg.w * part * h;
+          const q = sh * bg.w * h;
           if (!(q > 0)) return;
           parts.push({ i, k, q });
           sum += q;

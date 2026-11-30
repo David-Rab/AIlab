@@ -5,7 +5,7 @@ import { ECON, REGIONS, SECTORS } from '../../../data/v2/sectors';
 import type { GameStateV2, Money, RegionId } from '../types';
 import { sectorHoursOf } from './use';
 import { CONSUMER_MKT } from '../../../data/v2/serving';
-import { worldMix, type WorldMix } from './mix';
+import { BUYER_GROUP_IDS, worldMix, type WorldMix } from './mix';
 import { consumerSpend, consumerUsers, regionSubscribers, sectorSpendParts } from './revenue';
 import { billedTokensPerWorkHour, chatGrowth, lineupVersions, reachTarget, tokEff, tokenGrowth } from './serving';
 import { versionById } from '../models/labs';
@@ -109,8 +109,8 @@ export function workBilling(s: GameStateV2, mix: WorldMix = worldMix(s)): { regi
   const regions = { US: z(), CN: z(), ROW: z() } as Record<RegionId, BillingRead>;
   const world = z();
   // MKT (D10's open readout item): the tokens a day count the reasoning tokens of the models bought, τ on the output
-  // tokens (tokEff, as the offers' serving cost does), not the 2025 profiles: per provider its model's τ (the player: the
-  // product that serves the sector, blended over its lineup by the hours its buyers take on it; students reason like their
+  // tokens (tokEff, as the offers' serving cost does), not the 2025 profiles: per provider its model's τ (the player: per
+  // market the product sold there, blended over its lineup by the hours its buyers take on it; students reason like their
   // teacher); work tokens by each provider's AI work-hours.
   const tauRival = mix.providers.map((p) => tokEff(p.model));
   const depTau = (id: string | undefined, w?: readonly number[]) => {
@@ -134,10 +134,15 @@ export function workBilling(s: GameStateV2, mix: WorldMix = worldMix(s)): { regi
       const m = mix.sec[r][def.id];
       let tokW = 0;
       for (let i = 0; i < m.share.length; i++) {
-        const sh = m.share[i];
-        if (!sh) continue;
-        const tau = i === pi ? depTau(m.playerDep, m.playerDep ? m.playerTierW[m.playerDep] : undefined) : tauRival[i];
-        tokW += m.work[i] * billedTokensPerWorkHour(growth, tau);
+        if (i !== pi) {
+          if (m.share[i]) tokW += m.work[i] * billedTokensPerWorkHour(growth, tauRival[i]);
+          continue;
+        }
+        // The player: per market, its product sold there by its buyers' hours on each model of the lineup.
+        for (const g of BUYER_GROUP_IDS) {
+          const x = m.mk[g];
+          if (x?.dep && x.work[i] > 0) tokW += x.work[i] * billedTokensPerWorkHour(growth, depTau(x.dep, x.depTierW));
+        }
       }
       x.person += h.person;
       x.ai += h.ai;

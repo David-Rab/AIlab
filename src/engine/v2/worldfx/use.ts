@@ -12,8 +12,9 @@
 //                                         × cost gate K_i, worldfx/mix.ts) × (1 − friction) × its autonomy u_i (1, or
 //                                         ATTENDED_AI_SHARE where a person attends every AI work-hour) × the region's
 //                                         adoption scale c_r (data/v2/sectors.ts REGION_SCALE.adopt; US 1)
-//   A*      = Σ term_i  ≈ F·K·(1 − R)    the target share; A, a Bass stock, moves toward it (sectors.ts); AI work-hours
-//                                         A·H0, split between providers in proportion to term_i
+//   A*      = Σ term_i  ≈ F·K·(1 − R)    the target share, per buyer market (worldfx/mix.ts MarketMix); the market's AI
+//                                         share, a Bass stock, moves toward it (sectors.ts); its AI work-hours (that share
+//                                         × its part of H0) split between providers in proportion to term_i
 // AI work ≤ H0 by construction (cap_i·(1 − R)·u_i ≤ 1, Σ share = 1). A tier's price per work-hour is at most the value of
 // an hour at its own level (worldfx/mix.ts, MARKET-V4 B4).
 import { ECON, REGION_SCALE, SECTORS, type SectorDef } from '../../../data/v2/sectors';

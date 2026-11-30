@@ -96,6 +96,7 @@ Spec [MARKET-V4.md](MARKET-V4.md) (the old [archive/MARKET.md](archive/MARKET.md
 | Item | Kind | Detail |
 |---|---|---|
 | Vetted "Usage terms" link and an explicit Chat free-tier picker are not on the screen | Later | archive/MARKET.md |
+| A new top model can still take next-day hours from the seller's own cheaper models: a market's AI work is one stock split by coverage, so the day after a big model is added its buyers' hours come partly out of the cheap models' (compute-short day 400: −0.015% of revenue; day-622 save: −$1.0B of $32B the next day, +$4.8B over the year). A fix would be demand per level (new coverage adds hours as adoption grows; the levels already done keep theirs) | Decide | scripts/v2/queueRules.ts Q2; MARKET-V4.md "Serving" |
 | 2027 revenue $73B vs ≈ $140B sourced (F11) | Check (after M4) | bal/B6-PREP.md |
 | Sector value per $ of revenue rises in the game, falls in the sources (VAL) | Check | archive/V3-TASKS.md |
 
