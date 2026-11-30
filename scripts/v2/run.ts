@@ -99,6 +99,8 @@ const JOBS: Job[] = [
   { id: 'directorEndings', script: 'directorEndings.ts', args: { quick: SMOKE }, mode: { quick: 'SMOKE' }, budget: { quick: 20, full: 60 }, ...S(ALL, 120) } as Job,
   { id: 'products', script: 'products.ts', budget: { quick: 20, full: 30 }, ...S(ALL, 30) } as Job,
   { id: 'serving', script: 'serving.ts', args: { quick: SMOKE }, mode: { quick: 'SMOKE' }, budget: { quick: 25, full: 90 }, ...S(ALL, 60) } as Job,
+  // MARKET-V4 'What works means': the seven rules on hand-built markets and the day-0/400/900 fixtures (R7 the preview waits for B7). No sim; ~5 s wall.
+  { id: 'marketRules', script: 'marketRules.ts', budget: { quick: 10, full: 10 }, ...S(ALL, 5) } as Job,
   { id: 'money', script: 'money.ts', budget: { quick: 25, full: 30 }, ...S(ALL, 60) } as Job,
   { id: 'idle', script: 'idle.ts', budget: { quick: 15, full: 15 }, ...S(ALL, 150) } as Job,
   // P1a: scripts that asserted but ran in no tier (TEST-AUDIT D-orphans Task A). Budgets are interim, set from one measured run.
