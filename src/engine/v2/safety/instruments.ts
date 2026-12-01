@@ -124,6 +124,8 @@ export interface Reliability {
   tests: number;
   legible: number;
   mask: number;
+  /** Blind spots found on the model's line (belief view; 1 = none). */
+  blind: number;
 }
 
 /** THE reliability of instrument t on a model (see the file header). */
@@ -134,16 +136,18 @@ export function reliability(s: GameStateV2, t: OwnedItem, r: ReadTarget, believe
   let tests = 1;
   let legible = 1;
   let mask = 0;
+  let blind = 1;
   if (r.v && r.trait) {
     if (believed) {
       const p = believedPenaltyParts(s, aligned(s, r.v), r.trait, family, r.x, r);
       tests = p.tests;
       legible = p.legible;
       mask = p.mask;
-      penalty = Math.max(0, tests * legible * (1 - mask));
+      blind = p.blind;
+      penalty = Math.max(0, tests * legible * (1 - mask) * blind);
     } else penalty = familyPenalty(s, aligned(s, r.v), r.trait, family);
   }
-  return { value: b.base * penalty, base: b.base, strength: b.strength, decay: b.decay, goodhart: b.goodhart, penalty, tests, legible, mask };
+  return { value: b.base * penalty, base: b.base, strength: b.strength, decay: b.decay, goodhart: b.goodhart, penalty, tests, legible, mask, blind };
 }
 
 /** Model-free reliability (reliability's base) at x OOM above V0: TRUE (engine) or BELIEVED. */

@@ -49,7 +49,8 @@ import type { GameStateV2 } from '../types';
 // 157: safety rework L6: SafetyDept.investigations becomes looks (DeepLook), deepLooks becomes lookAsks (LookTrigger), plus triggers and lookScan; Incident gains act and loses the 'investigating' status; Disagreement gains look.
 // 158: safety rework L2: SafetyDept.watch (the watcher rule's picks); ComputeSplit loses monitors (monitors are paid by the jobs
 //      and products they watch); the AI staff restraint's default edits lose the 'auto' watchers.
-export const SCHEMA_REV = 158;
+// 159: safety rework DL5: SafetyDept.checked (q per line and named blind spot) and disclosable (found blind spots); knowledge.namedBlindSpots is gone (the lab's named list is SafetyDept.namedBlindSpots).
+export const SCHEMA_REV = 159;
 /** The oldest save that loads: a save below it is refused. */
 export const MIN_SCHEMA_REV = SCHEMA_REV;
 /** What the player is told when a save is older than MIN_SCHEMA_REV. */

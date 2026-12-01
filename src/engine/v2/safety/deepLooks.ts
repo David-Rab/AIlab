@@ -19,7 +19,7 @@
 // ends when 30·depth engineer-days are done or DEEP_LOOK.maxDays after it first got engineers.
 // Outcomes (no verdict draw, M3: one reading rule): one reading per owned instrument kind × trait at the depth reached
 // (detection.ts takeReading → `read`), beliefs recomputed; footholds of the lineage located or suspected with caseOdds
-// at the look's clarity × done share; the blind-spot find (DL5 hook, blindSpots.ts lookFinds). The AI-done share is a
+// at the look's clarity × done share; the blind-spot find and check (blindSpots.ts lookFinds). The AI-done share is a
 // SAFSAB item act (covert.ts lookTamper): caught → an incident; uncaught → its readings on the saboteur's traits read
 // LOOK_TAMPER_BETA standard errors low and it locates and finds nothing. Nothing here reads true traits: truth enters
 // only through `read`, the instruments' reliability (detection.ts lookReliability) and the foothold / blind-spot draws.
@@ -35,7 +35,7 @@ import { kindBase, lookReliability, takeReading } from './detection';
 import { INSTRUMENT_KIND_OF_FAMILY } from './instruments';
 import { caseOnModel, footholdView } from './footholdDetection';
 import { FOOTHOLD_ACT } from './footholds';
-import { lookFinds } from './blindSpots';
+import { DISAGREE_REF, lookFinds } from './blindSpots';
 import { SABOTEUR_TRAITS, lookTamper } from './covert';
 import { jobAiShare } from './workPackage';
 import { resetSafAllocation, safAllocation } from './lineProjects';
@@ -111,7 +111,7 @@ export function publishTriggers(s: GameStateV2, day: number): LookTrigger[] {
     if (t) out.push(t);
   }
   for (const d of dept.disagreements ?? []) {
-    if (fresh(d.day) && !d.look) out.push({ day: d.day, why: 'disagreement', versionId: d.model, traits: [d.trait], depth: LOOK_DEPTH.disagreement });
+    if (fresh(d.day) && !d.look) out.push({ day: d.day, why: 'disagreement', versionId: d.model, traits: [d.trait], depth: LOOK_DEPTH.disagreement, ref: `${DISAGREE_REF}${d.a.kind},${d.b.kind}` });
   }
   for (const r of footholdView(s).rows) {
     const t = r.status === 'suspected' && r.suspectedDay !== undefined && fresh(r.suspectedDay) && r.caseVersionId ? footholdTrigger(r.kind, r.caseVersionId, r.suspectedDay, r.id) : undefined;
@@ -237,12 +237,12 @@ function lookChanges(s: GameStateV2, l: DeepLook): LookChange[] {
 const known = (s: GameStateV2) => s.player.safety.footholds.filter((f) => f.status !== 'hidden').length;
 
 /** Footholds and blind spots an honest look finds: footholds of the lineage at clarity = the instruments' reliability ×
- *  the share of its work done (caseOdds); the blind-spot find (DL5 hook). */
+ *  the share of its work done (caseOdds); the blind-spot find and check (blindSpots.ts lookFinds). */
 function honestFinds(s: GameStateV2, ctx: SystemCtx, l: DeepLook, v: ModelVersion, done: number, kinds: InstrumentKind[]): { footholds: number; found: BlindSpotId[] } {
   const c = lookReliability(s, v, l.traits) * done;
   const before = known(s);
   caseOnModel(s, ctx, v, l.traits, c, l.id, `a deep look on ${v.name}`);
-  return { footholds: known(s) - before, found: lookFinds(s, ctx, v, kinds, c, l.id) };
+  return { footholds: known(s) - before, found: lookFinds(s, ctx, v, kinds, c, l.id, l.refs.filter((r) => r.startsWith(DISAGREE_REF)).flatMap((r) => r.slice(DISAGREE_REF.length).split(','))) };
 }
 
 /** The result line (§4.4): only what changed. */

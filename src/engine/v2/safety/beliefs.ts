@@ -49,9 +49,9 @@ export function deBiased(e: BeliefEvidence): { y: number; s: number; rel: number
 }
 
 /**
- * Hook for SPEC-DIALS DL5 (C3, §2.2): a named blind spot of kind c not yet checked on the model's line enters the belief
- * view as p̂ × f with an extra relative systematic sd `relSd` (f = 1 − q(1 − f_B), relSd = (1 − f_B)·√(q(1 − q)) ÷ f).
- * Unnamed blind spots never enter beliefs. Nothing passes it yet.
+ * SPEC-DIALS C3, §2.2: a named blind spot of kind c not found on the model's line enters the belief view as p̂ × f with an
+ * extra relative systematic sd `relSd` (f = 1 − q(1 − f_B), relSd = (1 − f_B)·√(q(1 − q)) ÷ f; blindSpots.ts lineRisk).
+ * Unnamed blind spots never enter beliefs.
  */
 export type ChannelRisk = (c: BeliefChannel) => { f: number; relSd: number } | undefined;
 
@@ -132,7 +132,7 @@ const r3 = (x: number) => Math.round(x * 1000) / 1000;
 
 /** `b` with reading `e` added (numbers to 3 decimals; beyond BELIEF_CHANNEL_CAP the least precise reading of its kind
  *  dropped) and recomputed. */
-export function withReading(b: TraitBelief, e: BeliefEvidence): TraitBelief {
+export function withReading(b: TraitBelief, e: BeliefEvidence, risk?: ChannelRisk): TraitBelief {
   const item: BeliefEvidence = { day: e.day, source: e.source, reading: r3(e.reading), noise: r3(e.noise), pHat: r3(e.pHat), sdP: r3(e.sdP), ...(e.of ? { of: [e.of[0], r3(e.of[1]), r3(e.of[2])] as [number, number, number] } : {}), ...(e.r0 !== undefined ? { r0: r3(e.r0) } : {}) };
   const c = channelOf(item);
   const evidence = [...b.evidence, item];
@@ -141,17 +141,17 @@ export function withReading(b: TraitBelief, e: BeliefEvidence): TraitBelief {
     evidence.forEach((x, i) => { if (channelOf(x) === c && (drop < 0 || deBiased(x).s > deBiased(evidence[drop]).s)) drop = i; });
     evidence.splice(drop, 1);
   }
-  return settled({ prior: b.prior, evidence });
+  return settled({ prior: b.prior, evidence }, risk);
 }
 
 const r6 = (x: number) => Math.round(x * 1e6) / 1e6;
 
 /** A stream version's day of training on the belief: the predicted change `delta` with sd `w` moves the prior and every
  *  reading (each is about an earlier checkpoint now), then the belief is recomputed. */
-export function streamed(b: TraitBelief, delta: number, w: number): TraitBelief {
+export function streamed(b: TraitBelief, delta: number, w: number, risk?: ChannelRisk): TraitBelief {
   const prior: BeliefPrior = { ...b.prior, est: clamp01(b.prior.est + delta), sd: Math.min(SD_MAX, Math.hypot(b.prior.sd, w)) };
   const evidence = b.evidence.map((e) => ({ ...e, drift: [r6((e.drift?.[0] ?? 0) + delta), r6(Math.hypot(e.drift?.[1] ?? 0, w))] as [number, number] }));
-  return settled({ prior, evidence });
+  return settled({ prior, evidence }, risk);
 }
 
 /** Each source's share of the belief's precision (the readout's "counts for"): the prior's, and each reading's (its

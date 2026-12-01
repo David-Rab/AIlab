@@ -36,7 +36,7 @@ import { itemTerms, SLOT_USE, steerS4, steerSuccessor } from './covert';
 import { linkSteeredSuccessor } from './footholds';
 import { agentVersion } from '../departments/agents';
 import type { CapSlot } from '../departments/workfit';
-import { drawLineageBlindSpots } from './blindSpots';
+import { drawLineageBlindSpots, lineRisk } from './blindSpots';
 import {
   zeroSignals, RHO_REF, graderSoundOf, missedExploitOf, postHackOf, S6_NARROW_HARMFUL, S8_FTE_REF, S5_AI, K_S5G, G_S5_0, postSignalsOf, stepTraits, crystalMult, misalignment, basePrior, OVERSIGHT_CONDITIONAL, OC_VIS, DETECTION_ONLY, REMOVABLE_TRAITS, healRateOf, buildEnv, HEAL_E0, linkStrength, linkStrengths,
   type Signals, type RunQuantities, type RunHack, type Policy, type SignalLab, type TraitEnv, type RunView, type EnvLab,
@@ -405,7 +405,7 @@ export function predictBeliefs(s: GameStateV2, prior: Record<TraitId, TraitBelie
     const wm = nLo && nHi ? Math.abs(nHi[t] - nLo[t]) / Math.sqrt(12) : 0;
     const wkd = kd[t];
     const wd = Math.sqrt((0.3 * Math.abs(next[t] - est[t]) + floor) ** 2 + wm * wm + wkd * wkd);
-    out[t] = from === 'stream' && p ? streamed(p, next[t] - est[t], wd) : priorBelief(day, from, next[t], Math.sqrt((p?.sd ?? SD_MAX) ** 2 + wd ** 2));
+    out[t] = from === 'stream' && p ? streamed(p, next[t] - est[t], wd, v && lineRisk(s, v)) : priorBelief(day, from, next[t], Math.sqrt((p?.sd ?? SD_MAX) ** 2 + wd ** 2));
   }
   return out;
 }

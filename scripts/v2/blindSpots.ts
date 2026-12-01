@@ -6,7 +6,10 @@
 // reasoning (and the monitor's legibility) and B-TEST on tests; the factor holds once found (found is bookkeeping only);
 // (iii) inherited by a post run and a distill run; a new base redraws (equal to an independent draw on the same stream state,
 // not the parent's set); the start line's set is a hash of the seed (no stream moves).
-// Cost: one newGame x2 and a few pure calls (~5 CPU-s). Tier: quick and full.
+// DL5 (§2.2, C3): a look that read with another kind finds a present spot at p = min(0.9, 0.5·c·n·t) on forced draws, an absent
+// one and a same-kind look never; q falls after a miss (named only); a named unchecked spot widens the belief on its kind and a
+// miss narrows it; a find re-reads stored readings (p̂ × f), recomputes beliefs, logs, and adds a disclosable item.
+// Cost: one newGame x3 and a few pure calls (~8 CPU-s). Tier: quick and full.
 import { BLIND_SPOTS } from '../../src/data/v2/blindSpots';
 import { TRAIT_IDS } from '../../src/data/v2/traits';
 import { defaultSetupV2, newGame } from '../../src/engine/v2/core/init';
@@ -14,11 +17,13 @@ import { makeCtx } from '../../src/engine/v2/core/loop';
 import { alignOf, aligned } from '../../src/engine/v2/safety/align';
 import { familyOf } from '../../src/engine/v2/safety/instruments';
 import { unlockItem } from '../../src/engine/v2/safety/items';
-import { blindSpotFactor, discoverBlindSpot, drawLineageBlindSpots, startBlindSpots } from '../../src/engine/v2/safety/blindSpots';
-import { believedPenaltyParts, familyPenalty } from '../../src/engine/v2/safety/detection';
+import { blindSpotFactor, checkedQ, discoverBlindSpot, drawLineageBlindSpots, lineOf, lookFinds, startBlindSpots } from '../../src/engine/v2/safety/blindSpots';
+import { beliefFromEvidence, priorBelief } from '../../src/engine/v2/safety/beliefs';
+import { believedPenaltyParts, familyPenalty, storeReading } from '../../src/engine/v2/safety/detection';
+import { hash32 } from '../../src/engine/v2/core/rng';
 import { BELIEF, TRUTH } from '../../src/engine/v2/safety/safetyView';
 import { applyBaseToLineage, applyRunToTraits } from '../../src/engine/v2/safety/traits';
-import type { BlindSpotId, ModelVersion, ToolFamily, TrainingRun } from '../../src/engine/v2/types';
+import type { BlindSpotId, InstrumentKind, ModelVersion, ToolFamily, TrainingRun } from '../../src/engine/v2/types';
 import { check, finish } from './lib';
 
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x));
@@ -101,4 +106,67 @@ check(same(nb.blindSpots, expected) && !same(expected, all), 'blind spots: a new
 // Start line: a hash of the seed, deterministic.
 const g = newGame(defaultSetupV2({ seed: 12, world: 'tl-central', alignment: 'medium' }));
 check(same(g.player.models.bases[0].blindSpots, startBlindSpots(12)) && same(startBlindSpots(12), startBlindSpots(12)), 'blind spots: the start line\'s set is a hash of the seed', startBlindSpots(12).join(',') || 'none');
+
+// ───────────────────────────── DL5: naming, finding, checking (SPEC-DIALS §2.2, C3) ─────────────────────────────
+{
+  const g = newGame(defaultSetupV2({ seed: 12, world: 'tl-central', alignment: 'medium' }));
+  const v = g.player.models.versions[0];
+  const ctx = makeCtx(g);
+  const dept = g.player.safety;
+  const line = lineOf(g, v);
+  const u = (key: string, id: BlindSpotId) => (hash32(g.setup.seed, `blindSpot:look:${key}:${id}`) + 0.5) / 4294967296;
+  const keyWith = (id: BlindSpotId, lo: number, hi: number) => { for (let i = 0; i < 5000; i++) if (u(`k${i}`, id) >= lo && u(`k${i}`, id) < hi) return `k${i}`; throw new Error('no key'); };
+  const reset = () => { dept.namedBlindSpots = []; dept.found = {}; dept.checked = {}; dept.disclosable = []; };
+  const named = () => { dept.namedBlindSpots = ['B-INT']; };
+  const ev = (i: number) => ({ day: i, source: 'suite/WB', reading: 0.2, noise: 0.05, pHat: 0.8, sdP: 0.04 });
+  const seedBelief = () => { alignOf(g, v.id).beliefs.SCHEME = priorBelief(0, 'prior', 0.2, 0.3); for (let i = 0; i < 6; i++) storeReading(g, v, 'SCHEME', ev(i)); };
+  const bel = () => alignOf(g, v.id).beliefs.SCHEME!;
+  const look = (spots: BlindSpotId[], kinds: InstrumentKind[], key: string, disagreed: string[] = []) => { alignOf(g, v.id).blindSpots = spots; return lookFinds(g, ctx, v, kinds, 1, key, disagreed); };
+
+  // the find rule p = min(0.9, 0.5 · c · n · t) at forced draws; another kind is needed; an absent spot is never found
+  reset(); named();
+  check(look(['B-INT'], ['tests'], keyWith('B-INT', 0, 0.49)).join() === 'B-INT' && dept.found[line]?.join() === 'B-INT', 'DL5: a look that reads with another kind finds a present spot (draw below p = 0.5)');
+  reset(); named();
+  check(look(['B-INT'], ['tests'], keyWith('B-INT', 0.5, 1)).length === 0, 'DL5: ... and not on a draw above p');
+  check(look(['B-INT'], ['internals'], keyWith('B-INT', 0, 0.01)).length === 0, "DL5: a look that read with the spot's own kind only finds nothing");
+  check(look([], ['tests', 'reasoning'], keyWith('B-INT', 0, 0.01)).length === 0 && !dept.found[line], 'DL5: a spot the line does not have is never found');
+  const mid = keyWith('B-INT', 0.5, 0.7);
+  check(look(['B-INT'], ['tests'], mid).length === 0, 'DL5: p = 0.5 for a named spot (a draw of 0.5-0.7 misses) ...');
+  check(look(['B-INT'], ['tests'], mid, ['internals']).join() === 'B-INT', '... and 0.75 when a disagreement involving the kind triggered the look (t = 1.5)');
+  reset();
+  check(look(['B-INT'], ['tests'], keyWith('B-INT', 0.25, 0.5)).length === 0 && !dept.checked[line], 'DL5: unnamed, p = 0.25 (n = 0.5): a draw of 0.25-0.5 misses, and an unnamed spot is not tracked as checked');
+  reset();
+  check(look(['B-INT'], ['tests'], keyWith('B-INT', 0, 0.24)).join() === 'B-INT' && dept.namedBlindSpots.join() === 'B-INT', 'DL5: a find on an unnamed spot names it too (one list)');
+
+  // checked: q falls after a miss by the stated rule, and again after another
+  reset(); named();
+  look(['B-INT'], ['tests'], keyWith('B-INT', 0.5, 1));
+  const q1 = checkedQ(g, line, 'B-INT');
+  look(['B-INT'], ['tests'], keyWith('B-INT', 0.9, 1));
+  const q2 = checkedQ(g, line, 'B-INT');
+  check(Math.abs(q1 - 1 / 3) < 1e-12 && q2 < q1, 'DL5: q = P(present) falls on a look that could have found it and did not (0.5 → 1/3, then lower)', `${q1.toFixed(3)} → ${q2.toFixed(3)}`);
+
+  // C3: named and unchecked widens the belief on that kind's channel; a check narrows it; unnamed never enters
+  reset(); alignOf(g, v.id).blindSpots = ['B-INT']; seedBelief();
+  const unnamed = { est: bel().est, sd: bel().sd };
+  dept.namedBlindSpots = ['B-INT'];
+  storeReading(g, v, 'SCHEME', ev(7));
+  const wide = { est: bel().est, sd: bel().sd };
+  const plain = beliefFromEvidence(bel().prior, bel().evidence);
+  check(unnamed.sd > 0 && wide.sd > plain.sd * 1.3 && wide.est > plain.est, 'DL5/C3: a named spot not yet checked widens the internals belief (higher est, wider sd)', `${plain.est.toFixed(3)} ± ${plain.sd.toFixed(3)} → ${wide.est.toFixed(3)} ± ${wide.sd.toFixed(3)}`);
+  look(['B-INT'], ['tests'], keyWith('B-INT', 0.9, 1));
+  const narrow = { est: bel().est, sd: bel().sd };
+  check(narrow.sd < wide.sd && narrow.sd > plain.sd && narrow.est < wide.est && narrow.est > plain.est, 'DL5/C3: a look that finds nothing narrows it again (q falls), but not to the plain belief', `sd ${wide.sd.toFixed(3)} → ${narrow.sd.toFixed(3)}`);
+
+  // finding: past readings re-read at p̂ × f, the belief recomputed without the risk, a disclosable item, a log line
+  const nLog = g.log.length;
+  look(['B-INT'], ['tests'], keyWith('B-INT', 0, 0.2));
+  const items = bel().evidence.filter((e) => e.source.endsWith('/WB'));
+  const exact = beliefFromEvidence(bel().prior, bel().evidence);
+  check(items.length > 0 && items.every((e) => Math.abs(e.pHat - 0.4) < 1e-9 && Math.abs(e.sdP - 0.02) < 1e-9), 'DL5: finding re-reads every stored reading of the kind on the line at p̂ × f', `pHat ${items[0]?.pHat}`);
+  check(Math.abs(bel().est - exact.est) < 1e-9 && Math.abs(bel().sd - exact.sd) < 1e-9, 'DL5: found, the belief is recomputed exactly (no risk left on that line)');
+  const row = dept.disclosable[0];
+  check(dept.disclosable.length === 1 && row.kind === 'blindSpot' && row.spot === 'B-INT' && row.line === line && g.log.slice(nLog).some((l) => l.text.startsWith('We were wrong') && l.text.includes('Past readings re-read')), 'DL5: a found spot is a disclosable item and logs "We were wrong ... Past readings re-read"');
+  check(Math.abs(believedPenaltyParts(g, aligned(g, v), 'SCHEME', 'WB', 1).blind - 0.5) < 1e-12 && believedPenaltyParts(g, aligned(g, v), 'SCHEME', 'BB', 1).blind === 1, "DL5: on a found line the belief view's penalty carries f for that kind only");
+}
 finish('blindSpots');

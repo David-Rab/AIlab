@@ -171,7 +171,7 @@ export function adoptFinishedResults(s: GameStateV2, ctx: SystemCtx): void {
 
 /**
  * Publish a result (the Publish action; the 'all' policy as it lands): it joins the world's published knowledge. A published
- * discovery tells the world the blind spot exists (knowledge.namedBlindSpots); a published spillover leaks capability (every
+ * discovery tells the world the blind spot exists (a log line; the lab's own named list is SafetyDept.namedBlindSpots); a published spillover leaks capability (every
  * rival's and China's lag falls a fixed small step).
  */
 export function publishResult(s: GameStateV2, ctx: SystemCtx, id: string): void {
@@ -179,8 +179,7 @@ export function publishResult(s: GameStateV2, ctx: SystemCtx, id: string): void 
   if (!rec || rec.published) return;
   rec.published = true;
   s.knowledge.publishedResults.push(rec.id);
-  if (rec.outcome === 'discovery' && rec.blindSpot && !s.knowledge.namedBlindSpots.includes(rec.blindSpot)) {
-    s.knowledge.namedBlindSpots.push(rec.blindSpot);
+  if (rec.outcome === 'discovery' && rec.blindSpot) {
     ctx.log('research', `You published ${BLIND_SPOT_BY_ID[rec.blindSpot].name}: the world knows this failure mode exists.`, 2, rec.id);
   }
   if (rec.outcome === 'spill') {
