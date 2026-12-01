@@ -18,6 +18,7 @@ session. Presented as one page (with screenshots for UI) before `saf` merges to 
 | 7 | R9 | The 49-row findings catalogue is gone: every safety result is one record; side finds (naming a blind spot 15% when a live model has it / 5%, an internals 'spill' 10%) are design values | one machine and one vocabulary (M2) | tune the side-find odds |
 | 8 | R9 | Two catalogue-only effects are gone: the jailbreak ×3 misuse demand and the forensics 'benign' weight in cases | only the deleted catalogue set their flags | re-add as mechanisms if wanted |
 | 9 | DL6b/H9b | Readings of near-zero traits are noisy and clamped at 0, which biased beliefs (and the learned world difficulty) about +0.1 too high; both now treat a 0 or 1 reading as 'at most' / 'at least' (censored) | the approved belief rule must be unbiased; the world-difficulty estimate had drifted to 2× the truth | none: a correctness fix |
+| 10 | H11 | Safety is one daily system; a framework hold (and its auto-raised safeguards) takes effect the next day, not the same day | the approved spec's single daily step (§2.12); a run launched on a trigger day trains one day before pausing | add a minimal holds system before runs |
 | 2 | R5c | Negative research findings (e.g. 'control protocols underperform at high capability') no longer lower owned safeguards' strength; weak tools read weak in their own tests instead (SPEC-RESEARCH §2.12) | one machine: a result's strength is its own measured truth | R9 can turn such findings back into events |
 
 ## Already decided by the designer during the build
