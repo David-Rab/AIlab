@@ -218,6 +218,13 @@ const delta = (d: number, text: string, badUp: boolean) => {
 };
 const OWN = ['#3a8ae0', '#6fa7e6', '#6b7c91', '#b08e1a', '#8a6fb0', '#22a394'];
 
+/** How far China's lab trailed the best US lab; none when there was no public model to compare. */
+function chinaLagLine(lag: number | null): string | null {
+  if (lag === null) return null;
+  if (lag === 0) return `China${RSQ}s lab was level with the best US lab.`;
+  return lag > 0 ? `China${RSQ}s lab was ${F.days(lag)} behind the best US lab.` : `China${RSQ}s lab was ${F.days(-lag)} ahead of the best US lab.`;
+}
+
 function Tiles({ v }: { v: View }) {
   const w = v.world;
   const order = v.race.labs.map((l) => l.id as string);
@@ -231,7 +238,7 @@ function Tiles({ v }: { v: View }) {
   const tensionTone = g.tension === 0 ? 'good' : g.tension <= 2 ? 'warn' : 'bad';
   const taiwanTone = g.taiwan === 'calm' ? 'good' : g.taiwan === 'recovered' ? 'neu' : g.taiwan === 'disrupted' ? 'warn' : 'bad';
   const own = [...co.ownership].sort((a, b) => Number(b.you) - Number(a.you));
-  const lagLine = g.chinaLagDays === null ? null : g.chinaLagDays === 0 ? `China${RSQ}s lab was level with the best US lab.` : g.chinaLagDays > 0 ? `China${RSQ}s lab was ${F.days(g.chinaLagDays)} behind the best US lab.` : `China${RSQ}s lab was ${F.days(-g.chinaLagDays)} ahead of the best US lab.`;
+  const lagLine = chinaLagLine(g.chinaLagDays);
   return (
     <>
       <div className="es-sec-hd"><h2>The world at the end</h2><span className="sub">{v.date}{v.future.holder === 'ai' && !v.future.projected ? ' · the last day people ran it' : ''}</span></div>

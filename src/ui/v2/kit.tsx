@@ -151,37 +151,56 @@ export function HBar({ v, max = 1, color = C.und, w = 120, h = 6, mark }: { v: n
     </span>
   );
 }
+/** The runs of points (as SVG point lists) of a series between its gaps (null or non-finite samples). */
+function sparkRuns(data: (number | null)[], X: (i: number) => number, Y: (v: number) => number): string[] {
+  const runs: string[] = [];
+  let cur: string[] = [];
+  data.forEach((v, i) => {
+    if (v !== null && Number.isFinite(v)) { cur.push(`${X(i)},${Y(v)}`); return; }
+    if (cur.length) runs.push(cur.join(' '));
+    cur = [];
+  });
+  if (cur.length) runs.push(cur.join(' '));
+  return runs;
+}
+/** The sample under the pointer (index `at`, clamped); none over a gap or off the sparkline. */
+function hoverPoint(data: (number | null)[], at: number | null): { i: number; v: number } | null {
+  if (at === null) return null;
+  const i = Math.min(data.length - 1, Math.max(0, at));
+  const v = data[i];
+  return v !== null && Number.isFinite(v) ? { i, v } : null;
+}
+/** A sparkline's strokes: each run a line (a lone point a dot), and a faint line at zero when `zeroAt` is set. */
+function SparkLines({ runs, w, color, zeroAt }: { runs: string[]; w: number; color: string; zeroAt?: number }) {
+  return (
+    <>
+      {zeroAt !== undefined && <line x1={0} x2={w} y1={zeroAt} y2={zeroAt} stroke={C.text2} strokeWidth={1} strokeDasharray="2 2" opacity={0.6} />}
+      {runs.map((p, k) => (p.includes(' ') ? <polyline key={k} points={p} fill="none" stroke={color} strokeWidth={1.5} /> : <circle key={k} cx={Number(p.split(',')[0])} cy={Number(p.split(',')[1])} r={1.2} fill={color} />))}
+    </>
+  );
+}
 /** Sparkline over a series. A null sample is a gap (the line breaks). `zero` draws a faint line at 0 when the range spans it.
  *  With `label`, hovering a point marks it and reads its value (label(value, index)). */
 export function Spark2({ data, w = 80, h = 20, color = C.und, label, zero }: { data: (number | null)[]; w?: number; h?: number; color?: string; label?: (v: number, i: number) => string; zero?: boolean }) {
   const [at, setAt] = useState<number | null>(null);
   const vals = data.filter((v): v is number => v !== null && Number.isFinite(v));
   if (data.length < 2 || vals.length < 1) return <svg width={w} height={h} />;
-  const mn = Math.min(...vals, ...(zero ? [0] : []));
-  const mx = Math.max(...vals, ...(zero ? [0] : []));
+  const withZero = zero ? [...vals, 0] : vals;
+  const mn = Math.min(...withZero);
+  const mx = Math.max(...withZero);
   const X = (i: number) => (i / (data.length - 1)) * w;
   const Y = (v: number) => h - 2 - ((v - mn) / Math.max(1e-9, mx - mn)) * (h - 4);
-  const runs: string[] = [];
-  let cur: string[] = [];
-  data.forEach((v, i) => { if (v === null || !Number.isFinite(v)) { if (cur.length) runs.push(cur.join(' ')); cur = []; } else cur.push(`${X(i)},${Y(v)}`); });
-  if (cur.length) runs.push(cur.join(' '));
-  const lines = (
-    <>
-      {zero && mn < 0 && mx > 0 && <line x1={0} x2={w} y1={Y(0)} y2={Y(0)} stroke={C.text2} strokeWidth={1} strokeDasharray="2 2" opacity={0.6} />}
-      {runs.map((p, k) => (p.includes(' ') ? <polyline key={k} points={p} fill="none" stroke={color} strokeWidth={1.5} /> : <circle key={k} cx={Number(p.split(',')[0])} cy={Number(p.split(',')[1])} r={1.2} fill={color} />))}
-    </>
-  );
+  const lines = <SparkLines runs={sparkRuns(data, X, Y)} w={w} color={color} zeroAt={zero && mn < 0 && mx > 0 ? Y(0) : undefined} />;
   if (!label) return <svg width={w} height={h} className="spark2">{lines}</svg>;
-  const i = at === null ? null : Math.min(data.length - 1, Math.max(0, at));
-  const v = i === null ? null : data[i];
+  const hover = hoverPoint(data, at);
   return (
     <span className="spark2-w" onMouseLeave={() => setAt(null)}>
       <svg width={w} height={h} className="spark2" onMouseMove={(e) => setAt(Math.round(((e.clientX - e.currentTarget.getBoundingClientRect().left) / w) * (data.length - 1)))}>
         {lines}
-        {i !== null && v !== null && Number.isFinite(v) && <circle cx={X(i)} cy={Y(v)} r={2.5} fill={color} />}
+        {hover && <circle cx={X(hover.i)} cy={Y(hover.v)} r={2.5} fill={color} />}
         <rect x={0} y={0} width={w} height={h} fill="transparent" />
       </svg>
-      {i !== null && v !== null && Number.isFinite(v) && <span className="spark2-v num">{label(v, i)}</span>}
+      {hover && <span className="spark2-v num">{label(hover.v, hover.i)}</span>}
     </span>
   );
 }

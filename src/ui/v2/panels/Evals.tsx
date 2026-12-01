@@ -273,6 +273,9 @@ function MeasureCard({ s, rows, sel }: { s: GameStateV2; rows: EvalMeasureRow[];
     </Card>
   );
 }
+/** `f(x)` of a measured value; a dash where there is none. */
+const dashed = (x: number | undefined, f: (x: number) => string) => (x === undefined ? '—' : f(x));
+
 function MeasureRow({ s, r, on, mk, hi }: { s: GameStateV2; r: EvalMeasureRow; on: boolean; mk: ReturnType<typeof skillMarksOf>; hi: number }) {
   const v = versionById(s, r.versionId);
   const evaluating = r.status === 'evaluating';
@@ -295,8 +298,8 @@ function MeasureRow({ s, r, on, mk, hi }: { s: GameStateV2; r: EvalMeasureRow; o
       <Tip content={levelTip}>
         <span className="ev-band" data-test="eval-band"><SkillTrack marks={mk} hi={hi} now={L} nowRange={L !== undefined ? [L - sd90, L + sd90] : undefined} notMeasured={evaluating ? 'in testing' : 'not measured yet'} /></span>
       </Tip>
-      <Tip content={levelTip}><span className="num ev-r ev-lv" data-test="eval-level">{L !== undefined ? F.num(L, 1) : '—'}</span></Tip>
-      <Tip content={levelTip}><span className="num small ev-r" data-test="eval-sd">{L !== undefined ? band(sd90) : '—'}</span></Tip>
+      <Tip content={levelTip}><span className="num ev-r ev-lv" data-test="eval-level">{dashed(L, (x) => F.num(x, 1))}</span></Tip>
+      <Tip content={levelTip}><span className="num small ev-r" data-test="eval-sd">{dashed(L, () => band(sd90))}</span></Tip>
       <Tip content={() => <TipCard title="Evals behind the reading" rows={[{ label: 'Rounds run', value: String(r.nSuites) }, { label: 'Worth in full rounds', value: F.num(r.nEff, 1) }]}>A basic round counts 0.2, full 1, deep 4.</TipCard>}>
         <span className="num small ev-r">{r.nSuites}<span className="dim"> · {F.num(r.nEff, 1)}</span></span>
       </Tip>

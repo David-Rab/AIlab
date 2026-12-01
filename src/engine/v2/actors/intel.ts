@@ -30,15 +30,13 @@ export function leadDays(s: GameStateV2, other: LabId): Lead | undefined {
   return { est: Math.round(lag - r.npc.d + publicOf(s, r).lagDays), sd };
 }
 
+const leadsOn = (s: GameStateV2, labs: readonly RivalLab[]): (Lead & { lab: RivalLab })[] => labs.flatMap((r) => { const l = leadDays(s, r.core.id); return l ? [{ lab: r, ...l }] : []; });
+
+/** Every active US rival the player has a lead estimate on, with it. */
+export const rivalLeads = (s: GameStateV2) => leadsOn(s, activeRivals(s));
+
 /** Every active lab (US rivals, then China) the player has a lead estimate on, with it. */
-export function knownLeads(s: GameStateV2): (Lead & { lab: RivalLab })[] {
-  const out: (Lead & { lab: RivalLab })[] = [];
-  for (const r of [...activeRivals(s), s.china.lab]) {
-    const l = leadDays(s, r.core.id);
-    if (l) out.push({ lab: r, ...l });
-  }
-  return out;
-}
+export const knownLeads = (s: GameStateV2) => leadsOn(s, [...activeRivals(s), s.china.lab]);
 
 /** The player's public prior on a lab's misalignment, from its visible clause type and disclosed incidents only (research/17
  *  §1.6.4: the framework is the main observable). Nothing about the lab's true misalignment enters; it only turns "who is

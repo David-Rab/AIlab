@@ -341,6 +341,9 @@ export function lagDays(s: GameStateV2, follower: LabId | number, leader: LabId)
   return -((follower - gL) / Math.max(0.06, frontierGPerYear(s, leader))) * 365;
 }
 
+/** lagDays where a lab with no public model counts as level (0 days). */
+export const lagDaysOrLevel = (s: GameStateV2, follower: LabId | number, leader: LabId): number => lagDays(s, follower, leader) ?? 0;
+
 /** A lab's recorded frontier G samples (series.G, or series.GP for its public models) aligned to series.day (a lab first
  *  recorded after day 0 aligns at the end). */
 function gSeries(s: GameStateV2, lab: LabId, key: 'G' | 'GP' = 'G'): { xs: number[]; days: Day[]; off: number } {

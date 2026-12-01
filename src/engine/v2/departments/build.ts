@@ -206,6 +206,15 @@ export const runWaiting = (r: TrainingRun) => r.setupId !== undefined && r.ready
 /** A product launch waiting on the queue for a channel. */
 export const pendingLaunch = (s: GameStateV2, channel: string): BuildItem | undefined => s.player.build.queue.find((it) => it.kind === 'launch' && it.launch?.channel === channel);
 
+/** A finished tool build switches the tool on for the products it was queued for (those that offer it). */
+function switchOnFor(s: GameStateV2, it: BuildItem) {
+  const tool = PRODUCT_TOOL_BY_ID[it.ref as ProductToolId];
+  for (const id of it.onFor ?? []) {
+    const d = s.player.deployments.find((x) => x.id === id && isLiveProduct(x));
+    if (d && toolOffered(tool, d.channel) && !d.features.includes(it.ref)) d.features.push(it.ref);
+  }
+}
+
 /** A finished item takes effect. */
 function complete(s: GameStateV2, ctx: SystemCtx, it: BuildItem) {
   if (it.kind === 'adopt') {
@@ -231,10 +240,7 @@ function complete(s: GameStateV2, ctx: SystemCtx, it: BuildItem) {
   }
   if (it.kind === 'feature' && !s.player.features.includes(it.ref)) {
     s.player.features.push(it.ref);
-    for (const id of it.onFor ?? []) {
-      const d = s.player.deployments.find((x) => x.id === id && isLiveProduct(x));
-      if (d && toolOffered(PRODUCT_TOOL_BY_ID[it.ref as ProductToolId], d.channel) && !d.features.includes(it.ref)) d.features.push(it.ref);
-    }
+    switchOnFor(s, it);
     ctx.log('company', `Engineers finished building ${PRODUCT_TOOL_BY_ID[it.ref as ProductToolId]?.name ?? it.ref}: switch it on for your products.`, 1, it.ref);
   }
   if (it.kind === 'launch' && it.launch) {

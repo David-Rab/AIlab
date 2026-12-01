@@ -112,6 +112,12 @@ export function studentParamsOf(s: GameStateV2, teacherId: string, frac: unknown
   const nT = paramsOfVersion(s, t);
   return Math.max(PARAM_RANGE[0], Math.min(nT, Number(frac) * nT));
 }
+/** The form's parameters as the launch action takes them: a distil's teacher and student size filled in. */
+function launchParamsOf(s: GameStateV2, kind: Kind, p: Params): Params {
+  if (kind !== 'distill') return { ...p };
+  const { teacherVersionId, studentParams } = toLP(s, kind, p);
+  return { ...p, teacherVersionId: String(teacherVersionId), ...(studentParams !== undefined ? { studentParams } : {}) };
+}
 function toLP(s: GameStateV2, kind: Kind, p: Params): LaunchRunParams {
   const lp: LaunchRunParams = { kind, poolShare: Number(p.poolShare) };
   if (kind === 'base') lp.base = baseFromParams(p);
@@ -212,7 +218,7 @@ function NextRun({ s }: { s: GameStateV2 }) {
   const warn: string[] = [];
   if (pledged && ((kind === 'base' && p.shape === 'latent') || (kind === 'post' && (p.cot === 'latent' || p.cot === 'pressured')))) warn.push('Breaks your monitorability pledge');
   if (kind === 'base' && s.player.dataPortfolio.assets.some((a) => a.kind === 'public' && !a.licensed)) warn.push('Unlicensed web crawl: copyright-suit risk');
-  const launchParams: Params = { ...p, ...(kind === 'distill' ? { teacherVersionId: String(p.teacherVersionId || bestTeacher(s)), ...(toLP(s, kind, p).studentParams !== undefined ? { studentParams: toLP(s, kind, p).studentParams } : {}) } : {}) };
+  const launchParams = launchParamsOf(s, kind, p);
   return (
     <div className="tr-main">
       <div className="tr-grid">
@@ -263,6 +269,14 @@ function Stage({ n, title, days, children, test }: { n: number; title: string; d
 }
 
 // ───────── Prediction (L1) ─────────
+/** The run's expected capability as text, with the reference model's measured one before it; none without a forecast. */
+const levelTexts = (mid: number | undefined, was: number | undefined) => (mid === undefined ? undefined : { was: was === undefined ? undefined : F.num(was, 1), now: `~${F.num(mid, 1)}` });
+/** The run's expected capability beside the reference model's measured one. */
+function PredLevel({ lv }: { lv: ReturnType<typeof levelTexts> }) {
+  if (!lv) return null;
+  return <><span className="dim">·</span><span data-test="pred-level"><Term id="L">capability</Term> {lv.was !== undefined && <><b>{lv.was}</b> → </>}<b>{lv.now}</b></span></>;
+}
+
 function Prediction({ s, kind, card, err, gains }: { s: GameStateV2; kind: Kind; card?: Card_; err?: string; gains: ReturnType<typeof skillGains> }) {
   const mid = midOf(card);
   const ref = s.player.models.versions.find((v) => v.name === gains.ref);
@@ -310,7 +324,7 @@ function Prediction({ s, kind, card, err, gains }: { s: GameStateV2; kind: Kind;
           {mid === undefined ? <span className="dim">{err ?? (gains.reason ?? 'No forecast')}</span>
             : pm.meets ? <span>Would meet <b>{pm.meets.name}</b></span>
             : <span>No new milestone{pm.next ? <> · next: <b>{pm.next.name}</b></> : null}</span>}
-          {mid !== undefined && <><span className="dim">·</span><span data-test="pred-level"><Term id="L">capability</Term> {ref?.evals.measuredL !== undefined && <><b>{F.num(ref.evals.measuredL, 1)}</b> → </>}<b>~{F.num(mid, 1)}</b></span></>}
+          <PredLevel lv={levelTexts(mid, ref?.evals.measuredL)} />
           <span className="dim">·</span><span>ready <b data-test="bp-ready">{ready}</b></span>
           <span className="sp" />
           {wait?.waiting && (

@@ -208,31 +208,20 @@ function LevelTip({ s, v }: { s: GameStateV2; v: ModelVersion }) {
   );
 }
 
-// ───────── model card ─────────
-type Drawer = 'bench' | 'trained' | 'actions' | undefined;
-export function ModelCard({ s, v }: { s: GameStateV2; v: ModelVersion }) {
-  const [drawer, setDrawer] = useState<Drawer>(undefined);
+/** The radar's nine axes: this model's measured level in each skill, the compared model's dashed over it. */
+function radarAxesOf(s: GameStateV2, v: ModelVersion, cmp: ModelVersion | undefined, sd: number): RadarAxis[] {
   const dom = measuredDomains(v);
-  const sd = v.evals.measuredL !== undefined ? 1.64 * measuredSd(v) : 0;
-  const parent = versionById(s, v.parentVersionId);
-  const base = s.player.models.bases.find((b) => b.id === v.baseId);
-  const L = v.evals.measuredL;
-  // Compare: the parent by default; the select picks any other model, or none.
-  const [cmpPick, setCmpPick] = useState<string | undefined>(undefined);
-  const others = s.player.models.versions.filter((x) => x.id !== v.id && x.status !== 'rolledBack' && x.evals.measuredL !== undefined);
-  const cmp = cmpPick === 'none' ? undefined : (cmpPick ? versionById(s, cmpPick) : parent);
   const cmpDom = cmp ? measuredDomains(cmp) : {};
-  const cmpL = cmp?.evals.measuredL;
-  const cmpSd = cmp && cmpL !== undefined ? 1.64 * measuredSd(cmp) : 0;
-  const axes: RadarAxis[] = DOMS.map((d) => {
+  return DOMS.map((d): RadarAxis => {
     const mk = skillMarksOf(s, d);
     const x = dom[d];
+    const cx = cmpDom[d];
     return {
-      key: d, label: DOMAIN_WORD[d], ...(x !== undefined ? { value: x } : {}), ...(cmpDom[d] !== undefined ? { cmp: cmpDom[d] } : {}),
+      key: d, label: DOMAIN_WORD[d], ...(x !== undefined ? { value: x } : {}), ...(cx !== undefined ? { cmp: cx } : {}),
       tip: () => (
         <TipCard title={<Term id="domains">{DOMAIN_WORD[d]}</Term>} value={x !== undefined ? `${F.num(x, 1)} ± ${F.num(sd, 1)}` : 'not measured yet'} rows={[
           ...(x !== undefined ? [{ label: 'Against the job', value: standing(x, mk) }] : []),
-          ...(cmp && cmpDom[d] !== undefined && x !== undefined ? [{ label: cmp.name, value: `${F.num(cmpDom[d]!, 1)} (${F.num(x - cmpDom[d]!, 1, true)})` }] : []),
+          ...(cmp && cx !== undefined && x !== undefined ? [{ label: cmp.name, value: `${F.num(cx, 1)} (${F.num(x - cx, 1, true)})` }] : []),
           { label: 'Measured on', value: mk.test },
         ]} footer={mk.fact}>
           {DOMAIN_LINE[d]}
@@ -240,7 +229,75 @@ export function ModelCard({ s, v }: { s: GameStateV2; v: ModelVersion }) {
       ),
     };
   });
+}
+
+/** The compared model's headline level and range, and this model's difference from it. */
+function CompareLevel({ cmp, cmpL, cmpSd, L }: { cmp: ModelVersion; cmpL: number; cmpSd: number; L: number | undefined }) {
+  return (
+    <Tip content={() => <TipCard title={cmp.name} value={`${F.num(cmpL, 1)} ± ${F.num(cmpSd, 1)}`} rows={L !== undefined ? [{ label: 'This model vs it', value: `${F.num(L - cmpL, 1, true)} levels` }] : undefined}>Capability of the model you compare against, with its range.</TipCard>}>
+      <div className="md-vs" data-test="card-compare-level">
+        <b>{F.num(cmpL, 1)}</b><span className="md-pm">± {F.num(cmpSd, 1)}</span> <span className="dim">{cmp.name}</span>
+        {L !== undefined && <div className={L - cmpL >= 0 ? 'tone-pos' : 'tone-neg'}>{F.num(L - cmpL, 1, true)} levels</div>}
+      </div>
+    </Tip>
+  );
+}
+
+/** The select that picks the model to compare with: the parent by default, any other measured model, or nothing. */
+function ComparePicker({ parent, others, pick, onPick }: { parent: ModelVersion | undefined; others: ModelVersion[]; pick: string | undefined; onPick: (id: string | undefined) => void }) {
+  return (
+    <label className="md-sel small">Compare with
+      <select data-test="card-compare" value={pick ?? ''} onChange={(e) => onPick(e.target.value || undefined)}>
+        <option value="">{parent ? `Parent · ${parent.name}` : 'Nothing'}</option>
+        {parent && <option value="none">Nothing</option>}
+        {others.filter((x) => x.id !== parent?.id).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+      </select>
+    </label>
+  );
+}
+
+/** The capability radar of a model (nine skills with range) beside its headline level, with a model to compare it against. */
+function SkillsRadar({ s, v }: { s: GameStateV2; v: ModelVersion }) {
+  const L = v.evals.measuredL;
+  const sd = L !== undefined ? 1.64 * measuredSd(v) : 0;
+  const parent = versionById(s, v.parentVersionId);
+  // Compare: the parent by default; the select picks any other model, or none.
+  const [cmpPick, setCmpPick] = useState<string | undefined>(undefined);
+  const others = s.player.models.versions.filter((x) => x.id !== v.id && x.status !== 'rolledBack' && x.evals.measuredL !== undefined);
+  const cmp = cmpPick === 'none' ? undefined : (cmpPick ? versionById(s, cmpPick) : parent);
+  const cmpL = cmp?.evals.measuredL;
+  const cmpSd = cmp && cmpL !== undefined ? 1.64 * measuredSd(cmp) : 0;
+  const axes = radarAxesOf(s, v, cmp, sd);
   const max = radarMax(axes, sd);
+  return (
+    <div>
+      <div className="md-cap"><b><Term id="domains">Skills</Term></b> · measured by your evals, levels</div>
+      <div className="md-radar">
+        <CapRadar axes={axes} range={sd} max={max} />
+        <div className="md-head" data-test="card-headline">
+          <Tip content={() => <LevelTip s={s} v={v} />}>
+            <div>
+              <div className="md-hl"><b data-test="card-level">{L !== undefined ? F.num(L, 1) : '—'}</b>{L !== undefined && <span className="md-pm">± {F.num(sd, 1)}</span>}</div>
+              <div className="md-hlc"><Term id="L">Capability</Term>{L === undefined ? ' · testing' : ''}</div>
+            </div>
+          </Tip>
+          {cmp && cmpL !== undefined && <CompareLevel cmp={cmp} cmpL={cmpL} cmpSd={cmpSd} L={L} />}
+          <div className="row-i small" data-test="card-cap-trend"><span className="dim">Your best model</span><Trend s={s} data={s.series.Lmeasured} fmt={(x) => `${F.num(x, 1)} levels`} w={90} h={22} /></div>
+          <div className="md-key"><span><i className="lg-me" />{v.name}</span>{cmp && <span><i className="lg-cmp" />{cmp.name}</span>}</div>
+          {(others.length > 0 || parent) && <ComparePicker parent={parent} others={others} pick={cmpPick} onPick={setCmpPick} />}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ───────── model card ─────────
+type Drawer = 'bench' | 'trained' | 'actions' | undefined;
+export function ModelCard({ s, v }: { s: GameStateV2; v: ModelVersion }) {
+  const [drawer, setDrawer] = useState<Drawer>(undefined);
+  const parent = versionById(s, v.parentVersionId);
+  const base = s.player.models.bases.find((b) => b.id === v.baseId);
+  const L = v.evals.measuredL;
   const ms = milestoneMarks(s);
   const nextIdx = ms.findIndex((x) => x.metDay === undefined);
   const fpt = flopPerToken(s, v);
@@ -264,39 +321,7 @@ export function ModelCard({ s, v }: { s: GameStateV2; v: ModelVersion }) {
         <span>ready <b>{fmtDate(dateOf(s, v.day))}</b></span>
       </div>
       <div className="md-cols">
-        <div>
-          <div className="md-cap"><b><Term id="domains">Skills</Term></b> · measured by your evals, levels</div>
-          <div className="md-radar">
-            <CapRadar axes={axes} range={sd} max={max} />
-            <div className="md-head" data-test="card-headline">
-              <Tip content={() => <LevelTip s={s} v={v} />}>
-                <div>
-                  <div className="md-hl"><b data-test="card-level">{L !== undefined ? F.num(L, 1) : '—'}</b>{L !== undefined && <span className="md-pm">± {F.num(sd, 1)}</span>}</div>
-                  <div className="md-hlc"><Term id="L">Capability</Term>{L === undefined ? ' · testing' : ''}</div>
-                </div>
-              </Tip>
-              {cmp && cmpL !== undefined && (
-                <Tip content={() => <TipCard title={cmp.name} value={`${F.num(cmpL, 1)} ± ${F.num(cmpSd, 1)}`} rows={L !== undefined ? [{ label: 'This model vs it', value: `${F.num(L - cmpL, 1, true)} levels` }] : undefined}>Capability of the model you compare against, with its range.</TipCard>}>
-                  <div className="md-vs" data-test="card-compare-level">
-                    <b>{F.num(cmpL, 1)}</b><span className="md-pm">± {F.num(cmpSd, 1)}</span> <span className="dim">{cmp.name}</span>
-                    {L !== undefined && <div className={L - cmpL >= 0 ? 'tone-pos' : 'tone-neg'}>{F.num(L - cmpL, 1, true)} levels</div>}
-                  </div>
-                </Tip>
-              )}
-              <div className="row-i small" data-test="card-cap-trend"><span className="dim">Your best model</span><Trend s={s} data={s.series.Lmeasured} fmt={(x) => `${F.num(x, 1)} levels`} w={90} h={22} /></div>
-              <div className="md-key"><span><i className="lg-me" />{v.name}</span>{cmp && <span><i className="lg-cmp" />{cmp.name}</span>}</div>
-              {(others.length > 0 || parent) && (
-                <label className="md-sel small">Compare with
-                  <select data-test="card-compare" value={cmpPick ?? ''} onChange={(e) => setCmpPick(e.target.value || undefined)}>
-                    <option value="">{parent ? `Parent · ${parent.name}` : 'Nothing'}</option>
-                    {parent && <option value="none">Nothing</option>}
-                    {others.filter((x) => x.id !== parent?.id).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-                  </select>
-                </label>
-              )}
-            </div>
-          </div>
-        </div>
+        <SkillsRadar s={s} v={v} />
         <div className="md-ladder" data-test="card-milestones">
           <div className="md-cap"><b><Term id="milestone">Milestones</Term></b> · your lab</div>
           {ms.map((x, i) => (
