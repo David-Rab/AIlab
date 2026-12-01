@@ -2,12 +2,11 @@
   "_note": "Ratchet baseline for scripts/v2/metrics.ts: the debt that exists today. The check fails only when a metric gets worse than this. It should only ever get smaller; regenerate with `npm run metrics -- --write` after an improvement, never to excuse a regression.",
   "layers": {
     "violations": [
-      "src/data/v2/laws.ts -> src/engine/v2/core/time.ts",
-      "src/data/world.ts -> src/engine/rng.ts"
+      "src/data/v2/laws.ts -> src/engine/v2/core/time.ts"
     ]
   },
   "cycles": {
-    "cycleFiles": 82,
+    "cycleFiles": 81,
     "mutualPairs": [
       "actors<->compute",
       "actors<->core",
@@ -79,10 +78,9 @@
       "src/engine/v2/compute/forecast.ts::siteBars": 16,
       "src/engine/v2/compute/market.ts::clearMarket": 39,
       "src/engine/v2/compute/sites.ts::newSite": 21,
-      "src/engine/v2/core/init.ts::buildPlayer": 18,
       "src/engine/v2/core/starts.ts::startCompute": 16,
       "src/engine/v2/core/traitGraph.ts::driver": 28,
-      "src/engine/v2/core/traitGraph.ts::stepTraits": 23,
+      "src/engine/v2/core/traitGraph.ts::stepTraits": 22,
       "src/engine/v2/departments/agentActions.ts::preview": 18,
       "src/engine/v2/departments/build.ts::complete": 18,
       "src/engine/v2/departments/teamActions.ts::effectLine": 28,
@@ -124,31 +122,27 @@
       "src/engine/v2/safety/actions.ts::preview": 19,
       "src/engine/v2/safety/actions.ts::respondPreview": 57,
       "src/engine/v2/safety/dangerView.ts::controlReadout": 17,
-      "src/engine/v2/safety/findings.ts::fireFinding": 37,
+      "src/engine/v2/safety/findings.ts::fireFinding": 23,
       "src/engine/v2/safety/footholdDetection.ts::removeFoothold": 17,
       "src/engine/v2/safety/framework.ts::refreshFramework": 24,
-      "src/engine/v2/safety/incidents.ts::fireIncident": 19,
       "src/engine/v2/safety/incidents.ts::forEachIncidentSite": 16,
       "src/engine/v2/safety/investigations.ts::openInvestigation": 18,
-      "src/engine/v2/safety/investigations.ts::resolveInvestigation": 52,
+      "src/engine/v2/safety/investigations.ts::resolveInvestigation": 46,
       "src/engine/v2/safety/lineProjects.ts::safAllocation": 35,
       "src/engine/v2/safety/packages.ts::applyFrameworkParts": 19,
       "src/engine/v2/safety/pressureView.ts::plannedPressure": 16,
-      "src/engine/v2/safety/pressureView.ts::versionPressure": 21,
-      "src/engine/v2/safety/readoutsModel.ts::rows>cb#2": 25,
+      "src/engine/v2/safety/pressureView.ts::versionPressure": 20,
       "src/engine/v2/safety/readoutsSafeguards.ts::productGuardRows": 16,
       "src/engine/v2/safety/readoutsSafeguards.ts::staffGuards": 16,
       "src/engine/v2/safety/responses.ts::applyResponse": 54,
       "src/engine/v2/safety/traits.ts::playerMods": 18,
-      "src/engine/v2/safety/traits.ts::predictBeliefs": 18,
-      "src/engine/v2/safety/traits.ts::run": 16,
+      "src/engine/v2/safety/traits.ts::predictBeliefs": 16,
       "src/engine/v2/safety/validation.ts::validationStep": 22,
-      "src/engine/v2/security/security.ts::run": 23,
+      "src/engine/v2/security/security.ts::run": 18,
       "src/engine/v2/world/chinagov.ts::stepChinagov": 38,
       "src/engine/v2/world/chinagov.ts::talksProgress": 18,
       "src/engine/v2/world/observe.ts::frontier": 17,
       "src/engine/v2/world/usgov.ts::lawRules": 19,
-      "src/engine/v2/world/usgov.ts::stepUsgov": 29,
       "src/engine/v2/worldfx/actions.ts::preview#2": 17,
       "src/engine/v2/worldfx/control.ts::updateControl": 26,
       "src/engine/v2/worldfx/mix.ts::computeMix": 28,
@@ -210,7 +204,7 @@
   "escapes": {
     "asUnknownAs": 9,
     "any": 0,
-    "nonNull": 238,
+    "nonNull": 235,
     "tsDirectives": 0
   }
 }
