@@ -138,7 +138,7 @@ export function sweepOnCaught(s: GameStateV2, ctx: SystemCtx, act: CovertActId, 
     f.status = 'suspected';
     f.suspectedDay = ctx.day;
     f.symptom = `a caught ${FOOTHOLD_NAME[kind].toLowerCase()} attempt prompted a sweep`;
-    ctx.log('alert', `Suspected foothold: ${f.symptom} (${FOOTHOLD_NAME[kind]}).`, 3, f.id);
+    ctx.log('incident', `Suspected foothold: ${f.symptom} (${FOOTHOLD_NAME[kind]}).`, 3, f.id);
   }
 }
 

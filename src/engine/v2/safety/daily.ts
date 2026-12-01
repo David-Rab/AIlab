@@ -23,6 +23,7 @@ import { resetWorkContext } from '../departments/workfit';
 import { deepLooksStep } from './deepLooks';
 import { resetSafAllocation } from './lineProjects';
 import { automaticFixes } from './fixes';
+import { alertsStep } from './alerts';
 import { disclosureStep } from './tell';
 import { learnRealism } from './realism';
 import { readFinishedRuns, traitsDay } from './traits';
@@ -116,9 +117,11 @@ export function tellTheWorld(s: GameStateV2, ctx: SystemCtx): void {
 
 /** 9. Outputs: the end check (takeover exposure per candidate) and today's control, true and believed; the restraint
  *  outputs (per deployment usage and work kept, compute, coverage, people; restraintOut.ts) the other systems read until
- *  tomorrow's step; the hidden compute the compute system subtracts tomorrow; tomorrow's sabotage odds for research's tests. */
+ *  tomorrow's step; the hidden compute the compute system subtracts tomorrow; tomorrow's sabotage odds for research's tests;
+ *  the alerts (decisions due, alerts.ts) the shell shows. */
 export function outputs(s: GameStateV2): void {
   storeControl(s);
+  alertsStep(s);
   writeRestraintOut(s);
   s.player.safety.hiddenH100e = hiddenComputeH(s);
   writeSabotageOdds(s);

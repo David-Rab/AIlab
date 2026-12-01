@@ -57,6 +57,7 @@ export function initialSafetyDept(highL?: number, models: Record<string, ModelAl
     runPenalty: 0,
     validation: initialValidation(),
     disclosure: 'legal',
+    alerts: [],
   };
 }
 

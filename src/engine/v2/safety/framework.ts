@@ -33,7 +33,7 @@ import { medianExpertLevel } from '../core/capScale';
 import { PRODUCT_DEFS } from '../../../data/v2/features';
 import { alignOf } from './align';
 /** A product's display name for log lines (VOCAB §4: names, never ids). */
-const depName = (s: GameStateV2, id?: string) => PRODUCT_DEFS[s.player.deployments.find((d) => d.id === id)?.channel ?? 'api']?.name ?? 'a product';
+export const depName = (s: GameStateV2, id?: string) => PRODUCT_DEFS[s.player.deployments.find((d) => d.id === id)?.channel ?? 'api']?.name ?? 'a product';
 
 /** CAL2-S (decision 11): the world's High level, its own median expert. */
 export const worldHighL = (s: GameStateV2) => frameworkHighL(medianExpertLevel(s.hidden.timeline));
@@ -301,7 +301,7 @@ export function refreshFramework(s: GameStateV2, ctx?: SystemCtx): FrameworkHold
   const label = (id: string) => fw.rules.find((r) => r.id === id)?.label ?? id;
   if (ctx) {
     const nextKeys = new Set(next.map(holdKey));
-    for (const h of next) if (!prev.has(holdKey(h))) ctx.log('alert', `Safety framework hold (${label(h.ruleId)}): ${h.target === 'training' ? 'frontier training on hold' : `${depName(s, h.depId)} on hold`}; needs ${h.missing.join(', ')}.`, 2, h.versionId);
+    for (const h of next) if (!prev.has(holdKey(h))) ctx.log('company', `Safety framework hold (${label(h.ruleId)}): ${h.target === 'training' ? 'frontier training on hold' : `${depName(s, h.depId)} on hold`}; needs ${h.missing.join(', ')}.`, 2, h.versionId);
     for (const h of fw.holds) if (!nextKeys.has(holdKey(h))) ctx.log('company', `Safety framework hold released (${label(h.ruleId)}${h.depId ? `, ${depName(s, h.depId)}` : ''}).`, 1, h.versionId);
   }
   fw.holds = next;
