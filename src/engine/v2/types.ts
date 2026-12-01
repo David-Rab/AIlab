@@ -815,24 +815,14 @@ export interface TreeNodeState {
   day?: Day;
   /** Attempts started (1 = first; capability paradigms use the hidden draw on the first). */
   attempts?: number;
-  /** Research-line projects (R8): team-months spent on the current attempt (counted as lost if it dead-ends). */
+  /** Safety projects: team-months spent on the current attempt (a give-up reports them as lost to a dead end). */
   tm?: number;
-  /** Capability projects (model v3 V2): the lifecycle state (models/research.ts). */
+  /** Research projects on the lifecycle (model v3 V2; safety projects too since R3): the lifecycle state
+   *  (models/research.ts). */
   cap?: CapProjectState;
   /** Mid-game research lines (P24, Recurrent architectures): n₀, the line's start pool, stored the day it opened = the mean
    *  of (n₀ + pool) of the pretraining start lines that day (LABOUR-ROUND §7; models/research.ts openMidGameLines). */
   startPool?: number;
-  /** Safety projects (RD-R02b): the one test's state (safety/lineProjects.ts). */
-  saf?: SafProjectState;
-}
-
-/** A safety project's one "does it work" test (RD-R02b, SAFETY-REDESIGN §3.1; the shared stepper, models/research.ts
- *  stepProject): work done / needed (months of work at reference inputs, the agenda's T₁) and the experiment FLOP used.
- *  No candidates and no beliefs: at the end the hidden works draw (a node) or the open study's event (a follow-up). */
-export interface SafProjectState {
-  work: number;
-  workNeed: number;
-  flop: number;
 }
 
 // ───────────────────────────── Research projects (model v3 V2: MODEL-V3 §5) ─────────────────────────────
@@ -1008,6 +998,9 @@ export interface ResearchState {
   dataFx?: { synQMax?: number; worthOom?: number };
   /** Last adopted ideas (newest last, ≤ 30) for the readout. */
   adopted: AdoptedIdea[];
+  /** Safety rework R3 (SPEC-RESEARCH §2.6, interface I5): the finished-results outbox. Research appends one record per
+   *  finished safety project (a result or a give-up); safety's daily step adopts from it and clears it. */
+  finished?: FinishedSafetyResult[];
   /** Weekly samples of the stacks' G-equivalent total (OOM over the start) and ideas adopted (the recent rate). */
   hist: { day: Day; g: number; n: number }[];
   /** Software progress (OOM/day, 14-day average): the daily change of the lab's research recipe G (stacks.ts researchG:
@@ -1237,6 +1230,31 @@ export interface TechniqueState {
   /** SR-10: trust in this instrument from evidence (validations, disagreements); absent = 1. Believed only. */
   trust?: InstrumentTrust;
   coverage: Partial<Record<TraitId, number>>;
+}
+
+/** What a safety project produces (SPEC-RESEARCH §2.1): an instrument, a method, a safeguard upgrade, an unlock, or (a
+ *  programme's follow-up, until R4's version projects) the programme's next result. */
+export type SafetyOutputKind = 'instrument' | 'method' | 'safeguard' | 'unlock' | 'version';
+/** One finished safety project in research's outbox (R3). `est` / `estSd` are the lab's estimate from the frontier test, in
+ *  the output kind's unit (0–1 reliability, strength relative to the published effect, stop rate; 1 = works for an
+ *  unlock or a version); `truth` is the adopted candidate's hidden effect in the same unit, unclamped (engine only, like
+ *  the stacks' true effects; adoption clamps 0–1 units). A give-up carries the team-months the attempt used. */
+export interface FinishedSafetyResult {
+  /** Unique per finished attempt or generation: node:attempt:generation. */
+  id: string;
+  node: string;
+  programme: ProgrammeId;
+  kind: SafetyOutputKind;
+  item?: ItemId;
+  unlocks?: string;
+  outcome: 'result' | 'gaveUp';
+  est: number;
+  estSd: number;
+  truth: number;
+  /** The attempt's chance it works when it started (odds × ½ per speculative retry). */
+  odds: number;
+  teamMonths: number;
+  day: Day;
 }
 
 export type FindingType = 'TECH' | 'EVAL' | 'DISC' | 'DEAD' | 'NEG' | 'SPILL' | 'FALSE';

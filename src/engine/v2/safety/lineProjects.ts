@@ -1,19 +1,8 @@
-// Safety projects (RD-R02b, design/archive/RD-AUDIT/SAFETY-REDESIGN.md §3.1). Owner: WS2. Until R3 (design/safety/SPEC-RESEARCH.md)
-// they run a one-test stepper of their own; capability unlock projects moved onto the candidate lifecycle (R2).
-//
-// A safety project asks one question: does this node's technique / finding work? It runs one test (SafProjectState: work / workNeed = the agenda's T₁ months at reference inputs) that the science teams and the
-// experiment CES work through together (stepSafetyTest below), at
-//   science      (m_ideas × capacity ÷ SERIOUS_CAP)^λ × speed ÷ 30 per day (models/research.ts sciWorkRate, the capability
-//                projects' science rate: taste does not speed the work, it would set quality, and a safety test has no
-//                candidates to grade), and
-//   experiments  X(c, ℓ) × speed ÷ (30 X_ref) per day, in the capability units (RD-R02a): c = the project's experiment FLOP per
-//                day ÷ (its agenda's computeNeed × C_UNIT_FLOP_PER_DAY), ℓ = (k_line × effective engineers ÷ RE_LABOUR_UNIT)^λ (L6: the engineers are the pool, m_exp is in it; k_line = the line's m over the slot's), X_ref =
-//                X(1, SAF_RE_ASK^λ);
-// speed = the research modifiers every project has (departments/workfit.ts researchMods). Then the hidden works draw
-// against the agenda's true efficacy decides: works → the node's own technique or finding (findings.ts nodeTestResult;
-// SAFSAB can rig it into a FALSE result); doesn't → a dead end for this attempt (the posterior moves toward failure, the
-// project retries at the posterior odds). A line's follow-up is its open study: its result is an event (fireFinding:
-// discoveries, negatives, spillovers, tools no node owns). No candidates, no beliefs.
+// Safety projects' inputs and the safety needs list (RD-R02b; SPEC-RESEARCH §2.3, §2.5). Owner: WS2. Since R3 the projects
+// run the research lifecycle in models/research.ts (candidates, small test, frontier test, the finished-results outbox);
+// this file gathers each project's inputs on the safety side (safProjectInputs: the science teams' capacity and taste, the
+// safety AI labour multipliers, the engineers and compute the needs list gives the project) and prices the readouts (ETA,
+// cycle) with research's pure rate functions (safetyRates, safetyEta).
 //
 // Research engineers (RD-A04, SR-21): one needs list in the player's order (research.safRe, set in LAB; models/research.ts
 // allocate, the capability engineers' allocator): human review, open cases, validation jobs, eval suites,
@@ -26,21 +15,18 @@
 // models/research.ts sciTasteOf, on the safety model's SAF_IDEAS fit) is a readout here; no safety rate reads it.
 import { HUMAN_REVIEW } from '../../../data/v2/danger';
 import { AGENDA_BY_ID, LINE_MULT_MAX, SAF_RE_ASK, SAF_STAGES, SERIOUS_CAP } from '../../../data/v2/agendas';
-import { C_UNIT_FLOP_PER_DAY, RE_LABOUR_UNIT, RE_UNIT_HEADS } from '../../../data/v2/workTypes';
+import { RE_UNIT_HEADS } from '../../../data/v2/workTypes';
 import { PHI_FLOP_PER_H100E_DAY } from '../../../data/v2/calibration';
 import { DEFAULT_SAF_RE_ALLOC, SAF_RE_NEEDS } from '../../../data/v2/research';
 import { evalH100eAsk, evalM, evalReDemand } from '../models/evals';
 import { removalFte } from './footholds';
-import { allocate, expLabour, sciTasteOf, sciWorkRate } from '../models/research';
+import { HEADS_PER_LABOUR_UNIT, allocate, safetyEta, safetyRates, sciTasteOf, type SafProjectInputs, type SafRates } from '../models/research';
 import { jobComputeNeed, jobStaffing, liveJobs, validationDemand } from './validation';
 import { PROJECT_BY_ID, isLineNode, type TreeNodeDef } from '../../../data/v2/tree';
 import { aiIdeasShare, handedLabour, measuredLabour, researchMods, resetSafetyLabour, safetyLabour, sdAIOf, shiftFit, tasteLimitOf, type LabourOf } from '../departments/workfit';
 import { believedProd } from '../production/believed';
-import { Xces } from '../production/ces';
-import { hash32 } from '../core/rng';
-import { trueEfficacy } from './common';
 import { trainNow } from '../models/stacks';
-import type { AgendaId, GameStateV2, SafReNeed, SafProjectState, TreeNodeState } from '../types';
+import type { AgendaId, GameStateV2, SafReNeed } from '../types';
 import type { SciTaste } from '../models/research';
 import { spotCheckFte } from './workPackage';
 import { safetySandbag } from './covert';
@@ -49,48 +35,7 @@ import { aarAuto, aarFindingOom } from './ideas';
 
 const node = (id: string): TreeNodeDef | undefined => PROJECT_BY_ID[id];
 
-/** RD-R02a: safety research-engineer heads (the allocator's unit) in one experiment-labour unit
- *  (RE_LABOUR_UNIT team-equivalents of RE_UNIT_HEADS heads; departments/capacity.ts reCapacity). */
-const HEADS_PER_LABOUR_UNIT = RE_LABOUR_UNIT * RE_UNIT_HEADS;
 const agendaOf = (n: TreeNodeDef) => n.agenda as AgendaId;
-
-// ───────────────────────────── state ─────────────────────────────
-
-/** A fresh test of a safety project: the agenda's T₁ months of work at reference inputs. */
-export const freshSaf = (n: TreeNodeDef): SafProjectState => ({ work: 0, workNeed: AGENDA_BY_ID[agendaOf(n)].T1, flop: 0 });
-
-/** The project's test state (created on first use). */
-export function safState(_s: GameStateV2, ts: TreeNodeState, n: TreeNodeDef): SafProjectState {
-  ts.saf ??= freshSaf(n);
-  return ts.saf;
-}
-
-/** Until R3 (SPEC-RESEARCH): one day of a safety project's single "does it work" test. The science teams' and the experiment
- *  CES's work rates add up on the same work (so the first result at reference inputs comes at about T₁/2); when the work is
- *  done `onResult` gets the works draw (a node project) or undefined (a line's open study). Returns the FLOP used. */
-export function stepSafetyTest(s: GameStateV2, n: TreeNodeDef, tr: SafProjectState, day: { sciRate: number; expRate: number; flopDay: number; onResult: (works: boolean | undefined) => void }): number {
-  const rate = day.sciRate + day.expRate;
-  if (rate <= 0) return 0;
-  const need = Math.max(0, tr.workNeed - tr.work);
-  const step = Math.min(1, need / rate);
-  tr.work = rate < need ? tr.work + rate : tr.workNeed;
-  const used = day.expRate > 0 ? day.flopDay * step : 0;
-  tr.flop += used;
-  if (tr.work >= tr.workNeed - 1e-12) day.onResult(n.followUp ? undefined : safetyWorks(s, n, s.player.tree[n.id]?.attempts ?? 1));
-  return used;
-}
-
-/** Until R3: does a safety node's test work on this attempt? A hidden per-world draw against the agenda's true efficacy
- *  (deterministic: hash32(seed, 'saf:'+id+':'+attempt)), never read by the views (they show the posterior). */
-export function safetyWorks(s: GameStateV2, n: TreeNodeDef, attempt: number): boolean {
-  if (!n.agenda) return false;
-  return hash32(s.setup.seed, `saf:${n.id}:${attempt}`) / 4294967296 < trueEfficacy(s, n.agenda as AgendaId);
-}
-
-/** Progress readout of a project (0..1 of its test). */
-export function safProgress(st: SafProjectState | undefined): number {
-  return st && st.workNeed > 0 ? Math.min(1, st.work / st.workNeed) : 0;
-}
 
 // ───────────────────────────── inputs ─────────────────────────────
 
@@ -98,7 +43,7 @@ export function safProgress(st: SafProjectState | undefined): number {
  *  (models/research.ts sciTasteOf: the human/AI mixture T = (1 − s)·T_human + s·T_AI on the AIFM taste distribution,
  *  capacity-weighted; no star hires, those are the capability teams'), with the safety model's AI taste from its SAF_IDEAS
  *  fit and AI's share of the SAF_IDEAS labour as s (DD-13; departments/workfit.ts aiIdeasShare); on the benchmarked
- *  agendas F44 raises that fit (model v3 E14, safety/ideas.ts aarFindingOom). Taste does not enter any rate (lineRates). */
+ *  agendas F44 raises that fit (model v3 E14, safety/ideas.ts aarFindingOom). Taste sets candidate quality (models/research.ts), not any rate. */
 export function safSciOn(s: GameStateV2, id: string, truth = true): SciTaste & { heads: number } {
   const n = node(id);
   if (!n) return { cap: 0, q: 1, heads: 0 };
@@ -155,14 +100,15 @@ export function lineLabourMult(s: GameStateV2, ag: AgendaId, truth = true): { id
   return { ideas: l.ideas, exp: l.exp };
 }
 
-/** Safety projects in their test (priority order), optionally counting `extra` as one (previews). */
+/** Safety projects in a test stage (priority order; R3: ideation takes no engineers), optionally counting `extra` as one
+ *  (previews). */
 function experimenting(s: GameStateV2, extra?: string): string[] {
   const out: string[] = [];
   for (const id of s.player.research.queue) {
     const n = node(id);
     if (!n || !isLineNode(n)) continue;
     const st = s.player.tree[id];
-    if (id !== extra && st?.status !== 'researching') continue;
+    if (id !== extra && (st?.status !== 'researching' || !st.cap?.test)) continue;
     if (!s.player.teams.some((t) => t.projectId === id && t.role === 'sci')) continue;
     out.push(id);
   }
@@ -341,58 +287,41 @@ export function safAllocation(s: GameStateV2, extra?: string, extraCap?: number)
   return a;
 }
 
-/** Work rates of a safety project's test (months of work per day; each is 1/30 at reference inputs): the science teams'
- *  and the experiment CES's, and the experiment inputs in reference units (c, ℓ, X). `cap` overrides the science capacity
- *  (previews). */
-export interface LineRates { sci: number; exp: number; c: number; l: number; X: number; re: number; flop: number; q: number; cap: number }
-export function lineRates(s: GameStateV2, id: string, alloc: SafAlloc, cap?: number, truth = true): LineRates {
-  const n = node(id);
-  const zero = { sci: 0, exp: 0, c: 0, l: 0, X: 0, re: 0, flop: 0, q: 1, cap: 0 };
-  if (!n || !isLineNode(n)) return zero;
-  const ag = agendaOf(n);
-  const def = AGENDA_BY_ID[ag];
-  const P = truth ? s.hidden.timeline.prod : believedProd(s).mid; // UB-2: readouts on the believed parameters
+/** A safety project's inputs today (SPEC-RESEARCH §2.5; models/research.ts SafProjectInputs): the science teams' capacity
+ *  and taste (safSciOn; `cap` previews another capacity), the safety AI labour multiplier on ideas, the line's experiment
+ *  multiplier over the safety slot's (L6: `re` is EFFECTIVE, the pool carries the slot's m; what is line-specific on top
+ *  of it, the programme's Auto, a sandbagging model, the AAR finding gain, the readouts' belief, enters once), and the
+ *  engineers and FLOP per day the needs list gives it. `truth` false: the readouts' believed inputs (UB-2). */
+export function safProjectInputs(s: GameStateV2, id: string, alloc: SafAlloc, cap?: number, truth = true): SafProjectInputs {
+  const n = node(id) as TreeNodeDef;
+  const m = lineLabourMult(s, agendaOf(n), truth);
   const sci = safSciOn(s, id, truth);
-  const capNow = cap ?? sci.cap;
-  const m = lineLabourMult(s, ag, truth);
-  // L6: re is EFFECTIVE (the pool carries the safety slot's m). What is line-specific on top of the slot (the agenda's Auto,
-  // a sandbagging model, the AAR finding gain, the readouts' belief) is the line's multiplier over the slot's: m enters once.
-  const kLine = m.exp / evalM(s);
-  const speed = researchMods(s).speed;
-  const sciRate = sciWorkRate(P.lam, m.ideas, { cap: capNow / SERIOUS_CAP }, speed);
-  const re = alloc.re.get(id) ?? 0;
-  const flop = alloc.flop.get(id) ?? 0;
-  // RD-R02a: shared units. c in the agenda's need of capability C_UNITs, ℓ in RE_LABOUR_UNITs; X ÷ X_ref keeps rate 1
-  // (the first result at T₁) at reference inputs (c = 1, ℓ = SAF_RE_ASK^λ).
-  const c = flop / (def.computeNeed * C_UNIT_FLOP_PER_DAY);
-  const l = expLabour(P.lam, kLine, re, HEADS_PER_LABOUR_UNIT);
-  const X = re > 0 && flop > 0 ? Xces(P, Math.max(1e-12, c), l) : 0;
-  const Xref = Xces(P, 1, Math.pow(SAF_RE_ASK, P.lam));
-  return { sci: sciRate, exp: (X * speed) / (30 * Xref), c, l, X, re, flop, q: sci.q, cap: capNow };
+  return { sci: cap === undefined ? sci : { ...sci, cap }, mIdeas: m.ideas, kLine: m.exp / evalM(s), re: alloc.re.get(id) ?? 0, flop: alloc.flop.get(id) ?? 0 };
+}
+/** A safety project's stage rates today (models/research.ts safetyRates) at its inputs; `truth` false: the believed
+ *  production parameters (UB-2). */
+export function safProjectRates(s: GameStateV2, id: string, alloc: SafAlloc, cap?: number, truth = true): SafRates {
+  const P = truth ? s.hidden.timeline.prod : believedProd(s).mid;
+  return safetyRates(P, researchMods(s).speed, node(id) as TreeNodeDef, safProjectInputs(s, id, alloc, cap, truth));
 }
 
 // ───────────────────────────── readouts ─────────────────────────────
 
-/** Days to a project's result at today's inputs (Infinity with no input). `cap` previews another science capacity. A
- *  project not in its test is priced at the engineers and compute it would get once it is. */
+/** Days to a project's result at today's inputs (Infinity with no input; models/research.ts safetyEta). `cap` previews
+ *  another science capacity. A project not in its test is priced at the engineers and compute it would get once it is. */
 export function lineEtaDays(s: GameStateV2, id: string, cap?: number): number {
   const n = node(id);
   if (!n || !isLineNode(n)) return Infinity;
   const ts = s.player.tree[id];
-  const st = ts?.status === 'researching' && ts.saf ? ts.saf : freshSaf(n);
-  const r = lineRates(s, id, safAllocation(s, id, cap), cap, false);
-  const rate = r.sci + r.exp;
-  return rate > 0 ? Math.max(0, st.workNeed - st.work) / rate : Infinity;
+  return safetyEta(n, ts?.status === 'researching' ? ts.cap : undefined, safProjectRates(s, id, safAllocation(s, id, cap), cap, false));
 }
 
-/** Days between results of a project (one test after another) at today's inputs. `cap` previews another science
- *  capacity. */
+/** Days of a clean pass of a project (its ideation, then its tests, no drops) at today's inputs: the days between results
+ *  of a follow-up. `cap` previews another science capacity. */
 export function lineCycleDays(s: GameStateV2, id: string, cap?: number): number {
   const n = node(id);
   if (!n || !isLineNode(n)) return Infinity;
-  const r = lineRates(s, id, safAllocation(s, id, cap), cap, false);
-  const rate = r.sci + r.exp;
-  return rate > 0 ? AGENDA_BY_ID[agendaOf(n)].T1 / rate : Infinity;
+  return safetyEta(n, undefined, safProjectRates(s, id, safAllocation(s, id, cap), cap, false));
 }
 
 /** The line projects teams work on, with their science teams. */

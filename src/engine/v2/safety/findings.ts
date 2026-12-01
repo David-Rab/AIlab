@@ -14,7 +14,8 @@ import { AGENDA_BY_ID } from '../../../data/v2/agendas';
 import { FINDINGS, FINDING_BY_ID, type FindingDef } from '../../../data/v2/findings';
 import { OOM_PER_HALVING } from '../../../data/v2/oversight';
 import { TECHNIQUES, TECHNIQUE_BY_ID } from '../../../data/v2/techniques';
-import { TREE, type TreeNodeDef } from '../../../data/v2/tree';
+import { PROJECT_BY_ID, TREE, type TreeNodeDef } from '../../../data/v2/tree';
+import { MAX_DROPS } from '../../../data/v2/research';
 import { UMODE_BY_ID, UMODES } from '../../../data/v2/umodes';
 import { CHINA_ID, internalVersion } from '../models/labs';
 import type { AgendaId, FindingRecord, FindingType, GameStateV2, SystemCtx, TechniqueState, ToolFamily, TraitId, UModeId } from '../types';
@@ -248,13 +249,12 @@ function record(s: GameStateV2, ctx: SystemCtx, agenda: AgendaId, id: string, sh
   return rec;
 }
 
-/** RD-R02b (SAFETY-REDESIGN §3.1): the result of a safety node's one test. Works → the node's own technique or finding
- *  (its catalog row's effects, its generic tool, or the idea itself), posterior a + 1; a row that cannot fire in this
- *  world (its `requires` fail, SAF-V02) ends as a failure. Doesn't → a dead end for this attempt, posterior b + 1 (the
- *  project retries at the posterior odds). A working result can be sabotaged (SAFSAB, the line's threat): caught → the
- *  result is lost; uncaught → a FALSE result (a masking tool; the lab takes the node as known, its real technique is not
- *  unlocked). Never another node's row and never past `needs`. Undefined when nothing is recorded (caught). */
-export function nodeTestResult(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, works: boolean): FindingRecord | undefined {
+/** The result of a safety node's project (R3: the research lifecycle found a working candidate; until R5a / R9 it is applied
+ *  as today's finding): the node's own technique or finding (its catalog row's effects, its generic tool, or the idea
+ *  itself), posterior a + 1. A row already fired ends as a dead end. The result can be sabotaged (SAFSAB, the line's
+ *  threat): uncaught → a FALSE result (a masking tool; its real technique is not unlocked); a caught attempt is an
+ *  incident and the honest result stands (SPEC-RESEARCH §2.7). Never another node's row and never past `needs`. */
+export function nodeTestResult(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef): FindingRecord {
   const agenda = n.agenda as AgendaId;
   const st = s.player.safety.agendas[agenda];
   const rng = ctx.rng('safety');
@@ -262,14 +262,13 @@ export function nodeTestResult(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, w
   const own = ownRow(n);
   const tech = n.technique;
   const generic = !!tech && TECHNIQUE_BY_ID[tech]?.unlockedBy === 'generic';
-  const ok = works && (own ? !fired(s, own.id) && requiresOk(s, own.requires, agenda) : generic || (!tech && !n.finding));
+  const ok = own ? !fired(s, own.id) : generic || (!tech && !n.finding);
   if (!ok) {
     st.posterior.b += 1;
     return record(s, ctx, agenda, nextId(s, `${agenda}-DEAD`), 'DEAD', 'DEAD', `${n.name}: does not work on this attempt`, n.id, exp0);
   }
   const sv = safetyAgentVersion(s, 'safetyRe');
   const sab = sabotage(s, ctx, agenda, sv ? lineThreat(s, agenda, sv) : 0, true, () => rng.float());
-  if (sab.out === 'caught') return undefined;
   st.posterior.a += 1;
   const fam = AGENDA_BY_ID[agenda].family;
   const shownTool: FindingType = own?.type ?? (fam === 'BB' || fam === 'BB+' ? 'EVAL' : 'TECH');
@@ -429,6 +428,33 @@ export function fireFinding(s: GameStateV2, ctx: SystemCtx, agenda: AgendaId, no
   }
   if (!id) return undefined;
   return record(s, ctx, agenda, id, shown, type, title, nodeId, exp0);
+}
+
+/** A safety node's project gave up after MAX_DROPS weak candidates (R3; until R9's results log): a dead end, posterior
+ *  b + 1, the attempt's team-months to the line's dead-end count. */
+function nodeGaveUp(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, teamMonths: number): void {
+  const agenda = n.agenda as AgendaId;
+  const st = s.player.safety.agendas[agenda];
+  const exp0 = believedEfficacy(s, agenda);
+  st.posterior.b += 1;
+  st.deadEndTM = Math.round(((st.deadEndTM ?? 0) + teamMonths) * 100) / 100;
+  record(s, ctx, agenda, nextId(s, `${agenda}-DEAD`), 'DEAD', 'DEAD', `${n.name}: the team gave up after ${MAX_DROPS} weak candidates`, n.id, exp0);
+}
+
+/** Until R5a / R9 (SPEC-RESEARCH §2.6, interface I5): safety's daily step reads research's finished-results outbox through
+ *  today's findings path and clears it. A node's result is its own finding or tool (nodeTestResult); a follow-up's result
+ *  is the line's next finding (fireFinding); a give-up is a dead end. */
+export function adoptFinishedResults(s: GameStateV2, ctx: SystemCtx): void {
+  const box = s.player.research.finished;
+  if (!box?.length) return;
+  for (const r of box) {
+    const n = PROJECT_BY_ID[r.node];
+    if (!n) continue;
+    if (r.outcome === 'gaveUp') nodeGaveUp(s, ctx, n, r.teamMonths);
+    else if (r.kind === 'version') fireFinding(s, ctx, r.programme, n.id);
+    else nodeTestResult(s, ctx, n);
+  }
+  s.player.research.finished = [];
 }
 
 /**
