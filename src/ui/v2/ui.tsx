@@ -220,7 +220,7 @@ export function ActBtn({
   const st = useV2();
   const s = st.state;
   if (!s) return null;
-  const v = inline ? cachedView(s, id, params) : actionCheck(s, id);
+  const v = { ...(inline ? cachedView(s, id, params) : actionCheck(s, id)) }; // a copy: the block reason below must not reach the cache
   if (v.ok === true && block) v.ok = block;
   // FIN3a: a major decision shows the board's vote before you ask; a failed vote disables it (a founder majority can
   // force it at a confidence cost).
