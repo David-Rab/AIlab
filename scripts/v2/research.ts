@@ -29,7 +29,8 @@ import {
 import {
   addIdea, playerRecipeG, raiseDiffused, STACK_KEYS, initialStacks, latestBaseFlop, researchG, stackAt, stacksGEquiv,
 } from '../../src/engine/v2/models/stacks';
-import { capProjectView, otherEffectViews, softwareRate, stackViews, STAGES } from '../../src/engine/v2/models/researchView';
+import { otherEffectViews, softwareRate, stackViews } from '../../src/engine/v2/models/researchView';
+import { projectView, STAGES } from '../../src/engine/v2/models/projectView';
 import { projectEta } from '../../src/engine/v2/models/tree';
 import { ACTION_BY_ID } from '../../src/engine/v2/core/registry';
 import { AGENDA_BY_ID } from '../../src/data/v2/agendas';
@@ -265,7 +266,7 @@ function runUnlock(s: GameStateV2, n: TreeNodeDef, maxDays: number): { days: num
     tick(s, { skip: ['endings'] });
     const st = s.player.tree.elastic?.cap?.stage;
     if (st && seen[seen.length - 1] !== st) seen.push(st);
-    const vs = capProjectView(s, 'elastic')?.stage;
+    const vs = projectView(s, 'elastic')?.stage;
     if (vs && seenView[seenView.length - 1] !== vs) seenView.push(vs);
   }
   // RD-R07: no 'result' stage is reachable, in the engine or the view: a working project goes from the scale test to build-in.
@@ -811,7 +812,7 @@ function runUnlock(s: GameStateV2, n: TreeNodeDef, maxDays: number): { days: num
   // inputs that day ran on (the next day's experiment compute can differ: read with the day's own readout).
   const s = fx(400);
   const ids = s.player.research.queue.filter((id) => isCapProject(PROJECT_BY_ID[id]));
-  const same = ids.every((id) => { const v = capProjectView(s, id)!; return v.state === 'adopting' || Math.abs(projectEta(s, id) - (v.etaParts.ideation + v.etaParts.experiments)) < 1e-9 || (!Number.isFinite(v.eta) && !Number.isFinite(projectEta(s, id))); });
+  const same = ids.every((id) => { const v = projectView(s, id)!; return v.state === 'adopting' || Math.abs(projectEta(s, id) - (v.etaParts.ideation + v.etaParts.experiments)) < 1e-9 || (!Number.isFinite(v.eta) && !Number.isFinite(projectEta(s, id))); });
   const t1 = cl(s);
   tick(t1, { skip: ['endings'] });
   const drift: string[] = [];

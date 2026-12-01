@@ -882,8 +882,11 @@ await wait(80);
 ok('Portfolio: Limited-by strip with four segments, one lit (or a red zero)', JSON.parse(await get(`document.querySelectorAll('[data-home=limitedBy] [data-lim]').length === 4 && document.querySelectorAll('[data-home=limitedBy] [data-state=on], [data-home=limitedBy] [data-state=bad]').length >= 1`)));
 ok('Portfolio: science split is read-only here, with a link to LAB', !!(await page.$('[data-test=sci-split-ro] [data-ref=sciSplit]')) && !(await page.$('[data-test=sci-split-ro] [data-act]')));
 ok('Portfolio: capability and safety columns side by side', JSON.parse(await get(`(() => { const a = document.querySelector('[data-home=priorities]')?.getBoundingClientRect(); const b = document.querySelector('[data-home=safetyProgrammes]')?.getBoundingClientRect(); return !!a && !!b && b.left >= a.right - 1 && Math.abs(a.top - b.top) < 4; })()`)));
-ok('Portfolio: capability cards with stage tracks, next result and a programme rate', JSON.parse(await get(`document.querySelectorAll('[data-home=priorities] [data-card]').length >= 2 && document.querySelectorAll('[data-home=priorities] [data-test^="track."] .pf-stg').length >= 4 && !!document.querySelector('[data-home=priorities] [data-test^="next."]')`)));
-ok('Portfolio: safety cards with the three-stage track (Ideas · Small test · Validate) and an outlook', JSON.parse(await get(`(() => { const c = document.querySelector('[data-home=safetyProgrammes] [data-card]'); return !!c && c.querySelectorAll('.pf-stg').length === 3 && /Validate/.test(c.innerText) && /Promising|Mixed|Struggling/.test(c.innerText); })()`)));
+ok('Portfolio: capability rows with stage tracks, next result and an expected effect', JSON.parse(await get(`document.querySelectorAll('[data-home=priorities] [data-card]').length >= 2 && document.querySelectorAll('[data-home=priorities] [data-test^="track."] .pf-stg').length >= 4 && !!document.querySelector('[data-home=priorities] [data-test^="next."]')`)));
+ok('Portfolio: safety rows in the same format (tag, what it produces, stage track, next result, chance it works)', JSON.parse(await get(`(() => { const c = document.querySelector('[data-home=safetyProgrammes] [data-card]'); return !!c && c.querySelectorAll('.pf-stg').length >= 2 && /Frontier test|Test/.test(c.innerText) && !!c.querySelector('.otag') && !!c.querySelector('.pf-mk') && !!c.querySelector('[data-test^="next."]') && !c.querySelector('.olk'); })()`)));
+await check('Portfolio: a safety row opens the same drawer', 'store.tab["research.drawer"] || ""', () => page.click('[data-home=safetyProgrammes] [data-card] .nm'));
+ok('Portfolio drawer (safety): stage track, results so far with a link to all results, Gets', JSON.parse(await get(`(() => { const d = document.querySelector('[data-test=drawer]'); return !!d && !!d.querySelector('[data-test^="drawer-track."]') && !!d.querySelector('[data-test=results]') && /Gets/i.test(d.innerText) && !!d.querySelector('[data-test=results] [data-ref=safetyResults]'); })()`)));
+await page.keyboard.press('Escape');
 await check('Portfolio: reorder by drag', 'JSON.stringify(s.player.research.queue)', () => page.locator('[data-home=priorities] [data-card=elastic]').dragTo(page.locator('[data-home=priorities] [data-card]').first()));
 await page.focus('[data-home=priorities] [data-card=elastic]');
 await check('Portfolio: Alt+↓ on a focused card moves it down', 'JSON.stringify(s.player.research.queue)', () => page.keyboard.press('Alt+ArrowDown'));
@@ -904,10 +907,10 @@ await check('Portfolio: + Add project', 'JSON.stringify(s.player.research.queue)
 }
 if (await page.$('[data-test=saf-more]')) await check('Portfolio: more safety programmes open', 'document.querySelectorAll("[data-home=safetyProgrammes] [data-card]").length', () => page.click('[data-test=saf-more]'));
 await shot('42-research-portfolio');
-if (await page.$('[data-home=priorities] [data-test^="rate."]')) {
-  await page.hover('[data-home=priorities] [data-test^="rate."]');
+if (await page.$('[data-home=priorities] [data-test^="next."]')) {
+  await page.hover('[data-home=priorities] [data-test^="next."]');
   await tipUp();
-  ok('Portfolio: the rate tooltip gives results a year and the next result', /Results a year/.test(await page.evaluate(() => document.querySelector('.tip')?.innerText ?? '')));
+  ok('Portfolio: the result tooltip gives the ideas and test parts of the days', /Ideas/.test(await page.evaluate(() => document.querySelector('.tip')?.innerText ?? '')));
   await clearTips();
 }
 await tabTo('knowhow');

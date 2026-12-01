@@ -49,8 +49,8 @@ export { knownLeads, leadDays, riskLevers, riskSources, RISK_LEVERS } from '../a
 export type { Lead } from '../actors/intel';
 export { raiseCeiling } from '../finance/equity';
 // WS2 safety-panel selectors (beliefs, posteriors, incidents as the player sees them).
-export { lineRows, resultRows, riskFamilies, safetyView, validationPanel } from '../safety/view';
-export type { LineRow, ResultRow, ResultType } from '../safety/view';
+export { resultRows, riskFamilies, safetyView, validationPanel } from '../safety/view';
+export type { ResultRow, ResultType } from '../safety/view';
 export { footholdView } from '../safety/footholdDetection';
 export { controlView } from '../safety/control';
 export type { FootholdRow } from '../safety/footholdDetection';
@@ -149,10 +149,13 @@ export { type ControlReadout } from '../safety/oversight';
 export { idleServing, servingPool } from '../worldfx/revenue';
 // Model v3 V2b research UI: projects, recipe stacks, allocations, AI labour per work type, milestones, research speed.
 export {
-  STAGES, UNLOCK_STAGES, PROJECT_MAX_TEAMS, addableProjects, buildSplit, capPriorityList, capProjectView, engAllocView, milestoneViews,
+  buildSplit, engAllocView, milestoneViews,
   measuredDelta, otherEffectViews, reAllocView, safReAllocView, labSpeedView, softwareRate, stackViews, workTypeViews,
 } from '../models/researchView';
-export type { AdoptedView, AllocView, CapProjectView, ReNeedTotal, EffectRowView, MeasuredDelta, MilestoneView, NeedView, OtherEffectView, ResearchSpeedView, StackView, StageId, WorkTypeView } from '../models/researchView';
+export type { AdoptedView, AllocView, ReNeedTotal, EffectRowView, MeasuredDelta, MilestoneView, NeedView, OtherEffectView, ResearchSpeedView, StackView, WorkTypeView } from '../models/researchView';
+// One project view for both research departments (RESEARCH › Portfolio rows and drawer).
+export { STAGES, UNLOCK_STAGES, PROJECT_MAX_TEAMS, addableProjects, capPriorityList, projectView, safPriorityList, stagesOfView } from '../models/projectView';
+export type { CandidateView, ProjectEffect, ProjectMakes, ProjectTag, ProjectTeamView, ProjectView, StageId } from '../models/projectView';
 // Model v3 E11: the player's danger readout per product and internal lane, and the control readout (beliefs only).
 export { CONTROL_BANDS, controlBand, controlReadout, dangerView } from '../safety/dangerView';
 export type { ControlBand, ControlRead, DangerActRead, DangerLever, DangerRead } from '../safety/dangerView';
