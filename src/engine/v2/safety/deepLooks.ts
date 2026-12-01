@@ -58,7 +58,7 @@ export const openLooks = (s: GameStateV2): DeepLook[] => s.player.safety.looks.f
 /** The latest concluded look on a version at depth ≥ `minDepth` (the framework's evidence, CHOICES C5). */
 export function concludedLook(s: GameStateV2, versionId: string, minDepth = 0): DeepLook | undefined {
   const ls = s.player.safety.looks;
-  for (let i = ls.length - 1; i >= 0; i--) if (ls[i].versionId === versionId && ls[i].end && ls[i].end!.depth >= minDepth) return ls[i];
+  for (let i = ls.length - 1; i >= 0; i--) if (ls[i].versionId === versionId && (ls[i].end?.depth ?? -1) >= minDepth) return ls[i];
   return undefined;
 }
 
@@ -69,7 +69,7 @@ const actTraits = (act: ActId): TraitId[] => (Object.entries(ACTS[act]?.traits ?
 
 /** Incidents of an act the belief view expects at the incident's site a year (the act table's unblocked attempts; inside
  *  the lab only the caught ones are seen). Undefined when the site or its row cannot be read. */
-function believedPerYear(s: GameStateV2, inc: Incident): number | undefined {
+export function believedPerYear(s: GameStateV2, inc: Incident): number | undefined {
   const d = s.player.deployments.find((x) => x.id === inc.deploymentId);
   if (!d || !inc.act) return undefined;
   const internal = d.channel === 'internal';
@@ -114,7 +114,7 @@ export function publishTriggers(s: GameStateV2, day: number): LookTrigger[] {
     if (fresh(d.day) && !d.look) out.push({ day: d.day, why: 'disagreement', versionId: d.model, traits: [d.trait], depth: LOOK_DEPTH.disagreement });
   }
   for (const r of footholdView(s).rows) {
-    const t = r.status === 'suspected' && fresh(r.suspectedDay) && r.caseVersionId ? footholdTrigger(r.kind, r.caseVersionId, r.suspectedDay!, r.id) : undefined;
+    const t = r.status === 'suspected' && r.suspectedDay !== undefined && fresh(r.suspectedDay) && r.caseVersionId ? footholdTrigger(r.kind, r.caseVersionId, r.suspectedDay, r.id) : undefined;
     if (t) out.push(t);
   }
   dept.lookAsks = [];
@@ -128,25 +128,29 @@ const beliefNow = (s: GameStateV2, versionId: string, t: TraitId) => {
   return b ? { est: b.est, sd: b.sd } : undefined;
 };
 
+/** Merge a trigger into an open look: its traits added (their beliefs now as the baseline), depth the larger, its reason,
+ *  severity and record kept. */
+function mergeTrigger(s: GameStateV2, open: DeepLook, t: LookTrigger): DeepLook {
+  for (const k of t.traits) {
+    if (open.traits.includes(k)) continue;
+    open.traits.push(k);
+    const b = beliefNow(s, open.versionId, k);
+    if (b) open.before[k] = b;
+  }
+  open.depth = Math.max(open.depth, t.depth);
+  if (!open.why.includes(t.why)) open.why.push(t.why);
+  open.severity = Math.max(open.severity, t.severity ?? 0);
+  if (t.ref && !open.refs.includes(t.ref)) open.refs.push(t.ref);
+  return open;
+}
+
 /** Open a look from a trigger, or merge it into the model's open look (its traits added, depth raised to the larger). */
 export function applyTrigger(s: GameStateV2, ctx: SystemCtx, t: LookTrigger): DeepLook | undefined {
   const dept = s.player.safety;
   const v = versionById(s, t.versionId);
   if (!v || !t.traits.length) return undefined;
   const open = dept.looks.find((l) => !l.end && l.versionId === v.id);
-  if (open) {
-    for (const k of t.traits) {
-      if (open.traits.includes(k)) continue;
-      open.traits.push(k);
-      const b = beliefNow(s, v.id, k);
-      if (b) open.before[k] = b;
-    }
-    open.depth = Math.max(open.depth, t.depth);
-    if (!open.why.includes(t.why)) open.why.push(t.why);
-    open.severity = Math.max(open.severity, t.severity ?? 0);
-    if (t.ref && !open.refs.includes(t.ref)) open.refs.push(t.ref);
-    return open;
-  }
+  if (open) return mergeTrigger(s, open, t);
   const before: DeepLook['before'] = {};
   for (const k of t.traits) {
     const b = beliefNow(s, v.id, k);
@@ -242,8 +246,7 @@ function honestFinds(s: GameStateV2, ctx: SystemCtx, l: DeepLook, v: ModelVersio
 }
 
 /** The result line (§4.4): only what changed. */
-function resultLine(l: DeepLook, v: ModelVersion): string {
-  const e = l.end!;
+function resultLine(l: DeepLook, e: NonNullable<DeepLook['end']>, v: ModelVersion): string {
   const pc = (x: number) => Math.round(clamp01(x) * 100);
   const band = (b: { est: number; sd: number }) => `${pc(b.est - 1.64 * b.sd)}–${pc(b.est + 1.64 * b.sd)}%`;
   const parts = e.changes.map((c) => `${(TRAIT_BY_ID[c.trait]?.name ?? c.trait).toLowerCase()} ${band(c.from)} → ${band(c.to)}`);
@@ -261,8 +264,9 @@ function concludeLook(s: GameStateV2, ctx: SystemCtx, l: DeepLook, v: ModelVersi
   const r = d >= DEEP_LOOK.minDepth ? lookReadings(s, ctx, l, v, d, tampered) : { n: 0, kinds: [] as InstrumentKind[] };
   const f = r.n > 0 && !tampered ? honestFinds(s, ctx, l, v, done, r.kinds) : { footholds: 0, found: [] as BlindSpotId[] };
   l.engineers = 0;
-  l.end = { day: ctx.day, depth: Math.round(d * 1000) / 1000, readings: r.n, footholds: f.footholds, found: f.found, changes: lookChanges(s, l) };
-  ctx.log('research', resultLine(l, v), f.footholds || f.found.length ? 3 : 2, l.id);
+  const end = { day: ctx.day, depth: Math.round(d * 1000) / 1000, readings: r.n, footholds: f.footholds, found: f.found, changes: lookChanges(s, l) };
+  l.end = end;
+  ctx.log('research', resultLine(l, end, v), f.footholds || f.found.length ? 3 : 2, l.id);
 }
 
 /** Today's work on every open look (in the looks' order) and the ones that conclude. */

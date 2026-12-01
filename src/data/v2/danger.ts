@@ -225,7 +225,7 @@ export const STEER_S4 = 0.5;
 //
 // MODEL-V3 §11.4: "Successful covert acts create footholds: countable hidden AI assets (a backdoor in infrastructure, a
 // steered successor, a hidden compute reservation, an exfiltrated copy, a corrupted safety tool). Detection
-// (investigations, audits, monitors) finds and removes them; the player sees suspected footholds and symptoms (anomalous
+// (deep looks, monitors) finds and removes them; the player sees suspected footholds and symptoms (anomalous
 // research results, odd successor traits, unexplained compute use)." Engine: src/engine/v2/safety/footholds.ts (state,
 // creation, effects) and footholdDetection.ts (suspicion, location, removal, the player's view).
 export const FOOTHOLD = {
@@ -250,7 +250,7 @@ export const FOOTHOLD = {
   anomalyDays: 30,
   /** A caught act of the same kind by the same lineage prompts a sweep: its hidden footholds become suspected [D]. */
   caughtSuspect: 0.5,
-  /** A case (investigation or audit) on the foothold's lineage at clarity c and trait relevance ρ locates a suspected
+  /** A deep look on the foothold's lineage at clarity c and trait relevance ρ locates a suspected
    *  foothold with probability c·ρ; a hidden one with c·ρ·hiddenLocate, and makes it suspected with another
    *  c·ρ·(1 − hiddenLocate) [D]. */
   hiddenLocate: 0.5,

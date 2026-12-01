@@ -12,7 +12,6 @@ const COMMON = 'src/engine/v2/safety/common.ts';
 const FIND = 'src/engine/v2/safety/results.ts';
 const INC = 'src/engine/v2/safety/incidents.ts';
 const OUT = 'src/engine/v2/safety/outcomes.ts';
-const INV = 'src/engine/v2/safety/investigations.ts';
 const METH = 'src/engine/v2/safety/methods.ts';
 const SAFEG = 'src/engine/v2/safety/safeguards.ts';
 const SIGHT = 'src/engine/v2/safety/sightLimit.ts';
@@ -125,37 +124,66 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
     evidence: 'danger.ts "SR-14 (SAF-06): distill-after-unlearn\'s cut of hazardous bio / cyber capability for misuse [D]."',
     notes: 'The comment cites Lee et al. 2025 for the method, not for the 0.5.',
   },
-  // ───────────────────────── investigations.ts, readoutsIncidents.ts ─────────────────────────
+  // ───────────────────────── deep looks (data/v2/agendas.ts DEEP_LOOK; safety/deepLooks.ts) ─────────────────────────
   {
-    id: 'sfe.INV_FTE',
-    ref: { kind: 'export', module: INV, symbol: 'INV_FTE' },
-    value: [5, 40], unit: 'safety research engineers (min, max per case)',
-    area: 'safety', layer: 'world', kind: 'untagged',
-    evidence: 'no tag; investigations.ts:49',
-  },
-  {
-    id: 'sfe.INV_MAX_DAYS',
-    ref: { kind: 'export', module: INV, symbol: 'INV_MAX_DAYS' },
-    value: 120, unit: 'days',
-    area: 'safety', layer: 'world', kind: 'untagged',
-    evidence: 'no tag; investigations.ts:50',
-  },
-  {
-    id: 'sfe.CASE_WORK',
-    ref: { kind: 'export', module: INV, symbol: 'CASE_WORK' },
-    value: 30, unit: 'engineer-days',
+    id: 'sfe.DEEP_LOOK.work',
+    ref: { kind: 'export', module: 'src/data/v2/agendas.ts', symbol: 'DEEP_LOOK', path: ['work'] },
+    value: 30, unit: 'engineer-days per unit of depth',
     area: 'safety', layer: 'world', kind: 'stand-in',
-    evidence: 'investigations.ts:133-137 "RF-S12: a case\'s work in engineer-days [stand-in, proxy: research/RD-SR24-safety-params.md C1, C3 ...] CAL-S: kept, no primary source gives a case size; 30 = the top of the audit range ... [proxy, low]"',
+    evidence: 'agendas.ts DEEP_LOOK "engineer-days per unit of depth (d = engineer-days done ÷ 30) [stand-in, proxy: research/RD-SR24-safety-params.md C1, C3: an audit is 0.2–30 person-days ...; 30 = the top of the range ... proxy, low]"',
     source: 'research/RD-SR24-safety-params.md C1, C3; research/CAL-safety-sources.md §2 (proxy, low)',
-    range: { lo: 0.2, hi: 30, from: 'investigations.ts:133-134 "an audit is 0.2–30 person-days" (the value is the top of the range)' },
+    range: { lo: 0.2, hi: 30, from: 'agendas.ts DEEP_LOOK "an audit is 0.2–30 person-days" (the value is the top of the range)' },
   },
   {
-    id: 'sfe.CASE_COMPUTE_SHARE',
-    ref: { kind: 'export', module: 'src/engine/v2/safety/readoutsIncidents.ts', symbol: 'CASE_COMPUTE_SHARE' },
-    value: 0.05, unit: 'share of the safety line compute',
-    area: 'safety', layer: 'policy', actor: 'player', kind: 'untagged',
-    evidence: 'no tag; readoutsIncidents.ts:23 "The compute share a case asks of the safety line when the player does not pick one"',
-    notes: 'Also the literal default in investigations.ts openInvestigation (`opts.computeShare ?? 0.05`).',
+    id: 'sfe.DEEP_LOOK.engineers',
+    ref: { kind: 'export', module: 'src/data/v2/agendas.ts', symbol: 'DEEP_LOOK', path: ['engineers'] },
+    value: 15, unit: 'safety research engineers per look',
+    area: 'safety', layer: 'world', kind: 'designer',
+    evidence: 'agendas.ts DEEP_LOOK "Each open look asks `engineers` safety engineers ... [D: the old case defaults]" (SPEC-LEVERS §4.2)',
+  },
+  {
+    id: 'sfe.DEEP_LOOK.compute',
+    ref: { kind: 'export', module: 'src/data/v2/agendas.ts', symbol: 'DEEP_LOOK', path: ['compute'] },
+    value: 0.05, unit: 'share of the safety line compute per look',
+    area: 'safety', layer: 'world', kind: 'designer',
+    evidence: 'agendas.ts DEEP_LOOK "and `compute` of the safety research line [D: the old case defaults]" (SPEC-LEVERS §4.2)',
+  },
+  {
+    id: 'sfe.DEEP_LOOK.maxDays',
+    ref: { kind: 'export', module: 'src/data/v2/agendas.ts', symbol: 'DEEP_LOOK', path: ['maxDays'] },
+    value: 120, unit: 'days',
+    area: 'safety', layer: 'world', kind: 'designer',
+    evidence: 'agendas.ts DEEP_LOOK "it ends when its work is done or `maxDays` after it first got engineers [D]"',
+  },
+  {
+    id: 'sfe.DEEP_LOOK.minDepth',
+    ref: { kind: 'export', module: 'src/data/v2/agendas.ts', symbol: 'DEEP_LOOK', path: ['minDepth'] },
+    value: 0.05, unit: 'depth (engineer-days ÷ 30)',
+    area: 'safety', layer: 'world', kind: 'designer',
+    evidence: 'agendas.ts DEEP_LOOK "A look whose depth reached less than `minDepth` reads nothing [D]"',
+  },
+  {
+    id: 'sfe.LOOK_DEPTH',
+    ref: { kind: 'export', module: 'src/data/v2/agendas.ts', symbol: 'LOOK_DEPTH' },
+    value: [1, 1, 2, 1, 1, 1, 1], unit: 'depth asked',
+    area: 'safety', layer: 'world', kind: 'designer',
+    evidence: 'agendas.ts LOOK_DEPTH "SPEC-LEVERS §4.1: the depth each trigger asks [D]"',
+    notes: 'Array order = framework, now, foothold, incident, surprise, disagreement, heavy.',
+  },
+  {
+    id: 'sfe.LOOK_INCIDENT',
+    ref: { kind: 'export', module: 'src/data/v2/agendas.ts', symbol: 'LOOK_INCIDENT' },
+    value: [3, 0.5], unit: 'severity; expected incidents per year',
+    area: 'safety', layer: 'world', kind: 'designer',
+    evidence: 'agendas.ts LOOK_INCIDENT "an incident of at least this severity is serious [D]; ... expected less than `surprisePerYear` times a year ... is surprising (D4 L-1) [D]"',
+    notes: 'Array order = serious, surprisePerYear.',
+  },
+  {
+    id: 'sfe.LOOK_TAMPER_BETA',
+    ref: { kind: 'export', module: 'src/data/v2/agendas.ts', symbol: 'LOOK_TAMPER_BETA' },
+    value: 2, unit: 'standard errors',
+    area: 'safety', layer: 'world', kind: 'designer',
+    evidence: 'agendas.ts LOOK_TAMPER_BETA "a tampered look readings on the saboteur traits are biased down by β standard errors (D1 §2.7 β, R6 rigged shift) [D]"',
   },
   // ───────────────────────── lossRisk.ts ─────────────────────────
   {
@@ -761,14 +789,6 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
     area: 'safety', layer: 'world', kind: 'untagged',
     evidence: 'no tag; incidents.ts "Discovery odds of a covered-up incident (§3.9.3): insiders only, 0.1 (0.05 with a whistleblower channel)."',
     notes: 'W1c: the outsider terms (0.05 + 0.25 × publish pressure per outsider with access) went with the relation stocks; insiders 0.9 / 0.95 miss kept.',
-  },
-  {
-    id: 'sfe.investigations.outcomeWeights',
-    ref: { kind: 'inline', file: INV, anchor: "weight: powerBenign ? 0.3 : 0.08 * (1 - x) }," },
-    value: [0.3, 0.08], unit: 'relative weight (benign draw)',
-    area: 'safety', layer: 'world', kind: 'untagged',
-    evidence: 'no tag; investigations.ts:264-267 weights of a case verdict: benign 0.3 on a low POWER trait, else 0.08(1-x); inconclusive 0.5 / 0.05 (+0.5 for BB-only on EA > 0.4)',
-    notes: 'Array = [benign on a low POWER trait, benign base]. Other verdict weights and the discovery odds 0.5·c are overflow.',
   },
   {
     id: 'sfe.security.wslFloor',

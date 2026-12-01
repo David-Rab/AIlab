@@ -9,7 +9,7 @@
 //                traffic     an escaped copy nobody caught (model v3 E9): copyTrace × WSL/5 per day. It is not a suspicion:
 //                            the copy is located at once and the hunt starts (E25 reads `security.loose`).
 //              and at once when a caught act of the same kind by the same lineage prompts a sweep (footholds.ts).
-//   detected   a case (an investigation at its resolution) on a model of the foothold's
+//   detected   a deep look (when it concludes, safety/deepLooks.ts) on a model of the foothold's
 //              lineage (or its steered successor) at clarity c, trait relevance ρ: a suspected foothold is located with
 //              c·ρ, a hidden one with c·ρ/2 (and made suspected with another c·ρ/2). A corrupted tool (an item adopted
 //              on a rigged reading, R6) shows as a symptom: a human-run validation measures it far below what its
@@ -185,7 +185,7 @@ export function caseOdds(f: Foothold, traits: readonly TraitId[], clarity: numbe
 }
 
 /**
- * A case on model v (an investigation resolving) looked at `traits` with clarity c: it may locate
+ * A deep look on model v (concluding) looked at `traits` with clarity c: it may locate
  * the footholds of v's lineage (and a steered successor in v), or find traces that make a hidden one suspected.
  * `key` keys the draw, `how` names the case in the log.
  */

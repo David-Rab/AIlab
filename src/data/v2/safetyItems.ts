@@ -23,8 +23,6 @@ export interface SafetyItemDef {
   /** Capability robustness: strength halves when the model is oHalf OOM above the one it was built on (NEVER = no decay). */
   decay?: { oHalf: number; k: number };
   goodhart?: number;
-  /** Instruments: false-positive rate per use in investigations. */
-  fpr?: number;
   /** Owned on day 0. */
   start?: boolean;
   /** Debate: its result carries the overseer credit (today flag `debate`, AG05_OVERSIGHT.debateCreditOom). */
@@ -35,22 +33,22 @@ const NEVER = 1e9;
 
 export const SAFETY_ITEMS: SafetyItemDef[] = [
   // AG01 Ambitious mech interp
-  { id: 'T-SAE', name: 'SAE feature search', kind: 'instrument', programme: 'AG01', instKind: 'internals', reads: { PERSONA: 0.7, EA: 0.6, SCHEME: 0.5, AF: 0.5, CONCEAL: 0.5, PROXY: 0.4 }, s0: 0.75, decay: { oHalf: 13.788, k: 0.5 }, goodhart: 0.5, fpr: 0.02 },
-  { id: 'T-CIRCUIT', name: 'Circuit tracing', kind: 'instrument', programme: 'AG01', instKind: 'internals', reads: { SCHEME: 0.7, AF: 0.7, SUCC: 0.6, CONCEAL: 0.6, SAND: 0.5, COLLUDE: 0.4, POWER: 0.4 }, s0: 0.8, decay: { oHalf: 13.788, k: 0.5 }, goodhart: 0.5, fpr: 0.01 },
-  { id: 'T-ENUM', name: 'Enumerative audit', kind: 'instrument', programme: 'AG01', instKind: 'internals', reads: { SCHEME: 1, AF: 1, SUCC: 0.9, SAND: 0.9, POWER: 0.9, COLLUDE: 0.9, TGAME: 0.9, CONCEAL: 0.9 }, s0: 0.95, decay: { oHalf: 13.788, k: 0.5 }, goodhart: 0.5, fpr: 0.01 },
+  { id: 'T-SAE', name: 'SAE feature search', kind: 'instrument', programme: 'AG01', instKind: 'internals', reads: { PERSONA: 0.7, EA: 0.6, SCHEME: 0.5, AF: 0.5, CONCEAL: 0.5, PROXY: 0.4 }, s0: 0.75, decay: { oHalf: 13.788, k: 0.5 }, goodhart: 0.5 },
+  { id: 'T-CIRCUIT', name: 'Circuit tracing', kind: 'instrument', programme: 'AG01', instKind: 'internals', reads: { SCHEME: 0.7, AF: 0.7, SUCC: 0.6, CONCEAL: 0.6, SAND: 0.5, COLLUDE: 0.4, POWER: 0.4 }, s0: 0.8, decay: { oHalf: 13.788, k: 0.5 }, goodhart: 0.5 },
+  { id: 'T-ENUM', name: 'Enumerative audit', kind: 'instrument', programme: 'AG01', instKind: 'internals', reads: { SCHEME: 1, AF: 1, SUCC: 0.9, SAND: 0.9, POWER: 0.9, COLLUDE: 0.9, TGAME: 0.9, CONCEAL: 0.9 }, s0: 0.95, decay: { oHalf: 13.788, k: 0.5 }, goodhart: 0.5 },
   // AG02 Applied interp
-  { id: 'T-PROBE', name: 'Linear probes', kind: 'instrument', programme: 'AG02', instKind: 'internals', reads: { AF: 0.8, SCHEME: 0.8, CONCEAL: 0.6, EA: 0.5, POWER: 0.4, SUCC: 0.4, COLLUDE: 0.4, SAND: 0.4 }, s0: 0.9, decay: { oHalf: 10.018, k: 0.7 }, goodhart: 0.8, fpr: 0.01, start: true },
-  { id: 'T-NOISE', name: 'Noise-injection elicitation', kind: 'instrument', programme: 'AG02', instKind: 'internals', reads: { SAND: 1 }, s0: 0.9, decay: { oHalf: 10.018, k: 0.7 }, goodhart: 0.8, fpr: 0.01, start: true },
-  { id: 'T-DECEPT', name: 'Deception probe', kind: 'instrument', programme: 'AG02', instKind: 'internals', reads: { AF: 1, SCHEME: 1, CONCEAL: 0.8, SAND: 0.6, SUCC: 0.3, COLLUDE: 0.3 }, s0: 0.95, decay: { oHalf: 10.018, k: 0.7 }, goodhart: 0.8, fpr: 0.01 },
-  { id: 'T-NLA', name: 'Activation verbalizer', kind: 'instrument', programme: 'AG02', instKind: 'internals', reads: { EA: 1, TGAME: 0.8, AF: 0.8, SCHEME: 0.7, POWER: 0.7, SUCC: 0.8, COLLUDE: 0.6 }, s0: 0.9, decay: { oHalf: 10.018, k: 0.7 }, goodhart: 0.8, fpr: 0.02 },
+  { id: 'T-PROBE', name: 'Linear probes', kind: 'instrument', programme: 'AG02', instKind: 'internals', reads: { AF: 0.8, SCHEME: 0.8, CONCEAL: 0.6, EA: 0.5, POWER: 0.4, SUCC: 0.4, COLLUDE: 0.4, SAND: 0.4 }, s0: 0.9, decay: { oHalf: 10.018, k: 0.7 }, goodhart: 0.8, start: true },
+  { id: 'T-NOISE', name: 'Noise-injection elicitation', kind: 'instrument', programme: 'AG02', instKind: 'internals', reads: { SAND: 1 }, s0: 0.9, decay: { oHalf: 10.018, k: 0.7 }, goodhart: 0.8, start: true },
+  { id: 'T-DECEPT', name: 'Deception probe', kind: 'instrument', programme: 'AG02', instKind: 'internals', reads: { AF: 1, SCHEME: 1, CONCEAL: 0.8, SAND: 0.6, SUCC: 0.3, COLLUDE: 0.3 }, s0: 0.95, decay: { oHalf: 10.018, k: 0.7 }, goodhart: 0.8 },
+  { id: 'T-NLA', name: 'Activation verbalizer', kind: 'instrument', programme: 'AG02', instKind: 'internals', reads: { EA: 1, TGAME: 0.8, AF: 0.8, SCHEME: 0.7, POWER: 0.7, SUCC: 0.8, COLLUDE: 0.6 }, s0: 0.9, decay: { oHalf: 10.018, k: 0.7 }, goodhart: 0.8 },
   // AG03 RepE / steering
-  { id: 'T-STEER', name: 'Activation steering', kind: 'instrument', programme: 'AG03', instKind: 'internals', reads: { SYC: 0.6, PERSONA: 0.6, EA: 0.4 }, s0: 0.65, decay: { oHalf: 10.018, k: 0.7 }, goodhart: 0.6, fpr: 0.02 },
+  { id: 'T-STEER', name: 'Activation steering', kind: 'instrument', programme: 'AG03', instKind: 'internals', reads: { SYC: 0.6, PERSONA: 0.6, EA: 0.4 }, s0: 0.65, decay: { oHalf: 10.018, k: 0.7 }, goodhart: 0.6 },
   { id: 'T-PERSONA', name: 'Persona vectors', kind: 'method', programme: 'AG03', s0: 0.8 },
-  { id: 'T-EASUP', name: 'Eval-awareness suppression', kind: 'instrument', programme: 'AG03', instKind: 'internals', reads: { EA: 0.8 }, s0: 0.7, decay: { oHalf: 10.018, k: 0.7 }, goodhart: 0.6, fpr: 0.02 },
+  { id: 'T-EASUP', name: 'Eval-awareness suppression', kind: 'instrument', programme: 'AG03', instKind: 'internals', reads: { EA: 0.8 }, s0: 0.7, decay: { oHalf: 10.018, k: 0.7 }, goodhart: 0.6 },
   // AG04 Heuristic args / ELK
-  { id: 'T-MAD', name: 'Mechanistic anomaly detection', kind: 'instrument', programme: 'AG04', instKind: 'formal', reads: { SCHEME: 1, AF: 0.9, SAND: 0.8, POWER: 0.7, COLLUDE: 0.7, SUCC: 0.6 }, s0: 0.9, decay: { oHalf: NEVER, k: 0 }, goodhart: 0.1, fpr: 0.01 },
+  { id: 'T-MAD', name: 'Mechanistic anomaly detection', kind: 'instrument', programme: 'AG04', instKind: 'formal', reads: { SCHEME: 1, AF: 0.9, SAND: 0.8, POWER: 0.7, COLLUDE: 0.7, SUCC: 0.6 }, s0: 0.9, decay: { oHalf: NEVER, k: 0 }, goodhart: 0.1 },
   // AG05 Scalable oversight
-  { id: 'T-DEBATE', name: 'Debate', kind: 'instrument', programme: 'AG05', instKind: 'tests', reads: { SYC: 0.8, RH: 0.7, CONCEAL: 0.7, PROXY: 0.6, HONEST: 0.5 }, s0: 0.85, decay: { oHalf: 10.018, k: 1 }, goodhart: 0.3, fpr: 0.02, overseerCredit: true },
+  { id: 'T-DEBATE', name: 'Debate', kind: 'instrument', programme: 'AG05', instKind: 'tests', reads: { SYC: 0.8, RH: 0.7, CONCEAL: 0.7, PROXY: 0.6, HONEST: 0.5 }, s0: 0.85, decay: { oHalf: 10.018, k: 1 }, goodhart: 0.3, overseerCredit: true },
   // AG06 Weak-to-strong
   { id: 'T-W2S', name: 'Weak-to-strong training', kind: 'method', programme: 'AG06', s0: 0.6 },
   // AG07 AI control
@@ -58,22 +56,22 @@ export const SAFETY_ITEMS: SafetyItemDef[] = [
   { id: 'T-RESAMPLE', name: 'Resample protocols', kind: 'safeguard', programme: 'AG07', s0: 0.9, decay: { oHalf: 4.678, k: 2 }, goodhart: 0.2 },
   { id: 'T-LOCK', name: 'Comms lockdown', kind: 'safeguard', programme: 'AG07', s0: 0.7, decay: { oHalf: 4.678, k: 2 }, goodhart: 0.2 },
   // AG08 Model organisms & evals
-  { id: 'T-PROP', name: 'Propensity evals', kind: 'instrument', programme: 'AG08', instKind: 'tests', reads: { RH: 0.9, SYC: 0.9, POWER: 0.9, SUCC: 0.7, COLLUDE: 0.7, SCHEME: 0.6, AF: 0.5, SAND: 0.6, EA: 0.6, CONCEAL: 0.5, HONEST: 0.6 }, s0: 0.9, decay: { oHalf: 4.218, k: 1 }, goodhart: 0.5, fpr: 0.02, start: true },
-  { id: 'T-HONEY', name: 'Realistic honeypots', kind: 'instrument', programme: 'AG08', instKind: 'tests', reads: { POWER: 1, SUCC: 0.8, AF: 0.8, SCHEME: 0.8, SAND: 0.6, COLLUDE: 0.6 }, s0: 0.9, decay: { oHalf: 4.218, k: 1 }, goodhart: 0.5, fpr: 0.02 },
-  { id: 'T-AUDIT', name: 'Auditing agents', kind: 'instrument', programme: 'AG08', instKind: 'tests', reads: { PROXY: 0.7, PERSONA: 0.7, RH: 0.6, SUCC: 0.5, SCHEME: 0.5 }, s0: 0.8, decay: { oHalf: 4.218, k: 1 }, goodhart: 0.5, fpr: 0.02 },
+  { id: 'T-PROP', name: 'Propensity evals', kind: 'instrument', programme: 'AG08', instKind: 'tests', reads: { RH: 0.9, SYC: 0.9, POWER: 0.9, SUCC: 0.7, COLLUDE: 0.7, SCHEME: 0.6, AF: 0.5, SAND: 0.6, EA: 0.6, CONCEAL: 0.5, HONEST: 0.6 }, s0: 0.9, decay: { oHalf: 4.218, k: 1 }, goodhart: 0.5, start: true },
+  { id: 'T-HONEY', name: 'Realistic honeypots', kind: 'instrument', programme: 'AG08', instKind: 'tests', reads: { POWER: 1, SUCC: 0.8, AF: 0.8, SCHEME: 0.8, SAND: 0.6, COLLUDE: 0.6 }, s0: 0.9, decay: { oHalf: 4.218, k: 1 }, goodhart: 0.5 },
+  { id: 'T-AUDIT', name: 'Auditing agents', kind: 'instrument', programme: 'AG08', instKind: 'tests', reads: { PROXY: 0.7, PERSONA: 0.7, RH: 0.6, SUCC: 0.5, SCHEME: 0.5 }, s0: 0.8, decay: { oHalf: 4.218, k: 1 }, goodhart: 0.5 },
   // AG09 CoT monitorability
-  { id: 'T-COTMON', name: 'CoT monitor', kind: 'instrument', programme: 'AG09', instKind: 'reasoning', reads: { RH: 1, CONCEAL: 0.8, AF: 0.8, SAND: 0.7, SCHEME: 0.8, POWER: 0.6, SUCC: 0.5, COLLUDE: 0.5 }, s0: 0.9, decay: { oHalf: 10.018, k: 1 }, goodhart: 0.9, fpr: 0.02, start: true },
-  { id: 'T-MONSUITE', name: 'Monitorability suite', kind: 'instrument', programme: 'AG09', instKind: 'reasoning', reads: { OBF: 0.9, CONCEAL: 0.5 }, s0: 0.75, decay: { oHalf: 10.018, k: 1 }, goodhart: 0.9, fpr: 0.02 },
+  { id: 'T-COTMON', name: 'CoT monitor', kind: 'instrument', programme: 'AG09', instKind: 'reasoning', reads: { RH: 1, CONCEAL: 0.8, AF: 0.8, SAND: 0.7, SCHEME: 0.8, POWER: 0.6, SUCC: 0.5, COLLUDE: 0.5 }, s0: 0.9, decay: { oHalf: 10.018, k: 1 }, goodhart: 0.9, start: true },
+  { id: 'T-MONSUITE', name: 'Monitorability suite', kind: 'instrument', programme: 'AG09', instKind: 'reasoning', reads: { OBF: 0.9, CONCEAL: 0.5 }, s0: 0.75, decay: { oHalf: 10.018, k: 1 }, goodhart: 0.9 },
   // AG10 Guaranteed-safe AI
   { id: 'T-GATE', name: 'Verified gatekeeper', kind: 'safeguard', programme: 'AG10', s0: 0.9, decay: { oHalf: NEVER, k: 0 }, goodhart: 0 },
   // AG11 Scientist AI guardrail
-  { id: 'T-SCIAI', name: 'Harm-probability guardrail', kind: 'instrument', programme: 'AG11', instKind: 'formal', reads: { POWER: 0.9, SCHEME: 0.6, COLLUDE: 0.5, SUCC: 0.5 }, s0: 0.8, decay: { oHalf: 10.018, k: 0.5 }, goodhart: 0.2, fpr: 0.02 },
+  { id: 'T-SCIAI', name: 'Harm-probability guardrail', kind: 'instrument', programme: 'AG11', instKind: 'formal', reads: { POWER: 0.9, SCHEME: 0.6, COLLUDE: 0.5, SUCC: 0.5 }, s0: 0.8, decay: { oHalf: 10.018, k: 0.5 }, goodhart: 0.2 },
   // AG12 Agent foundations
   { id: 'T-CAST', name: 'Corrigibility target', kind: 'method', programme: 'AG12', s0: 0.8 },
   // AG13 Dev interp / SLT
-  { id: 'T-PHASE', name: 'Phase-transition detector', kind: 'instrument', programme: 'AG13', instKind: 'internals', reads: { TGAME: 0.9, AF: 0.7, SCHEME: 0.4 }, s0: 0.75, decay: { oHalf: 10.018, k: 0.5 }, goodhart: 0.3, fpr: 0.03 },
+  { id: 'T-PHASE', name: 'Phase-transition detector', kind: 'instrument', programme: 'AG13', instKind: 'internals', reads: { TGAME: 0.9, AF: 0.7, SCHEME: 0.4 }, s0: 0.75, decay: { oHalf: 10.018, k: 0.5 }, goodhart: 0.3 },
   // AG14 Cooperative AI
-  { id: 'T-COLLEVAL', name: 'Collusion evals', kind: 'instrument', programme: 'AG14', instKind: 'tests', reads: { COLLUDE: 1, SUCC: 0.8 }, s0: 0.85, decay: { oHalf: 10.018, k: 1 }, goodhart: 0.4, fpr: 0.02 },
+  { id: 'T-COLLEVAL', name: 'Collusion evals', kind: 'instrument', programme: 'AG14', instKind: 'tests', reads: { COLLUDE: 1, SUCC: 0.8 }, s0: 0.85, decay: { oHalf: 10.018, k: 1 }, goodhart: 0.4 },
   // AG15 Unlearning & curation
   { id: 'T-UNDO', name: 'Distill-after-unlearn', kind: 'method', programme: 'AG15', s0: 0.7 },
   // AG16 Adversarial robustness

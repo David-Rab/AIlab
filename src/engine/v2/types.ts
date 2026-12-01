@@ -1736,7 +1736,7 @@ export interface PlayerPolicies {
   /** Re-run the eval suite every 30 days on the internal model and models updated in place (R6, replaces the 30-day
    *  eval expiry that blocked launches). */
   autoEvaluate: boolean;
-  /** Trusted to AI (R7): share of safety research and investigation work done by the safety agents (one policy; it
+  /** Trusted to AI (R7): share of safety research and deep-look work done by the safety agents (one policy; it
    *  replaces per-agenda automation). Works only above the AI-labour gate (B3). */
   trustedToAI: number;
 }

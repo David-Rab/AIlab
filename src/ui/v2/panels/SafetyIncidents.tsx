@@ -325,12 +325,12 @@ function LookCard({ x }: { x: LookRow }) {
         <span className={`sfc-chip ${x.end ? '' : 'good'}`}>{x.end ? 'ended' : x.engineers > 0 ? <><Loader size={11} /> running</> : 'waiting'}</span>
         <b className="w">{x.model}: {x.traits.map(tname).join(', ')}</b>
         <span className="sp" />
-        {!x.end && x.daysLeft !== undefined && <span className="num w small">~{F.days(x.daysLeft)} left</span>}
+        {!x.end && x.daysLeft !== undefined && <Tip content={() => <TipCard title="Time left" value={`~${F.days(x.daysLeft ?? 0)}`}>At today&apos;s engineers and compute; estimate.</TipCard>}><span className="num w small">~{F.days(x.daysLeft)} left</span></Tip>}
       </div>
       {!x.end && <Tip content={() => <TipCard title="Deep look work" value={F.pct(x.progress)}>Share of its work done; it stops after {DEEP_LOOK.maxDays} days whatever is done.</TipCard>}><div className="sfc-pbar"><i style={{ width: `${Math.round(x.progress * 100)}%` }} /></div></Tip>}
       <div className="sfc-kv small">
         <span className="t2">Why</span><span>{x.why.join(', ')}</span>
-        {!x.end && <><span className="t2">Staff</span><span className="num">{F.count(x.engineers)} engineers · AI share {F.pct(x.aiShare)}</span></>}
+        {!x.end && <><span className="t2">Staff</span><Tip content={() => <TipCard title={<Term id="caseStaffing">Safety engineers</Term>} value={F.count(x.engineers)} rows={[{ label: <Term id="aiDoneShare">AI share</Term>, value: F.pct(x.aiShare) }]}>What the needs list gives this look today, in the looks&apos; fixed order (at most {DEEP_LOOK.engineers}).</TipCard>}><span className="num">{F.count(x.engineers)} engineers · AI share {F.pct(x.aiShare)}</span></Tip></>}
         {x.end && <>
           <span className="t2">Changed</span>
           <span>{changes.length ? changes.map((c) => <Tip key={c.trait} content={() => <TipCard title={<Term id={`trait:${c.trait}`}>{tname(c.trait)}</Term>} rows={[{ label: 'Before', value: `${F.pct(c.from.est)} ± ${F.pct(1.64 * c.from.sd)}` }, { label: 'After', value: `${F.pct(c.to.est)} ± ${F.pct(1.64 * c.to.sd)}` }]}>Your belief before and after the deep look.</TipCard>}><span className="num">{tname(c.trait)} {F.pct(c.from.est)} → {F.pct(c.to.est)} </span></Tip>) : <span className="t3">nothing new</span>}</span>
