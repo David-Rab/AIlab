@@ -14,13 +14,16 @@ import { PHI_FLOP_PER_H100E_DAY } from '../../../data/v2/calibration';
 import { PLAYER_MODEL_FAMILY } from '../../../data/v2/names';
 import {
   CONTINUE_SHARE, DISTILL_TPP, E_START, GOODPUT, IDA_RL_SHARE, MFU_RL_FACTOR, P07_LONG_TASKS_HORIZON, PARAM_RANGE, RL_BUDGET, RL_FAMILY_IDS,
-  STREAM_PERIOD_DAYS, STREAM_POOL_SHARE, STUDENT_DEFAULT, TPP_RANGE,
+  STREAM_PERIOD_DAYS, STREAM_SHARE_DEFAULT, STUDENT_DEFAULT, TPP_RANGE,
 } from '../../../data/v2/runDesign';
 import { buildEtas, buildWaitNew, engScale, queueBuild, runSetupTW, runWaiting } from '../departments/build';
 import { TRAIT_IDS } from '../../../data/v2/traits';
 import { clamp } from '../../rng';
 import { decimalYear } from '../core/time';
-import { playerDraw, type DataDraw } from '../production/data';
+import { playerDraw, usageRateAt, type DataDraw } from '../production/data';
+import { FTE_HOURS_PER_YEAR, INTERNAL_TOKENS_PER_WORK_HOUR } from '../../../data/v2/workTypes';
+import { workContext } from '../departments/workfit';
+import { safetyFleet } from '../safety/agents';
 import { tcoPerH100eYear } from '../production/production';
 import { consumeRunPenalty, pendingRunPenalty } from '../safety/responses';
 import { applyBaseToLineage, applyIdaCycle, applyRunToTraits, baseSignals, postSignals, runSignals } from '../safety/traits';
@@ -115,25 +118,27 @@ export function runStall(s: GameStateV2, r: TrainingRun): string | undefined {
   return undefined;
 }
 
-/** Share of the training pool the continual-learning stream takes (0 without a stream). */
-export const streamShare = (s: GameStateV2) => (s.player.models.stream ? STREAM_POOL_SHARE : 0);
-
 /** Runs that train today: running, set up, FLOP not yet done. */
 const trainingRuns = (s: GameStateV2) => s.player.models.runs.filter((r) => r.status === 'running' && !runWaiting(r) && r.flopDone < r.flopNeeded);
 
-/** Effective pool shares of the runs that train today (R5: proportional). Each run gets its pool share; when they ask
- *  for more than the pool left by the stream, all are scaled down by the same factor. */
+/** Pool claims today: the runs that train and the stream's ask (DATA-TRAINING §3: the stream is a claimant like a run).
+ *  When the claims sum to more than the pool, every claim (runs and stream alike) is scaled by the same factor. */
+function poolClaims(s: GameStateV2, streamAsk = streamAskShare(s)) {
+  const runs = trainingRuns(s);
+  const sum = runs.reduce((a, r) => a + r.poolShare, 0) + streamAsk;
+  return { runs, k: sum > 1 ? 1 / sum : 1 };
+}
+
+/** Effective pool shares of the runs that train today (R5: proportional). Each run gets its pool share; when the runs and
+ *  the stream ask for more than the pool, all are scaled down by the same factor. */
 export function poolAllocation(s: GameStateV2): Map<string, number> {
-  const running = trainingRuns(s);
-  const avail = 1 - streamShare(s);
-  const sum = running.reduce((a, r) => a + r.poolShare, 0);
-  const k = sum > avail ? avail / sum : 1;
-  return new Map(running.map((r) => [r.id, r.poolShare * k] as const));
+  const { runs, k } = poolClaims(s);
+  return new Map(runs.map((r) => [r.id, r.poolShare * k] as const));
 }
 
 /** Share of the training pool no run or stream uses today: it runs research experiments or data generation (R5). */
 export function idleTrainingShare(s: GameStateV2): number {
-  let used = streamShare(s);
+  let used = streamAskShare(s);
   for (const r of trainingRuns(s)) used += r.poolShare;
   return Math.max(0, 1 - used);
 }
@@ -147,9 +152,8 @@ export function lentTrainingH100e(s: GameStateV2): number {
 
 /** The share a new run asking `share` would get today, next to the runs that train now. */
 export function shareIfLaunched(s: GameStateV2, share: number): number {
-  const avail = 1 - streamShare(s);
-  const sum = trainingRuns(s).reduce((a, r) => a + r.poolShare, 0) + share;
-  return sum > avail ? (share * avail) / sum : share;
+  const sum = trainingRuns(s).reduce((a, r) => a + r.poolShare, 0) + streamAskShare(s) + share;
+  return sum > 1 ? share / sum : share;
 }
 
 /** Days until a running run finishes at today's pool and its actual share (run queue ETA): the wait for its setup,
@@ -987,9 +991,59 @@ export const runsSystem: EngineSystem = {
 // today's pretraining recipe, continueGPre) followed by an RL refresh (the RL act on the version: the period's RL FLOP,
 // only the added part at today's RL recipe and suites). No recipe is re-applied for free: 0 FLOP adds nothing.
 
-/** Pool FLOP the stream delivers per day (before its pretraining / RL split): STREAM_POOL_SHARE of the training pool ×
- *  goodput × the run operations served (RD-B09). */
-export const streamFlopPerDay = (s: GameStateV2) => STREAM_POOL_SHARE * trainingFlopPerDay(s) * goodputOf(s) * runOpsServed(s);
+/** Pool FLOP per day after goodput and the run operations served (RD-B09): what a pool share of 1 delivers to the stream. */
+const streamPoolFlopPerDay = (s: GameStateV2) => trainingFlopPerDay(s) * goodputOf(s) * runOpsServed(s);
+
+/** The lab's own AI staff work today, in work-hours per day (internal agents: capability slots and the safety fleet; an AI
+ *  FTE is FTE_HOURS_PER_YEAR work-hours a year). */
+export function aiStaffWorkHoursPerDay(s: GameStateV2): number {
+  const w = workContext(s).slots;
+  return ((w.SWE.aiFte + w.EXP.aiFte + w.IDEAS.aiFte + safetyFleet(s).aiFte) * FTE_HOURS_PER_YEAR) / 365;
+}
+
+/** Fresh tokens per day the stream can learn from (D4): consumer usage the data policy allows (production/data.ts
+ *  usageRateAt, trillions a day) plus the lab's own AI staff work (internal agent trajectories, output tokens per
+ *  work-hour). No stock is drawn: these tokens are new. */
+export const freshTokensPerDay = (s: GameStateV2) =>
+  usageRateAt(s, s.player.dataPortfolio.usageShare) * 1e12 + aiStaffWorkHoursPerDay(s) * INTERNAL_TOKENS_PER_WORK_HOUR.output;
+
+/** The stream's RL : pretraining split q = ρ/(1+ρ), ρ = the version's RL FLOP over its pretraining FLOP. */
+const streamRlShare = (b: VersionBuild) => {
+  const rho = Math.max(0, b.rlFlop) / Math.max(1, b.flopPre);
+  return rho / (1 + rho);
+};
+
+/** Pool FLOP per day the stream can use on version `v`: 6 · N_active · fresh tokens per day ÷ (1 − q), so its pretraining
+ *  part is at most 6·N_active·fresh (learning without new data only repeats). */
+export function streamCapFlopPerDay(s: GameStateV2, v: ModelVersion): number {
+  const base = s.player.models.bases.find((x) => x.id === v.baseId);
+  const nActive = base?.params ?? v.fpt / 2;
+  return (6 * nActive * freshTokensPerDay(s)) / Math.max(1e-9, 1 - streamRlShare(v.build ?? fallbackBuild(v)));
+}
+
+/** The stream's useful cap as a share of the training pool today (capFlopPerDay ÷ pool FLOP after goodput and ops). */
+export function streamUsefulShare(s: GameStateV2, versionId: string): number {
+  const v = versionById(s, versionId);
+  const pool = streamPoolFlopPerDay(s);
+  if (!v) return 0;
+  return pool > 0 ? streamCapFlopPerDay(s, v) / pool : 1;
+}
+
+/** The share the player set on the stream (0 without one). */
+export const streamSetShare = (s: GameStateV2) => (s.player.models.stream ? s.player.models.stream.poolShare ?? STREAM_SHARE_DEFAULT : 0);
+
+/** What the stream asks of the pool today: its share, at most what it can use (0 without a stream). */
+export function streamAskShare(s: GameStateV2): number {
+  const st = s.player.models.stream;
+  return st ? Math.min(streamSetShare(s), streamUsefulShare(s, st.versionId)) : 0;
+}
+
+/** The share the stream actually gets today (scaled with the runs when the pool is over-asked; 0 without a stream). */
+export const streamShare = (s: GameStateV2) => streamAskShare(s) * poolClaims(s).k;
+
+/** Pool FLOP the stream delivers per day (before its pretraining / RL split): its pool share × the pool after goodput
+ *  and the run operations served (RD-B09). */
+export const streamFlopPerDay = (s: GameStateV2) => streamShare(s) * streamPoolFlopPerDay(s);
 
 /** The period's pool FLOP split between the acts as the version's own pretraining : RL FLOP [D: the stream keeps the
  *  version's mix]; the RL part runs at MFU_RL_FACTOR (its rollouts are inference), as an RL run does. */
@@ -1027,14 +1081,11 @@ export function streamPeriodBuild(s: GameStateV2, v: ModelVersion, poolFlop: num
   let nb: VersionBuild = b;
   const base = s.player.models.bases.find((x) => x.id === v.baseId);
   if (base && pre > 0) {
-    // The pretraining act's continue source on the version's weights: tokens drawn with the base's mix, cumulative on
-    // what the base and earlier stream periods used (RD-T02's draw), the added part at today's recipe at the new FLOP.
-    const prevTok = base.tokens + (b.addTokens ?? 0);
+    // The pretraining act's continue source on the version's weights: fresh tokens (usage and the lab's own agents), no
+    // draw from the stock (data factor 1), the added part at today's recipe at the new FLOP.
     const add = pre / (6 * base.params);
-    const tot = playerDraw(s, base.design, prevTok + add);
-    const fAdd = continueFData(base.params, prevTok, add, tot.dEff, playerDraw(s, base.design, prevTok).dEff);
     const flopPre = b.flopPre + pre;
-    nb = { ...b, gPre: continueGPre(b.gPre, pre, E_START + ePreAt(s, flopPre), base.design.shape, fAdd), flopPre, addTokens: prevTok + add - base.tokens };
+    nb = { ...b, gPre: continueGPre(b.gPre, pre, E_START + ePreAt(s, flopPre), base.design.shape, 1), flopPre, addTokens: (b.addTokens ?? 0) + add };
   }
   return rlAddOnVersion(s, nb, rl);
 }
@@ -1060,7 +1111,13 @@ function applyStreamPeriod(s: GameStateV2, v: ModelVersion, poolFlop: number) {
 export function streamPeriodGain(s: GameStateV2, versionId: string): { dG: number; flop: number } {
   const v = versionById(s, versionId);
   if (!v) return { dG: 0, flop: 0 };
-  const flop = streamFlopPerDay(s) * STREAM_PERIOD_DAYS;
+  // A stream not yet started is priced at its default share, next to the runs that train today.
+  const st = s.player.models.stream;
+  const share = st?.versionId === versionId ? streamShare(s) : (() => {
+    const ask = Math.min(STREAM_SHARE_DEFAULT, streamUsefulShare(s, versionId));
+    return ask * poolClaims(s, ask).k;
+  })();
+  const flop = share * streamPoolFlopPerDay(s) * STREAM_PERIOD_DAYS;
   const nb = streamPeriodBuild(s, structuredClone(v), flop);
   return { dG: Math.max(0, gOfBuild(nb) - Math.max(v.G, gOfBuild(v.build ?? fallbackBuild(v)))), flop };
 }
@@ -1089,7 +1146,7 @@ export function startStream(s: GameStateV2, versionId: string, day: Day = s.time
   if (!adopted(s, 'P08')) return 'Needs the discovery Continual learning';
   const v = versionById(s, versionId);
   if (!v || v.variant !== 'full') return 'Pick a full version';
-  s.player.models.stream = { versionId, startedDay: day, lastAuditDay: day, periodDay: day, flop: 0 };
+  s.player.models.stream = { versionId, startedDay: day, lastAuditDay: day, periodDay: day, flop: 0, poolShare: STREAM_SHARE_DEFAULT };
   return undefined;
 }
 

@@ -6,7 +6,7 @@ import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, Check, ChevronRight, ClipboardCheck, Cpu, Crosshair, Layers, Loader, Minimize2, SlidersHorizontal, X, type LucideIcon } from 'lucide-react';
 import { LEVEL_KNOTS } from '../../../data/v2/calibration';
 import {
-  dateOf, evalQueueView, fmtDate, idleTrainingShare, MILESTONE_NAMES, poolAllocation, poolsOf, POOL_SHARE_RANGE, runEtaDays, runHistory, runStall, streamShare,
+  dateOf, evalQueueView, fmtDate, idleTrainingShare, MILESTONE_NAMES, poolAllocation, poolsOf, POOL_SHARE_RANGE, runEtaDays, runHistory, runStall, STREAM_PERIOD_DAYS, streamAskShare, streamPeriodGain, streamSetShare, streamShare, streamUsefulShare,
   type RunHistoryRow, type RunLane,
 } from '../../../engine/v2';
 import type { GameStateV2 } from '../../../engine/v2';
@@ -196,8 +196,8 @@ function ForecastPanel({ s, rows, alloc, onOpen }: { s: GameStateV2; rows: RunHi
  *  unused, which runs experiments and data generation. */
 function PoolShares({ s, rows, alloc }: { s: GameStateV2; rows: RunHistoryRow[]; alloc: Map<string, number> }) {
   const live = rows.filter((r) => r.run.status === 'running');
-  if (!live.length) return null;
   const stream = streamShare(s);
+  if (!live.length && !s.player.models.stream) return null;
   const unused = idleTrainingShare(s);
   const pool = poolsOf(s).training;
   const name = (r: RunHistoryRow) => r.title;
@@ -215,7 +215,7 @@ function PoolShares({ s, rows, alloc }: { s: GameStateV2; rows: RunHistoryRow[];
           );
         })}
         {stream > 0 && (
-          <Tip className="seg stream" style={{ width: `${stream * 100}%` }} content={() => <TipCard title={<Term id="stream">Continual learning</Term>} value={F.pct(stream)} rows={[{ label: 'Compute', value: `${F.h100e(stream * pool)} H100e` }]}>Takes its share first; runs share what is left.</TipCard>}>
+          <Tip className="seg stream" style={{ width: `${stream * 100}%` }} content={() => <TipCard title={<Term id="stream">Continual learning</Term>} value={F.pct(stream)} rows={[{ label: 'Compute', value: `${F.h100e(stream * pool)} H100e` }]}>Shares the training compute with the runs; asks for the share you set, at most what its new tokens can use.</TipCard>}>
             <i />
           </Tip>
         )}
@@ -223,13 +223,14 @@ function PoolShares({ s, rows, alloc }: { s: GameStateV2; rows: RunHistoryRow[];
           <i />
         </Tip>
       </div>
-      <Limit id="run.stream" tone={stream > 0 ? 'warn' : 'quiet'}>{stream > 0 ? 'continual learning first' : 'continual learning: off'}</Limit>
+      <Limit id="run.stream" tone={stream > 0 ? 'warn' : 'quiet'}>{stream > 0 ? 'continual learning shares the pool' : 'continual learning: off'}</Limit>
       {unusedNote && (
         <Tip content={() => <TipCard title="Unused training compute" value={F.pct(unused)}>The runs ask for less than the pool. Raise a run's share to finish it sooner; the rest runs experiments and data generation.</TipCard>}>
           <span className="small tone-warn rn-unused" data-test="pool-unused">{F.pct(unused)} of training compute unused</span>
         </Tip>
       )}
       <div className="rn-shares">
+        {s.player.models.stream && <StreamShare s={s} />}
         {live.map((r) => {
           const got = alloc.get(r.run.id) ?? 0;
           const scaled = got > 0 && got < r.run.poolShare - 0.005;
@@ -242,13 +243,37 @@ function PoolShares({ s, rows, alloc }: { s: GameStateV2; rows: RunHistoryRow[];
               </Tip>
               <Tip content={() => <TipCard title={<Term id="poolShare">Training share</Term>} value={F.pct(r.run.poolShare)}>How much of the training compute this run asks for.</TipCard>}><b className="num">{F.pct(r.run.poolShare)}</b></Tip>
               {scaled
-                ? <Tip content={() => <TipCard title="Scaled down" value={F.pct(got)} rows={[{ label: 'Asks', value: F.pct(r.run.poolShare) }, { label: 'Gets', value: F.pct(got) }]}>The runs ask for more than the training compute left after continual learning, so every run is scaled down by the same factor.</TipCard>}><span className="small tone-warn">scaled to {F.pct(got)}</span></Tip>
+                ? <Tip content={() => <TipCard title="Scaled down" value={F.pct(got)} rows={[{ label: 'Asks', value: F.pct(r.run.poolShare) }, { label: 'Gets', value: F.pct(got) }]}>The runs and continual learning ask for more than the training compute, so every run and the stream are scaled down by the same factor.</TipCard>}><span className="small tone-warn">scaled to {F.pct(got)}</span></Tip>
                 : <Tip content={() => <TipCard title="Gets" value={F.pct(got)} rows={[{ label: 'Asks', value: F.pct(r.run.poolShare) }, { label: 'Gets', value: F.pct(got) }]}>What this run receives of the training compute.</TipCard>}><span className="small dim">gets {F.pct(got)}</span></Tip>}
             </div>
           );
         })}
       </div>
     </Card>
+  );
+}
+
+/** The continual-learning stream's row: its share slider (like a run's), what it can usefully take today and its gain. */
+function StreamShare({ s }: { s: GameStateV2 }) {
+  const st = s.player.models.stream!;
+  const set = streamSetShare(s);
+  const got = streamShare(s);
+  const useful = streamUsefulShare(s, st.versionId);
+  const month = streamPeriodGain(s, st.versionId).dG * (30 / STREAM_PERIOD_DAYS);
+  const limited = useful < set - 0.005;
+  return (
+    <div className="rn-share" data-stream="1">
+      <span className="rn-sname"><Term id="stream">Continual learning</Term></span>
+      <Tip content={() => <TipCard title={<Term id="poolShare">Training share</Term>} value={F.pct(set)}>How much of the training compute continual learning asks for.</TipCard>}>
+        <input className="slider" type="range" min={POOL_SHARE_RANGE[0]} max={POOL_SHARE_RANGE[1]} step={0.01} value={set} data-test="stream-share" aria-label="Continual learning training share"
+          onChange={(e) => store.act('setStreamShare', { share: Number(e.target.value) })} />
+      </Tip>
+      <b className="num">{F.pct(set)}</b>
+      <Tip content={() => <TipCard title="Useful up to" value={F.pct(useful)} rows={[{ label: 'Asks', value: F.pct(streamAskShare(s)) }, { label: 'Gets', value: F.pct(got) }]}>Learning without new tokens only repeats, so it takes no more than 6 x the model's active parameters x the new tokens a day (what users let you train on, plus your AI staff's work). The rest stays in the pool.</TipCard>}>
+        <span className={`small ${limited ? 'tone-warn' : 'dim'}`}>useful up to {F.pct(useful)} of the pool today</span>
+      </Tip>
+      <Tip content={() => <TipCard title="Gain a month" value={`+${month.toFixed(3)} OOM`}>Effective compute the model gains each month at today's share.</TipCard>}><span className="small dim">+{month.toFixed(3)} OOM a month</span></Tip>
+    </div>
   );
 }
 

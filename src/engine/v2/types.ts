@@ -389,6 +389,9 @@ export interface ModelsState {
     versionId: string; startedDay: Day; lastAuditDay: Day;
     periodDay?: Day;
     flop?: number;
+    /** Share of the training pool the player sets for the stream (STREAM_SHARE_DEFAULT when absent); it takes at most
+     *  what its fresh tokens can use (models/runs.ts streamCapFlopPerDay). */
+    poolShare?: number;
   };
   nextName: number; // naming counter
   /** Model naming (design/MODEL-NAMING.md): the chosen rung theme and tier words (absent: Agent-n, generic) and the last
