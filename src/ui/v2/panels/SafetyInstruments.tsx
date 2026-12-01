@@ -32,7 +32,7 @@ const KIND_SHORT: Record<string, string> = { tests: 'Tests', internals: 'Interna
 const MX = 0.6;
 const X = (v: number) => `${Math.max(0, Math.min(100, (v / MX) * 100))}%`;
 const date = (s: GameStateV2, day: number) => fmtDate(dateOf(s, day)).replace(/, \d{4}$/, '');
-const CASES = { panel: 'safety', tab: 'cases' } as const;
+const CASES = { panel: 'safety', tab: 'incidents' } as const;
 /** A × factor: '2' not '2.0'. */
 const mx = (n: number) => (Math.abs(n - Math.round(n)) < 0.05 ? String(Math.round(n)) : n.toFixed(1));
 
