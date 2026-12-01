@@ -2,17 +2,19 @@
 //
 // An alignment eval runs n test scenarios on a model and counts the k in which it misbehaves (games the grader, schemes,
 // sabotages, overreaches, says it is being tested). The result is k of n with a 90% interval (Wilson); it is an
-// evidence item on each trait the eval reads, through the belief path (updateBelief: reading k/n, noise = the interval's
-// sd). Behaviour in tests understates behaviour in real use by the model's evaluation awareness: real = test ÷ (1 −
-// 0.8·EA) (the published confound, Opus 4 blackmail 55.1% believed-real vs 6.5% believed-eval; research/05 §1.7). The
-// lab does not know EA: its believed band comes from the EA belief (fed by the eval-awareness eval's k of n), widened
-// by any real-use reading (runtime monitor logs, case verdicts) that sits above the tests. Readouts read measured
-// records and beliefs only, never true traits.
+// evidence item on each trait the eval reads (reading k/n, noise = the interval's sd), de-biased like every reading by
+// its believed penalty (SPEC-HARM §2.9): behaviour in tests understates behaviour in real use by the model's evaluation
+// awareness, real = test ÷ (1 − 0.8·EA) (the published confound, Opus 4 blackmail 55.1% believed-real vs 6.5%
+// believed-eval; research/05 §1.7). The lab does not know EA: the penalty's sd comes from the EA belief (fed by the
+// eval-awareness eval's k of n) and sets the tests' systematic floor. The gap view compares the tests channel (release
+// readings, raw) with the real-use channel (live monitors, de-biased). Readouts read measured records and beliefs only,
+// never true traits.
 import { EA_CONFOUND, SAFETY_EVALS } from '../../../data/v2/benchmarks';
 import type { BeliefEvidence, GameStateV2, ModelVersion, RngLike, TraitId } from '../types';
 import { clamp01 } from './common';
-import { SD_MAX, updateBelief } from './detection';
-import { noteReading } from './disagreement';
+import { SD_MAX, channelSums } from './beliefs';
+import { penaltyBelief, storeReading } from './detection';
+import { measuredOom } from './oversight';
 import { alignOf, aligned, type AlignedVersion } from './align';
 
 /** Test scenarios per alignment eval in a full suite [D]: at a 20% rate the binomial sd √(p(1−p)/n) ≈ 0.063, the old
@@ -63,39 +65,43 @@ export function runAlignmentEvals(s: GameStateV2, rng: RngLike, day: number, v: 
     const p = clamp01(truth * (NOT_HIDDEN.has(e.id) ? 1 : awareness) * (1 - mask));
     v.evals.safety[e.id] = evalRecord(binomial(rng, n, p), n, day, by);
   }
-  // SR-07b: evidence after the draws (draw order unchanged). Awareness-free evals first (evalAware feeds the EA belief
-  // the gap reads), then each misbehaviour eval as a real-use reading through the believed gap.
+  // Evidence after the draws (draw order unchanged). Awareness-free evals first: evalAware feeds the EA belief the
+  // other evals' believed penalty reads.
   const order = [...SAFETY_EVALS.filter((e) => NOT_HIDDEN.has(e.id)), ...SAFETY_EVALS.filter((e) => !NOT_HIDDEN.has(e.id))];
   for (const e of order) {
     const rec = v.evals.safety[e.id];
-    const r = NOT_HIDDEN.has(e.id) ? { reading: rec.rate, sigma: rec.sd } : realUseReading(rec.rate, rec.sd, testGapView(aligned(s, v)));
-    for (const t of e.traits) evalEvidence(s, day, v, t, r.reading, r.sigma, e.id);
+    for (const t of e.traits) evalEvidence(s, day, v, t, rec.rate, rec.sd, e.id, e.traits);
   }
 }
 
-/**
- * SR-07b: a test rate as evidence on the trait (behaviour in real use) through the believed test-vs-real gap [gLo, gHi]:
- * reading = rate × the band's midpoint; noise = √((sd·g_mid)² + (rate·(gHi − gLo) ÷ (2·1.645))²), the test interval
- * scaled up plus the gap band's own width as a 90% range. A wider believed gap (an unknown eval awareness, or real-use
- * logs above the tests) gives a noisier reading and so a wider trait belief; a known small gap leaves the test reading.
- */
-export function realUseReading(rate: number, sd: number, gap: Pick<TestGapView, 'gLo' | 'gHi'>): { reading: number; sigma: number } {
-  const gMid = (gap.gLo + gap.gHi) / 2;
-  const gHalf = (gap.gHi - gap.gLo) / (2 * EVAL_Z);
-  const sigma = Math.min(SD_MAX, Math.max(EVAL_SIGMA_FLOOR, Math.sqrt((sd * gMid) ** 2 + (rate * gHalf) ** 2)));
-  return { reading: r3(clamp01(rate * gMid)), sigma: r3(sigma) };
+/** One alignment-eval result as an evidence item on a belief: the rate read through behavioural tests, its believed
+ *  penalty the eval's own awareness confound (1 − 0.8·EA at the EA belief; none on the awareness-free evals) and the
+ *  lab's own masks. An eval of several traits reads their mean: the item keeps the believed sum of the others. */
+export function evalEvidence(s: GameStateV2, day: number, v: ModelVersion, trait: TraitId, rate: number, sd: number, evalId: string, traits: readonly TraitId[] = [trait]): void {
+  const hidden = !NOT_HIDDEN.has(evalId);
+  const pen = penaltyBelief(s, aligned(s, v), trait, 'BB', measuredOom(s, v), (ea) => (hidden ? 1 - EA_CONFOUND * ea : 1));
+  const others = traits.filter((t) => t !== trait).map((t) => alignOf(s, v.id).beliefs[t]);
+  const of: [number, number, number] | undefined = others.length ? [traits.length, others.reduce((a, b) => a + b.est, 0), Math.hypot(...others.map((b) => b.sd))] : undefined;
+  storeReading(s, v, trait, { day, source: `eval/BB/${evalId}`, reading: rate, noise: sd, pHat: pen.p, sdP: pen.sd, ...(of ? { of } : {}) });
 }
 
-/** One alignment-eval result as an evidence item on a belief (the existing path: disagreement check, Gaussian update). */
-export function evalEvidence(s: GameStateV2, day: number, v: ModelVersion, trait: TraitId, reading: number, sigma: number, evalId: string): void {
-  const prior = alignOf(s, v.id).beliefs[trait] ?? { est: 0.2, sd: SD_MAX, clarity: 0, evidence: [] };
-  noteReading(s, day, v, trait, 'BB', 'eval', reading, sigma, prior.evidence);
-  alignOf(s, v.id).beliefs[trait] = updateBelief(prior, reading, sigma, day, `eval/BB/${evalId}`);
-}
+/** Release readings of the tests channel (alignment evals, the suite's and outside evaluators' behavioural tests) and
+ *  live-monitor readings (real use). */
+const isReleaseTest = (e: BeliefEvidence) => /^(eval|suite|external)\/BB/.test(e.source);
+const isRealUse = (e: BeliefEvidence) => e.source.startsWith('monitor/');
 
-/** Real-use readings in a belief's evidence: runtime monitor logs and case verdicts (deployment, not tests). */
-const isRealUse = (e: BeliefEvidence) => e.source.startsWith('monitor/') || e.source === 'case' || e.source.startsWith('case/');
-const isTest = (e: BeliefEvidence) => e.source.startsWith('eval/') || e.source.startsWith('suite/') || e.source.startsWith('external/') || e.source.startsWith('bench/');
+/** What the tests channel shows, raw (k of n and test readings of the trait alone as read, pooled by precision). */
+function testsShow(ev: readonly BeliefEvidence[]): number | undefined {
+  let W = 0, Y = 0;
+  for (const e of ev) if (isReleaseTest(e) && !e.of) { const w = 1 / Math.max(1e-3, e.noise) ** 2; W += w; Y += w * e.reading; }
+  return W > 0 ? Y / W : undefined;
+}
+/** What real use shows: the live monitors' readings de-biased and combined per kind (beliefs.ts), kinds pooled. */
+function realUseShows(ev: readonly BeliefEvidence[]): number | undefined {
+  let W = 0, Y = 0;
+  for (const c of channelSums(ev, undefined, isRealUse)) { const w = 1 / (c.varRandom + c.varSys); W += w; Y += w * c.y; }
+  return W > 0 ? Y / W : undefined;
+}
 
 export interface TestGapView {
   /** Believed eval awareness, 90% band (from the EA belief). */
@@ -104,7 +110,8 @@ export interface TestGapView {
   measured?: { k: number; n: number; lo: number; hi: number };
   /** Believed factor by which tests understate real use (1 = no gap), 90% band. */
   gLo: number; gHi: number;
-  /** Real-use vs test readings on the same traits (latest of each), when both exist: ratio real ÷ test. */
+  /** Real use vs tests on the same traits, when both were read: the release tests as read (pooled) and the live
+   *  monitors de-biased (pooled), ratio real ÷ test. */
   logs?: { trait: TraitId; test: number; real: number; ratio: number }[];
 }
 
@@ -118,16 +125,11 @@ export function testGapView(v: Pick<AlignedVersion, 'beliefs' | 'evals'>): TestG
   const logs: NonNullable<TestGapView['logs']> = [];
   for (const t of ['SCHEME', 'SAND', 'POWER', 'RH'] as TraitId[]) {
     const ev = v.beliefs[t]?.evidence ?? [];
-    // SR-07b: eval evidence is stored on the real-use scale, so the test side is the latest raw k / n record reading t
-    // (else the latest other test reading).
-    const recs = SAFETY_EVALS.filter((e) => (e.traits as readonly TraitId[]).includes(t)).map((e) => v.evals.safety[e.id]).filter((r) => !!r?.n);
-    const rec = recs.reduce<(typeof recs)[number] | undefined>((a, r) => (!a || r.day > a.day ? r : a), undefined);
-    const other = [...ev].reverse().find((e) => isTest(e) && !e.source.startsWith('eval/'));
-    const test = rec && (!other || rec.day >= other.day) ? { reading: rec.rate } : other;
-    const real = [...ev].reverse().find(isRealUse);
-    if (!test || !real || test.reading < 0.02) continue;
-    const ratio = real.reading / test.reading;
-    logs.push({ trait: t, test: test.reading, real: real.reading, ratio: r3(ratio) });
+    const test = testsShow(ev);
+    const real = realUseShows(ev);
+    if (test === undefined || real === undefined || test < 0.02) continue;
+    const ratio = real / test;
+    logs.push({ trait: t, test: r3(test), real: r3(real), ratio: r3(ratio) });
     if (ratio > gHi) gHi = ratio; // real use above tests by more than awareness explains: the band widens up
   }
   const m = v.evals.safety.evalAware;
