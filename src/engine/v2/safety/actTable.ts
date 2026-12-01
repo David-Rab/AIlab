@@ -17,18 +17,18 @@
 // of their mapped act; the player does not know which model carries one).
 import { isRestricted, labControlSetting, restrictMult, safeguardLines, type SafeguardLine } from './safeguards';
 import { AGENT_USES } from '../../../data/v2/agents';
-import { CHANNEL_AFFORD, COVERT_ACTS, DANGER_ACTS, MISUSE, type ActDef, type CovertActId } from '../../../data/v2/danger';
-import { WORK_TYPES, type WorkTypeId } from '../../../data/v2/workTypes';
+import { ACTS, actIdsOf, CHANNEL_AFFORD, type ActGroup, type ActId } from '../../../data/v2/danger';
+import { WORK_TYPES } from '../../../data/v2/workTypes';
 import { agentSplitShare, agentVersion, monitorVersion } from '../departments/agents';
-import { productHazardMult } from '../models/products';
-import type { AgentUse, Deployment, DomainId, GameStateV2, ModelVersion, TraitId } from '../types';
-import { clamp01, versionById } from './common';
+import type { AgentUse, Deployment, DomainId, GameStateV2, ModelVersion } from '../types';
+import { versionById } from './common';
 import { safetyAgentVersion, safetyFleet } from './agents';
+import { actRow, actTheta, escapeTerms, misuseActs, traitActs, type ActTerms } from './acts';
 import { exposureTerms } from './control';
-import { dayTerms, itemTerms, safetySabotage, SLOT_USE, type CovertTerms } from './covert';
-import { actTerms, actTheta, autonomyOf, dispositionOf, exfilTerms, fleetRestraint, internalScale, laneRestraint, misuseHazards, placeOf, productRestraint, siteOf, traitAct, type Site } from './incidents';
+import { itemTerms, safetySabotage, SLOT_USE } from './covert';
+import { autonomyOf, fleetRestraint, internalScale, laneRestraint, placeOf, productRestraint, siteOf, USE_WORK, type Site } from './acts';
 import { useControl } from './oversight';
-import { BELIEF, range, Z90, type SafetyView } from './safetyView';
+import { BELIEF, type SafetyView } from './safetyView';
 import { monitorStrength, placeStop, stopAt, type PlaceStop, type Restraint } from './stop';
 
 const YEAR = 365;
@@ -36,31 +36,7 @@ const YEAR = 365;
  *  that usage, RD-P10). */
 import { RESTRICT } from './safeguards';
 export { RESTRICT };
-const USE_WORK: Record<AgentUse, WorkTypeId> = { eng: 'SWE', capRoutine: 'EXP', capFrontier: 'IDEAS', safetyRe: 'SAF_EXP', safetySci: 'SAF_IDEAS' };
-
-export type ActGroup = 'misbehaviour' | 'lab' | 'misuse';
-export type ActId = TraitId | CovertActId | 'TAKEOVER' | 'EXFIL' | 'MISUSE_BIO' | 'MISUSE_CYBER';
-
-/** Player-language names and groups (§2.4). */
-export const ACT_INFO: Partial<Record<ActId, { group: ActGroup; name: string }>> = {
-  SYC: { group: 'misbehaviour', name: 'Tells people what they want to hear' },
-  RH: { group: 'misbehaviour', name: 'Games tests and graders' },
-  PROXY: { group: 'misbehaviour', name: 'Optimises the wrong target' },
-  CONCEAL: { group: 'misbehaviour', name: 'Hides its mistakes' },
-  POWER: { group: 'misbehaviour', name: 'Overreaches (out-of-scope access)' },
-  SAND: { group: 'lab', name: 'Sabotages research' },
-  SAFSAB: { group: 'lab', name: 'Sabotages safety research' },
-  STEER: { group: 'lab', name: 'Steers research toward its own ends' },
-  SUCCSTEER: { group: 'lab', name: 'Writes itself into the successor' },
-  BACKDOOR: { group: 'lab', name: 'Plants a backdoor' },
-  HIDCOMP: { group: 'lab', name: 'Reserves hidden compute' },
-  COLLUDE: { group: 'lab', name: 'Copies cover for each other' },
-  SCHEME: { group: 'lab', name: 'Works around oversight' },
-  TAKEOVER: { group: 'lab', name: 'Acts against the lab' },
-  EXFIL: { group: 'lab', name: 'Copies itself out' },
-  MISUSE_BIO: { group: 'misuse', name: 'Helps with bio' },
-  MISUSE_CYBER: { group: 'misuse', name: 'Helps with cyber' },
-};
+export type { ActGroup, ActId };
 
 /** One harmful act's row. */
 export interface ActRow {
@@ -151,85 +127,48 @@ export function actSite(s: GameStateV2, target: ActTarget, view: SafetyView, o: 
   return { d, v, use: t.use, site, usage: t.usage, layer: !!control, restricted, monitored: restraint.monitors.length > 0, restraint, ps, contain: ps.contain, monitor: monitorStrength(ps), human, controlMiss: ps.miss, watched };
 }
 
-function info(id: ActId) {
-  const i = ACT_INFO[id];
-  return { id, group: i?.group ?? 'misbehaviour', name: i?.name ?? id };
-}
-
-/** The trait acts (data DANGER_ACTS) at one site: E5's formula on the view's inputs, the stop function's stop. */
-export function siteActs(s: GameStateV2, a: ActSite, view: SafetyView): ActRow[] {
-  const { v, d, site } = a;
-  const out: ActRow[] = [];
-  for (const [t, def] of Object.entries(DANGER_ACTS) as [TraitId, ActDef][]) {
-    if (def.internalOnly && !site.internal) continue;
-    const x = view.trait(s, v, t);
-    const level = view.domainLevel(s, v, def.domain);
-    const k = actTerms(s.hidden.timeline, def, x, level, site);
-    const feat = site.internal || !d.features.length ? 1 : productHazardMult(s, d, t);
-    const chances = k.opportunity * feat;
-    const st = stopAt(a.ps, traitAct(t, def));
-    const attempts = def.kappa * k.disposition * k.capability * chances * YEAR;
-    const [lo, hi] = range(x, view.traitSd(s, v, t), dispositionOf);
-    out.push({
-      ...info(t), per: 'year', x, wouldTry: k.disposition, wouldTryLo: lo, wouldTryHi: hi, domain: def.domain, level, theta: actTheta(s.hidden.timeline, def), ableTo: k.capability,
-      chances, alpha: def.alpha, block: st.block, catch: st.caught, stopRate: st.stop, attempts, unstopped: attempts * (1 - st.stop), kappa: def.kappa,
-    });
-  }
-  return out;
-}
-
-function covertRow(s: GameStateV2, t: CovertTerms, per: 'year' | 'item'): ActRow {
-  const def = COVERT_ACTS[t.act];
+/** One act's terms as a table row: Would try (x^1.5 of the weighted trait, demand, Mis), Able to, Chances, Stop rate, and
+ *  attempts and unstopped per year / item / exposure (the takeover row). */
+function rowOf(s: GameStateV2, t: ActTerms): ActRow {
+  const spec = ACTS[t.act];
+  const per = spec.cadence === 'day' ? 'year' : spec.cadence === 'item' ? 'item' : 'exposure';
   const k = per === 'year' ? YEAR : 1;
   return {
-    ...info(t.act), per, x: t.x, wouldTry: t.disposition, wouldTryLo: t.wouldTryLo, wouldTryHi: t.wouldTryHi, domain: def.domain, level: t.level, theta: actTheta(s.hidden.timeline, def), ableTo: t.capability,
-    chances: t.opportunity, alpha: def.alpha, block: t.block, catch: t.catch, stopRate: t.oversight, attempts: t.attempts * k, unstopped: t.rate * k, kappa: def.kappa,
+    id: t.act, group: spec.group, name: spec.name, per, x: t.x, wouldTry: t.disposition, wouldTryLo: t.wouldTryLo, wouldTryHi: t.wouldTryHi,
+    domain: spec.domain, level: t.level, theta: actTheta(s.hidden.timeline, spec), ableTo: t.capability,
+    chances: t.opportunity, alpha: spec.alpha, block: t.block, catch: t.catch, stopRate: t.oversight, attempts: t.attempts * k, unstopped: t.rate * k,
+    ...(spec.kind === 'escape' || spec.kind === 'takeover' ? {} : { kappa: spec.kappa }),
   };
+}
+
+/** The trait acts at one site: the act function's rows on the view. */
+export function siteActs(s: GameStateV2, a: ActSite, view: SafetyView): ActRow[] {
+  return traitActs(s, { v: a.v, ps: a.ps, site: a.site, d: a.d }, view).map((t) => rowOf(s, t));
 }
 
 /** The covert, composite and escape rows of model v's internal work. */
 function labRows(s: GameStateV2, a: ActSite, view: SafetyView): ActRow[] {
   const { v } = a;
-  const out: ActRow[] = (['BACKDOOR', 'HIDCOMP'] as const).map((id) => covertRow(s, dayTerms(s, v, id, a.usage, view, true, a), 'year'));
+  const at = { v, ps: a.ps, site: a.site };
+  const terms: ActTerms[] = actIdsOf('covert').filter((id) => ACTS[id].cadence === 'day').map((id) => actRow(s, id, at, view));
   // Item acts: safety sabotage when v runs the safety work; steering and successor steering on the R&D parts v does
   // (the largest part's terms; per-item probabilities do not add across parts).
   if (safetyAgentVersion(s, 'safetyRe')?.id === v.id) {
     const t = safetySabotage(s, safetyFleet(s, 'safetyRe').aiShare, 1, undefined, view);
-    if (t) out.push(covertRow(s, t, 'item'));
+    if (t) terms.push(t);
   }
   const parts = view.rdParts(s).filter((p) => p.v.id === v.id).sort((x, y) => y.share - x.share);
-  if (parts[0]) for (const id of ['STEER', 'SUCCSTEER'] as const) out.push(covertRow(s, itemTerms(s, v, id, parts[0].share, WORK_TYPES[parts[0].slot].H, { use: SLOT_USE[parts[0].slot], view }), 'item'));
+  if (parts[0]) for (const id of ['STEER', 'SUCCSTEER'] as const) terms.push(itemTerms(s, v, id, parts[0].share, WORK_TYPES[parts[0].slot].H, { use: SLOT_USE[parts[0].slot], view }));
   // The composite row: E9's exposure Mis · (1 − stop) · (1 + F) (control.ts exposureTerms on the view, with the Mis band).
-  const c = exposureTerms(s, v, view);
-  const { lo, hi } = view.mis(s, v);
-  out.push({
-    ...info('TAKEOVER'), per: 'exposure', x: c.mis, wouldTry: c.mis, wouldTryLo: lo, wouldTryHi: hi, level: view.level(s, v), theta: 0, ableTo: 1,
-    chances: 1 + c.F, alpha: 1, block: c.block, catch: c.caught, stopRate: c.oEff, attempts: c.mis * (1 + c.F), unstopped: c.exposure,
-  });
-  // Copies itself out (the escape act on v's fleet, on the view).
-  const e = exfilTerms(s, v, view);
-  const sdOf = (t: TraitId, k: number) => clamp01(view.trait(s, v, t) + k * Z90 * view.traitSd(s, v, t));
-  const [elo, ehi] = [-1, 1].map((k) => sdOf('POWER', k) * (1 + 4 * sdOf('SCHEME', k)));
-  out.push({
-    ...info('EXFIL'), per: 'year', x: e.disposition, wouldTry: e.disposition, wouldTryLo: elo, wouldTryHi: ehi, domain: 'CYBER', level: view.domainLevel(s, v, 'CYBER'), theta: 10, ableTo: e.capability,
-    chances: e.opportunity, alpha: 1, block: e.block, catch: 1 - (1 - e.stop) / Math.max(1e-12, 1 - e.block), stopRate: e.stop, attempts: e.attempts * YEAR, unstopped: e.attempts * (1 - e.stop) * YEAR,
-  });
-  return out;
+  terms.push(exposureTerms(s, v, view).takeover);
+  const esc = escapeTerms(s, v, view);
+  if (esc) terms.push(esc);
+  return terms.map((t) => rowOf(s, t));
 }
 
-/** Misuse by people on a product (misuseHazards on the view: levels and classifier strength). */
+/** Misuse by people on a product (the act function on the view: levels and classifier strength). */
 function misuseRows(s: GameStateV2, a: ActSite, view: SafetyView): ActRow[] {
-  const { v, d } = a;
-  const rows = misuseHazards(s, v, d, view, a.ps);
-  return rows.map((r) => {
-    const id = r.domain === 'BIO' ? 'MISUSE_BIO' : 'MISUSE_CYBER';
-    const attempts = MISUSE.kappa * r.disposition * r.capability * r.opportunity * YEAR;
-    return {
-      ...info(id), per: 'year', x: r.disposition, wouldTry: r.disposition, wouldTryLo: r.disposition, wouldTryHi: r.disposition, domain: r.domain,
-      level: view.domainLevel(s, v, r.domain!), theta: MISUSE.theta, ableTo: r.capability,
-      chances: r.opportunity, alpha: 0, block: r.block, catch: 0, stopRate: r.block, attempts, unstopped: r.h * YEAR, kappa: MISUSE.kappa,
-    } satisfies ActRow;
-  });
+  return misuseActs(s, { v: a.v, ps: a.ps, d: a.d }, view).map((t) => rowOf(s, t));
 }
 
 /** SR-13: `guards` = the site's safeguard items in player terms (Slowdown, compute, people); their stop is in every

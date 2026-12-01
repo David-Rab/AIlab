@@ -13,7 +13,7 @@ import { TECHNIQUE_BY_ID } from '../../../data/v2/techniques';
 import type { CostLine, GameStateV2, PostDesign, TechniqueId } from '../types';
 import { ANTISCHEME_REMOVAL, INOC_MULT, RETRAIN_TRUE, RETRAIN_VISIBLE } from './traits';
 import { ANTISCHEME_EA_MULT } from '../core/traitGraph';
-import { UNDO_MISUSE_MULT } from './incidents';
+import { UNDO_MISUSE_MULT } from '../../../data/v2/danger';
 import { measuredOom } from './oversight';
 import { realUseRange } from './validation';
 import { AGENDA_BY_ID, METHOD_SCALE, METHOD_SCALE_BELIEVED, METHOD_TESTED_OOM } from '../../../data/v2/agendas';

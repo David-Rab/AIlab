@@ -4,19 +4,19 @@
 //     the trust line, the Safety framework's Misalignment-signs threshold (the player's own rule, so editing that rule
 //     moves it), TRUST_EST_DEFAULT without one; a barely observed model is not trusted on beliefs; or
 //   - capability: it is below the scheming-capable level, its measured level (a suite of it; never measured = no
-//     reading) in the scheming act's domain below that act's capability threshold θ (data/v2/danger.ts DANGER_ACTS.SCHEME,
+//     reading) in the scheming act's domain below that act's capability threshold θ (data/v2/danger.ts ACTS.BACKDOOR,
 //     where Able to = ½).
 // Reads beliefs and measured levels only, never truth.
 // The automatic watcher of an internal use (monitorId 'auto') is the most capable (measured level) live model the lab
 // trusts other than the watched model; none when no other model is trusted (RF-S2: never a copy of the watched model,
 // SAFETY-REDESIGN §3.3). The reason is returned for the UI. The player overrides by picking a model (or 'same').
 import { TRUST_EST_DEFAULT } from '../../../data/v2/agents';
-import { DANGER_ACTS } from '../../../data/v2/danger';
+import { ACTS } from '../../../data/v2/danger';
 import { measuredDomain } from '../core/capScale';
 import { measuredLOf } from '../models/labs';
 import { RED_FLAG_TRAITS } from './common';
 import { beliefHi } from './detection';
-import { actTheta } from './incidents';
+import { actTheta } from './acts';
 import type { GameStateV2, ModelVersion, TimelineWorld } from '../types';
 import { alignOf } from './align';
 
@@ -28,10 +28,10 @@ export function trustLine(s: GameStateV2): number {
 
 /** OD-6 capability clause, shared with the framework's Misalignment-signs rule (CAL-S): `v`'s measured level in the
  *  scheming act's domain (undefined = never measured: no capability reading) and whether it is below the level where
- *  covert action against oversight works (DANGER_ACTS.SCHEME θ). */
+ *  covert action against oversight works (ACTS.BACKDOOR θ: the scheming act that plants a backdoor). */
 export function schemingReading(w: TimelineWorld, v: ModelVersion): { L?: number; below: boolean } {
-  const sch = DANGER_ACTS.SCHEME!;
-  const L = v.evals.suiteDay !== undefined ? measuredDomain(v, sch.domain) : undefined;
+  const sch = ACTS.BACKDOOR;
+  const L = v.evals.suiteDay !== undefined ? measuredDomain(v, sch.domain ?? 'CYBER') : undefined;
   return { L, below: L !== undefined && L < actTheta(w, sch) };
 }
 
@@ -45,7 +45,7 @@ export function trustOf(s: GameStateV2, v: ModelVersion): { trusted: boolean; wh
   }
   const pct = (x: number) => `${Math.round(x * 100)}%`;
   if (worst && worst.hi <= line) return { trusted: true, why: `${v.name} trusted: ${worst.tr} at most ${pct(worst.hi)} (top of your 90% range) ≤ ${pct(line)}` };
-  const sch = DANGER_ACTS.SCHEME!;
+  const sch = ACTS.BACKDOOR;
   const { L, below } = schemingReading(s.hidden.timeline, v);
   if (below && L !== undefined) return { trusted: true, why: `${v.name} trusted: measures ${sch.domain} ${L.toFixed(1)}, below the level where covert action against oversight works (${actTheta(s.hidden.timeline, sch).toFixed(1)})` };
   return { trusted: false, why: `${v.name} not trusted: ${worst?.tr ?? 'SCHEME'} could be as high as ${pct(worst?.hi ?? 1)} (top of your 90% range) > ${pct(line)}${L === undefined ? ', and its capability is not measured' : ''}` };

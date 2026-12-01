@@ -9,7 +9,7 @@
 import { setControl, controlOn } from '../../src/engine/v2/safety/safeguards';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { CONTROL, EXFIL } from '../../src/data/v2/danger';
+import { ACTS, CONTROL } from '../../src/data/v2/danger';
 import { LEVEL_KNOTS } from '../../src/data/v2/calibration';
 import { TRAIT_IDS, TRAIT_START } from '../../src/data/v2/traits';
 import { defaultSetupV2, newGame } from '../../src/engine/v2/core/init';
@@ -25,7 +25,7 @@ import { footholdFromEscape, footholdsOf, lineageOf } from '../../src/engine/v2/
 import { controlDangerDelta, controlReadout } from '../../src/engine/v2/safety/dangerView';
 import { applyResponse } from '../../src/engine/v2/safety/responses';
 import { ACTION_BY_ID } from '../../src/engine/v2/core/registry';
-import { exfiltrationHazard } from '../../src/engine/v2/safety/incidents';
+import { exfiltrationHazard } from '../../src/engine/v2/safety/acts';
 import { securitySystem } from '../../src/engine/v2/security/security';
 import { misalignment } from '../../src/engine/v2/core/traitGraph';
 import { gOfLevel } from '../../src/engine/v2/core/capScale';
@@ -203,8 +203,8 @@ for (const fx of ['day400.json', 'day900.json']) {
   // (κ × 1000 so escapes happen every few days; restored after.)
   const w = lab(14);
   for (const y of w.player.models.versions) alignOf(w, y.id).traitsTrue = { ...alignOf(w, y.id).traitsTrue, SCHEME: 0.7, POWER: 0.7, AF: 0.5, SUCC: 0.5 };
-  const kappa = EXFIL.kappa;
-  EXFIL.kappa *= 1000;
+  const kappa = ACTS.EXFIL.kappa;
+  ACTS.EXFIL.kappa *= 1000;
   let hidden = 0;
   let loud = 0;
   for (let k = 0; k < 400 && (hidden === 0 || loud === 0); k++) {
@@ -218,7 +218,7 @@ for (const fx of ['day400.json', 'day900.json']) {
     }
     delete w.player.security.loose;
   }
-  EXFIL.kappa = kappa;
+  ACTS.EXFIL.kappa = kappa;
   check(hidden > 0 && loud > 0, 'growth: escapes split into noticed (located, the hunt) and unnoticed (hidden, no alert) copies', `${loud} noticed, ${hidden} unnoticed`);
 }
 

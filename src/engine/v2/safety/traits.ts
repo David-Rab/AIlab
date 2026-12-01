@@ -26,7 +26,7 @@ import { adopted, believedEfficacy, clamp01, copyRec, flag, labLevel, setFlag, t
 import { SD_MAX, believedStackDetectionMap, eaCoef, eaSuppression, stackDetectionMap, withEvidence } from './detection';
 import { METHOD_MULT, methodMult, methodRemoval, methodUntested, usesMethod } from './methods';
 import { aiOversight, probeGoodhart, probeSteer, steerGrowth } from './ideas';
-import { routineWatch } from './incidents';
+import { routineWatch } from './acts';
 import { TRUTH, type SafetyView } from './safetyView';
 import { itemTerms, SLOT_USE, steerS4, steerSuccessor } from './covert';
 import { linkSteeredSuccessor } from './footholds';

@@ -26,7 +26,7 @@ import { caseThreat, safetySabotage } from './covert';
 import { caseOnModel } from './footholdDetection';
 import { casesServed, needRoom, resetSafAllocation, safAllocation } from './lineProjects';
 import { labReviewOn, reviewStaff } from './safeguards';
-import { aiRdShare } from './incidents';
+import { aiRdShare } from './acts';
 import { jobAiShare, jobRecord } from './workPackage';
 import { alignOf, alignOfMaybe, aligned } from './align';
 

@@ -15,7 +15,7 @@ import { defaultSetupV2, newGame } from '../../src/engine/v2/core/init';
 import { makeCtx } from '../../src/engine/v2/core/loop';
 import { deserialize } from '../../src/engine/v2/core/save';
 import { resetWorkContext } from '../../src/engine/v2/departments/workfit';
-import { aiRdShare } from '../../src/engine/v2/safety/incidents';
+import { aiRdShare } from '../../src/engine/v2/safety/acts';
 import { applyRunToTraits, applySuccessorPull, K_SUCC_0, kappaSucc, SUCCESSOR_TRAITS, successorPull } from '../../src/engine/v2/safety/traits';
 import { misalignment } from '../../src/engine/v2/core/traitGraph';
 import type { GameStateV2, ModelVersion, PostDesign, TraitId, TraitVector, TrainingRun } from '../../src/engine/v2/types';

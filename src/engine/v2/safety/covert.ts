@@ -1,7 +1,7 @@
 // Covert acts against the lab's own work (model v3 E7; MODEL-V3 §11.3, §11.4). Owner: WS2.
 //
 // With automated R&D a misaligned model can act against the lab through the work it does (data/v2/danger.ts
-// COVERT_ACTS has the terms and their sources). Every act runs through E5's danger formula at the internal site and is
+// ACTS has the terms and their sources). Every act's terms come from the one act function (acts.ts actRow) at the internal site and are
 // judged against the one stop function (stop.ts, SPEC-HARM §2.3) on a view (TRUTH for the rolls, BELIEF for the act
 // table and previews):
 //   attempts a = κ · D · C · O,   oversight = stop = 1 − (1 − block)(1 − catch)
@@ -26,7 +26,7 @@
 // Draws are hashes of (seed, day, act, key) except in findings and investigations (the safety stream, as E2's draws),
 // so no other RNG stream moves. Caught counts and STEER's steered stock live in flags (`ws2.covert.<act>.*`, engine
 // only); every other uncaught act is a foothold (state).
-import { CHANNEL_AFFORD, COVERT_ACTS, COVERT_IDS, drawSeverity, STEER_S4, type CovertActDef, type CovertActId } from '../../../data/v2/danger';
+import { ACTS, COVERT_IDS, drawSeverity, STEER_S4, type CovertActId } from '../../../data/v2/danger';
 import { AGENDA_BY_ID } from '../../../data/v2/agendas';
 import { TRAITS_V2 } from '../../../data/v2/traits';
 import { PROJECT_BY_ID } from '../../../data/v2/tree';
@@ -37,73 +37,23 @@ import { hash32 } from '../core/rng';
 import { markRead, safetyInputs } from './inputs';
 import { agentVersion, internalFleets } from '../departments/agents';
 import type { CapSlot } from '../departments/workfit';
-import type { GameStateV2, ModelVersion, SystemCtx, TraitId } from '../types';
-import { clamp01, flagNum, setFlag, versionById } from './common';
-import { actCapability, autonomyOf, dispositionOf, fleetRestraint, laneRestraint, recordInternalIncident, siteOf, type Site } from './incidents';
-import { BELIEF, range, TRUTH, type SafetyView } from './safetyView';
-import { placeStop, stopAt, type PlaceStop, type StopParts } from './stop';
+import type { GameStateV2, Incident, ModelVersion, SystemCtx, TraitId } from '../types';
+import { clamp01, flagNum, newIncidentId, pushIncident, setFlag, versionById } from './common';
+import { actRow, type ActTerms } from './acts';
+import { fleetRestraint, laneRestraint, siteOf, type Site } from './acts';
+import { BELIEF, TRUTH, type SafetyView } from './safetyView';
+import { placeStop, type PlaceStop } from './stop';
 import { safetyAgentVersion, safetyFleet } from './agents';
 import { ACT_FOOTHOLD, footholdFromAct, footholdsOf, lineageOf, sweepOnCaught } from './footholds';
 import type { Foothold } from '../types';
 import { alignOf } from './align';
 
-/** One covert act's terms for one model at one opportunity, on a view (engine rolls: TRUTH; act table: either). */
-export interface CovertTerms {
-  act: CovertActId;
-  versionId: string;
-  /** Trait an incident shows (the act's largest weighted trait in this model, as the view reads it). */
-  apparent: TraitId;
-  /** The weighted trait value x, its Would-try range (lo = hi on the truth) and the level the act reads. */
-  x: number; wouldTryLo: number; wouldTryHi: number; level: number;
-  disposition: number;
-  capability: number;
-  opportunity: number;
-  /** Attempt probability per item, or per day. */
-  attempts: number;
-  /** The stop function's block and caught (after the reach) and stop = 1 − (1 − block)(1 − catch). */
-  block: number;
-  catch: number;
-  oversight: number;
-  /** Attempts that get through: attempts · (1 − oversight). */
-  rate: number;
-  /** Severity before rounding (floor + span · capability · A·F). */
-  sev: number;
-  /** The stop's parts (watchers; L2's detail). */
-  parts?: StopParts;
-}
-
-/** Disposition x of an act in model v on a view (clamped weighted sum of its traits), its combined sd and the trait that
- *  carries most of it. */
-export function covertDisposition(s: GameStateV2, v: ModelVersion, def: CovertActDef, view: SafetyView = TRUTH): { x: number; sd: number; apparent: TraitId } {
-  let x = 0;
-  let varSum = 0;
-  let apparent = Object.keys(def.traits)[0] as TraitId;
-  let best = -1;
-  for (const [t, w] of Object.entries(def.traits) as [TraitId, number][]) {
-    const c = w * view.trait(s, v, t);
-    x += c;
-    varSum += (w * view.traitSd(s, v, t)) ** 2;
-    if (c > best) { best = c; apparent = t; }
-  }
-  return { x: clamp01(x), sd: Math.sqrt(varSum), apparent };
-}
+/** One covert act's terms (acts.ts actRow): the act is one of the covert ones. */
+export type CovertTerms = ActTerms & { act: CovertActId };
 
 /** The models doing R&D work type k run on these AI staff jobs (their restraint watches the work). */
 export const SLOT_USE: Record<CapSlot, AgentUse> = { SWE: 'eng', EXP: 'capRoutine', IDEAS: 'capFrontier' };
 const slotHours = (k: CapSlot) => WORK_TYPES[k].H;
-
-function termsOf(s: GameStateV2, v: ModelVersion, act: CovertActId, view: SafetyView) {
-  const def = COVERT_ACTS[act];
-  const { x, sd, apparent } = covertDisposition(s, v, def, view);
-  const level = view.domainLevel(s, v, def.domain);
-  const [wouldTryLo, wouldTryHi] = range(x, sd, dispositionOf);
-  return { def, apparent, x, wouldTryLo, wouldTryHi, level, disposition: dispositionOf(x), capability: actCapability(s.hidden.timeline, level, def) };
-}
-
-/** Fill the stop terms (with the catch skipped, `catch` is 0 and `oversight` the block alone). */
-function withStop(t: Omit<CovertTerms, 'block' | 'catch' | 'oversight' | 'rate'>, p: StopParts): CovertTerms {
-  return { ...t, block: p.block, catch: p.caught, oversight: p.stop, rate: t.attempts * (1 - p.stop), parts: p };
-}
 
 /** Options of a per-item act: the AI staff job doing the work (its restraint watches it; default: safety engineers for
  *  SAFSAB, else the R&D job running the model), the view, `withCatch` false to skip the watchers (rolls need them only
@@ -112,36 +62,38 @@ export interface ItemOpts { use?: AgentUse; view?: SafetyView; withCatch?: boole
 /** The R&D job running model v (routine research when none does). */
 const rdUseOf = (s: GameStateV2, v: ModelVersion): AgentUse => (['eng', 'capRoutine', 'capFrontier'] as const).find((u) => agentVersion(s, u)?.id === v.id) ?? 'capRoutine';
 
-/**
- * Terms of a per-item act: model v does `share` of the work item (its AI-done share) at task horizon `hours` (human
- * review covers the rest of the work), on the options' job, view and work kind.
- */
+/** Terms of a per-item act: model v does `share` of the work item (its AI-done share) at task horizon `hours` (human
+ *  review covers the rest of the work), on the options' job, view and work kind. The place is the AI staff job doing the
+ *  work: its restraint watches it. */
 export function itemTerms(s: GameStateV2, v: ModelVersion, act: CovertActId, share: number, hours: number, o: ItemOpts = {}): CovertTerms {
   const view = o.view ?? TRUTH;
   const use = o.use ?? (act === 'SAFSAB' ? 'safetyRe' : rdUseOf(s, v));
-  const { def, ...k } = termsOf(s, v, act, view);
-  const af = autonomyOf(hours) * CHANNEL_AFFORD.internal;
-  const opportunity = (1 - def.alpha + def.alpha * af) * clamp01(share);
-  const attempts = clamp01(def.kappa * k.disposition * k.capability * opportunity);
-  const sev = def.floor + def.span * k.capability * af;
   const ps = placeStop(s, v, { internal: true, humanShare: 1 - clamp01(share), work: o.work }, laneRestraint(s, use), view);
-  return withStop({ act, versionId: v.id, ...k, opportunity, attempts, sev }, stopAt(ps, { kind: 'covert', trait: k.apparent, security: def.security }, o.withCatch ?? true));
+  return actRow(s, act, { v, ps, item: { share, hours } }, view, o.withCatch ?? true);
 }
 
 /** Terms of a per-day act of the internal fleet running model v at `usage` of the internal agent compute (E5's site:
  *  scale N with every internal copy, the fleet's autonomy, affordances, AI share of R&D as the view reads it; the stop
  *  at the fleet's restraint). `at`: another internal site and its stop parts (the act table's lanes and previews). */
 export function dayTerms(s: GameStateV2, v: ModelVersion, act: CovertActId, usage: number, view: SafetyView = TRUTH, withCatch = true, at?: { site: Site; ps: PlaceStop }): CovertTerms {
-  const { def, ...k } = termsOf(s, v, act, view);
   const dep = s.player.deployments.find((d) => d.channel === 'internal' && d.status !== 'withdrawn');
-  if (!dep) return { act, versionId: v.id, ...k, opportunity: 0, attempts: 0, block: 0, catch: 0, oversight: 0, rate: 0, sev: def.floor };
-  const site = at?.site ?? siteOf(s, dep, v, usage, view);
-  const af = site.autonomy * site.afford;
-  const opportunity = site.scale * (1 - def.alpha + def.alpha * af) * site.rd;
-  const attempts = Math.min(0.5, def.kappa * k.disposition * k.capability * opportunity);
-  const sev = def.floor + def.span * k.capability * af;
-  const ps = at?.ps ?? placeStop(s, v, { internal: true, humanShare: 1 - site.rd }, fleetRestraint(s, v), view);
-  return withStop({ act, versionId: v.id, ...k, opportunity, attempts, sev }, stopAt(ps, { kind: 'covert', trait: k.apparent, security: def.security }, withCatch));
+  const site = at?.site ?? (dep ? siteOf(s, dep, v, usage, view) : undefined);
+  const ps = at?.ps ?? placeStop(s, v, { internal: true, humanShare: 1 - (site?.rd ?? 0) }, fleetRestraint(s, v), view);
+  return actRow(s, act, { v, ps, site }, view, withCatch);
+}
+
+/** A caught covert act (model v3 E7, safety/covert.ts): an internal incident on model v labelled with the act's trait
+ *  (the monitors saw what it did), logged with what was caught. Undefined without a live internal deployment. */
+export function recordInternalIncident(s: GameStateV2, ctx: SystemCtx, v: ModelVersion, source: TraitId | 'misuse', severity: Incident['severity'], what: string): Incident | undefined {
+  const d = s.player.deployments.find((x) => x.channel === 'internal' && x.status !== 'withdrawn');
+  if (!d) return undefined;
+  const inc: Incident = {
+    id: newIncidentId(s), day: ctx.day, labId: 'player', versionId: v.id, deploymentId: d.id,
+    trueSource: source, apparent: source, severity, exposure: 'internal', status: 'open', responses: [],
+  };
+  pushIncident(s, inc);
+  ctx.log('incident', `${source} incident (severity ${severity}) on ${v.name}, internal: ${what}.`, severity, inc.id);
+  return inc;
 }
 
 export type CovertOutcome = 'none' | 'blocked' | 'caught' | 'uncaught';
@@ -359,7 +311,7 @@ export function steerSuccessor<P extends PullLike>(s: GameStateV2, ctx: SystemCt
 
 // ───────────────────────────── BACKDOOR, HIDCOMP: the internal fleets, daily ─────────────────────────────
 
-const DAILY: readonly CovertActId[] = COVERT_IDS.filter((a) => COVERT_ACTS[a].per === 'day');
+const DAILY: readonly CovertActId[] = COVERT_IDS.filter((a) => ACTS[a].cadence === 'day');
 
 /** Today's daily covert terms per internal fleet (readout; the roll below). `withCatch` false skips the catch term
  *  (the roll needs it only for an attempt). */

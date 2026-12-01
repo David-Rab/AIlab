@@ -20,7 +20,7 @@
 // the SAFETY act table cannot drift.
 import { controlOn, labControlSetting } from './safeguards';
 import { AGENT_USES } from '../../../data/v2/agents';
-import { DANGER_ACTS } from '../../../data/v2/danger';
+import { ACTS, type ActId } from '../../../data/v2/danger';
 import { HUMAN_REVIEW_L } from '../../../data/v2/oversight';
 import { agentSplitShare, agentVersion, monitorVersion } from '../departments/agents';
 import { measuredLOf } from '../models/labs';
@@ -34,8 +34,8 @@ import { footholdView } from './footholdDetection';
 import { lossOfControlRisk, unstoppedHarmPerYear, type LossRisk } from './lossRisk';
 import { controlProtocol, oversightGap, underControl, type ControlReadout } from './oversight';
 
-/** Restricted status scales opportunity (incidents.ts siteOf), and usage and revenue (revenue.ts) by the same 0.3; misuse
- *  reach follows that usage (RD-P10, incidents.ts misuseReach); F6e: the Restrict context preview reads it. */
+/** Restricted status scales opportunity (sites.ts siteOf), and usage and revenue (revenue.ts) by the same 0.3; misuse
+ *  reach follows that usage (RD-P10, sites.ts misuseReach); F6e: the Restrict context preview reads it. */
 export { RESTRICT } from './actTable';
 
 /** One act at one site, as the player estimates it. */
@@ -76,7 +76,7 @@ type Opts = Pick<ActOpts, 'control' | 'restrict'>;
 /** One site's believed acts: the believed act table's trait rows (SR-03), largest harmful rate first. */
 function readActs(s: GameStateV2, a: ActSite): DangerActRead[] {
   return siteActs(s, a, BELIEF).map((r: ActRow) => ({
-    trait: r.id as TraitId, act: DANGER_ACTS[r.id as TraitId]!.act, est: r.x, disposition: r.wouldTry, domain: r.domain as DomainId, level: r.level, theta: r.theta,
+    trait: r.id as TraitId, act: ACTS[r.id as ActId].act, est: r.x, disposition: r.wouldTry, domain: r.domain as DomainId, level: r.level, theta: r.theta,
     capability: r.ableTo, opportunity: r.chances, alpha: r.alpha, block: r.block, catch: r.catch, oversight: r.stopRate, attempts: r.attempts, harmful: r.unstopped,
   })).sort((a, b) => b.harmful - a.harmful);
 }

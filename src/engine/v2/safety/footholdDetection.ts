@@ -17,7 +17,7 @@
 //              agents off for the downtime, a progress penalty (steered successor); the effect ends (preview = effect).
 // Draws are hashes of (seed, foothold, day or case), so no named RNG stream moves. The player sees only suspected,
 // detected and removed footholds and their symptoms (footholdView), never hidden ones.
-import { COVERT_ACTS, FOOTHOLD } from '../../../data/v2/danger';
+import { ACTS, FOOTHOLD } from '../../../data/v2/danger';
 import { TECHNIQUE_BY_ID } from '../../../data/v2/techniques';
 import { hash32 } from '../core/rng';
 import { computeOnlineOf } from '../compute/power';
@@ -26,7 +26,7 @@ import { internalVersion } from '../models/labs';
 import type { CostLine, Foothold, FootholdKind, GameStateV2, ModelVersion, SystemCtx, TraitId } from '../types';
 import { clamp01, flagNum, setFlag, versionById } from './common';
 import { stackDetectionMap } from './detection';
-import { siteStop } from './incidents';
+import { siteStop } from './acts';
 import { monitorCaught, stopAt } from './stop';
 import { TRUTH } from './safetyView';
 import { revealFalse } from './findings';
@@ -42,7 +42,7 @@ const draw = (s: GameStateV2, k: string) => hash32(s.setup.seed, `foothold:${k}`
 /** Trait weights of the act behind a kind (a case's relevance; the monitors' trait is the largest). */
 function kindTraits(f: Foothold): Partial<Record<TraitId, number>> {
   const act = FOOTHOLD_ACT[f.kind];
-  const w: Partial<Record<TraitId, number>> = act ? { ...COVERT_ACTS[act].traits } : {};
+  const w: Partial<Record<TraitId, number>> = act ? { ...ACTS[act].traits } : {};
   if (f.kind === 'steeredSuccessor') for (const t of Object.keys(f.delta ?? {}) as TraitId[]) w[t] = 1;
   return w;
 }

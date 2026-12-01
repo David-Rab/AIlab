@@ -11,7 +11,7 @@
 // Same in both (the player sees them): the deployments, the watched shares, the staffing, the restraint, the usage.
 // scripts/v2/viewLeak.ts: perturbing every hidden value must leave BELIEF, the believed act table and the risk unchanged,
 // and must change TRUTH.
-import { CONTROL, COVERT_ACTS, FOOTHOLD } from '../../../data/v2/danger';
+import { ACTS, CONTROL, FOOTHOLD } from '../../../data/v2/danger';
 import { computeOnlineOf } from '../compute/power';
 import { internalFleets } from '../departments/agents';
 import { believedRdShare, measuredLabour, workContext, type CapSlot } from '../departments/workfit';
@@ -22,7 +22,7 @@ import { clamp01, versionById } from './common';
 import { dayTerms } from './covert';
 import { believedPenaltyParts, combineTools, familyPenalty } from './detection';
 import { footholdsOf, isActive, lineageOf } from './footholds';
-import { aiRdShare, usageOf } from './incidents';
+import { aiRdShare, usageOf } from './acts';
 import { reliability } from './instruments';
 import { measuredOom, versionOom } from './oversight';
 import { containment, strengthTrue, techniqueRole } from './techniques';
@@ -110,7 +110,7 @@ export function truthFootholds(s: GameStateV2, v: ModelVersion): FootholdTerms {
 
 /** Years of the believed table's expected unstopped covert acts counted as unfound footholds [D]. */
 export const UNFOUND_YEARS = 1;
-const typicalSev = (id: 'BACKDOOR' | 'HIDCOMP') => COVERT_ACTS[id].floor + COVERT_ACTS[id].span / 2;
+const typicalSev = (id: 'BACKDOOR' | 'HIDCOMP') => ACTS[id].floor + ACTS[id].span / 2;
 /** Agent pool share of the installed fleet (hidden compute grows inside it; control.ts controlStep). */
 function poolShare(s: GameStateV2): number {
   const installed = computeOnlineOf(s);
