@@ -335,7 +335,7 @@ export function RisksTab({ s }: { s: GameStateV2 }) {
       <div className="sfr-foot" data-test="sfr-guards">
         <Shield size={14} />
         <span>Safeguards here: {guards.length ? guards.map((gl, i): ReactNode => (
-          <Tip key={gl.kind} content={() => <TipCard title={gl.label} rows={[{ label: <Term id="actOversight">Stop on every act</Term>, value: F.pct(gl.stop) }, { label: <Term id="controlTax">Slowdown</Term>, value: F.pct(gl.slowdown) }, ...(gl.people ? [{ label: 'Safety research engineers', value: F.count(gl.people) }] : [])]}>A safeguard on this deployment; change it on Safeguards.</TipCard>}>
+          <Tip key={gl.kind} content={() => <TipCard title={gl.label} rows={[{ label: <Term id="controlTax">Slowdown</Term>, value: F.pct(gl.slowdown) }, ...(gl.people ? [{ label: 'Safety research engineers', value: F.count(gl.people) }] : [])]}>A safeguard on this deployment; change it on Safeguards.</TipCard>}>
             <span>{i > 0 && ' · '}<b className="w">{gl.label.split(':')[0]}</b>{gl.kind === 'review' ? ` (${F.count(gl.people)} people)` : gl.label.includes(':') ? `: ${gl.label.split(':').slice(1).join(':').trim()}` : ''}{gl.slowdown > 0 ? `, slowdown ${F.pct(gl.slowdown)}` : ''}</span>
           </Tip>
         )) : <span className="t3">none</span>}</span>

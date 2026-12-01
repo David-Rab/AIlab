@@ -5,9 +5,8 @@
 //   review    human review of the work humans still do (stops acts below expert-human capability)
 //   restrict  scoped context / no internet / no code execution: cuts Chances (usage ×RESTRICT); two-way (can be lifted)
 //   lockdown  comms lockdown (AI 2027 Slowdown: lock the shared memory bank): halves the collusion / successor penalty
-// One combine rule (actTable's Stop rate): stop = 1 − Π (1 − stop_i) over the deployment's items and its monitor.
-// The engine formulas (incidents.ts catchOf / internalOversight, believedOversight.ts) are this product written out:
-// 1 − (1 − block)(1 − monitor)(1 − human)·miss, with the control item's own stop 1 − (1 − block)·miss.
+// What each item stops is the one stop function's (stop.ts, SPEC-HARM §2.3: containment blocks, the control protocol acts
+// on the monitors' flags, review is a watcher); here only their Slowdown and cost lines.
 // AG07 research improves the control item (its "contain" tools are the item's block at their strength; T-RESAMPLE
 // unlocks the resample setting; T-LOCK unlocks the lockdown item); it is no longer a separate tool or a layer flag.
 
@@ -102,21 +101,19 @@ export function setControl(d: Deployment, on: boolean, setting: ControlSetting =
 /** The one combine rule: stop = 1 − Π (1 − stop_i). */
 export const combineStop = (stops: readonly number[]) => 1 - stops.reduce((m, x) => m * (1 - Math.max(0, Math.min(1, x))), 1);
 
-/** Control protocol at a setting and trusted-model gap (OOM; undefined = no trusted model, the full loss):
- *  usefulness = U0 − (U0 − U(setting))·min(1, gap ÷ 1 OOM); acts slipping past × (1 − safety) ÷ (1 − safety0). */
+/** Control protocol's cost at a setting and trusted-model gap (OOM; undefined = no trusted model, the full loss):
+ *  usefulness = U0 − (U0 − U(setting))·min(1, gap ÷ 1 OOM). Its stop (on the monitors' flags) is stop.ts's. */
 export function controlTerms(setting: ControlSetting, gapOom: number | undefined, gapFull = 1) {
   const c = CONTROL_SETTINGS[setting];
   const f = gapOom === undefined ? 1 : Math.min(1, Math.max(0, gapOom) / gapFull);
   const usefulness = CONTROL_U0 - (CONTROL_U0 - c.usefulness) * f;
-  return { usefulness, slowdown: 1 - usefulness, missMult: (1 - c.safety) / (1 - c.safety0), deferShare: c.deferShare };
+  return { usefulness, slowdown: 1 - usefulness, deferShare: c.deferShare };
 }
 
 export interface SafeguardLine {
   kind: SafeguardKind;
   label: string;
   setting?: ControlSetting;
-  /** Stop-rate contribution on every act at this site (0..1; restrictions and lockdown cut Chances instead). */
-  stop: number;
   /** Chances × (restriction, lockdown on collusion acts). */
   chancesMult: number;
   /** Share of the deployment's useful work (internal) or usage (product) lost. */
@@ -126,20 +123,20 @@ export interface SafeguardLine {
   people: number;
 }
 
-/** One deployment's items in player terms; `block` = the AG07 containment strength under its control item, `human` the
- *  review catch, `gapOom` the trusted-model gap (both from the caller: oversight.ts / incidents.ts own the formulas). */
-export function safeguardLines(d: Deployment, o: { block: number; human: number; gapOom?: number; humanShare?: number }): SafeguardLine[] {
+/** One deployment's items in player terms; `gapOom` the trusted-model gap (the control protocol's slowdown),
+ *  `humanShare` the human share of the work review staffs. */
+export function safeguardLines(d: Deployment, o: { gapOom?: number; humanShare?: number }): SafeguardLine[] {
   const out: SafeguardLine[] = [];
   for (const g of d.guards ?? []) {
     if (g.kind === 'control') {
       const t = controlTerms(g.setting ?? 'defer10', o.gapOom);
-      out.push({ kind: 'control', label: `${SAFEGUARD_LABEL.control}: ${CONTROL_SETTINGS[g.setting ?? 'defer10'].label}`, setting: g.setting, stop: 1 - (1 - o.block) * t.missMult, chancesMult: 1, slowdown: t.slowdown, compute: controlComputeShare(g.setting), people: 0 });
+      out.push({ kind: 'control', label: `${SAFEGUARD_LABEL.control}: ${CONTROL_SETTINGS[g.setting ?? 'defer10'].label}`, setting: g.setting, chancesMult: 1, slowdown: t.slowdown, compute: controlComputeShare(g.setting), people: 0 });
     } else if (g.kind === 'review') {
-      out.push({ kind: 'review', label: SAFEGUARD_LABEL.review, stop: o.human, chancesMult: 1, slowdown: 0, compute: 0, people: reviewStaff(o.humanShare ?? 0) });
+      out.push({ kind: 'review', label: SAFEGUARD_LABEL.review, chancesMult: 1, slowdown: 0, compute: 0, people: reviewStaff(o.humanShare ?? 0) });
     } else if (g.kind === 'restrict') {
-      out.push({ kind: 'restrict', label: SAFEGUARD_LABEL.restrict, stop: 0, chancesMult: RESTRICT, slowdown: 1 - RESTRICT, compute: 0, people: 0 });
+      out.push({ kind: 'restrict', label: SAFEGUARD_LABEL.restrict, chancesMult: RESTRICT, slowdown: 1 - RESTRICT, compute: 0, people: 0 });
     } else {
-      out.push({ kind: 'lockdown', label: SAFEGUARD_LABEL.lockdown, stop: 0, chancesMult: LOCKDOWN_COLLUSION_MULT, slowdown: LOCKDOWN_SLOWDOWN, compute: 0, people: 0 });
+      out.push({ kind: 'lockdown', label: SAFEGUARD_LABEL.lockdown, chancesMult: LOCKDOWN_COLLUSION_MULT, slowdown: LOCKDOWN_SLOWDOWN, compute: 0, people: 0 });
     }
   }
   return out;

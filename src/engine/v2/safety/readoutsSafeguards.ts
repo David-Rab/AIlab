@@ -5,11 +5,12 @@
 import { AGENT_USES, MONITOR_AUTO, MONITOR_SAME } from '../../../data/v2/agents';
 import { COVERT_ACTS, type CovertActId } from '../../../data/v2/danger';
 import { PRODUCT_DEFS } from '../../../data/v2/features';
-import { agentSplitShare, agentVersion, fleetMonitor, monitorBudget, monitorVersion, useMonitor } from '../departments/agents';
+import { agentSplitShare, agentVersion, monitorBudget, monitorVersion } from '../departments/agents';
 import { measuredDomainOf } from '../models/labs';
 import type { AgentUse, ControlSetting, Deployment, GameStateV2, ModelVersion, TraitId } from '../types';
-import { actTable, type ActRow, type ActTable } from './actTable';
+import { actTable, monitorRead, type ActRow, type ActTable } from './actTable';
 import { BELIEF } from './safetyView';
+import { stopAt, type WatcherPart } from './stop';
 import { RED_FLAG_TRAITS, versionById } from './common';
 import { beliefHi } from './detection';
 import { frameworkOf, worldHighL } from './framework';
@@ -47,13 +48,13 @@ export function staffJobRows(s: GameStateV2): StaffJobRow[] {
     const v = agentVersion(s, u);
     const running = !!v && agentSplitShare(s, u) > 0;
     const mon = running ? monitorVersion(s, u) : undefined;
-    const m = mon ? useMonitor(s, u, undefined, true) : undefined;
+    const m = mon ? monitorRead(s, { use: u }) : undefined;
     const tr = mon ? trustOf(s, mon) : undefined;
     const id = s.player.agents[u].monitorId;
     return {
       use: u, job: USE_JOB[u], running, ...(running ? { model: v!.name, modelId: v!.id } : {}),
       ...(mon ? { watcher: mon.name, watcherTrusted: tr!.trusted, watcherWhy: tr!.why } : {}),
-      watcherAuto: id === MONITOR_AUTO, selfWatch: id === MONITOR_SAME || (!!mon && mon.id === v?.id), sameFamily: !!m?.c.copy,
+      watcherAuto: id === MONITOR_AUTO, selfWatch: id === MONITOR_SAME || (!!mon && mon.id === v?.id), sameFamily: !!m?.copy,
       watched: m?.watched ?? 0, flag: m?.flag ?? 0, monitorStop: m?.stop ?? 0, monitorStopColl: m?.stopColl ?? 0,
     };
   });
@@ -114,11 +115,11 @@ export function productGuardRows(s: GameStateV2): ProductGuardRow[] {
     const prev = out.find((r) => r.key === key);
     if (prev) { prev.ids.push(d.id); prev.names.push(name); continue; }
     const t = actTable(s, { deploymentId: d.id }, BELIEF);
-    const mon = t?.site.monitorParts;
+
     const cg = guardOf(d, 'control');
     out.push({
       key, ids: [d.id], names: [name], model: v.name, modelId: v.id, lineup, safeguards: d.safeguards,
-      ...(d.monitorId ? { monitor: versionById(s, d.monitorId)?.name ?? 'a monitor' } : {}), watched: mon?.watched ?? 0,
+      ...(d.monitorId ? { monitor: versionById(s, d.monitorId)?.name ?? 'a monitor' } : {}), watched: t?.site.watched ?? 0,
       ...(cg ? { control: CONTROL_SETTINGS[cg.setting ?? 'defer10'].label } : {}), restricted: isRestricted(d),
       misbehaviour: stopSpread(t, 'misbehaviour'), misuse: stopSpread(t, 'misuse'), slowdown: totalSlowdown(t?.guards ?? []), held: !!d.held,
     });
@@ -139,37 +140,37 @@ function actTrait(s: GameStateV2, v: ModelVersion, id: string): TraitId {
 }
 
 /** Every 100 attempts at one act, split by what stops them. Home: SAFETY › Safeguards "Stop rate, step by step" · L1.
- *  Unit: attempts of 100 (shares 0..1 here). Basis: B (the act row's block and catch; catch = 1 − (1 − monitor)(1 −
- *  human review)·(control misses ×), so the monitor part is backed out of the row's catch with the site's human review and
- *  control terms). The parts sum to 1 and `through` = (1 − block)(1 − catch) = 1 − the row's Stop rate exactly.
- *  `instrumentSight` = what the monitor's reasoning and internals instruments read of this act's trait (believed
- *  detection: the monitor part's ÷ (½ + ½ × monitor strength)); `watched` = the watched share of the jobs' actions. */
+ *  Unit: attempts of 100 (shares 0..1 here). Basis: B (the act row's block and catch, split by the stop function's
+ *  watcher parts at the site: the monitors' flags, the control protocol's extra on them, human review and spot-checks).
+ *  The parts sum to 1 and `through` = (1 − block)(1 − catch) = 1 − the row's Stop rate exactly. `instrumentSight` = the
+ *  probe route's flag on this act's trait (owned internals instruments); `watched` = the monitor's watched share. */
 export interface StopSteps {
   actId: string; act: string; stopRate: number;
   blocked: number; monitor: number; human: number; deferred: number; through: number;
   instrumentSight: number; watched: number; monitored: boolean; trait: TraitId;
 }
+const missOf = (ws: readonly WatcherPart[], k: 'caught' | 'caught0') => ws.reduce((a, w) => a * (1 - w[k]), 1);
 export function stopSteps(s: GameStateV2, t: ActTable, actId: string): StopSteps | undefined {
   const r = t.rows.find((x) => String(x.id) === actId);
   if (!r) return undefined;
-  const { site, v } = t.site;
+  const { v } = t.site;
+  const trait = actTrait(s, v, actId);
+  const p = stopAt(t.site.ps, { kind: COVERT_ACTS[actId as CovertActId] ? 'covert' : 'misbehaviour', trait });
+  const mons = p.watchers.filter((w) => w.who === 'monitor');
+  const m0 = 1 - missOf(mons, 'caught0');
+  const m1 = 1 - missOf(mons, 'caught');
+  const others = 1 - missOf(p.watchers.filter((w) => w.who !== 'monitor'), 'caught');
   const b = Math.max(0, Math.min(1, r.block));
   const c = Math.max(0, Math.min(1, r.catch));
-  const h = site.internal ? t.site.human : 0;
-  const miss = site.internal ? t.site.controlMiss : 1;
-  const m = Math.max(0, Math.min(1, 1 - (1 - c) / Math.max(1e-9, (1 - h) * miss)));
+  const total = 1 - (1 - m1) * (1 - others);
+  const k = total > 1e-12 ? c / total : 0;
   const through = (1 - b) * (1 - c);
-  const monitor = (1 - b) * m;
-  const human = (1 - b) * (1 - m) * h;
-  const deferred = Math.max(0, 1 - b - monitor - human - through);
-  const trait = actTrait(s, v, actId);
-  const strength = fleetMonitor(s, v, trait, true);
-  const det = site.internal ? BELIEF.monitorCatch(s, v, trait) / Math.max(1e-9, 0.5 + 0.5 * strength) : 0;
-  const jobs = staffJobRows(s).filter((j) => j.running && j.modelId === v.id && j.watcher);
+  const monitor = (1 - b) * m0 * k;
+  const deferred = (1 - b) * (m1 - m0) * k;
+  const human = Math.max(0, 1 - b - monitor - deferred - through);
   return {
     actId, act: r.name, stopRate: r.stopRate, blocked: b, monitor, human, deferred, through,
-    instrumentSight: Math.min(1, det), watched: jobs.length ? Math.max(...jobs.map((j) => j.watched)) : t.site.monitorParts?.watched ?? 0,
-    monitored: jobs.length > 0 || !!t.site.monitorParts, trait,
+    instrumentSight: p.probe, watched: t.site.watched, monitored: t.site.monitored, trait,
   };
 }
 

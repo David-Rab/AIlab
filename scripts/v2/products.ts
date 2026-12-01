@@ -35,16 +35,22 @@ import { act, makeCtx, tick } from '../../src/engine/v2/core/loop';
 import { deserialize, serialize, stateHash } from '../../src/engine/v2/core/save';
 import { deployGate } from '../../src/engine/v2/models/deployments';
 import { previewEdit } from '../../src/engine/v2/models/productOps';
-import { catchRate, monitorOverhead } from '../../src/engine/v2/models/products';
-import { catchOf, deploymentRows, incidentsSystem } from '../../src/engine/v2/safety/incidents';
+import { monitorOverhead } from '../../src/engine/v2/models/products';
+import { AGENT_USES } from '../../src/data/v2/agents';
+import { COLLUSION_TRAITS } from '../../src/data/v2/features';
+import { catchOf, deploymentRows, incidentsSystem, watchStrength } from '../../src/engine/v2/safety/incidents';
+import { NO_RESTRAINT, stop } from '../../src/engine/v2/safety/stop';
+import { TRUTH } from '../../src/engine/v2/safety/safetyView';
 import type { Deployment, GameStateV2, ModelVersion, SectorId, TraitId } from '../../src/engine/v2/types';
 import { applyRevenue, revenueReadout, servingPool } from '../../src/engine/v2/worldfx/revenue';
 import { FIXTURE_DIR, check, finish, pushVersionCopy } from './lib';
 import { safetyAgents } from '../../src/engine/v2/departments/split';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { agentSplitShare, fleetMonitor, internalFleets, monitorBudget, monitorCostRatio, monitorCoverage } from '../../src/engine/v2/departments/agents';
+import { agentSplitShare, agentVersion, internalFleets, monitorBudget, monitorCostRatio, monitorCoverage } from '../../src/engine/v2/departments/agents';
 import { MONITOR_SAME } from '../../src/data/v2/agents';
+/** A product monitor's watcher part at full watch (the one stop function, TRUTH). */
+const productFlag = (s: GameStateV2, v: ModelVersion, m: ModelVersion) => stop(s, { kind: 'misbehaviour', trait: 'RH' }, { internal: false, humanShare: 0 }, v, { ...NO_RESTRAINT, monitors: [{ m, watched: 1 }] }, TRUTH).watchers[0];
 const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
 import { agentsView, previewAgentChange } from '../../src/engine/v2/departments/agentActions';
 import { internalVersion } from '../../src/engine/v2/models/labs';
@@ -136,9 +142,9 @@ function cloneVersion(s: GameStateV2, from: ModelVersion, id: string, over: Part
   const hi = cloneVersion(s, v0, 'VH', {});
   hi.Lg = 11;
   mini.Lg = 9.5;
-  const same = catchRate(s, hi, hi, false, false);
-  const weak = catchRate(s, hi, mini, false, false);
-  check(same.rate > weak.rate && weak.gap > 0 && same.gap === 0, 'P4 catch rate falls with the oversight gap (AG05 rule)', `same ${same.rate.toFixed(2)}, mini ${weak.rate.toFixed(2)}, gap ${weak.gap.toFixed(2)}`);
+  const same = productFlag(s, hi, hi);
+  const weak = productFlag(s, hi, mini);
+  check(same.flagged > weak.flagged && weak.gapOom > 0 && same.gapOom === 0, "P4 a product monitor's flag falls with the oversight gap (the stop function's monitor watcher)", `same ${same.flagged.toFixed(2)}, mini ${weak.flagged.toFixed(2)}, gap ${weak.gapOom.toFixed(2)}`);
   // P5: force hazard on Chat with a same-model monitor: caught incidents are internal.
   const chat = prod(s, 'consumer');
   chat.monitorId = v0.id;
@@ -146,7 +152,10 @@ function cloneVersion(s: GameStateV2, from: ModelVersion, id: string, over: Part
   alignOf(s, v0.id).traitsTrue.RH = 1;
   const before = s.player.safety.incidents.length;
   const ctx = makeCtx(s);
+  // Every act trait at 1; obfuscation kept at its start value, so the monitor reads legible reasoning (CHOICES B1).
+  const obf = alignOf(s, v0.id).traitsTrue.OBF;
   for (const t of Object.keys(alignOf(s, v0.id).traitsTrue) as TraitId[]) alignOf(s, v0.id).traitsTrue[t] = 1;
+  alignOf(s, v0.id).traitsTrue.OBF = obf;
   // CP3d: RD-P10 rolls each product at its served usage per model (servedBy), which the revenue system (order 60) sets
   // before incidents (80) every day; a fresh game has none yet, so serve once first.
   applyRevenue(s, ctx);
@@ -164,8 +173,12 @@ function cloneVersion(s: GameStateV2, from: ModelVersion, id: string, over: Part
   check(withMon.length >= 1 && withMon.every((x) => x.exposure === 'internal' && x.publicTimerDays === undefined),
     'P5 a monitored product: its caught incident stays internal (no public exposure, no timer)', `${withMon.length} incident(s): ${withMon.map((x) => x.exposure).join(', ')}`);
   const rowsC = deploymentRows(s, chat, v0, 1).filter((r) => r.source !== 'misuse' && r.h > 0);
-  const catches = rowsC.map((r) => catchOf(s, chat, v0, r));
-  check(rowsC.length > 0 && catches.every((c) => c > 0.5), 'P5 a same-model monitor catches most of the product incidents (catch rate > 0.5 on every act)', `catch ${catches.map((c) => c.toFixed(2)).join(' / ')} (SR-12 same-model rate ${catchRate(s, v0, v0, false, false).rate.toFixed(2)})`);
+  const coll = (r: { source: string }) => COLLUSION_TRAITS.includes(r.source as TraitId);
+  const plainC = rowsC.filter((r) => !coll(r)).map((r) => catchOf(s, chat, v0, r));
+  const collC = rowsC.filter(coll).map((r) => catchOf(s, chat, v0, r));
+  check(plainC.length > 0 && plainC.every((c) => c > 0.5) && collC.every((c) => c < Math.min(...plainC) && c > 0.3),
+    'P5 a same-model monitor catches most of the product incidents (catch > 0.5 on every act a copy does not cover for; lower, ×0.6 of the flag, on the collusion-relevant ones)',
+    `plain ${plainC.map((c) => c.toFixed(2)).join(' / ')}; collusion-relevant ${collC.map((c) => c.toFixed(2)).join(' / ')} (same-model flag ${productFlag(s, v0, v0).flagged.toFixed(2)})`);
   chat.monitorId = undefined;
   const n1 = chatInc().length;
   incidentsSystem.run(s, rigged);
@@ -358,7 +371,8 @@ function cloneVersion(s: GameStateV2, from: ModelVersion, id: string, over: Part
   check(Math.abs(b.need - watched) < 1e-12 && Math.abs(b.coverage - Math.min(1, left / watched)) < 1e-12 && Math.abs(b.used - (Math.min(b.budget, b.control) + Math.min(left, watched))) < 1e-12,
     'M2 copies of the watched models: coverage = (the monitors line, 20% of total compute, less the control protocol share) ÷ the watched compute (cost ratio 1); unspent budget stays with the lines', JSON.stringify(b));
   const iv = internalVersion(s)!;
-  check(Math.abs(fleetMonitor(s, iv, undefined, false) - b.coverage) < 1e-12 && internalFleets(s).length === 1 && internalFleets(s)[0].usage === 1, 'A1 default: one internal fleet at usage 1, monitor strength = coverage (no gap)', `${fleetMonitor(s, iv, undefined, false)}`);
+  const onIv = AGENT_USES.filter((u) => agentVersion(s, u)?.id === iv.id).reduce((a, u) => a + agentSplitShare(s, u), 0);
+  check(Math.abs(watchStrength(s, iv) - (watched / onIv) * b.coverage) < 1e-12 && internalFleets(s).length === 1 && internalFleets(s)[0].usage === 1, 'A1 default: one internal fleet at usage 1, monitor strength = coverage × the monitored jobs share of the fleet (no gap)', `${watchStrength(s, iv)}`);
   const more = clone(s);
   more.player.split.monitors = 0.6;
   const mini = s.player.models.versions.find((v) => v.variant === 'mini' && (v.status === 'ready' || v.status === 'deployed'));
@@ -393,7 +407,7 @@ function cloneVersion(s: GameStateV2, from: ModelVersion, id: string, over: Part
   act(s, 'agents.set', { use: 'capRoutine', monitorId: '' });
   act(s, 'agents.set', { use: 'capFrontier', monitorId: '' });
   const b6 = monitorBudget(s);
-  check(b6.need === 0 && b6.used === Math.min(b6.budget, b6.control) && fleetMonitor(s, iv, undefined, false) === 0, 'A6 no monitors: no monitor compute reserved (only the control protocol line, SR-13b) and no monitoring of the fleet', JSON.stringify(b6));
+  check(b6.need === 0 && b6.used === Math.min(b6.budget, b6.control) && watchStrength(s, iv) === 0, 'A6 no monitors: no monitor compute reserved (only the control protocol line, SR-13b) and no monitoring of the fleet', JSON.stringify(b6));
   const t0 = s.player.policies.trustedToAI;
   const r = act(s, 'agents.trusted', { share: 0.9 });
   check(!r && Math.abs(s.player.policies.trustedToAI - 0.9) < 1e-12 && s.player.policies.trustedToAI > t0 && safetyAgents(s.player.split) > 0, 'A7 Trusted to AI: any share 0–100% (E2: no cap); starts the safety agents', `${s.player.policies.trustedToAI} · ${safetyAgents(s.player.split)}`);
