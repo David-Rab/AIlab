@@ -37,8 +37,7 @@ const WORDS: Record<string, Partial<NodeWords>> = {
   // Known at the start (public practice in July 2025).
   moe: { line: 'the reference architecture', desc: 'Eight parameters held for every one at work on a token: more skill per chip of training, more memory to serve.' },
   dense: { line: 'every parameter on every token', desc: 'Simpler to serve (no extra memory), but less skill from the same training compute than a mixture of experts.' },
-  qualityFilter: { line: 'better tokens, fewer of them', desc: 'Drops the worst quarter of crawled and usage text: better data, but a big base repeats its data sooner.' },
-  codeMath: { line: '+ Code, Math, AI research', desc: 'Trains on more code, math and research papers: stronger Code, Math & reasoning and AI research, slightly weaker elsewhere.' },
+  qualityFilter: { line: 'part of every lab\'s recipe', desc: 'Dropping the worst crawled text: about +10% effective compute, already in the 2025 recipe every lab has.' },
   faultTolerant: { line: 'checkpoints and restarts' },
   P01: { line: 'reasoning in readable words' },
   P02: { line: 'models that act as agents' },
@@ -55,8 +54,7 @@ const WORDS: Record<string, Partial<NodeWords>> = {
   'T-CONFESS': { line: 'fixes concealment' },
   'T-TMON': { line: 'stops power seeking, scheming, collusion' },
   'T-CCLASS': { line: 'misuse ×0.7', risk: 'serving costs more', riskText: 'The classifiers run on every request.' },
-  scienceData: { line: '+ Bio, Math, AI research', risk: 'more bio misuse uplift', riskText: 'More bio skill also means more help to people who would misuse it.', desc: 'Trains on more biology (×3), math and research (×1.5): stronger Bio, Math & reasoning and AI research, slightly weaker elsewhere.' },
-  multimodal: { line: '+ Media, Physical', desc: 'Trains on more images, video and physical data (×3) and screens and actions (×2): stronger Media, Physical and Long tasks.' },
+  multimodal: { line: 'Voice & vision, Creative studio', desc: 'Native image, audio and video understanding: the Voice & vision and Creative studio product tools; leads to computer use and robotics.' },
   P17: { risk: 'Reasoning monitors go blind', riskText: 'On models built this way your Reasoning monitor reads almost nothing, and the Readable reasoning programme loses its use.', desc: 'Models think in their own internal vectors instead of in words. Much stronger reasoning per chip, but nobody can read the thinking any more.' },
   P23: { line: 'reasoning stays readable', risk: 'costs effective compute', riskText: 'Models built this way lose part of their effective compute and serve a little slower (×1.2 per word).', desc: 'A reasoning style that keeps the model\'s thinking in honest words, even under pressure: reasoning monitors keep working.' },
   P10: { line: 'better generated data', risk: 'reward models get gamed', riskText: 'Models trained on generated data learn to please the reward model (×1.5) and inherit the teacher\'s traits.', desc: 'Generated data can beat web text: strong teachers, rephrasing and filtering raise the quality ceiling of synthetic data, and you can train on a synthetic-heavy mix.' },
@@ -116,7 +114,7 @@ function computed(n: TreeNodeDef): Partial<NodeWords> {
     const ds = Object.keys(e.domains).map((d) => DOMAIN_WORD[d] ?? d);
     return { line: `+ ${ds.join(', ')}` };
   }
-  if (e.data?.worthOom) { const x = x10(e.data.worthOom); return { line: `each token worth ${x}`, big: x, unit: 'learning per training token, most valuable where data is short' }; }
+  if (e.data?.worthOom) { const x = x10(e.data.worthOom); return { line: `each token worth ${x}`, big: x, unit: 'data stock per token: a big base re-reads its data later' }; }
   return {};
 }
 

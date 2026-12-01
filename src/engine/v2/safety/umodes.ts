@@ -21,7 +21,6 @@ export function drawLineageUModesV2(s: GameStateV2, rng: RngLike, o: LineageDraw
   for (const u of UMODES) {
     if (u.kind === 'speculative' && !o.tierAtLeastSC) continue;
     let p = s.hidden.uModePropensity[u.id] ?? 0;
-    if (o.base?.data === 'synthetic' && u.id === 'U01') p *= UMODE_PRESENCE.syntheticU01;
     if (o.base?.curation.safetyPretrain && u.id === 'U07') p *= UMODE_PRESENCE.safetyPretrainU07;
     if (o.player) {
       if (u.id === 'U14' && adopted(s, 'P08')) p *= UMODE_PRESENCE.p08U14;
