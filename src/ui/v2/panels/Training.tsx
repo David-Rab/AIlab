@@ -49,8 +49,8 @@ const MIX_WORD: Record<string, string> = { balanced: 'Balanced', codeMath: 'Code
 const TECH_NAME: Record<string, string> = Object.fromEntries(Object.values(TECHNIQUE_BY_ID).map((d) => [d.id, d.name]));
 const STUDENT_WORDS = ({ 0.5: 'half', 0.25: 'a quarter', 0.125: 'an eighth' } as Record<number, string>)[STUDENT_DEFAULT] ?? `${F.pct(STUDENT_DEFAULT)} of`;
 /** The student sizes a distil offers, as fractions of the teacher's parameters. */
-const STUDENT_FRACTIONS = [1 / 2, 1 / 4, 1 / 8, 1 / 16];
-const FRACTION_LABEL: Record<number, string> = { 0.5: '½', 0.25: '¼', 0.125: '⅛', 0.0625: '1/16' };
+const STUDENT_FRACTIONS = [1 / 2, 1 / 4, 1 / 8, 1 / 16, 1 / 32, 1 / 64];
+const FRACTION_LABEL: Record<number, string> = { 0.5: '½', 0.25: '¼', 0.125: '⅛', 0.0625: '1/16', 0.03125: '1/32', 0.015625: '1/64' };
 /** Compute as H100e-days (UB-4: never FLOP). */
 const hd = (flop: number) => { const d = flop / PHI_FLOP_PER_H100E_DAY; return d >= 1e6 ? `${(d / 1e6).toFixed(1)}M H100e-days` : d >= 1e3 ? `${(d / 1e3).toFixed(1)}k H100e-days` : `${d.toFixed(0)} H100e-days`; };
 /** A run longer than this reads "long" on the Compute limit [D: the reference base runs take 4–7 months]. */
@@ -104,6 +104,14 @@ const bestTeacher = (s: GameStateV2) => {
   const full = s.player.models.versions.filter((v) => v.variant === 'full' && v.status !== 'retired' && v.status !== 'rolledBack');
   return [...full].sort((a, b) => (b.evals.measuredL ?? -1) - (a.evals.measuredL ?? -1))[0]?.id ?? full.slice(-1)[0]?.id ?? '';
 };
+/** The student's active parameters: the chosen fraction of the teacher's, kept within the allowed range. The preview and
+ *  the launch both take it from here. */
+export function studentParamsOf(s: GameStateV2, teacherId: string, frac: unknown): number | undefined {
+  const t = versionById(s, teacherId);
+  if (!t || !frac) return undefined;
+  const nT = paramsOfVersion(s, t);
+  return Math.max(PARAM_RANGE[0], Math.min(nT, Number(frac) * nT));
+}
 function toLP(s: GameStateV2, kind: Kind, p: Params): LaunchRunParams {
   const lp: LaunchRunParams = { kind, poolShare: Number(p.poolShare) };
   if (kind === 'base') lp.base = baseFromParams(p);
@@ -111,8 +119,7 @@ function toLP(s: GameStateV2, kind: Kind, p: Params): LaunchRunParams {
   if (kind === 'continue') lp.baseId = String(p.baseId);
   if (kind === 'distill') {
     lp.teacherVersionId = String(p.teacherVersionId || bestTeacher(s));
-    const t = versionById(s, lp.teacherVersionId);
-    if (t && p.studentFrac) { const nT = paramsOfVersion(s, t); lp.studentParams = Math.max(PARAM_RANGE[0], Math.min(nT, Number(p.studentFrac) * nT)); }
+    lp.studentParams = studentParamsOf(s, lp.teacherVersionId, p.studentFrac);
   }
   return lp;
 }
@@ -205,7 +212,7 @@ function NextRun({ s }: { s: GameStateV2 }) {
   const warn: string[] = [];
   if (pledged && ((kind === 'base' && p.shape === 'latent') || (kind === 'post' && (p.cot === 'latent' || p.cot === 'pressured')))) warn.push('Breaks your monitorability pledge');
   if (kind === 'base' && s.player.dataPortfolio.assets.some((a) => a.kind === 'public' && !a.licensed)) warn.push('Unlicensed web crawl: copyright-suit risk');
-  const launchParams: Params = { ...p, ...(kind === 'distill' ? { teacherVersionId: String(p.teacherVersionId || bestTeacher(s)) } : {}) };
+  const launchParams: Params = { ...p, ...(kind === 'distill' ? { teacherVersionId: String(p.teacherVersionId || bestTeacher(s)), ...(toLP(s, kind, p).studentParams !== undefined ? { studentParams: toLP(s, kind, p).studentParams } : {}) } : {}) };
   return (
     <div className="tr-main">
       <div className="tr-grid">
@@ -508,7 +515,7 @@ function BaseFacts({ s, p, kind }: { s: GameStateV2; p: Params; kind: Kind }) {
   );
 }
 function DistilRows({ s, p, onPick }: { s: GameStateV2; p: Params; onPick: (p: Params) => void }) {
-  const vs = s.player.models.versions.filter((v) => v.status !== 'retired' && v.status !== 'rolledBack');
+  const vs = s.player.models.versions.filter((v) => v.status !== 'retired' && v.status !== 'rolledBack' && v.variant !== 'imported');
   const teacher = versionById(s, String(p.teacherVersionId || bestTeacher(s)));
   const nT = teacher ? paramsOfVersion(s, teacher) : 0;
   return (
