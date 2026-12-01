@@ -34,8 +34,8 @@ import type { AdoptedIdea, CapStage, GameStateV2, MilestoneIdx, ModelVersion, Re
 /** The four steps of a project's life the player sees (MODEL-V3 §5.3; RD-R07: no zero-length result step): ideas, small
  *  test, big (scale) test, build-in (adoption by the engineers). */
 export const STAGES = ['ideation', 'small', 'scale', 'adoption'] as const;
-/** RD-R05: an unlock project's two steps: one "does it work" test, then the build-in. */
-export const UNLOCK_STAGES = ['test', 'adoption'] as const;
+/** An unlock project's three steps: approaches, one test (the scale work folded in), then the build-in. */
+export const UNLOCK_STAGES = ['ideation', 'small', 'adoption'] as const;
 export type StageId = (typeof STAGES)[number] | (typeof UNLOCK_STAGES)[number];
 
 export interface ProjectTeamView { id: string; specialty?: string; heads: number; match: boolean; why: string }
@@ -48,7 +48,7 @@ export interface CapProjectView {
   /** Stack the effect enters, or a domain effect / an unlock. */
   stack?: StackKey;
   unit: 'oom' | 'design' | 'unlock';
-  /** RD-R05: an unlock project (one works / doesn't test: no candidates, no effect band; stages UNLOCK_STAGES). */
+  /** RD-R05: an unlock project (approaches that work or do not: no effect band; stages UNLOCK_STAGES). */
   unlock: boolean;
   /** Where it is: waiting (not ready / no teams), a lifecycle stage, failed, known. */
   state: 'waiting' | 'running' | 'adopting' | 'failed' | 'known';
@@ -130,12 +130,9 @@ export function capProjectView(s: GameStateV2, id: string): CapProjectView | und
   }));
   // Stage.
   const unlock = isUnlockProject(n);
-  let stage: StageId = unlock ? 'test' : 'ideation';
+  let stage: StageId = 'ideation';
   let stageFrac = 0;
-  if (st && unlock) {
-    if (st.stage === 'adopting') stage = 'adoption';
-    else stageFrac = st.trial && st.trial.workNeed > 0 ? Math.min(1, st.trial.work / st.trial.workNeed) : 0;
-  } else if (st) {
+  if (st) {
     if (st.stage === 'small' || st.stage === 'scale') {
       stage = st.stage;
       stageFrac = st.test && st.test.workNeed > 0 ? Math.min(1, st.test.work / st.test.workNeed) : 0;
@@ -143,7 +140,7 @@ export function capProjectView(s: GameStateV2, id: string): CapProjectView | und
     else stageFrac = Math.min(1, (st.cands.length + st.idea) / PICK_AT);
   }
   if (n.kind === 'line' && st?.pending?.length && stage === 'ideation' && !st.test) stageFrac = Math.min(1, (st.cands.length + st.idea) / PICK_AT);
-  const state: CapProjectView['state'] = known ? 'known' : failed ? 'failed' : st?.stage === 'adopting' ? 'adopting' : ready === true && (teams.length > 0 || !!st?.test || st?.stage === 'test') ? 'running' : 'waiting';
+  const state: CapProjectView['state'] = known ? 'known' : failed ? 'failed' : st?.stage === 'adopting' ? 'adopting' : ready === true && (teams.length > 0 || !!st?.test) ? 'running' : 'waiting';
   // Inputs today.
   const flopDay = flopOfProject(s, id);
   // When it is not experimenting today, read the inputs it would get (reIfJoined; FLOP by need, RD-B08).
@@ -156,7 +153,7 @@ export function capProjectView(s: GameStateV2, id: string): CapProjectView | und
   const { ideation, experiments } = state === 'running' || state === 'waiting' ? capEta(s, id, sci) : { ideation: 0, experiments: 0 };
   const builds = buildEtas(s).etas;
   let adoption: CapProjectView['adoption'];
-  const bid = st?.result?.buildId ?? st?.trial?.buildId ?? st?.pending?.find((r) => r.buildId)?.buildId;
+  const bid = st?.result?.buildId ?? st?.pending?.find((r) => r.buildId)?.buildId;
   if (bid) {
     const it = p.build.queue.find((q) => q.id === bid);
     if (it) adoption = { tw: Math.max(0, it.needTW - it.doneTW), eta: builds.get(bid) ?? Infinity };

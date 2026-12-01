@@ -31,8 +31,8 @@ const DISPLAY: Record<string, string> = {
 export const dispName = (name: string) => DISPLAY[name] ?? name;
 
 export const COL_ICON: Record<Column, typeof ICON.L> = { pretraining: ICON.colPretraining, posttraining: ICON.colPosttraining, systems: ICON.colSystems, alignment: ICON.colAlignment, interp: ICON.colInterp, evals: ICON.colEvals };
-export const STAGE_LABEL: Record<StageId, string> = { test: 'Test', ideation: 'Ideas', small: 'Small test', scale: 'Big test', adoption: 'Build-in' };
-export const STAGE_TERM: Record<StageId, string> = { test: 'stageTest', ideation: 'stageIdeation', small: 'stageSmall', scale: 'stageScale', adoption: 'stageAdoption' };
+export const STAGE_LABEL: Record<StageId, string> = { ideation: 'Ideas', small: 'Small test', scale: 'Big test', adoption: 'Build-in' };
+export const STAGE_TERM: Record<StageId, string> = { ideation: 'stageIdeation', small: 'stageSmall', scale: 'stageScale', adoption: 'stageAdoption' };
 /** VOCAB know-how area names and their own quantity. */
 export const AREA_NAME: Record<StackKey, string> = { pre: 'Pretraining recipe', rlMid: 'Post-training method', rlCeil: 'Post-training ceiling', train: 'Training efficiency', serve: 'Serving efficiency' };
 export const AREA_UNIT: Record<StackKey, string> = { pre: 'effective compute for new base models', rlMid: 'post-training compute', rlCeil: 'of the ceiling', train: 'useful training per chip-day', serve: 'work served per chip' };

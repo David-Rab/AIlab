@@ -15,13 +15,13 @@ import { fireFinding } from '../../src/engine/v2/safety/findings';
 import { trueEfficacy } from '../../src/engine/v2/safety/common';
 import {
   freshSaf, resetSafAllocation, lineCycleDays, lineEtaDays, lineLabour, lineLabourMult, linePoolH100e, lineRates, safAllocation, safSciOn,
+  stepSafetyTest,
 } from '../../src/engine/v2/safety/lineProjects';
 import { safetyRe } from '../../src/engine/v2/safety/agendas';
 import { safetyAgentVersion, safetyFleet } from '../../src/engine/v2/safety/agents';
 import { WORK_TYPES } from '../../src/data/v2/workTypes';
 import { labourOf, resetWorkContext, safetyLabour, workContext } from '../../src/engine/v2/departments/workfit';
-import type { AgendaId, FindingType, GameStateV2, ModelVersion, SystemCtx, Team } from '../../src/engine/v2/types';
-import { stepProject } from '../../src/engine/v2/models/research';
+import type { AgendaId, FindingType, GameStateV2, ModelVersion, Team } from '../../src/engine/v2/types';
 import { check, finish, KNOWN, setSafetyAgents } from './lib';
 import { RE_LABOUR_UNIT } from '../../src/data/v2/workTypes';
 import { RE_UNIT_HEADS } from '../../src/data/v2/workTypes';
@@ -91,9 +91,9 @@ function results(s: GameStateV2, id: string, n: number, maxDays = 4000, onResult
   for (let d = 1; d <= maxDays && out.length < n; d++) {
     resetSafAllocation(s);
     const r = lineRates(s, id, safAllocation(s));
-    // RD-R02b: the shared stepper; each finished test is one result (the next attempt starts fresh).
-    stepProject(s, {} as SystemCtx, nd, {
-      dept: 'saf', trial: (ts.saf ??= freshSaf(nd)), sciRate: r.sci, expRate: r.exp, flopDay: r.flop,
+    // The safety stepper (until R3); each finished test is one result (the next attempt starts fresh).
+    stepSafetyTest(s, nd, (ts.saf ??= freshSaf(nd)), {
+      sciRate: r.sci, expRate: r.exp, flopDay: r.flop,
       onResult: () => {
         out.push(d);
         onResult?.();
@@ -105,10 +105,10 @@ function results(s: GameStateV2, id: string, n: number, maxDays = 4000, onResult
 }
 
 // ───────────────────────────── 1. pacing: the stepper does what the rates say ─────────────────────────────
-// The agendas.ts contract says the first result arrives after T₁ at reference inputs; stepTest adds the science and the
+// The agendas.ts contract says the first result arrives after T₁ at reference inputs; stepSafetyTest adds the science and the
 // experiment rate (each 1/30 of T₁ months a day at reference), so the first result comes at about T₁/2 (design/bal/
 // SAFETY-UNIFY.md line 37 noted it). Whether the contract or the stepper is right is the designer's call.
-KNOWN['E1 reference inputs (serious staffing, SAF_RE_ASK engineers, reference compute at day-0 compute): first result after T₁ (±2%), every line'] = 'OPEN.md § Safety: Safety line pacing: the first result at reference inputs comes at ≈ T₁/2, not the documented T₁ (stepTest sums the science and experiment rates)';
+KNOWN['E1 reference inputs (serious staffing, SAF_RE_ASK engineers, reference compute at day-0 compute): first result after T₁ (±2%), every line'] = 'OPEN.md § Safety: Safety line pacing: the first result at reference inputs comes at ≈ T₁/2, not the documented T₁ (stepSafetyTest sums the science and experiment rates)';
 {
   const rows: string[] = [];
   let worst = 0;
