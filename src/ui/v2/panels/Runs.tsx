@@ -267,7 +267,7 @@ function StreamShare({ s }: { s: GameStateV2 }) {
         <input className="slider" type="range" min={POOL_SHARE_RANGE[0]} max={POOL_SHARE_RANGE[1]} step={0.01} value={set} data-test="stream-share" aria-label="Continual learning training share"
           onChange={(e) => store.act('setStreamShare', { share: Number(e.target.value) })} />
       </Tip>
-      <b className="num">{F.pct(set)}</b>
+      <Tip content={() => <TipCard title={<Term id="poolShare">Training share</Term>} value={F.pct(set)}>How much of the training compute continual learning asks for.</TipCard>}><b className="num">{F.pct(set)}</b></Tip>
       <Tip content={() => <TipCard title="Useful up to" value={F.pct(useful)} rows={[{ label: 'Asks', value: F.pct(streamAskShare(s)) }, { label: 'Gets', value: F.pct(got) }]}>Learning without new tokens only repeats, so it takes no more than 6 x the model's active parameters x the new tokens a day (what users let you train on, plus your AI staff's work). The rest stays in the pool.</TipCard>}>
         <span className={`small ${limited ? 'tone-warn' : 'dim'}`}>useful up to {F.pct(useful)} of the pool today</span>
       </Tip>

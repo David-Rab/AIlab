@@ -379,13 +379,12 @@ export function aiDataShare(draw: BaseQuantities['draw'], safetyPretrain = false
   for (const [k, x] of Object.entries(draw.byKind) as [DataKind, number][]) a += (x / T) * AI_SOURCE_FRAC[k];
   return a * (safetyPretrain ? 1 - SAFETY_PRETRAIN_AI_CUT : 1);
 }
-export const syntheticShare = (draw: BaseQuantities['draw']) => (draw.byKind.synthetic ?? 0) / Math.max(1, draw.tokens);
-/** The reference start base's draw (B0's size on the start portfolio): its AI-related and synthetic shares. */
-let refDraw: { ai: number; syn: number } | undefined;
-export function referenceBaseShares(): { ai: number; syn: number } {
+/** The reference start base's draw (B0's size on the start portfolio): its AI-related share. */
+let refDraw: { ai: number } | undefined;
+export function referenceBaseShares(): { ai: number } {
   if (!refDraw) {
     const d = drawData(startPortfolio(), REFERENCE_BASE.params * REFERENCE_BASE.tpp, startStockCtx());
-    refDraw = { ai: aiDataShare(d), syn: syntheticShare(d) };
+    refDraw = { ai: aiDataShare(d) };
   }
   return refDraw;
 }
@@ -1267,7 +1266,7 @@ export function applyBaseToLineage(s: GameStateV2, ctx: SystemCtx, run: Training
   }
   if (!base.lineage) base.lineage = `L-${base.id}`;
   const uModes = drawLineageUModesV2(s, ctx.rng('safety'), { tierAtLeastSC: s.player.milestoneDays[3] !== undefined, // RD-L05: the SC predicate (was λ ≥ 10)
-    base: design, synShare: syntheticShare(q.draw), player: true });
+    base: design, player: true });
   // AF2: the base imitates what its synthetic tokens' teachers show (imitatedStart), then the E4 successor pull.
   const teachers = synTeachers(s, q.draw);
   base.teacherData = teachers.map((t) => ({ id: t.id ?? '', share: t.share }));

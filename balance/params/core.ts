@@ -317,7 +317,7 @@ export const PARAMS_CORE = defineParams([
   {
     id: 'bots.ref.askShare',
     ref: { kind: 'export', module: 'src/engine/v2/bots/settings.ts', symbol: 'DEFAULT_REF', path: ['askShares'] },
-    value: { base: 0.6, post: 0.5, postTeacher: 0.3, distill: 0.1, other: 0.3 }, unit: 'fraction of the training pool', ...BOT, kind: 'untagged',
+    value: { base: 0.6, post: 0.5, distill: 0.1, other: 0.3 }, unit: 'fraction of the training pool', ...BOT, kind: 'untagged',
     evidence: 'no tag; ref.ts:644-646 "Pool share each kind of run asks for (RefBot\'s launch shares ...)"',
   },
   {
