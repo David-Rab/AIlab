@@ -12,15 +12,14 @@ import { WORK_TYPES, type WorkTypeId } from '../../../data/v2/workTypes';
 import { catchRate, monitorOverhead, productMonitorVersion } from '../models/products';
 import { featureUpkeepTW } from '../departments/build';
 import { versionById } from '../models/labs';
-import { lineupVersions, serveDollarsPerHour } from './serving';
+import { lineupVersions } from './serving';
 import { flopPerToken, workFit } from '../departments/workfit';
 import { REFERENCE_BASE } from '../../../data/v2/runDesign';
 import { CONSUMER_MKT, CUSTOMER_TAU } from '../../../data/v2/serving';
-import { CHIP_HOURS_PER_YEAR } from '../../../data/v2/workTypes';
 import type { Deployment, GameStateV2, Money, RegionId, SectorId } from '../types';
 import { sectorsAtMeanAdoption } from './adoption';
 import { BUYER_GROUP_IDS, GROUP_CHANNEL, paidDeployments, worldMix, yearMeanBuyers, yearMeanPrices, type TierKind, type WorldMix } from './mix';
-import { consumerSpend, consumerUsers, marketSpendOf, revenueReadout, type DeploymentRevenue, type RevenueReadout, type TurnedAway } from './revenue';
+import { consumerSpend, consumerUsers, marketSpendOf, revenueReadout, servingCostOf, type DeploymentRevenue, type RevenueReadout, type TurnedAway } from './revenue';
 
 export interface ProductRead {
   id: string;
@@ -352,7 +351,6 @@ function usersAtTarget(s: GameStateV2, mix: WorldMix, pi: number, users: number)
 /** Readouts of every product (paid deployments) from one revenue computation. */
 export function productReadouts(s: GameStateV2, mix: WorldMix = worldMix(s), rd: RevenueReadout = revenueReadout(s, mix)): Map<string, ProductRead> {
   const out = new Map<string, ProductRead>();
-  const tco = (serveDollarsPerHour(s) * CHIP_HOURS_PER_YEAR) / 1e9;
   const shareCache = new Map<string, ReturnType<typeof segmentShares>>();
   const pi = mix.providers.findIndex((p) => p.key === 'player');
   const going = goingPrice(s, mix);
@@ -375,7 +373,7 @@ export function productReadouts(s: GameStateV2, mix: WorldMix = worldMix(s), rd:
       id: d.id, channel: d.channel, revenue: x.revenue, demand: x.demand,
       share: pi >= 0 ? sh[pi] : 0, rival, bound: x.bound,
       needH100e: x.needH100e, servedH100e: x.servingH100e, cutH100e: x.cutH100e, unserved: Math.max(0, x.demand - x.revenue), turnedAway: x.turnedAway,
-      runCost: Math.min(x.servingH100e, x.needH100e) * tco,
+      runCost: servingCostOf(s, x),
       cost: d.channel === 'consumer' ? x.subCost ?? 0 : x.costPerHour, price: d.channel === 'consumer' ? x.subPrice ?? 0 : x.pricePerHour,
       margin: (d.channel === 'consumer' ? x.subPrice ?? 0 : x.pricePerHour) > 0 ? 1 - (d.channel === 'consumer' ? (x.subCost ?? 0) / (x.subPrice ?? 1) : x.costPerHour / x.pricePerHour) : 0,
       valueCapped: x.valueCapped, hours: x.hours, served: x.served, ...(x.users !== undefined ? { users: x.users, subs: x.subs } : {}),

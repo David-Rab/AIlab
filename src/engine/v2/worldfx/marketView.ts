@@ -31,7 +31,7 @@ import { marketBase, segmentShares, type MarketBase, type ModelShort, type Produ
 /** A share of hours below this counts as "sells nothing" on the card. */
 export const SELLS_NOTHING = 0.005;
 
-const isProduct = (d: Deployment) => d.kind === 'product' && d.status !== 'withdrawn' && d.channel !== 'internal' && d.channel !== 'open';
+export const isProduct = (d: Deployment) => d.kind === 'product' && d.status !== 'withdrawn' && d.channel !== 'internal' && d.channel !== 'open';
 const productName = (ch: Deployment['channel']) => PRODUCT_DEFS[ch]?.name ?? ch;
 /** Serving cost of an H100e-year at the rental rate ($B). */
 const h100eYear = (s: GameStateV2) => (serveDollarsPerHour(s) * CHIP_HOURS_PER_YEAR) / 1e9;

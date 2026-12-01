@@ -5,6 +5,9 @@ import { misalignment, misalignmentEstimate } from '../safety/traits';
 import { sightLimitPoint, trueSightLimit } from '../safety/sightLimit';
 import { METHOD_BY_ID } from '../safety/methods';
 import { automationShare } from '../worldfx/readouts';
+import { isProduct } from '../worldfx/marketView';
+import { runwayOf } from '../finance/runway';
+import { ownerFunded } from '../finance/control';
 import { recordCause, trimCauses } from './causes';
 import { aiStaffSpeedPart, labSpeedRel } from '../production/production';
 import type { EngineSystem, GameStateV2, SeriesV2 } from '../types';
@@ -51,6 +54,11 @@ export function sampleSeries(s: GameStateV2) {
   (S.speedAI ??= []).push(r3(aiStaffSpeedPart(s).total)); // RD-R01: the engine's AI labour multiplier in experiments (was the aggregate M)
   S.cash.push(r3(s.player.finance.cash));
   S.revenue.push(r3(s.player.finance.revenueRun));
+  // Profit from products (the Products strip: every live product's revenue − serving cost) and the quarter's net cash flow
+  // (Finance's waterfall: a division's net is the parent's budget − spend).
+  (S.profit ??= []).push(r3(s.player.deployments.filter(isProduct).reduce((a, d) => a + (d.hist?.profit[d.hist.profit.length - 1] ?? 0), 0)));
+  const rw = runwayOf(s);
+  (S.net ??= []).push(r3(ownerFunded(s) ? Math.max(0, -rw.parts.funding) - rw.burnQ : -rw.burnQ));
   S.valuation.push(r3(s.player.finance.valuation));
   S.compute.push(Math.round(s.player.computeOnline));
   S.gdpG.push(r3(s.world.macro.US.g));

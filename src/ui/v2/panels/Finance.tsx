@@ -18,7 +18,7 @@ import { ActBtn, Limit, CauseBars, Gate, SEAT_KIND_LABEL, Seg, Term, Tip, TipCar
 import { MILESTONE_UI, OweCard, OweLink } from './FinanceOwe';
 import { ControlAfter, ControlHeader, ControlRow, OwnerBudget, ParentConf } from './FinanceControl';
 import { StoryCard } from './FinanceStory';
-import { Card, GoBtn, HBar, PanelHead, Pill, tabOf, Tabs } from '../kit';
+import { Card, GoBtn, HBar, PanelHead, Pill, tabOf, Tabs, Trend } from '../kit';
 import * as F from '../fmt';
 import { ICON } from '../icons';
 import { C, SPHERE } from '../theme';
@@ -938,7 +938,7 @@ export function Finance({ s }: { s: GameStateV2 }) {
       {tab === 'cash' && <>
       <div className="fin-top">
         <Card title={<Term id="netBurn">Cash flow this quarter</Term>} sub="$ per quarter · hover a bar for its lines"
-          right={<span className="row-i small"><Why k="revenueRun" title="Revenue run-rate" value={F.money(f.revenueRun, { perYear: true })} fmt={(x) => F.money(x)} levers={<GoBtn to={{ panel: 'products' }} label="Products" />}><span className="dim"><Term id="revenueRun">revenue</Term>{division ? ' goes to the parent' : ''} · in the top strip</span></Why></span>}>
+          right={<span className="row-i small"><Why k="revenueRun" title="Revenue run-rate" value={F.money(f.revenueRun, { perYear: true })} fmt={(x) => F.money(x)} levers={<GoBtn to={{ panel: 'products' }} label="Products" />}><span className="dim"><Term id="revenueRun">revenue</Term>{division ? ' goes to the parent' : ''} · in the top strip</span></Why><Trend s={s} data={s.series.revenue} fmt={(v) => F.money(v, { perYear: true })} w={80} /><span className="dim">{division ? 'budget − spend' : 'net'}</span><Trend s={s} data={s.series.net} fmt={(v) => F.money(v, { signed: true, perQ: true })} w={80} /></span>}>
           <Waterfall s={s} />
         </Card>
         <Card title="Cash history" sub={s.series.day.length > 1 ? 'weekly · current cash is in the top strip' : 'weekly from the first week · the projection starts today'}

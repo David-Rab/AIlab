@@ -1,6 +1,5 @@
 // PRODUCTS board readouts (UB-A; mockups rd/products.png, products-drawer.png; DATA-a.md PRODUCTS). Pure views on facts,
 // measured values and the lab's beliefs (the market readouts of productView.ts); no hidden truth.
-//   revenueTrend   all revenue, weekly (s.series.revenue), its peak and the change since (F)
 //   customerDrift  where a product's buyers are heading: share now vs the target share, in words (B·fc)
 //   limitReason    "Limited by" as a sentence: what binds and why, from the bound word and served demand (B)
 //   launchReady    a launch's engineering: spare capacity and the weeks a launch takes at it (M / F)
@@ -16,20 +15,6 @@ import { knowHowAreas } from '../models/rdReadouts';
 import { measuredLOf } from '../models/labs';
 import type { Deployment, GameStateV2, ModelVersion, SectorId } from '../types';
 import type { ProductRead } from './productView';
-
-export interface RevenueTrend { series: number[]; days: number[]; now: number; peak: number; peakDay: number; change: number }
-/** All revenue ($B/yr, weekly) and the change from its peak to now (0 when now is the peak). */
-export function revenueTrend(s: GameStateV2): RevenueTrend {
-  const r = s.series.revenue;
-  const n = Math.min(r.length, s.series.day.length);
-  const series = r.slice(r.length - n);
-  const days = s.series.day.slice(s.series.day.length - n);
-  let pk = 0;
-  for (let i = 1; i < n; i++) if (series[i] >= series[pk]) pk = i;
-  const now = series[n - 1] ?? 0;
-  const peak = series[pk] ?? 0;
-  return { series, days, now, peak, peakDay: days[pk] ?? s.time.day, change: peak > 0 ? now / peak - 1 : 0 };
-}
 
 export type DriftDir = 'lose' | 'gain' | 'hold';
 /** Where buyers are heading: the target share vs today's, with a dead band of two points (the card's arrow). */

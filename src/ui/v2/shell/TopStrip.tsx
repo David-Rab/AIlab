@@ -7,7 +7,7 @@ import type { GameStateV2 } from '../../../engine/v2';
 import { TrendingDown, TrendingUp } from 'lucide-react';
 import { store } from '../store';
 import { ACT_NAMES, ActBtn, Limit, Term, Tip, TipCard, WhyCard } from '../ui';
-import { GoBtn, Spark2 } from '../kit';
+import { GoBtn, Spark2, Trend } from '../kit';
 import * as F from '../fmt';
 import { ICON } from '../icons';
 import { C, STATE_COLOR } from '../theme';
@@ -161,6 +161,7 @@ function CashChip({ s }: { s: GameStateV2 }) {
           { label: <Term id="revenueRun">Revenue · 30-day average</Term>, value: F.money(f.revenueRun, { perYear: true }) },
           ...(flips ? [{ label: <span>Board review {fmtDate(review)}</span>, value: <span style={{ color: STATE_COLOR[live] }}>{official} → {live}</span> }] : []),
         ]}
+        history={<div className="trend-rows"><span className="row-i"><span className="dim">Revenue</span><Trend s={s} data={s.series.revenue} fmt={(v) => F.money(v, { perYear: true })} w={120} /></span><span className="row-i"><span className="dim">Profit from products</span><Trend s={s} data={s.series.profit} fmt={(v) => F.money(v, { perYear: true })} w={120} /></span></div>}
         body={`Projected cash over the next ${RUNWAY_CAP} quarters, each payment in the quarter it falls due (rows: per quarter, next 4 quarters). Runway zones: [[distress]] < 3q, [[tight]] < 6q, else [[healthy]].`}
         levers={<><GoBtn to={{ panel: 'finance', anchor: 'raise' }} label="Raise" testId="cash.raise" /><GoBtn to={{ panel: 'finance', anchor: 'ledger' }} label="Contracts" testId="cash.ledger" /></>}
       />

@@ -1,7 +1,7 @@
 // v2 component kit (DESIGN-SYSTEM §4): cards, tabs, gauges, cause chains, go buttons, pills, option tiles and the
 // action card with before→after bars. Presentational: data comes in through props (plus read-only selectors for
 // meterOf). IA markers: `home` sets data-home (one home per datum), `Ref` sets data-ref (a link, never the value).
-import { Fragment, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import type { ActionView, CostLine, GameStateV2 } from '../../engine/v2';
 import { activeRivals, dateOf, fmtDate, leadDays } from '../../engine/v2';
@@ -151,13 +151,37 @@ export function HBar({ v, max = 1, color = C.und, w = 120, h = 6, mark }: { v: n
     </span>
   );
 }
-/** Sparkline over a series. */
-export function Spark2({ data, w = 80, h = 20, color = C.und }: { data: number[]; w?: number; h?: number; color?: string }) {
+/** Sparkline over a series. With `label`, hovering a point marks it and reads its value (label(value, index)). */
+export function Spark2({ data, w = 80, h = 20, color = C.und, label }: { data: number[]; w?: number; h?: number; color?: string; label?: (v: number, i: number) => string }) {
+  const [at, setAt] = useState<number | null>(null);
   if (data.length < 2) return <svg width={w} height={h} />;
   const mn = Math.min(...data);
   const mx = Math.max(...data);
-  const pts = data.map((v, i) => `${(i / (data.length - 1)) * w},${h - 2 - ((v - mn) / Math.max(1e-9, mx - mn)) * (h - 4)}`).join(' ');
-  return <svg width={w} height={h} className="spark2"><polyline points={pts} fill="none" stroke={color} strokeWidth={1.5} /></svg>;
+  const X = (i: number) => (i / (data.length - 1)) * w;
+  const Y = (v: number) => h - 2 - ((v - mn) / Math.max(1e-9, mx - mn)) * (h - 4);
+  const pts = data.map((v, i) => `${X(i)},${Y(v)}`).join(' ');
+  if (!label) return <svg width={w} height={h} className="spark2"><polyline points={pts} fill="none" stroke={color} strokeWidth={1.5} /></svg>;
+  const i = at === null ? null : Math.min(data.length - 1, Math.max(0, at));
+  return (
+    <span className="spark2-w" onMouseLeave={() => setAt(null)}>
+      <svg width={w} height={h} className="spark2" onMouseMove={(e) => setAt(Math.round(((e.clientX - e.currentTarget.getBoundingClientRect().left) / w) * (data.length - 1)))}>
+        <polyline points={pts} fill="none" stroke={color} strokeWidth={1.5} />
+        {i !== null && <circle cx={X(i)} cy={Y(data[i])} r={2.5} fill={color} />}
+        <rect x={0} y={0} width={w} height={h} fill="transparent" />
+      </svg>
+      {i !== null && <span className="spark2-v num">{label(data[i], i)}</span>}
+    </span>
+  );
+}
+/** The last `weeks` weekly samples of a history series (aligned to the series' days from the end) as a sparkline; hover reads
+ *  the date and value. Fewer than two samples draws nothing. */
+export function Trend({ s, data, fmt, w = 90, h = 20, weeks = 52, color }: { s: GameStateV2; data: number[] | undefined; fmt: (v: number) => string; w?: number; h?: number; weeks?: number; color?: string }) {
+  const days = s.series.day;
+  const n = Math.min(data?.length ?? 0, days.length, weeks);
+  if (!data || n < 2) return <svg width={w} height={h} />;
+  const d = data.slice(data.length - n);
+  const day = days.slice(days.length - n);
+  return <Spark2 data={d} w={w} h={h} color={color} label={(v, i) => `${fmtDate(dateOf(s, day[i]))} · ${fmt(v)}`} />;
 }
 
 // ───────── option tiles (run designer, gates) ─────────
