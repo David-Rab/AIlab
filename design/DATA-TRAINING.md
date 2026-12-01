@@ -216,6 +216,11 @@ Primary sources only (memory: primary sources). One Sonnet-high agent, ~60 min, 
   4. Continual learning's fresh tokens include users' turns (×295/441 on top of replies).
   5. Copyright exposure priced on the true web (≈107T) is accepted; flagged for the money calibration.
 
+- **Keep data simple (designer, 2026-12-01)**: the player sees one number (the text stock) and has three levers: data
+  policy, licences, hazard filter. Rephrasing is the closed form S = real text × (1 + κ), real text = web + licensed +
+  0.2 × users' words; no tracked synthetic tokens or assets, model replies don't feed the stock (only continual
+  learning's fresh tokens). U01's synthetic share is κ/(1+κ). This supersedes the saturation curve in R1 (b).
+
 ## 10. Build log
 
 | Task | Branch | Model | Status |
