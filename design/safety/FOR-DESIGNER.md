@@ -13,6 +13,8 @@ session. Presented as one page (with screenshots for UI) before `saf` merges to 
 | 1 | R5c | The gatekeeper's end-check bonus scales with its owned strength (0.2 at the published value, cap 0.3) instead of +0.2 plus +0.1 when a hidden programme efficacy was high | the old rule read a hidden value; owned items carry their own strength | restore a flat bonus in control.ts storeEndCheck |
 | 3 | R6 | The old 'sabotaging AI wastes part of its own labour so threatening safety lines slow down' rule is deleted; sabotage is now only rigged test readings and dud ideas (your approved A3) | counting both would double-count sabotage | re-add a labour cut in lineProjects |
 | 4 | R6 | A rigged reading is lifted by 2 standard errors of the small test on both the small and the frontier test | the spec's '2 SE' only lifted duds at the small test; at the frontier test the noise is 5% of the result | change RIG_BETA or the frontier shift |
+| 5 | H10 | When your framework requires no release evaluation, a new model is released the day after it's made (was the same day) | a model must have its alignment state before anything reads it; the alternative created a placeholder 'trusted' model | none needed (one day) |
+| 6 | H9 | Beliefs: internals and formal-check instruments get no 'blind spot floor' unless trained against; repeated readings keep the most precise ten per kind | consistent with 'unnamed blind spots never enter beliefs' (D3) | add an unknown-unknowns floor value |
 | 2 | R5c | Negative research findings (e.g. 'control protocols underperform at high capability') no longer lower owned safeguards' strength; weak tools read weak in their own tests instead (SPEC-RESEARCH §2.12) | one machine: a result's strength is its own measured truth | R9 can turn such findings back into events |
 
 ## Already decided by the designer during the build
@@ -20,6 +22,7 @@ session. Presented as one page (with screenshots for UI) before `saf` merges to 
 - 2026-12-01: CPU time over budget deferred (not part of this rework).
 
 ## For the calibration session (after the merge)
+- Beliefs (H9): at day 400 your ranges are narrower and centred on the truth (the old code fed near-useless monitor readings back into evaluations). RefBot's 7.7% monitor coverage makes live monitoring nearly uninformative.
 - Sabotage (R6): rates and visibility changed; give-ups no longer lower your believed programme odds.
 - Hidden world (DL3): one link factor k replaces six latents; world draw order changed; E19 (successor/AF chain) 5–15% weaker in hard worlds; rival healing no longer varies with the alignment level. Rival misalignment at ASI: 0.31 / 0.45 / 0.53 / 0.57 (easy / medium / central-hard / hard).
 - Escapes (H6, choice B2): now depend on the watchers' catch; a caught escape is stopped; hidden copies surface only through their traffic → the rogue ending's frequency moves.
