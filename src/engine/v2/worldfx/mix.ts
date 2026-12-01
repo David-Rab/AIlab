@@ -554,6 +554,38 @@ function listedGoing(stock: Record<string, Record<string, number>> | undefined, 
   return out;
 }
 
+/** MARKET-V4 B4: the list-price stocks after a product's edit from `old` to `n`: a model swapped into a slot inherits the
+ *  stock of the model it replaces (in this product, every sector), then moves toward its own target at PRICE_TAU, so the
+ *  swap alone moves no price and no buyer. Models leaving the product are paired with models entering it in order, the
+ *  main model's slot first; a model entering with none leaving starts at its target, and a model that left drops its stock.
+ *  Pure: the new stocks, or undefined where nothing is inherited. The tick (applyEdit, swapDeployment) stores them; the
+ *  previews (hypothetical) read them, so a preview sees what the next tick will. */
+export function inheritGoing(going: WorldFxState['going'], old: Pick<Deployment, 'id' | 'versionId' | 'lineup'>, n: Pick<Deployment, 'versionId' | 'lineup'>): WorldFxState['going'] | undefined {
+  if (!going) return undefined;
+  const ids = (x: Pick<Deployment, 'versionId' | 'lineup'>) => [x.versionId, ...(x.lineup ?? [])];
+  const was = ids(old);
+  const now = ids(n);
+  const left = was.filter((v) => !now.includes(v));
+  const came = now.filter((v) => !was.includes(v));
+  if (!left.length || !came.length) return undefined;
+  const key = (v: string) => `${old.id}|${v}`;
+  let out: WorldFxState['going'] | undefined;
+  for (const sid of Object.keys(going) as SectorId[]) {
+    const rows = going[sid]!;
+    for (const pk of Object.keys(rows)) {
+      const row = rows[pk];
+      for (let i = 0; i < Math.min(left.length, came.length); i++) {
+        const from = row[key(left[i])];
+        if (from === undefined || row[key(came[i])] !== undefined) continue;
+        out ??= structuredClone(going);
+        out[sid]![pk][key(came[i])] = from;
+        delete out[sid]![pk][key(left[i])];
+      }
+    }
+  }
+  return out;
+}
+
 /** One sector × region's tiers at their prices: open-weight hosts at their offer's price (cost × OPEN_MARKUP); a closed
  *  seller's tier at its list price, the going rate `g[i][k]` (NaN: no other lab sells here, the cap) within the floor
  *  (cost × PRICE_FLOOR) and the cap (the value of an hour at its level, `value`·gS^L), × the player's stance (cost +

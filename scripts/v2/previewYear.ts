@@ -136,11 +136,9 @@ function withModel(s: GameStateV2, dG: number, k: number): string {
   return api.id;
 }
 {
-  // Half the serving cost: revenue unchanged, need halves, profit = the compute saved x the rental (per year). The list
-  // prices start at their going-rate targets: a model new to a product lists at its target the day it appears while the
-  // one it replaces sat at its price stock, so a price stock away from its target would move buyers by itself.
+  // Half the serving cost: revenue unchanged, need halves, profit = the compute saved x the rental (per year). The swapped-in
+  // model inherits the list-price stock of the one it replaces (mix.ts inheritGoing), so the swap alone moves no price.
   const s = fresh();
-  delete s.world.fx.going;
   const id = withModel(s, 0, 0.5);
   const base = marketBase(s);
   const before = base.reads.get(id)!;

@@ -18,7 +18,7 @@ import { REFERENCE_BASE } from '../../../data/v2/runDesign';
 import { CHAT_USER_TAU, CONSUMER_MKT, TAU_WORK } from '../../../data/v2/serving';
 import { CHIP_HOURS_PER_YEAR } from '../../../data/v2/workTypes';
 import type { Deployment, GameStateV2, Money, RegionId, SectorId } from '../types';
-import { BUYER_GROUP_IDS, GROUP_CHANNEL, paidDeployments, storesAtYearMean, worldMix, yearMeanChat, yearMeanPrices, type TierKind, type WorldMix } from './mix';
+import { BUYER_GROUP_IDS, GROUP_CHANNEL, inheritGoing, paidDeployments, storesAtYearMean, worldMix, yearMeanChat, yearMeanPrices, type TierKind, type WorldMix } from './mix';
 import { consumerSpend, consumerUsers, marketSpendOf, revenueReadout, type DeploymentRevenue, type RevenueReadout, type TurnedAway } from './revenue';
 
 export interface ProductRead {
@@ -388,8 +388,15 @@ export function productReadouts(s: GameStateV2, mix: WorldMix = worldMix(s), rd:
 
 /** A copy of the state whose player has these deployments, features and policies (read-only use). */
 export function hypothetical(s: GameStateV2, deps: Deployment[], over: { features?: string[]; policies?: Partial<GameStateV2['player']['policies']> } = {}): GameStateV2 {
+  // A model swapped into a product lists at the price stock of the one it replaces (the tick's applyEdit does the same).
+  let going = s.world.fx.going;
+  for (const d of deps) {
+    const was = s.player.deployments.find((x) => x.id === d.id);
+    if (was && (was.versionId !== d.versionId || was.lineup !== d.lineup)) going = inheritGoing(going, was, d) ?? going;
+  }
   return {
     ...s,
+    ...(going !== s.world.fx.going ? { world: { ...s.world, fx: { ...s.world.fx, going } } } : {}),
     player: {
       ...s.player, deployments: deps,
       ...(over.features ? { features: over.features } : {}),

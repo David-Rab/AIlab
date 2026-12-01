@@ -10,6 +10,7 @@ import { buildWaitNew, LAUNCH_TW, pendingLaunch, queueBuild } from '../departmen
 import { bookCash } from '../finance/ledger';
 import type { ActionDef, Channel, CostLine, Deployment, EngineSystem, GameStateV2, ModelVersion, PriceStance, SystemCtx } from '../types';
 import { hypothetical, previewDeployments, type EditPreview, type MarketBase } from '../worldfx/productView';
+import { inheritGoing } from '../worldfx/mix';
 import { RECIPE_LEAK_SHARE } from '../production/diffusion';
 import { DISTILL_S } from '../../../data/v2/calibration';
 import * as shock from '../npc/shocks';
@@ -127,6 +128,8 @@ export function applyEdit(s: GameStateV2, ctx: SystemCtx | undefined, d: Deploym
   if (why) return why;
   const n = editedProduct(d, c);
   const swapped = n.versionId !== d.versionId;
+  const going = inheritGoing(s.world.fx.going, d, n); // a swapped-in model lists at the price of the one it replaces
+  if (going) s.world.fx.going = going;
   Object.assign(d, n);
   if (!n.lineup?.length) delete d.lineup;
   if (!n.monitorId) delete d.monitorId;
