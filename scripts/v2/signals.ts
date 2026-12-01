@@ -49,14 +49,14 @@ const refBase = baseSignals(REFERENCE_BASE, bq(s0, REFERENCE_BASE));
 // start recipe (a few hundredths of an OOM off that anchor = 0.002 of S5), so V1's 0.28 holds within 0.005 (0.1 OOM of G).
 check(near(refBase.S5, 0.28, 0.005) && refBase.S6 === 0,
   "reference base at the start (B0's G, the start portfolio) has V1's S5 0.28 (0.2 + 0.1 × start tier 0.8) within 0.005; S6 0 (AF2: no narrow harmful fine-tune)", fmt(refBase, ['S5', 'S6']));
-const om = runOmega(s0, { kind: 'post', name: 'post', baseId: 'B0', flopNeeded: RL_BUDGET.standard * B0.flop });
-check(om.growth === OMEGA_KIND.post && om.safety === OMEGA_KIND.post && runOmega(s0, { kind: 'base', name: 'b', flopNeeded: 1 }).growth === 1
-  && runOmega(s0, { kind: 'distill', name: 'd', flopNeeded: 1 }).growth === 0.4, 'reference ω per run kind is V1\'s (base 1, post 0.6, distill 0.4)', `post ${om.growth}`);
+const om = runOmega(s0, { kind: 'post', baseId: 'B0', flopNeeded: RL_BUDGET.standard * B0.flop });
+check(om.growth === OMEGA_KIND.post && om.safety === OMEGA_KIND.post && runOmega(s0, { kind: 'base', flopNeeded: 1 }).growth === 1
+  && runOmega(s0, { kind: 'distill', flopNeeded: 1 }).growth === 0.4, 'reference ω per run kind is V1\'s (base 1, post 0.6, distill 0.4)', `post ${om.growth}`);
 
 // ---------- S2 and ω: more RL FLOP on the same suites ----------
 const rhos = [0.05, RHO_REF, 0.3, 0.6];
 const s2s = rhos.map((rho) => postSignals(s0, post(), undefined, { rho }).S2);
-const oms = rhos.map((rho) => runOmega(s0, { kind: 'post', name: 'post', baseId: 'B0', flopNeeded: rho * B0.flop }));
+const oms = rhos.map((rho) => runOmega(s0, { kind: 'post', baseId: 'B0', flopNeeded: rho * B0.flop }));
 check(s2s.every((x, i) => i === 0 || x > s2s[i - 1]), 'more RL FLOP on the same suites raises S2 (Gao: over-optimisation rises with log optimisation)',
   rhos.map((r, i) => `ρ ${r}: ${s2s[i].toFixed(3)}`).join(', '));
 check(near(optimisationPressure(RL_BUDGET.light), 0.5, 0.01) && near(optimisationPressure(RL_BUDGET.heavy), 1.3, 0.01),

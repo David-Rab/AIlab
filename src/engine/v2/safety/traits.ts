@@ -15,7 +15,7 @@ import { bestPlayerVersion, CHINA_ID, internalVersion, PLAYER_ID } from '../mode
 import { drawData, playerDraw, startPortfolio, startStockCtx, type DataDraw } from '../production/data';
 import type {
   BaseDesign, BaseModel, BeliefEvidence, DataKind, EngineSystem, GameStateV2, ModelAlign, ModelVersion, PostDesign, RLFamily, RngLike,
-  SystemCtx, ToolFamily, TrainingRun, TraitBelief, TraitId, TraitVector, UModeId,
+  FinishedRun, RunFacts, SystemCtx, ToolFamily, TraitBelief, TraitId, TraitVector, UModeId,
 } from '../types';
 import { h50Of } from '../models/capability';
 import { gOfLevel, gV0, h50Growth, tierOfLevel } from '../core/capScale';
@@ -40,6 +40,7 @@ import {
   type Signals, type RunQuantities, type RunHack, type Policy, type SignalLab, type TraitEnv, type RunView, type EnvLab,
 } from '../core/traitGraph';
 import { alignOf, alignOfMaybe, aligned, type AlignedVersion } from './align';
+import { markRead, safetyInputs } from './inputs';
 
 /** Inoculation prompting's multiplier on hack-induced generalisation (research/20 F2: misalignment 0.115 → 0.02 = −80–90%
  *  chart-read, 75–90% in the paper's text; research/14 F46 ×0.1–0.25) [P]. */
@@ -89,7 +90,7 @@ export function postHack(s: GameStateV2, post: PostDesign, exploit?: Partial<Rec
 }
 /** A run's hack share and learned hacking (post and IDA runs; 0 for base, continue and distillation runs). `policy`:
  *  the policy it trains (completion: the new version, true or `believed`); default the preview's estimate. */
-export function runHack(s: GameStateV2, run: Pick<TrainingRun, 'kind' | 'name' | 'baseId' | 'flopNeeded' | 'recipe'> & { post?: PostDesign }, policy?: Policy, believed = false): RunHack {
+export function runHack(s: GameStateV2, run: Pick<RunFacts, 'kind' | 'baseId' | 'flopNeeded' | 'recipe'> & { post?: PostDesign }, policy?: Policy, believed = false): RunHack {
   if (run.kind !== 'post' || !run.post) return { h: 0, lambda: 0 };
   return postHack(s, run.post, run.recipe?.exploit, { rho: runRho(s, run), ...(policy ? { policy, believed } : {}) });
 }
@@ -150,7 +151,7 @@ export function baseQuantitiesOf(s: GameStateV2, design: BaseDesign, gPre: numbe
 }
 /** A base or continue run's quantities: its G and the draw it froze at launch (RD-B02). A run-like without a snapshot is
  *  a launch preview, so today's draw is the one it would freeze. */
-export function runBaseQuantities(s: GameStateV2, run: Pick<TrainingRun, 'recipe'>, design: BaseDesign, gPre: number): BaseQuantities {
+export function runBaseQuantities(s: GameStateV2, run: Pick<RunFacts, 'recipe'>, design: BaseDesign, gPre: number): BaseQuantities {
   return run.recipe?.draw ? { gPre, draw: run.recipe.draw } : baseQuantitiesOf(s, design, gPre);
 }
 
@@ -190,7 +191,7 @@ export const OMEGA_KIND = { base: 1, post: 0.6, continue: 0.5, distill: 0.4, ida
 export const OMEGA_RL_EXP = 0.25;
 export const rlMovement = (rho: number) => Math.pow(Math.max(1e-6, rho) / RHO_REF, OMEGA_RL_EXP);
 /** ω of a run: `growth` moves traits along the graph's edges; `safety` scales the run's safety-training removal. */
-export function runOmega(s: GameStateV2, run: Pick<TrainingRun, 'kind' | 'name' | 'baseId' | 'flopNeeded' | 'grader'> & { post?: PostDesign }): { growth: number; safety: number } {
+export function runOmega(s: GameStateV2, run: Pick<RunFacts, 'kind' | 'baseId' | 'flopNeeded' | 'grader'> & { post?: PostDesign }): { growth: number; safety: number } {
   if (run.kind === 'base') return { growth: OMEGA_KIND.base, safety: OMEGA_KIND.base };
   if (run.kind === 'continue') return { growth: OMEGA_KIND.continue, safety: OMEGA_KIND.continue };
   if (run.kind === 'distill') return { growth: OMEGA_KIND.distill, safety: OMEGA_KIND.distill };
@@ -199,7 +200,7 @@ export function runOmega(s: GameStateV2, run: Pick<TrainingRun, 'kind' | 'name' 
   return { growth: k * rlMovement(rho), safety: k };
 }
 /** ρ of a post run (either grader): its RL FLOP over its base's pretraining FLOP (the design's budget share when unknown). */
-export function runRho(s: GameStateV2, run: Pick<TrainingRun, 'kind' | 'name' | 'baseId' | 'flopNeeded' | 'grader'> & { post?: PostDesign }): number {
+export function runRho(s: GameStateV2, run: Pick<RunFacts, 'kind' | 'baseId' | 'flopNeeded' | 'grader'> & { post?: PostDesign }): number {
   const base = run.baseId ? s.player.models.bases.find((b) => b.id === run.baseId) : undefined;
   if (base && base.flop > 0 && run.flopNeeded > 0) return run.flopNeeded / base.flop;
   return RL_BUDGET[run.post?.rlBudget ?? 'standard'];
@@ -208,7 +209,7 @@ export function runRho(s: GameStateV2, run: Pick<TrainingRun, 'kind' | 'name' | 
 /** Signals a run applies (WS1's RunPrediction.signals ▲ arrows, the version's readout and applyRunToTraits). `q` = a
  *  base run's G and draw when the caller has them (planRun, completion); else the run's frozen draw (RD-B02), or today's
  *  for a launch preview, at its base's or the newest base's G. */
-export function runSignals(s: GameStateV2, run: Pick<TrainingRun, 'kind' | 'name' | 'baseId' | 'flopNeeded' | 'grader' | 'recipe' | 'post' | 'base'>, q?: BaseQuantities, policy?: Policy, believed = false): Signals {
+export function runSignals(s: GameStateV2, run: Pick<RunFacts, 'kind' | 'baseId' | 'flopNeeded' | 'grader' | 'recipe' | 'post' | 'base'>, q?: BaseQuantities, policy?: Policy, believed = false): Signals {
   if (run.kind === 'base' || run.kind === 'continue') {
     const parent = run.baseId ? s.player.models.bases.find((b) => b.id === run.baseId) : undefined;
     const design = run.base ?? parent?.design;
@@ -303,7 +304,7 @@ function memoryOn(s: GameStateV2) {
 }
 /** Persistent memory of a model a run trains: P07 as the run froze it at launch (RD-B02; today's for a preview), P08
  *  (continual learning, a deployment mode) today. */
-export function runMemoryOn(s: GameStateV2, run?: Pick<TrainingRun, 'recipe'>) {
+export function runMemoryOn(s: GameStateV2, run?: Pick<RunFacts, 'recipe'>) {
   return (run?.recipe?.p07 ?? adopted(s, 'P07')) || adopted(s, 'P08');
 }
 
@@ -481,7 +482,7 @@ export function goodhartTrain(s: GameStateV2, rng: RngLike, v: ModelVersion, tec
 // ───────────────────────────── Player runs (WS1 hook) ─────────────────────────────
 
 /** The G of the run card's predicted level (its band's midpoint; visible), for the predicted beliefs' AF gate (E18). */
-function predictedG(s: GameStateV2, run: Pick<TrainingRun, 'predicted'>): number | undefined {
+function predictedG(s: GameStateV2, run: Pick<RunFacts, 'predicted'>): number | undefined {
   const b = run.predicted?.Lg;
   return b && b[1] > 0 ? gOfLevel(s.hidden.timeline, (b[0] + b[1]) / 2) : undefined;
 }
@@ -553,14 +554,14 @@ export function successorPull(s: GameStateV2, view: SafetyView = TRUTH): Success
 
 /** The pull a completing run gets: E4's pull with model v3 E7's successor steering rolled on it (safety/covert.ts
  *  steerSuccessor: an uncaught act raises that model's part to its share of the work; a caught one is an incident). */
-export function runPull(s: GameStateV2, ctx: SystemCtx, run: Pick<TrainingRun, 'id'>): SuccessorPull {
+export function runPull(s: GameStateV2, ctx: SystemCtx, run: Pick<RunFacts, 'id'>): SuccessorPull {
   return steerSuccessor(s, ctx, successorPull(s), run.id);
 }
 
 /** The starting dispositions of the model a completing run makes (`target`: the new version, or the base of a base or
  *  continue run): x₀ pulled by runPull. Model v3 E8: when successor steering got through, the steered part of the pull
  *  (the result minus E4's pull alone) is the steered-successor foothold's `delta`, linked to the target. */
-export function pulledTraits(s: GameStateV2, ctx: SystemCtx, run: Pick<TrainingRun, 'id'>, x0: TraitVector, target: string, init?: PullInit): TraitVector {
+export function pulledTraits(s: GameStateV2, ctx: SystemCtx, run: Pick<RunFacts, 'id'>, x0: TraitVector, target: string, init?: PullInit): TraitVector {
   const p0 = successorPull(s);
   const p = steerSuccessor(s, ctx, p0, run.id);
   const x = applySuccessorPull(s, x0, p, init);
@@ -603,7 +604,7 @@ export function applySuccessorPull(s: GameStateV2, x0: TraitVector, pull: Succes
 }
 
 /** Create a new lineage on a base run (§3.4.4 "Lineages", §3.5.5 presence draw). Sets base.traitsTrue and uModes. */
-export function applyBaseToLineage(s: GameStateV2, ctx: SystemCtx, run: TrainingRun, base: BaseModel): void {
+export function applyBaseToLineage(s: GameStateV2, ctx: SystemCtx, run: RunFacts, base: BaseModel): void {
   const design = run.base ?? base.design;
   const tier = tierOfLevel(labLevel(s));
   // Model v3 E3: the base's signals from its G and the data it drew (RD-B02: the draw frozen at launch, which completeRun
@@ -714,7 +715,7 @@ export interface PostRunEnv {
  */
 export function postRunEnv(
   s: GameStateV2,
-  run: Pick<TrainingRun, 'id' | 'kind' | 'name' | 'baseId' | 'flopNeeded' | 'grader' | 'teacherVersionId' | 'recipe' | 'post' | 'base'>,
+  run: Pick<RunFacts, 'id' | 'kind' | 'baseId' | 'flopNeeded' | 'grader' | 'teacherVersionId' | 'recipe' | 'post' | 'base'>,
   version: ModelVersion,
   x0: TraitVector,
   parent: ModelVersion | undefined,
@@ -753,12 +754,12 @@ export function postRunEnv(
 }
 
 /**
- * WS2 hook called by WS1 runs.ts when a run completes (§3.5.4 update rule). Sets the new version's traitsTrue,
- * masks, uModes and (predicted) beliefs. Run weights ω (runOmega): base 1.0, continue 0.5, distill 0.4; a post-train
- * 0.6 × (ρ/ρ_ref)^¼ on the edges and 0.6 for its safety training (model v3 E3).
- * For base/continue runs it also (re)initialises the BaseModel lineage; WS1 may call applyBaseToLineage directly.
+ * A finished run's new version (§3.5.4 update rule; safety's step, readFinishedRuns): sets its traitsTrue, masks, uModes
+ * and (predicted) beliefs. Run weights ω (runOmega): base 1.0, continue 0.5, distill 0.4; a post-train 0.6 × (ρ/ρ_ref)^¼
+ * on the edges and 0.6 for its safety training (model v3 E3). For base/continue runs it also (re)initialises the
+ * BaseModel lineage.
  */
-export function applyRunToTraits(s: GameStateV2, ctx: SystemCtx, run: TrainingRun, version: ModelVersion): void {
+export function applyRunToTraits(s: GameStateV2, ctx: SystemCtx, run: RunFacts, version: ModelVersion): void {
   const base = findBase(s, version.baseId ?? run.baseId);
   const parent = versionById(s, version.parentVersionId);
   const parentAl = parent ? alignOf(s, parent.id) : undefined;
@@ -772,7 +773,7 @@ export function applyRunToTraits(s: GameStateV2, ctx: SystemCtx, run: TrainingRu
 
 /** What a run's trait step works on: the new version and its alignment, its parent and base. */
 interface RunSubject {
-  s: GameStateV2; ctx: SystemCtx; run: TrainingRun; version: ModelVersion; base: BaseModel | undefined;
+  s: GameStateV2; ctx: SystemCtx; run: RunFacts; version: ModelVersion; base: BaseModel | undefined;
   parent: ModelVersion | undefined; parentAl: ModelAlign | undefined; al: ModelAlign; lineage: string;
 }
 
@@ -861,7 +862,7 @@ export function applyStreamDay(s: GameStateV2, v: ModelVersion): void {
 
 /** IDA cycle (P18): ω = 0.4 × (ρ/ρ_ref)^¼ on the run's RL (its own share of the base's FLOP, runRho), then misalignment
  *  compounds × 1.1 (§3.5.4 run-type table). The cycle starts from the teacher's traits. */
-export function applyIdaCycle(s: GameStateV2, v: ModelVersion, run: Pick<TrainingRun, 'kind' | 'name' | 'baseId' | 'flopNeeded' | 'grader' | 'recipe'>, teacher?: ModelVersion): void {
+export function applyIdaCycle(s: GameStateV2, v: ModelVersion, run: Pick<RunFacts, 'kind' | 'baseId' | 'flopNeeded' | 'grader' | 'recipe'>, teacher?: ModelVersion): void {
   const a = alignOf(s, v.id);
   if (teacher) a.traitsTrue = { ...alignOf(s, teacher.id).traitsTrue }; // the cycle starts from the teacher's traits
   const base = findBase(s, v.baseId);
@@ -876,6 +877,33 @@ export function applyIdaCycle(s: GameStateV2, v: ModelVersion, run: Pick<Trainin
   const x = stepTraits(a.traitsTrue, env);
   for (const t of TRAIT_ORDER) if (t !== 'SA') x[t] = clamp01(x[t] * 1.1);
   a.traitsTrue = x;
+}
+
+/** Training results → traits (SPEC-HARM §2.12 step 2): every run finished since safety's cursor, in log order. Models
+ *  log them at runs (order 40); safety reads them first thing in its daily step (safetyResearch, order 70: before
+ *  today's safety results and readings), so a new model has its alignment entry the same day before anything reads it
+ *  (a version made today stays in evaluation until then, models/evals.ts releaseEvals). */
+export function readFinishedRuns(s: GameStateV2, ctx: SystemCtx): void {
+  const inp = safetyInputs(s);
+  markRead(s, inp, 'runs');
+  for (const e of inp.newRuns) applyFinishedRun(s, ctx, e);
+}
+
+/** One finished run: a new or continued base sets or steps its lineage (applyBaseToLineage); a post, distill or IDA run
+ *  sets its version's alignment (applyRunToTraits), an IDA cycle (P18: RL graded by the teacher) then stepping it from
+ *  the teacher's traits (applyIdaCycle: ω 0.4, misalignment × 1.1). */
+function applyFinishedRun(s: GameStateV2, ctx: SystemCtx, e: FinishedRun): void {
+  const run = e.run;
+  if (run.kind === 'base' || run.kind === 'continue') {
+    const b = findBase(s, e.resultId);
+    if (b) applyBaseToLineage(s, ctx, run, b);
+    return;
+  }
+  const v = versionById(s, e.resultId);
+  if (!v) return;
+  applyRunToTraits(s, ctx, run, v);
+  const teacher = run.grader === 'teacher' ? versionById(s, run.teacherVersionId) : undefined;
+  if (teacher) applyIdaCycle(s, v, run, teacher);
 }
 
 // ───────────────────────────── Misalignment of the labs ─────────────────────────────

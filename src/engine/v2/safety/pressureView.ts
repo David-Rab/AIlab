@@ -185,7 +185,7 @@ export function versionPressure(s: GameStateV2, versionId: string): { run?: RunP
     // The run that made it: a finished post-train on the same base with the same RL FLOP (its suites frozen at launch).
     const run = s.player.models.runs.find((r) => r.status === 'done' && r.kind === 'post' && r.baseId === v.baseId && Math.abs(r.flopNeeded - b.rlFlop) <= 1e-6 * b.rlFlop);
     const applied = b.signals?.S8 !== undefined ? clamp01((b.signals.S8 ?? 0) - (base?.signals?.S8 ?? 0)) : undefined;
-    const om = runOmega(s, { kind: 'post', name: run?.name ?? 'post', ...(run?.grader ? { grader: run.grader } : {}), flopNeeded: b.rlFlop, baseId: v.baseId, post: v.design });
+    const om = runOmega(s, { kind: 'post', ...(run?.grader ? { grader: run.grader } : {}), flopNeeded: b.rlFlop, baseId: v.baseId, post: v.design });
     const k = run?.grader === 'teacher' ? OMEGA_KIND.ida : OMEGA_KIND.post;
     const rows = postPressure(s, v.design, rho, run?.recipe?.exploit, applied);
     // No frozen suites (a start model, or an older save): S2 reads today's suites; say so.

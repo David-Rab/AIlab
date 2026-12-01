@@ -21,6 +21,7 @@ import { investigationsStep, safetyReHeads } from './investigations';
 import { initialItems } from './items';
 import { initialValidation, validationStep } from './validation';
 import { adoptFinishedResults } from './findings';
+import { readFinishedRuns } from './traits';
 
 /** Player safety department at game start (lines are idle until teams work their projects; models/tree.ts puts the
  *  start teams on their lines). `seed` draws the start instruments' hidden truth; `known`: the start position's known
@@ -166,6 +167,7 @@ function suiteHook(s: GameStateV2, ctx: SystemCtx) {
 export const safetyResearchSystem: EngineSystem = {
   id: 'safetyResearch', owner: 'WS2', cadence: 'daily', order: 70, system: 'safety',
   run(s, ctx) {
+    readFinishedRuns(s, ctx); // training results → traits first (SPEC-HARM §2.12 step 2: before results and readings)
     const dept = s.player.safety;
     recomputeComputeShares(s);
     for (const a of AGENDAS) {
