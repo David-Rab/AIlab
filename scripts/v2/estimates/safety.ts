@@ -127,7 +127,7 @@ export function estimates(): Estimate[] {
   const { v0 } = p;
   const out: Estimate[] = [];
   const pc = (x: number) => `${(x * 100).toFixed(1)}%`;
-  const sab = (x: TraitVector) => withAlign(s, v0.id, { traitsTrue: x, uModes: [] }, () => itemTerms(s, v0, 'SAFSAB', 1, WORK_TYPES.SAF_EXP.H, false).attempts);
+  const sab = (x: TraitVector) => withAlign(s, v0.id, { traitsTrue: x, uModes: [] }, () => itemTerms(s, v0, 'SAFSAB', 1, WORK_TYPES.SAF_EXP.H, { withCatch: false }).attempts);
   const read = (x: TraitVector, fam: 'BB' | 'COT') => x.AF * familyPenalty(s, withTraits(s, v0, x), 'AF', fam);
   const probeChain = 'typicalWorld (newGame, edge weights at w̄, D 1) → postRunEnv (the env applyRunToTraits steps) → stepTraits';
   const add = (id: string, value: string, m: number, chain: string) => out.push(estOf(id, value, m, chain));

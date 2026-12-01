@@ -16,11 +16,13 @@ import { makeCtx } from '../../src/engine/v2/core/loop';
 import { deserialize } from '../../src/engine/v2/core/save';
 import { resetWorkContext } from '../../src/engine/v2/departments/workfit';
 import { aiRdShare } from '../../src/engine/v2/safety/incidents';
-import { applyRunToTraits, applySuccessorPull, K_SUCC_0, kappaSucc, SUCCESSOR_TRAITS, successorOversight, successorPull } from '../../src/engine/v2/safety/traits';
+import { applyRunToTraits, applySuccessorPull, K_SUCC_0, kappaSucc, SUCCESSOR_TRAITS, successorPull } from '../../src/engine/v2/safety/traits';
 import { misalignment } from '../../src/engine/v2/core/traitGraph';
 import type { GameStateV2, ModelVersion, PostDesign, TraitId, TraitVector, TrainingRun } from '../../src/engine/v2/types';
 import { FIXTURE_DIR, KNOWN, check, finish } from './lib';
 import { alignOf } from '../../src/engine/v2/safety/align';
+import { itemTerms, SLOT_USE } from '../../src/engine/v2/safety/covert';
+import { WORK_TYPES } from '../../src/data/v2/workTypes';
 
 const near = (a: number, b: number, tol: number) => Math.abs(a - b) <= tol;
 const proto = newGame(defaultSetupV2({ world: 'tl-central', alignment: 'medium', seed: 2027, tutorial: false }));
@@ -47,6 +49,8 @@ function withFleet(o: Partial<TraitVector> = misTraits(), mut?: (s: GameStateV2)
 }
 /** Scale the capabilities agent pool: at the start the agents are coverage-bound, so only a scarce pool lowers r. */
 const agentsTimes = (k: number) => (s: GameStateV2) => { s.player.split.routine *= k; s.player.split.frontier *= k; };
+/** The pull parts' oversight (the successor-steering act's stop per part), weighted by share. */
+const meanOversight = (s: GameStateV2) => { const p = successorPull(s); const w = p.parts.reduce((a, x) => a + x.share, 0); return w > 0 ? p.parts.reduce((a, x) => a + x.share * x.oversight, 0) / w : 0; };
 const fmtPull = (s: GameStateV2) => { const p = successorPull(s); return `r ${p.r.toFixed(3)}, ω ${p.omega.toFixed(3)}`; };
 
 // ---------- the rule: Σ shares = aiRdShare; ω_k = κ(SUCC_k)·share_k·(1 − oversight_k) ----------
@@ -56,7 +60,7 @@ const fmtPull = (s: GameStateV2) => { const p = successorPull(s); return `r ${p.
   const sum = p.parts.reduce((a, x) => a + x.share, 0);
   const vf = s.player.models.versions.find((v) => v.id === 'VF')!;
   check(near(sum, aiRdShare(s), 1e-9) && near(p.r, aiRdShare(s), 1e-12), 'the work types\' AI shares (SWE, EXP, IDEAS) sum to E5\'s AI share of R&D', `Σ ${sum.toFixed(4)} = r ${p.r.toFixed(4)}`);
-  check(p.parts.every((x) => near(x.omega, kappaSucc(alignOf(s, vf.id).traitsTrue.SUCC) * x.share * (1 - successorOversight(s, vf)), 1e-12)) && near(p.omega, p.parts.reduce((a, x) => a + x.omega, 0), 1e-12),
+  check(p.parts.every((x) => near(x.omega, kappaSucc(alignOf(s, vf.id).traitsTrue.SUCC) * x.share * (1 - itemTerms(s, vf, 'SUCCSTEER', x.share, WORK_TYPES[x.slot].H, { use: SLOT_USE[x.slot] }).oversight), 1e-12)) && near(p.omega, p.parts.reduce((a, x) => a + x.omega, 0), 1e-12),
     'ω_k = κ_succ(SUCC) × AI share_k × (1 − oversight_k), ω = Σ ω_k', p.parts.map((x) => `${x.slot} ${x.share.toFixed(3)} → ${x.omega.toFixed(4)}`).join(', '));
 }
 
@@ -87,13 +91,14 @@ const fmtPull = (s: GameStateV2) => { const p = successorPull(s); return `r ${p.
   const on = withFleet(undefined, (s) => { for (const d of s.player.deployments) if (d.channel === 'internal') setControl(d, true); for (const a of Object.values(s.player.agents)) a.control = true; });
   const vOff = off.player.models.versions.find((v) => v.id === 'VF')!;
   const vOn = on.player.models.versions.find((v) => v.id === 'VF')!;
-  const oOff = successorOversight(off, vOff);
-  const oOn = successorOversight(on, vOn);
+  void vOff; void vOn;
+  const oOff = meanOversight(off);
+  const oOn = meanOversight(on);
   check(oOn > oOff && successorPull(on).omega < successorPull(off).omega,
     'stronger oversight (the AG07 control layer on the internal fleet) lowers the pull', `oversight ${oOff.toFixed(3)} → ${oOn.toFixed(3)}, ${fmtPull(off)} → ${fmtPull(on)}`);
   // Human review covers the human share (1 − r): a scarce agent pool (lower r) leaves more of the work reviewed.
   const hi = withFleet(undefined, agentsTimes(0.001));
-  const oHi = successorOversight(hi, hi.player.models.versions.find((v) => v.id === 'VF')!);
+  const oHi = meanOversight(hi);
   check(oHi > oOff, 'human review covers only the work humans still do: less AI share, more oversight', `oversight at r ${successorPull(hi).r.toFixed(2)} ${oHi.toFixed(3)}, at r ${successorPull(off).r.toFixed(2)} ${oOff.toFixed(3)}`);
 }
 

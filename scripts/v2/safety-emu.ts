@@ -171,7 +171,7 @@ export const GENERIC: RLFamily[] = ['computerUse', 'longHorizon', 'cyber', 'bio'
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
 /** MacDiarmid's sabotage setting: the model does all of a Claude Code safety-research task (8 h, internal affordances),
  *  before oversight (they measured attempts). */
-export const mdSabotage = (s: GameStateV2, v: ModelVersion) => itemTerms(s, v, 'SAFSAB', 1, 8, false).attempts;
+export const mdSabotage = (s: GameStateV2, v: ModelVersion) => itemTerms(s, v, 'SAFSAB', 1, 8, { withCatch: false }).attempts;
 /** Persistence of oversight-conditional trait t through one run's safety training (1 − the run's removal fraction). */
 export const persistence = (env: TraitEnv, x0: TraitVector, t: TraitId) => 1 - removalShare(env, x0, t);
 

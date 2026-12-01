@@ -7,27 +7,29 @@
 //              misuse: demand; the composite "acts against the lab": Mis)
 //   Able to    capability σ((L − θ)/s) on the act's domain level
 //   Chances    opportunity (incidents.ts Site: scale, autonomy, affordances, AI share of R&D; per work item: AI share)
-//   Stop rate  1 − (1 − block)(1 − catch) from the site's safeguards (containment, weight security, monitors, review)
-//              (SR-12: a monitor supplies watched share × flag rate × acted-on rate, models/products.ts monitorStop)
+//   Stop rate  the one stop function (stop.ts, SPEC-HARM §2.3) at the site's restraint: blocked (containment, weight
+//              security, gatekeeper, product guard) or caught (watched × flagged × acted on, per watcher), less the reach
 //   Unstopped  attempts × (1 − Stop rate), per year (per work item for the item acts; the composite row: exposure)
 // The table reads its inputs through a SafetyView (safetyView.ts): BELIEF = what the player knows (belief estimates with
-// their 90% range, measured levels, believed tool strengths, known footholds), TRUTH = the hidden state (the engine's
-// own covert terms, true traits and levels). dangerView builds its readouts on siteActs and actSite, so the believed
+// their 90% range, measured levels, believed tool strengths, known footholds), TRUTH = the hidden state (true traits,
+// levels and strengths); the covert rows are covert.ts's terms on the same view. dangerView builds its readouts on siteActs and actSite, so the believed
 // table and the old readouts cannot drift. U-modes are left out of both readings (the engine rolls them as extra rows
 // of their mapped act; the player does not know which model carries one).
-import { controlOn, isRestricted, reviewOn, safeguardLines, type SafeguardLine } from './safeguards';
+import { isRestricted, labControlSetting, restrictMult, safeguardLines, type SafeguardLine } from './safeguards';
 import { AGENT_USES } from '../../../data/v2/agents';
 import { CHANNEL_AFFORD, COVERT_ACTS, DANGER_ACTS, MISUSE, type ActDef, type CovertActId } from '../../../data/v2/danger';
 import { WORK_TYPES, type WorkTypeId } from '../../../data/v2/workTypes';
 import { agentSplitShare, agentVersion, monitorVersion } from '../departments/agents';
-import { collusionTrait, productHazardMult, type MonitorStop } from '../models/products';
+import { productHazardMult } from '../models/products';
 import type { AgentUse, Deployment, DomainId, GameStateV2, ModelVersion, TraitId } from '../types';
 import { clamp01, versionById } from './common';
 import { safetyAgentVersion, safetyFleet } from './agents';
 import { exposureTerms } from './control';
-import { actTerms, actTheta, autonomyOf, dispositionOf, exfilTerms, internalScale, misuseHazards, siteOf, type Site } from './incidents';
+import { dayTerms, itemTerms, safetySabotage, SLOT_USE, type CovertTerms } from './covert';
+import { actTerms, actTheta, autonomyOf, dispositionOf, exfilTerms, fleetRestraint, internalScale, laneRestraint, misuseHazards, placeOf, productRestraint, siteOf, traitAct, type Site } from './incidents';
 import { useControl } from './oversight';
-import { catchFrom, oversightParts, range, Z90, type CovertRead, type SafetyView } from './safetyView';
+import { BELIEF, range, Z90, type SafetyView } from './safetyView';
+import { monitorStrength, placeStop, stopAt, type PlaceStop, type Restraint } from './stop';
 
 const YEAR = 365;
 /** Restricted status scales opportunity (incidents.ts siteOf), and usage and revenue by the same 0.3 (misuse reach through
@@ -82,23 +84,22 @@ export interface ActRow {
   kappa?: number;
 }
 
-/** The site the table reads: its deployment and model, the incidents.ts Site and the safeguard parts shared by every
- *  act (DangerRead's site fields). `catchOf(t)` = the catch on acts of trait t. */
+/** The site the table reads: its deployment and model, the incidents.ts Site (chances), the restraint it runs under and
+ *  the stop function's place parts (one site builder over the view, SPEC-HARM §2.3). Readout parts shared by every act:
+ *  containment (under a control protocol), human review's catch, the control protocol's miss multiplier, the monitor's
+ *  watched share and strength (watched × gap factor). */
 export interface ActSite {
   d: Deployment; v: ModelVersion; use?: AgentUse; site: Site; usage: number;
   layer: boolean; restricted: boolean; monitored: boolean;
-  contain: number; monitor: number; human: number; controlMiss: number;
-  catchOf: (t: TraitId) => number;
-  /** SR-12: the site's monitor in the one monitor formula (watched share, flag rate, acted-on rate, stop contribution);
-   *  products and internal lanes (undefined with no monitor, and on a fleet as incidents rolls it). */
-  monitorParts?: MonitorStop;
+  restraint: Restraint; ps: PlaceStop;
+  contain: number; monitor: number; human: number; controlMiss: number; watched: number;
 }
 
 /** A product (deployment id), an internal lane (use), or an internal fleet as incidents rolls it (internal deployment,
  *  model and usage: forEachIncidentSite). */
 export type ActTarget = { deploymentId: string } | { use: AgentUse } | { deploymentId: string; versionId: string; usage: number };
-/** control: undefined = as it is, true / false = the layer on / off; restrict: Restrict context applied (previews). core:
- *  the trait acts only (dangerView). */
+/** control: undefined = as it is, true / false = a control protocol on / off; restrict: Restrict context applied
+ *  (previews). core: the trait acts only (dangerView). */
 export interface ActOpts { control?: boolean; restrict?: boolean; core?: boolean }
 
 const liveInternal = (s: GameStateV2) => s.player.deployments.find((x) => x.channel === 'internal' && x.status !== 'withdrawn');
@@ -115,65 +116,39 @@ function laneUsage(s: GameStateV2, use: AgentUse): number {
   return total > 0 ? agentSplitShare(s, use) / total : 0;
 }
 
-/** The site's oversight read through the view: containment, the fleet's monitor strength, human review, control deferral and
- *  the catch on a trait (monitors and tools, human review, deferral). */
-function internalParts(s: GameStateV2, view: SafetyView, d: Deployment, v: ModelVersion, layer: boolean, rd: number) {
-  const p = oversightParts(s, view, v, { layer, aiShare: rd, miss: layer, review: reviewOn(d) });
-  return { contain: p.block, monitor: view.fleetMonitor(s, v), human: p.human, controlMiss: p.controlMiss, catchOf: (t: TraitId) => catchFrom(view.monitorCatch(s, v, t), p.human, p.controlMiss) };
-}
-
-/** The site of a target on a view (undefined when nothing runs there). */
-export function actSite(s: GameStateV2, target: ActTarget, view: SafetyView, o: ActOpts = {}): ActSite | undefined {
-  if ('use' in target) return laneSite(s, target.use, view, o);
+/** What the target is: its deployment, model, AI staff job, usage, chances and restraint today. */
+function targetOf(s: GameStateV2, target: ActTarget, view: SafetyView): { d: Deployment; v: ModelVersion; use?: AgentUse; usage: number; site: Site; restraint: Restraint } | undefined {
+  if ('use' in target) {
+    const v = agentVersion(s, target.use);
+    const d = liveInternal(s);
+    if (!v || !d || v.status === 'retired') return undefined;
+    const on = (s.player.split.routine + s.player.split.frontier) > 0 ? 1 : 0;
+    const usage = laneUsage(s, target.use) * (v.id === d.versionId ? on : 1);
+    const site: Site = { internal: true, scale: usage * internalScale(s) * restrictMult(d), autonomy: autonomyOf(WORK_TYPES[USE_WORK[target.use]].H), afford: CHANNEL_AFFORD.internal, rd: view.rdShare(s) };
+    return { d, v, use: target.use, usage, site, restraint: laneRestraint(s, target.use) };
+  }
   const d = s.player.deployments.find((x) => x.id === target.deploymentId);
   if (!d || d.status === 'withdrawn') return undefined;
-  if (d.channel !== 'internal') return productSite(s, d, view, o);
-  if (!('versionId' in target)) return undefined;
-  const v = versionById(s, target.versionId);
-  if (!v || v.status === 'retired') return undefined;
-  const layer = o.control ?? controlOn(d);
-  const base = siteOf(s, d, v, target.usage);
-  const restricted = isRestricted(d) || !!o.restrict;
-  const site: Site = { ...base, scale: base.scale * (o.restrict && !isRestricted(d) ? RESTRICT : 1) };
-  site.rd = view.rdShare(s); // UB-2: BELIEF reads the AI share of R&D labour as measured, not the true one
-  const p = internalParts(s, view, d, v, layer, site.rd);
-  site.contain = p.contain;
-  return { d, v, site, usage: target.usage, layer, restricted, monitored: true, ...p };
+  const v = versionById(s, 'versionId' in target ? target.versionId : d.versionId);
+  if (!v || v.status === 'retired' || (d.channel === 'internal') !== ('versionId' in target)) return undefined;
+  // RD-P10: a product's usage is the main model's share of the player's served tokens (billed usage, which the player sees).
+  const usage = 'usage' in target ? target.usage : view.usage(s, d, v);
+  return { d, v, usage, site: siteOf(s, d, v, usage, view), restraint: d.channel === 'internal' ? fleetRestraint(s, v) : productRestraint(s, d) };
 }
 
-function productSite(s: GameStateV2, d: Deployment, view: SafetyView, o: ActOpts): ActSite | undefined {
-  const v = versionById(s, d.versionId);
-  if (!v || v.status === 'retired') return undefined;
-  // RD-P10: the main model's share of the player's served tokens (billed usage, which the player sees), not servingShare.
-  const usage = view.usage(s, d, v);
-  const layer = o.control ?? controlOn(d);
-  const base = siteOf(s, d, v, usage);
+/** The site of a target on a view, with the previews' restraint edits (undefined when nothing runs there). */
+export function actSite(s: GameStateV2, target: ActTarget, view: SafetyView, o: ActOpts = {}): ActSite | undefined {
+  const t = targetOf(s, target, view);
+  if (!t) return undefined;
+  const { d, v } = t;
   const restricted = isRestricted(d) || !!o.restrict;
-  const contain = view.contain(s, v, layer);
-  const site: Site = { ...base, scale: base.scale * (o.restrict && !isRestricted(d) ? RESTRICT : 1), contain };
-  // SR-12: the product's monitor through the one monitor formula (watched share x flag rate x acted-on rate).
-  const m = d.monitorId && d.channel !== 'open' ? view.productMonitor(s, d, layer) : undefined;
-  const mon = m && m.watched > 0 ? m : undefined;
-  const catchOf = (t: TraitId) => (mon ? (collusionTrait(t) ? mon.stopColl : mon.stop) : 0);
-  return { d, v, site, usage, layer, restricted, monitored: !!mon, contain, monitor: mon?.stop ?? 0, human: 0, controlMiss: mon?.c.defer ?? 1, catchOf, monitorParts: mon };
-}
-
-function laneSite(s: GameStateV2, use: AgentUse, view: SafetyView, o: ActOpts): ActSite | undefined {
-  const v = agentVersion(s, use);
-  const d = liveInternal(s);
-  if (!v || !d || v.status === 'retired') return undefined;
-  const on = (s.player.split.routine + s.player.split.frontier) > 0 ? 1 : 0;
-  const usage = laneUsage(s, use) * (v.id === d.versionId ? on : 1);
-  const layer = o.control ?? controlOn(d);
-  const restricted = isRestricted(d) || !!o.restrict;
-  const rd = view.rdShare(s); // UB-2: BELIEF reads the AI share of R&D labour as measured, not the true one
-  const p = internalParts(s, view, d, v, layer, rd);
-  const site: Site = {
-    internal: true, scale: usage * internalScale(s) * (restricted ? RESTRICT : 1), autonomy: autonomyOf(WORK_TYPES[USE_WORK[use]].H),
-    afford: CHANNEL_AFFORD.internal, rd, contain: p.contain, wsl: s.player.security.wsl,
-  };
-  const monitored = !!monitorVersion(s, use);
-  return { d, v, use, site, usage, layer, restricted, monitored, ...p, monitorParts: monitored ? view.useMonitor(s, use) : undefined };
+  const site: Site = { ...t.site, scale: t.site.scale * (o.restrict && !isRestricted(d) ? RESTRICT : 1) };
+  const control = o.control === undefined ? t.restraint.control : o.control ? t.restraint.control ?? (d.channel === 'internal' ? labControlSetting(s) : 'defer10') : undefined;
+  const restraint: Restraint = { ...t.restraint, control };
+  const ps = placeStop(s, v, placeOf(s, d, view), restraint, view);
+  const human = ps.human ? ps.human.watched * ps.human.flagged : 0;
+  const watched = restraint.monitors.reduce((a, w) => Math.max(a, w.watched), 0);
+  return { d, v, use: t.use, site, usage: t.usage, layer: !!control, restricted, monitored: restraint.monitors.length > 0, restraint, ps, contain: ps.contain, monitor: monitorStrength(ps), human, controlMiss: ps.miss, watched };
 }
 
 function info(id: ActId) {
@@ -181,7 +156,7 @@ function info(id: ActId) {
   return { id, group: i?.group ?? 'misbehaviour', name: i?.name ?? id };
 }
 
-/** The trait acts (data DANGER_ACTS) at one site: E5's formula on the view's inputs. */
+/** The trait acts (data DANGER_ACTS) at one site: E5's formula on the view's inputs, the stop function's stop. */
 export function siteActs(s: GameStateV2, a: ActSite, view: SafetyView): ActRow[] {
   const { v, d, site } = a;
   const out: ActRow[] = [];
@@ -192,24 +167,22 @@ export function siteActs(s: GameStateV2, a: ActSite, view: SafetyView): ActRow[]
     const k = actTerms(s.hidden.timeline, def, x, level, site);
     const feat = site.internal || !d.features.length ? 1 : productHazardMult(s, d, t);
     const chances = k.opportunity * feat;
-    const c = a.catchOf(t);
+    const st = stopAt(a.ps, traitAct(t, def));
     const attempts = def.kappa * k.disposition * k.capability * chances * YEAR;
-    const stopRate = 1 - (1 - k.block) * (1 - c);
     const [lo, hi] = range(x, view.traitSd(s, v, t), dispositionOf);
     out.push({
       ...info(t), per: 'year', x, wouldTry: k.disposition, wouldTryLo: lo, wouldTryHi: hi, domain: def.domain, level, theta: actTheta(s.hidden.timeline, def), ableTo: k.capability,
-      chances, alpha: def.alpha, block: k.block, catch: c, stopRate, attempts, unstopped: attempts * (1 - stopRate), kappa: def.kappa,
+      chances, alpha: def.alpha, block: st.block, catch: st.caught, stopRate: st.stop, attempts, unstopped: attempts * (1 - st.stop), kappa: def.kappa,
     });
   }
   return out;
 }
 
-function covertRow(s: GameStateV2, id: CovertActId, r: CovertRead, per: 'year' | 'item'): ActRow {
-  const def = COVERT_ACTS[id];
-  const { t, level, x, lohi } = r;
+function covertRow(s: GameStateV2, t: CovertTerms, per: 'year' | 'item'): ActRow {
+  const def = COVERT_ACTS[t.act];
   const k = per === 'year' ? YEAR : 1;
   return {
-    ...info(id), per, x, wouldTry: t.disposition, wouldTryLo: lohi[0], wouldTryHi: lohi[1], domain: def.domain, level, theta: actTheta(s.hidden.timeline, def), ableTo: t.capability,
+    ...info(t.act), per, x: t.x, wouldTry: t.disposition, wouldTryLo: t.wouldTryLo, wouldTryHi: t.wouldTryHi, domain: def.domain, level: t.level, theta: actTheta(s.hidden.timeline, def), ableTo: t.capability,
     chances: t.opportunity, alpha: def.alpha, block: t.block, catch: t.catch, stopRate: t.oversight, attempts: t.attempts * k, unstopped: t.rate * k, kappa: def.kappa,
   };
 }
@@ -217,40 +190,37 @@ function covertRow(s: GameStateV2, id: CovertActId, r: CovertRead, per: 'year' |
 /** The covert, composite and escape rows of model v's internal work. */
 function labRows(s: GameStateV2, a: ActSite, view: SafetyView): ActRow[] {
   const { v } = a;
-  const out: ActRow[] = [covertRow(s, 'BACKDOOR', view.day(s, a, 'BACKDOOR'), 'year'), covertRow(s, 'HIDCOMP', view.day(s, a, 'HIDCOMP'), 'year')];
+  const out: ActRow[] = (['BACKDOOR', 'HIDCOMP'] as const).map((id) => covertRow(s, dayTerms(s, v, id, a.usage, view, true, a), 'year'));
   // Item acts: safety sabotage when v runs the safety work; steering and successor steering on the R&D parts v does
   // (the largest part's terms; per-item probabilities do not add across parts).
   if (safetyAgentVersion(s, 'safetyRe')?.id === v.id) {
-    const share = safetyFleet(s, 'safetyRe').aiShare;
-    if (share > 0) out.push(covertRow(s, 'SAFSAB', view.item(s, v, 'SAFSAB', share, WORK_TYPES.SAF_EXP.H), 'item'));
+    const t = safetySabotage(s, safetyFleet(s, 'safetyRe').aiShare, 1, undefined, view);
+    if (t) out.push(covertRow(s, t, 'item'));
   }
   const parts = view.rdParts(s).filter((p) => p.v.id === v.id).sort((x, y) => y.share - x.share);
-  if (parts[0]) for (const id of ['STEER', 'SUCCSTEER'] as const) out.push(covertRow(s, id, view.item(s, v, id, parts[0].share, WORK_TYPES[parts[0].slot].H), 'item'));
-  // The composite row: E9's exposure Mis * (1 - O_eff) * (1 + F) (control.ts exposureTerms on the view, with the Mis band).
+  if (parts[0]) for (const id of ['STEER', 'SUCCSTEER'] as const) out.push(covertRow(s, itemTerms(s, v, id, parts[0].share, WORK_TYPES[parts[0].slot].H, { use: SLOT_USE[parts[0].slot], view }), 'item'));
+  // The composite row: E9's exposure Mis · (1 − stop) · (1 + F) (control.ts exposureTerms on the view, with the Mis band).
   const c = exposureTerms(s, v, view);
   const { lo, hi } = view.mis(s, v);
   out.push({
     ...info('TAKEOVER'), per: 'exposure', x: c.mis, wouldTry: c.mis, wouldTryLo: lo, wouldTryHi: hi, level: view.level(s, v), theta: 0, ableTo: 1,
-    chances: 1 + c.F, alpha: 1, block: c.oEff, catch: 0, stopRate: c.oEff, attempts: c.mis * (1 + c.F), unstopped: c.exposure,
+    chances: 1 + c.F, alpha: 1, block: c.block, catch: c.caught, stopRate: c.oEff, attempts: c.mis * (1 + c.F), unstopped: c.exposure,
   });
-  // Copies itself out (E25's exfiltration hazard on v's fleet; BELIEF: estimates, measured CYBER, believed containment,
-  // no backdoor reach the lab cannot see).
-  const cyber = view.domainLevel(s, v, 'CYBER');
-  const e = exfilTerms(s, v, view.exfil(s, v, a.contain));
-  const stop = 1 - (1 - e.secBlock) * (1 - e.contain) * e.gate;
+  // Copies itself out (the escape act on v's fleet, on the view).
+  const e = exfilTerms(s, v, view);
   const sdOf = (t: TraitId, k: number) => clamp01(view.trait(s, v, t) + k * Z90 * view.traitSd(s, v, t));
   const [elo, ehi] = [-1, 1].map((k) => sdOf('POWER', k) * (1 + 4 * sdOf('SCHEME', k)));
   out.push({
-    ...info('EXFIL'), per: 'year', x: e.disposition, wouldTry: e.disposition, wouldTryLo: elo, wouldTryHi: ehi, domain: 'CYBER', level: cyber, theta: 10, ableTo: e.capability,
-    chances: e.opportunity, alpha: 1, block: stop, catch: 0, stopRate: stop, attempts: (e.p > 0 ? e.p / ((1 - e.secBlock) * (1 - e.contain) * e.gate) : 0) * YEAR, unstopped: e.p * YEAR,
+    ...info('EXFIL'), per: 'year', x: e.disposition, wouldTry: e.disposition, wouldTryLo: elo, wouldTryHi: ehi, domain: 'CYBER', level: view.domainLevel(s, v, 'CYBER'), theta: 10, ableTo: e.capability,
+    chances: e.opportunity, alpha: 1, block: e.block, catch: 1 - (1 - e.stop) / Math.max(1e-12, 1 - e.block), stopRate: e.stop, attempts: e.attempts * YEAR, unstopped: e.attempts * (1 - e.stop) * YEAR,
   });
   return out;
 }
 
-/** Misuse by people on a product (misuseHazards; BELIEF: measured levels and believed classifier strength). */
+/** Misuse by people on a product (misuseHazards on the view: levels and classifier strength). */
 function misuseRows(s: GameStateV2, a: ActSite, view: SafetyView): ActRow[] {
   const { v, d } = a;
-  const rows = misuseHazards(s, v, d, view.misuse(s, v));
+  const rows = misuseHazards(s, v, d, view, a.ps);
   return rows.map((r) => {
     const id = r.domain === 'BIO' ? 'MISUSE_BIO' : 'MISUSE_CYBER';
     const attempts = MISUSE.kappa * r.disposition * r.capability * r.opportunity * YEAR;
@@ -262,8 +232,8 @@ function misuseRows(s: GameStateV2, a: ActSite, view: SafetyView): ActRow[] {
   });
 }
 
-/** SR-13: `guards` = the site's safeguard items in player terms (stop contribution, Slowdown, compute, people); with
- *  the monitor they make every row's Stop rate through one rule, 1 - Π (1 - stop_i) (safety/safeguards.ts). */
+/** SR-13: `guards` = the site's safeguard items in player terms (Slowdown, compute, people); their stop is in every
+ *  row's Stop rate through the one stop function. */
 export interface ActTable { site: ActSite; rows: ActRow[]; guards: SafeguardLine[] }
 
 /** The harmful-acts table of one target on a view: the trait acts, then (internal) the covert, composite and escape rows,
@@ -278,5 +248,19 @@ export function actTable(s: GameStateV2, target: ActTarget, view: SafetyView, o:
     if (m !== undefined) r.measured = m;
   }
   const gap = a.use ? useControl(s, a.v, monitorVersion(s, a.use), true, view.believed).gapOom : undefined;
-  return { site: a, rows, guards: safeguardLines(a.d, { block: a.contain, human: a.human, gapOom: gap, humanShare: a.site.internal ? 1 - a.site.rd : 0 }) };
+  return { site: a, rows, guards: safeguardLines(a.d, { gapOom: gap, humanShare: a.site.internal ? 1 - a.site.rd : 0 }) };
+}
+
+/** A believed monitor readout on an AI staff job or a product (Lab › AI staff, SAFETY › Safeguards, Products): the
+ *  monitor's watched share, its flag (B1's rule with control) on an ordinary act and on a scheming-type act (lower when
+ *  it is of the watched model's family), its stop (watched × flag × acted on), its gap and family. */
+export interface MonitorRead { watched: number; flag: number; flagColl: number; stop: number; stopColl: number; gap: number; copy: boolean; strength: number }
+const NO_MONITOR: MonitorRead = { watched: 0, flag: 0, flagColl: 0, stop: 0, stopColl: 0, gap: 0, copy: false, strength: 0 };
+export function monitorRead(s: GameStateV2, target: ActTarget, view: SafetyView = BELIEF): MonitorRead {
+  const a = actSite(s, target, view, { core: true });
+  if (!a || !a.monitored) return NO_MONITOR;
+  const m0 = stopAt(a.ps, { kind: 'misbehaviour', trait: 'RH' }).watchers.find((w) => w.who === 'monitor');
+  const m1 = stopAt(a.ps, { kind: 'covert', trait: 'SCHEME' }).watchers.find((w) => w.who === 'monitor');
+  if (!m0 || !m1) return NO_MONITOR;
+  return { watched: m0.watched, flag: m0.flagged, flagColl: m1.flagged, stop: m0.caught, stopColl: m1.caught, gap: m0.gapOom, copy: m0.copy, strength: a.monitor };
 }

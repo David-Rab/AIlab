@@ -5,22 +5,19 @@
 // of x; a 400-Elo gap (Engels et al. 2025) is OOM_PER_400_ELO of them (data/v2/oversight.ts states the conversion).
 // This replaces every read of the research multiplier M (v2's mAtLevel / versionM, now deleted) in the safety code.
 //
-// The hooks for later tasks (E4 successor pull, E7 covert acts measured against the overseer's level):
-//   oversightGap(w, L_overseen, L_overseer)   gap in OOM, levels and Elo
-//   monitorCatchAt(gapOom)                    a monitor's catch rate at that gap (Engels Backdoor Code)
-//   internalOversight(s, v, trait)            (safety/incidents.ts) the internal fleet's oversight of model v: monitor,
-//                                             human review, control deferral and containment, as one readout
+//   oversightGap(w, L_overseen, L_overseer)   gap in OOM, levels and Elo (readouts)
+//   monitorCatchAt(gapOom)                    a monitor's catch rate at that gap (Engels Backdoor Code; core/traitInputs)
+// Every stop (watchers, control on the monitors' flags, containment) is the one stop function's (safety/stop.ts); the
+// control protocol here is its cost: usefulness and tax.
 import { controlTerms, labControlSetting } from './safeguards';
+import { controlMissMult } from './stop';
 import type { ControlSetting } from '../types';
 
-import {
-  CONTROL_GAP_FULL, ELO_PER_OOM, GREENBLATT_TM, HUMAN_REVIEW_L,
-} from '../../../data/v2/oversight';
+import { CONTROL_GAP_FULL, ELO_PER_OOM } from '../../../data/v2/oversight';
 import { gV0, oomOfLevel } from '../core/capScale';
 import { measuredLOf } from '../models/labs';
 import { AGENT_USES } from '../../../data/v2/agents';
 import type { GameStateV2, ModelVersion, TimelineWorld } from '../types';
-import { gapFactor } from '../core/traitInputs';
 
 /** TRUE capability of a version in OOM above V0: its true G − G_V0 (RD-U02: reads G instead of λ⁻¹(λ(G)), which capped
  *  every model past the ASI knot at one value). Equal to the old value on λ ∈ [0, 15). Engine only. */
@@ -49,20 +46,7 @@ export function oversightGap(w: TimelineWorld, overseenL: number, overseerL: num
   return { oom, levels: Math.max(0, overseenL - overseerL), elo: oom * ELO_PER_OOM };
 }
 
-/** Human review's factor on model v (TRUE level): 1 while the model is no more capable than expert humans (L 10), then
- *  the monitor rule on the gap. */
-export function humanReviewFactor(s: GameStateV2, v: ModelVersion): number {
-  return gapFactor(oversightGap(s.hidden.timeline, v.Lg, HUMAN_REVIEW_L).oom);
-}
-
 // ───────────────────────────── control tax (Greenblatt et al. 2023) ─────────────────────────────
-
-function lerpTable(d: number, key: 'safety' | 'usefulness'): number {
-  const T = GREENBLATT_TM;
-  if (d <= T[0].d) return T[0][key];
-  for (let i = 0; i < T.length - 1; i++) if (d <= T[i + 1].d) return T[i][key] + ((T[i + 1][key] - T[i][key]) * (d - T[i].d)) / (T[i + 1].d - T[i].d);
-  return T[T.length - 1][key];
-}
 
 /** Whether any of the lab's internal work runs under control protocols (RD-A06: the AG07 control layer is set per agent
  *  package; before, one flag on the internal deployment stood for every internal use). */
@@ -77,7 +61,7 @@ export interface ControlReadout {
   /** AI labour kept (multiplier on the use's effective AI labour) and the tax 1 − usefulness. */
   usefulness: number;
   tax: number;
-  /** Multiplier on the share of acts that slip past the monitors (Greenblatt's safety at d vs at 0). */
+  /** Multiplier on the monitors' misses (stop.ts controlMissMult: Greenblatt's safety at d vs at 0). */
   missMult: number;
   /** Gap watched model − trusted model (OOM) that sets the per-deferral loss. */
   gapOom: number;
@@ -87,7 +71,7 @@ export const NO_CONTROL: ControlReadout = { on: false, defer: 0, usefulness: 1, 
 
 /**
  * Control protocol on a watched model with a trusted model (MODEL-V3 §11.6, research/20 F4): trusted monitoring with
- * defer-to-trusted at d = CONTROL_DEFER. Usefulness = U(0) − (U(0) − U(d)) · min(1, gap ÷ 1 OOM) (Greenblatt's
+ * defer-to-trusted at the setting's share (safeguards.ts CONTROL_SETTINGS). Usefulness = U(0) − (U(0) − U(d)) · min(1, gap ÷ 1 OOM) (Greenblatt's
  * table: 97% at d = 0 for audits and false alarms, 93% at d = 10% with GPT-3.5 trusted for GPT-4, about 1 OOM weaker;
  * deferring to a model as capable as the watched one loses nothing extra). Acts slipping past the monitor × (1 −
  * S(d)) ÷ (1 − S(0)) = 0.17/0.38. With no trusted model the deferred actions go to humans: the full loss.
@@ -96,10 +80,8 @@ export function controlProtocol(gapOom: number | undefined, setting: ControlSett
   // SR-13: the control-protocol safeguard's setting (safety/safeguards.ts CONTROL_SETTINGS: Greenblatt's 10% / 20%
   // deferral rows, Ctrl-Z resampling); Slowdown = tax.
   const t = controlTerms(setting, gapOom, CONTROL_GAP_FULL);
-  return { on: true, defer: t.deferShare, usefulness: t.usefulness, tax: t.slowdown, missMult: t.missMult, gapOom: gapOom ?? CONTROL_GAP_FULL };
+  return { on: true, defer: t.deferShare, usefulness: t.usefulness, tax: t.slowdown, missMult: controlMissMult(setting), gapOom: gapOom ?? CONTROL_GAP_FULL };
 }
-/** Greenblatt's table at deferral d (kept for readouts that sweep d). */
-export const greenblattAt = lerpTable;
 
 /** Control on one internal use (its model watched, its monitor the trusted model; a copy of itself = no gap). True
  *  levels (Lg): the usefulness tax applies to the lab's work; `believed` (readouts) reads the measured levels (RD-M01

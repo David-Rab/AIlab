@@ -6,9 +6,8 @@
 // the real control lever on sabotage of safety work:
 //   staff   q × SPOT_COST × the human heads the AI's share of the engineers' work would take (A · H · heads over SAF_EXP
 //           only: tests can be re-checked, ideas cannot), the 'spotCheck' need in the safety needs list (SR-21); served share σ = got ÷ demand;
-//   catch   a sabotaged item in the re-checked sample is caught by the human reviewer as human review catches acts in
-//           the work humans do (HUMAN_REVIEW × the reviewer's gap factor, model v3 E6): spot = q·σ · HUMAN_REVIEW · gap;
-//           SAFSAB's catch becomes 1 − (1 − catch)(1 − spot) (covert.ts safetySabotage);
+//   catch   the spot-checks are a watcher in the one stop function (stop.ts): watched q·σ, flagged = the verifiability of
+//           the work's kind × the reviewer's gap factor (model v3 E6), on SAFSAB items (covert.ts safetySabotage);
 //   validation  an AI-assisted validation of a false (sabotaged) instrument: each planted case is re-run by humans with
 //           probability q·σ and then finds what the instrument really finds (validation.ts), so a spot-checked false
 //           instrument shows found below its expected recall.
@@ -16,14 +15,12 @@
 // Each safety job records its AI share, the served spot-check share, its expected result (beliefs before the job's own
 // evidence) and its observed result (types.ts SafJobResult): a gap is evidence read by the player, never a truth leak.
 import type { AgendaId, GameStateV2, ModelVersion, SafJobResult } from '../types';
-import { HUMAN_REVIEW } from '../../../data/v2/danger';
 import { WORK_TYPES } from '../../../data/v2/workTypes';
 import { safetyLabour } from '../departments/workfit';
 import { clamp01 } from './common';
 import { lineLabour, needServed } from './lineProjects';
-import { humanReviewFactor, oversightGap } from './oversight';
-import { gapFactor } from '../core/traitInputs';
-import { HUMAN_REVIEW_L } from '../../../data/v2/oversight';
+import { BELIEF } from './safetyView';
+import { NO_RESTRAINT, stop } from './stop';
 
 /** The spot-check choices (share of AI-done safety work humans re-check). */
 export const SPOT_SHARES = [0, 0.02, 0.1] as const;
@@ -48,16 +45,11 @@ export function spotShare(s: GameStateV2): number {
   return q > 0 ? q * needServed(s, 'spotCheck') : 0;
 }
 
-/** Catch of a sabotaged AI safety work item by the spot-checks (on model v, the one doing the work), at share `q`
- *  in effect (default today's). */
-export function spotCatch(s: GameStateV2, v: ModelVersion, q = spotShare(s)): number {
-  return clamp01(q * HUMAN_REVIEW * humanReviewFactor(s, v));
-}
-
-/** The lab's estimate of spotCatch (previews, readouts): the reviewer's gap at the model's MEASURED level. */
+/** The lab's estimate of what spot-checks at share `q` in effect (default today's) catch of sabotaged AI safety work by
+ *  model v (previews, readouts): the stop function on the belief view with the spot-checks as the only watcher, on
+ *  tests (the safety engineers' work), before any backdoor reach. */
 export function believedSpotCatch(s: GameStateV2, v: ModelVersion, q = spotShare(s)): number {
-  const L = v.evals.measuredL ?? 0;
-  return clamp01(q * HUMAN_REVIEW * gapFactor(oversightGap(s.hidden.timeline, L, HUMAN_REVIEW_L).oom));
+  return stop(s, { kind: 'covert', trait: 'SAND' }, { internal: true, humanShare: 0, work: 'BB' }, v, { ...NO_RESTRAINT, spot: q }, BELIEF).caught0;
 }
 
 /** AI share of a safety job's work: a line's (stage-weighted), a validation or case (the safety experiments' A; 0 when

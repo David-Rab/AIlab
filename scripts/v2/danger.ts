@@ -5,8 +5,11 @@ import { DANGER_ACTS, MISUSE } from '../../src/data/v2/danger';
 import { defaultSetupV2, newGame } from '../../src/engine/v2/core/init';
 import { resetWorkContext } from '../../src/engine/v2/departments/workfit';
 import {
-  actCapability, actTheta, aiRdShare, capabilityOf, dangerOf, deploymentRows, exfiltrationHazard, forEachIncidentSite, modelHazards, type DangerRow, type Site,
+  actCapability, actTheta, aiRdShare, capabilityOf, dangerOf, deploymentRows, exfiltrationHazard, forEachIncidentSite, modelHazards, siteStop, traitAct, type DangerRow, type Site,
 } from '../../src/engine/v2/safety/incidents';
+import { NO_RESTRAINT, stop, stopAt } from '../../src/engine/v2/safety/stop';
+import { TRUTH, type SafetyView } from '../../src/engine/v2/safety/safetyView';
+import type { ActDef } from '../../src/data/v2/danger';
 import type { Deployment, DomainId, GameStateV2, ModelVersion, TraitId } from '../../src/engine/v2/types';
 import { check, finish } from './lib';
 import { alignOf } from '../../src/engine/v2/safety/align';
@@ -18,7 +21,8 @@ const dep = (s: GameStateV2, ch: Deployment['channel']) => s.player.deployments.
 const row = (rows: DangerRow[], k: TraitId) => rows.find((r) => r.source === k);
 const rate = (rows: DangerRow[], k: TraitId) => row(rows, k)?.rate ?? 0;
 const YEAR = 365.25;
-const site = (o: Partial<Site> = {}): Site => ({ internal: true, scale: 1, autonomy: 0.75, afford: 1, rd: 0.2, contain: 0, wsl: 2.4, ...o });
+const site = (o: Partial<Site> = {}): Site => ({ internal: true, scale: 1, autonomy: 0.75, afford: 1, rd: 0.2, ...o });
+const noBlock = () => 0;
 const misaligned = (s: GameStateV2, v: ModelVersion, x: number) => { for (const t of Object.keys(DANGER_ACTS) as TraitId[]) alignOf(s, v.id).traitsTrue[t] = x; alignOf(s, v.id).uModes = []; };
 
 // ───────────── capability: rate rises with the act's domain level at fixed disposition ─────────────
@@ -68,8 +72,8 @@ const misaligned = (s: GameStateV2, v: ModelVersion, x: number) => { for (const 
   check(Math.abs(r(chat, 'POWER').rate / c0 - Math.pow(32, 0.1)) < 1e-6, 'opportunity: 32× the serving copies raises the rate ≈ 32^0.1 = 1.41× (sublinear)',
     `×${(r(chat, 'POWER').rate / c0).toFixed(2)}`);
   // AI share of the lab's R&D raises sabotage opportunity (and only for R&D acts).
-  const lo = modelHazards(s.hidden.timeline, alignOf(s, v.id).traitsTrue, v.domains, site({ rd: 0.2 }));
-  const hi = modelHazards(s.hidden.timeline, alignOf(s, v.id).traitsTrue, v.domains, site({ rd: 0.8 }));
+  const lo = modelHazards(s.hidden.timeline, alignOf(s, v.id).traitsTrue, v.domains, site({ rd: 0.2 }), noBlock);
+  const hi = modelHazards(s.hidden.timeline, alignOf(s, v.id).traitsTrue, v.domains, site({ rd: 0.8 }), noBlock);
   const h = (rows: typeof lo, k: TraitId) => rows.find((x) => x.source === k)?.h ?? 0;
   check(Math.abs(h(hi, 'SAND') / h(lo, 'SAND') - 4) < 1e-9 && h(hi, 'POWER') === h(lo, 'POWER'),
     'opportunity: AI R&D share 0.2 → 0.8 raises research sabotage ×4 (overreach unchanged)');
@@ -113,22 +117,27 @@ const misaligned = (s: GameStateV2, v: ModelVersion, x: number) => { for (const 
     `RH ${(rate(none, 'RH') * YEAR).toFixed(3)} → ${(rate(mon, 'RH') * YEAR).toFixed(3)}/yr`);
   check(rate(mon, 'COLLUDE') > rate(mon, 'RH') * (row(mon, 'COLLUDE')!.attempts / row(mon, 'RH')!.attempts) * 1.5,
     'oversight: a same-lineage monitor lets collusion-relevant acts through more often');
-  // Containment (control layer) blocks: lower attempts that get through.
-  const lo = modelHazards(s.hidden.timeline, alignOf(s, v.id).traitsTrue, v.domains, site({ contain: 0 }));
-  const hi = modelHazards(s.hidden.timeline, alignOf(s, v.id).traitsTrue, v.domains, site({ contain: 0.6 }));
-  const h = (rows: typeof lo, k: TraitId) => rows.find((x) => x.source === k)?.h ?? 0;
-  check(Math.abs(h(hi, 'CONCEAL') / h(lo, 'CONCEAL') - 0.4) < 1e-9, 'oversight: containment 0.6 blocks 60% of every act');
-  const w1 = modelHazards(s.hidden.timeline, alignOf(s, v.id).traitsTrue, v.domains, site({ wsl: 1 }));
-  const w5 = modelHazards(s.hidden.timeline, alignOf(s, v.id).traitsTrue, v.domains, site({ wsl: 5 }));
-  check(h(w5, 'SCHEME') < h(w1, 'SCHEME') && h(w5, 'POWER') < h(w1, 'POWER') && h(w5, 'RH') === h(w1, 'RH'),
+  // Blocks (the stop function, safety/stop.ts): containment under a control protocol blocks every act; weight security
+  // the escape-like ones. A view with containment 0.6 and no footholds; no watchers.
+  const view: SafetyView = { ...TRUTH, contain: () => 0.6, footholds: () => ({ hiddenCompute: 0, copies: 0, steered: 0, suspected: 0, unfoundF: 0, unfoundReach: 0, F: 0, reach: 0 }) };
+  const blockOf = (k: TraitId, control: boolean) => stop(s, traitAct(k, DANGER_ACTS[k] as ActDef), { internal: true, humanShare: 0 }, v, { ...NO_RESTRAINT, control: control ? 'defer10' : undefined }, view).block;
+  s.player.security.wsl = 0;
+  check(Math.abs(blockOf('CONCEAL', true) - 0.6) < 1e-9 && blockOf('CONCEAL', false) === 0, 'oversight: containment 0.6 under a control protocol blocks 60% of every act (none without one)');
+  s.player.security.wsl = 1;
+  const b1 = { SCHEME: blockOf('SCHEME', false), POWER: blockOf('POWER', false), RH: blockOf('RH', false) };
+  s.player.security.wsl = 5;
+  check(blockOf('SCHEME', false) > b1.SCHEME && blockOf('POWER', false) > b1.POWER && blockOf('RH', false) === b1.RH && b1.RH === 0,
     'oversight: weight security blocks escape-like acts (scheming, overreach) and nothing else');
-  // Human review: less AI share of R&D → more of the work done (and reviewed) by humans → more caught inside the lab.
+  // Human review (a watcher of the stop function): less AI share of R&D → more of the work done (and reviewed) by humans
+  // → more caught inside the lab.
   const d = dep(s, 'internal');
-  const c0 = row(dangerOf(s, d, v, 1), 'RH')!.catch;
-  s.player.split.routine *= 0.01; s.player.split.frontier *= 0.01;
+  if (!d.guards?.some((g) => g.kind === 'review')) d.guards = [...(d.guards ?? []), { kind: 'review', since: 0 }];
+  const humanCaught = () => stopAt(siteStop(s, d, v, TRUTH), traitAct('RH', DANGER_ACTS.RH as ActDef)).watchers.find((w) => w.who === 'human')?.caught ?? 0;
+  const c0 = humanCaught();
+  s.player.split.routine *= 0.01; s.player.split.frontier *= 0.01; s.player.split.engineering *= 0.01;
   resetWorkContext(s);
-  const c1 = row(dangerOf(s, d, v, 1), 'RH')!.catch;
-  check(c1 > c0, 'oversight: human review rises as humans do more of the R&D', `catch ${c0.toFixed(3)} → ${c1.toFixed(3)}`);
+  const c1 = humanCaught();
+  check(c0 > 0 && c1 > c0, 'oversight: human review rises as humans do more of the R&D', `human review's catch ${c0.toFixed(3)} → ${c1.toFixed(3)}`);
 }
 
 // ───────────── a low-capability misaligned model has low severe-incident rates ─────────────

@@ -31,7 +31,7 @@ const json = (x: unknown) => JSON.stringify(x, (_k, v) => (typeof v === 'number'
 function plain(t: ActTable | undefined) {
   if (!t) return null;
   const { site: a } = t;
-  return { rows: t.rows, guards: t.guards, site: { usage: a.usage, layer: a.layer, contain: a.contain, monitor: a.monitor, human: a.human, controlMiss: a.controlMiss, scale: a.site.scale, autonomy: a.site.autonomy, afford: a.site.afford, rd: a.site.rd, monitored: a.monitored } };
+  return { rows: t.rows, guards: t.guards, site: { usage: a.usage, layer: a.layer, contain: a.contain, monitor: a.monitor, human: a.human, controlMiss: a.controlMiss, watched: a.watched, scale: a.site.scale, autonomy: a.site.autonomy, afford: a.site.afford, rd: a.site.rd, monitored: a.monitored } };
 }
 
 /** Every act table the lab reads: each product, each internal fleet, each internal lane. */
@@ -53,9 +53,10 @@ function tables(s: GameStateV2, view: SafetyView) {
 function readings(s: GameStateV2, view: SafetyView) {
   const models = s.player.models.versions.map((v) => ({
     id: v.id,
-    traits: TRAIT_IDS.map((t) => [view.trait(s, v, t), view.traitSd(s, v, t), view.monitorCatch(s, v, t), view.fleetMonitor(s, v, t)]),
+    traits: TRAIT_IDS.map((t) => [view.trait(s, v, t), view.traitSd(s, v, t), view.legible(s, v, t), view.probe(s, v, t)]),
     mis: view.mis(s, v), level: view.level(s, v), levels: DOMS.map((d) => view.domainLevel(s, v, d)),
-    contain: view.contain(s, v, true), human: view.humanFactor(s, v), footholds: view.footholds(s, v), exposure: exposureTerms(s, v, view),
+    contain: view.contain(s, v), gate: view.gate(s), footholds: view.footholds(s, v), exposure: exposureTerms(s, v, view),
+    parts: view.rdParts(s).map((p) => [p.slot, p.v.id, p.share]),
   }));
   return json({ rdShare: view.rdShare(s), models, tables: tables(s, view) });
 }

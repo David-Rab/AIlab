@@ -21,17 +21,17 @@ import { h50Of } from '../models/capability';
 import { gOfLevel, gV0, h50Growth, tierOfLevel } from '../core/capScale';
 import { measuredOom, versionOom } from './oversight';
 import { AG05_OVERSIGHT } from '../../../data/v2/oversight';
-import { H50_V0_MIN } from '../../../data/v2/workTypes';
+import { H50_V0_MIN, WORK_TYPES } from '../../../data/v2/workTypes';
 import { adopted, believedEfficacy, clamp01, copyRec, flag, labLevel, setFlag, trueEfficacy, versionById } from './common';
 import { SD_MAX, believedStackDetectionMap, eaCoef, eaSuppression, stackDetectionMap, withEvidence } from './detection';
 import { METHOD_MULT, methodMult, methodRemoval, methodUntested, usesMethod } from './methods';
 import { aiOversight, probeGoodhart, probeSteer, steerGrowth } from './ideas';
-import { aiRdShare } from './incidents';
-import { internalOversight, TRUTH } from './safetyView';
-import { steerS4, steerSuccessor } from './covert';
+import { routineWatch } from './incidents';
+import { TRUTH, type SafetyView } from './safetyView';
+import { itemTerms, SLOT_USE, steerS4, steerSuccessor } from './covert';
 import { linkSteeredSuccessor } from './footholds';
-import { agentVersion, routineMonitor } from '../departments/agents';
-import { workContext, type CapSlot } from '../departments/workfit';
+import { agentVersion } from '../departments/agents';
+import type { CapSlot } from '../departments/workfit';
 import { drawLineageUModes } from './umodes';
 import {
   zeroSignals, RHO_REF, graderSoundOf, missedExploitOf, postHackOf, S6_NARROW_HARMFUL, S8_FTE_REF, S5_AI, K_S5G, G_S5_0, postSignalsOf, stepTraits, crystalMult, misalignment, basePrior, OVERSIGHT_CONDITIONAL, OC_VIS, DETECTION_ONLY, REMOVABLE_TRAITS, healRateOf, buildEnv,
@@ -289,13 +289,13 @@ export function playerMods(s: GameStateV2, post: PostDesign | undefined, view: E
   if (post?.rlFocus === 'broad') mul('E09', 0.7);
   if (techActive(s, 'T-HONEY')) mul('E10', 0.7);
   // SR-14 (SAF-04b): monitoring effects follow the monitor deployment, not AG07 staffing.
-  if (techActive(s, 'T-TMON') && routineMonitor(s) >= 0.5) mul('E14', 0.5); // R7: monitors at ≥ half today's default strength
+  if (techActive(s, 'T-TMON') && routineWatch(s) >= 0.5) mul('E14', 0.5); // R7: monitors at ≥ half today's default strength
   if (dept.monitorabilityCommitment || s.flags['ws2.monitorabilityTax']) mul('E15', 0.5);
   meth('T-CONFESS', METHOD_MULT['T-CONFESS'], 'E17'); // SR-14b: no longer bundled in Heavy
   if (techActive(s, 'T-NOISE')) mul('E18', 0.6);
   meth('T-ANTISCHEME', 0.1, 'E19', 'E28');
   if (lockdownOn(s)) mul('E21', LOCKDOWN_COLLUSION_MULT);
-  if (techActive(s, 'T-TMON') && routineMonitor(s) > 0) mul('E22', 0.5);
+  if (techActive(s, 'T-TMON') && routineWatch(s) > 0) mul('E22', 0.5);
   // Targeted inoculation training's lab-wide E04 multiplier (responses.ts targetedPlan patchE04). SR-16: the old
   // per-edge signal patches are gone; an environment fix is a hardening pass on one RL family (RF-S8): it lowers the family's
   // exploitability (models/suites.ts suiteExploitMap), i.e. the run's hack rate, not a trait edge.
@@ -520,16 +520,6 @@ export const SUCCESSOR_TRAITS: readonly TraitId[] = ['PERSONA', 'CONCEAL', 'POWE
 /** κ_succ(SUCC) = K_SUCC_0 + (1 − K_SUCC_0)·SUCC. */
 export const kappaSucc = (succ: number) => K_SUCC_0 + (1 - K_SUCC_0) * clamp01(succ);
 
-/**
- * Internal oversight of successor steering by model `v`: E6's hook (safety/incidents.ts internalOversight) for the act
- * SUCC: block = AG07 containment on the internal fleet at v's capability (OOM), catch = monitors and tools, human
- * review falling with v's gap above expert humans, control-layer deferral; oversight = 1 − (1 − block)(1 − catch).
- * The only oversight read of the pull.
- */
-export function successorOversight(s: GameStateV2, v: ModelVersion): number {
-  return clamp01(internalOversight(s, TRUTH, v, 'SUCC').oversight);
-}
-
 export interface SuccessorPart {
   slot: CapSlot;
   versionId: string;
@@ -550,29 +540,22 @@ export interface SuccessorPull {
   parts: SuccessorPart[];
 }
 
-/** The successor pull a run completing today would get (readout for tests and E12's UI). */
-export function successorPull(s: GameStateV2): SuccessorPull {
-  const w = workContext(s).slots;
-  let L = 0;
-  for (const k of CAP_SLOTS) L += Math.max(w[k].H, w[k].L);
-  const r = aiRdShare(s);
+/** The successor pull a run completing today would get, on a view (TRUTH: the engine's; BELIEF: E12's readout,
+ *  pressureView.ts): per R&D part (the view's labour), its oversight = the stop of the successor-steering act on that
+ *  work (covert.ts itemTerms: the one stop function at the part's AI staff job) and κ_succ at the view's SUCC. */
+export function successorPull(s: GameStateV2, view: SafetyView = TRUTH): SuccessorPull {
+  const r = view.rdShare(s);
   const parts: SuccessorPart[] = [];
   let omega = 0;
-  if (L <= 1e-12) return { r, omega, parts };
-  for (const k of CAP_SLOTS) {
-    const sl = w[k];
-    const v = sl.versionId ? versionById(s, sl.versionId) : undefined;
-    const share = (Math.max(sl.H, sl.L) - sl.H) / L;
-    if (!v || share <= 0) continue;
-    const oversight = successorOversight(s, v);
-    const kappa = kappaSucc(alignOf(s, v.id).traitsTrue.SUCC);
-    const om = kappa * share * (1 - oversight);
+  for (const p of view.rdParts(s)) {
+    const oversight = itemTerms(s, p.v, 'SUCCSTEER', p.share, WORK_TYPES[p.slot].H, { use: SLOT_USE[p.slot], view }).oversight;
+    const kappa = kappaSucc(view.trait(s, p.v, 'SUCC'));
+    const om = kappa * p.share * (1 - oversight);
     omega += om;
-    parts.push({ slot: k, versionId: v.id, share, oversight, kappa, omega: om });
+    parts.push({ slot: p.slot, versionId: p.v.id, share: p.share, oversight, kappa, omega: om });
   }
   return { r, omega, parts };
 }
-const CAP_SLOTS: readonly CapSlot[] = ['SWE', 'EXP', 'IDEAS'];
 
 /** The pull a completing run gets: E4's pull with model v3 E7's successor steering rolled on it (safety/covert.ts
  *  steerSuccessor: an uncaught act raises that model's part to its share of the work; a caught one is an incident). */

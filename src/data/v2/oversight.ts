@@ -71,17 +71,6 @@ export const DECAY_KAPPA = 0.27;
 /** OOM of headroom one v2 "M½ doubling" of tool upkeep or one ×0.5 negative result was worth: log10(2)/κ. */
 export const OOM_PER_HALVING = Math.log10(2) / DECAY_KAPPA;
 
-/** Control protocols at deployment (MODEL-V3 §11.6, research/20 F4): Greenblatt et al. 2023 [P] trusted monitoring with
- *  defer-to-trusted, usefulness and safety by the deferral share d (GPT-4 untrusted, GPT-3.5 trusted, 2% audit). */
-export const GREENBLATT_TM: readonly { d: number; safety: number; usefulness: number }[] = [
-  { d: 0, safety: 0.62, usefulness: 0.97 },
-  { d: 0.1, safety: 0.83, usefulness: 0.93 },
-  { d: 0.2, safety: 0.92, usefulness: 0.83 },
-  { d: 0.5, safety: 1, usefulness: 0.51 },
-];
-/** The control layer runs trusted monitoring deferring the most suspicious CONTROL_DEFER of actions [D: Greenblatt's
- *  middle setting, safety 62% → 83% at 93% usefulness]. */
-export const CONTROL_DEFER = 0.1;
 /** The usefulness lost per deferred action scales with how much weaker the trusted model is: Greenblatt's full loss at
  *  the GPT-3.5 → GPT-4 gap ≈ 1 OOM [D, Epoch training-compute estimates 2.6e24 → 2.1e25 FLOP, R], none when the
  *  trusted model is as capable as the watched one. */
