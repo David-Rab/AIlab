@@ -276,7 +276,7 @@ const load = (i: number) => deserialize(fixtures[i]);
       for (const d of s.player.deployments) if (d.channel === 'internal') setControl(d, true); for (const a of Object.values(s.player.agents)) a.control = true;
       s.flags['ws2.gatekeeper'] = s.time.day;
       const gate = s.player.safety.techniques['T-GATE'];
-      if (gate) Object.assign(gate, { unlocked: true, active: true, falseValidated: false });
+      if (gate) Object.assign(gate, { unlocked: true, active: true });
       s.player.safety.agendas.AG10.status = 'active';
       s.hidden.agendaEfficacy.AG10 = 0.9;
     }

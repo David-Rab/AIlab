@@ -15,13 +15,13 @@ import { AG09_LATENT } from '../../../data/v2/agendas';
 import { AG05_OVERSIGHT, OOM_PER_400_ELO } from '../../../data/v2/oversight';
 import type { GameStateV2, InstrumentKind, ItemId, ModelVersion, OwnedItem, ToolFamily, TraitId } from '../types';
 import { lambda2Delta, versionById } from './common';
-import { believedPenaltyParts, falseMask, familyPenalty } from './detection';
+import { believedPenaltyParts, familyPenalty } from './detection';
 import { measuredOom } from './oversight';
 import { decayOom, oomOfLevel } from '../core/capScale';
 import { aligned } from './align';
 
 export const INSTRUMENT_KIND_OF_FAMILY: Record<ToolFamily, InstrumentKind> = { BB: 'tests', COT: 'reasoning', WB: 'internals', OR: 'formal' };
-const FAMILY_OF_KIND: Record<InstrumentKind, ToolFamily> = { tests: 'BB', reasoning: 'COT', internals: 'WB', formal: 'OR', logs: 'COT' };
+export const FAMILY_OF_KIND: Record<InstrumentKind, ToolFamily> = { tests: 'BB', reasoning: 'COT', internals: 'WB', formal: 'OR', logs: 'COT' };
 export const INSTRUMENT_KIND_LABEL: Record<InstrumentKind, string> = {
   tests: 'Behavioural tests', reasoning: 'Reasoning reading', internals: 'Internals', logs: 'Real-use logs', formal: 'Formal checks',
 };
@@ -141,7 +141,7 @@ export function reliability(s: GameStateV2, t: OwnedItem, r: ReadTarget, believe
       legible = p.legible;
       mask = p.mask;
       penalty = Math.max(0, tests * legible * (1 - mask));
-    } else penalty = familyPenalty(s, aligned(s, r.v), r.trait, family) * (1 - falseMask(s, r.trait, family));
+    } else penalty = familyPenalty(s, aligned(s, r.v), r.trait, family);
   }
   return { value: b.base * penalty, base: b.base, strength: b.strength, decay: b.decay, goodhart: b.goodhart, penalty, tests, legible, mask };
 }
@@ -149,8 +149,8 @@ export function reliability(s: GameStateV2, t: OwnedItem, r: ReadTarget, believe
 /** Model-free reliability (reliability's base) at x OOM above V0: TRUE (engine) or BELIEVED. */
 export const instrumentStrength = (s: GameStateV2, t: OwnedItem, x: number, believed: boolean): number => reliabilityBase(s, t, x, believed).base;
 
-/** F16: an owned overseer-credit instrument (Debate) lifts the graders (traits.ts graderSound). TRUE: a working one
- *  (not rigged); BELIEVED: any owned one. */
+/** F16: an owned overseer-credit instrument (Debate) lifts the graders (traits.ts graderSound). TRUE: one not adopted on
+ *  a rigged reading (R6: a rigged one is a weak candidate the saboteur passed); BELIEVED: any owned one. */
 export function debateCredit(s: GameStateV2, believed: boolean): boolean {
   return instruments(s).some((t) => !!itemDef(t).overseerCredit && (believed || !t.rigged));
 }

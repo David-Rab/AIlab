@@ -240,7 +240,7 @@ function postRun(s: GameStateV2, design: PostDesign, from?: ModelVersion): Model
   const s0 = fixture('day400.json');
   const z0 = lineLabour(s0, 'AG12');
   adopt(s0, 'P27');
-  check(lineLabour(s0, 'AG12').aiShare === 0 && z0.aiShare === 0, 'P27: nothing without safety work handed to AI (the FALSE weight stays 0)');
+  check(lineLabour(s0, 'AG12').aiShare === 0 && z0.aiShare === 0, 'P27: nothing without safety work handed to AI (no AI-done work to sabotage)');
 }
 
 // ───────────────────────────── F44 and AG17's harness (model v3 E14) ─────────────────────────────

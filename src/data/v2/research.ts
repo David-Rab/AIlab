@@ -65,6 +65,11 @@ export const CAND = { mean0: 0.75, meanNov: 0.5, sd0: 0.15, sdNov: 0.6 };
 export const TASTE_MEAN = 0.5;
 /** A direction that does not work in this world: candidates are noise around 0 with this sd × the prior mean [D]. */
 export const DUD_SD = 0.1;
+/** A rigged test reading of a safety project (SPEC-RESEARCH §2.7, R6): the saboteur adds RIG_BETA standard errors of the
+ *  project's small-test reading (√b × prior mean × EXP_NOISE) to every AI-run reading of the candidate [D: enough to lift a
+ *  dud (x ≈ 0) to 0.5 × the prior mean, past the drop floors (DROP_FRAC; SURVIVE_FRAC of the estimate), and inside the
+ *  spread of honest candidates, so no single reading looks wrong; S for the act: MacDiarmid et al. 2025]. */
+export const RIG_BETA = 2;
 /** Hidden per-world, per-generation draw of a project's mean: prior × lognormal(sd) [D]. */
 export const PROJECT_SD = 0.25;
 /** Risk policy: κ in the score μ + κσ a team maximises when it picks a candidate [D, V3-BUILD V2.4]. */

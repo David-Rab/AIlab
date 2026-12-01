@@ -1166,6 +1166,15 @@ export const PARAMS_CAPABILITY = defineParams([
     evidence: 'research.ts:53 "A direction that does not work in this world: candidates are noise around 0 with this sd × the prior mean [D]"',
   },
   {
+    id: 'saf.RIG_BETA',
+    ref: { kind: 'export', module: 'src/data/v2/research.ts', symbol: 'RIG_BETA' },
+    value: 2,
+    unit: 'standard errors',
+    area: 'research', layer: 'world',
+    kind: 'designer',
+    evidence: 'research.ts RIG_BETA "A rigged test reading of a safety project ... adds RIG_BETA standard errors ... [D]" (SPEC-RESEARCH §2.7: β = 2)',
+  },
+  {
     id: 'cap.PROJECT_SD',
     ref: { kind: 'export', module: 'src/data/v2/research.ts', symbol: 'PROJECT_SD' },
     value: 0.25,

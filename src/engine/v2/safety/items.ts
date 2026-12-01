@@ -57,22 +57,22 @@ export function unlockMethod(s: GameStateV2, id: ItemId): boolean {
 }
 
 /** Adopt an instrument or method result (or its next version) into the owned items: est and truth clamped, built on `at.built` (the
- *  internal model of the day). `rigged` (until R6): the result came from a rigged test; it reads nothing (truth 0) and
- *  masks its kind. A new version keeps the training pressure against the instrument and is not yet validated. */
+ *  internal model of the day). `rigged` (R6): the result passed on a rigged reading (engine-only mark; its truth is the
+ *  candidate's own, its est too high). A new version keeps the training pressure against the instrument and is not yet
+ *  validated. */
 export function adoptItem(s: GameStateV2, id: ItemId, r: { est: number; estSd: number; truth: number }, at: { day: Day; built: OwnedItem['built']; tested: SafJobResult; rigged?: boolean }): OwnedItem {
   const prev = s.player.safety.items[id];
-  const rigged = !!at.rigged;
   const item: OwnedItem = {
-    id, version: (prev?.version ?? 0) + 1, day: at.day, est: clampItem(id, r.est), estSd: r.estSd, truth: rigged ? 0 : clampItem(id, r.truth),
-    ...(rigged ? { rigged: true } : {}), built: at.built, tested: at.tested,
+    id, version: (prev?.version ?? 0) + 1, day: at.day, est: clampItem(id, r.est), estSd: r.estSd, truth: clampItem(id, r.truth),
+    ...(at.rigged ? { rigged: true } : {}), built: at.built, tested: at.tested,
     ...(prev?.trainedAgainst ? { trainedAgainst: prev.trainedAgainst, trainedAgainstOn: prev.trainedAgainstOn ?? null } : {}),
   };
   s.player.safety.items[id] = item;
   return item;
 }
 
-/** The published value as a result: an item handed over without a research result (est = pub with the stated range: an
- *  instrument's rigged version result, a method a catalog find unlocks). */
+/** The published value as a result: an item handed over without a research result (est = pub with the stated range;
+ *  previews of an item not yet owned). */
 export const publishedResult = (id: ItemId) => {
   const pub = publishedStrength(id);
   return { est: pub, estSd: pub * PROJECT_SD, truth: pub };
