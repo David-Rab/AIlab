@@ -271,7 +271,6 @@ const STREAM_OWNER: Record<StreamId, WorkstreamId> = {
 /** [system id, stream, why] — a hook owned by the stream's workstream, called from another workstream's system. */
 const CROSS_HOOKS: [string, StreamId, string][] = [
   ['director', 'safety', 'WS2 hooks in WS4 event choices'],
-  ['runs', 'safety', 'WS2 applyBaseToLineage / applyRunToTraits (WS1 run completion)'],
   ['products', 'safety', 'WS2 observe (eval suites of the auto-evaluate policy, R6)'],
   ['research', 'safety', 'WS2 fireFinding when a research-line project completes (R8)'],
 ];

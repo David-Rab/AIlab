@@ -40,7 +40,8 @@ import type { GameStateV2 } from '../types';
 // 149: safety rework R6: SafetyDept.sabotageOdds and cursors.tamper, ResearchState.tamper; FindingRecord loses trueType / revealedFalseDay and gains ideas; candidates' src, ai, dud, rig; finished results' tested, src, rigged.
 // 150: safety rework H9: a trait belief keeps its prior and readings with their believed penalty (pHat, sdP); est and sd are
 //      recomputed from them; lastObsDay is gone.
-export const SCHEMA_REV = 150;
+// 151: safety rework H10: a FinishedRun entry carries what safety's trait step reads of the run (RunFacts); runs.ts no longer applies traits.
+export const SCHEMA_REV = 151;
 /** The oldest save that loads: a save below it is refused. */
 export const MIN_SCHEMA_REV = SCHEMA_REV;
 /** What the player is told when a save is older than MIN_SCHEMA_REV. */

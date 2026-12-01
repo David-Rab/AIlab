@@ -287,14 +287,28 @@ function lawRules(s: GameStateV2, ctx: SystemCtx, sarSeen: boolean) {
 /** Daily (122): the stage ladder, the player's requirements, the hard path, and (monthly) trust checks and the laws. */
 export function stepUsgov(s: GameStateV2, ctx: SystemCtx): void {
   const g = s.usgov;
-  // Severe misuse of the player's model today (a severity-5 misuse incident, safety/outcomes.ts) costs trust.
-  for (const i of s.player.safety.incidents) if (i.day === ctx.day && i.trueSource === 'misuse' && i.severity === 5) trustPush(s, ctx, USGOV.misuseSev5, 'Severe misuse of your model');
+  misuseTrust(s, ctx);
   const board = govMilestones(s);
   hold(g, 'concern', s.public.concern > USGOV.consolidateConcern);
   hold(g, 'lowTrust', g.trust < USGOV.hardTrust);
   hold(g, 'licensing', s.public.concern > USGOV.licensingOn + USGOV.concernShift);
+  climbLadder(s, ctx, board);
+  // What lands on the player: only with the government's attention.
+  const att = playerAttention(s, ctx);
+  const seen = att >= USGOV.attentionMin;
+  if (seen && g.consolidated !== 'nationalized' && !s.usgov.dpaAccepted) playerRequirements(s, ctx);
+  if (cadencesDue(s.time.startDate, ctx.day).includes('monthly')) monthlyChecks(s, ctx, board, seen, att);
+}
 
-  // The ladder, one step at a time, each once its condition has held USGOV.lagDays.
+/** Severe misuse of the player's model today (a severity-5 misuse incident, safety/outcomes.ts) costs trust. */
+function misuseTrust(s: GameStateV2, ctx: SystemCtx): void {
+  for (const i of s.player.safety.incidents) if (i.day === ctx.day && i.trueSource === 'misuse' && i.severity === 5) trustPush(s, ctx, USGOV.misuseSev5, 'Severe misuse of your model');
+}
+
+/** The ladder, one step at a time, each once its condition has held USGOV.lagDays (consolidation also waits
+ *  USGOV.consolidateAfterDays after stage 3). */
+function climbLadder(s: GameStateV2, ctx: SystemCtx, board: ReturnType<typeof govMilestones>): void {
+  const g = s.usgov;
   const since = stageSince(s, board);
   const next = (g.stage + 1) as 1 | 2 | 3 | 4;
   const held = since[next] !== undefined && ctx.day - since[next]! >= USGOV.lagDays;
@@ -303,20 +317,21 @@ export function stepUsgov(s: GameStateV2, ctx: SystemCtx): void {
     reach(s, ctx, 4);
     g.consolidated = 'dpa'; // the frontier labs; the player joins only through E22
   }
+}
 
-  // What lands on the player: only with the government's attention.
-  const att = playerAttention(s, ctx);
-  const seen = att >= USGOV.attentionMin;
-  if (seen && g.consolidated !== 'nationalized' && !s.usgov.dpaAccepted) {
-    if (g.stage >= 2 && g.asked.E12 === undefined) { g.asked.E12 = ctx.day; request(s, 'E12'); }
-    if (g.stage >= 3 && g.asked.E20 === undefined) { g.asked.E20 = ctx.day; request(s, 'E20'); }
-    if (g.stage >= 4 && g.asked.E22 === undefined && g.trust > USGOV.softTrust && frontier(s).lab === PLAYER_ID) { g.asked.E22 = ctx.day; request(s, 'E22'); }
-    const leakScare = s.public.misalignLeakDay !== undefined && s.public.concern > USGOV.hardConcern;
-    if (g.stage >= 3 && (g.holdDays.lowTrust >= USGOV.hardHoldDays || leakScare)) nationalize(s, ctx);
-  }
+/** The stage's requests to the player (each once) and the hard path (nationalisation on long low trust or a leak scare). */
+function playerRequirements(s: GameStateV2, ctx: SystemCtx): void {
+  const g = s.usgov;
+  if (g.stage >= 2 && g.asked.E12 === undefined) { g.asked.E12 = ctx.day; request(s, 'E12'); }
+  if (g.stage >= 3 && g.asked.E20 === undefined) { g.asked.E20 = ctx.day; request(s, 'E20'); }
+  if (g.stage >= 4 && g.asked.E22 === undefined && g.trust > USGOV.softTrust && frontier(s).lab === PLAYER_ID) { g.asked.E22 = ctx.day; request(s, 'E22'); }
+  const leakScare = s.public.misalignLeakDay !== undefined && s.public.concern > USGOV.hardConcern;
+  if (g.stage >= 3 && (g.holdDays.lowTrust >= USGOV.hardHoldDays || leakScare)) nationalize(s, ctx);
+}
 
-  if (!cadencesDue(s.time.startDate, ctx.day).includes('monthly')) return;
-  if (seen && g.stage >= 1) {
+/** Monthly: the security check (with attention, from stage 1), the full briefing's trust, the laws. */
+function monthlyChecks(s: GameStateV2, ctx: SystemCtx, board: ReturnType<typeof govMilestones>, seen: boolean, att: number): void {
+  if (seen && s.usgov.stage >= 1) {
     const met = s.player.security.wsl >= wslFloor(decimalYear(s) - 2025) - 1e-9;
     trustPush(s, ctx, met ? USGOV.securityMet : USGOV.securityMissed, met ? 'Met the security expectations' : 'Below the security expectations', att);
   }

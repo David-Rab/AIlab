@@ -416,13 +416,26 @@ export interface ModelsState {
   finishedEvals: FinishedEval[];
 }
 
-/** One finished run in the log (models/runs.ts appends it when the run's result exists). */
+/** One finished run in the log (models/runs.ts appends it when the run's result exists; safety's daily step turns it
+ *  into the new model's traits, SPEC-HARM §2.12 step 2). */
 export interface FinishedRun {
-  id: number; day: Day; runId: string; kind: RunKind;
+  id: number; day: Day;
   /** The version (or, for a pretraining run, the base) the run made. */
   resultId: string;
-  /** The base the run started from (post, continue, distill) and the teacher in the loop (IDA, distill). */
-  baseId?: string; teacherVersionId?: string;
+  run: RunFacts;
+}
+/** What safety's trait step reads of a finished run: its kind and design, the base it started from (post, continue,
+ *  distill) and the teacher in the loop (IDA: grader 'teacher'; distill), its FLOP, the level band its card predicted
+ *  and the parts of its launch recipe the step reads (the base's data draw, the suites' exploitability, P07). */
+export interface RunFacts {
+  /** The run's id (TrainingRun.id). */
+  id: string;
+  kind: RunKind;
+  flopNeeded: number;
+  baseId?: string; teacherVersionId?: string; grader?: 'teacher';
+  base?: BaseDesign; post?: PostDesign;
+  predicted?: { Lg: [number, number] };
+  recipe?: { draw?: Pick<DataDraw, 'tokens' | 'byKind' | 'bySynTeacher'>; exploit?: Partial<Record<RLFamily, number>>; p07?: boolean };
 }
 /** One finished evaluation suite in the log (models/benchmarks.ts runEvalSuite appends it). */
 export interface FinishedEval { id: number; day: Day; versionId: string; depth: EvalDepth; by: 'self' | 'evalGov' | 'evalIndep' }

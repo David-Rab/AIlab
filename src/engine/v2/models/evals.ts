@@ -211,12 +211,14 @@ function finishEval(s: GameStateV2, ctx: SystemCtx, t: EvalTask, v: ModelVersion
 }
 
 /** Release gate (runs system, daily): each version in evaluation has its release suite queued; with no gate it is ready
- *  at once (auto-evaluate then gives it a basic suite that blocks nothing). */
+ *  the next day (auto-evaluate then gives it a basic suite that blocks nothing). A version made today waits for
+ *  safety's step (order 75), which sets its traits from the finished-runs log: until then nothing may use it. */
 export function releaseEvals(s: GameStateV2) {
   const depth = gateDepth(fwDepth(s));
   for (const v of s.player.models.versions) {
     if (v.status !== 'evaluating') continue;
     if (!depth) {
+      if (v.day === s.time.day) continue;
       v.status = 'ready';
       const open = openEval(s, v.id);
       if (open?.why === 'release') open.why = 'policy';

@@ -73,26 +73,40 @@ function publicTimer(s: GameStateV2, rng: RngLike): number {
 function landHarm(s: GameStateV2, ctx: SystemCtx, e: ActLanding, sev: Incident['severity']): Incident | undefined {
   const d = e.d;
   if (!d) return undefined;
-  const internal = d.channel === 'internal';
-  if (e.outcome === 'uncaught' && internal && e.kind !== 'misuse') {
+  if (e.outcome === 'uncaught' && d.channel === 'internal' && e.kind !== 'misuse') {
     setFlag(s, 'uncaughtInternal', flagNum(s, 'uncaughtInternal') + 1);
     return undefined;
   }
-  const caught = e.outcome === 'caught';
-  const exposure: Incident['exposure'] = internal || caught ? 'internal' : d.channel === 'consumer' || d.channel === 'open' ? 'public' : 'customer';
+  const inc = harmIncident(s, ctx, e, d, sev);
+  pushIncident(s, inc);
+  logHarm(ctx, e, d, inc);
+  if (e.kind === 'misuse' && sev === 5) noteSev5Misuse(s, ctx, e);
+  return inc;
+}
+
+/** The incident of a landed harm: internal when caught or on the internal deployment; else public on Chat and open
+ *  weights, customer (with its public timer) on the rest. */
+function harmIncident(s: GameStateV2, ctx: SystemCtx, e: ActLanding, d: Deployment, sev: Incident['severity']): Incident {
+  const exposure: Incident['exposure'] = d.channel === 'internal' || e.outcome === 'caught' ? 'internal' : d.channel === 'consumer' || d.channel === 'open' ? 'public' : 'customer';
   const inc: Incident = {
     id: newIncidentId(s), day: ctx.day, labId: 'player', versionId: e.v.id, deploymentId: d.id,
     trueSource: e.source ?? e.apparent, apparent: e.apparent, severity: sev, exposure, status: 'open', responses: [],
   };
   if (exposure === 'customer') inc.publicTimerDays = publicTimer(s, e.rng ?? ctx.rng('incidents'));
-  pushIncident(s, inc);
-  const label = e.apparent === 'misuse' ? `${e.domain === 'BIO' ? 'Bio' : 'Cyber'} misuse` : `${e.apparent} incident`;
-  ctx.log('incident', `${label} (severity ${sev}) on ${e.v.name}, ${d.channel}${caught && !internal ? ': caught by its monitor before customers saw it' : ''}.`, sev, inc.id);
-  if (e.kind === 'misuse' && sev === 5) {
-    setFlag(s, 'sev5MisuseDay', ctx.day);
-    setFlag(s, 'sev5MisuseKind', e.domain === 'BIO' ? 'bio' : 'cyber');
-  }
   return inc;
+}
+
+/** The log line of a landed harm (a product's monitor catching it before customers says so). */
+function logHarm(ctx: SystemCtx, e: ActLanding, d: Deployment, inc: Incident): void {
+  const label = e.apparent === 'misuse' ? `${e.domain === 'BIO' ? 'Bio' : 'Cyber'} misuse` : `${e.apparent} incident`;
+  const seen = e.outcome === 'caught' && d.channel !== 'internal' ? ': caught by its monitor before customers saw it' : '';
+  ctx.log('incident', `${label} (severity ${inc.severity}) on ${e.v.name}, ${d.channel}${seen}.`, inc.severity, inc.id);
+}
+
+/** A severity-5 misuse: its day and domain (the endings read them). */
+function noteSev5Misuse(s: GameStateV2, ctx: SystemCtx, e: ActLanding): void {
+  setFlag(s, 'sev5MisuseDay', ctx.day);
+  setFlag(s, 'sev5MisuseKind', e.domain === 'BIO' ? 'bio' : 'cyber');
 }
 
 /** Covert acts: caught → an internal incident and a sweep for the lineage's hidden footholds of that kind; uncaught → a

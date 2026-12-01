@@ -26,12 +26,12 @@ import { workContext } from '../departments/workfit';
 import { safetyFleet } from '../safety/agents';
 import { tcoPerH100eYear } from '../production/production';
 import { consumeRunPenalty, pendingRunPenalty } from '../safety/responses';
-import { applyBaseToLineage, applyIdaCycle, applyRunToTraits, baseSignals, postSignals, runSignals } from '../safety/traits';
+import { baseSignals, postSignals, runSignals } from '../safety/traits';
 import { suiteExploitMap, suiteFidMap, suiteOf, suiteRlWeights } from './suites';
 import { RL_FAMILY_LABEL } from '../../../data/v2/suites';
 import type {
   BaseDesign, BaseModel, Day, DomainId, EngineSystem, GameStateV2, ModelVersion, PostDesign, RLFamily, RunKind, RunPrediction, SystemCtx,
-  RunRecipe, TrainingRun, VersionBuild,
+  RunFacts, RunRecipe, TrainingRun, VersionBuild,
 } from '../types';
 import { adopted } from './paradigms';
 import { optionLocked } from './tree';
@@ -834,7 +834,7 @@ function newVersion(s: GameStateV2, run: TrainingRun, base: BaseModel, build: Ve
   return v;
 }
 
-/** Complete a run: its act makes the base or version, calls the WS2 trait hook and starts the eval suite. */
+/** Complete a run: its act makes the base or version and logs it for safety's trait step. */
 function completeRun(s: GameStateV2, ctx: SystemCtx, run: TrainingRun) {
   run.status = 'done';
   run.endDay = s.time.day;
@@ -870,7 +870,7 @@ function completePretrain(s: GameStateV2, ctx: SystemCtx, run: TrainingRun, rec:
       id: `B${nb}`, name: `${PLAYER_MODEL_FAMILY}-${nb}`, day: s.time.day, startDay: run.startDay, flop: pre.flop, params: pre.params, tokens: pre.tokens,
       gPre: pre.gPre, ePre: pre.ePre, design: d, sD: pre.sD, epochs: pre.bg!.epochs,
       fpt: pre.fpt, monitorability: pre.monitorability, signals: clampSignals(pre.signals!),
-      lineage: `L-player-${nb}`, traitsTrue: { ...m.bases[0].traitsTrue }, uModes: [], // placeholder: applyBaseToLineage sets them from the draw's synthetic teachers
+      lineage: `L-player-${nb}`, traitsTrue: { ...m.bases[0].traitsTrue }, uModes: [], // placeholder: safety's step sets them the same day (traits.ts applyBaseToLineage, from the draw's synthetic teachers)
       nm: run.nm ?? reserveBaseName(s, run.forecast?.mid),
     };
   } else {
@@ -887,8 +887,7 @@ function completePretrain(s: GameStateV2, ctx: SystemCtx, run: TrainingRun, rec:
   if (b.nm) b.name = baseLabel(s, b.nm);
   m.bases.push(b);
   run.resultId = b.id;
-  logFinishedRun(s, run, b.id);
-  applyBaseToLineage(s, ctx, run, b); // WS2 hook: new lineage traits and U-modes (§3.4.4, §3.5.5); continued: step the lineage (ω 0.5)
+  logFinishedRun(s, run, b.id); // safety's step sets the lineage's traits and U-modes (§3.4.4, §3.5.5) or steps a continued one
   if (src.from === 'design') ctx.log('research', `Base model ${b.name} finished pretraining.`, 2, b.id, 'runDone');
   else ctx.log('research', `Continued pretraining: ${b.name}.`, 1, b.id, 'runDone');
 }
@@ -911,7 +910,7 @@ function completeRl(s: GameStateV2, ctx: SystemCtx, run: TrainingRun, pr: PostRe
     const v = newVersion(s, run, base, build, t, { fpt: t.fpt, monitorability: t.monitorability, design: { ...t.design }, appeal: t.appeal ?? 1, trained: { rlDay, post: false } });
     m.versions.push(v);
     run.resultId = v.id;
-    afterVersion(s, ctx, run, v, t);
+    afterVersion(s, ctx, run, v);
     return;
   }
   const pe = postEffect(run.post);
@@ -934,25 +933,37 @@ function fallbackBuild(v: ModelVersion): VersionBuild {
   return { gPre: v.G, flopPre: 1, rlFlop: 0, rlW: {}, eRL: 0, aRL: 0, dgRL: 0, dgRLd: {}, dg: 0, sD: {}, dgD: {}, h80Mult: 1, signals: {} };
 }
 
-/** Append a finished run to the log safety reads (SPEC-HARM §2.11); ids count up from 1. */
+/** Append a finished run to the log safety reads (SPEC-HARM §2.11): what its trait step needs of the run (RunFacts);
+ *  ids count up from 1. Safety's daily step (order 75) turns it into the new model's traits the same day. */
 export function logFinishedRun(s: GameStateV2, run: TrainingRun, resultId: string): void {
   const log = s.player.models.finishedRuns;
-  log.push({ id: log.length + 1, day: s.time.day, runId: run.id, kind: run.kind, resultId, ...(run.baseId ? { baseId: run.baseId } : {}), ...(run.teacherVersionId ? { teacherVersionId: run.teacherVersionId } : {}) });
+  log.push({ id: log.length + 1, day: s.time.day, resultId, run: runFacts(run) });
 }
 
-/** WS2 trait hooks for a finished post/distill/IDA run (§3.5.4). An IDA cycle (P18) is WS2's applyIdaCycle on the
- *  teacher's traits (ω 0.4, misalignment × 1.1); applyRunToTraits still sets its masks, U-modes and beliefs. */
-function afterVersion(s: GameStateV2, ctx: SystemCtx, run: TrainingRun, v: ModelVersion, idaTeacher?: ModelVersion) {
+/** The run as safety's trait step reads it (copies: the log outlives the run list). */
+function runFacts(run: TrainingRun): RunFacts {
+  const r = run.recipe;
+  const draw = r?.draw ? { tokens: r.draw.tokens, byKind: { ...r.draw.byKind }, ...(r.draw.bySynTeacher ? { bySynTeacher: { ...r.draw.bySynTeacher } } : {}) } : undefined;
+  const recipe = r ? { ...(draw ? { draw } : {}), ...(r.exploit ? { exploit: { ...r.exploit } } : {}), ...(r.p07 !== undefined ? { p07: r.p07 } : {}) } : undefined;
+  return {
+    id: run.id, kind: run.kind, flopNeeded: run.flopNeeded,
+    ...(run.baseId ? { baseId: run.baseId } : {}), ...(run.teacherVersionId ? { teacherVersionId: run.teacherVersionId } : {}), ...(run.grader ? { grader: run.grader } : {}),
+    ...(run.base ? { base: { ...run.base, curation: { ...run.base.curation } } } : {}), ...(run.post ? { post: { ...run.post, methods: [...run.post.methods] } } : {}),
+    ...(run.predicted ? { predicted: { Lg: [run.predicted.Lg[0], run.predicted.Lg[1]] as [number, number] } } : {}),
+    ...(recipe ? { recipe } : {}),
+  };
+}
+
+/** A finished post / distill / IDA run: its version joins the log (safety sets its traits on its step). */
+function afterVersion(s: GameStateV2, ctx: SystemCtx, run: TrainingRun, v: ModelVersion) {
   logFinishedRun(s, run, v.id);
-  applyRunToTraits(s, ctx, run, v);
-  if (idaTeacher) applyIdaCycle(s, v, run, idaTeacher);
   ctx.log('research', `${v.name} finished training (evaluating).`, 2, v.id, 'runDone');
 }
 
 // ───────────────────────────── daily systems ─────────────────────────────
 
 
-/** runs (40, daily): add FLOP to running runs (× the run operations served, RD-B09); on completion create base/version, call WS2 applyRunToTraits,
+/** runs (40, daily): add FLOP to running runs (× the run operations served, RD-B09); on completion create base/version, log it for safety (traits land on its step, 75),
  *  queue the eval. (Paradigm projects moved to the research system, models/tree.ts, in R4.) */
 export const runsSystem: EngineSystem = {
   id: 'runs', owner: 'WS1', cadence: 'daily', order: 40, system: 'models',
