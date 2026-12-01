@@ -60,7 +60,7 @@ export function shareRefAt(year: number): ComputeSplit {
         const b = t[i + 1].share;
         row = {
           training: a.training + f * (b.training - a.training), experiments: a.experiments + f * (b.experiments - a.experiments),
-          agents: a.agents + f * (b.agents - a.agents), synthetic: a.synthetic + f * (b.synthetic - a.synthetic),
+          agents: a.agents + f * (b.agents - a.agents),
           serving: a.serving + f * (b.serving - a.serving), safety: a.safety + f * (b.safety - a.safety),
         };
         break;
@@ -68,8 +68,7 @@ export function shareRefAt(year: number): ComputeSplit {
     }
   }
   return {
-    // The table's data-generation row has no line any more (rephrasing is automatic, DATA-TRAINING §4.1): it stays unallocated.
-    ...emptySplit(), training: row.training, idle: row.synthetic, experiments: row.experiments, serving: row.serving, safety: row.safety,
+    ...emptySplit(), training: row.training, experiments: row.experiments, serving: row.serving, safety: row.safety,
     routine: row.agents * ROUTINE_OF_RESEARCH, frontier: row.agents * (1 - ROUTINE_OF_RESEARCH),
   };
 }

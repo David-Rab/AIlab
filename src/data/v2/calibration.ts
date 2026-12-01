@@ -66,18 +66,18 @@ export const PHI_FLOP_PER_H100E_DAY = 3.46e19;
  *  ~66%: experiments, de-risking runs, synthetic data, unreleased models); Epoch AI, "Final training runs account for a
  *  minority of R&D compute spending" https://epoch.ai/gradient-updates/r-and-d-vs-training-compute (final runs 9.6% of R&D
  *  at OpenAI); AIFM inputs/input_data.csv: experiment_H100e 56% of total_ai_company_H100e at 2025.5 and 50% after (synthetic
- *  data included), training_H100e 7%, inference_H100e 5-7%; design/bal/EXPCOMPUTE.md]. Experiments 35% + synthetic 21% = the
- *  AIFM's 56%; training 11% = a final-run program (AIFM 7%, Epoch 7-10% of spend), time-averaged: the base run's own FLOP
- *  does not read it alone (FRONTIER_RUN_SHARE below). Later rows: experiments held at 35% (the AIFM holds about 50-56% with
- *  synthetic data); agents, synthetic, serving and safety keep AI 2027's compute-usage table (research/02 §1.3) rows, and
+ *  data included), training_H100e 7%, inference_H100e 5-7%; design/bal/EXPCOMPUTE.md]. Experiments 56% = the AIFM's experiment_H100e, synthetic data
+ *  generation included (its own 21-28% column was folded in when rephrasing became automatic, DATA-TRAINING §9); training 11% = a final-run program (AIFM 7%, Epoch 7-10% of spend), time-averaged: the base run's own FLOP
+ *  does not read it alone (FRONTIER_RUN_SHARE below). Later rows: experiments = 35% + the AI 2027 table's synthetic-data row (the AIFM holds about 50-56% with
+ *  synthetic data); agents, serving and safety keep AI 2027's compute-usage table (research/02 §1.3) rows, and
  *  training takes what is left (its old 2027.875 value of 20% is the table's). */
-export const SHARE_REF: { year: number; share: { training: number; experiments: number; agents: number; synthetic: number; serving: number; safety: number } }[] = [
-  { year: 2025.5, share: { training: 0.11, experiments: 0.35, agents: 0.03, synthetic: 0.21, serving: 0.28, safety: 0.02 } }, // [R: Epoch AI OpenAI compute spend 2024 (https://epoch.ai/data-insights/openai-compute-spend); AIFM input_data.csv experiment/training/inference shares; design/bal/EXPCOMPUTE.md]
-  { year: 2026.5, share: { training: 0.11, experiments: 0.35, agents: 0.04, synthetic: 0.21, serving: 0.27, safety: 0.02 } }, // [R: Epoch AI OpenAI compute spend 2024 (https://epoch.ai/data-insights/openai-compute-spend); AIFM input_data.csv experiment/training/inference shares; design/bal/EXPCOMPUTE.md]
-  { year: 2027.125, share: { training: 0.09, experiments: 0.35, agents: 0.06, synthetic: 0.28, serving: 0.19, safety: 0.03 } }, // [R: Epoch AI OpenAI compute spend 2024 (https://epoch.ai/data-insights/openai-compute-spend); AIFM input_data.csv experiment/training/inference shares; design/bal/EXPCOMPUTE.md]
-  { year: 2027.375, share: { training: 0.13, experiments: 0.35, agents: 0.06, synthetic: 0.24, serving: 0.19, safety: 0.03 } }, // [R: Epoch AI OpenAI compute spend 2024 (https://epoch.ai/data-insights/openai-compute-spend); AIFM input_data.csv experiment/training/inference shares; design/bal/EXPCOMPUTE.md]
-  { year: 2027.625, share: { training: 0.15, experiments: 0.35, agents: 0.06, synthetic: 0.23, serving: 0.175, safety: 0.035 } }, // [R: Epoch AI OpenAI compute spend 2024 (https://epoch.ai/data-insights/openai-compute-spend); AIFM input_data.csv experiment/training/inference shares; design/bal/EXPCOMPUTE.md]
-  { year: 2027.875, share: { training: 0.2, experiments: 0.35, agents: 0.06, synthetic: 0.225, serving: 0.13, safety: 0.035 } }, // [R: Epoch AI OpenAI compute spend 2024 (https://epoch.ai/data-insights/openai-compute-spend); AIFM input_data.csv experiment/training/inference shares; design/bal/EXPCOMPUTE.md]
+export const SHARE_REF: { year: number; share: { training: number; experiments: number; agents: number; serving: number; safety: number } }[] = [
+  { year: 2025.5, share: { training: 0.11, experiments: 0.56, agents: 0.03, serving: 0.28, safety: 0.02 } }, // [R: Epoch AI OpenAI compute spend 2024 (https://epoch.ai/data-insights/openai-compute-spend); AIFM input_data.csv experiment/training/inference shares; design/bal/EXPCOMPUTE.md]
+  { year: 2026.5, share: { training: 0.11, experiments: 0.56, agents: 0.04, serving: 0.27, safety: 0.02 } }, // [R: Epoch AI OpenAI compute spend 2024 (https://epoch.ai/data-insights/openai-compute-spend); AIFM input_data.csv experiment/training/inference shares; design/bal/EXPCOMPUTE.md]
+  { year: 2027.125, share: { training: 0.09, experiments: 0.63, agents: 0.06, serving: 0.19, safety: 0.03 } }, // [R: Epoch AI OpenAI compute spend 2024 (https://epoch.ai/data-insights/openai-compute-spend); AIFM input_data.csv experiment/training/inference shares; design/bal/EXPCOMPUTE.md]
+  { year: 2027.375, share: { training: 0.13, experiments: 0.59, agents: 0.06, serving: 0.19, safety: 0.03 } }, // [R: Epoch AI OpenAI compute spend 2024 (https://epoch.ai/data-insights/openai-compute-spend); AIFM input_data.csv experiment/training/inference shares; design/bal/EXPCOMPUTE.md]
+  { year: 2027.625, share: { training: 0.15, experiments: 0.58, agents: 0.06, serving: 0.175, safety: 0.035 } }, // [R: Epoch AI OpenAI compute spend 2024 (https://epoch.ai/data-insights/openai-compute-spend); AIFM input_data.csv experiment/training/inference shares; design/bal/EXPCOMPUTE.md]
+  { year: 2027.875, share: { training: 0.2, experiments: 0.575, agents: 0.06, serving: 0.13, safety: 0.035 } }, // [R: Epoch AI OpenAI compute spend 2024 (https://epoch.ai/data-insights/openai-compute-spend); AIFM input_data.csv experiment/training/inference shares; design/bal/EXPCOMPUTE.md]
 ];
 
 /** The reference lab's frontier base-run budget as a share of its total compute while a base run is in flight, by decimal
