@@ -5,7 +5,7 @@
 // product.serving (a hand-set share: turns the Auto serving policy off), feature.build (engineers' build queue + cash),
 // feature.toggle, and the product policies (Auto serving, upgrade to newest, auto-evaluate).
 import { PRODUCT_DEFS } from '../../../data/v2/features';
-import { PRODUCT_TOOL_BY_ID, type ProductToolId } from '../../../data/v2/tools';
+import { PRODUCT_TOOL_BY_ID, toolOffered, type ProductToolId } from '../../../data/v2/tools';
 import { buildWaitNew, LAUNCH_TW, pendingLaunch, queueBuild } from '../departments/build';
 import { bookCash } from '../finance/ledger';
 import type { ActionDef, Channel, CostLine, Deployment, EngineSystem, GameStateV2, ModelVersion, PriceStance, SystemCtx } from '../types';
@@ -393,7 +393,7 @@ export const PRODUCT_ACTIONS: ActionDef[] = [
       const gains: CostLine[] = [];
       if (f && !s.player.features.includes(f.id)) {
         // Expected return: every product that offers it, with it on.
-        const offers = (ch: Channel) => (f.products as Channel[]).includes(ch);
+        const offers = (ch: Channel) => toolOffered(f, ch);
         const deps = s.player.deployments.map((d) => (isProduct(d) && d.status !== 'withdrawn' && offers(d.channel) ? { ...d, features: [...d.features, f.id] } : d));
         const anyId = deps.find((d) => isProduct(d) && offers(d.channel))?.id;
         if (anyId) {

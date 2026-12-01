@@ -292,6 +292,9 @@ export const PRODUCT_TOOLS: ProductToolDef[] = [
     shipped: { openweights: { date: '2024-07-29', checked: true, what: 'AI Studio characters (RF-P1)' } },
   },
 ];
+/** Whether product tool `t` can be switched on for (or, for a rival, acts in) a product: the one rule for the player's
+ *  products and every rival's offers. */
+export const toolOffered = (t: Pick<ProductToolDef, 'products'>, ch: Channel) => (t.products as Channel[]).includes(ch);
 export const PRODUCT_TOOL_BY_ID = Object.fromEntries(PRODUCT_TOOLS.map((t) => [t.id, t])) as Record<ProductToolId, ProductToolDef>;
 
 /** M14: the sectors where a product carrying harness t is certified (after CERT_DAYS, at CERT_CASH each, cutting its

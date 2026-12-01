@@ -17,7 +17,7 @@
 import { PRODUCT_DEFS } from '../../../data/v2/features';
 import { SECTOR_BY_ID } from '../../../data/v2/sectors';
 import { CHIP_HOURS_PER_YEAR } from '../../../data/v2/workTypes';
-import { PRODUCT_TOOLS, PRODUCT_TOOL_BY_ID, toolCertSectors, type ProductToolDef, type ProductToolId, type ToolKind } from '../../../data/v2/tools';
+import { PRODUCT_TOOLS, PRODUCT_TOOL_BY_ID, toolCertSectors, toolOffered, type ProductToolDef, type ProductToolId, type ToolKind } from '../../../data/v2/tools';
 import type { Deployment, GameStateV2, Money, PriceStance, SectorId } from '../types';
 import { certDoneBy } from '../models/certs';
 import { measuredLOf, versionById } from '../models/labs';
@@ -188,7 +188,7 @@ export function toolsOn(s: GameStateV2, d: Deployment): ToolsView {
   const on: ToolOnProduct[] = [];
   for (const id of d.features) {
     const t: ProductToolDef | undefined = PRODUCT_TOOL_BY_ID[id as ProductToolId];
-    if (!t || !(t.products as string[]).includes(d.channel)) continue;
+    if (!t || !toolOffered(t, d.channel)) continue;
     const certs: CertView[] = toolCertSectors(t).map((sector) => {
       const c = (d.certs ?? []).find((x) => x.sector === sector);
       const name = CERT_NAME[sector] ?? SECTOR_BY_ID[sector]?.name ?? sector;
@@ -197,7 +197,7 @@ export function toolsOn(s: GameStateV2, d: Deployment): ToolsView {
     });
     on.push({ id: t.id, name: t.name, kind: t.kind, certs });
   }
-  const more = PRODUCT_TOOLS.filter((t) => (t.products as string[]).includes(d.channel) && !d.features.includes(t.id))
+  const more = PRODUCT_TOOLS.filter((t) => toolOffered(t, d.channel) && !d.features.includes(t.id))
     .map((t) => ({ id: t.id, name: t.name, built: s.player.features.includes(t.id) }));
   return { on, more };
 }

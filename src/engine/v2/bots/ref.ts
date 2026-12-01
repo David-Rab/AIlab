@@ -27,7 +27,7 @@ import { agentCompute, agentVersion, monitorBudget } from '../departments/agents
 import { MONITOR_SAME } from '../../../data/v2/agents';
 import { FREE_TIER, LINEUP } from '../../../data/v2/serving';
 import { positionOf } from '../../../data/v2/starts';
-import { PRODUCT_TOOLS } from '../../../data/v2/tools';
+import { PRODUCT_TOOLS, toolOffered } from '../../../data/v2/tools';
 import { deployGate } from '../models/deployments';
 import { EVENT_BY_ID } from '../core/registry';
 import { decimalYear } from '../core/time';
@@ -278,7 +278,7 @@ function refGeneralTools(s: GameStateV2, api: EngineApi) {
   const live = p.deployments.filter((d) => d.kind === 'product' && d.status === 'live');
   for (const t of PRODUCT_TOOLS) {
     if (t.kind !== 'general') continue;
-    const offering = live.filter((d) => (t.products as string[]).includes(d.channel));
+    const offering = live.filter((d) => toolOffered(t, d.channel));
     if (!offering.length) continue;
     if (!p.features.includes(t.id)) {
       if (!p.build.queue.some((it) => it.kind === 'feature' && it.ref === t.id)) tryAct(s, api, 'feature.build', { id: t.id });
