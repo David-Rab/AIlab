@@ -14,7 +14,7 @@
 //   severity        = f_k + ⌊span_k · C_k · A·F + u⌋, u ~ U[0,1), clamped to 1..5 (stakes = capability × opportunity per
 //                     copy: the same act is worse from a capable model with long tasks and real affordances)
 // Values marked [D] are design; [C] are calibrated against the reference run (design/archive/notes/E5.md).
-import type { Channel, DomainId, FootholdKind, TraitId } from '../../engine/v2/types';
+import type { Channel, DomainId, FootholdKind, Incident, TraitId } from '../../engine/v2/types';
 
 export interface ActDef {
   /** What the act looks like in play (tooltips, notes). */
@@ -281,3 +281,6 @@ export const CONTROL = {
   /** Believed exposure: each suspected foothold (size unknown) counts this much of F [D]. */
   suspectedF: 0.05,
 };
+
+/** Severity draw: ⌊sev + u⌋ clamped to 1..5 (u ~ U[0,1): stochastic rounding of the rule's value). */
+export const drawSeverity = (row: { sev: number }, u: number) => Math.max(1, Math.min(5, Math.floor(row.sev + u))) as Incident['severity'];

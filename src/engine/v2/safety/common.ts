@@ -2,7 +2,6 @@
 // Engine-side only: several helpers read truth (efficacy); capability for oversight is in safety/oversight.ts (model
 // v3 E6: OOM of effective compute, no research multiplier). UI code reads safety/view.ts selectors instead.
 import { AGENDA_BY_ID } from '../../../data/v2/agendas';
-import { LEVEL_KNOTS } from '../../../data/v2/calibration';
 import { gV0, levelOfG } from '../core/capScale';
 import { bestPlayerVersion } from '../models/labs';
 import type { AgendaId, GameStateV2, ModelVersion } from '../types';
@@ -10,14 +9,6 @@ import type { AgendaId, GameStateV2, ModelVersion } from '../types';
 export const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
 export const clamp = (x: number, lo: number, hi: number) => (x < lo ? lo : x > hi ? hi : x);
 export const sigmoid = (x: number) => 1 / (1 + Math.exp(-x));
-
-/** Capability tier 0..6 from a level: number of milestone level knots crossed above Agent (fractional). */
-export function tierOfLevel(L: number): number {
-  const K = LEVEL_KNOTS;
-  if (L <= K[0]) return 0;
-  for (let i = 0; i < K.length - 1; i++) if (L < K[i + 1]) return i + (L - K[i]) / (K[i + 1] - K[i]);
-  return K.length - 1;
-}
 
 export function versionById(s: GameStateV2, id: string | undefined): ModelVersion | undefined {
   if (!id) return undefined;

@@ -3,7 +3,7 @@
 import { defaultSetupV2, newGame } from '../../src/engine/v2/core/init';
 import { makeCtx } from '../../src/engine/v2/core/loop';
 import { runEvalSuite } from '../../src/engine/v2/models/benchmarks';
-import { measuredDomain } from '../../src/engine/v2/actors/commitments';
+import { measuredDomain } from '../../src/engine/v2/core/capScale';
 import type { GameStateV2, ModelVersion } from '../../src/engine/v2/types';
 import { check, finish } from './lib';
 

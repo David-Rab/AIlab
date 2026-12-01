@@ -7,7 +7,7 @@ import { EDGES } from '../../../data/v2/edges';
 import { RISK_FAMILIES } from '../../../data/v2/agents';
 import { reviewCatch } from './lineProjects';
 import { RL_FAMILY_IDS } from '../../../data/v2/runDesign';
-import { rlWeights, type FamilyMap } from '../models/effective';
+import { rlWeights, type FamilyMap } from '../core/traitInputs';
 import { planRun, type LaunchRunParams } from '../models/runs';
 import { suiteExploitMap, suiteRlWeights, S2_PER_EXPLOIT } from '../models/suites';
 import { measuredLOf, versionById } from '../models/labs';
@@ -18,14 +18,14 @@ import { adopted, clamp01 } from './common';
 import { believedPenalty, combineTools } from './detection';
 import { aiRdShare } from './incidents';
 import { containment, strengthBelieved, techniqueRole } from './techniques';
-import { controlProtocol, gapFactor, oversightGap, underControl } from './oversight';
+import { controlProtocol, oversightGap, underControl } from './oversight';
+import { gapFactor } from '../core/traitInputs';
 import { oomOfLevel } from '../core/capScale';
 import { HUMAN_REVIEW_L } from '../../../data/v2/oversight';
-import { againstOf, methodMult, usesMethod } from './methods';
-import {
-  COT_S4, G_S5_0, K_GAO, K_S3, K_S5G, OMEGA_KIND, OMEGA_RL_EXP, PREF_S1, RHO_REF, S5_AI, S5_LONG, S6_NARROW_HARMFUL, S7_BASE, S7_EVAL_ENV, S7_PER_BB, S9_PER_BB,
-  INOC_MULT, LH_FULL, S8_FTE_REF, LH_ONSET, aiDataShare, missedExploit, policyOf, runTaskH, deploymentS8, s9OfDetectors, hackShare, kappaSucc, learnedHackingOf, optimisationPressure, prefShare, referenceBaseShares, runOmega, s7OfRl,
-} from './traits';
+import { methodMult, usesMethod } from './methods';
+import { againstOf } from '../core/traitInputs';
+import { OMEGA_KIND, OMEGA_RL_EXP, INOC_MULT, aiDataShare, missedExploit, policyOf, deploymentS8, kappaSucc, referenceBaseShares, runOmega } from './traits';
+import { COT_S4, G_S5_0, K_GAO, K_S3, K_S5G, PREF_S1, RHO_REF, S5_AI, S5_LONG, S6_NARROW_HARMFUL, S7_BASE, S7_EVAL_ENV, S7_PER_BB, S9_PER_BB, LH_FULL, S8_FTE_REF, LH_ONSET, runTaskH, s9OfDetectors, hackShare, learnedHackingOf, optimisationPressure, prefShare, s7OfRl } from '../core/traitGraph';
 
 export type FamilyId = (typeof RISK_FAMILIES)[number]['id'];
 /** Where a signal's direct edge lands: one of the four risk families, or awareness (situational awareness has no family). */

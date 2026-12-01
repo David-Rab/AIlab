@@ -4,7 +4,7 @@ import { clamp, sigmoid } from '../../rng';
 import { bestPlayerVersion, bestG, otherLabs } from '../models/labs';
 import { trueEfficacy } from '../safety/common';
 import { containAtAsi } from '../safety/incidents';
-import { misalignment } from '../safety/traits';
+import { misalignment } from '../core/traitGraph';
 import { frontierGPerYear, lagDays, PACE_WINDOW_DAYS } from '../models/capability';
 import { gOfLevel } from '../core/capScale';
 import { LEVEL_KNOTS } from '../../../data/v2/calibration';

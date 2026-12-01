@@ -4,7 +4,7 @@
 // did (or is doing) would violate it. A binding pledge shows "binding now" on the Relations commitments list with Honour /
 // Amend / Break (CMT_* actions, commitmentActions.ts); left alone it has no effect of its own, the deploy gate
 // (commitmentDeployBlock) already refuses what it forbids. Other workstreams can call `blockingCommitments` before an action to telegraph the cost.
-import type { Commitment, DomainId, GameStateV2, ModelVersion, SystemCtx, TrainingRun } from '../types';
+import type { Commitment, GameStateV2, ModelVersion, SystemCtx, TrainingRun } from '../types';
 import { cash } from './fx';
 import { lawsInForce } from '../../../data/v2/laws';
 import { approvalPush, PUBLIC } from '../world/public';
@@ -23,16 +23,6 @@ export function latentVersion(s: GameStateV2, id: string): boolean {
   const v = versionOf(s, id);
   if (!v) return false;
   return v.design.cot === 'latent' || s.player.models.bases.find((b) => b.id === v.baseId)?.design.shape === 'latent';
-}
-
-/** Measured domain level (RD-M01, DD-08): the fit of the domain's benchmark scores at the last suite (every domain has a
- *  row since RD-M01b). Fallback for a record with no fit for the domain (no suite yet, or a suite saved before RD-M01b
- *  had MEDIA / PHYS rows): the measured general level + the version's domain offset. */
-export function measuredDomain(v: ModelVersion, d: DomainId): number {
-  const fit = v.evals.measuredDom?.[d];
-  if (fit !== undefined) return fit;
-  const mL = v.evals.measuredL ?? v.Lg;
-  return mL + (v.domains[d] - v.Lg);
 }
 
 /** A launch or swap checked by the deploy gate, with the safeguards and usage policy the deployment will have. */

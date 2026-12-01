@@ -15,10 +15,11 @@ import { believedMask, techniqueRole } from './techniques';
 import { reliability } from './instruments';
 import { noteReading } from './disagreement';
 import { hiddenUModes } from './umodes';
-import { cotResist } from './ideas';
+import { cotResist } from '../core/traitInputs';
 import { fleetMonitor, internalFleets, routineMonitor } from '../departments/agents';
 import { productMonitor } from '../models/products';
 import { controlOn } from './safeguards';
+import { takesEaPenalty } from '../core/traitInputs';
 
 export const SD_MAX = 0.35;
 
@@ -66,11 +67,6 @@ export function cotControllability(x: number): number {
  *  max(ctl(L), obfuscation(OBF)), obfuscation = (OBF − 0.25)/0.75 clamped to [0, 1]. */
 export function cotObfuscation(obf: number): number {
   return clamp01((obf - 0.25) / 0.75);
-}
-
-/** Behaviour-gap traits: B-nodes plus SYC/RH take the E12 eval-awareness penalty on behavioural evals. */
-export function takesEaPenalty(trait: TraitId): boolean {
-  return TRAIT_BY_ID[trait].layer === 'B' || trait === 'SYC' || trait === 'RH';
 }
 
 function activeOfAgenda(s: GameStateV2, id: string): TechniqueState | undefined {

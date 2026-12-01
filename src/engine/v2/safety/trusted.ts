@@ -12,7 +12,7 @@
 // SAFETY-REDESIGN §3.3). The reason is returned for the UI. The player overrides by picking a model (or 'same').
 import { TRUST_EST_DEFAULT } from '../../../data/v2/agents';
 import { DANGER_ACTS } from '../../../data/v2/danger';
-import { measuredDomain } from '../actors/commitments';
+import { measuredDomain } from '../core/capScale';
 import { measuredLOf } from '../models/labs';
 import { RED_FLAG_TRAITS } from './common';
 import { beliefHi } from './detection';

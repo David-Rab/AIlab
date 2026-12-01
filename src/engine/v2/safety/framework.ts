@@ -19,7 +19,8 @@
 // Holds read only what the player can see (measured levels, beliefs, owned safeguards), never truth.
 import type { Deployment, FrameworkHold, FrameworkRule, GameStateV2, ModelVersion, SafetyFramework, SystemCtx, TimelineWorld } from '../types';
 import { defaultFramework, defaultFrameworkRules, frameworkHighL, EVIDENCE_NEED_LABEL, OVERRIDE_COST, SAFEGUARD_NEED_LABEL } from '../../../data/v2/framework';
-import { frameworkPublished, measuredDomain } from '../actors/commitments';
+import { frameworkPublished } from '../actors/commitments';
+import { measuredDomain } from '../core/capScale';
 import { RED_FLAG_TRAITS } from './common';
 import { beliefHi } from './detection';
 import { controlOn, reviewOn } from './safeguards';

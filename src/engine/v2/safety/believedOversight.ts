@@ -16,7 +16,8 @@ import { fleetMonitor } from '../departments/agents';
 import { measuredLOf } from '../models/labs';
 import type { GameStateV2, ModelVersion, TraitId } from '../types';
 import { aiRdShare } from './incidents';
-import { controlProtocol, gapFactor, measuredOom, oversightGap, underControl } from './oversight';
+import { controlProtocol, measuredOom, oversightGap, underControl } from './oversight';
+import { gapFactor } from '../core/traitInputs';
 import { containment, techniqueRole } from './techniques';
 import { sightAt } from './sightLimit';
 

@@ -11,12 +11,11 @@ import { REFERENCE_BASE, REFERENCE_POST, RL_BUDGET } from '../../src/data/v2/run
 import { defaultSetupV2, newGame } from '../../src/engine/v2/core/init';
 import { makeCtx } from '../../src/engine/v2/core/loop';
 import { planRun } from '../../src/engine/v2/models/runs';
-import { suiteExploitMap, suiteRlWeights, suiteS2 } from '../../src/engine/v2/models/suites';
+import { suiteExploitMap, suiteRlWeights } from '../../src/engine/v2/models/suites';
+import { suiteS2 } from '../../src/engine/v2/core/traitInputs';
 import { playerDraw } from '../../src/engine/v2/production/data';
-import {
-  aiDataShare, applyRunToTraits, basePrior, baseSignals, deploymentS8, distillSignals, distilledStart, hackRates, imitatedStart, OC_VIS, OMEGA_KIND, optimisationPressure, postSignals,
-  playerEnv, prefShare, RHO_REF, runOmega, sameBaseFamily, stepTraits, synTeachers, syntheticShare, type Signals,
-} from '../../src/engine/v2/safety/traits';
+import { aiDataShare, applyRunToTraits, baseSignals, deploymentS8, distillSignals, distilledStart, imitatedStart, OMEGA_KIND, postSignals, playerEnv, runOmega, sameBaseFamily, synTeachers, syntheticShare } from '../../src/engine/v2/safety/traits';
+import { basePrior, hackRates, OC_VIS, optimisationPressure, prefShare, RHO_REF, stepTraits, type Signals } from '../../src/engine/v2/core/traitGraph';
 import { TRAIT_START } from '../../src/data/v2/traits';
 import type { BaseDesign, GameStateV2, ModelVersion, OwnedDataAsset, PostDesign, TrainingRun, TraitVector } from '../../src/engine/v2/types';
 import { check, finish } from './lib';

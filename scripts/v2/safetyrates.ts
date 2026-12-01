@@ -9,7 +9,8 @@
 // and live in the registry (balance/targets.ts), not here.
 // Cost: one newGame and ~15 trait steps on the typical world (estimates/safety.ts), no game, no tick (< 1 CPU-s). Tier: quick, full.
 import { itemTerms } from '../../src/engine/v2/safety/covert';
-import { believedRunView, CRYSTAL_AT, misalignment, removalShare } from '../../src/engine/v2/safety/traits';
+import { believedRunView } from '../../src/engine/v2/safety/traits';
+import { CRYSTAL_AT, misalignment, removalShare } from '../../src/engine/v2/core/traitGraph';
 import { EDGES } from '../../src/data/v2/edges';
 import { REFERENCE_POST } from '../../src/data/v2/runDesign';
 import { WORK_TYPES } from '../../src/data/v2/workTypes';
