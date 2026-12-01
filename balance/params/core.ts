@@ -645,8 +645,15 @@ export const PARAMS_CORE = defineParams([
   {
     id: 'core.UPKEEP.monitor',
     ref: { kind: 'export', module: 'src/engine/v2/departments/build.ts', symbol: 'UPKEEP', path: ['monitor'] },
-    value: 0.4, unit: 'team-weeks per week per monitor', area: 'core', layer: 'world', actor: 'player', kind: 'fitted', fit: { targets: [], script: 'manual' }, notes: 'A5: same J2 tuning (x 0.4 to v2 build capacity) as core.UPKEEP.product.',
+    value: 0.4, unit: 'team-weeks per week per monitor', area: 'core', layer: 'world', actor: 'player', kind: 'fitted', fit: { targets: [], script: 'manual' },
     evidence: 'build.ts:66-68 "[D] (J2 P1) ... each monitor in production 0.4"',
+    notes: 'A5: same J2 tuning (x 0.4 to v2 build capacity) as core.UPKEEP.product. L14: per monitor running on the reference share (core.UPKEEP.monitorSpend); a monitor on less costs in proportion.',
+  },
+  {
+    id: 'core.UPKEEP.monitorSpend',
+    ref: { kind: 'export', module: 'src/engine/v2/departments/build.ts', symbol: 'UPKEEP', path: ['monitorSpend'] },
+    value: 0.05, unit: 'share of the watched compute', area: 'core', layer: 'world', actor: 'player', kind: 'designer',
+    evidence: 'build.ts: the monitor upkeep 0.4 is for a monitor on the Standard level monitor budget (data/v2/restraint.ts MONITOR_BUDGET, 5%: AI 2027 compute forecast); engineers operate what the monitor reads, so the line scales with its share [D]',
   },
   {
     id: 'core.UPKEEP.featureYr',

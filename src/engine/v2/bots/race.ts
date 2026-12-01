@@ -6,7 +6,7 @@
 import { financeAutopilot, RACE_AUTOPILOT } from '../finance/plan';
 import { defaultMethods } from '../safety/methods';
 import type { BotPolicy } from '../types';
-import { answerFramework, every, mergerChoice, pickByTags, tryAct } from './common';
+import { answerFramework, every, mergerChoice, pickByTags, setRestraintLevels, tryAct } from './common';
 import { REF_TREE, refPlay, type RefPlayOpts } from './ref';
 
 const RACE_PLAY: RefPlayOpts = {
@@ -22,6 +22,7 @@ export const raceBot: BotPolicy = {
   id: 'race',
   act(s, api) {
     if (s.time.day === 0) tryAct(s, api, 'safety.frameworkEvals', { depth: 'none', evaluator: 'none' });
+    setRestraintLevels(s, api, 'light', 'light');
     answerFramework(s, api); // the old E17 Continue
     refPlay(s, api, RACE_PLAY);
     financeAutopilot(s, RACE_AUTOPILOT);

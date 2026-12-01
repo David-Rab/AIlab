@@ -1,5 +1,5 @@
 // Fixture GameStates for UI and unit work (V2-SPEC §8.4 M0 gate). Owner: WS1.
-// Guards: the committed fixtures in scripts/v2/fixtures/ (day 0 / 400 / 900 of the tl-central RefBot game and the R9
+// Guards: the committed fixtures in scripts/v2/fixtures/ (day 0 / 400 / 900 of the tl-central RefBot game: its whole turn, safety programme and restraint levels included, on the reference-compute stub and the R9
 // safety and breakaway day-400 starts, which the other tests and the UI test read) are plain JSON, load with the current
 // schema (deserialize refuses an old one, so a fixture not regenerated after a schema change fails here) and round-trip
 // through serialize. They are NOT diffed against a fresh run: fixtures are regenerated in most engine commits.
@@ -17,7 +17,7 @@ import { refBot } from '../../src/engine/v2/bots/ref';
 import { resolve, tick } from '../../src/engine/v2/core/loop';
 import { EVENT_BY_ID } from '../../src/engine/v2/core/registry';
 import { internalVersion } from '../../src/engine/v2/models/labs';
-import { FIXTURE_DIR, cashFloorStub, check, finish, runRef, validateJson } from './lib';
+import { FIXTURE_DIR, cashFloorStub, check, finish, runRefBot, validateJson } from './lib';
 import { cached } from './simcache';
 
 export const FIXTURE_SETUP = defaultSetupV2({ seed: 2027, world: 'tl-central', alignment: 'medium', companyName: 'OpenBrain' });
@@ -42,11 +42,11 @@ if (!WRITE) {
 }
 
 interface Snap { day: number; json: string; errs: string[]; version?: string; measuredL?: number; M?: number }
-const main = cached('fixtures-ref', { setup: FIXTURE_SETUP, days: FIXTURE_DAYS, extra: 'cashFloorStub' }, [ME], () => {
+const main = cached('fixtures-ref', { setup: FIXTURE_SETUP, days: FIXTURE_DAYS, extra: 'cashFloorStub+refAct' }, [ME], () => {
   const s = newGame(FIXTURE_SETUP);
   const snaps: Snap[] = [];
   for (const day of FIXTURE_DAYS) {
-    runRef(s, day, undefined, { extraSystems: [cashFloorStub] });
+    runRefBot(s, day, { extraSystems: [cashFloorStub] });
     const v = internalVersion(s);
     snaps.push({ day, json: serialize(s), errs: validateJson(s), version: v?.name, measuredL: v?.evals.measuredL, M: s.player.research.last?.x?.mExp });
   }

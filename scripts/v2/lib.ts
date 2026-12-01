@@ -5,7 +5,7 @@ import { GOLDEN_TOL } from '../../src/data/v2/calibration';
 import { tick } from '../../src/engine/v2/core/loop';
 import { newGame } from '../../src/engine/v2/core/init';
 import { decimalYear } from '../../src/engine/v2/core/time';
-import { refPlay } from '../../src/engine/v2/bots/ref';
+import { REF_PLAY, refAct, refPlay } from '../../src/engine/v2/bots/ref';
 import { engine } from '../../src/engine/v2/index';
 import { refTotal } from '../../src/engine/v2/production/ces';
 import { SAFETY_JOB_SHARES, SAFETY_USES } from '../../src/data/v2/agents';
@@ -83,6 +83,17 @@ export const cashFloorStub: EngineSystem = {
 export function refGame(setup: SetupV2): GameStateV2 {
   const s = newGame(setup);
   s.player.finance.cash = 1e6;
+  return s;
+}
+
+/** The same with RefBot's whole turn but its finance autopilot (the stub pays): the safety programme, restraint levels and
+ *  Trusted to AI as well as the model play (L14; the fixtures). */
+export function runRefBot(s: GameStateV2, day: number, opts: TickOptions = {}) {
+  const o: TickOptions = { ...opts, extraSystems: [refComputeStub, ...(opts.extraSystems ?? [])], skip: ['endings', ...(opts.skip ?? [])] };
+  while (s.time.day < day && !s.ending) {
+    refAct(s, engine, REF_PLAY, undefined, undefined, false);
+    tick(s, o);
+  }
   return s;
 }
 
