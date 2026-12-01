@@ -231,6 +231,10 @@ function complete(s: GameStateV2, ctx: SystemCtx, it: BuildItem) {
   }
   if (it.kind === 'feature' && !s.player.features.includes(it.ref)) {
     s.player.features.push(it.ref);
+    for (const id of it.onFor ?? []) {
+      const d = s.player.deployments.find((x) => x.id === id && isLiveProduct(x));
+      if (d && toolOffered(PRODUCT_TOOL_BY_ID[it.ref as ProductToolId], d.channel) && !d.features.includes(it.ref)) d.features.push(it.ref);
+    }
     ctx.log('company', `Engineers finished building ${PRODUCT_TOOL_BY_ID[it.ref as ProductToolId]?.name ?? it.ref}: switch it on for your products.`, 1, it.ref);
   }
   if (it.kind === 'launch' && it.launch) {

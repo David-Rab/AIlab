@@ -404,9 +404,18 @@ export const PRODUCT_ACTIONS: ActionDef[] = [
     },
     apply: (s, ctx, p) => {
       const id = str(p, 'id', '');
+      const on = str(p, 'product', '');
+      const queued = s.player.build.queue.find((it) => it.kind === 'feature' && it.ref === id);
+      if (queued && on) { // already being built: only add the product to switch it on for
+        const d = productOf(s, on);
+        if (!d || !toolOffered(PRODUCT_TOOL_BY_ID[id as ProductToolId], d.channel)) return fail('Not offered on this product');
+        if (!(queued.onFor ??= []).includes(on)) queued.onFor.push(on);
+        return;
+      }
       fail(featureBuildBlock(s, id));
       const f = PRODUCT_TOOL_BY_ID[id as ProductToolId];
-      queueBuild(s, 'feature', id, f.buildTW);
+      const bid = queueBuild(s, 'feature', id, f.buildTW);
+      if (on) s.player.build.queue.find((it) => it.id === bid)!.onFor = [on];
       if (f.cash > 0) bookCash(s, ctx, -f.cash, 'opex', 'tool build', f.name);
       ctx.log('company', `Engineers start building ${f.name}.`, 1, id);
     },

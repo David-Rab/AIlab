@@ -150,8 +150,8 @@ export { WSL_TARGET_RANGE } from '../security/security';
 // R6 products: readouts, live-edit previews and package helpers (visible data: measured levels, revenue).
 export { productReadouts, previewDeployments, featureView, toolRivalsView, CONVERGED, marketBase } from '../worldfx/productView';
 // MK-12: the Products screen's cards, totals strip and edit previews (market redesign).
-export { productCardView, productCards, productsStrip, editDelta, lineupSwapOptions, lineupAddOptions, lineupRemovePreview, stancePreview, addableModels, toolsOn, moneyOf, workDoneOf, BUYER_GROUPS, SELLS_NOTHING } from '../worldfx/marketView';
-export type { ProductCard, ProductsStrip, EditDelta, LineupOption, LineupCardRow, MarketNumbers, MoneyLine, TurnedAwayView, TurnedAwayTo, ToolsView, ToolOnProduct, CertView, BuyerGroupsView } from '../worldfx/marketView';
+export { productCardView, productCards, productsStrip, editDelta, lineupSwapOptions, lineupAddOptions, lineupRemovePreview, toolAddOptions, toolRemovePreview, stancePreview, addableModels, toolsOn, moneyOf, workDoneOf, BUYER_GROUPS, SELLS_NOTHING } from '../worldfx/marketView';
+export type { ProductCard, ProductsStrip, EditDelta, LineupOption, ToolOption, LineupCardRow, MarketNumbers, MoneyLine, TurnedAwayView, TurnedAwayTo, ToolsView, ToolOnProduct, CertView, BuyerGroupsView } from '../worldfx/marketView';
 export { customerDrift, limitReason, launchReady, winBack } from '../worldfx/productBoard';
 export type { DriftDir, LaunchReady, WinBack } from '../worldfx/productBoard';
 export { hubVerdicts, leadLanes, LIKELY_Z } from './hubView';

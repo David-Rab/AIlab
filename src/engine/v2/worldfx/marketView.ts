@@ -402,6 +402,24 @@ export function lineupRemovePreview(s: GameStateV2, id: string, slot: string, ba
   return editDelta(s, id, { lineup: (d.lineup ?? []).filter((x) => x !== slot && x !== d.versionId) }, base);
 }
 
+/** A tool popover row: a built tool of the lab that fits the product and is off on it, with the preview of switching it on. */
+export interface ToolOption { id: string; delta: EditDelta }
+
+/** The "add a tool" popover: every built tool that fits the product and is off on it (the others need building first). */
+export function toolAddOptions(s: GameStateV2, id: string, base: MarketBase = marketBase(s)): ToolOption[] {
+  const d = s.player.deployments.find((x) => x.id === id);
+  if (!d) return [];
+  return PRODUCT_TOOLS.filter((t) => toolOffered(t, d.channel) && s.player.features.includes(t.id) && !d.features.includes(t.id))
+    .map((t) => ({ id: t.id, delta: editDelta(s, id, { features: [...d.features, t.id] }, base) }));
+}
+
+/** "Remove tool" for a tool on the product. */
+export function toolRemovePreview(s: GameStateV2, id: string, tool: string, base: MarketBase = marketBase(s)): EditDelta | undefined {
+  const d = s.player.deployments.find((x) => x.id === id);
+  if (!d || !d.features.includes(tool)) return undefined;
+  return editDelta(s, id, { features: d.features.filter((x) => x !== tool) }, base);
+}
+
 /** The stance switch: the change of moving the product to the other stance. */
 export function stancePreview(s: GameStateV2, id: string, base: MarketBase = marketBase(s)): { from: PriceStance; to: PriceStance; delta: EditDelta } | undefined {
   const d = s.player.deployments.find((x) => x.id === id);
