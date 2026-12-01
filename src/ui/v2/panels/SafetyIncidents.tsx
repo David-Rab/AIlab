@@ -1,39 +1,33 @@
 // UB-C: SAFETY › Incidents & cases (UI-IA §1 SAFETY; approved mockup design/ux/mockups/rd/saf-incidents.png, DATA-c.md).
 // HOME of: the incident timeline by apparent cause (incidentView), the incident group cards with their cause-aware
-// responses (responseOptions, rollbackTarget) and each incident's disclosure choice, the cases card (open cases, verdicts,
-// a draft case: caseDraft, believed reliability and verdict odds), the disclosure policy. Reads believed, measured and
+// responses (responseOptions, rollbackTarget) and each incident's disclosure choice, the deep looks (lookRows), the
+// disclosure policy. Reads believed, measured and
 // fact readouts only (readoutsIncidents.ts, responses.ts); never an incident's true source.
 import { useState, type ReactNode } from 'react';
-import { Ban, ChevronDown, ChevronUp, CircleDot, FlaskConical, Hammer, History, Loader, Lock, Megaphone, Search, Shield, Siren, TriangleAlert, Undo2 } from 'lucide-react';
+import { Ban, ChevronDown, ChevronUp, CircleDot, FlaskConical, Hammer, History, Loader, Lock, Megaphone, Search, Shield, Siren, Undo2 } from 'lucide-react';
 import {
-  DISCLOSURE_LABEL, DISCLOSURE_POLICIES, INV_FTE, INV_MAX_DAYS, caseDaysLeft, caseDraft, caseQuestion, caseStaff, dateOf, disclosurePolicy,
-  draftTrait, fmtDate, incidentView, mustReport, publicTimerRules, responseOptions, rollbackTarget, versionById, willDisclose,
+  DEEP_LOOK, DISCLOSURE_LABEL, DISCLOSURE_POLICIES, dateOf, disclosurePolicy,
+  fmtDate, incidentView, lookRows, mustReport, publicTimerRules, responseOptions, rollbackTarget, versionById, willDisclose,
 } from '../../../engine/v2';
 import { CONTROL_SETTINGS, LOCKDOWN_SLOWDOWN, controlOn, labControlSetting, lockdownOnDep } from '../../../engine/v2/safety/safeguards';
 import { methodChoice, restrictTargets } from '../../../engine/v2/safety/responses';
-import type { CaseDraft, GameStateV2, IncidentGroup, IncidentView, Investigation, ResponseKind, TraitId } from '../../../engine/v2';
+import type { GameStateV2, IncidentGroup, IncidentView, LookRow, ResponseKind, TraitId } from '../../../engine/v2';
 import { TECHNIQUE_BY_ID } from '../../../data/v2/techniques';
-import { RISK_FAMILIES } from '../../../data/v2/agents';
-import { TRAIT_BY_ID, TRAIT_IDS } from '../../../data/v2/traits';
+import { TRAIT_BY_ID } from '../../../data/v2/traits';
 import { ActBtn, Limit, Term, Tip, TipCard } from '../ui';
 import { Ref } from '../kit';
 import * as F from '../fmt';
 import { useSafetyPick } from './SafetyRisks';
-import { RangeVal } from './safetyKit';
 import './safetyIncidents.css';
 
 /** Severity colours, Minor … Catastrophic (mockup palette). */
 const SC = ['#8da2bd', '#e9b44c', '#ef8a5b', '#ef6b6b', '#d63a6a'];
 const SEV = ['Minor', 'Serious', 'Severe', 'Critical', 'Catastrophic'];
-const CASE_FTE = [5, 10, 15, 20, 30, 40];
-const DEF_FTE = 20;
 const tname = (t: string) => TRAIT_BY_ID[t as TraitId]?.name ?? F.words(t);
-const OTHER_TRAITS: TraitId[] = TRAIT_IDS.filter((t) => !RISK_FAMILIES.some((f) => f.traits.includes(t)));
 const RISKS = { panel: 'safety', tab: 'risks' } as const;
 const STAFF = { panel: 'lab', tab: 'work' } as const;
 const short = (s: GameStateV2, d: number) => dateOf(s, d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 const monthYear = (s: GameStateV2, d: number) => dateOf(s, d).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
-const OUTCOME_WORD: Record<NonNullable<Investigation['outcome']>, string> = { confirmed: 'Confirmed', benign: 'Cleared', inconclusive: 'Inconclusive', falseAlarm: 'False alarm', discovery: 'New failure mode' };
 
 export function IncidentsTab({ s }: { s: GameStateV2 }) {
   const { pick, id } = useSafetyPick(s);
@@ -45,7 +39,7 @@ export function IncidentsTab({ s }: { s: GameStateV2 }) {
         <Groups s={s} iv={iv} />
       </div>
       <div className="sfc-side">
-        <Cases s={s} iv={iv} versionId={id} />
+        <Looks s={s} />
         <Disclosure s={s} />
       </div>
     </div>
@@ -101,8 +95,8 @@ function Timeline({ s, iv, pickName }: { s: GameStateV2; iv: IncidentView; pickN
     <div className="card2 sfc-tl" data-home="incidentTimeline">
       <div className="sfc-hd">
         <Siren size={16} /><b><Term id="incident">Incidents</Term> by <Term id="apparentCause">apparent cause</Term></b>
-        <Tip content={() => <TipCard title={<Term id="incident">Incidents</Term>} value={`${iv.total}`} rows={[{ label: 'Open', value: `${iv.open}` }, { label: 'With a case opened on it', value: `${iv.investigated}` }, { label: <Term id="wentPublic">Went public</Term>, value: `${iv.wentPublic}` }]}>Every incident your lab has had, on every model. Open ones still need a response or a case; a fix and a disclosure are separate.</TipCard>}>
-          <span className="q" data-test="inc-counts">{F.count(iv.total)} since {monthYear(s, iv.firstDay ?? today)} · <b className="w">{F.count(iv.open)} open</b>, {iv.investigated ? `${F.count(iv.investigated)} investigated` : 'none investigated'} · {iv.wentPublic ? F.count(iv.wentPublic) : 'none'} went public</span>
+        <Tip content={() => <TipCard title={<Term id="incident">Incidents</Term>} value={`${iv.total}`} rows={[{ label: 'Open', value: `${iv.open}` }, { label: 'Taken up by a deep look', value: `${iv.investigated}` }, { label: <Term id="wentPublic">Went public</Term>, value: `${iv.wentPublic}` }]}>Every incident your lab has had, on every model. Open ones still need a response; a fix and a disclosure are separate.</TipCard>}>
+          <span className="q" data-test="inc-counts">{F.count(iv.total)} since {monthYear(s, iv.firstDay ?? today)} · <b className="w">{F.count(iv.open)} open</b>, {iv.investigated ? `${F.count(iv.investigated)} looked into` : 'none looked into'} · {iv.wentPublic ? F.count(iv.wentPublic) : 'none'} went public</span>
         </Tip>
         <span className="sp" />
         <Legend pickName={pickName} />
@@ -135,8 +129,8 @@ function Timeline({ s, iv, pickName }: { s: GameStateV2; iv: IncidentView; pickN
           return (
             <Tip key={d.id} as="g" content={() => <TipCard title={<>{d.model} · {iv.lanes[k]?.act}</>} value={<Term id="severity">{d.word}</Term>} rows={[
               { label: 'Date', value: fmtDate(dateOf(s, d.day)) }, { label: 'Where', value: d.where },
-              { label: 'Status', value: d.wentPublic ? 'went public' : d.status === 'investigating' ? 'case open' : d.status },
-            ]} footer="The apparent cause is a guess until a case confirms it.">An incident: a harmful act that got through your safeguards.</TipCard>}>
+              { label: 'Status', value: d.wentPublic ? 'went public' : d.status },
+            ]} footer="The apparent cause is a guess; deep looks read the model behind it.">An incident: a harmful act that got through your safeguards.</TipCard>}>
               <g data-incident={d.id}>
                 <circle cx={X(d.day)} cy={laneY(k)} r={r} fill={d.picked ? c : 'none'} fillOpacity={d.open ? 0.9 : 0.45} stroke={c} strokeWidth={d.picked ? 1 : 2} />
                 {d.wentPublic && <circle cx={X(d.day)} cy={laneY(k)} r={r + 4} fill="none" stroke="#fff" strokeDasharray="2 2" />}
@@ -203,7 +197,7 @@ function GroupCard({ s, g }: { s: GameStateV2; g: IncidentGroup }) {
   const [list, setList] = useState(false);
   const v = versionById(s, g.versionId);
   const incs = s.player.safety.incidents.filter((i) => g.ids.includes(i.id));
-  const openIncs = incs.filter((i) => i.status === 'open' || i.status === 'investigating');
+  const openIncs = incs.filter((i) => i.status === 'open');
   const last = openIncs[openIncs.length - 1];
   const opt = v ? responseOptions(s, v, last) : undefined;
   const cause = CAUSE_SHORT[opt?.cause ?? 'unknown'];
@@ -212,19 +206,6 @@ function GroupCard({ s, g }: { s: GameStateV2; g: IncidentGroup }) {
   const resp: ReactNode[] = [];
   if (v && g.open > 0 && opt) {
     const P = (kind: ResponseKind, label: string) => <ActBtn id="safety.respond" testId={`safety.respond.${kind}`} params={{ kind, versionId: v.id, ...(trait ? { trait } : {}) }} label={label} />;
-    const caseOpen = s.player.safety.investigations.some((x) => !x.outcome && ((x.target.kind === 'trait' && x.target.versionId === v.id && x.target.trait === trait) || (x.target.kind === 'incident' && g.ids.includes(x.target.incidentId))));
-    if (opt.investigate) {
-      if (trait && opt.cause !== 'signal') {
-        const d = caseDraft(s, v.id, trait, DEF_FTE);
-        resp.push(<RespRow key="case" icon={Search} test="case" what={<>Open a case: &ldquo;{caseQuestion(v.name, trait)}&rdquo;</>} pre={d && <Tip content={() => <CaseTakesTip d={d} />}><span>~{F.days(d.days)} · {d.fte} engineers · {F.h100e(d.h100e)} H100e</span></Tip>}>
-          {caseOpen ? <OnChip>case open</OnChip> : <ActBtn id="safety.investigate" testId="safety.investigate.group" params={{ versionId: v.id, trait, fte: DEF_FTE }} label="Open case" primary />}
-        </RespRow>);
-      } else if (!trait && last) {
-        resp.push(<RespRow key="case" icon={Search} test="case" what="Open a case on this incident" pre={`${DEF_FTE} engineers · a case can name its cause`}>
-          {caseOpen ? <OnChip>case open</OnChip> : <ActBtn id="safety.investigate" testId="safety.investigate.incident" params={{ incidentId: last.id, fte: DEF_FTE }} label="Open case" />}
-        </RespRow>);
-      }
-    }
     const internal = s.player.deployments.filter((d) => d.versionId === v.id && d.channel === 'internal' && d.status === 'live');
     // Mockup order: contain first (lockdown), then fixes for later (method, roll back), then product and control layers.
     const ORDER: ResponseKind[] = ['addLockdown', 'addMethod', 'rollback', 'patchSignal', 'restrictContext', 'addControl', 'removeFoothold'];
@@ -291,7 +272,7 @@ function GroupCard({ s, g }: { s: GameStateV2; g: IncidentGroup }) {
 function IncidentLine({ s, id }: { s: GameStateV2; id: string }) {
   const inc = s.player.safety.incidents.find((x) => x.id === id);
   if (!inc) return null;
-  const live = inc.status === 'open' || inc.status === 'investigating';
+  const live = inc.status === 'open';
   const pub = inc.status === 'disclosed' || inc.status === 'leaked';
   const yes = willDisclose(s, inc);
   const must = mustReport(s, inc);
@@ -301,7 +282,7 @@ function IncidentLine({ s, id }: { s: GameStateV2; id: string }) {
       <span className="sfc-dot sm" style={{ background: SC[inc.severity - 1] }} />
       <span className="t2">{short(s, inc.day)}</span>
       <Term id="severity">{SEV[inc.severity - 1]}</Term>
-      <span className="t3">{inc.status === 'investigating' ? 'case open' : inc.status === 'leaked' ? 'went public' : inc.status}{inc.responses.length ? ` · ${inc.responses.length} response${inc.responses.length > 1 ? 's' : ''}` : ''}</span>
+      <span className="t3">{inc.status === 'leaked' ? 'went public' : inc.status}{inc.responses.length ? ` · ${inc.responses.length} response${inc.responses.length > 1 ? 's' : ''}` : ''}</span>
       {inc.publicTimerDays !== undefined && live && <Limit id="incident.publicTimer" tone="bind">public in {F.days(inc.publicTimerDays)}{pr.raise ? ' · report within 3 days (NY law)' : pr.sb53 ? ' · report within 15 days (California law)' : ''}</Limit>}
       <span className="sp" />
       {!pub && <span className="t3" data-test="inc-disclosure">{inc.disclose ? `your choice: ${inc.disclose === 'yes' ? 'disclose' : 'withhold'}` : yes ? 'reported by policy' : 'not reported'}{must ? <> · <Term id="mustReport">must report</Term></> : ''}</span>}
@@ -311,126 +292,49 @@ function IncidentLine({ s, id }: { s: GameStateV2; id: string }) {
   );
 }
 
-// ───────── cases ─────────
+// ───────── deep looks ─────────
 
-function CaseTakesTip({ d }: { d: CaseDraft }) {
-  return (
-    <TipCard title={<Term id="investigation">Case</Term>} value={`~${F.days(d.days)}`} rows={[
-      { label: <Term id="caseStaffing">Safety research engineers</Term>, value: `${d.fte}` },
-      { label: 'Compute', value: `${F.h100e(d.h100e)} H100e` },
-      { label: <Term id="aiDoneShare">AI share</Term>, value: F.pct(d.aiShare) },
-      ...(d.done < 1 ? [{ label: 'Work done when it stops', value: F.pct(d.done) }] : []),
-    ]} footer="At today's compute grant for cases; estimate.">Time to finish its work at this staffing.</TipCard>
-  );
-}
-
-const VERDICTS: { k: keyof CaseDraft['odds']; label: string }[] = [
-  { k: 'confirmed', label: 'confirmed' }, { k: 'cleared', label: 'cleared' }, { k: 'inconclusive', label: 'inconclusive' }, { k: 'discovery', label: 'new failure mode' },
-];
-
-function Cases({ s, iv, versionId }: { s: GameStateV2; iv: IncidentView; versionId?: string }) {
-  const st = caseStaff(s);
-  const open = s.player.safety.investigations.filter((i) => !i.outcome).reverse();
-  const done = s.player.safety.investigations.filter((i) => i.outcome).slice(-3).reverse();
+/** SPEC-LEVERS §4.5: the deep looks run themselves; this card only lists them (L13 rebuilds it). */
+function Looks({ s }: { s: GameStateV2 }) {
+  const { open, done } = lookRows(s);
+  const running = open.filter((x) => x.engineers > 0).length;
   return (
     <div className="card2 sfc-cases" data-home="investigations" id="ctl-investigate">
       <div className="sfc-hd">
-        <Search size={16} /><b><Term id="investigation">Cases</Term></b>
-        <span className="q">{open.length ? `${open.length} running` : 'none open'}</span>
+        <Search size={16} /><b><Term id="investigation">Deep looks</Term></b>
+        <span className="q">{open.length ? `${running} running, ${open.length - running} waiting` : 'none open'}</span>
         <span className="sp" />
-        <Ref id="safetyStaff" to={STAFF}>Safety staff: <b>{st.word}</b></Ref>
+        <Ref id="safetyStaff" to={STAFF}>Safety staff</Ref>
       </div>
-      <Tip content={() => <TipCard title={<Term id="caseStaffing">Safety research engineers</Term>} value={`${F.count(st.free)} spare`} rows={[{ label: 'All', value: F.count(st.heads) }, { label: 'On cases, removals and review', value: F.count(st.heads - st.free) }]} footer="Their order of needs: Lab › AI staff & needs.">A case takes {INV_FTE[0]}–{INV_FTE[1]} of them until its work is done.</TipCard>}>
-        <div className="sfc-staff small" data-test="case-staff">
-          {st.word === 'spare' && iv.open > 0 ? <TriangleAlert size={14} className="tone-warn" /> : <CircleDot size={14} className="t3" />}
-          <span><b className="w num">{F.count(st.free)}</b> of {F.count(st.heads)} safety research engineers are spare{iv.open ? `, with ${F.count(iv.open)} incident${iv.open > 1 ? 's' : ''} open` : ''}.</span>
-        </div>
-      </Tip>
       <div className="sfc-cases-b">
-        {open.map((x) => <CaseCard key={x.id} s={s} x={x} />)}
-        {versionId ? <DraftCase s={s} versionId={versionId} /> : <div className="t3 small">No model runs yet: a case needs one to look into.</div>}
-        {done.length > 0 && <div className="sfc-sep">Closed</div>}
-        {done.map((x) => <CaseCard key={x.id} s={s} x={x} />)}
+        {open.map((x) => <LookCard key={x.id} x={x} />)}
+        <div className="small"><Limit id="look.staffing">{DEEP_LOOK.engineers} engineers each · {DEEP_LOOK.maxDays} d at most</Limit></div>
+        {!open.length && <div className="t3 small">A deep look starts by itself after a serious or surprising incident, a disagreement between instruments, a suspected foothold or heavy safety training.</div>}
+        {done.length > 0 && <div className="sfc-sep">Ended</div>}
+        {done.map((x) => <LookCard key={x.id} x={x} />)}
       </div>
     </div>
   );
 }
 
-function caseTitle(s: GameStateV2, x: Investigation): string {
-  if (x.target.kind === 'trait') return caseQuestion(versionById(s, x.target.versionId)?.name ?? 'a model', x.target.trait);
-  const id = x.target.incidentId;
-  const inc = s.player.safety.incidents.find((q) => q.id === id);
-  return inc ? `What caused ${versionById(s, inc.versionId)?.name ?? 'a model'}'s ${short(s, inc.day)} incident?` : 'An incident';
-}
-
-function CaseCard({ s, x }: { s: GameStateV2; x: Investigation }) {
-  const left = x.outcome ? 0 : caseDaysLeft(s, x.fte, x.progress);
-  const changes = x.outcomeDetail?.changes ?? [];
+function LookCard({ x }: { x: LookRow }) {
+  const changes = x.end?.changes ?? [];
   return (
-    <div className={`sfc-case ${x.outcome ? 'done' : 'run'}`} data-case={x.id}>
+    <div className={`sfc-case ${x.end ? 'done' : 'run'}`} data-case={x.id}>
       <div className="sfc-case-hd">
-        <span className={`sfc-chip ${x.outcome ? '' : 'good'}`}>{x.outcome ? <Term id="caseVerdict">{OUTCOME_WORD[x.outcome]}</Term> : <><Loader size={11} /> running</>}</span>
-        <b className="w">{caseTitle(s, x)}</b>
+        <span className={`sfc-chip ${x.end ? '' : 'good'}`}>{x.end ? 'ended' : x.engineers > 0 ? <><Loader size={11} /> running</> : 'waiting'}</span>
+        <b className="w">{x.model}: {x.traits.map(tname).join(', ')}</b>
         <span className="sp" />
-        {!x.outcome && <Tip content={() => <TipCard title="Time left" value={`~${F.days(left)}`} rows={[{ label: 'Work done', value: F.pct(x.progress) }, { label: 'Opened', value: fmtDate(dateOf(s, x.startDay)) }]}>At its staffing and today&apos;s compute grant; it stops after 120 days whatever is done.</TipCard>}><span className="num w small">~{F.days(left)} left</span></Tip>}
+        {!x.end && x.daysLeft !== undefined && <Tip content={() => <TipCard title="Time left" value={`~${F.days(x.daysLeft ?? 0)}`}>At today&apos;s engineers and compute; estimate.</TipCard>}><span className="num w small">~{F.days(x.daysLeft)} left</span></Tip>}
       </div>
-      {!x.outcome && <Tip content={() => <TipCard title="Case work" value={F.pct(x.progress)}>Share of its work done. Closing it early gives a verdict as strong as the share done.</TipCard>}><div className="sfc-pbar"><i style={{ width: `${Math.round(x.progress * 100)}%` }} /></div></Tip>}
+      {!x.end && <Tip content={() => <TipCard title="Deep look work" value={F.pct(x.progress)}>Share of its work done; it stops after {DEEP_LOOK.maxDays} days whatever is done.</TipCard>}><div className="sfc-pbar"><i style={{ width: `${Math.round(x.progress * 100)}%` }} /></div></Tip>}
       <div className="sfc-kv small">
-        <span className="t2">Staff</span>
-        <Tip content={() => <TipCard title={<Term id="caseStaffing">Case staffing</Term>} value={`${x.fte}`} rows={[{ label: <Term id="aiDoneShare">AI share</Term>, value: F.pct(x.job?.aiShare ?? 0) }, ...(x.job && x.job.aiShare > 0 ? [{ label: 'Spot-checked', value: F.pct(x.job.spot) }] : [])]}>Safety research engineers on it; with AI help, the AI share of its work.</TipCard>}>
-          <span className="num">{x.fte} engineers · AI share {F.pct(x.job?.aiShare ?? 0)}</span>
-        </Tip>
-        {x.outcome && <>
+        <span className="t2">Why</span><span>{x.why.join(', ')}</span>
+        {!x.end && <><span className="t2">Staff</span><Tip content={() => <TipCard title={<Term id="caseStaffing">Safety engineers</Term>} value={F.count(x.engineers)} rows={[{ label: <Term id="aiDoneShare">AI share</Term>, value: F.pct(x.aiShare) }]}>What the needs list gives this look today, in the looks&apos; fixed order (at most {DEEP_LOOK.engineers}).</TipCard>}><span className="num">{F.count(x.engineers)} engineers · AI share {F.pct(x.aiShare)}</span></Tip></>}
+        {x.end && <>
           <span className="t2">Changed</span>
-          <span>{changes.length ? changes.map((c) => <Tip key={c.trait} content={() => <TipCard title={<Term id={`trait:${c.trait}`}>{tname(c.trait)}</Term>} rows={[{ label: 'Before', value: `${F.pct(c.from.est)} ± ${F.pct(1.64 * c.from.sd)}` }, { label: 'After', value: `${F.pct(c.to.est)} ± ${F.pct(1.64 * c.to.sd)}` }]}>Your belief before and after the case.</TipCard>}><span className="num">{tname(c.trait)} {F.pct(c.from.est)} → {F.pct(c.to.est)} </span></Tip>) : <span className="t3">no belief moved</span>}</span>
+          <span>{changes.length ? changes.map((c) => <Tip key={c.trait} content={() => <TipCard title={<Term id={`trait:${c.trait}`}>{tname(c.trait)}</Term>} rows={[{ label: 'Before', value: `${F.pct(c.from.est)} ± ${F.pct(1.64 * c.from.sd)}` }, { label: 'After', value: `${F.pct(c.to.est)} ± ${F.pct(1.64 * c.to.sd)}` }]}>Your belief before and after the deep look.</TipCard>}><span className="num">{tname(c.trait)} {F.pct(c.from.est)} → {F.pct(c.to.est)} </span></Tip>) : <span className="t3">nothing new</span>}</span>
         </>}
-      </div>
-      {!x.outcome && <div className="sfc-case-ft"><span className="t3 small">The verdict will say what changed.</span><span className="sp" /><ActBtn id="safety.closeCase" params={{ id: x.id }} label="Close" testId={`case-close.${x.id}`} /></div>}
-    </div>
-  );
-}
-
-function DraftCase({ s, versionId }: { s: GameStateV2; versionId: string }) {
-  const [trait, setTrait] = useState<TraitId | undefined>(undefined);
-  const [fte, setFte] = useState(DEF_FTE);
-  const t = trait ?? draftTrait(s, versionId);
-  const d = caseDraft(s, versionId, t, fte);
-  if (!d) return null;
-  const from = s.player.safety.incidents.filter((i) => i.versionId === versionId && i.apparent === t && (i.status === 'open' || i.status === 'investigating')).length;
-  const b = d.beliefs[0];
-  const narrow = !!b && b.hi - b.lo < 0.25;
-  return (
-    <div className="sfc-case draft" data-test="case-draft">
-      <div className="sfc-case-hd"><span className="sfc-chip">draft</span><b className="w">{d.question}</b></div>
-      <div className="t3 small sfc-from"><Term id={`trait:${t}`}>{tname(t)}</Term>{from ? ` · from the ${from} incident${from > 1 ? 's' : ''} above` : ''}</div>
-      <div className="sfc-kv small">
-        <span className="t2">Instruments</span>
-        <span className="sfc-chips">{d.instruments.length ? d.instruments.map((i) => <Tip key={i.id} content={() => <TipCard title={<Term id="detector">{i.name}</Term>} value={i.family === 'BB' ? 'tests' : i.family === 'WB' ? 'internals' : 'reasoning'}>An owned instrument that reads this trait; the case uses every one that does.</TipCard>}><span className="sfc-kch">{i.name}</span></Tip>) : <span className="tone-warn">no owned instrument reads it</span>}</span>
-        <span className="t2">Can find</span>
-        <Tip content={() => <TipCard title="Can find" rows={d.failureModes.length ? [{ label: <Term id="umode">New failure modes</Term>, value: `${d.failureModes.length}` }] : []}>{d.canFind.join('; ')}.{d.failureModes.length ? ` New failure modes these instruments could reveal: ${d.failureModes.join(', ')}.` : ''}</TipCard>}>
-          <span>{d.canFind.join(' · ')}</span>
-        </Tip>
-        <span className="t2">Shows a present goal</span>
-        <Tip content={() => <TipCard title="Shows a present goal" value={F.pct(d.reliability)} rows={[{ label: 'Instruments', value: `${d.instruments.length} of ${d.kinds} kinds` }]} footer="From what you believe of your instruments on this model, not the truth.">How often these instruments together would show the trait if it is there.</TipCard>}>
-          <span><b className="num w">{F.pct(d.reliability)}</b> <span className="t3">of the time (the instruments together)</span></span>
-        </Tip>
-        <span className="t2">Belief now</span>
-        <span>{b && <Tip content={() => <TipCard title={<Term id={`trait:${b.trait}`}>{tname(b.trait)}</Term>} value={`${F.pct(b.est)} (${F.pct(b.lo)}–${F.pct(b.hi)})`}>Your belief, best guess and 90% range.</TipCard>}><span>{tname(b.trait)} <RangeVal est={b.est} lo={b.lo} hi={b.hi} /></span></Tip>}{narrow && <div className="t3 sfc-note">already narrow: the case mostly checks the instruments and looks for footholds</div>}</span>
-        <span className="t2"><Term id="caseVerdict">Verdict</Term> odds</span>
-        <Tip content={() => <TipCard title={<Term id="caseVerdict">Verdict odds</Term>} rows={VERDICTS.map((x) => ({ label: x.label, value: `${F.pct(d.odds[x.k].p)} (${F.pct(d.odds[x.k].lo)}–${F.pct(d.odds[x.k].hi)})` }))} footer="Estimate: the case rule at your believed level of the trait (range over its 90% range) and believed instrument reliability. A case sabotaged by AI staff reads cleared or inconclusive (the Open case preview gives those odds).">What the case is likely to conclude.</TipCard>}>
-          <span className="sfc-odds" data-test="case-odds">{VERDICTS.filter((x) => d.odds[x.k].p >= 0.005).map((x) => <span key={x.k}>{x.label} <b className="num w">{F.pct(d.odds[x.k].p)}</b></span>)}</span>
-        </Tip>
-        <span className="t2">Takes</span>
-        <Tip content={() => <CaseTakesTip d={d} />}><span className="num w" data-test="case-takes">~{F.days(d.days)} · {d.fte} engineers · {F.h100e(d.h100e)} H100e <span className="t3 sans">· AI share {F.pct(d.aiShare)}</span></span></Tip>
-      </div>
-      <div className="sfc-case-ft">
-        <select className="text-input sfc-sel" data-test="inv-trait" value={t} onChange={(e) => setTrait(e.target.value as TraitId)}>
-          {[...RISK_FAMILIES.map((f) => ({ label: f.label, traits: f.traits })), { label: 'Outside the families', traits: OTHER_TRAITS }].map((gp) => <optgroup key={gp.label} label={gp.label}>{gp.traits.map((k) => <option key={k} value={k}>{TRAIT_BY_ID[k].name}</option>)}</optgroup>)}
-        </select>
-        <select className="text-input sfc-sel" data-test="inv-fte" value={fte} onChange={(e) => setFte(Number(e.target.value))}>{CASE_FTE.map((n) => <option key={n} value={n}>{n} engineers</option>)}</select>
-        <Limit id="case.staffing">{INV_FTE[0]}–{INV_FTE[1]} engineers · {INV_MAX_DAYS} d at most</Limit>
-        <span className="sp" />
-        <ActBtn id="safety.investigate" params={{ versionId, trait: t, fte }} icon={Search} label="Open case" primary reason />
       </div>
     </div>
   );
@@ -440,7 +344,7 @@ function DraftCase({ s, versionId }: { s: GameStateV2; versionId: string }) {
 
 function Disclosure({ s }: { s: GameStateV2 }) {
   const incs = s.player.safety.incidents;
-  const open = incs.filter((i) => i.status === 'open' || i.status === 'investigating');
+  const open = incs.filter((i) => i.status === 'open');
   const must = open.filter((i) => mustReport(s, i)).length;
   const inside = open.every((i) => i.exposure === 'internal');
   const leaked = incs.filter((i) => i.status === 'leaked').length;

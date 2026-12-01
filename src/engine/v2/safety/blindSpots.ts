@@ -63,3 +63,21 @@ export function discoverBlindSpot(s: GameStateV2, ctx: SystemCtx, id: BlindSpotI
     id,
   );
 }
+
+/**
+ * Hook for SPEC-DIALS DL5 (§2.2), called by a concluded honest deep look on v that read with instrument `kinds` at clarity
+ * `c` (its reliability × done share): a blind spot of kind K present on v's line and not yet found there is found when
+ * the look read with a kind other than K, with p = min(0.9, 0.5 · c · n), n = 1 once named, 0.5 before (one hash draw
+ * per look and blind spot). DL5 adds the disagreement factor t and the "checked, not found" odds q. Returns the found ids.
+ */
+export function lookFinds(s: GameStateV2, ctx: SystemCtx, v: ModelVersion, kinds: readonly InstrumentKind[], c: number, key: string): BlindSpotId[] {
+  const out: BlindSpotId[] = [];
+  for (const id of alignOf(s, v.id).blindSpots) {
+    if (isFoundOn(s, v, id) || !kinds.some((k) => k !== BLIND_SPOT_BY_ID[id].kind)) continue;
+    const p = Math.min(0.9, 0.5 * c * (isDiscovered(s, id) ? 1 : 0.5));
+    if ((hash32(s.setup.seed, `blindSpot:look:${key}:${id}`) + 0.5) / 4294967296 >= p) continue;
+    discoverBlindSpot(s, ctx, id, [v]);
+    out.push(id);
+  }
+  return out;
+}

@@ -53,9 +53,9 @@ export function believedSpotCatch(s: GameStateV2, v: ModelVersion, q = spotShare
   return stop(s, { kind: 'covert', trait: 'SAND' }, { internal: true, humanShare: 0, work: 'BB' }, v, { ...NO_RESTRAINT, spot: q }, BELIEF).caught0;
 }
 
-/** AI share of a safety job's work: a line's (stage-weighted), a validation or case (the safety experiments' A; 0 when
+/** AI share of a safety job's work: a line's (stage-weighted), a validation or deep look (the safety experiments' A; 0 when
  *  human-run), an eval suite (self-run: the experiments' A; external evaluators: 0). */
-export function jobAiShare(s: GameStateV2, kind: 'line' | 'validation' | 'case' | 'suite', opts: { agenda?: AgendaId; human?: boolean } = {}): number {
+export function jobAiShare(s: GameStateV2, kind: 'line' | 'validation' | 'look' | 'suite', opts: { agenda?: AgendaId; human?: boolean } = {}): number {
   if (opts.human) return 0;
   if (kind === 'line' && opts.agenda) return clamp01(lineLabour(s, opts.agenda).aiShare);
   return clamp01(safetyLabour(s).exp.A);

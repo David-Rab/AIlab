@@ -30,7 +30,7 @@ export function RiskFlows({ s }: { s: GameStateV2 }) {
   const lev = leverageAll(s);
   const risks = engine.riskSources(s);
   const riskOf = (id: string) => risks.find((r) => r.id === id)?.estimate;
-  const openInc = s.player.safety.incidents.filter((i) => i.status === 'open' || i.status === 'investigating');
+  const openInc = s.player.safety.incidents.filter((i) => i.status === 'open');
   const nodes: Node[] = [];
   const edges: Edge[] = [];
   nodes.push({

@@ -13,8 +13,7 @@ import { teamCapacity } from '../departments/capacity';
 import type { AgendaId, AlignDiffId, AgendaState, GameStateV2, ModelAlign, SafetyDept, Team } from '../types';
 import { defaultFramework } from '../../../data/v2/framework';
 import { clamp01 } from './common';
-import { lineCycleDays, lineProjectsOf, safAllocation } from './lineProjects';
-import { safetyReHeads } from './investigations';
+import { lineCycleDays, lineProjectsOf, safAllocation, safetyReHeads } from './lineProjects';
 import { initialItems } from './items';
 import { initialValidation } from './validation';
 import { linkKPrior } from '../world/hidden';
@@ -38,8 +37,10 @@ export function initialSafetyDept(highL?: number, models: Record<string, ModelAl
     agendas,
     items: initialItems(seed, known),
     results: [],
-    investigations: [],
-    deepLooks: [],
+    looks: [],
+    lookAsks: [],
+    triggers: [],
+    lookScan: 0,
     incidents: [],
     namedBlindSpots: [],
     found: {},
@@ -86,15 +87,15 @@ export const lineStaffed = (s: GameStateV2, ag: AgendaId) => s.player.teams.some
 
 /** Safety research engineers (heads) and what each need got today (RD-A04: one needs list in the player's
  *  order, safety/lineProjects.ts safAllocation; SR-13b: the safeguards' staff first); idle = what no need takes. */
-export function safetyRe(s: GameStateV2): { heads: number; investigations: number; patches: number; safeguards: number; experiments: number; validation: number; evals: number; idle: number } {
+export function safetyRe(s: GameStateV2): { heads: number; looks: number; patches: number; safeguards: number; experiments: number; validation: number; evals: number; idle: number } {
   const al = safAllocation(s);
-  return { heads: safetyReHeads(s), investigations: al.got.cases, patches: al.got.removal, safeguards: al.safeguards, experiments: al.exp, validation: al.got.validation, evals: al.got.evals, idle: al.idle };
+  return { heads: safetyReHeads(s), looks: al.got.cases, patches: al.got.removal, safeguards: al.safeguards, experiments: al.exp, validation: al.got.validation, evals: al.got.evals, idle: al.idle };
 }
 
 // ───────── compute ─────────
 
 /**
- * Line compute shares of the safety pool (model v3 E1): the safety research line (split.safety, RD-A05a) after investigations is
+ * Line compute shares of the safety pool (model v3 E1): the safety research line (split.safety, RD-A05a) after deep looks is
  * shared by the line projects in experiments by need (RD-R02a: each project's engineer ask × its agenda's computeNeed, R14's
  * cost column in capability C_UNITs; a project with no engineers leaves its share unused); a line not in experiments uses none (safety/lineProjects.ts safAllocation). Returns
  * the line pool (H100e).

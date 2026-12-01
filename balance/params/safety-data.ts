@@ -341,14 +341,6 @@ export const PARAMS_SAFETY_DATA = defineParams([
     evidence: 'techniques.ts:3-4 "s0 and coverage are [D]: coverage is how directly the tool targets a trait (1 = built for it ...)"',
     notes: 'Object per record keyed by trait id.',
   },
-  {
-    id: 'saf.TECHNIQUES.fpr',
-    ref: { kind: 'export', module: 'src/data/v2/techniques.ts', symbol: 'TECHNIQUES', path: ['*', 'fpr'] },
-    unit: 'probability per use',
-    area: 'safety', layer: 'world',
-    kind: 'untagged',
-    evidence: 'no tag; techniques.ts:23-24 "False-positive rate per use in investigations (§3.5.8: 1% per probe)."',
-  },
   // ───────────────────────── edges.ts ─────────────────────────
   // EDGES records carry per-record `grade` (A-D) and `cite` (one-line evidence citation); they are not copied here.
   {

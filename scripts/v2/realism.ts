@@ -75,12 +75,12 @@ for (const r of [0.5, 0.7]) {
   check(same(once, s.player.safety.realism), 'a reading counts once: learning again with no new readings moves nothing');
   const s2 = fresh();
   feed(s2, 6, 0.45, 0.4, 1, { r0: undefined });
-  feed(s2, 6, 0.45, 0.4, 2, { source: 'case', r0: 0.7 });
+  feed(s2, 6, 0.45, 0.4, 2, { source: 'look/BB', r0: 0.7 });
   feed(s2, 6, 0.45, 0.4, 3, { of: [2, 0.2, 0.1] });
   feed(s2, 6, 0.45, 0.4, 4, { drift: [0.1, 0.05] });
   const before = clone(s2.player.safety.realism);
   learnRealism(s2);
-  check(same(before, s2.player.safety.realism) && items(s2).every((e) => !e.usedR), 'readings with no validated kind, verdicts, readings of a mean and drifted readings are never counted');
+  check(same(before, s2.player.safety.realism) && items(s2).every((e) => !e.usedR), 'readings with no validated kind, deep-look readings, readings of a mean and drifted readings are never counted');
 }
 
 // (iv) clamped readings are censored.
