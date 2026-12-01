@@ -198,3 +198,11 @@ Primary sources only (memory: primary sources). One Sonnet-high agent, ~60 min, 
 
 | Task | Branch | Model | Status |
 |---|---|---|---|
+| R1 sources | (none, C:\tmp\dataspec\R1-sources.md) | Sonnet high | running (started 2026-12-01) |
+| T1 evals | dt-evals | Sonnet high | running |
+| T2 amplify | dt-amplify | Sonnet high | running |
+| T3 stream | dt-stream | Sonnet high | running |
+| T4 data removal | dt-data | Opus high (c) | running, 120 min budget |
+| T5–T8 | | | waiting (T5 after R1 + T4; T6 after T5; T7 after T3 + T5; T8 last) |
+
+Merge plan: each task branch merges into `dataspec`; one checkpoint run (asked first) before `dataspec` → master.
