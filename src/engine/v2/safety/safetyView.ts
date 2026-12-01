@@ -201,7 +201,7 @@ export const TRUTH: SafetyView = {
   rdParts: (s) => { const w = workContext(s).slots; return partsOf(s, (k) => w[k].L); },
   contain: (s, v) => containment(s, versionOom(s, v), true, false),
   legible: (s, v, t) => familyPenalty(s, aligned(s, v), t, 'COT'),
-  probe: (s, v, t) => probeOf(s, v, t, versionOom(s, v), false),
+  probe: (s, v, t) => probeOf(s, v, t, versionOom(s, v), false), // B-INT reaches the probe route through reliability's true family penalty (familyPenalty)
   classifier: (s, v) => classifierStrength(s, versionOom(s, v), false),
   gate: (s) => gatekeeperRelative(s, false),
   usage: (s, d, v) => usageOf(s, d, v),

@@ -41,7 +41,8 @@ import type { GameStateV2 } from '../types';
 // 150: safety rework H9: a trait belief keeps its prior and readings with their believed penalty (pHat, sdP); est and sd are
 //      recomputed from them; lastObsDay is gone.
 // 151: safety rework H10: a FinishedRun entry carries what safety's trait step reads of the run (RunFacts); runs.ts no longer applies traits.
-export const SCHEMA_REV = 151;
+// 152: safety rework DL4: blind spots (BlindSpotId B-TEST / B-INT / B-RSN) replace the U-modes: uModes becomes blindSpots on bases and per-version state; SafetyDept.discoveredUModes becomes namedBlindSpots, plus found (per line).
+export const SCHEMA_REV = 152;
 /** The oldest save that loads: a save below it is refused. */
 export const MIN_SCHEMA_REV = SCHEMA_REV;
 /** What the player is told when a save is older than MIN_SCHEMA_REV. */

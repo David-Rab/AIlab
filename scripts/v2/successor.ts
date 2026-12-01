@@ -165,8 +165,8 @@ const fmtPull = (s: GameStateV2) => { const p = successorPull(s); return `r ${p.
     const nv: ModelVersion = clone(v0);
     nv.id = 'VN';
     nv.parentVersionId = 'V0';
-    g.player.models.bases[0].uModes = [];
-    alignOf(g, v0.id).uModes = [];
+    g.player.models.bases[0].blindSpots = [];
+    alignOf(g, v0.id).blindSpots = [];
     const run = { id: 'RP', kind: 'post', name: 'post', startDay: 0, flopNeeded: 1, flopDone: 1, poolShare: 0.1, cashCost: 0, status: 'done', baseId: 'B0', post } as unknown as TrainingRun;
     const cap = JSON.stringify({ G: nv.G, domains: nv.domains, build: nv.build, params: nv.params });
     applyRunToTraits(g, makeCtx(g), run, nv);

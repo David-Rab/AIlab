@@ -1,4 +1,4 @@
-// The per-version alignment state (H1): true traits, masks, remaining U-modes and the player's beliefs live in
+// The per-version alignment state (H1): true traits, masks, remaining blind spots and the player's beliefs live in
 // `SafetyDept.models[versionId]`, written only by safety. This is safety's one accessor to it.
 import type { GameStateV2, ModelAlign, ModelVersion } from '../types';
 

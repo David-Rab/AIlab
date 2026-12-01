@@ -3,7 +3,7 @@
 // staff, compute, AI share, what it can find, verdict odds with their range). Pure view functions on beliefs,
 // measurements and facts only, never hidden truth (no trueSource, no true traits, no true instrument strength).
 import { CRITICAL_TRAITS, TRAIT_BY_ID } from '../../../data/v2/traits';
-import { UMODE_BY_ID } from '../../../data/v2/umodes';
+import { BLIND_SPOT_BY_ID } from '../../../data/v2/blindSpots';
 import { PRODUCT_DEFS } from '../../../data/v2/features';
 import type { GameStateV2, Incident, ModelVersion, OwnedItem, TraitId } from '../types';
 import { ACTS, APPARENT_NAME, type ActId } from '../../../data/v2/danger';
@@ -11,7 +11,7 @@ import { clamp01, versionById } from './common';
 import { oomOfLevel } from '../core/capScale';
 import { coverageOf, familyOf, instrumentName, instrumentStrength, itemDef, programmeOf } from './instruments';
 import { believedPenalty, combineTools } from './detection';
-import { isDiscovered } from './umodes';
+import { isDiscovered } from './blindSpots';
 import { caseComputeScale } from './lineProjects';
 import { CASE_WORK, INV_FTE, caseDailyWork, caseDays, caseH100e, caseRoom, defaultTools, ownedTools, safetyReHeads } from './investigations';
 import { jobAiShare } from './workPackage';
@@ -174,7 +174,7 @@ export function caseDraft(s: GameStateV2, versionId: string, trait: TraitId, fte
   const c = rel * done;
   const fams = new Set(tools.map(familyOf));
   const ags = new Set<string>(tools.map(programmeOf));
-  const failureModes = Object.values(UMODE_BY_ID).filter((u) => !isDiscovered(s, u.id) && u.revealedBy.some((a) => ags.has(a))).map((u) => u.name);
+  const failureModes = Object.values(BLIND_SPOT_BY_ID).filter((u) => !isDiscovered(s, u.id) && u.revealedBy.some((a) => ags.has(a))).map((u) => u.name);
   const tName = TRAIT_BY_ID[trait]?.name ?? trait;
   const canFind = [
     ...(tools.length ? [`readings on ${tName.toLowerCase()}`] : []),

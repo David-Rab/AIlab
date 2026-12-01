@@ -1,6 +1,6 @@
 // Safety UI 2 readouts (model v3 E12; MODEL-V3 §11.1–11.2). Output only: no state, no mechanism. Everything here is
 // what the player can know: run quantities (exact), and for the successor pull the player's beliefs (believed SUCC,
-// believed tool strength, measured level) in place of the engine's true traits, true strength and hidden U-modes
+// believed tool strength, measured level) in place of the engine's true traits, true strength and blind spots
 // (Sylvester rule, STRUCTURE R9). The engine's own pull is `successorPull` (traits.ts); this is its believed reading.
 import { EDGES } from '../../../data/v2/edges';
 import { RISK_FAMILIES } from '../../../data/v2/agents';

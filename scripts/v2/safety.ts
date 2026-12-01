@@ -93,7 +93,7 @@ const pct = (x: number) => `${(x * 100).toFixed(0)}%`;
     for (const [tech, trait] of cases) {
       const s = newGame(defaultSetupV2({ seed, alignment: 'medium' }));
       const v = s.player.models.versions[0];
-      alignOf(s, v.id).uModes = [];
+      alignOf(s, v.id).blindSpots = [];
       alignOf(s, v.id).traitsTrue[trait] = 0.5;
       const ctx = makeCtx(s);
       const fam = familyOf({ id: tech });
@@ -118,7 +118,7 @@ const pct = (x: number) => `${(x * 100).toFixed(0)}%`;
 {
   const s = newGame(defaultSetupV2({ seed: 3, alignment: 'medium' }));
   const v = s.player.models.versions[0];
-  alignOf(s, v.id).uModes = [];
+  alignOf(s, v.id).blindSpots = [];
   let maxErr = 0;
   for (const ea of [0, 0.15, 0.3, 0.5, 0.8, 1]) {
     alignOf(s, v.id).traitsTrue.EA = ea;
@@ -195,7 +195,7 @@ const day900 = () => deserialize(readFileSync(join(FIXTURE_DIR, 'day900.json'), 
   const lab = deserialize(readFileSync(join(FIXTURE_DIR, 'day400.json'), 'utf8'));
   const v = lab.player.models.versions.find((x) => x.id === internalVersion(lab)?.id) ?? lab.player.models.versions[0];
   alignOf(lab, v.id).traitsTrue.SCHEME = 0.5;
-  alignOf(lab, v.id).uModes = [];
+  alignOf(lab, v.id).blindSpots = [];
   const tool = instruments(lab).find((x) => coverageOf(x, 'SCHEME') > 0 && familyOf(x) !== 'BB');
   const rig = JSON.parse(JSON.stringify(lab)) as GameStateV2;
   const rigTool = tool ? rig.player.safety.items[tool.id] : undefined;
@@ -334,11 +334,11 @@ const day900 = () => deserialize(readFileSync(join(FIXTURE_DIR, 'day900.json'), 
   const al = s.player.safety.models[nv!.id];
   const want = twin.player.safety.models[nv!.id];
   check(!!al && JSON.stringify(al.traitsTrue) === JSON.stringify(want.traitsTrue) && JSON.stringify(al.masks) === JSON.stringify(want.masks)
-    && al.uModes.join() === want.uModes.join() && s.player.safety.cursors.runs === n0 + 1,
+    && al.blindSpots.join() === want.blindSpots.join() && s.player.safety.cursors.runs === n0 + 1,
     'H10 safety\'s step sets the version\'s alignment from the log entry, as applying the run itself does (traits, masks, U-modes; cursor moved)');
-  const once = JSON.stringify([al.traitsTrue, al.masks, al.uModes]);
+  const once = JSON.stringify([al.traitsTrue, al.masks, al.blindSpots]);
   safetyResearchSystem.run(s, ctx);
-  check(JSON.stringify([al.traitsTrue, al.masks, al.uModes]) === once, 'H10 a log entry is applied once (a second step leaves the version as it was)');
+  check(JSON.stringify([al.traitsTrue, al.masks, al.blindSpots]) === once, 'H10 a log entry is applied once (a second step leaves the version as it was)');
   // One played day on the built state: probes between the systems.
   const r2 = launch();
   const gaps: string[] = [];
@@ -367,7 +367,7 @@ const day900 = () => deserialize(readFileSync(join(FIXTURE_DIR, 'day900.json'), 
   const s = newGame(defaultSetupV2({ seed: 11, world: 'tl-central', alignment: 'medium' }));
   const v = s.player.models.versions[0];
   const al = alignOf(s, v.id);
-  al.uModes = [];
+  al.blindSpots = [];
   const rng = new Rng(5);
   // σ = σ0 · m_occ / (base · √depth)
   const r1 = read(s, rng, v, 'SCHEME', 'BB', 0.5, 1, 'suite').sigma;
@@ -416,8 +416,8 @@ const day900 = () => deserialize(readFileSync(join(FIXTURE_DIR, 'day900.json'), 
   // Heavy safety training: a deep-look record, no hidden audit reading.
   const s = newGame(defaultSetupV2({ seed: 12, world: 'tl-central', alignment: 'medium' }));
   const v0 = s.player.models.versions[0];
-  alignOf(s, v0.id).uModes = [];
-  s.player.models.bases[0].uModes = [];
+  alignOf(s, v0.id).blindSpots = [];
+  s.player.models.bases[0].blindSpots = [];
   const nv = JSON.parse(JSON.stringify(v0)) as typeof v0;
   nv.id = 'VH8';
   nv.parentVersionId = v0.id;

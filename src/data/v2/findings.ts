@@ -7,7 +7,7 @@
 //   gatekeeper flags are gone (SPEC-RESEARCH §2.12: a weak tool reads weak in its own tests and validations; Debate's
 //   overseer credit is item data, the gatekeeper is an owned item).
 //   (H8: a result never reads a model: revealTrait is gone; a discovery names a failure mode, `reveal` below)
-//   reveal:<U-mode>               DISC: discover a U-mode (present → its card; absent → learnt that it exists)
+//   reveal:<blind spot>        DISC: name a blind spot (present on a line → found there; absent → learnt that it exists)
 //   flag:<name>                   s.flags['ws2.<name>'] = day (read by detection / incidents / traits)
 // `requires` precondition: 'e>X' on the line's true efficacy (engine-side only).
 import type { AgendaId, FindingType } from '../../engine/v2/types';
@@ -19,7 +19,7 @@ export interface FindingDef {
   title: string;
   /** Precondition id evaluated by safety/findings.ts (e.g. 'e>0.7'). */
   requires?: string;
-  /** Effect id(s) applied by safety/findings.ts (technique unlock, U-mode reveal, clarity, …). */
+  /** Effect id(s) applied by safety/findings.ts (technique unlock, blind spot reveal, clarity, …). */
   effects: string[];
   source: string;
 }
@@ -28,7 +28,7 @@ export const FINDINGS: FindingDef[] = [
   { id: 'F01', agenda: 'AG01', type: 'TECH', title: 'Dictionary learning scales to the frontier model', effects: ['unlock:T-SAE'], source: 'Templeton 2024 (30M+ features)' },
   { id: 'F02', agenda: 'AG01', type: 'TECH', title: 'Attribution graphs trace multi-step reasoning', effects: ['unlock:T-CIRCUIT'], source: 'Lindsey 2025 Biology' },
   { id: 'F03', agenda: 'AG01', type: 'NEG', title: 'SAEs underperform linear probes downstream', effects: [], source: 'GDM 2025 negative SAE results' },
-  { id: 'F04', agenda: 'AG01', type: 'DISC', title: 'Motivated reasoning: the CoT does not reflect the computation', effects: ['reveal:U06'], source: 'Lindsey 2025 unfaithful CoT' },
+  { id: 'F04', agenda: 'AG01', type: 'DISC', title: 'Motivated reasoning: the CoT does not reflect the computation', effects: ['reveal:B-RSN'], source: 'Lindsey 2025 unfaithful CoT' },
   { id: 'F05', agenda: 'AG01', type: 'TECH', title: 'Enumerative coverage of the deception subspace', requires: 'e>0.7', effects: ['unlock:T-ENUM'], source: 'Amodei 2025 goal; not achieved' },
   { id: 'F06', agenda: 'AG02', type: 'EVAL', title: 'Deception probe at production false-positive rate', effects: ['unlock:T-DECEPT'], source: 'Apollo 2025 AUROC 0.96-0.999; GDM 2026' },
   { id: 'F07', agenda: 'AG02', type: 'EVAL', title: 'Activation verbalizer reads hidden motives', effects: ['unlock:T-NLA'], source: 'Anthropic NLA, May 2026' },

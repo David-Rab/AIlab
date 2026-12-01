@@ -112,17 +112,17 @@ check(med(builds) < 50, `curve build median ${med(builds).toFixed(1)} ms (< 50 m
   const G = gOfLevel(a.hidden.timeline, 12);
   check(mWorld(a, G) === mWorld(b, G), 'curve identical with s.player removed (reads no player state)');
 }
-// DL1: the kept U-modes only bias readings; the player's trait step is the reference lab's (same recipe, same start tools).
+// DL1: the kept blind spots only bias readings; the player's trait step is the reference lab's (same recipe, same start tools).
 {
   const s = newGame(defaultSetupV2({ seed: 5, alignment: 'medium', world: 'tl-central' }));
-  for (const b of s.player.models.bases) b.uModes = ['U03', 'U05', 'U06', 'U08', 'U22'];
-  for (const v of s.player.models.versions) alignOf(s, v.id).uModes = ['U03', 'U05', 'U06', 'U08', 'U22'];
+  for (const b of s.player.models.bases) b.blindSpots = ['B-TEST', 'B-INT', 'B-RSN'];
+  for (const v of s.player.models.versions) alignOf(s, v.id).blindSpots = ['B-TEST', 'B-INT', 'B-RSN'];
   let d = 0;
   for (const g of [gV0(s.hidden.timeline), gOfLevel(s.hidden.timeline, 12)]) {
     const a = referenceLineage(s.hidden, g, START_TOOL_MODS), b = probeLineage(s, g);
     for (let j = 0; j < 7; j++) d = Math.max(d, Math.abs(a[j] - b[j]));
   }
-  check(d < 1e-6, `player lineage with every kept U-mode: Mis path equals the reference lab's (max diff ${d.toExponential(2)})`);
+  check(d < 1e-6, `player lineage with every kept blind spot: Mis path equals the reference lab's (max diff ${d.toExponential(2)})`);
   check(misalignment.length === 1, 'misalignment takes one argument (no speculative-mode term)');
 }
 console.log(fails ? `\n${fails} FAILED` : '\nall passed');

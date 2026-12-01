@@ -72,7 +72,7 @@ export const MISUSE_REACH: Record<Channel, number> = {
 // steering". The same terms as the incident acts, at the internal site, judged against the lab's internal oversight
 // (safety/incidents.ts internalOversight: AG07 containment, monitors and tools on the capability gap, human review of the
 // work humans still do, control deferral). Engine: src/engine/v2/safety/covert.ts.
-//   disposition D = x^1.5, x = clamp01(Σ_t w_t · x_t) over the act's traits (+ U-mode sabotage for SAFSAB: E2's sab)
+//   disposition D = x^1.5, x = clamp01(Σ_t w_t · x_t) over the act's traits (+ blind spot sabotage for SAFSAB: E2's sab)
 //   capability  C = σ((L_d − θ)/s) on the acting model's domain level
 //   opportunity O = [(1 − α) + α·A·F] · share       per item: share = the AI-done share of that work
 //               O = N · [(1 − α) + α·A·F] · r       per day: the internal fleet's site (E5), r = AI share of R&D

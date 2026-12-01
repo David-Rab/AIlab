@@ -20,7 +20,7 @@
  * - `k`: a post-training run's growth of trait t is multiplied by (1 − k·d_t), d_t ∈ [0, 1] the lab's white-box (WB)
  *   detection of t on the new model: Σ over active WB detect tools of coverage × strength (E6: s0 · efficacy · decay in
  *   OOM above V0, so it fades as capability outruns the probes), combined as correlated tools, × the WB family penalty
- *   (masks, hidden U-modes). k = 1 [D; direction: Chen et al. 2025 "Persona vectors": steering along the trait direction
+ *   (masks, blind spots). k = 1 [D; direction: Chen et al. 2025 "Persona vectors": steering along the trait direction
  *   during fine-tuning ("preventative steering") holds the trait shift near zero while the vector reads the trait]: a
  *   perfect probe cancels the growth it sees. At the start probe (T-PROBE: s0 0.9 × AG02 efficacy ≈ 0.5 × coverage
  *   0.8 on AF/SCHEME) d ≈ 0.35, i.e. growth × 0.65, close to v2's flat ×0.6.

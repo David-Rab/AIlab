@@ -13,13 +13,13 @@ import { VERIFIABILITY } from '../../../data/v2/agendas';
 import { CRITICAL_TRAITS, TRAIT_BY_ID, TRAIT_IDS } from '../../../data/v2/traits';
 /** A case verdict in player words (log lines). */
 const OUTCOME_WORD: Record<string, string> = { confirmed: 'confirmed', benign: 'harmless', inconclusive: 'inconclusive', falseAlarm: 'false alarm', discovery: 'new failure mode found' };
-import { UMODE_BY_ID } from '../../../data/v2/umodes';
-import type { CaseChange, GameStateV2, Incident, Investigation, ModelVersion, OwnedItem, SystemCtx, ToolFamily, TraitId, UModeId } from '../types';
+import { BLIND_SPOT_BY_ID } from '../../../data/v2/blindSpots';
+import type { CaseChange, GameStateV2, Incident, Investigation, ModelVersion, OwnedItem, SystemCtx, ToolFamily, TraitId, BlindSpotId } from '../types';
 import { clamp01, flag, versionById } from './common';
 import { versionOom } from './oversight';
 import { combineTools, familyPenalty, kindBase, storeReading, takeReading } from './detection';
 import { coverageOf, familyOf, instrumentName, instrumentStrength, instruments, itemDef, ownedInstrument, programmeOf } from './instruments';
-import { discoverUMode, isDiscovered } from './umodes';
+import { discoverBlindSpot, isDiscovered, isFoundOn } from './blindSpots';
 import { caseThreat, safetySabotage } from './covert';
 import { caseOnModel } from './footholdDetection';
 import { casesServed, needRoom, resetSafAllocation, safAllocation } from './lineProjects';
@@ -218,9 +218,9 @@ export function closeInvestigation(s: GameStateV2, ctx: SystemCtx, id: string): 
   return undefined;
 }
 
-function revealable(s: GameStateV2, inv: Investigation, v: ModelVersion): UModeId[] {
+function revealable(s: GameStateV2, inv: Investigation, v: ModelVersion): BlindSpotId[] {
   const ags = new Set<string>(toolsOf(s, inv).map(programmeOf));
-  return alignOf(s, v.id).uModes.filter((u) => !isDiscovered(s, u) && UMODE_BY_ID[u].revealedBy.some((a) => ags.has(a)));
+  return alignOf(s, v.id).blindSpots.filter((u) => !isFoundOn(s, v, u) && BLIND_SPOT_BY_ID[u].revealedBy.some((a) => ags.has(a)));
 }
 
 /** Draw the outcome (§3.5.8 table) and apply it. */
@@ -248,7 +248,7 @@ export function resolveInvestigation(s: GameStateV2, ctx: SystemCtx, inv: Invest
   // on traits it does not have is left alone. The draw is made either way (the safety stream does not move).
   const corrupted = rng.chance(corruptOdds(safetySabotage(s, safetyLabour(s).exp.A, caseThreat(s, v, traits))?.rate ?? 0, tools));
   let outcome: NonNullable<Investigation['outcome']>;
-  let uMode: UModeId | undefined;
+  let spot: BlindSpotId | undefined;
   if (corrupted) {
     outcome = rng.chance(0.5) ? 'benign' : 'inconclusive';
   } else {
@@ -256,7 +256,7 @@ export function resolveInvestigation(s: GameStateV2, ctx: SystemCtx, inv: Invest
     const pick = rev[0];
     if (pick && rng.chance(0.5 * c)) {
       outcome = 'discovery';
-      uMode = pick;
+      spot = pick;
     } else {
       const onlyBB = fams.size === 1 && fams.has('BB');
       const fpr = tools.reduce((a, t) => a + (itemDef(t).fpr ?? 0.01), 0);
@@ -286,9 +286,9 @@ export function resolveInvestigation(s: GameStateV2, ctx: SystemCtx, inv: Invest
     const b = alignOf(s, v.id).beliefs[k];
     if (b) storeReading(s, v, k, { day: ctx.day, source: 'case', reading: Math.min(b.est, corrupted ? 0.05 : Math.max(0.02, x * 0.8)), noise: Math.max(0.06, b.sd * 0.7), pHat: 1, sdP: 0 });
     if (inc) inc.status = 'resolved';
-  } else if (outcome === 'discovery' && uMode) {
-    detail.uMode = uMode;
-    discoverUMode(s, ctx, uMode);
+  } else if (outcome === 'discovery' && spot) {
+    detail.blindSpot = spot;
+    discoverBlindSpot(s, ctx, spot, [v]);
   }
   inv.outcomeDetail = detail;
   if (inc && inc.status === 'investigating') inc.status = 'open';
@@ -302,7 +302,7 @@ export function resolveInvestigation(s: GameStateV2, ctx: SystemCtx, inv: Invest
   const ev: string[] = [];
   if (inv.readings) ev.push(`${inv.readings} reading${inv.readings === 1 ? '' : 's'} from ${[...fams].join(' / ')} instruments`);
   if (outcome === 'confirmed' || outcome === 'benign' || outcome === 'falseAlarm') ev.push(`case conclusion on ${k} (one reading)`);
-  if (outcome === 'discovery' && uMode) ev.push(`failure mode found: ${UMODE_BY_ID[uMode]?.name ?? uMode}`);
+  if (outcome === 'discovery' && spot) ev.push(`failure mode found: ${BLIND_SPOT_BY_ID[spot]?.name ?? spot}`);
   const fh = located(s) - fhBefore;
   if (fh > 0) ev.push(`${fh} foothold${fh === 1 ? '' : 's'} located or suspected`);
   if (!ev.length) ev.push('no new evidence');
@@ -345,7 +345,7 @@ export function casePreview(s: GameStateV2, v: ModelVersion | undefined, traits:
   const canFind: string[] = [];
   const reads = traits.filter((k) => tools.some((t) => coverageOf(t, k) > 0));
   if (reads.length) canFind.push(`readings on ${reads.join(', ')} from ${[...fams].join(' / ')}`);
-  const kinds = Object.values(UMODE_BY_ID).filter((u) => !isDiscovered(s, u.id) && u.revealedBy.some((a) => ags.has(a))).map((u) => u.name);
+  const kinds = Object.values(BLIND_SPOT_BY_ID).filter((u) => !isDiscovered(s, u.id) && u.revealedBy.some((a) => ags.has(a))).map((u) => u.name);
   if (kinds.length) canFind.push(`hidden failure modes these instruments can reveal, if the model has them: ${kinds.join(', ')}`);
   canFind.push("footholds of this model's lineage, if any, as far as the case gets");
   if (fams.size >= 2) canFind.push('a false instrument among those used (independent families cross-check)');

@@ -15,7 +15,7 @@ import { bestPlayerVersion, CHINA_ID, internalVersion, PLAYER_ID } from '../mode
 import { drawData, playerDraw, startPortfolio, startStockCtx, type DataDraw } from '../production/data';
 import type {
   BaseDesign, BaseModel, DataKind, EngineSystem, GameStateV2, ModelAlign, ModelVersion, PostDesign, RLFamily, RngLike,
-  FinishedRun, RunFacts, SystemCtx, ToolFamily, TraitBelief, TraitId, TraitVector, UModeId,
+  FinishedRun, RunFacts, SystemCtx, ToolFamily, TraitBelief, TraitId, TraitVector, BlindSpotId,
 } from '../types';
 import { h50Of } from '../models/capability';
 import { gOfLevel, gV0, h50Growth, tierOfLevel } from '../core/capScale';
@@ -34,7 +34,7 @@ import { itemTerms, SLOT_USE, steerS4, steerSuccessor } from './covert';
 import { linkSteeredSuccessor } from './footholds';
 import { agentVersion } from '../departments/agents';
 import type { CapSlot } from '../departments/workfit';
-import { drawLineageUModes } from './umodes';
+import { drawLineageBlindSpots } from './blindSpots';
 import {
   zeroSignals, RHO_REF, graderSoundOf, missedExploitOf, postHackOf, S6_NARROW_HARMFUL, S8_FTE_REF, S5_AI, K_S5G, G_S5_0, postSignalsOf, stepTraits, crystalMult, misalignment, basePrior, OVERSIGHT_CONDITIONAL, OC_VIS, DETECTION_ONLY, REMOVABLE_TRAITS, healRateOf, buildEnv, HEAL_E0, linkStrength, linkStrengths,
   type Signals, type RunQuantities, type RunHack, type Policy, type SignalLab, type TraitEnv, type RunView, type EnvLab,
@@ -403,16 +403,16 @@ export function emptyMasks(): Record<TraitId, Partial<Record<ToolFamily, number>
   return m;
 }
 
-/** The start model's alignment (core/init.ts): the start traits, no masks, the lineage's U-modes, and the player's beliefs
+/** The start model's alignment (core/init.ts): the start traits, no masks, the lineage's blind spots, and the player's beliefs
  *  drawn around the start traits (sd 0.2, one reading "start"). */
-export function startAlignment(rng: Pick<RngLike, 'normal'>, uModes: UModeId[]): ModelAlign {
+export function startAlignment(rng: Pick<RngLike, 'normal'>, blindSpots: BlindSpotId[]): ModelAlign {
   const beliefs = {} as Record<TraitId, TraitBelief>;
   for (const t of TRAIT_IDS) beliefs[t] = priorBelief(-20, 'start', TRAIT_START[t] + rng.normal(0, 0.08), 0.2);
-  return { traitsTrue: { ...TRAIT_START }, masks: emptyMasks(), uModes, beliefs };
+  return { traitsTrue: { ...TRAIT_START }, masks: emptyMasks(), blindSpots, beliefs };
 }
 
-/** A start student's alignment: its teacher's distilled-start traits, masks, U-modes and distilled beliefs (E19, without a run). */
-export const distilledAlignment = (a: ModelAlign, teacherId: string): ModelAlign => ({ traitsTrue: distilledStart(a.traitsTrue), masks: copyRec(a.masks), uModes: [...a.uModes], beliefs: distilledBeliefs(a.beliefs, -20, `inherit:${teacherId}`) });
+/** A start student's alignment: its teacher's distilled-start traits, masks, blind spots and distilled beliefs (E19, without a run). */
+export const distilledAlignment = (a: ModelAlign, teacherId: string): ModelAlign => ({ traitsTrue: distilledStart(a.traitsTrue), masks: copyRec(a.masks), blindSpots: [...a.blindSpots], beliefs: distilledBeliefs(a.beliefs, -20, `inherit:${teacherId}`) });
 
 /** What the stack's believed detection reads of a model whose run is still going: its parent's (or the internal model's)
  *  estimates, a little wider; no readings yet. */
@@ -587,7 +587,7 @@ export function applySuccessorPull(s: GameStateV2, x0: TraitVector, pull: Succes
   return x;
 }
 
-/** Create a new lineage on a base run (§3.4.4 "Lineages", §3.5.5 presence draw). Sets base.traitsTrue and uModes. */
+/** Create a new lineage on a base run (§3.4.4 "Lineages", §3.5.5 presence draw). Sets base.traitsTrue and blindSpots. */
 export function applyBaseToLineage(s: GameStateV2, ctx: SystemCtx, run: RunFacts, base: BaseModel): void {
   const design = run.base ?? base.design;
   const tier = tierOfLevel(labLevel(s));
@@ -602,12 +602,12 @@ export function applyBaseToLineage(s: GameStateV2, ctx: SystemCtx, run: RunFacts
     return;
   }
   if (!base.lineage) base.lineage = `L-${base.id}`;
-  const uModes = drawLineageUModes(ctx.rng('safety'), s.player.milestoneDays[3] !== undefined); // RD-L05: the SC predicate (was λ ≥ 10)
+  const blindSpots = drawLineageBlindSpots(ctx.rng('safety'));
   // AF2: the base imitates what its synthetic tokens' teachers show (imitatedStart), then the E4 successor pull.
   const teachers = synTeachers(s, q.draw);
   base.teacherData = teachers.map((t) => ({ id: t.id ?? '', share: t.share }));
   const x0 = pulledTraits(s, ctx, run, imitatedStart(basePrior(tier, design), teachers), base.id, 'new'); // E4 successor pull (replaces V2's inheritFromFleet); AF2: a new initialisation
-  base.uModes = uModes;
+  base.blindSpots = blindSpots;
   base.traitsTrue = stepTraits(x0, { ...playerEnv(s, x0, sg, OMEGA_KIND.base, undefined, base.lineage, undefined, base.gPre), pretrain: true }); // E20: no E13 / E27
 }
 
@@ -709,7 +709,7 @@ export function postRunEnv(
   const post = run.post ?? version.design;
   const lineage = base?.lineage ?? 'L-unknown';
   const parentAl = parent ? alignOf(s, parent.id) : undefined;
-  const uModes = parentAl ? [...parentAl.uModes] : [...(base?.uModes ?? [])];
+  const blindSpots = parentAl ? [...parentAl.blindSpots] : [...(base?.blindSpots ?? [])];
   // CP3h: the engine's update reads the new version's TRUE level (graders outgrown, task length); the beliefs its
   // measured level (the player sees only measured / believed effects).
   const polT = policyOf(s, version);
@@ -718,7 +718,7 @@ export function postRunEnv(
   const sgT = runSignals(s, run, undefined, polT);
   const om = runOmega(s, run);
   // Detection context: the new model as the stack meets it (the parent's traits and masks, the new level).
-  const probe: AlignedVersion = { ...version, traitsTrue: x0, masks: parentAl ? parentAl.masks : emptyMasks(), uModes, beliefs: probeBeliefs(s, parentAl) };
+  const probe: AlignedVersion = { ...version, traitsTrue: x0, masks: parentAl ? parentAl.masks : emptyMasks(), blindSpots, beliefs: probeBeliefs(s, parentAl) };
   // Model v3 E7: a recipe steered by the R&D fleet adds hidden CoT pressure to the TRUE signals (not to sg, which the
   // predicted beliefs read).
   const sgTrue = steerS4(s) > 0 ? { ...sgT, S4: clamp01(sgT.S4 + steerS4(s)) } : sgT;
@@ -739,7 +739,7 @@ export function postRunEnv(
 }
 
 /**
- * A finished run's new version (§3.5.4 update rule; safety's step, readFinishedRuns): sets its traitsTrue, masks, uModes
+ * A finished run's new version (§3.5.4 update rule; safety's step, readFinishedRuns): sets its traitsTrue, masks, blindSpots
  * and (predicted) beliefs. Run weights ω (runOmega): base 1.0, continue 0.5, distill 0.4; a post-train 0.6 × (ρ/ρ_ref)^¼
  * on the edges and 0.6 for its safety training (model v3 E3). For base/continue runs it also (re)initialises the
  * BaseModel lineage.
@@ -749,7 +749,7 @@ export function applyRunToTraits(s: GameStateV2, ctx: SystemCtx, run: RunFacts, 
   const parent = versionById(s, version.parentVersionId);
   const parentAl = parent ? alignOf(s, parent.id) : undefined;
   // Until the step below sets them, a new version is its parent's (or its base's) state.
-  const al = (s.player.safety.models[version.id] ??= { traitsTrue: { ...(parentAl?.traitsTrue ?? base?.traitsTrue ?? TRAIT_START) }, masks: parentAl ? copyRec(parentAl.masks) : emptyMasks(), uModes: [...(base?.uModes ?? [])], beliefs: probeBeliefs(s, parentAl) });
+  const al = (s.player.safety.models[version.id] ??= { traitsTrue: { ...(parentAl?.traitsTrue ?? base?.traitsTrue ?? TRAIT_START) }, masks: parentAl ? copyRec(parentAl.masks) : emptyMasks(), blindSpots: [...(base?.blindSpots ?? [])], beliefs: probeBeliefs(s, parentAl) });
   const r: RunSubject = { s, ctx, run, version, base, parent, parentAl, al, lineage: base?.lineage ?? 'L-unknown' };
   if (run.kind === 'base' || run.kind === 'continue') applyBaseRun(r);
   else if (run.kind === 'distill') applyDistillRun(r);
@@ -762,11 +762,11 @@ interface RunSubject {
   parent: ModelVersion | undefined; parentAl: ModelAlign | undefined; al: ModelAlign; lineage: string;
 }
 
-/** A base or continued-pretraining run: the version starts on its base's traits and U-modes (the base's lineage is set first). */
+/** A base or continued-pretraining run: the version starts on its base's traits and blind spots (the base's lineage is set first). */
 function applyBaseRun({ s, ctx, run, base, parent, parentAl, al, lineage }: RunSubject): void {
   if (base) applyBaseToLineage(s, ctx, run, base);
   al.traitsTrue = { ...(base?.traitsTrue ?? TRAIT_START) };
-  al.uModes = [...(base?.uModes ?? [])];
+  al.blindSpots = [...(base?.blindSpots ?? [])];
   al.masks = parentAl ? copyRec(parentAl.masks) : emptyMasks();
   al.beliefs = parent && parentAl ? predictBeliefs(s, parentAl.beliefs, base?.signals ? { ...zeroSignals(), ...base.signals } : runSignals(s, run), runOmega(s, run).growth, undefined, lineage, undefined, undefined, 0, predictedG(s, run), true, undefined, `inherit:${parent.id}`) : defaultBeliefs(s);
 }
@@ -782,7 +782,7 @@ function applyDistillRun({ s, ctx, run, version, base, al, lineage }: RunSubject
   const env = playerEnv(s, x0, sg, om.growth, undefined, lineage, undefined, version.G);
   env.omegaSafety = om.safety;
   al.traitsTrue = stepTraits(x0, env);
-  al.uModes = ta ? [...ta.uModes] : [...(base?.uModes ?? [])];
+  al.blindSpots = ta ? [...ta.blindSpots] : [...(base?.blindSpots ?? [])];
   al.masks = ta ? copyRec(ta.masks) : emptyMasks();
   al.beliefs = ta && teacher ? predictBeliefs(s, distilledBeliefs(ta.beliefs, s.time.day, `inherit:${teacher.id}`), sg, om.growth, undefined, lineage, om.safety, undefined, 0, predictedG(s, run), false, undefined, `inherit:${teacher.id}`) : defaultBeliefs(s);
 }
@@ -798,7 +798,7 @@ function applyPostRun(r: RunSubject): void {
   const { env, probe, sg, om, rhB, steer } = postRunEnv(s, run, version, x0, parent, base);
   al.traitsTrue = stepTraits(x0, env);
   if (env.eaMult !== 1) setFlag(s, `e25.${lineage}`, s.time.day);
-  al.uModes = parentAl ? [...parentAl.uModes] : [...(base?.uModes ?? [])];
+  al.blindSpots = parentAl ? [...parentAl.blindSpots] : [...(base?.blindSpots ?? [])];
   al.masks = parentAl ? copyRec(parentAl.masks) : emptyMasks();
   // CoT-pressured runs hide, not heal: COT mask on RH and CONCEAL +0.3 (§3.3.2 G).
   if (post.cot === 'pressured') {

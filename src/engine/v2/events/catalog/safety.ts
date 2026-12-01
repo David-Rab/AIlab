@@ -39,7 +39,7 @@ function dilemma(what: string) {
 }
 
 /** E01 source (§4.2 "the first confirmed trait or DISC finding"): an investigation confirmed a trait or made a
- *  discovery, a DISC finding fired, or WS2 discovered a U-mode ('ws2.lastDiscoveryDay', safety/umodes.ts). */
+ *  discovery, a DISC finding fired, or WS2 discovered a blind spot ('ws2.lastDiscoveryDay', safety/blindSpots.ts). */
 const hasConfirmed = (s: GameStateV2) =>
   flag(s, 'lastDiscoveryDay') !== undefined ||
   s.player.safety.findings.some((f) => f.type === 'DISC') ||

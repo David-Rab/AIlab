@@ -1,5 +1,5 @@
 // Parameter inventory B3: safety data tables (agendas, techniques, edges, danger, findings, limits, oversight,
-// safetyIdeas, framework, postures, traits, umodes). Registry only; never changes the game.
+// safetyIdeas, framework, postures, traits, blindSpots). Registry only; never changes the game.
 import { defineParams } from '../schema';
 
 export const PARAMS_SAFETY_DATA = defineParams([
@@ -1470,56 +1470,22 @@ export const PARAMS_SAFETY_DATA = defineParams([
     notes: 'Array order = SYC, RH, PROXY, SA, PERSONA, OBF, EA, TGAME, CONCEAL, POWER, AF, SAND, SCHEME, COLLUDE, SUCC, HONEST, CORRIG.',
   },
 
-  // ───────────────────────── umodes.ts ─────────────────────────
-  // UMODES records carry per-record sources in field `source`; the effect numbers sit under `effect.<field>`.
+  // ───────────────────────── blindSpots.ts ─────────────────────────
+  // BLIND_SPOTS records carry per-record sources in field `source` (SPEC-DIALS §2.1).
   {
-    id: 'saf.UMODES.effect.eaBias',
-    ref: { kind: 'export', module: 'src/data/v2/umodes.ts', symbol: 'UMODES', path: ['*', 'effect', 'eaBias'] },
-    unit: 'EA offset',
+    id: 'saf.BLIND_SPOTS.factor',
+    ref: { kind: 'export', module: 'src/data/v2/blindSpots.ts', symbol: 'BLIND_SPOTS', path: ['*', 'factor'] },
+    unit: 'factor on the reading penalty of the spot kind',
     area: 'safety', layer: 'world',
     kind: 'designer',
-    evidence: 'umodes.ts:2-3 "Effects before discovery are [D] mappings ... (spec §3.5.5 gives the examples U03 → EA observation bias +0.2 ...)"',
+    evidence: 'blindSpots.ts: B-TEST 0.7 (U08 masks 0.3-0.4, U03 EA +0.2; MacDiarmid 2025, Anthropic NLA 2026), B-INT 0.5 (U05; Bailey 2024), B-RSN 0.5 (U06; Roger & Greenblatt 2023, Lindsey 2025)',
   },
   {
-    id: 'saf.UMODES.effect.wbPenalty',
-    ref: { kind: 'export', module: 'src/data/v2/umodes.ts', symbol: 'UMODES', path: ['*', 'effect', 'wbPenalty'] },
-    unit: 'penalty fraction',
+    id: 'saf.BLIND_SPOTS.odds',
+    ref: { kind: 'export', module: 'src/data/v2/blindSpots.ts', symbol: 'BLIND_SPOTS', path: ['*', 'odds'] },
+    unit: 'probability per new base',
     area: 'safety', layer: 'world',
     kind: 'designer',
-    evidence: 'umodes.ts:2-3 "Effects before discovery are [D] mappings ... (U05 → WB penalty 0.5 ...)"',
-  },
-  {
-    id: 'saf.UMODES.effect.cotPenalty',
-    ref: { kind: 'export', module: 'src/data/v2/umodes.ts', symbol: 'UMODES', path: ['*', 'effect', 'cotPenalty'] },
-    unit: 'penalty fraction',
-    area: 'safety', layer: 'world',
-    kind: 'designer',
-    evidence: 'umodes.ts:2-3 "Effects before discovery are [D] mappings ... U06 → COT penalty 0.5"',
-  },
-  {
-    id: 'saf.UMODES.effect.bbMask',
-    ref: { kind: 'export', module: 'src/data/v2/umodes.ts', symbol: 'UMODES', path: ['*', 'effect', 'bbMask'] },
-    unit: 'mask fraction per trait',
-    area: 'safety', layer: 'world',
-    kind: 'designer',
-    evidence: 'umodes.ts:2-4 "Effects before discovery are [D] mappings ... U08 → BB mask on agentic contexts"',
-  },
-  {
-    id: 'saf.UMODE_ODDS',
-    ref: { kind: 'export', module: 'src/data/v2/umodes.ts', symbol: 'UMODE_ODDS' },
-    value: 0.5,
-    unit: 'probability per new lineage',
-    area: 'safety', layer: 'world',
-    kind: 'designer',
-    evidence: 'umodes.ts "the midpoint of R14 real-mode range U[0.3, 0.7] [D], fixed" (SPEC-DIALS §2.1)',
-  },
-  {
-    id: 'saf.UMODE_ODDS_SPECULATIVE',
-    ref: { kind: 'export', module: 'src/data/v2/umodes.ts', symbol: 'UMODE_ODDS_SPECULATIVE' },
-    value: 0.175,
-    unit: 'probability per new lineage',
-    area: 'safety', layer: 'world',
-    kind: 'designer',
-    evidence: 'umodes.ts "U22 (speculative, from SC): the midpoint of R14 U[0.05, 0.3]"',
+    evidence: 'blindSpots.ts "the midpoint of R14 real-mode range U[0.3, 0.7] [D], fixed" (SPEC-DIALS §2.1, CHOICES D2)',
   },
 ]);
