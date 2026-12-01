@@ -290,7 +290,6 @@ export function effX(dOom: number): string {
 export const effMult = (oom: number) => { const m = Math.pow(10, oom); return `×${m >= 100 ? m.toFixed(0) : m >= 10 ? m.toFixed(1) : m.toFixed(2)}`; };
 /** UB-4 (VOCAB §3 MODELS): skill-domain display names. Domain codes never reach the player. */
 export const DOMAIN_WORD: Record<string, string> = { CODE: 'Code', RSCH: 'AI research', REASON: 'Math & reasoning', AGENCY: 'Long tasks', SOCIAL: 'Social', MEDIA: 'Media', CYBER: 'Cyber', BIO: 'Bio', PHYS: 'Physical' };
-export const domainWord = (d?: string) => (d ? DOMAIN_WORD[d] ?? d : '');
 /** UB-4: model states in player words. */
 export const STATUS_WORD: Record<string, string> = { evaluating: 'Testing', ready: 'Ready', deployed: 'In use', retired: 'Retired', rolledBack: 'Rolled back' };
 /** UB-4: model kinds (variant) in player words. */
