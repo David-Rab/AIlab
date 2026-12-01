@@ -515,7 +515,7 @@ function BaseFacts({ s, p, kind }: { s: GameStateV2; p: Params; kind: Kind }) {
   );
 }
 function DistilRows({ s, p, onPick }: { s: GameStateV2; p: Params; onPick: (p: Params) => void }) {
-  const vs = s.player.models.versions.filter((v) => v.status !== 'retired' && v.status !== 'rolledBack' && v.variant !== 'imported');
+  const vs = s.player.models.versions.filter((v) => v.status !== 'retired' && v.status !== 'rolledBack');
   const teacher = versionById(s, String(p.teacherVersionId || bestTeacher(s)));
   const nT = teacher ? paramsOfVersion(s, teacher) : 0;
   return (
