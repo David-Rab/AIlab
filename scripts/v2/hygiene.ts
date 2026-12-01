@@ -285,7 +285,6 @@ const STREAM_OWNER: Record<StreamId, WorkstreamId> = {
 const CROSS_HOOKS: [string, StreamId, string][] = [
   ['director', 'safety', 'WS2 hooks in WS4 event choices'],
   ['products', 'safety', 'WS2 observe (eval suites of the auto-evaluate policy, R6)'],
-  ['research', 'safety', 'WS2 fireFinding when a research-line project completes (R8)'],
 ];
 // ISO_DAYS from the day-400 fixture (a lab with runs, products, rivals and a market: every system draws), not 400 from day 0.
 const ISO_DAYS = DEEP ? 60 : 20;

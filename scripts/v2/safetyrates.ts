@@ -20,8 +20,18 @@ import { probes, typicalWorld } from './estimates/safety';
 
 const s = typicalWorld();
 const p = probes(s);
-// The believed run view is w̄ on every edge, whatever this world drew (k̂ = 1 at the medium level; DL6 scales the difficulty links by k̂).
-check(EDGES.every((e) => believedRunView(s, undefined).w[e.id] === e.wBar), 'the believed run view uses w̄ on every edge', `${EDGES.length} edges`);
+// The believed run view is the public w̄ at the lab's k̂ (DL6: scaled by k̂ on the difficulty links), never this world's drawn
+// links: a world with other drawn k and edge weights gives the same view; at k̂ = 1 every edge is w̄; k̂ above 1 raises the difficulty links.
+const viewOf = (st: typeof s, kShift = 0) => believedRunView(st, undefined, undefined, kShift).w;
+const other = structuredClone(s);
+other.hidden.links = { k: 2, w: Object.fromEntries(EDGES.map((e) => [e.id, e.wBar * 1.5])) };
+const unit = structuredClone(s);
+unit.player.safety.worldK = { mu: 0, var: 1e-6, n: 0 };
+const w0 = viewOf(s);
+const w1 = viewOf(unit);
+const up = viewOf(unit, Math.log(2));
+check(EDGES.every((e) => viewOf(other)[e.id] === w0[e.id]) && EDGES.every((e) => Math.abs(w1[e.id] - e.wBar) < 1e-3 * e.wBar) && EDGES.every((e) => up[e.id] >= w1[e.id] - 1e-12) && EDGES.some((e) => up[e.id] > 1.5 * w1[e.id]),
+  "the believed run view reads w̄ at the lab's k̂ (w̄ at k̂ = 1, difficulty links up with k̂), never the world's drawn links", `${EDGES.length} edges`);
 const f3 = (x: number) => x.toFixed(3);
 const sab = (x: TraitVector) => withAlign(s, p.v0.id, { traitsTrue: x, blindSpots: [] }, () => itemTerms(s, p.v0, 'SAFSAB', 1, WORK_TYPES.SAF_EXP.H, { withCatch: false }).attempts);
 
