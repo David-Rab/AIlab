@@ -83,6 +83,15 @@ export const reportingLaw = (s: Clock | GameStateV2) => {
   return l.sb53 || l.raise || l.licensing;
 };
 
+/** The legal report clock (days from the incident to the report) of each incident-reporting law [S: statutes]: RAISE 72 hours,
+ *  SB 53 15 days; federal frontier licensing carries the same obligations as SB 53. Where several are in force the shortest. */
+export const REPORT_DAYS = { raise: 3, sb53: 15, licensing: 15 } as const;
+export function reportDays(s: Clock | GameStateV2, day = s.time.day): number | undefined {
+  const l = lawsInForce(s, day);
+  const ds = (Object.keys(REPORT_DAYS) as (keyof typeof REPORT_DAYS)[]).filter((k) => l[k]).map((k) => REPORT_DAYS[k]);
+  return ds.length ? Math.min(...ds) : undefined;
+}
+
 /** The ids of the laws in force (dated and conditional, export controls apart), for readouts. */
 export function lawIdsInForce(s: Clock | GameStateV2): string[] {
   const l = lawsInForce(s);

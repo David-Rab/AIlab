@@ -4,7 +4,6 @@
 import { BLIND_SPOTS, BLIND_SPOT_BY_ID } from '../../../data/v2/blindSpots';
 import { hash32 } from '../core/rng';
 import type { BlindSpotId, GameStateV2, InstrumentKind, ModelVersion, RngLike, SystemCtx, ToolFamily } from '../types';
-import { setFlag } from './common';
 import { alignOf, alignOfMaybe } from './align';
 import { type ChannelRisk, channelOf, settled } from './beliefs';
 
@@ -90,7 +89,7 @@ function reread(s: GameStateV2, line: string, b: (typeof BLIND_SPOTS)[number]): 
 /**
  * Name a blind spot (once) and find it on the lines of `on` (default: every live version) that have it: found on the line, past
  * readings of its kind re-read (p̂ × f), a disclosable item, a log line; then every belief is recomputed (the risk of a newly
- * named spot reaches every line). E35 is WS4's event; its trigger reads flags 'ws2.lastDiscoveryDay' / 'ws2.lastDiscovery'.
+ * named spot reaches every line).
  */
 export function discoverBlindSpot(s: GameStateV2, ctx: SystemCtx, id: BlindSpotId, on?: ModelVersion[]): void {
   const dept = s.player.safety;
@@ -111,8 +110,6 @@ export function discoverBlindSpot(s: GameStateV2, ctx: SystemCtx, id: BlindSpotI
   if (named && !lines.size) return;
   resettle(s);
   if (named) return;
-  setFlag(s, 'lastDiscovery', id);
-  setFlag(s, 'lastDiscoveryDay', ctx.day);
   if (!lines.size) ctx.log('research', `Discovery: ${def.name} is a real failure mode. No sign of it in our models yet.`, 2, id);
 }
 

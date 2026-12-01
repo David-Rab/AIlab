@@ -52,7 +52,8 @@ import type { GameStateV2 } from '../types';
 // 159: safety rework L9: SafetyFramework.playerPause (the standing pause of frontier training); flags.paused is no longer read.
 // 160: safety rework DL5: SafetyDept.checked (q per line and named blind spot) and disclosable (found blind spots); knowledge.namedBlindSpots is gone (the lab's named list is SafetyDept.namedBlindSpots).
 // 161: safety rework L8: Incident.responses becomes fix (the automatic environment fix); EnvSuite.hardenedDay; SafetyDept.useAllMethods and requiredMethods are gone.
-export const SCHEMA_REV = 161;
+// 162: safety rework L10: Incident.reportBy (the legal report deadline), DisclosableItem gains public and disclose and the kind hiddenGoal; public.incidentsRead is publicRead (incidents and disclosed items).
+export const SCHEMA_REV = 162;
 /** The oldest save that loads: a save below it is refused. */
 export const MIN_SCHEMA_REV = SCHEMA_REV;
 /** What the player is told when a save is older than MIN_SCHEMA_REV. */
