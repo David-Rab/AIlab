@@ -30,10 +30,10 @@ import {
 } from '../../src/engine/v2/safety/covert';
 import { covertDraw } from '../../src/engine/v2/safety/outcomes';
 import { TRUTH } from '../../src/engine/v2/safety/safetyView';
-import { adoptFinishedResults } from '../../src/engine/v2/safety/findings';
+import { adoptFinishedResults } from '../../src/engine/v2/safety/results';
 import { footholdsOf } from '../../src/engine/v2/safety/footholds';
 import { completeValidation, plantedRecall, trueRecall } from '../../src/engine/v2/safety/validation';
-import { findingRows } from '../../src/engine/v2/safety/view';
+import { resultRows } from '../../src/engine/v2/safety/view';
 import { internalVersion } from '../../src/engine/v2/models/labs';
 import { TRAIT_IDS } from '../../src/data/v2/traits';
 import { PROGRAMMES, SAF_RE_ASK, SERIOUS_CAP } from '../../src/data/v2/agendas';
@@ -253,10 +253,10 @@ const f3 = (x: number) => x.toFixed(3);
     const { rec, ctx } = runProject(s, honey, 1, 0);
     adoptFinishedResults(s, ctx);
     readTamperLog(s, ctx);
-    const f = s.player.safety.findings[s.player.safety.findings.length - 1];
+    const f = s.player.safety.results[s.player.safety.results.length - 1];
     const post = s.player.safety.agendas.AG08.posterior;
     const duds = s.player.research.tamper.filter((x) => x.job === 'safetySci' && x.outcome === 'uncaught').length;
-    check(rec?.outcome === 'gaveUp' && rec.tested.ai >= 3 && post.a === post0.a && post.b === post0.b && /nothing found/.test((findingRows(s).find((r) => r.id === f.id)?.title ?? '')) && f.ideas?.ai === rec.tested.ai
+    check(rec?.outcome === 'gaveUp' && rec.tested.ai >= 3 && post.a === post0.a && post.b === post0.b && /nothing found/.test((resultRows(s).find((r) => r.id === f.id)?.title ?? '')) && f.sources?.ai === rec.tested.ai
       && duds > 0 && flagNum(s, 'covert.SAFSAB.sandbagged') === duds && s.player.safety.incidents.length === inc0 && !s.player.safety.items['T-HONEY'],
       'p_dud = 1: a project of sandbagged ideas gives up "nothing found" with no failure posterior; the duds are hidden counts, not incidents; its record shows the AI\'s ideas failing',
       rec ? `${rec.outcome} after ${rec.tested.ai} AI ideas tested; posterior ${post0.a}/${post0.b} → ${post.a}/${post.b}; ${duds} duds` : 'no result');

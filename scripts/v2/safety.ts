@@ -18,7 +18,7 @@ import { readings } from '../../src/engine/v2/safety/daily';
 import { watchStrength } from '../../src/engine/v2/safety/acts';
 import { applyRunToTraits, readFinishedRuns } from '../../src/engine/v2/safety/traits';
 import { TRAIT_BY_ID, TRAIT_IDS } from '../../src/data/v2/traits';
-import { fireFinding } from '../../src/engine/v2/safety/findings';
+import { adoptFinishedResults } from '../../src/engine/v2/safety/results';
 import { goodhartTrain } from '../../src/engine/v2/safety/traits';
 import { safetyAgentVersion, safetyFleet, trustedShare } from '../../src/engine/v2/safety/agents';
 import { lineLabour, resetSafAllocation } from '../../src/engine/v2/safety/lineProjects';
@@ -409,8 +409,12 @@ const day900 = () => deserialize(readFileSync(join(FIXTURE_DIR, 'day900.json'), 
   v.design = { ...v.design, cot: 'faithful' };
   // Research results read no model.
   const ev0 = JSON.stringify(Object.values(s.player.safety.models).map((m) => m.beliefs));
-  for (const a of AGENDA_IDS) for (let i = 0; i < 3; i++) fireFinding(s, ctx, a);
-  check(JSON.stringify(Object.values(s.player.safety.models).map((m) => m.beliefs)) === ev0, 'H8 research results (findings) add no reading to any model');
+  const log = s.player.research.finished;
+  for (const a of AGENDA_IDS) for (const [kind, outcome] of [['version', 'result'], ['unlock', 'result'], ['unlock', 'gaveUp']] as const) {
+    log.push({ id: log.length + 1, node: `line:${a}`, programme: a, kind, outcome, est: 0.1, estSd: 0.1, truth: 0.1, odds: 0.5, teamMonths: 1, day: s.time.day, tested: { ai: 0, human: 1 } });
+  }
+  adoptFinishedResults(s, ctx);
+  check(JSON.stringify(Object.values(s.player.safety.models).map((m) => m.beliefs)) === ev0, 'H8 research results (the results log) add no reading to any model');
 }
 {
   // Heavy safety training: a deep-look record, no hidden audit reading.

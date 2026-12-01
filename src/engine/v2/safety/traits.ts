@@ -7,7 +7,7 @@
 // Nodes are visited in topological order S → L → A → B (data/v2/traits.ts TRAIT_ORDER).
 import { LOCKDOWN_COLLUSION_MULT, lockdownOn } from './safeguards';
 import { EDGES } from '../../../data/v2/edges';
-import { TRAIT_IDS, TRAIT_ORDER, TRAIT_START } from '../../../data/v2/traits';
+import { TRAIT_BY_ID, TRAIT_IDS, TRAIT_ORDER, TRAIT_START } from '../../../data/v2/traits';
 import { REFERENCE_BASE, RL_BUDGET } from '../../../data/v2/runDesign';
 import { againstOf, cotResist, type EffView, type FamilyMap, type MethodQ } from '../core/traitInputs';
 import { suiteExploitMap, suiteFamilies } from '../models/suites';
@@ -26,6 +26,7 @@ import { adopted, clamp01, copyRec, labLevel, setFlag, versionById } from './com
 import { coverageOf, debateCredit, familyOf, instrumentReads, instruments, ownedInstrument, programmeOf } from './instruments';
 import { believedStackDetectionMap, eaCoef, eaSuppression, stackDetectionMap } from './detection';
 import { SD_MAX, priorBelief, streamed } from './beliefs';
+import { K_SLOPE_MIN, K_SLOPE_STEP } from './worldK';
 import { METHOD_MULT, methodItemStrength, methodMult, methodRemoval, methodUntested, ownedMethod, usesMethod } from './methods';
 import { aiOversight, probeGoodhart, probeSteer, steerGrowth } from './ideas';
 import { routineWatch } from './acts';
@@ -319,8 +320,9 @@ export function healRate(s: GameStateV2, post: PostDesign, view: EffView = 'true
 export const trueRunView = (s: GameStateV2, post: PostDesign | undefined, v?: AlignedVersion): RunView => ({
   eff: 'true', w: linkStrengths(s.hidden.links), det: post && v ? stackDetectionMap(s, v, REMOVABLE_TRAITS) : undefined,
 });
-export function believedRunView(s: GameStateV2, post: PostDesign | undefined, v?: AlignedVersion): RunView {
-  const w: Record<string, number> = { ...W_BAR };
+/** The believed run view: the public w̄ at the lab's k̂ (DL6: exp of the worldK mean, `kShift` further in ln k). */
+export function believedRunView(s: GameStateV2, post: PostDesign | undefined, v?: AlignedVersion, kShift = 0): RunView {
+  const w = linkStrengths({ k: Math.exp(s.player.safety.worldK.mu + kShift), w: {} });
   return { eff: 'believed', w, det: post && v ? believedStackDetectionMap(s, v, REMOVABLE_TRAITS) : undefined };
 }
 
@@ -351,8 +353,6 @@ export function playerEnv(s: GameStateV2, x: TraitVector, sg: Signals, omega: nu
   return runEnv(s, x, sg, omega, post, lineage, trueRunView(s, post, v), gTrained ?? v?.G ?? bestPlayerVersion(s)?.G ?? gV0(s.hidden.timeline));
 }
 
-const W_BAR: Record<string, number> = Object.fromEntries(EDGES.map((e) => [e.id, e.wBar]));
-
 /** Predicted beliefs for a new version: the parent's beliefs pushed through the graph with the PUBLIC w̄ (or the
  *  revealed weight) at k = 1, sd widened by the size of the predicted change. Visible, never reads truth.
  *  SR-06 widening rule: sd' = min(SD_MAX, √(sd² + w²)), w = 0.3·|Δ| + floor, Δ = the predicted change of the estimate
@@ -362,7 +362,17 @@ const W_BAR: Record<string, number> = Object.fromEntries(EDGES.map((e) => [e.id,
  *  with no reading yet; `from` 'stream' moves a stream version's prior and readings by the day's change instead
  *  (beliefs.ts streamed), so the readings keep counting, at their kind's floor (SPEC-HARM §2.9). */
 export const PREDICT_SD_FLOOR = 0.04;
-export function predictBeliefs(s: GameStateV2, prior: Record<TraitId, TraitBelief>, sg: Signals, omega: number, post: PostDesign | undefined, lineage: string, omegaSafety = omega, growthBy?: Partial<Record<TraitId, number>>, lh = 0, gTrained?: number, pretrain = false, memory = memoryOn(s), from = 'predicted', floor = PREDICT_SD_FLOOR, v?: AlignedVersion, hackH: number | undefined = post && !pretrain ? postHack(s, post).h : undefined): Record<TraitId, TraitBelief> {
+/** DL6: what the lab does not know about the world's k widens a plan's band: per trait, half the difference of the prediction at
+ *  k̂ ± 1 sd (added in quadrature). Zero on a slope probe (`kShift` ≠ 0), which wants only the centre, or with k̂ certain. */
+function kSpreadOf(s: GameStateV2, kShift: number, stepAt: (dK: number) => TraitVector): TraitVector {
+  const sd = Math.sqrt(s.player.safety.worldK.var);
+  const off = kShift !== 0 || !(sd > 0);
+  const up = off ? undefined : stepAt(sd), dn = off ? undefined : stepAt(-sd);
+  const half = {} as TraitVector;
+  for (const t of TRAIT_IDS) half[t] = up && dn ? (up[t] - dn[t]) / 2 : 0;
+  return half;
+}
+export function predictBeliefs(s: GameStateV2, prior: Record<TraitId, TraitBelief>, sg: Signals, omega: number, post: PostDesign | undefined, lineage: string, omegaSafety = omega, growthBy?: Partial<Record<TraitId, number>>, lh = 0, gTrained?: number, pretrain = false, memory = memoryOn(s), from = 'predicted', floor = PREDICT_SD_FLOOR, v?: AlignedVersion, hackH: number | undefined = post && !pretrain ? postHack(s, post).h : undefined, kShift = 0): Record<TraitId, TraitBelief> {
   const est = {} as TraitVector;
   for (const t of TRAIT_IDS) est[t] = prior[t]?.est ?? TRAIT_START[t];
   // SR-15 (P6): the engine's mechanism (runEnv) on the believed estimates in the believed view: methods at believed
@@ -370,8 +380,8 @@ export function predictBeliefs(s: GameStateV2, prior: Record<TraitId, TraitBelie
   // efficacy, anti-scheming's removal and the alignment-audit visibility, as the engine applies them.
   // E18: the AF gate at the run card's predicted G (its level band's midpoint), else the lab's best model.
   const gT = gTrained ?? bestPlayerVersion(s)?.G ?? gV0(s.hidden.timeline);
-  const envAt = (methodQ?: MethodQ): TraitEnv => ({
-    ...runEnv(s, est, sg, omega, post, lineage, { ...believedRunView(s, post, v), methodQ }, gT),
+  const envAt = (methodQ?: MethodQ, dK = 0): TraitEnv => ({
+    ...runEnv(s, est, sg, omega, post, lineage, { ...believedRunView(s, post, v, kShift + dK), methodQ }, gT),
     omegaSafety, memory,
     lh, // E16: the run's learned hacking is the player's own quantity (its suites' exploitability, RL shares and budget)
     pretrain, // E20: a base or continued-pretraining run grows no AF along E13 / E27 (public rule)
@@ -379,6 +389,7 @@ export function predictBeliefs(s: GameStateV2, prior: Record<TraitId, TraitBelie
     ...(growthBy ? { growthBy } : {}),
   });
   const next = stepTraits(est, envAt());
+  const kd = kSpreadOf(s, kShift, (dK) => stepTraits(est, envAt(undefined, dK)));
   // CP3i: a listed method the trained model has outgrown (its source tested weaker models) has a strength the lab knows
   // only as a range (RF-S14: each method's own, narrowed by its validation): the prediction at both ends of it, and its
   // uniform spread (range ÷ √12) adds to the noise.
@@ -391,7 +402,8 @@ export function predictBeliefs(s: GameStateV2, prior: Record<TraitId, TraitBelie
   for (const t of TRAIT_IDS) {
     const p = prior[t];
     const wm = nLo && nHi ? Math.abs(nHi[t] - nLo[t]) / Math.sqrt(12) : 0;
-    const wd = Math.sqrt((0.3 * Math.abs(next[t] - est[t]) + floor) ** 2 + wm * wm);
+    const wkd = kd[t];
+    const wd = Math.sqrt((0.3 * Math.abs(next[t] - est[t]) + floor) ** 2 + wm * wm + wkd * wkd);
     out[t] = from === 'stream' && p ? streamed(p, next[t] - est[t], wd) : priorBelief(day, from, next[t], Math.sqrt((p?.sd ?? SD_MAX) ** 2 + wd ** 2));
   }
   return out;
@@ -807,12 +819,38 @@ function applyPostRun(r: RunSubject): void {
       mk.COT = clamp01(1 - (1 - (mk.COT ?? 0)) * 0.7);
     }
   }
-  al.beliefs = predictBeliefs(s, parentAl?.beliefs ?? defaultBeliefs(s), sg, om.growth, post, lineage, om.safety, steerGrowth(probeSteer(s, probe, true)), rhB.lambda, predictedG(s, run), false, env.memory, parent ? `inherit:${parent.id}` : 'prior', PREDICT_SD_FLOOR, probe, rhB.h);
+  const parentBeliefs = parentAl?.beliefs ?? defaultBeliefs(s);
+  const predict = (kShift = 0) => predictBeliefs(s, parentBeliefs, sg, om.growth, post, lineage, om.safety, steerGrowth(probeSteer(s, probe, true)), rhB.lambda, predictedG(s, run), false, env.memory, parent ? `inherit:${parent.id}` : 'prior', PREDICT_SD_FLOOR, probe, rhB.h, kShift);
+  al.beliefs = predict();
+  al.kProbe = kProbeOf(s, post, parentBeliefs, al.beliefs, predict);
   // P14 Goodhart: steering along the probes' directions masks the steered traits from the WB family (E24's masks).
   probeGoodhart(al, steer);
   trainAgainstDetectors(s, ctx.rng('safety'), version, post);
   // Heavy safety training asks for a deep look at the new model (a record for D3; no hidden audit reading).
   if (post.safety === 'heavy') s.player.safety.deepLooks.push({ day: s.time.day, versionId: version.id, traits: ['AF', 'SCHEME'], why: 'heavy safety training' });
+}
+
+/** The traits a run's methods act on (an edge into them is moderated by a method of the run): the lab knows their strength
+ *  at scale only as a range, so the run's result on them cannot teach the lab about k (SPEC-DIALS §3.3). */
+function methodTargeted(s: GameStateV2, post: PostDesign): Set<TraitId> {
+  const bare = playerMods(s, { ...post, methods: [] }, 'believed');
+  const withMethods = playerMods(s, post, 'believed');
+  return new Set(EDGES.filter((e) => withMethods[e.id] !== bare[e.id]).map((e) => e.to));
+}
+
+/** DL6: what the run's release evaluation will be compared against to learn k: per difficulty trait no method of the run
+ *  targets, the prediction at k̂ (`beliefs`' prior), its slope per unit of ln k (the prediction at k̂ ± K_SLOPE_STEP) and the
+ *  parent belief's sd. Traits whose prediction does not move with k (no growth link that run) are left out. */
+function kProbeOf(s: GameStateV2, post: PostDesign, parent: Record<TraitId, TraitBelief>, beliefs: Record<TraitId, TraitBelief>, predict: (kShift: number) => Record<TraitId, TraitBelief>): ModelAlign['kProbe'] {
+  const skip = methodTargeted(s, post);
+  const up = predict(K_SLOPE_STEP), dn = predict(-K_SLOPE_STEP);
+  const by: NonNullable<ModelAlign['kProbe']>['by'] = {};
+  for (const t of TRAIT_IDS) {
+    if (!TRAIT_BY_ID[t].difficulty || skip.has(t)) continue;
+    const d = (up[t].prior.est - dn[t].prior.est) / (2 * K_SLOPE_STEP);
+    if (Math.abs(d) >= K_SLOPE_MIN) by[t] = { p: beliefs[t].prior.est, d, s: parent[t]?.sd ?? SD_MAX };
+  }
+  return { mu: s.player.safety.worldK.mu, by };
 }
 
 /** Goodhart: detectors explicitly trained against in this run (§3.5.6). P23: a faithful-CoT run's COT masks resist. */

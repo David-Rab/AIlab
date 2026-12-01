@@ -25,7 +25,7 @@ import type { GameStateV2, LabId, RivalLab } from '../types';
  *  value [P]: AI 2027's China, after stealing Agent-2, is about 2 months behind (it goes from about 6 to 2; the former
  *  THEFT_GAP_CLOSED's source, research/RD-X04r T5). */
 export const THEFT_INTEGRATION_DAYS = 60;
-/** Safety spillover (a spilling safety finding published): the fixed step every lab's lag falls, days [D]: SPILL_G's
+/** Safety spillover (a spillover result published): the fixed step every lab's lag falls, days [D]: SPILL_G's
  *  0.024 OOM at the reference's early pace of about 1.2 OOM a year. */
 export const SPILL_DAYS = 7;
 
@@ -185,7 +185,7 @@ export function poachInDays(s: GameStateV2, r: RivalLab, moved: number): number 
 }
 export const poachIn = (s: GameStateV2, r: RivalLab, moved: number) => move(r, -poachInDays(s, r, moved));
 
-/** SAFETY SPILLOVER (a SPILL finding published): a fixed small step down the lag, not past the player. */
+/** SAFETY SPILLOVER (a spillover result published): a fixed small step down the lag, not past the player. */
 const stepMoves = (s: GameStateV2, rs: RivalLab[], days: number): Move[] => {
   const pp = playerPos(s);
   return rs.map((lab) => ({ lab, days: Math.min(days, pullDays(lab, pp, 1)) })).filter((m) => m.days > 0);

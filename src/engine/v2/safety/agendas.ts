@@ -3,35 +3,37 @@
 //
 // R8: a line has no funding level and no hazard. Safety science teams work its projects on the shared tree
 // (models/tree.ts); model v3 E1: each project runs ideation → small experiments → validation on the frontier model
-// (safety/lineProjects.ts, the capability project mechanism) and each finished validation is one result (findings.ts
-// fireFinding, typed by the line's hidden efficacy). This file owns the line's capacity and multiplier (capacity ÷
+// (safety/lineProjects.ts, the capability project mechanism) and each finished validation is one result (results.ts
+// adoptFinishedResults: an owned item, an unlock or a give-up, with its side finds). This file owns the line's capacity and multiplier (capacity ÷
 // SERIOUS_CAP, the old FTE ÷ FTE_ref; AG18 healing reads it), its compute share, its results per year, its visible
 // health (the Beta posterior). SR-09: tool upkeep is gone; validation jobs (safety/validation.ts) run in safety's daily step (safety/daily.ts).
 import { AGENDAS, LINE_MULT_MAX, SERIOUS_CAP } from '../../../data/v2/agendas';
 import { PROJECT_BY_ID, isLineNode } from '../../../data/v2/tree';
 import { teamCapacity } from '../departments/capacity';
-import type { AgendaId, AgendaState, GameStateV2, ModelAlign, SafetyDept, Team } from '../types';
+import type { AgendaId, AlignDiffId, AgendaState, GameStateV2, ModelAlign, SafetyDept, Team } from '../types';
 import { defaultFramework } from '../../../data/v2/framework';
 import { clamp01 } from './common';
 import { lineCycleDays, lineProjectsOf, safAllocation } from './lineProjects';
 import { safetyReHeads } from './investigations';
 import { initialItems } from './items';
 import { initialValidation } from './validation';
+import { linkKPrior } from '../world/hidden';
 import { noSabotageOdds } from './covert';
 
 /** Player safety department at game start (lines are idle until teams work their projects; models/tree.ts puts the
  *  start teams on their lines). `seed` draws the start instruments' hidden truth; `known`: the start position's known
  *  ideas (their instruments are owned). */
-export function initialSafetyDept(highL?: number, models: Record<string, ModelAlign> = {}, seed = 0, known: readonly string[] = []): SafetyDept {
+export function initialSafetyDept(highL?: number, models: Record<string, ModelAlign> = {}, seed = 0, known: readonly string[] = [], alignment: AlignDiffId = 'sampled'): SafetyDept {
   const agendas = {} as Record<AgendaId, AgendaState>;
   for (const a of AGENDAS) agendas[a.id] = { computeShare: 0, posterior: { a: a.prior[0], b: a.prior[1] }, status: 'idle', deadEndTM: 0 };
   return {
     cursors: { runs: 0, evals: 0, adopted: 0, finished: 0, tamper: 0 },
     sabotageOdds: noSabotageOdds(),
+    worldK: linkKPrior(alignment),
     models,
     agendas,
     items: initialItems(seed, known),
-    findings: [],
+    results: [],
     investigations: [],
     deepLooks: [],
     incidents: [],
@@ -132,14 +134,6 @@ export function posteriorBand(st: AgendaState): { mean: number; lo: number; hi: 
   const sd = Math.sqrt((a * b) / ((a + b) ** 2 * (a + b + 1)));
   return { mean, lo: clamp01(mean - 1.64 * sd), hi: clamp01(mean + 1.64 * sd), label: mean >= 0.55 ? 'Promising' : mean >= 0.3 ? 'Mixed' : 'Struggling' };
 }
-
-/** Promising lines with no team on them (the Research lines tab badge). */
-export function promisingIdle(s: GameStateV2): AgendaId[] {
-  return AGENDAS.filter((a) => posteriorBand(s.player.safety.agendas[a.id]).label === 'Promising' && !lineStaffed(s, a.id)).map((a) => a.id);
-}
-
-/** Team-months lost on dead ends, all lines. */
-export const deadEndTotal = (s: GameStateV2) => Object.values(s.player.safety.agendas).reduce((a, g) => a + (g.deadEndTM ?? 0), 0);
 
 // ───────── the lines' day ─────────
 

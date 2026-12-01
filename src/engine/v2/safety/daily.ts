@@ -13,7 +13,7 @@ import { versionById } from './common';
 import { storeControl, footholdGrowth } from './control';
 import { readAdoptedResults, readTamperLog, rollFleetCovert, writeSabotageOdds } from './covert';
 import { releaseReadings, runtimeMonitoring } from './detection';
-import { adoptFinishedResults } from './findings';
+import { adoptFinishedResults } from './results';
 import { footholdsStep } from './footholdDetection';
 import { frameworkOf, refreshFramework } from './framework';
 import { rollEscape, rollSiteActs, tickTimers } from './incidents';

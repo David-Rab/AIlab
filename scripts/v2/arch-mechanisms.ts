@@ -173,7 +173,7 @@ export const QUANTITIES: Quantity[] = [
   { id: 'traits', label: 'True model traits', unit: '0-1 per trait (hidden)', kind: 'level', statePaths: ['player.safety.models'], targets: ['S4.refBot.pMis', 'S4.safeRecipe.pMis', 'E18.afGateAtV0', 'F5.evalAwarenessStart', 'F5.evalAwareness2026', 'F5.eaRisePerOOM', 'F5.antiScheming.eaMultiplier', 'F5.antiScheming.cut', 'F2.afReasoningAfterHacking', 'F2.afReasoningControl', 'F2.inoculation.mis', 'F2.inoculation.af', 'F2.inoculation.sabotage', 'F2.inoculation.persona', 'F6.persistence.scheme', 'F6.persistence.schemeStart', 'F6.persistence.noHealing', 'F6.persistence.af', 'F6.persistence.sand', 'F6.persistence.frontierEA', 'F3.distilledTransfer'] },
   { id: 'masks', label: 'Hidden masks', unit: 'per trait and detector family', kind: 'level', statePaths: ['player.safety.models'], targets: [] },
   { id: 'safAlloc', label: 'Safety engineers served', unit: 'team-equivalents, H100e per need', kind: 'level', statePaths: ['player.research.safRe'], targets: [] },
-  { id: 'lineResults', label: 'Safety findings', unit: 'findings, line health', kind: 'stock', statePaths: ['player.safety.agendas', 'player.safety.findings'], targets: ['S5.halfStaffDeepensLag'] },
+  { id: 'lineResults', label: 'Safety findings', unit: 'findings, line health', kind: 'stock', statePaths: ['player.safety.agendas', 'player.safety.results'], targets: ['S5.halfStaffDeepensLag'] },
   { id: 'techniques', label: 'Safety tools owned', unit: 'instruments (owned items), methods and safeguards', kind: 'stock', statePaths: ['player.safety.items'], targets: [] },
   { id: 'beliefs', label: 'Beliefs about traits', unit: 'range per trait', kind: 'level', statePaths: ['player.safety.models', 'player.safety.disagreements'], targets: ['F5.afComplianceGap2026', 'F5.afGapOversightConditional'] },
   { id: 'reliability', label: 'Measured instrument reliability', unit: 'share found of planted', kind: 'level', statePaths: ['player.safety.validation'], targets: ['S5.mixedVsRef.sightLimit'] },
@@ -186,7 +186,7 @@ export const QUANTITIES: Quantity[] = [
   { id: 'effectiveControl', label: 'Effective control', unit: '0-1', kind: 'level', statePaths: ['player.safety.effectiveControl'], targets: [] },
   { id: 'escape', label: 'Escaped copy', unit: 'yes/no, growth', kind: 'stock', statePaths: ['player.security.loose'], targets: [] },
   { id: 'publicIncidents', label: 'Public incidents, leaks', unit: 'severity-weighted', kind: 'stock', statePaths: ['player.safety.incidents'], targets: [] },
-  { id: 'publishedFindings', label: 'Published findings', unit: 'findings', kind: 'stock', statePaths: ['knowledge.publishedFindings.[]', 'player.research.pubRate'], targets: [] },
+  { id: 'publishedFindings', label: 'Published findings', unit: 'findings', kind: 'stock', statePaths: ['knowledge.publishedResults.[]', 'player.research.pubRate'], targets: [] },
   { id: 'frameworkHolds', label: 'Framework holds', unit: 'held deploys, paused runs', kind: 'level', statePaths: ['player.safety.framework', 'player.deployments.[]'], targets: [] },
 
   // ── security ──
@@ -579,7 +579,7 @@ export const MECHANISMS: Mechanism[] = [
     id: 'safetyLines', label: 'Safety research finds tools, facts', cadence: 'daily',
     what: 'Safety projects run the research lifecycle: scientists ideate candidates (hidden effects drawn per project around the published value), safety engineers and compute run a small test and a frontier test; a finished result goes to research\'s outbox, which safety adopts (tools, line health).',
     inputs: ['sciOnProjects', 'safAlloc', 'chProjectQueue', 'versions'], outputs: ['lineResults', 'techniques', 'knownIdeas'],
-    spec: 'design/safety/SPEC-RESEARCH.md §2.1–2.3', code: `${E}models/tree.ts:researchDay (safety part); ${E}models/research.ts:safResearchDay; ${E}safety/findings.ts:adoptFinishedResults`,
+    spec: 'design/safety/SPEC-RESEARCH.md §2.1–2.3', code: `${E}models/tree.ts:researchDay (safety part); ${E}models/research.ts:safResearchDay; ${E}safety/results.ts:adoptFinishedResults`,
   },
   {
     id: 'detection', label: 'Evals and monitors update beliefs', cadence: 'daily',
@@ -653,7 +653,7 @@ export const MECHANISMS: Mechanism[] = [
     id: 'publish', label: 'Publishing findings informs the world', cadence: 'on action',
     what: 'Under the publish policy, findings join the world\'s published knowledge, which other labs\' safety and the economy read.',
     inputs: ['chPublish', 'lineResults'], outputs: ['publishedFindings'],
-    spec: 'design/V2-SPEC.md §3.4.3 (publish or keep secret)', code: `${E}safety/findings.ts:publishFinding (safety.publish / safety.publishPolicy)`,
+    spec: 'design/V2-SPEC.md §3.4.3 (publish or keep secret)', code: `${E}safety/results.ts:publishResult (safety.publish / safety.publishPolicy)`,
     note: 'INPUT-REVIEW D4: why the economy reads published findings is open.',
   },
 
