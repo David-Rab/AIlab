@@ -23,7 +23,9 @@ import { takesTeams } from '../models/research';
 import { POOL_SHARE_RANGE, paramsOfVersion, runFlopPerShareDay, streamAskShare, streamSetShare, streamUsefulShare } from '../models/runs';
 import { poolsOf } from '../compute/power';
 import { cloudPricePerYear } from '../compute/market';
-import { stockCtx, stockOf } from '../production/data';
+import { addAsset, drawData, licenceAsset, stockCtx, stockOf } from '../production/data';
+import { fDataEff } from '../models/effective';
+import type { DataPortfolio } from '../types';
 import { licenceTerms } from '../production/dataActions';
 import { LICENCE_SIZE_T } from '../../../data/v2/dataAssets';
 import { sectorFit, studentParamsFor } from '../worldfx/serving';
@@ -414,7 +416,7 @@ export function refPlay(s: GameStateV2, api: EngineApi, o: RefPlayOpts = {}): vo
     // The data wall: a base whose tokens exceed the text stock would repeat them; buy licensed text first when it is cheap against the run
     // (refBaseData), and launch once the licence has arrived. The base's size is never lowered for it.
     const runCostB = (poolShare * poolsOf(s).training * days * cloudPricePerYear(s)) / 365 / 1e6; // the run's compute at the cloud rate, $B
-    if (flop > 0 && refBaseData(s, api, c, params * REF_TPP, runCostB) && tryAct(s, api, 'launchBase', { ...bp, params, tpp: REF_TPP, poolShare })) {
+    if (flop > 0 && refBaseData(s, api, c, params, runCostB) && tryAct(s, api, 'launchBase', { ...bp, params, tpp: REF_TPP, poolShare })) {
       setFlag(s, 'baseShare', poolShare);
       setFlag(s, 'lastBase', day);
     }
@@ -687,28 +689,41 @@ export function refStreamShare(s: GameStateV2, api: EngineApi): void {
   if (Math.abs(want - streamSetShare(s)) > 1e-4) tryAct(s, api, 'setStreamShare', { share: want });
 }
 
-/** The data wall before a base of `tokens` tokens (DATA-TRAINING §4.1). Returns true when the base may launch now.
- *  The text stock is read through the engine's stockOf; when the base would exceed it, the bot buys licensed text (data.license,
- *  deals of at most LICENCE_SIZE_T.max) for the shortfall (each licensed token adds (1 + κ) × worth to the stock), only when the
- *  price is at most settings.dataLicenceCostShare of the run's compute cost and the runway is at least settings.dataLicenceRunwayQ;
- *  else it accepts the repetition. After buying it waits (false) until the licence is delivered, and buys at most once per base.
- *  The base's size is never touched. */
-export function refBaseData(s: GameStateV2, api: EngineApi, c: RefBotSettings, tokens: number, runCostB: number): boolean {
+/** The data wall before a base of `params` x REF_TPP tokens (DATA-TRAINING §4.1). Returns true when the base may launch now.
+ *  Repetition is read through the engine (drawData and fDataEff, as the launch does): the OOM of capability it costs. Recovering
+ *  that much is worth (10^OOM - 1) x the run's compute cost (the extra compute that would buy the same capability). The bot prices
+ *  licensed text (data.license, deals of at most LICENCE_SIZE_T.max) that brings the base to 4, 2 or 1 pass over the stock, and buys the
+ *  size with the most value minus price, if any is above zero, the cash covers it and the runway is at least settings.dataLicenceRunwayQ.
+ *  Up to about 4 passes the loss is near zero, so nothing is bought there. After buying it waits (false) until the licence is
+ *  delivered, and buys at most once per base. The base's size is never touched. */
+export function refBaseData(s: GameStateV2, api: EngineApi, c: RefBotSettings, params: number, runCostB: number): boolean {
   const pf = s.player.dataPortfolio;
   const ctx = stockCtx(s);
+  const tokens = params * REF_TPP;
   const lastBase = flag(s, 'lastBase', s.player.models.bases[s.player.models.bases.length - 1]?.startDay ?? -120);
-  const bought = flag(s, 'licenceRound', -2e9) === lastBase;
-  if (bought) return !(pf.pending ?? []).some((d) => d.asset.kind === 'licensed'); // wait for the licence it bought; once delivered, launch
+  if (flag(s, 'licenceRound', -2e9) === lastBase) return !(pf.pending ?? []).some((d) => d.asset.kind === 'licensed'); // wait for what it bought, then launch
+  const lostOom = (extraT: number) => {
+    const q: DataPortfolio = { ...pf, assets: pf.assets.map((a) => ({ ...a })) };
+    if (extraT > 0) addAsset(q, licenceAsset(extraT, s.time.day));
+    return Math.log10(fDataEff(params, tokens, drawData(q, tokens, ctx).dEff));
+  };
+  const lost0 = lostOom(0);
+  if (lost0 > -1e-6) return true;
   const stock = stockOf(pf, ctx);
-  if (tokens <= stock) return true;
   const perT = (1 + ctx.kappa) * ctx.worth * 1e12; // stock tokens one licensed T adds
-  const needT = Math.max(LICENCE_SIZE_T.min, (tokens - stock) / perT);
-  const deals: number[] = [];
-  for (let left = needT; left > 1e-9; left -= LICENCE_SIZE_T.max) deals.push(Math.min(left, LICENCE_SIZE_T.max));
-  const cost = deals.reduce((a, t) => a + licenceTerms(s, { tokensT: t }).cashB, 0);
-  if (cost > c.dataLicenceCostShare * runCostB || cost > s.player.finance.cash || runwayOf(s).q < c.dataLicenceRunwayQ) return true;
+  const dealsOf = (needT: number) => { const d: number[] = []; for (let left = needT; left > 1e-9; left -= LICENCE_SIZE_T.max) d.push(Math.min(left, LICENCE_SIZE_T.max)); return d; };
+  let best: { net: number; deals: number[] } | undefined;
+  for (const passes of [4, 2, 1]) {
+    const needT = Math.max(LICENCE_SIZE_T.min, (tokens / passes - stock) / perT);
+    if (tokens / passes <= stock) continue;
+    const deals = dealsOf(needT);
+    const cost = deals.reduce((a, t) => a + licenceTerms(s, { tokensT: t }).cashB, 0);
+    const net = (Math.pow(10, lostOom(needT) - lost0) - 1) * runCostB - cost;
+    if (net > 0 && cost <= s.player.finance.cash && (!best || net > best.net)) best = { net, deals };
+  }
+  if (!best || runwayOf(s).q < c.dataLicenceRunwayQ) return true;
   let ok = true;
-  for (const t of deals) ok = tryAct(s, api, 'data.license', { tokensT: t }) && ok;
+  for (const t of best.deals) ok = tryAct(s, api, 'data.license', { tokensT: t }) && ok;
   setFlag(s, 'licenceRound', lastBase);
   return !ok; // bought: wait for the delivery; a failed purchase launches as before
 }

@@ -1,13 +1,14 @@
 // RefBot's data and continual-learning levers (DATA-TRAINING T7), constructed on the day-400 fixture, no ticks, no games.
 // Guards: (1) a stream's share is set to exactly its useful cap share (never more, real action setStreamShare), re-set when the cap
-// moves; (2) the data wall: a base whose tokens exceed the text stock queues a licence of the size that brings it back to one pass
-// (read through the engine's stockOf), waits for delivery, then launches; no licence when the base fits, when the price is over the
-// threshold share of the run's compute cost, or when cash is short (it accepts the repetition); it buys once per base.
+// moves; (2) the data wall: a base whose repetition costs capability (engine readout fDataEff) buys the licence size with the most value
+// ((10^OOM recovered - 1) x run cost) minus price, waits for delivery, then launches; nothing when it fits or is under ~4 passes, when the run
+// is cheap against the price, or when cash is short; it buys once per base.
 // Why it matters: the bot must use the real levers sensibly, not a fixed 15% or a silent data wall. Cost: no sim, ~3 CPU-s. Tiers: quick, full.
 //   npx tsx scripts/v2/botdata.ts
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { LICENCE } from '../../src/data/v2/dataAssets';
+import { LICENCE, LICENCE_SIZE_T } from '../../src/data/v2/dataAssets';
+import { REF_TPP } from '../../src/data/v2/runDesign';
 import { DEFAULT_REF } from '../../src/engine/v2/bots/settings';
 import { refBaseData, refStreamShare } from '../../src/engine/v2/bots/ref';
 import { deserialize } from '../../src/engine/v2/core/save';
@@ -45,7 +46,7 @@ const c = DEFAULT_REF;
   check(noStream.player.models.stream === undefined, 'stream: without a stream the bot does nothing');
 }
 
-// (2) the data wall.
+// (2) the data wall: buy only when repetition costs capability, and only when what it recovers is worth more than the licence.
 {
   const base = fresh();
   base.player.finance.cash = 1e5; // $B: cash is not the limit unless a case says so
@@ -55,39 +56,44 @@ const c = DEFAULT_REF;
   const perT = (1 + ctx.kappa) * ctx.worth * 1e12;
   const pendingT = (s: GameStateV2) => (s.player.dataPortfolio.pending ?? []).reduce((a, d) => a + d.asset.tokensT, 0);
   const nDeals = (s: GameStateV2) => (s.player.dataPortfolio.pending ?? []).length;
-  const tokens = 1.5 * S;
-  const needT = (tokens - S) / perT;
+  const paramsFor = (tokens: number) => tokens / REF_TPP;
+  const BIG = 30 * S; // 30 passes: repetition costs a lot of capability
+  const needT = (BIG - S) / perT; // to one pass
   const priceB = needT * LICENCE.priceBPerT;
 
-  const fits = structuredClone(base);
-  check(refBaseData(fits, engine, c, 0.9 * S, 1e4) === true && pendingT(fits) === 0, 'data: a base that fits the stock launches at once and buys nothing');
+  // no loss while it fits or is under about 4 passes: nothing bought on a run of $100B
+  for (const [label, tokens] of [['fits the stock', 0.9 * S], ['is at 3.5 passes', 3.5 * S]] as const) {
+    const x = structuredClone(base);
+    check(refBaseData(x, engine, c, paramsFor(tokens), 100) === true && pendingT(x) === 0, `data: a base that ${label} launches at once and buys nothing`);
+  }
 
+  // a big shortfall on a cheap run: the licence costs more than the capability is worth
+  const cheap = structuredClone(base);
+  check(refBaseData(cheap, engine, c, paramsFor(BIG), 1) === true && pendingT(cheap) === 0, 'data: a big shortfall on a cheap run is accepted as repetition (value < price)');
+
+  // the same shortfall on an expensive run: buys the best size, here the full pass
   const buy = structuredClone(base);
   const cash0 = buy.player.finance.cash;
-  const go = refBaseData(buy, engine, c, tokens, 1e4);
-  check(go === false && Math.abs(pendingT(buy) - needT) <= 1e-6 * needT, 'data: a base over the stock queues a licence of the shortfall and waits', `bought ${pendingT(buy).toFixed(2)}T, shortfall ${needT.toFixed(2)}T`);
-  check(near(cash0 - buy.player.finance.cash, priceB, 1e-6), 'data: it paid the licence price for those tokens', `$${(cash0 - buy.player.finance.cash).toFixed(1)}B`);
-  check(refBaseData(buy, engine, c, tokens, 1e4) === false && Math.abs(pendingT(buy) - needT) <= 1e-6 * needT, 'data: while the licence is on its way it waits and does not buy again');
+  const go = refBaseData(buy, engine, c, paramsFor(BIG), 1e8);
+  check(go === false && Math.abs(pendingT(buy) - needT) <= 1e-6 * needT, 'data: a big shortfall on an expensive run buys the licence that brings it to one pass, and waits', `bought ${pendingT(buy).toFixed(0)}T, shortfall ${needT.toFixed(0)}T`);
+  check(near(cash0 - buy.player.finance.cash, priceB, 1e-6), 'data: it paid the licence price for those tokens', `$${(cash0 - buy.player.finance.cash).toFixed(0)}B`);
+  check(nDeals(buy) === Math.ceil(needT / LICENCE_SIZE_T.max), 'data: a purchase over one deal (20T) is split into deals', `${nDeals(buy)} deals`);
+  check(refBaseData(buy, engine, c, paramsFor(BIG), 1e8) === false && Math.abs(pendingT(buy) - needT) <= 1e-6 * needT, 'data: while the licence is on its way it waits and does not buy again');
   const delivered = structuredClone(buy);
   delivered.time.day += 1e4; // past the delivery date
   deliverData(delivered);
-  check(stockOf(delivered.player.dataPortfolio, stockCtx(delivered)) >= tokens * (1 - 1e-6), 'data: once delivered the stock holds the base (one pass)');
-  check(refBaseData(delivered, engine, c, tokens, 1e4) === true, 'data: after the delivery it launches');
-  check(refBaseData(delivered, engine, c, tokens * 3, 1e4) === true && pendingT(delivered) === 0, 'data: a bigger shortfall for the same base is accepted as repetition (one purchase per base)');
+  check(stockOf(delivered.player.dataPortfolio, stockCtx(delivered)) >= BIG * (1 - 1e-6), 'data: once delivered the stock holds the base (one pass)');
+  check(refBaseData(delivered, engine, c, paramsFor(BIG), 1e8) === true, 'data: after the delivery it launches');
+  check(refBaseData(delivered, engine, c, paramsFor(3 * BIG), 1e8) === true && pendingT(delivered) === 0, 'data: a bigger shortfall for the same base is accepted as repetition (one purchase per base)');
 
-  const dear = structuredClone(base);
-  check(refBaseData(dear, engine, c, tokens, (priceB / c.dataLicenceCostShare) * 0.99) === true && pendingT(dear) === 0, 'data: a licence dearer than the threshold share of the run cost is not bought (repetition accepted)', `threshold ${c.dataLicenceCostShare * 100}%`);
-  const cheap = structuredClone(base);
-  check(refBaseData(cheap, engine, c, tokens, (priceB / c.dataLicenceCostShare) * 1.01) === false && pendingT(cheap) > 0, 'data: just under the threshold it buys');
+  // the middle case: a modest run cost makes a cheaper size the best; never above the full pass
+  const mid = structuredClone(base);
+  refBaseData(mid, engine, c, paramsFor(BIG), priceB * 0.5);
+  check(pendingT(mid) <= needT * (1 + 1e-6), 'data: it never buys more than the one-pass size', `${pendingT(mid).toFixed(0)}T of ${needT.toFixed(0)}T`);
 
   const poor = structuredClone(base);
-  poor.player.finance.cash = priceB * 0.5;
-  check(refBaseData(poor, engine, c, tokens, 1e6) === true && pendingT(poor) === 0, 'data: short of cash it buys nothing and launches');
-
-  // a shortfall above one deal's size is bought as several deals
-  const huge = structuredClone(base);
-  const hugeT = 45;
-  check(refBaseData(huge, engine, c, S + hugeT * perT, 1e9) === false && Math.abs(pendingT(huge) - hugeT) <= 1e-6 * hugeT && nDeals(huge) === 3, 'data: a shortfall over one deal (20T) is bought as several deals', `${nDeals(huge)} deals`);
+  poor.player.finance.cash = 0.001;
+  check(refBaseData(poor, engine, c, paramsFor(BIG), 1e8) === true && pendingT(poor) === 0, 'data: short of cash it buys nothing and launches');
 }
 
 finish('botdata');

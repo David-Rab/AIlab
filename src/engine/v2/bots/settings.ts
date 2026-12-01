@@ -36,9 +36,6 @@ export interface RefBotSettings {
   followerMaxBaseDays: number;
   /** bots.ref.FOLLOWER_GROW_Q: runway (quarters) a follower start needs before it hires. */
   followerGrowQ: number;
-  /** bots.ref.DATA_LICENCE_COST_SHARE [D]: the most RefBot pays for licensed text to keep a base within the text stock, as a share of the
-   *  base run's compute cost (cloud rate); dearer, it accepts the repetition. */
-  dataLicenceCostShare: number;
   /** bots.ref.DATA_LICENCE_RUNWAY_Q: runway (quarters) needed to buy that licence (the safe bot's "paid levers only with runway to spare": 5). */
   dataLicenceRunwayQ: number;
   /** bots.ref.REF_STUDENT: distilled mini size as a fraction of the teacher's active parameters. */
@@ -135,7 +132,6 @@ export const DEFAULT_REF: RefBotSettings = {
   baseDays: 121,
   followerMaxBaseDays: 200,
   followerGrowQ: 6,
-  dataLicenceCostShare: 0.1,
   dataLicenceRunwayQ: 5,
   student: 0.5,
   cheapMax: 0.25,
