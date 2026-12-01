@@ -50,7 +50,7 @@ export interface RefBotSettings {
   productChannels: string[];
   /** bots.ref.PUBLIC_CHANNELS: the public release channels (where the minis go). */
   publicChannels: string[];
-  /** bots.ref.REF_LINES: safety science lines, teams and ideas in order. */
+  /** bots.ref.REF_LINES: safety programmes and teams in order. */
   lines: LinePlan[];
   /** bots.ref.REF_SAFETY_SCI_TEAMS: safety science teams targeted on day 0. */
   safetySciTeams: number;
@@ -138,10 +138,10 @@ export const DEFAULT_REF: RefBotSettings = {
   productChannels: ['consumer', 'api', 'enterprise'],
   publicChannels: ['consumer', 'api'],
   lines: [
-    { ag: 'AG18', teams: SCI_TEAMS_PER_STD, ideas: ['T-CONFESS', 'T-ANTISCHEME'] },
-    { ag: 'AG02', teams: SCI_TEAMS_PER_STD, ideas: ['T-DECEPT', 'T-NLA'] },
-    { ag: 'AG08', teams: SCI_TEAMS_PER_STD, ideas: ['T-HONEY', 'T-AUDIT'] },
-    { ag: 'AG07', teams: SCI_TEAMS_PER_STD, ideas: ['T-RESAMPLE', 'T-CEVAL', 'T-LOCK'] },
+    { ag: 'AG18', teams: SCI_TEAMS_PER_STD },
+    { ag: 'AG02', teams: SCI_TEAMS_PER_STD },
+    { ag: 'AG08', teams: SCI_TEAMS_PER_STD },
+    { ag: 'AG07', teams: SCI_TEAMS_PER_STD },
   ],
   safetySciTeams: 4 * SCI_TEAMS_PER_STD,
   alignShare: [{ year: 2025.5, share: 0.04 }, { year: 2026.5, share: 0.03 }],

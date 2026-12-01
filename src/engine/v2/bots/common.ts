@@ -4,11 +4,10 @@
 // as other workstreams add actions and events. All bots share WS1's reference model cadence (`refPlay`) and WS3's
 // finance autopilot with their own options.
 import { ACTION_BY_ID, EVENT_BY_ID } from '../core/registry';
-import type { AgendaId, EngineApi, GameStateV2, PendingDecision, Team } from '../types';
-import { AGENDA_BY_ID } from '../../../data/v2/agendas';
+import type { AgendaId, EngineApi, GameStateV2, PendingDecision } from '../types';
+import { DEFAULT_TEAMS_WANTED } from '../../../data/v2/research';
 import { positionOf } from '../../../data/v2/starts';
-import { PROJECT_BY_ID, isLineNode, lineNodeId } from '../../../data/v2/tree';
-import { nextLineProject, nodeKnown, projectReady } from '../models/tree';
+import { lineNodeId } from '../../../data/v2/tree';
 import { acquireTerms, acquireVotes, type PayWith } from '../finance/acquire';
 
 type Params = Record<string, number | string | boolean>;
@@ -77,57 +76,27 @@ export function mergerChoice(s: GameStateV2, d: PendingDecision, opts: { cushion
 /** Run an action at most every `every` days (uses the action's own cooldown/once rules too). */
 export const every = (s: GameStateV2, n: number, offset = 0) => (s.time.day + offset) % n === 0;
 
-/** A bot's safety research plan (R8): research lines in priority order, the teams each should have, and optionally the
- *  ideas it wants from the line in order (then the line's follow-up; default: the tree's next open idea). */
-export interface LinePlan { ag: AgendaId; teams: number; ideas?: string[] }
+/** A bot's safety research plan: safety programmes in priority order and the teams each should have (a programme listed
+ *  twice has the sum). The programme picks its own projects (its next open idea, then its version project: SPEC-RESEARCH §2.4). */
+export interface LinePlan { ag: AgendaId; teams: number }
 
-/** The ideas bots want first from a line, in order (then the tree's next open idea): the ones their recipes use. */
-export const BOT_IDEAS: Partial<Record<AgendaId, string[]>> = {
-  AG18: ['T-INOC', 'T-CONFESS', 'T-ANTISCHEME'], AG15: ['T-FILTER', 'safetyPretrain', 'T-UNDO'], AG02: ['T-DECEPT', 'T-NLA'],
-  AG08: ['T-HONEY', 'T-AUDIT'], AG07: ['T-RESAMPLE', 'T-CEVAL', 'T-LOCK'],
-};
-
-/** The project a line's teams should be on under a plan. */
-function wantedProject(s: GameStateV2, l: LinePlan): string | undefined {
-  const idea = (l.ideas ?? BOT_IDEAS[l.ag])?.find((id) => !nodeKnown(s, id) && projectReady(s, id) === true);
-  if (idea) return idea;
-  if (l.ideas) {
-    const f = lineNodeId(l.ag);
-    return projectReady(s, f) === true ? f : undefined;
-  }
-  return nextLineProject(s, l.ag);
-}
-
-const lineOf = (t: Team) => {
-  const n = t.projectId ? PROJECT_BY_ID[t.projectId] : undefined;
-  return n && isLineNode(n) ? n.agenda : undefined;
-};
-
-/** Staff research lines by a plan with the bot's safety science teams (through research.assign): each line in order gets
- *  up to its team count, from idle teams first (its column's specialty preferred), then from teams on lines outside the
- *  plan; teams on a planned line move to the project the plan wants. */
+/** Rank the plan's programmes in its order and set each one's teams wanted (through research.queue / research.want, as a
+ *  player does); the assignment places the teams. */
 export function staffLines(s: GameStateV2, api: EngineApi, plan: LinePlan[]) {
-  const sci = s.player.teams.filter((t) => t.role === 'sci' && t.dept === 'saf');
-  const planned = new Set(plan.map((l) => l.ag));
-  for (const l of plan) {
-    const want = wantedProject(s, l);
-    if (!want) continue;
-    const on = sci.filter((t) => lineOf(t) === l.ag);
-    for (const t of on) if (t.projectId !== want) tryAct(s, api, 'research.assign', { team: t.id, id: want });
-    let need = l.teams - on.length;
-    while (need > 0) {
-      const col = AGENDA_BY_ID[l.ag].column;
-      const free = sci.filter((t) => !t.projectId || !lineOf(t) || !planned.has(lineOf(t) as AgendaId));
-      const t = free.find((x) => !x.projectId && x.specialty === col) ?? free.find((x) => !x.projectId) ?? free.find((x) => x.specialty === col) ?? free[0];
-      if (!t || !tryAct(s, api, 'research.assign', { team: t.id, id: want })) break;
-      need--;
-    }
+  const teams = new Map<AgendaId, number>();
+  for (const l of plan) teams.set(l.ag, (teams.get(l.ag) ?? 0) + l.teams);
+  let at = 0;
+  for (const [ag, n] of teams) {
+    const id = lineNodeId(ag);
+    if (s.player.research.programmeOrder[at] !== ag) tryAct(s, api, 'research.queue', { id, at });
+    if ((s.player.research.want[id] ?? DEFAULT_TEAMS_WANTED) !== n) tryAct(s, api, 'research.want', { id, n });
+    at++;
   }
   keepLockdown(s, api);
 }
 
 /** SR-13b: before SR-13 owning T-LOCK was the comms lockdown; now it unlocks a safeguard item. Bots that research it
- *  (BOT_IDEAS AG07) add it to every live internal agent package that lacks one, so their play keeps T-LOCK's effect. */
+ *  (its programme, AG07) add it to every live internal agent package that lacks one, so their play keeps T-LOCK's effect. */
 export function keepLockdown(s: GameStateV2, api: EngineApi) {
   if (!s.player.safety.techniques['T-LOCK']?.unlocked) return;
   const ids = new Set(s.player.deployments.filter((d) => d.channel === 'internal' && d.status === 'live' && !d.guards?.some((g) => g.kind === 'lockdown')).map((d) => d.versionId));

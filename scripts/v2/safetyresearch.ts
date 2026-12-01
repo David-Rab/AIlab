@@ -1,21 +1,26 @@
-// GUARDS: safety projects on the research lifecycle (R3, design/safety/SPEC-RESEARCH.md §2.1–2.3, §2.6): T₁ pacing of a
-// clean pass, the per-project draw's mean, taste's effect on drops and adopted truth, the finished-results log; E1 inputs
+// GUARDS: safety projects on the research lifecycle (R3, design/safety/SPEC-RESEARCH.md §2.1–2.3, §2.6) and the programmes
+// that run them (R4, §2.4–2.5: current project order, no idle teams, the version line law, unranked programmes, pipelining):
+// T₁ pacing of a clean pass, the per-project draw's mean, taste's effect on drops and adopted truth, the finished-results log; E1 inputs
 // (engineers, compute, capacity) and E2 AI labour from the SAF_* work types; sabotage weight. Cost: no game ticks; one
 // newGame per seed (cloned per case), projects stepped day by day on a few constructed cases, quadrature and forced-reading
-// grids for the expectations (no seed sweeps), 4x1200 finding draws. About 15 CPU-s. Tier: quick.
+// grids for the expectations (no seed sweeps), 4x1200 finding draws. About 25 CPU-s. Tier: quick.
 // Model v3 E2 (§5b): AI labour from the SAF_EXP / SAF_IDEAS work types through the capabilities labour function, the
 // Trusted-to-AI share, parity with capability work, sabotage ∝ the work AI does (design/archive/notes/E2.md).
 import { AGENDA_BY_ID, PROGRAMMES, SAF_RE_ASK, SERIOUS_CAP } from '../../src/data/v2/agendas';
 import { DROP_FRAC, EXP_NOISE, MAX_DROPS, PICK_AT, PROJECT_SD, SURVIVE_FRAC, TEST_READ_SD } from '../../src/data/v2/research';
 import { SAFETY_ITEM_BY_ID } from '../../src/data/v2/safetyItems';
 import { PROJECT_BY_ID, TREE, lineNodeId, type TreeNodeDef } from '../../src/data/v2/tree';
+import { DEFAULT_TEAMS_WANTED } from '../../src/data/v2/research';
+import { teamCapacity } from '../../src/engine/v2/departments/capacity';
+import { latestBaseFlop } from '../../src/engine/v2/models/stacks';
+import { assignSafTeams, idleTeams, nodeKnown, programmeCurrent, programmeProjects, rankProgramme, researchDay, safProjectValue, safTargets, teamsOn } from '../../src/engine/v2/models/tree';
 import { defaultSetupV2, newGame } from '../../src/engine/v2/core/init';
 import { makeCtx } from '../../src/engine/v2/core/loop';
 import { deserialize, serialize } from '../../src/engine/v2/core/save';
 import { adoptFinishedResults, fireFinding } from '../../src/engine/v2/safety/findings';
 import {
   HEADS_PER_LABOUR_UNIT, beliefSd, candidateScore, candidateX, dropRule, ideaTaste, isSafetyProject, pickCandidate, priorMean, projectDraw,
-  readBelief, safResearchDay, safetyEta, safetyPub, safetyRates,
+  candidateTruth, capState, freshCap, newCandidate, readBelief, safResearchDay, safetyEta, safetyPub, safetyRates,
 } from '../../src/engine/v2/models/research';
 import { researchMods } from '../../src/engine/v2/departments/workfit';
 import { Phi } from '../../src/engine/v2/production/ces';
@@ -500,6 +505,140 @@ function aiLab(ag: AgendaId, o: { t: number; pkg?: number; dg?: number; seed?: n
   s.player.research.finished = [{ id: 1, node: id, programme: 'AG18', kind: 'version', outcome: 'result', est: 1, estSd: 0, truth: 1, odds: 1, teamMonths: 2, day: 1 }];
   const back = deserialize(serialize(s));
   check(!!s.player.tree[id].cap?.test && JSON.stringify(back.player.tree[id].cap) === JSON.stringify(s.player.tree[id].cap) && JSON.stringify(back.player.research.finished) === JSON.stringify(s.player.research.finished), 'R3 a safety project in its test and the finished-results log round-trip through save');
+}
+
+// ───────────────────────────── 7. R4: programmes and the planner (constructed cases) ─────────────────────────────
+// SPEC-RESEARCH §2.4–2.5: each programme's current project is derived (open idea, else version project, else retry); its
+// teams stay assigned when a project finishes; version gains follow the line law; unranked programmes take spare teams by
+// value; scientists leave a project in its tests and start the programme's next. Built states, a few daily steps.
+/** A lab with `n` safety science teams of 40 (the leader start has one) and the start programmes plus AG07 ranked, 2 teams wanted each. */
+function staffedLab(n: number): GameStateV2 {
+  const s = baseGame(11);
+  const sci = s.player.teams.find((t) => t.role === 'sci' && t.dept === 'saf') as Team;
+  for (let i = 0; i < n; i++) s.player.teams.push({ ...structuredClone(sci), id: `R4T${i}`, heads: 40, specialty: undefined, projectId: undefined, manual: undefined });
+  for (const ag of ['AG08', 'AG02', 'AG18'] as AgendaId[]) { rankProgramme(s, ag); s.player.research.want[lineNodeId(ag)] = 2; }
+  return s;
+}
+const dayStep = (s: GameStateV2, ctx: ReturnType<typeof makeCtx>) => { s.time.day += 1; researchDay(s, ctx); };
+/** Put the programme's current project in its last test step with a candidate that holds: the next research day finishes it. */
+function nearlyDone(s: GameStateV2, ag: AgendaId): string {
+  const id = programmeCurrent(s, ag) as string;
+  const n = PROJECT_BY_ID[id];
+  const st = capState(s, id);
+  st.cands = [];
+  const c = newCandidate(s, n, st, 1, 1);
+  const x = candidateTruth(s, n, st, c).x;
+  c.mu = x;
+  c.sd = Math.abs(x) * 0.05 + 1e-9;
+  st.stage = 'scale';
+  st.test = { c, work: 0, workNeed: 0, flop: 0, flopNeed: 0, fTest: latestBaseFlop(s) };
+  return id;
+}
+{
+  // (a) A programme's project finishes (a built state, one research day): the programme at once has its next project (open
+  //     idea, else version, else retry: first by tree order) and its teams stay on it, none idle while any programme is not exhausted.
+  let ok = false;
+  let row = 'no start programme finished a project in the constructed world';
+  for (const ag of ['AG08', 'AG02', 'AG18'] as AgendaId[]) {
+    const s = staffedLab(6);
+    const ctx = makeCtx(s);
+    assignSafTeams(s);
+    const progTeams = () => s.player.teams.filter((t) => t.dept === 'saf' && t.role === 'sci' && t.projectId && PROJECT_BY_ID[t.projectId].agenda === ag).length;
+    const id = nearlyDone(s, ag);
+    assignSafTeams(s);
+    const on = progTeams();
+    const was = s.player.research.finished.length;
+    dayStep(s, ctx);
+    if (s.player.research.finished.length === was || s.player.research.finished[was].outcome !== 'result') continue;
+    const next = programmeCurrent(s, ag);
+    const order = programmeProjects(s, ag);
+    const exhausted = safTargets(s).ready.length === 0;
+    ok = nodeKnown(s, id) && on >= 2 && !!next && next !== id && next === order[0] && progTeams() === on && (idleTeams(s, 'saf').length === 0 || exhausted);
+    row = `${ag}: ${id} finished; the programme's ${on} team(s) were on its next project already (pipelining) and ${progTeams()} are now on ${next} (order ${order.slice(0, 3).join(', ')}), ${idleTeams(s, 'saf').length} idle`;
+    break;
+  }
+  check(ok, "(a) R4 when a programme's project finishes, its next project is there at once and its teams stay assigned (no idle safety team)", row);
+}
+{
+  // (a2) The order: open ideas, then the version project (when an item is owned), then a retry of a failed idea (reopened as speculative).
+  const s = baseGame(11);
+  const open = programmeProjects(s, 'AG08');
+  const first = TREE.find((n) => n.agenda === 'AG08' && !n.star && isSafetyProject(n) && !nodeKnown(s, n.id))?.id;
+  const t1 = open[0] === first;
+  for (const n of TREE) if (n.agenda === 'AG08' && !n.star) s.player.tree[n.id] = { status: 'known', progress: 1, day: 0 };
+  const t2 = programmeCurrent(s, 'AG08') === lineNodeId('AG08');
+  for (const n of TREE) if (n.agenda === 'AG12' && !n.star) {
+    for (const r of n.needs) s.player.tree[r] = { status: 'known', progress: 1, day: 0 };
+    s.player.tree[n.id] = { status: 'failed', progress: 0, day: 0, attempts: 1, cap: { ...freshCap(), stage: 'failed' } };
+  }
+  const t3 = programmeCurrent(s, 'AG12') === TREE.find((n) => n.agenda === 'AG12' && !n.star)?.id;
+  rankProgramme(s, 'AG12', 0);
+  assignSafTeams(s);
+  const retry = s.player.tree[programmeCurrent(s, 'AG12') as string];
+  const t4 = retry.status === 'researching' && retry.cap?.spec === 1;
+  check(t1 && t2 && t3 && t4, '(a2) R4 a programme takes its first open idea, else its version project (it owns an item), else a retry (reopened, speculative ×1)', `open first ${open[0]}; AG08 all known → ${programmeCurrent(s, 'AG08')}; AG12 all failed → ${programmeCurrent(s, 'AG12')} spec ${retry.cap?.spec}`);
+}
+{
+  // (b) Version gains diminish by the line law: three results in a row of AG08's version project; the pool advances as a
+  //     capability line's (R ← R·10^(Δ/r)) and the prior mean falls with it, r·log₁₀((M + q)/M).
+  const { s, id } = lab('AG08');
+  const n = PROJECT_BY_ID[id];
+  const pg = programme(n);
+  const mean = () => priorMean(s, n, { q: 1 });
+  const m0 = mean();
+  const days = results(s, id, 3);
+  const recs = s.player.research.finished.filter((r) => r.outcome === 'result');
+  let M = pg.n0;
+  for (const r of recs) M *= Math.pow(10, Math.max(0, r.truth) / pg.r);
+  const pool = s.player.tree[id].cap?.pool ?? 0;
+  const lawOk = Math.abs(pg.n0 + pool - M) < 1e-9 * M && Math.abs(m0 - pg.r * Math.log10((pg.n0 + 1) / pg.n0)) < 1e-12;
+  const m3 = mean();
+  const law3 = pg.r * Math.log10((pg.n0 + pool + 1) / (pg.n0 + pool));
+  check(days.length === 3 && lawOk && m3 < m0 && Math.abs(m3 - law3) < 1e-12, "(b) R4 version gains diminish by the line law: the pool advances by each result's Δ and the prior mean per idea is r·log₁₀((M + q)/M)", `3 results by day ${days.at(-1)}; prior Δ ${m0.toFixed(4)} → ${m3.toFixed(4)} logit (r ${pg.r}, n₀ ${pg.n0.toFixed(2)}); truths ${recs.map((r) => r.truth.toFixed(3)).join(', ')}`);
+}
+{
+  // (c) Programmes the player has not ranked are auto: spare teams go to them by value (no idle team, no ranked programme
+  //     needed), and the plan is at least as valuable as handing out the teams down the list.
+  const s = staffedLab(6);
+  s.player.research.programmeOrder = [];
+  assignSafTeams(s);
+  const t = safTargets(s);
+  const teams = s.player.teams.filter((x) => x.role === 'sci' && x.dept === 'saf');
+  const placed = teams.filter((x) => x.projectId && t.auto.has(x.projectId));
+  const value = (assign: (x: Team) => string | undefined) => {
+    const by = new Map<string, number>();
+    for (const x of teams) { const id = assign(x); if (id) by.set(id, (by.get(id) ?? 0) + teamCapacity(x, PROJECT_BY_ID[id].column)); }
+    let v = 0;
+    for (const [id, cap] of by) v += safProjectValue(s, id)(cap, 1);
+    return v;
+  };
+  const got = value((x) => x.projectId);
+  const down = value((x) => t.ready[Math.floor(teams.indexOf(x) / DEFAULT_TEAMS_WANTED) % t.ready.length]);
+  check(teams.length > 0 && placed.length === teams.length && got >= down - 1e-15, '(c) R4 an unranked programme gets spare teams by value (every team placed on an auto project; the plan is worth at least the list-order hand-out)', `${placed.length} of ${teams.length} teams on ${new Set(placed.map((x) => x.projectId)).size} auto projects; value ${got.toExponential(3)} vs list order ${down.toExponential(3)}`);
+}
+{
+  // (d) Pipelining: a programme's project in its tests has released its scientists (they start the programme's next project)
+  //     while it keeps its engineers and compute and its test goes on.
+  const s = staffedLab(6);
+  const ctx = makeCtx(s);
+  const ag: AgendaId = 'AG08';
+  rankProgramme(s, ag, 0);
+  const a = programmeCurrent(s, ag) as string;
+  const st = capState(s, a);
+  st.cands = [];
+  const c = newCandidate(s, PROJECT_BY_ID[a], st, 1, 1);
+  st.stage = 'small';
+  st.test = { c, work: 0, workNeed: 1e6, flop: 0, flopNeed: 0, fTest: latestBaseFlop(s) };
+  const b = programmeCurrent(s, ag) as string;
+  assignSafTeams(s);
+  const onA0 = teamsOn(s, a).length;
+  const onB0 = teamsOn(s, b).length;
+  for (let i = 0; i < 20; i++) dayStep(s, ctx);
+  const test = s.player.tree[a].cap?.test;
+  const ideas = (s.player.tree[b].cap?.cands.length ?? 0) + (s.player.tree[b].cap?.idea ?? 0);
+  resetSafAllocation(s);
+  const eng = safAllocation(s).re.get(a) ?? 0;
+  check(b !== a && onA0 === 0 && onB0 >= 1 && !!test && test.work > 0 && eng > 0 && ideas > 0, "(d) R4 a project in its tests releases its scientists (they ideate the programme's next project); its test goes on with engineers and compute", `${a} in tests: ${onA0} team(s), engineers ${eng.toFixed(1)}, test work ${test?.work.toFixed(2)}; ${b}: ${onB0} team(s), ${ideas.toFixed(2)} ideas after 20 days`);
 }
 
 finish('safetyresearch');
