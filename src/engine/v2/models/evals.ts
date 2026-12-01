@@ -33,7 +33,8 @@ import { flopPerToken, safetyLabour } from '../departments/workfit';
 import { buildEtas, queueBuild } from '../departments/build';
 import { agentVersion } from '../departments/agents';
 import { expectedFitSd, measuredSd, runEvalSuite, type Evaluator } from './benchmarks';
-import { versionById } from './labs';
+import { externallyEvaluated, versionById } from './labs';
+import { externalAsked, externalEvaluator } from '../safety/framework';
 import { inPlaceRecipe } from './stacks';
 import { needRoom, safAllocation } from '../safety/lineProjects';
 
@@ -225,6 +226,18 @@ export function releaseEvals(s: GameStateV2) {
     }
     const open = openEval(s, v.id);
     if (!open || open.why !== 'release') queueEval(s, v, depth, 'self', 'release');
+  }
+  externalEvals(s);
+}
+
+/** L5: the external evaluations the framework asks (its base rule's, a triggered rule's: safety/framework.ts externalAsked) are
+ *  ordered by themselves once the version is ready and measured, by the evaluator the framework names (no chore). */
+function externalEvals(s: GameStateV2) {
+  const by = externalEvaluator(s);
+  for (const v of s.player.models.versions) {
+    if ((v.status !== 'ready' && v.status !== 'deployed') || v.evals.suiteDay === undefined || externallyEvaluated(v)) continue;
+    if (openEval(s, v.id, 'evalGov') || openEval(s, v.id, 'evalIndep') || !externalAsked(s, v)) continue;
+    queueEval(s, v, policyDepth(s), by, 'release');
   }
 }
 

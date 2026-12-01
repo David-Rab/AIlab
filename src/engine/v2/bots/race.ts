@@ -21,7 +21,7 @@ const RACE_PLAY: RefPlayOpts = {
 export const raceBot: BotPolicy = {
   id: 'race',
   act(s, api) {
-    if (s.time.day === 0) tryAct(s, api, 'safety.frameworkEvals', { depth: 'none', external: false });
+    if (s.time.day === 0) tryAct(s, api, 'safety.frameworkEvals', { depth: 'none', evaluator: 'none' });
     answerFramework(s, api); // the old E17 Continue
     refPlay(s, api, RACE_PLAY);
     financeAutopilot(s, RACE_AUTOPILOT);

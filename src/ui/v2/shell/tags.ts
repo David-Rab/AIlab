@@ -114,7 +114,7 @@ const NEEDS: Record<string, (s: GameStateV2) => NeedHit | undefined> = {
   newerModel: (s) => {
     if (s.player.policies.upgradeToNewest) return undefined;
     const n = s.player.deployments.filter((d) => isProduct(d) && d.status === 'live'
-      && newestCleared(s, d, (x) => deployGate(s, x, d.channel, { restraint: d.restraint, usagePolicy: d.usagePolicy, frameworkApplied: d.frameworkApplied }))).length;
+      && newestCleared(s, d, (x) => deployGate(s, x, d.channel, { usagePolicy: d.usagePolicy }))).length;
     return n ? { sev: 'warn', text: n === 1 ? 'A product can run a newer model' : `${n} products can run a newer model`, go: { panel: 'products' }, goLabel: 'Products' } : undefined;
   },
   // Products capped by serving capacity (the Auto split cuts the lowest $ per H100e first).

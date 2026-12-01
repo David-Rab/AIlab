@@ -3,7 +3,7 @@
 // Triggers are state: each day safety's step publishes `triggers` (the asks inside safety's step, heavy safety training
 // today, plus every incident, disagreement and suspected foothold recorded since `lookScan`, each scanned once) and
 // opens or merges looks from them:
-//   framework evidence  a rule asks a look of a version (L5 adds the asks)                      depth 1 (Critical 2)
+//   framework evidence  a rule asks a look of a version (safety/framework.ts askFrameworkLooks)   depth 1 (Critical 2)
 //   suspected foothold  where a look could locate it, the act's traits                           2
 //   serious incident    severity ≥ 3, or any caught covert act or escape; the act's would-try traits 1
 //   surprising incident the belief view expected its act < 0.5 times a year at its site          1
@@ -13,7 +13,7 @@
 // own readings fire no disagreement trigger (disagreement.ts marks them); an incident always counts (new evidence) but
 // merges into an open look.
 // Running: each open look asks DEEP_LOOK.engineers safety engineers and DEEP_LOOK.compute of the safety line (the
-// 'cases' need of the needs list); what the need got is handed out in the looks' fixed order (C6: framework looks a hold
+// 'holdLooks' and 'looks' needs of the needs list); what the needs got is handed out in the looks' fixed order (C6: framework looks a hold
 // waits on first, then "look into this now", suspected footholds, incidents by severity, disagreements, heavy training,
 // oldest first). Engineer-days a day = engineers × the safety experiments' AI labour multiplier × compute served. A look
 // ends when 30·depth engineer-days are done or DEEP_LOOK.maxDays after it first got engineers.
@@ -39,11 +39,11 @@ import { DISAGREE_REF, lookFinds } from './blindSpots';
 import { SABOTEUR_TRAITS, lookTamper } from './covert';
 import { jobAiShare } from './workPackage';
 import { staffLane } from './inputs';
-import { resetSafAllocation, safAllocation } from './lineProjects';
+import { resetSafAllocation, safAllocation, type SafAlloc } from './lineProjects';
 import { actSite, siteActs } from './actTable';
 import { BELIEF } from './safetyView';
 
-/** Concluded looks kept (the newest; a framework rule reads the concluded look on a version, C5). */
+/** Concluded looks kept (the newest; a framework rule reads the concluded look on a version, C5: safety/common.ts concludedLook). */
 const LOOKS_KEPT = 60;
 const FAMILIES: readonly ToolFamily[] = ['BB', 'COT', 'WB', 'OR'];
 
@@ -55,13 +55,6 @@ export const LOOK_WHY_WORD: Record<LookWhy, string> = {
 
 /** The looks not yet concluded. */
 export const openLooks = (s: GameStateV2): DeepLook[] => s.player.safety.looks.filter((l) => !l.end);
-
-/** The latest concluded look on a version at depth ≥ `minDepth` (the framework's evidence, CHOICES C5). */
-export function concludedLook(s: GameStateV2, versionId: string, minDepth = 0): DeepLook | undefined {
-  const ls = s.player.safety.looks;
-  for (let i = ls.length - 1; i >= 0; i--) if (ls[i].versionId === versionId && (ls[i].end?.depth ?? -1) >= minDepth) return ls[i];
-  return undefined;
-}
 
 // ───────────────────────────── triggers ─────────────────────────────
 
@@ -173,7 +166,8 @@ export function applyTrigger(s: GameStateV2, ctx: SystemCtx, t: LookTrigger): De
 /** Class rank within a group (§4.3): look into this now, suspected foothold, incidents, disagreement, heavy training. */
 const RANK: Record<LookWhy, number> = { now: 0, foothold: 1, incident: 2, surprise: 2, disagreement: 3, heavy: 4, framework: 5 };
 const rankOf = (l: DeepLook) => Math.min(...l.why.map((w) => RANK[w]));
-const holdWaits = (l: DeepLook) => l.why.includes('framework');
+/** A look a framework hold waits on: a rule asked it (the 'holdLooks' need serves it, the others take the 'looks' need). */
+export const holdWaits = (l: DeepLook) => l.why.includes('framework');
 
 /** The open looks in the order the needs list serves them (CHOICES C6: fixed): looks a hold waits on first, then the
  *  class rank, the worst incident, the oldest. */
@@ -186,7 +180,7 @@ export function lookDailyWork(s: GameStateV2, engineers: number, computeServed: 
   return Math.max(0, engineers) * staffLane(s, 'SAF_EXP').m * clamp01(computeServed);
 }
 
-/** Each look's engineers and compute share, in the given order, from the pool the 'cases' need got (`people` engineers,
+/** Each look's engineers and compute share, in the given order, from the pool a look need got (`people` engineers,
  *  `comp` H100e) and the compute one look asks (`ask`): at most DEEP_LOOK.engineers each, then what is left. */
 export function staffLooks(order: readonly DeepLook[], people: number, comp: number, ask: number): { look: DeepLook; engineers: number; compute: number }[] {
   return order.map((look) => {
@@ -198,10 +192,21 @@ export function staffLooks(order: readonly DeepLook[], people: number, comp: num
   });
 }
 
-/** Today's engineers and compute share of each open look, in the looks' order, from what the 'cases' need got. */
+/** What the two look needs got: engineers and compute for the looks a hold waits on, and for the others. */
+export interface LookPools { hold: { people: number; comp: number }; other: { people: number; comp: number } }
+export const lookPools = (a: Pick<SafAlloc, 'got' | 'compute'>): LookPools => ({
+  hold: { people: a.got.holdLooks, comp: a.compute.holdLooks.got }, other: { people: a.got.looks, comp: a.compute.looks.got },
+});
+/** The looks in the given order staffed from their needs' pools: the ones a hold waits on from 'holdLooks', the rest from 'looks'. */
+export const staffLooksBy = (order: readonly DeepLook[], p: LookPools, ask: number) => [
+  ...staffLooks(order.filter(holdWaits), p.hold.people, p.hold.comp, ask),
+  ...staffLooks(order.filter((l) => !holdWaits(l)), p.other.people, p.other.comp, ask),
+];
+
+/** Today's engineers and compute share of each open look, from what the two look needs got (the hold ones first, as ordered). */
 export function lookStaffing(s: GameStateV2): { look: DeepLook; engineers: number; compute: number }[] {
   const a = safAllocation(s);
-  return staffLooks(lookOrder(s), a.got.cases, a.compute.cases.got, a.line * DEEP_LOOK.compute);
+  return staffLooksBy(lookOrder(s), lookPools(a), a.line * DEEP_LOOK.compute);
 }
 
 // ───────────────────────────── outcomes ─────────────────────────────

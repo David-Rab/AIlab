@@ -166,10 +166,10 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   {
     id: 'sfe.LOOK_DEPTH',
     ref: { kind: 'export', module: 'src/data/v2/agendas.ts', symbol: 'LOOK_DEPTH' },
-    value: [1, 1, 2, 1, 1, 1, 1], unit: 'depth asked',
+    value: [1, 2, 1, 1, 1, 1], unit: 'depth asked',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'agendas.ts LOOK_DEPTH "SPEC-LEVERS §4.1: the depth each trigger asks [D]"',
-    notes: 'Array order = framework, now, foothold, incident, surprise, disagreement, heavy.',
+    notes: 'Array order = now, foothold, incident, surprise, disagreement, heavy. The framework rules own depths are saf.FRAMEWORK_LOOK.',
   },
   {
     id: 'sfe.LOOK_INCIDENT',

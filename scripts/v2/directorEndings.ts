@@ -28,7 +28,7 @@ import { deactivateRival } from '../../src/engine/v2/actors/rivals';
 import { request } from '../../src/engine/v2/events/request';
 import { blockingCommitments, signCommitment } from '../../src/engine/v2/actors/commitments';
 import { measuredDomain } from '../../src/engine/v2/core/capScale';
-import { refreshFramework, worldHighL } from '../../src/engine/v2/safety/framework';
+import { applyMinimums, refreshFramework, worldHighL } from '../../src/engine/v2/safety/framework';
 import { FRAMEWORK_CRITICAL_L } from '../../src/data/v2/framework';
 import { deployGate } from '../../src/engine/v2/models/deployments';
 import { defaultSetupV2, newGame } from '../../src/engine/v2/core/init';
@@ -335,18 +335,19 @@ const load = (i: number) => deserialize(fixtures[i]);
     v.evals.measuredDom = { ...(v.evals.measuredDom ?? {}), BIO: FRAMEWORK_CRITICAL_L + 0.5 };
     // RF-S2: publishing = the Safety framework commitment (its rules hold; the old noDeployAbove pledge is gone).
     signCommitment(s, ctx, 'framework', 'Published Safety framework', 'safetyFramework', {});
-    const g1 = deployGate(s, v, 'api', { restraint: newProductRestraint('light') });
+    const g1 = deployGate(s, v, 'api');
     check(typeof g1 === 'string' && /Safety framework \(".+"\)/.test(g1) && g1.includes('BIO') && g1.includes('external evaluation'), 'C1 (B2) the framework blocks the candidate that breaks it, naming the rule and clause (Bio Critical: an external evaluation)', String(g1));
     v.evals.measuredDom = { ...(v.evals.measuredDom ?? {}), BIO: (worldHighL(s) + FRAMEWORK_CRITICAL_L) / 2 };
-    check(deployGate(s, v, 'api', { restraint: newProductRestraint('light') }) === true, 'C1 at Bio High the launch passes with the classifiers the framework adds itself (RF-S13b)', String(deployGate(s, v, 'api', { restraint: newProductRestraint('light') })));
+    check(deployGate(s, v, 'api') === true, 'C1 at Bio High the launch passes (the framework raises the product to Standard as it goes live)', String(deployGate(s, v, 'api')));
     check(deployGate(s, v, 'internal') === true, 'C1 internal use is outside the framework scope');
     // An existing violating deployment does not block an unrelated, compliant launch.
     const dep = s.player.deployments.find((d) => d.status === 'live' && d.channel === 'api');
     if (dep) {
       dep.versionId = v.id;
       dep.restraint = newProductRestraint('light');
+      applyMinimums(s);
       refreshFramework(s);
-      check(!!dep.held && dep.held.includes('BIO'), 'C1 the standing breach is held by the framework (RF-S2)', String(dep.held));
+      check(dep.restraint.level === 'standard' && !dep.held, 'C1 the standing breach is raised to the rule minimum by the framework (L5), not held: a hold is for missing evidence', `${dep.restraint.level} ${dep.held}`);
       const other = s.player.models.versions.find((x) => x.id !== v.id && x.variant === 'full' && (x.status === 'ready' || x.status === 'deployed') && measuredDomain(x, 'BIO') < 10);
       if (other) check(deployGate(s, other, 'enterprise') === true, 'C1 (B2) a standing breach no longer blocks other launches', String(deployGate(s, other, 'enterprise')));
     }

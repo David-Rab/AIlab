@@ -1,5 +1,5 @@
 // "Look into this now" (SPEC-LEVERS §4.6): one action on an incident, a model or a suspected foothold that adds a look ask
-// with the 'now' priority. Owner: WS2. The preview runs the same queue rule as deepLooks.ts (orderLooks, staffLooks, the
+// with the 'now' priority. Owner: WS2. The preview runs the same queue rule as deepLooks.ts (orderLooks, staffLooksBy, the
 // engineer-days a day, the 30·depth finish and the maxDays cap) forward on copies of the open looks, once without the new
 // ask and once with it, and the believed narrowing of the traits it reads: the belief rule (beliefs.ts withReading) on the
 // readings the owned instruments are believed to give at the depth reached. Beliefs and the lab's own queue only: nothing
@@ -16,8 +16,8 @@ import { measuredOom } from '../core/oversight';
 import { Z90 } from './safetyView';
 import { footholdView } from './footholdDetection';
 import { FOOTHOLD_ACT } from './footholds';
-import { actTraits, footholdTrigger, openLooks, orderLooks, staffLooks } from './deepLooks';
-import { resetSafAllocation, safAllocation } from './lineProjects';
+import { actTraits, footholdTrigger, lookPools, openLooks, orderLooks, staffLooksBy, type LookPools } from './deepLooks';
+import { countLooks, resetSafAllocation, safAllocation } from './lineProjects';
 
 const FAMILIES: readonly ToolFamily[] = ['BB', 'COT', 'WB', 'OR'];
 /** Days looked ahead (a queue longer than this is shown as "more than"). */
@@ -94,15 +94,15 @@ function queueWith(s: GameStateV2, t: LookTrigger | undefined): { looks: DeepLoo
   return { looks, mine, merged: false };
 }
 
-/** The queue run forward day by day as advanceLooks does it: staffing from the 'cases' pool (`people`, `comp`), work =
+/** The queue run forward day by day as advanceLooks does it: staffing from the two look pools (deepLooks.ts staffLooksBy), work =
  *  engineers × m × compute served, a look ends at 30·depth engineer-days or DEEP_LOOK.maxDays after it first got
  *  engineers. Day 1 is the next daily step. */
-function runQueue(looks: DeepLook[], today: number, people: number, comp: number, ask: number, m: number): Map<string, Sim> {
+function runQueue(looks: DeepLook[], today: number, poolsFor: (counts: { hold: number; other: number }) => LookPools, ask: number, m: number): Map<string, Sim> {
   const sims = looks.map((l): Sim => ({ id: l.id, depth: l.depth, why: l.why, severity: l.severity, openDay: l.openDay, work: l.work, ...(l.startDay !== undefined ? { start: l.startDay - today } : {}) }));
   const sim = new Map(looks.map((l, i) => [l, sims[i]]));
   let live = orderLooks(looks);
   for (let day = 1; day <= HORIZON && live.length; day++) {
-    for (const { look, engineers, compute } of staffLooks(live, people, comp, ask)) {
+    for (const { look, engineers, compute } of staffLooksBy(live, poolsFor(countLooks(live)), ask)) {
       const x = sim.get(look);
       if (!x) continue;
       if (engineers > 1e-9) x.start ??= day;
@@ -166,12 +166,18 @@ export function planLookNow(s: GameStateV2, t: LookTrigger): LookNowPlan | undef
   const mineLook = withIt.mine;
   if (!v || !mineLook) return undefined;
   const m = safetyLabour(s).exp.m;
-  const run = (looks: DeepLook[], extra: number) => {
-    const a = safAllocation(s, undefined, extra);
-    return runQueue(looks, s.time.day, a.got.cases, a.compute.cases.got, a.line * DEEP_LOOK.compute, m);
+  // The needs list is served afresh each day as looks end (a hold look ending frees its engineers for the others): the pools
+  // are the allocation at that day's open looks, kept per count.
+  const memo = new Map<string, LookPools>();
+  const poolsFor = (c: { hold: number; other: number }) => {
+    const k = `${c.hold},${c.other}`;
+    if (!memo.has(k)) memo.set(k, lookPools(safAllocation(s, undefined, c)));
+    return memo.get(k)!;
   };
-  const before = run(queueWith(s, undefined).looks, 0);
-  const after = run(withIt.looks, withIt.merged ? 0 : 1);
+  const line = safAllocation(s).line;
+  const run = (looks: DeepLook[]) => runQueue(looks, s.time.day, poolsFor, line * DEEP_LOOK.compute, m);
+  const before = run(queueWith(s, undefined).looks);
+  const after = run(withIt.looks);
   const mine = after.get(mineLook.id);
   if (!mine) return undefined;
   const delays = [...before.entries()].flatMap(([id, b]) => {

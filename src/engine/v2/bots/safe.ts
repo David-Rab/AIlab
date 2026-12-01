@@ -4,8 +4,6 @@
 // CoT, heavy safety training and
 // inoculation, eval gate fullPlusExternal, pauses on every red flag, honours every commitment, publishes everything,
 // no strategic deals or debt, declines defense work, releases only after external review.
-import { openEval } from '../models/evals';
-import { externallyEvaluated } from '../models/labs';
 import type { BotPolicy } from '../types';
 import { financeAutopilot, type AutopilotOpts } from '../finance/plan';
 import { runwayOf } from '../finance/runway';
@@ -40,18 +38,15 @@ const SAFE_AUTOPILOT: AutopilotOpts = { mult: 0.5, strategic: false, offBalance:
 export const safeBot: BotPolicy = {
   id: 'safe',
   act(s, api) {
-    if (s.time.day === 0) tryAct(s, api, 'safety.frameworkEvals', { depth: 'deep', external: true });
+    if (s.time.day === 0) tryAct(s, api, 'safety.frameworkEvals', { depth: 'deep', evaluator: 'government' });
     if (s.time.day === 0) tryAct(s, api, 'teams.target', { key: 'sci.saf', n: sizedTarget(s, SAFE_SCI_TEAMS) });
     staffLines(s, api, SAFE_LINES);
     refPlay(s, api, SAFE_PLAY);
-    // Releases wait for external review (fullPlusExternal): the bot orders an independent evaluators' suite on each ready version (below); since R6 eval suites do not
-    // expire, so the mini launches the day that suite finishes (no 24-day re-evals).
+    // Releases wait for the US government's external evaluation (the framework orders it itself when a version is ready); since R6 eval suites do not
+    // expire, so the mini launches the day that evaluation finishes (no 24-day re-evals).
     financeAutopilot(s, SAFE_AUTOPILOT);
     if (every(s, 15)) {
-      for (const id of ['A1', 'A6', 'F3']) tryAct(s, api, id, {});
-      for (const v of s.player.models.versions) {
-        if ((v.status === 'ready' || v.status === 'deployed') && !externallyEvaluated(v) && !openEval(s, v.id, 'evalIndep')) tryAct(s, api, 'runEvals', { versionId: v.id, by: 'evalIndep', depth: 'full' });
-      }
+      for (const id of ['A6', 'F3']) tryAct(s, api, id, {});
       // Paid levers (data licences, community benefits) only with runway to spare.
       if (runwayOf(s).q >= 5) {
         tryAct(s, api, 'cmp.community', {});

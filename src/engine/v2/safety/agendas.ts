@@ -48,7 +48,7 @@ export function initialSafetyDept(highL?: number, models: Record<string, ModelAl
     found: {},
     checked: {},
     disclosable: [],
-    framework: defaultFramework('full', false, highL), // CAL2-S: High at the world's median expert (init.ts)
+    framework: defaultFramework('full', 'none', highL), // CAL2-S: High at the world's median expert (init.ts)
     monitorabilityCommitment: false,
     footholds: [],
     effectiveControl: { level: 1, exposure: 0, lowest: 1, believed: 1 },
@@ -93,7 +93,7 @@ export const lineStaffed = (s: GameStateV2, ag: AgendaId) => s.player.teams.some
  *  order, safety/lineProjects.ts safAllocation; SR-13b: the safeguards' staff first); idle = what no need takes. */
 export function safetyRe(s: GameStateV2): { heads: number; looks: number; patches: number; safeguards: number; experiments: number; validation: number; evals: number; idle: number } {
   const al = safAllocation(s);
-  return { heads: safetyReHeads(s), looks: al.got.cases, patches: al.got.removal, safeguards: al.safeguards, experiments: al.exp, validation: al.got.validation, evals: al.got.evals, idle: al.idle };
+  return { heads: safetyReHeads(s), looks: al.got.holdLooks + al.got.looks, patches: al.got.removal, safeguards: al.safeguards, experiments: al.exp, validation: al.got.validation, evals: al.got.evals, idle: al.idle };
 }
 
 // ───────── compute ─────────

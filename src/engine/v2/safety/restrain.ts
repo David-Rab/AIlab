@@ -7,16 +7,16 @@
 // picks (`watcher` on a product, `watchers.<job>` on the AI staff; '' = back to the watcher rule) and `override`.
 // A different level drops the item edits; the same level adds to them (core/restraint.ts nextRestraint).
 //
-// Below a framework minimum: the pick leaves some safeguard a triggered, not overridden rule asks of this deployment
-// unmet (today's rule safeguards, until L5 gives rules a minimum level). It is refused unless `override` is set; with
-// it, every such (rule, model) is overridden in the same act, at the stated cost (morale, a red flag; framework.ts).
+// Below a framework minimum: the highest level the pick meets (core/restraint.ts levelMet) is under the minimum level of a
+// triggered, not overridden rule that asks this deployment (rule.minLevel, framework.ts). It is refused unless `override` is
+// set; with it, every such (rule, model) is overridden in the same act, at the stated cost (morale, a red flag; framework.ts).
 import { ITEM_ORDER, LEVEL_LABEL, MONITOR_BUDGET, RESTRAINT_LEVELS, SPOT } from '../../../data/v2/restraint';
 import { AGENT_USES } from '../../../data/v2/agents';
 import { cannotAdd } from '../core/safeguards';
 import { nextRestraint, setRestraint } from '../core/restraint';
 import type { RestraintKind } from '../../../data/v2/restraint';
 import type { AgentUse, ControlItem, Deployment, GameStateV2, ProductItems, Restraint, RestraintLevel, StaffItems, SystemCtx } from '../types';
-import { askingRules, refreshFramework, overrideRule, safeguardMet, type RuleAsk } from './framework';
+import { askingRules, askedLevel, metRank, refreshFramework, overrideRule, type RuleAsk } from './framework';
 import { versionById } from './common';
 
 type P = Record<string, number | string | boolean>;
@@ -95,23 +95,18 @@ function parseEdits(s: GameStateV2, kind: RestraintKind, p: P): Edits | string {
   return edits;
 }
 
-/** Rules a restraint leaves unmet on `d`: a triggered, not overridden rule asks safeguards the restraint does not hold. */
+/** Rules a restraint leaves unmet on `d`: a triggered, not overridden rule asks a minimum level the restraint does not meet. */
 export function belowMinimum(s: GameStateV2, d: Deployment, r: Restraint): RuleAsk[] {
-  const staff = d.channel === 'internal';
-  const h: GameStateV2 = staff ? { ...s, player: { ...s.player, safety: { ...s.player.safety, staff: r as Restraint<StaffItems> } } } : s;
-  const cand = staff ? undefined : { restraint: r as Restraint<ProductItems> };
-  return askingRules(s, d).filter((a) => a.rule.safeguards.some((g) => !safeguardMet(h, g, a.rule.holds, cand)));
+  const kind: RestraintKind = d.channel === 'internal' ? 'staff' : 'product';
+  const met = metRank(s, kind, r);
+  return askingRules(s, d).filter((a) => met < RESTRAINT_LEVELS.indexOf(a.rule.minLevel));
 }
 
 /** The restraint a deployment has now (a product's created at Standard when absent, without writing it). */
 const restraintNow = (s: GameStateV2, d: Deployment): Restraint => (d.channel === 'internal' ? s.player.safety.staff : d.restraint ?? { level: 'standard', edits: {} });
 
 /** The lowest level that meets every rule asking something of `d` (none asking: Light). */
-export function minimumLevel(s: GameStateV2, d: Deployment): RestraintLevel {
-  const kind: RestraintKind = d.channel === 'internal' ? 'staff' : 'product';
-  const cur = restraintNow(s, d);
-  return RESTRAINT_LEVELS.find((l) => !belowMinimum(s, d, nextRestraint(s, kind, cur, l, {}, false)).length) ?? 'locked';
-}
+export const minimumLevel = (s: GameStateV2, d: Deployment): RestraintLevel => askedLevel(askingRules(s, d)) ?? 'light';
 
 /** What a pick does: the restraint it leaves and the rules it falls below, or why it is refused. */
 export function restrainPlan(s: GameStateV2, p: P): RestrainPlan | string {

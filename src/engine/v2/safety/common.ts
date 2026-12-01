@@ -4,7 +4,7 @@
 import { gV0, levelOfG } from '../core/capScale';
 import { bestPlayerVersion } from '../models/labs';
 import { reportDays } from '../../../data/v2/laws';
-import type { AgendaId, GameStateV2, Incident, ModelAlign, ModelVersion } from '../types';
+import type { AgendaId, DeepLook, GameStateV2, Incident, ModelAlign, ModelVersion } from '../types';
 
 export const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
 export const clamp = (x: number, lo: number, hi: number) => (x < lo ? lo : x > hi ? hi : x);
@@ -89,3 +89,9 @@ export function pushIncident(s: GameStateV2, inc: Incident): void {
   }
 }
 
+/** The latest concluded look on a version at depth ≥ `minDepth` (the framework's evidence, CHOICES C5). */
+export function concludedLook(s: GameStateV2, versionId: string, minDepth = 0): DeepLook | undefined {
+  const ls = s.player.safety.looks;
+  for (let i = ls.length - 1; i >= 0; i--) if (ls[i].versionId === versionId && (ls[i].end?.depth ?? -1) >= minDepth) return ls[i];
+  return undefined;
+}

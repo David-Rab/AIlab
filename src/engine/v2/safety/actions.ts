@@ -1,7 +1,6 @@
 // Player actions in the Safety sphere (ActionDef catalog, V2-SPEC §3.4.3 Safety row, §3.5). Owner: WS2.
 // Every preview shows costs, gains and exposure computed from VISIBLE inputs (posteriors, beliefs, FTE, compute);
 // none reads truth; each shows what apply() does (§2.7, lint-tradeoffs).
-import { PRODUCT_DEFS } from '../../../data/v2/features';
 import { evalDaysFor } from '../models/evals';
 import { internalVersion } from '../models/labs';
 import type { ActionDef, AgendaId, CostLine, GameStateV2 } from '../types';
@@ -14,13 +13,12 @@ import { lawsInForce } from '../../../data/v2/laws';
 import { L, moraleSafety, pv } from '../actors/fx';
 import { frameworkPublished, hasCommitment, signCommitment } from '../actors/commitments';
 import { simpleAction } from '../core/actionDef';
-import type { DisclosurePolicy, FrameworkEvidence, FrameworkSafeguard, SafetyFramework } from '../types';
+import type { DisclosurePolicy, FrameworkEvaluator, FrameworkEvidence, RestraintLevel, SafetyFramework } from '../types';
 import { editRule, frameworkOf, overrideConsequences, overrideRefusal, overrideRule, refreshFramework, setTrainingPause, trainingHeld } from './framework';
 import { stopUsingModel } from './stopModel';
 import { stopPreview } from '../core/stopView';
-import { PACKAGE_LABEL, applyPackage, packageBlock } from './packages';
-import { previewPackage } from '../core/packageView';
 import { FRAMEWORK_BELIEF_SLACK, FRAMEWORK_LEVEL_SLACK } from '../../../data/v2/framework';
+import { RESTRAINT_LEVELS } from '../../../data/v2/restraint';
 import { worldFrameworkRules } from './framework';
 import { redFlagLine } from '../events/catalog/safety';
 import { methodQRange, ownedMethods } from './methods';
@@ -167,7 +165,12 @@ const fwDepthParam = (p: P, s: GameStateV2): SafetyFramework['evalDepth'] => {
   const d = str(p, 'depth') as SafetyFramework['evalDepth'] | undefined;
   return d && FW_DEPTHS.includes(d) ? d : frameworkOf(s).evalDepth;
 };
-const fwExternalParam = (p: P, s: GameStateV2): boolean => (typeof p.external === 'boolean' ? p.external : frameworkOf(s).externalReview);
+const FW_EVALUATORS: FrameworkEvaluator[] = ['none', 'independent', 'government'];
+const fwEvaluatorParam = (p: P, s: GameStateV2): FrameworkEvaluator => {
+  const e = str(p, 'evaluator') as FrameworkEvaluator | undefined;
+  return e && FW_EVALUATORS.includes(e) ? e : frameworkOf(s).evaluator;
+};
+const EVALUATOR_WORD: Record<FrameworkEvaluator, string> = { none: 'no external evaluator', independent: 'independent evaluators', government: 'the US government' };
 
 /** L9: the standing pause of frontier training (Hold or stop). A switch: base and post runs pause, research and small runs go on. */
 const PAUSE_TRAINING: ActionDef = {
@@ -206,7 +209,7 @@ const FRAMEWORK_EVALS: ActionDef = {
     // propensity evals tool, any assessment weakens hacking → persona drift (E01) ×0.7 in training (traits.ts).
     const fw = frameworkOf(s);
     const to = fwDepthParam(p, s);
-    const ext = fwExternalParam(p, s);
+    const ev = fwEvaluatorParam(p, s);
     const d = evalDaysFor(s, to) - evalDaysFor(s, fw.evalDepth);
     const costs: CostLine[] = [];
     const gains: CostLine[] = [];
@@ -214,8 +217,14 @@ const FRAMEWORK_EVALS: ActionDef = {
     if (d > 0) costs.push(wait);
     else if (d < 0) gains.push(wait);
     else costs.push({ ...wait, target: 'no change in how long external launches wait' });
-    if (ext !== fw.externalReview) {
-      costs.push({ currency: 'progress', amount: ext ? 1 : -1, unit: 'release check', target: ext ? 'every external launch needs an external evaluation of its version' : 'external launches need no external evaluation' });
+    if (ev !== fw.evaluator) {
+      const on = ev !== 'none', was = fw.evaluator !== 'none';
+      if (on !== was) costs.push({ currency: 'progress', amount: on ? 1 : -1, unit: 'release check', target: on ? `every external launch needs an external evaluation of its version, ordered for you (${EVALUATOR_WORD[ev]})` : 'external launches need no external evaluation (a rule that asks one still gets independent evaluators)' });
+      else costs.push({ currency: 'progress', amount: 0, target: `external evaluations are done by ${EVALUATOR_WORD[ev]}` });
+    }
+    if (ev === 'government' && !hasCommitment(s, 'preDeployTesting')) {
+      costs.push({ currency: 'leadDays', amount: -21, target: 'each frontier launch waits for the government testing (signs the pre-deployment testing agreement)' }, { currency: 'staffTime', amount: -5, target: 'staff for the government access' });
+      gains.push({ currency: 'approval', amount: 0, target: 'Washington sees the model it tests (the testing agreement binds)' });
     }
     if (ownedInstrument(s, 'T-PROP') && (fw.evalDepth === 'none') !== (to === 'none')) {
       const line: CostLine = { currency: 'alignment', amount: 1, unit: 'training pressure', target: `reward hacking → persona drift in training: weight ${to === 'none' ? '×0.7 → ×1' : '×1 → ×0.7'} (with propensity evals)` };
@@ -229,26 +238,29 @@ const FRAMEWORK_EVALS: ActionDef = {
     if (d !== undefined && !FW_DEPTHS.includes(d as SafetyFramework['evalDepth'])) return 'Release evals: none, basic, full or deep.';
     const fw = frameworkOf(s);
     fw.evalDepth = fwDepthParam(p, s);
-    fw.externalReview = fwExternalParam(p, s);
-    ctx.log('company', `Safety framework: ${fw.evalDepth === 'none' ? 'no' : fw.evalDepth} evals before release${fw.externalReview ? ', external review' : ''}.`, 1);
+    const ev = fwEvaluatorParam(p, s);
+    if (str(p, 'evaluator') !== undefined && !FW_EVALUATORS.includes(str(p, 'evaluator') as FrameworkEvaluator)) return 'Evaluator: none, independent or government.';
+    fw.evaluator = ev;
+    if (ev === 'government' && !hasCommitment(s, 'preDeployTesting')) signCommitment(s, ctx, 'testingAgreement', 'Pre-deployment testing with government evaluators', 'preDeployTesting', { days: 21 });
+    ctx.log('company', `Safety framework: ${fw.evalDepth === 'none' ? 'no' : fw.evalDepth} evals before release${ev === 'none' ? '' : `, external evaluation by ${EVALUATOR_WORD[ev]}`}.`, 1);
   },
 };
 
 function ruleEdit(p: P) {
-  const sg = str(p, 'addSafeguard') as FrameworkSafeguard | undefined;
+  const lv = str(p, 'minLevel') as RestraintLevel | undefined;
   const ev = str(p, 'addEvidence') as FrameworkEvidence | undefined;
   const level = num(p, 'level');
   const est = num(p, 'est');
   return {
     ...(level !== undefined ? { level } : {}),
     ...(est !== undefined ? { est } : {}),
-    ...(sg && ['classifiers', 'hardened', 'control', 'review'].includes(sg) ? { addSafeguard: sg } : {}),
+    ...(lv && RESTRAINT_LEVELS.includes(lv) ? { minLevel: lv } : {}),
     ...(ev && ['suite', 'external'].includes(ev) ? { addEvidence: ev } : {}),
   };
 }
 const RULE_SLACK = { level: FRAMEWORK_LEVEL_SLACK, belief: FRAMEWORK_BELIEF_SLACK };
 
-/** SR-19: edit a framework rule within limits (threshold near its default; safeguards and evidence only added). */
+/** SR-19: edit a framework rule within limits (threshold near its default; the minimum level only raised, evidence only added). */
 const FRAMEWORK_RULE: ActionDef = {
   id: 'safety.frameworkRule', verb: 'policy', system: 'safety', sphere: 'safety', owner: 'WS2', title: 'Framework: edit rule',
   available: () => true,
@@ -298,38 +310,6 @@ const FRAMEWORK_OVERRIDE: ActionDef = {
 };
 
 
-/** SR-20 / RF-S2: apply the "Meet my framework" package (the safeguards your Safety framework asks of this deployment
- *  that it lacks) to one product or the internal agent deployment in one act; the preview lists each part's charged cost
- *  (core/packageView.ts previewPackage) and the stop rates. */
-const SAFEGUARD_PACKAGE: ActionDef = {
-  id: 'safety.package', verb: 'policy', system: 'safety', sphere: 'safety', owner: 'WS2', title: PACKAGE_LABEL,
-  available: () => true,
-  preview(s, p) {
-    const d = s.player.deployments.find((x) => x.id === str(p, 'deploymentId'));
-    if (!d || packageBlock(s, d)) return { costs: [], gains: [], exposure: [] };
-    const pv = previewPackage(s, d);
-    const costs: CostLine[] = [];
-    const gains: CostLine[] = [];
-    const r1 = (x: number) => Math.round(x * 10) / 10;
-    for (const l of pv.parts) {
-      if (Math.abs(l.computeH100e) > 1e-6) (l.computeH100e > 0 ? costs : gains).push({ currency: 'compute', amount: -r1(l.computeH100e), unit: 'H100e', target: `${l.label}: control compute (out of the jobs' own)` });
-      if (Math.abs(l.people) > 1e-6) (l.people > 0 ? costs : gains).push({ currency: 'staffTime', amount: -Math.round(l.people), unit: 'safety engineers', target: `${l.label}: reviewers` });
-      if (Math.abs(l.slowdown) > 1e-6) (l.slowdown > 0 ? costs : gains).push({ currency: 'progress', amount: -Math.round(l.slowdown * 1000) / 10, unit: '% of agent work', target: `${l.label}: Slowdown` });
-      if (Math.abs(l.revenue) > 1e-4) (l.revenue < 0 ? costs : gains).push({ currency: 'revenue', amount: Math.round(l.revenue * 100) / 100, target: `${l.label}` });
-      if (Math.abs(l.servingH100e) > 0.5) (l.servingH100e > 0 ? costs : gains).push({ currency: 'compute', amount: -Math.round(l.servingH100e), unit: 'H100e', target: `${l.label}: serving need` });
-    }
-    const mean = (k: 'before' | 'after') => (pv.stops.length ? pv.stops.reduce((a, x) => a + x[k], 0) / pv.stops.length : 0);
-    if (pv.stops.length) gains.push({ currency: 'alignment', amount: Math.round((mean('after') - mean('before')) * 1000) / 10, unit: 'pts', target: `mean stop rate per act ${Math.round(mean('before') * 100)}% → ${Math.round(mean('after') * 100)}% (meets ${pv.meets})` });
-    return { costs, gains, exposure: [] };
-  },
-  apply(s, ctx, p) {
-    const d = s.player.deployments.find((x) => x.id === str(p, 'deploymentId'));
-    const why = d ? applyPackage(s, d) : 'Unknown deployment';
-    if (why) return why;
-    refreshFramework(s, ctx);
-    ctx.log('company', `${PACKAGE_LABEL} added to ${d!.channel === 'internal' ? 'AI staff' : PRODUCT_DEFS[d!.channel]?.name ?? 'a product'}.`, 1, d!.id);
-  },
-};
 /** SR-09: the instruments a validate action queues (tool id, or 'all' = every owned instrument not measured on the model).
  *  RF-S14: 'methods' = every owned method the model has outgrown and not validated there (a method id: that one). */
 function validateTargets(s: GameStateV2, p: P): { model: string; tools: string[] } {
@@ -437,19 +417,7 @@ const RESTRAINT: ActionDef = {
   apply: (s, ctx, p) => applyRestrain(s, ctx, p),
 };
 
-// ───────── Pledges that sign a commitment (research/17 §1.4; ids A1, A3, A6 kept from the relations catalog) ─────────
-// Pre-deploy testing lets the US
-// government see the tested internal model (world/observe.ts govMilestones); approval moves on a broken pledge.
-
-const PREDEPLOY_TESTING: ActionDef = simpleAction({
-  id: 'A1', verb: 'policy', system: 'relations', title: 'Pre-deploy testing',
-  available: (s) => (hasCommitment(s, 'preDeployTesting') ? 'Already signed' : true),
-  preview: () => pv([L('leadDays', 21, 'each frontier launch'), L('staffTime', 5)]),
-  apply(s, ctx) {
-    signCommitment(s, ctx, 'testingAgreement', 'Pre-deployment testing with government evaluators', 'preDeployTesting', { days: 21 });
-  },
-});
-
+// ───────── Pledges that sign a commitment (research/17 §1.4; ids A3, A6 kept from the relations catalog) ─────────
 // RF-S2 (review safety #4, decision 9): publishing = committing to your Safety framework's rules (safety/framework.ts);
 // its holds enforce them and an override is the visible departure.
 const PUBLISH_FRAMEWORK: ActionDef = simpleAction({
@@ -472,6 +440,6 @@ const WHISTLEBLOWER_CHANNEL: ActionDef = simpleAction({
   },
 });
 
-export const SAFETY_ACTIONS: ActionDef[] = [LOOK_NOW, DISCLOSE, DISCLOSURE_POLICY, PUBLISH, POLICY, PLEDGE, PAUSE_TRAINING, STOP_MODEL, FRAMEWORK_EVALS, FRAMEWORK_RULE, FRAMEWORK_OVERRIDE, SAFEGUARD_PACKAGE, VALIDATE, VALIDATION_POLICY, RESTRAINT, PREDEPLOY_TESTING, PUBLISH_FRAMEWORK, WHISTLEBLOWER_CHANNEL];
+export const SAFETY_ACTIONS: ActionDef[] = [LOOK_NOW, DISCLOSE, DISCLOSURE_POLICY, PUBLISH, POLICY, PLEDGE, PAUSE_TRAINING, STOP_MODEL, FRAMEWORK_EVALS, FRAMEWORK_RULE, FRAMEWORK_OVERRIDE, VALIDATE, VALIDATION_POLICY, RESTRAINT, PUBLISH_FRAMEWORK, WHISTLEBLOWER_CHANNEL];
 
 

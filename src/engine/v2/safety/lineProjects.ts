@@ -27,7 +27,7 @@ import { PROJECT_BY_ID, isLineNode, type TreeNodeDef } from '../../../data/v2/tr
 import { aiIdeasShare, handedLabour, measuredLabour, researchMods, resetSafetyLabour, safetyLabour, sdAIOf, shiftFit, tasteLimitOf, type LabourOf } from '../departments/workfit';
 import { believedProd } from '../production/believed';
 import { trainNow } from '../models/stacks';
-import type { AgendaId, GameStateV2, SafReNeed } from '../types';
+import type { AgendaId, DeepLook, GameStateV2, SafReNeed } from '../types';
 import type { SciTaste } from '../models/research';
 import { labReviewOn, reviewStaff } from '../core/safeguards';
 import { aiRdShare } from './acts';
@@ -50,8 +50,15 @@ export function safeguardFte(s: GameStateV2): number {
   return labReviewOn(s) ? reviewStaff(1 - aiRdShare(s)) : 0;
 }
 
-/** Open deep looks (safety/deepLooks.ts): each asks DEEP_LOOK.engineers and DEEP_LOOK.compute of the line. */
-const openLookCount = (s: GameStateV2) => s.player.safety.looks.reduce((n, l) => n + (l.end ? 0 : 1), 0);
+/** Open deep looks (safety/deepLooks.ts): each asks DEEP_LOOK.engineers and DEEP_LOOK.compute of the line. The ones a framework
+ *  hold waits on (asked by a rule) are the 'holdLooks' need, the others the 'looks' need (SPEC-LEVERS §4.3). */
+export const countLooks = (looks: readonly DeepLook[]) => {
+  let hold = 0, other = 0;
+  for (const l of looks) if (!l.end) { if (l.why.includes('framework')) hold++; else other++; }
+  return { hold, other };
+};
+const openLookCounts = (s: GameStateV2) => countLooks(s.player.safety.looks);
+const looksOf = (s: GameStateV2, o?: { hold: number; other: number }) => o ?? openLookCounts(s);
 
 // ───────────────────────────── inputs ─────────────────────────────
 
@@ -188,9 +195,9 @@ function fillCompute(compute: Record<SafReNeed, SafCompute>, order: readonly Saf
   }
   return left;
 }
-/** `extraLooks`: deep looks a preview adds to the queue (not memoised). */
-export function safAllocation(s: GameStateV2, extra?: string, extraLooks = 0): SafAlloc {
-  const memo = extra === undefined && extraLooks === 0;
+/** `openLooks`: the open deep looks a preview runs with (a queue run forward, lookNow.ts), instead of the state's (not memoised). */
+export function safAllocation(s: GameStateV2, extra?: string, openLooks?: { hold: number; other: number }): SafAlloc {
+  const memo = extra === undefined && openLooks === undefined;
   if (memo) {
     const hit = allocMemo.get(s);
     if (hit && hit.day === s.time.day) return hit.a;
@@ -220,13 +227,14 @@ export function safAllocation(s: GameStateV2, extra?: string, extraLooks = 0): S
   // are needs in it; eval staff are safety engineers (heads = team-equivalents × RE_UNIT_HEADS).
   // L3: the AI staff level's people (review, spot-checks) are safety's restraint outputs (restraintOut.ts), as stored.
   const out = s.player.safety.restraintOut;
+  const looks = looksOf(s, openLooks);
   const demand: Record<SafReNeed, number> = {
-    review: out.reviewStaff, spotCheck: out.spotStaff, cases: (openLookCount(s) + extraLooks) * DEEP_LOOK.engineers, validation: validationDemand(s), evals: evalReDemand(s, mSaf) * RE_UNIT_HEADS,
+    review: out.reviewStaff, spotCheck: out.spotStaff, holdLooks: looks.hold * DEEP_LOOK.engineers, looks: looks.other * DEEP_LOOK.engineers, validation: validationDemand(s), evals: evalReDemand(s, mSaf) * RE_UNIT_HEADS,
     removal: removalFte(s), safExp: askSum / mSaf, // people: the base needs (effective) / m_SAF_EXP
   };
   const order = s.player.research.safRe ?? DEFAULT_SAF_RE_ALLOC;
   const got = allocate(heads, order, demand);
-  const free = Math.max(0, heads - got.review - got.spotCheck - got.cases - got.removal);
+  const free = Math.max(0, heads - got.review - got.spotCheck - got.holdLooks - got.looks - got.removal);
   // L6: the people no need takes go to the line experiments (a player cap on the need still holds): the surplus.
   const spare = Math.max(0, heads - SAF_RE_NEEDS.reduce((a, k) => a + got[k], 0));
   if (ids.length && spare > 1e-12) {
@@ -248,7 +256,8 @@ export function safAllocation(s: GameStateV2, extra?: string, extraLooks = 0): S
   // engineers they got) ask fixed amounts, filled in the list's order; the rest goes to validation and line experiments.
   const line = safetyLineH100e(s);
   const compute = Object.fromEntries(SAF_RE_NEEDS.map((k) => [k, { ask: 0, got: 0 }])) as Record<SafReNeed, SafCompute>;
-  compute.cases.ask = line * DEEP_LOOK.compute * (openLookCount(s) + extraLooks);
+  compute.holdLooks.ask = line * DEEP_LOOK.compute * looks.hold;
+  compute.looks.ask = line * DEEP_LOOK.compute * looks.other;
   compute.evals.ask = evalH100eAsk(s, mSaf, got.evals / RE_UNIT_HEADS);
   const pool = Math.max(0, fillCompute(compute, order.order, line));
   const flopPerH = PHI_FLOP_PER_H100E_DAY * Math.pow(10, trainNow(s));

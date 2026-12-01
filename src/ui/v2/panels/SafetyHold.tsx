@@ -7,7 +7,8 @@ import { frameworkRuleRows, safetyView, versionById } from '../../../engine/v2';
 import type { FrameworkRuleRow, GameStateV2 } from '../../../engine/v2';
 import { frameworkOf } from '../../../engine/v2/safety/framework';
 import { stopPlan } from '../../../engine/v2/safety/stopModel';
-import { EVIDENCE_NEED_LABEL, FRAMEWORK_LEVEL_SLACK, SAFEGUARD_NEED_LABEL } from '../../../data/v2/framework';
+import { EVIDENCE_NEED_LABEL, FRAMEWORK_LEVEL_SLACK } from '../../../data/v2/framework';
+import { LEVEL_LABEL } from '../../../data/v2/restraint';
 import { ActBtn, Term, Tip, TipCard } from '../ui';
 import { Ref } from '../kit';
 import { store } from '../store';
@@ -20,6 +21,7 @@ const DOMAIN_WORD: Record<string, string> = { CODE: 'Code', RSCH: 'AI research',
 const TRAIT_NAME: Record<string, string> = { SCHEME: 'Scheming', AF: 'Alignment faking', SAND: 'Sandbagging' };
 const GUARDS = { panel: 'safety', tab: 'restrain' } as const;
 const DEPTHS = ['none', 'basic', 'full', 'deep'] as const;
+const EVALUATOR_LABEL = { none: 'None', independent: 'Independent', government: 'US government' } as const;
 
 export function HoldTab({ s }: { s: GameStateV2 }) {
   return (
@@ -83,9 +85,9 @@ function ReleaseChecks({ s }: { s: GameStateV2 }) {
         {DEPTHS.map((dp) => <span key={dp} className={fw.evalDepth === dp ? 'on' : ''}><ActBtn id="safety.frameworkEvals" testId={`fw-depth.${dp}`} params={{ depth: dp }} label={dp[0].toUpperCase() + dp.slice(1)} /></span>)}
       </div>
       <div className="sfo-row sfo-ext">
-        <span className="sfo-what"><b className="w">External evaluation</b> <span className="t3 small">{fw.externalReview ? 'every external launch waits for one' : 'not asked for'}</span></span>
+        <span className="sfo-what"><b className="w">External evaluation</b> <span className="t3 small">{fw.evaluator === 'none' ? 'not asked for by the base rule (a rule that asks one gets independent evaluators)' : `every external launch waits for one, ordered for you (${EVALUATOR_LABEL[fw.evaluator].toLowerCase()})`}</span></span>
         <span className="sp" />
-        <span className={`sfc-seg ${fw.externalReview ? 'on' : ''}`}><ActBtn id="safety.frameworkEvals" testId="fw-external" params={{ external: !fw.externalReview }} label={fw.externalReview ? 'Turn off' : 'Turn on'} /></span>
+        <span className="sfc-seg">{(['none', 'independent', 'government'] as const).map((ev) => <span key={ev} className={fw.evaluator === ev ? 'on' : ''}><ActBtn id="safety.frameworkEvals" testId={`fw-evaluator.${ev}`} params={{ evaluator: ev }} label={EVALUATOR_LABEL[ev]} /></span>)}</span>
       </div>
     </div>
   );
@@ -114,7 +116,7 @@ function RuleChip({ r }: { r: FrameworkRuleRow }) {
 
 /** Rule order: capability rules that hold training, then those that hold a release (by domain), then belief rules. */
 const ruleRank = (r: FrameworkRuleRow) => (r.kind === 'belief' ? 100 : r.holds === 'training' ? 0 : 10 + (r.domain === 'BIO' ? 0 : 5) + (r.level ?? 0) / 100);
-const needs = (r: FrameworkRuleRow) => [...r.needs.map((g) => SAFEGUARD_NEED_LABEL[g as keyof typeof SAFEGUARD_NEED_LABEL] ?? g), ...r.evidence.map((e) => EVIDENCE_NEED_LABEL[e as keyof typeof EVIDENCE_NEED_LABEL] ?? e)].join(' · ');
+const needs = (r: FrameworkRuleRow) => [`${LEVEL_LABEL[r.minLevel]} or higher`, ...r.evidence.map((e) => EVIDENCE_NEED_LABEL[e as keyof typeof EVIDENCE_NEED_LABEL] ?? e)].join(' · ');
 
 /** The rule's line with its minus and plus (a capability rule). */
 function LineEditor({ r }: { r: FrameworkRuleRow }) {

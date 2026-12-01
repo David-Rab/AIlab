@@ -17,13 +17,13 @@ import './work.css';
 type NeedKey = ReNeed | SafReNeed | EngNeed;
 const NEED_TERM: Record<NeedKey, string> = {
   ops: 'runOps', exp: 'reNeeds', runs: 'engNeeds', upkeep: 'productUpkeep', builds: 'buildQueue',
-  review: 'safeguards', spotCheck: 'spotCheck', cases: 'investigation', validation: 'validation', evals: 'evals', removal: 'footholdRemove', safExp: 'safReNeeds',
+  review: 'safeguards', spotCheck: 'spotCheck', holdLooks: 'investigation', looks: 'investigation', validation: 'validation', evals: 'evals', removal: 'footholdRemove', safExp: 'safReNeeds',
 };
 const NEED_SHORT: Record<NeedKey, string> = {
   ops: 'Run operations', exp: 'Research experiments', runs: 'Run setups', upkeep: 'Upkeep', builds: 'Build queue',
-  review: 'Human review', spotCheck: 'Spot-checks', cases: 'Cases', validation: 'Validations', evals: 'Safety evals', removal: 'Foothold removal', safExp: 'Research experiments',
+  review: 'Human review', spotCheck: 'Spot-checks', holdLooks: 'Looks a hold waits on', looks: 'Other deep looks', validation: 'Validations', evals: 'Safety evals', removal: 'Foothold removal', safExp: 'Research experiments',
 };
-const NEED_NONE: Partial<Record<NeedKey, string>> = { ops: 'no run', runs: 'none', builds: 'empty', cases: 'none open' };
+const NEED_NONE: Partial<Record<NeedKey, string>> = { ops: 'no run', runs: 'none', builds: 'empty', holdLooks: 'none open', looks: 'none open' };
 const SHARES = [0.25, 0.5, 0.75, 0.9];
 const COUNTS = [1, 2, 4, 8, 16];
 const t1 = (x: number) => (x > 0 && x < 0.05 ? '< 0.1' : x >= 10 ? F.count(x) : x.toFixed(1).replace(/\.0$/, ''));
