@@ -86,6 +86,7 @@ const JOBS: Job[] = [
   { id: 'footholds', script: 'footholds.ts', budget: { quick: 25, full: 25 }, ...S(ALL, 60) } as Job,
   { id: 'control', script: 'control.ts', budget: { quick: 30, full: 30 }, ...S(ALL, 60) } as Job,
   // E13 (merged in M5).
+  { id: 'safetyitems', script: 'safetyitems.ts', budget: { quick: 10, full: 10 }, ...S(ALL, 3) } as Job, // safety rework R1: item / programme / node-output data shape
   { id: 'safetyideas', script: 'safetyideas.ts', budget: { quick: 12, full: 12 }, ...S(ALL, 30) } as Job,
   // E10: safety-rate mechanisms (directions and identities) on one typical probe world; the sourced bands are estimates (estimates/safety.ts).
   { id: 'safetyrates', script: 'safetyrates.ts', budget: { quick: 10, full: 10 }, ...S(ALL, 3) } as Job,

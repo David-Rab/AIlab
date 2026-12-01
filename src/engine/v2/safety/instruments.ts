@@ -8,16 +8,13 @@
 // U-modes, a false-validated instrument reads 0 and masks its family. BELIEVED (UI, U): posterior-mean efficacy and the
 // penalties the player knows of. Detection, understanding and the act table all read this one function.
 import { TECHNIQUE_BY_ID } from '../../../data/v2/techniques';
-import type { GameStateV2, ModelVersion, TechniqueState, ToolFamily, TraitId } from '../types';
+import type { GameStateV2, InstrumentKind, ModelVersion, TechniqueState, ToolFamily, TraitId } from '../types';
 import { versionById } from './common';
 import { believedPenaltyParts, falseMask, familyPenalty } from './detection';
 import { measuredOom } from './oversight';
 import { oomOfLevel } from '../core/capScale';
 import { reliabilityBase, techniqueRole } from './techniques';
 
-/** Instrument kinds (concept 3). Real-use logs are what safeguards' monitors see in deployment: the reasoning-reading
- *  and internals instruments read through a monitor (detection.ts runtimeMonitoring). */
-export type InstrumentKind = 'tests' | 'reasoning' | 'internals' | 'logs' | 'formal';
 export const INSTRUMENT_KIND_OF_FAMILY: Record<ToolFamily, InstrumentKind> = { BB: 'tests', COT: 'reasoning', WB: 'internals', OR: 'formal' };
 export const INSTRUMENT_KIND_LABEL: Record<InstrumentKind, string> = {
   tests: 'Behavioural tests', reasoning: 'Reasoning reading', internals: 'Internals', logs: 'Real-use logs', formal: 'Formal checks',
