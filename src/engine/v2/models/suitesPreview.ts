@@ -6,7 +6,8 @@
 import { RL_BUDGET, RL_FAMILY_IDS, RL_FAMILY_NEEDS } from '../../../data/v2/runDesign';
 import { planRun, type LaunchRunParams } from './runs';
 import type { RlGains } from './effective';
-import { optimisationPressure, postSignals } from '../safety/traits';
+import { postSignals } from '../safety/traits';
+import { optimisationPressure } from '../core/traitGraph';
 import { adopted } from '../safety/common';
 import { buildEtas, buildWaitNew } from '../departments/build';
 import {

@@ -14,13 +14,12 @@ import { REFERENCE_POST } from '../../../src/data/v2/runDesign';
 import { WORK_TYPES } from '../../../src/data/v2/workTypes';
 import { defaultSetupV2, newGame } from '../../../src/engine/v2/core/init';
 import { gV0 } from '../../../src/engine/v2/core/capScale';
-import type { FamilyMap } from '../../../src/engine/v2/models/effective';
+import type { FamilyMap } from '../../../src/engine/v2/core/traitInputs';
 import { suiteExploitMap } from '../../../src/engine/v2/models/suites';
 import { itemTerms } from '../../../src/engine/v2/safety/covert';
 import { familyPenalty } from '../../../src/engine/v2/safety/detection';
-import {
-  afCapGate, distillSignals, distilledStart, hackRates, misalignment, OMEGA_KIND, playerEnv, postRunEnv, removalShare, RHO_REF, stepTraits, type TraitEnv,
-} from '../../../src/engine/v2/safety/traits';
+import { distillSignals, distilledStart, OMEGA_KIND, playerEnv, postRunEnv } from '../../../src/engine/v2/safety/traits';
+import { afCapGate, hackRates, misalignment, removalShare, RHO_REF, stepTraits, type TraitEnv } from '../../../src/engine/v2/core/traitGraph';
 import type { GameStateV2, ModelVersion, PostDesign, RLFamily, TraitVector } from '../../../src/engine/v2/types';
 import { estOf, type Estimate } from './types';
 import { alignOf, aligned, type AlignedVersion } from '../../../src/engine/v2/safety/align';

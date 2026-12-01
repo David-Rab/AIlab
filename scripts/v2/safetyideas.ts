@@ -38,7 +38,8 @@ import { addSafeguard } from '../../src/engine/v2/safety/safeguards';
 import { researchMods } from '../../src/engine/v2/departments/workfit';
 /** RD-R02b: lineSpeed is gone; a line's speed is the shared research modifiers. */
 const lineSpeed = (s: GameStateV2, _ag: string) => researchMods(s).speed;
-import { applyRunToTraits, playerEnv, postSignals, stepTraits, zeroSignals } from '../../src/engine/v2/safety/traits';
+import { applyRunToTraits, playerEnv, postSignals } from '../../src/engine/v2/safety/traits';
+import { stepTraits, zeroSignals } from '../../src/engine/v2/core/traitGraph';
 import { gOfLevel } from '../../src/engine/v2/core/capScale';
 import type { GameStateV2, ModelVersion, PostDesign, Team, TrainingRun } from '../../src/engine/v2/types';
 import { FIXTURE_DIR, check, finish, setSafetyAgents, pushVersionCopy } from './lib';

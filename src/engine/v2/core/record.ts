@@ -1,7 +1,8 @@
 // record (160, weekly): series samples and cause-ledger trim (V2-SPEC §2.2, §2.5 budgets). Owner: WS1.
 import { TECHNIQUE_BY_ID } from '../../../data/v2/techniques';
 import { bestG, bestLg, publicG, internalVersion, measuredLOf, otherLabs } from '../models/labs';
-import { misalignment, misalignmentEstimate } from '../safety/traits';
+import { misalignmentEstimate } from '../safety/traits';
+import { misalignment } from './traitGraph';
 import { sightLimitPoint, trueSightLimit } from '../safety/sightLimit';
 import { METHOD_BY_ID } from '../safety/methods';
 import { automationShare } from '../worldfx/readouts';

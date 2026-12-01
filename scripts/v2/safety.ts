@@ -31,7 +31,8 @@ import { refAct, refDecide, REF_PLAY, type RefPlayOpts } from '../../src/engine/
 import { resolve, tick } from '../../src/engine/v2/core/loop';
 import { EVENT_BY_ID } from '../../src/engine/v2/core/registry';
 import { engine } from '../../src/engine/v2/index';
-import { misalignment, pMis } from '../../src/engine/v2/safety/traits';
+import { pMis } from '../../src/engine/v2/safety/traits';
+import { misalignment } from '../../src/engine/v2/core/traitGraph';
 import { COVERT_ACTS } from '../../src/data/v2/danger';
 import { flagNum } from '../../src/engine/v2/safety/common';
 import { alignOf, aligned } from '../../src/engine/v2/safety/align';

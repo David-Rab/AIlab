@@ -1,8 +1,8 @@
-// Safety projects on the shared project stepper (RD-R02b, design/archive/RD-AUDIT/SAFETY-REDESIGN.md §3.1). Owner: WS2.
+// Safety projects (RD-R02b, design/archive/RD-AUDIT/SAFETY-REDESIGN.md §3.1). Owner: WS2. Until R3 (design/safety/SPEC-RESEARCH.md)
+// they run a one-test stepper of their own; capability unlock projects moved onto the candidate lifecycle (R2).
 //
-// A safety project asks one question: does this node's technique / finding work? It runs as RD-R05's unlock projects do:
-// one test (SafProjectState: work / workNeed = the agenda's T₁ months at reference inputs) that the science teams and the
-// experiment CES work through together (models/research.ts stepProject, dept 'saf'), at
+// A safety project asks one question: does this node's technique / finding work? It runs one test (SafProjectState: work / workNeed = the agenda's T₁ months at reference inputs) that the science teams and the
+// experiment CES work through together (stepSafetyTest below), at
 //   science      (m_ideas × capacity ÷ SERIOUS_CAP)^λ × speed ÷ 30 per day (models/research.ts sciWorkRate, the capability
 //                projects' science rate: taste does not speed the work, it would set quality, and a safety test has no
 //                candidates to grade), and
@@ -37,6 +37,8 @@ import { PROJECT_BY_ID, isLineNode, type TreeNodeDef } from '../../../data/v2/tr
 import { aiIdeasShare, handedLabour, measuredLabour, researchMods, resetSafetyLabour, safetyLabour, sdAIOf, shiftFit, tasteLimitOf, type LabourOf } from '../departments/workfit';
 import { believedProd } from '../production/believed';
 import { Xces } from '../production/ces';
+import { hash32 } from '../core/rng';
+import { trueEfficacy } from './common';
 import { trainNow } from '../models/stacks';
 import type { AgendaId, GameStateV2, SafReNeed, SafProjectState, TreeNodeState } from '../types';
 import type { SciTaste } from '../models/research';
@@ -61,6 +63,28 @@ export const freshSaf = (n: TreeNodeDef): SafProjectState => ({ work: 0, workNee
 export function safState(_s: GameStateV2, ts: TreeNodeState, n: TreeNodeDef): SafProjectState {
   ts.saf ??= freshSaf(n);
   return ts.saf;
+}
+
+/** Until R3 (SPEC-RESEARCH): one day of a safety project's single "does it work" test. The science teams' and the experiment
+ *  CES's work rates add up on the same work (so the first result at reference inputs comes at about T₁/2); when the work is
+ *  done `onResult` gets the works draw (a node project) or undefined (a line's open study). Returns the FLOP used. */
+export function stepSafetyTest(s: GameStateV2, n: TreeNodeDef, tr: SafProjectState, day: { sciRate: number; expRate: number; flopDay: number; onResult: (works: boolean | undefined) => void }): number {
+  const rate = day.sciRate + day.expRate;
+  if (rate <= 0) return 0;
+  const need = Math.max(0, tr.workNeed - tr.work);
+  const step = Math.min(1, need / rate);
+  tr.work = rate < need ? tr.work + rate : tr.workNeed;
+  const used = day.expRate > 0 ? day.flopDay * step : 0;
+  tr.flop += used;
+  if (tr.work >= tr.workNeed - 1e-12) day.onResult(n.followUp ? undefined : safetyWorks(s, n, s.player.tree[n.id]?.attempts ?? 1));
+  return used;
+}
+
+/** Until R3: does a safety node's test work on this attempt? A hidden per-world draw against the agenda's true efficacy
+ *  (deterministic: hash32(seed, 'saf:'+id+':'+attempt)), never read by the views (they show the posterior). */
+export function safetyWorks(s: GameStateV2, n: TreeNodeDef, attempt: number): boolean {
+  if (!n.agenda) return false;
+  return hash32(s.setup.seed, `saf:${n.id}:${attempt}`) / 4294967296 < trueEfficacy(s, n.agenda as AgendaId);
 }
 
 /** Progress readout of a project (0..1 of its test). */

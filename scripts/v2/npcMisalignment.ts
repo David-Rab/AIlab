@@ -14,8 +14,9 @@ import { REFERENCE_POST } from '../../src/data/v2/runDesign';
 import { H50_V0_MIN } from '../../src/data/v2/workTypes';
 import { gOfLevel, gV0, h50Growth, levelOfG } from '../../src/engine/v2/core/capScale';
 import { mWorld, mWorldGrid, referenceLineage } from '../../src/engine/v2/npc/misalignment';
-import { tierOfLevel } from '../../src/engine/v2/safety/common';
-import { basePrior, misalignment, playerEnv, postHack, postSignals, stepTraits, zeroSignals, S5_AI, K_S5G, G_S5_0, RHO_REF } from '../../src/engine/v2/safety/traits';
+import { tierOfLevel } from '../../src/engine/v2/core/capScale';
+import { playerEnv, postHack, postSignals } from '../../src/engine/v2/safety/traits';
+import { basePrior, misalignment, stepTraits, zeroSignals, S5_AI, K_S5G, G_S5_0, RHO_REF } from '../../src/engine/v2/core/traitGraph';
 import type { GameStateV2, TraitVector } from '../../src/engine/v2/types';
 import { alignOf } from '../../src/engine/v2/safety/align';
 

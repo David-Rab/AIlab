@@ -4,7 +4,7 @@
 // (model v3 V3b; design/MODEL-V3.md §2) from which these were moved unchanged.
 import { LEVEL_KNOTS, DOMAIN_IDS, START_STATE } from '../../../data/v2/calibration';
 import { COGNITIVE_WORK, H50_BASE_FLOOR, H50_PER_OOM, WORK_TYPES, refDelta, skillRefDelta } from '../../../data/v2/workTypes';
-import type { DomainId, TimelineWorld } from '../types';
+import type { DomainId, ModelVersion, TimelineWorld } from '../types';
 
 /** Reference-recipe effective compute of the level knots (OOM): V0 (the 2025 start, L 5) and the points where a model
  *  with the reference recipe meets the work-type milestones: SC (SWE at the best human), SAR (IDEAS at the best human;
@@ -90,3 +90,21 @@ export const oomOfLevel = (w: TimelineWorld, L: number): number => gOfLevel(w, L
 
 /** λ: display level of a model x OOM above the start model (capped at 15). */
 export const levelOfOom = (w: TimelineWorld, x: number) => levelOfG(w, gV0(w) + x);
+
+/** Capability tier 0..6 from a level: number of milestone level knots crossed above Agent (fractional). */
+export function tierOfLevel(L: number): number {
+  const K = LEVEL_KNOTS;
+  if (L <= K[0]) return 0;
+  for (let i = 0; i < K.length - 1; i++) if (L < K[i + 1]) return i + (L - K[i]) / (K[i + 1] - K[i]);
+  return K.length - 1;
+}
+
+/** Measured domain level (RD-M01, DD-08): the fit of the domain's benchmark scores at the last suite (every domain has a
+ *  row since RD-M01b). Fallback for a record with no fit for the domain (no suite yet, or a suite saved before RD-M01b
+ *  had MEDIA / PHYS rows): the measured general level + the version's domain offset. */
+export function measuredDomain(v: ModelVersion, d: DomainId): number {
+  const fit = v.evals.measuredDom?.[d];
+  if (fit !== undefined) return fit;
+  const mL = v.evals.measuredL ?? v.Lg;
+  return mL + (v.domains[d] - v.Lg);
+}

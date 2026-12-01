@@ -123,8 +123,8 @@ const MODELS: Param[] = [
   inl('mod.benchmarks.horizonNoise', MD + 'benchmarks.ts', 'Math.exp(rng.normal(0, 0.2 * k))', 0.2, 'log-sd', { ...CAP, kind: 'untagged', evidence: 'no tag; benchmarks.ts:53' }),
 
   // capability.ts
-  inl('mod.capability.LEVEL_AT', MD + 'capability.ts', 'const LEVEL_AT = [LEVEL_KNOTS[0], LEVEL_KNOTS[3], LEVEL_KNOTS[4], LEVEL_KNOTS[5], LEVEL_KNOTS[6]]', [5, 10, 12, 13.5, 15], 'level L', { ...CAP, kind: 'derived',
-    evidence: 'capability.ts:39 "Level knots (V0 L 5; SC 10, SAR 12, SIAR 13.5, ASI 15 = v2\'s LEVEL_KNOTS at those milestones)"; picked from LEVEL_KNOTS in code',
+  inl('mod.capability.LEVEL_AT', 'src/engine/v2/core/capScale.ts', 'const LEVEL_AT = [LEVEL_KNOTS[0], LEVEL_KNOTS[3], LEVEL_KNOTS[4], LEVEL_KNOTS[5], LEVEL_KNOTS[6]]', [5, 10, 12, 13.5, 15], 'level L', { ...CAP, kind: 'derived',
+    evidence: 'core/capScale.ts "Level knots (V0 L 5; SC 10, SAR 12, SIAR 13.5, ASI 15 = v2\'s LEVEL_KNOTS at those milestones)"; picked from LEVEL_KNOTS in code',
     notes: 'Array order = V0, SC, SAR, SIAR, ASI. LEVEL_KNOTS lives in data/v2/calibration.ts.' }),
   ex(MD + 'capability.ts', 'V2_DOMAIN_OFF', ['CYBER'], -1, 'level L', { ...CAP, kind: 'untagged',
     evidence: 'no tag; capability.ts:204-206 "CAL2-X: v2\'s level profile on the domains RD-U05 moved (REF_OFF, deleted in RD-U05) ... A unit, not a parameter."', notes: 'See Q-models-2.' }),

@@ -16,6 +16,7 @@ const SAFEG = 'src/engine/v2/safety/safeguards.ts';
 const SIGHT = 'src/engine/v2/safety/sightLimit.ts';
 const WP = 'src/engine/v2/safety/workPackage.ts';
 const TR = 'src/engine/v2/safety/traits.ts';
+const TG = 'src/engine/v2/core/traitGraph.ts';
 const SEC = 'src/engine/v2/security/security.ts';
 const THEFT = 'src/engine/v2/security/theft.ts';
 
@@ -294,7 +295,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   // traits.ts:63-66 header: "Numbers: [P] primary source, [R20 xx] research/20, [fit] fitted to the V1 table at the reference, [D] design value." (a legend, not a tag)
   {
     id: 'sfe.K_GAO',
-    ref: { kind: 'export', module: TR, symbol: 'K_GAO' },
+    ref: { kind: 'export', module: TG, symbol: 'K_GAO' },
     value: 0.71, unit: 'per decade of ρ',
     area: 'safety', layer: 'world', kind: 'fitted',
     evidence: 'traits.ts:68 "K_GAO = 0.71 [fit]: V1\'s budget table (light ×0.5 at ρ 0.03, heavy ×1.3 at ρ 0.4) lies on this line (0.715 and 0.704 per decade)."',
@@ -303,14 +304,14 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.P_MIN',
-    ref: { kind: 'export', module: TR, symbol: 'P_MIN' },
+    ref: { kind: 'export', module: TG, symbol: 'P_MIN' },
     value: 0.1, unit: 'floor of S2 optimisation pressure',
     area: 'safety', layer: 'world', kind: 'untagged',
     evidence: 'no tag; traits.ts:72 (named in the K_GAO comment as "≥ P_MIN")',
   },
   {
     id: 'sfe.LH_ONSET',
-    ref: { kind: 'export', module: TR, symbol: 'LH_ONSET' },
+    ref: { kind: 'export', module: TG, symbol: 'LH_ONSET' },
     value: 0.1, unit: 'RL-weighted hack rate',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'traits.ts:106-108 "Onset of learned hacking: the RL-weighted hack rate below which a run\'s hacking stays incidental [D]."',
@@ -318,14 +319,14 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.LH_FULL',
-    ref: { kind: 'export', module: TR, symbol: 'LH_FULL' },
+    ref: { kind: 'export', module: TG, symbol: 'LH_FULL' },
     value: 0.45, unit: 'RL-weighted hack rate',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'traits.ts:110-111 "Saturation [D]: MacDiarmid\'s model hacks 0.6–1.0 of its episodes after onset; the game\'s most exploitable run ... 45%: E10\'s model-organism probe) is the full effect."',
   },
   {
     id: 'sfe.K_LH',
-    ref: { kind: 'export', module: TR, symbol: 'K_LH' },
+    ref: { kind: 'export', module: TG, symbol: 'K_LH' },
     value: 1.7, unit: 'driver gain per unit λ',
     area: 'safety', layer: 'world', kind: 'fitted',
     evidence: 'traits.ts:113-115 "Driver gain of learned hacking on E04, E18, E27 and E28 [fit: the model-organism probe\'s AF in MacDiarmid\'s 30–70% band (50% AF reasoning), median over 40 medium worlds; scripts/v2/safetyrates.ts]."',
@@ -343,7 +344,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.HACK_SAT_PER_RUN',
-    ref: { kind: 'export', module: TR, symbol: 'HACK_SAT_PER_RUN' },
+    ref: { kind: 'export', module: TG, symbol: 'HACK_SAT_PER_RUN' },
     value: 0.99, unit: 'share of gap closed by one reference post-train',
     area: 'safety', layer: 'world', kind: 'sourced',
     evidence: 'traits.ts:136-138 "[S: Chen et al. 2025 arXiv 2505.05410 §5.2 \\"> 99% within 30 steps\\"; research/RD-SR24-safety-params.md §3 H1, H2]"',
@@ -351,7 +352,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.PREF_S1',
-    ref: { kind: 'export', module: TR, symbol: 'PREF_S1' },
+    ref: { kind: 'export', module: TG, symbol: 'PREF_S1' },
     value: [0.1, 0.9, 0.4, 0.6], unit: 'S1 approval-reward multiplier',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'traits.ts:246-248 "The method multipliers stay V1\'s [D]: engagement ... 0.9 > persuasion 0.6 > constitution ... 0.4 > minimal 0.1."',
@@ -359,7 +360,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.PREF_RL_FRAC',
-    ref: { kind: 'export', module: TR, symbol: 'PREF_RL_FRAC' },
+    ref: { kind: 'export', module: TG, symbol: 'PREF_RL_FRAC' },
     value: 0.016, unit: 'share of pretraining FLOP',
     area: 'safety', layer: 'world', kind: 'sourced',
     evidence: 'traits.ts:250-252 "InstructGPT\'s PPO-ptx on 175B took 60 petaflop/s-days vs GPT-3\'s 3,640 (1.6%) [P, Ouyang et al. 2022 §5.1]."',
@@ -367,21 +368,21 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.S5_LONG',
-    ref: { kind: 'export', module: TR, symbol: 'S5_LONG' },
+    ref: { kind: 'export', module: TG, symbol: 'S5_LONG' },
     value: 0.3, unit: 'S5 per unit of long-horizon RL share',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'traits.ts:261-262 "S5 from long-horizon agentic RL ... (research/14 E07) [D: V1\'s 0.1 at half weight = 0.3 per unit of RL share]."',
   },
   {
     id: 'sfe.S7_EVAL_ENV',
-    ref: { kind: 'export', module: TR, symbol: 'S7_EVAL_ENV' },
+    ref: { kind: 'export', module: TG, symbol: 'S7_EVAL_ENV' },
     value: 0.6, unit: 'S7 per unit of ML-research RL share',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'traits.ts:264-265 "S7 eval-like environments ... (RE-Bench) [D: V1\'s 0.2 at half weight = 0.6 per unit of RL share]."',
   },
   {
     id: 'sfe.S7_RL',
-    ref: { kind: 'export', module: TR, symbol: 'S7_RL' },
+    ref: { kind: 'export', module: TG, symbol: 'S7_RL' },
     value: 0.2, unit: 'S7 at the reference RL budget',
     area: 'safety', layer: 'world', kind: 'fitted',
     evidence: 'traits.ts:266-270 "S7_RL 0.2 and K_S7 1.35 per decade (+0.27 of S7) [fit: V1\'s light 0 / standard 0.2 / heavy 0.3 give 0.011 / 0.2 / 0.315]."',
@@ -390,7 +391,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.K_S7',
-    ref: { kind: 'export', module: TR, symbol: 'K_S7' },
+    ref: { kind: 'export', module: TG, symbol: 'K_S7' },
     value: 1.35, unit: 'per decade of ρ',
     area: 'safety', layer: 'world', kind: 'fitted',
     evidence: 'traits.ts:266-270 "S7_RL 0.2 and K_S7 1.35 per decade (+0.27 of S7) [fit: V1\'s light 0 / standard 0.2 / heavy 0.3 ...]"',
@@ -398,14 +399,14 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.S7_PER_BB',
-    ref: { kind: 'export', module: TR, symbol: 'S7_PER_BB' },
+    ref: { kind: 'export', module: TG, symbol: 'S7_PER_BB' },
     value: 0.3, unit: 'S7 per behavioural detector trained against',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'traits.ts:274-275 "Training against a behavioural detector puts eval-like data into training (research/14 E11 ...; research/05 §1.7) [D, V1]."',
   },
   {
     id: 'sfe.S9_PER_BB',
-    ref: { kind: 'export', module: TR, symbol: 'S9_PER_BB' },
+    ref: { kind: 'export', module: TG, symbol: 'S9_PER_BB' },
     value: 0.3, unit: 'S9 per behavioural detector trained against',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'traits.ts:283-284 "... S9_PER_BB per detector [D: V1\'s weight of a detector in the old S7]."',
@@ -413,14 +414,14 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.S7_BASE',
-    ref: { kind: 'export', module: TR, symbol: 'S7_BASE' },
+    ref: { kind: 'export', module: TG, symbol: 'S7_BASE' },
     value: 0.05, unit: 'S7 baseline of any post run',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'traits.ts:289 "Baseline S7 (eval-like data) in any post run [D, V1]."',
   },
   {
     id: 'sfe.S6_NARROW_HARMFUL',
-    ref: { kind: 'export', module: TR, symbol: 'S6_NARROW_HARMFUL' },
+    ref: { kind: 'export', module: TG, symbol: 'S6_NARROW_HARMFUL' },
     value: 0, unit: 'S6 signal',
     area: 'safety', layer: 'world', kind: 'designer', source: 'design/archive/V3-BUILD.md "AF notes" section 1 (variant B)',
     evidence: 'traits.ts:291-302 "Model v3 AF2 (lead decision, variant B of design/archive/V3-BUILD.md \\"AF notes\\"): 0 in every run kind the game offers. Betley et al. 2025 [P] (arXiv 2502.17424) ..." (a decision tag and a cited paper on the same value)',
@@ -428,7 +429,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.COT_S4',
-    ref: { kind: 'export', module: TR, symbol: 'COT_S4' },
+    ref: { kind: 'export', module: TG, symbol: 'COT_S4' },
     value: [0, 0.8, 0, 1.0], unit: 'S4 CoT pressure',
     area: 'safety', layer: 'world', kind: 'untagged',
     evidence: 'traits.ts:304-305 "CoT pressure per CoT mode; training against a CoT-monitor detector is CoT pressure too (Baker et al. 2025 ... [R20 F1]) and counts as \'pressured\'." (the pointer backs the \'pressured\' rule, not the 0.8 / 1.0)',
@@ -436,7 +437,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.K_S3',
-    ref: { kind: 'export', module: TR, symbol: 'K_S3' },
+    ref: { kind: 'export', module: TG, symbol: 'K_S3' },
     value: 1.3452200498252835, unit: 'S3 scale',
     area: 'safety', layer: 'world', kind: 'derived',
     evidence: 'traits.ts:308-311 "K_S3 [fit] and the families of the reference run" but computed in code: 0.75 / mean over the start families of log10(1 + H_f); traits.ts:258-259 "K_S3 [fit]: the reference (broad over the six start suites) gives V1\'s 0.75"',
@@ -444,7 +445,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.S8_FTE_REF',
-    ref: { kind: 'export', module: TR, symbol: 'S8_FTE_REF' },
+    ref: { kind: 'export', module: TG, symbol: 'S8_FTE_REF' },
     value: 7.1e6, unit: 'AI FTE',
     area: 'safety', layer: 'world', kind: 'fitted',
     evidence: 'traits.ts:312-314 "S8 reference in AI FTE [fit]: the old 300k internal copies at the serial speed 5.4× (60 tok/s over 40k output tokens a work-hour) × 8,766 / 2,000 h = 7.1M FTE, so S8 keeps its scale."',
@@ -483,14 +484,14 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.S5_AI',
-    ref: { kind: 'export', module: TR, symbol: 'S5_AI' },
+    ref: { kind: 'export', module: TG, symbol: 'S5_AI' },
     value: 0.2, unit: 'S5 at the reference AI-data share',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'traits.ts:335 "S5 from AI-related data at the reference share (V1\'s 0.2 baseline) [D, V1]."',
   },
   {
     id: 'sfe.K_S5G',
-    ref: { kind: 'export', module: TR, symbol: 'K_S5G' },
+    ref: { kind: 'export', module: TG, symbol: 'K_S5G' },
     value: 0.05, unit: 'S5 per OOM of pretraining G',
     area: 'safety', layer: 'world', kind: 'fitted',
     evidence: 'traits.ts:337-342 "K_S5G 0.05 [fit: least squares on V1\'s 0.2 + 0.1·tier along RefBot\'s bases (ai2027, seeds 500–501), net of the AI-data term]"',
@@ -499,7 +500,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.G_S5_0',
-    ref: { kind: 'export', module: TR, symbol: 'G_S5_0' },
+    ref: { kind: 'export', module: TG, symbol: 'G_S5_0' },
     value: 26.99 - 0.08 / 0.05, unit: 'OOM (G)',
     area: 'safety', layer: 'world', kind: 'derived',
     evidence: 'traits.ts:338-343 "G_S5_0 so that the reference start base B0 (G_pre 26.99 ...) has V1\'s 0.08 (start tier 0.8)"; code: 26.99 - 0.08 / K_S5G',
@@ -522,7 +523,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.AF_GATE_G0',
-    ref: { kind: 'export', module: TR, symbol: 'AF_GATE_G0' },
+    ref: { kind: 'export', module: TG, symbol: 'AF_GATE_G0' },
     value: 25.4, unit: 'OOM (G)',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'traits.ts:559-566 "Anchors [D on sourced points; the pre-game frontier pace PRE_GAME_G_PER_YEAR 1.2 OOM/y] ... g ≈ 0 from AF_GATE_G0 = V0 − 2.3"',
@@ -530,7 +531,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.AF_GATE_G1',
-    ref: { kind: 'export', module: TR, symbol: 'AF_GATE_G1' },
+    ref: { kind: 'export', module: TG, symbol: 'AF_GATE_G1' },
     value: 27.7, unit: 'OOM (G)',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'traits.ts:559-565 "Anchors [D on sourced points ...] full at AF_GATE_G1, the 2025 frontier (V0) ... so 25.4 / 27.7 (the gate at V0 back to ≥ 0.99; E18\'s check)"',
@@ -538,7 +539,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.SAFETY_REMOVAL',
-    ref: { kind: 'export', module: TR, symbol: 'SAFETY_REMOVAL' },
+    ref: { kind: 'export', module: TG, symbol: 'SAFETY_REMOVAL' },
     value: [0.05, 0.55, 0.8], unit: 'share removed per post-run',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'traits.ts:683-687 "Safety-training removal per post-run by safety level [D]."',
@@ -546,7 +547,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.OC_VIS',
-    ref: { kind: 'export', module: TR, symbol: 'OC_VIS' },
+    ref: { kind: 'export', module: TG, symbol: 'OC_VIS' },
     value: 0.1, unit: 'visibility multiplier',
     area: 'safety', layer: 'world', kind: 'fitted', fit: { targets: [], script: 'manual' },
     evidence: 'traits.ts:689-695 "0.4 → 0.1 [D, solved for the F6 band]: one standard run at the start model now keeps 0.80 of SCHEME through safety training alone ..."',
@@ -554,14 +555,14 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.OC_VIS_AUDIT',
-    ref: { kind: 'export', module: TR, symbol: 'OC_VIS_AUDIT' },
+    ref: { kind: 'export', module: TG, symbol: 'OC_VIS_AUDIT' },
     value: 0.15, unit: 'visibility multiplier',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'traits.ts:689-695 "Heavy safety with white-box alignment audits (AG02) sees 1.5× as much (was 0.6)" (same [D] comment as OC_VIS); traits.ts:865-866 "OC_VIS → OC_VIS_AUDIT (×1.5) [D]"',
   },
   {
     id: 'sfe.OC_DETECT_TRAIN',
-    ref: { kind: 'export', module: TR, symbol: 'OC_DETECT_TRAIN' },
+    ref: { kind: 'export', module: TG, symbol: 'OC_DETECT_TRAIN' },
     value: 0.375, unit: 'share of detected trait removed',
     area: 'safety', layer: 'world', kind: 'sourced',
     evidence: 'traits.ts:698-701 "R14 E24 [A], retraining against a detector lowers the visible trait 70–90% but the true trait only 20–40%, a ratio of 0.3/0.8 = 0.375; Hubinger et al. 2024"',
@@ -580,7 +581,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.ANTISCHEME_EA_MULT',
-    ref: { kind: 'export', module: TR, symbol: 'ANTISCHEME_EA_MULT' },
+    ref: { kind: 'export', module: TG, symbol: 'ANTISCHEME_EA_MULT' },
     value: 2, unit: 'multiplier on EA (once per lineage)',
     area: 'safety', layer: 'world', kind: 'sourced',
     evidence: 'traits.ts:703-709 "verbalised eval awareness o3 2.3% → 4.5% (×2.0), o4-mini 0.9% → 5.5% (×6.1) ... the one-time EA multiplier 1.5 → 2 (the lower source value)"',
@@ -589,14 +590,14 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.EA_RELAX',
-    ref: { kind: 'export', module: TR, symbol: 'EA_RELAX' },
+    ref: { kind: 'export', module: TG, symbol: 'EA_RELAX' },
     value: 0.3, unit: 'EA removal per post-run',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'traits.ts:727-731 "Eval awareness tracks each run\'s data and signals instead of ratcheting (M4) [D]: post-training relaxes it by EA_RELAX per run, so it settles near G/(G + EA_RELAX) ≈ 0.5–0.65 at high capability (R14 anchors ...)"',
   },
   {
     id: 'sfe.HEAL_K',
-    ref: { kind: 'export', module: TR, symbol: 'HEAL_K' },
+    ref: { kind: 'export', module: TG, symbol: 'HEAL_K' },
     value: 0.35, unit: 'removal fraction per post-run',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'traits.ts:811-821 "Alignment training that generalises (M4, §3.5.4) [D]: ... Removal fraction per post-run = HEAL_K · e_AG18(true) · ..."',
@@ -604,14 +605,14 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.traits.HEAL_MAX',
-    ref: { kind: 'inline', file: TR, anchor: 'const HEAL_MAX = 2.5;' },
+    ref: { kind: 'inline', file: TG, anchor: 'const HEAL_MAX = 2.5;' },
     value: 2.5, unit: 'cap on 1 + AG18 methods',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'traits.ts:823-824 "SR-14: AG18 methods that add to healing, and the cap of 1 + their count (the old line-multiplier cap 2.5) [D]."',
   },
   {
     id: 'sfe.traits.HEAL_PREF',
-    ref: { kind: 'inline', file: TR, anchor: "const HEAL_PREF: Record<PostDesign['pref'], number> = { minimal: 0.5, engagement: 0.3, constitution: 1, persuasion: 0.2 };" },
+    ref: { kind: 'inline', file: TG, anchor: "const HEAL_PREF: Record<PostDesign['pref'], number> = { minimal: 0.5, engagement: 0.3, constitution: 1, persuasion: 0.2 };" },
     value: [0.5, 0.3, 1, 0.2], unit: 'healing factor by preference method',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'traits.ts:811-821 "[D] ... Removal fraction per post-run = HEAL_K · ... · preference factor · safety-training factor" (the [D] comment names these factors; no tag on the constant)',
@@ -619,7 +620,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.traits.HEAL_SAFETY',
-    ref: { kind: 'inline', file: TR, anchor: "const HEAL_SAFETY: Record<PostDesign['safety'], number> = { minimal: 0.2, standard: 1, heavy: 1.6 };" },
+    ref: { kind: 'inline', file: TG, anchor: "const HEAL_SAFETY: Record<PostDesign['safety'], number> = { minimal: 0.2, standard: 1, heavy: 1.6 };" },
     value: [0.2, 1, 1.6], unit: 'healing factor by safety training level',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'traits.ts:811-821 "[D] ... · preference factor · safety-training factor" (no tag on the constant)',
@@ -827,7 +828,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.traits.crystalMult',
-    ref: { kind: 'inline', file: TR, anchor: '(tgame > CRYSTAL_AT ? 0.3 : 1)' },
+    ref: { kind: 'inline', file: TG, anchor: '(tgame > CRYSTAL_AT ? 0.3 : 1)' },
     value: 0.3, unit: 'removal multiplier',
     area: 'safety', layer: 'world', kind: 'designer', source: 'V2-SPEC edge table E23',
     evidence: 'traits.ts crystalMult "Removal multiplier from crystallisation: × 0.3 once TGAME exceeds the threshold (E23)."',
@@ -842,7 +843,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.traits.misWeights',
-    ref: { kind: 'inline', file: TR, anchor: 'const m = 0.25 * t.SCHEME + 0.15 * t.AF + 0.15 * t.POWER + 0.15 * t.SUCC + 0.1 * t.COLLUDE + 0.1 * t.SAND' },
+    ref: { kind: 'inline', file: TG, anchor: 'const m = 0.25 * t.SCHEME + 0.15 * t.AF + 0.15 * t.POWER + 0.15 * t.SUCC + 0.1 * t.COLLUDE + 0.1 * t.SAND' },
     value: [0.25, 0.15, 0.15, 0.15, 0.1, 0.1, 0.05, 0.05, 0.05, -0.1, -0.1], unit: 'weight on Mis',
     area: 'safety', layer: 'world', kind: 'designer', source: 'V2-SPEC §3.5.4',
     evidence: 'no tag; traits.ts:641 "Misalignment index Mis (hidden), §3.5.4."',
@@ -858,7 +859,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.traits.honestBracket',
-    ref: { kind: 'inline', file: TR, anchor: 'x.HONEST = clamp01(x0.HONEST + k * (0.05 * +b.constitution + 0.1 * +b.heavy - 0.05 * +b.persuasion) - 0.3 * (x.CONCEAL - x0.CONCEAL));' },
+    ref: { kind: 'inline', file: TG, anchor: 'x.HONEST = clamp01(x0.HONEST + k * (0.05 * +b.constitution + 0.1 * +b.heavy - 0.05 * +b.persuasion) - 0.3 * (x.CONCEAL - x0.CONCEAL));' },
     value: [0.05, 0.1, -0.05, -0.3], unit: 'HONEST per run; coupling to CONCEAL',
     area: 'safety', layer: 'world', kind: 'untagged',
     evidence: 'no tag; traits.ts:636 (HONEST moves +0.05 constitution, +0.1 heavy safety, -0.05 persuasion, -0.3 of any CONCEAL change)',

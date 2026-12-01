@@ -27,7 +27,7 @@
 // so no other RNG stream moves. Caught counts and STEER's steered stock live in flags (`ws2.covert.<act>.*`, engine
 // only); every other uncaught act is a foothold (state).
 import { controlOn } from './safeguards';
-import { CHANNEL_AFFORD, COVERT_ACTS, COVERT_IDS, STEER_S4, type CovertActDef, type CovertActId } from '../../../data/v2/danger';
+import { CHANNEL_AFFORD, COVERT_ACTS, COVERT_IDS, drawSeverity, STEER_S4, type CovertActDef, type CovertActId } from '../../../data/v2/danger';
 import { AGENDA_BY_ID } from '../../../data/v2/agendas';
 import { TRAITS_V2 } from '../../../data/v2/traits';
 import { PROJECT_BY_ID } from '../../../data/v2/tree';
@@ -39,7 +39,7 @@ import { internalFleets } from '../departments/agents';
 import { workContext, type CapSlot } from '../departments/workfit';
 import type { GameStateV2, ModelVersion, SystemCtx, TraitId } from '../types';
 import { clamp01, flagNum, setFlag, versionById } from './common';
-import { actCapability, autonomyOf, dispositionOf, drawSeverity, internalOversight, recordInternalIncident, siteOf } from './incidents';
+import { actCapability, autonomyOf, dispositionOf, internalOversight, recordInternalIncident, siteOf } from './incidents';
 import { containment } from './techniques';
 import { versionOom } from './oversight';
 import { safetyAgentVersion, safetyFleet } from './agents';

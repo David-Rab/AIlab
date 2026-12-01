@@ -12,7 +12,7 @@
 import { controlOn, labControlSetting, restrictMult, reviewOn } from './safeguards';
 import { disclosureStep } from './responses';
 import { approvalPush, PUBLIC } from '../world/public';
-import { COPIES_GAMMA, COPIES_REF, CHANNEL_AFFORD, CHANNEL_HORIZON_H, DANGER_ACTS, EXFIL, H_HALF, MISUSE, MISUSE_REACH, MISUSE_TOKENS_REF, V0_V2_LEVEL, type ActDef } from '../../../data/v2/danger';
+import { COPIES_GAMMA, COPIES_REF, CHANNEL_AFFORD, CHANNEL_HORIZON_H, DANGER_ACTS, drawSeverity, EXFIL, H_HALF, MISUSE, MISUSE_REACH, MISUSE_TOKENS_REF, V0_V2_LEVEL, type ActDef } from '../../../data/v2/danger';
 import { reviewCatch } from './lineProjects';
 import { WORK_TYPES, type WorkTypeId } from '../../../data/v2/workTypes';
 import { AGENT_USES } from '../../../data/v2/agents';
@@ -88,8 +88,6 @@ export const actTheta = (w: TimelineWorld, def: Pick<ActDef, 'thetaV2' | 'domain
 export const actCapability = (w: TimelineWorld, level: number, def: Pick<ActDef, 'thetaV2' | 'domain' | 's'>) => sig((level - actTheta(w, def)) / def.s);
 /** Autonomy from the task horizon a deployment gives (hours). */
 export const autonomyOf = (hours: number) => hours / (hours + H_HALF);
-/** Severity draw: ⌊sev + u⌋ clamped to 1..5 (u ~ U[0,1): stochastic rounding of the rule's value). */
-export const drawSeverity = (row: Pick<HazardRow, 'sev'>, u: number) => Math.max(1, Math.min(5, Math.floor(row.sev + u))) as Incident['severity'];
 
 /** SR-03: the formula's four site terms of one act (disposition from trait value x, capability at `level`, opportunity,
  *  block), shared by the engine's rows (actRow) and the act table (safety/actTable.ts, true or believed inputs). */

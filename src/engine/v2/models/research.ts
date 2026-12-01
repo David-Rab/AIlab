@@ -1,7 +1,7 @@
 // Capability research projects (model v3 V2/V3: design/MODEL-V3.md §5, §6, §8; design/archive/V3-BUILD.md V2.2–V2.6, V3.4; content
-// design/archive/TECH-TREE.md §6). Owner: WS1. Safety research runs the single-test form of this lifecycle (an unlock project's:
-// stepTest / stepProject dept 'saf') and shares its science-work rate (sciWorkRate), taste helpers (sciTasteOf) and experiment
-// labour (expLabour) with it (safety/lineProjects.ts; design/bal/SAFETY-UNIFY.md for the rest); the remaining rolled nodes
+// design/archive/TECH-TREE.md §6). Owner: WS1. Safety research still runs a single test of its own (safety/lineProjects.ts, until R3 of
+// design/safety/SPEC-RESEARCH.md) and shares this file's science-work rate (sciWorkRate), taste helpers (sciTasteOf) and
+// experiment labour (expLabour); the remaining rolled nodes
 // run on models/tree.ts, until RD-R04 (SYNTHESIS §6 Phase 3) moves them onto this engine.
 //
 // A project's life runs by itself (MODEL-V3 §5.3):
@@ -25,8 +25,11 @@
 //                   can be reopened as speculative (a new attempt, its drop count back at 0).
 //   5 adoption      the engineers build it in (team-weeks ∝ effect); then the TRUE effect enters its stack (models/
 //                   stacks.ts; all of it at once, RD-E03), an axis's lever unlocks, a domain effect applies.
-// Unlock projects (RD-R05: ideas and axes without a typed effect) skip 1–4: one test ('test', stepTrial) of the project's
-// stage work by its science teams and the experiment CES together, then the works() draw: build-in, or failed (reopen).
+// Unlock projects (ideas and axes without a typed effect: SPEC-RESEARCH §2.1) run the same lifecycle on approaches.
+// Whether the direction works is today's per-world draw (works(): node odds, paradigm draw); an approach is a candidate whose
+// hidden x is around 1 in a working direction (CAND spread, so some approaches fail anyway) and around 0 in one that does not.
+// There is one test stage (the scale share is folded into the small test, a sharp reading), then binary adoption: the lever
+// unlocks and taste has changed only which approaches were tested. A clean pass at unit inputs takes the node's effortTM.
 // Lines repeat. Each line is a pool with returns r (V3 notes, derivation 1): the result that brings research input q (its
 // team's taste × the ideas it batches) to a pool at state R has prior mean r_l·log₁₀((R + q)/R), so the line's stack is
 // r_l·log₁₀ of its cumulative research input (AI Futures' SE = r·log₁₀ RS).
@@ -39,7 +42,7 @@
 // value (auto projects first) under PROJECT_MAX_TEAMS. Research engineers serve needs in the player's order (run
 // operations → project experiments by priority → routine tuning), with optional caps; overflow flows down.
 import {
-  BELIEF_NOISE, CAND, DROP_FRAC, DUD_SD, EXP_NOISE, IDEA_DEFAULT_TM, IDEA_STAGES, LINE_FIT, LINE_START_INPUT, LINE_STAGES, MID_GAME_LINES, PRETRAIN_START_LINES, MAX_DROPS, PACE_BATCH,
+  BELIEF_NOISE, CAND, UNLOCK_EFFORT_REFIT, DROP_FRAC, DUD_SD, EXP_NOISE, IDEA_DEFAULT_TM, IDEA_STAGES, LINE_FIT, LINE_START_INPUT, LINE_STAGES, MID_GAME_LINES, PRETRAIN_START_LINES, MAX_DROPS, PACE_BATCH,
   AUTO_RANK_W, DEFAULT_TEAMS_WANTED, PICK_AT, POOL_MAX, PROJECT_MAX_TEAMS, PROJECT_SD, RE_OPS, RE_FULL_PROJECT, RISK_KAPPA, SMALL_TO_TEST,
   SPECULATIVE, SURVIVE_FRAC, S_RANGE, S_READ_SD, TASTE_MEAN, TEST_READ_SD, ADOPT_TW, VALUE_PROXY, K_READ_SD, KAPPA_MAX, KAPPA_TIER, kappaMean,
 } from '../../../data/v2/research';
@@ -62,7 +65,6 @@ import { evalM, evalStaffToday, evalsDay } from './evals';
 import { addBelief, addIdea, diffusedLift, latestBaseFlop, researchG, STACK_KEYS, trainNow, stacksGEquiv } from './stacks';
 import { lentTrainingH100e } from './runs';
 import { steerAdoption } from '../safety/covert';
-import { trueEfficacy } from '../safety/common';
 
 const node = (id: string): TreeNodeDef | undefined => PROJECT_BY_ID[id];
 
@@ -85,7 +87,7 @@ function Z(s: GameStateV2, key: string): number {
  *  measured at). Ideas and axes split their effortTM, the whole stage work (PICK_AT × idea + small + scale; RD-R07). */
 export function stagesOf(n: TreeNodeDef): { idea: number; small: number; scale: number; testFrac: number } {
   if (n.kind === 'line') return LINE_STAGES;
-  const E = n.effortTM ?? IDEA_DEFAULT_TM;
+  const E = (n.effortTM ?? IDEA_DEFAULT_TM) * (isUnlockProject(n) ? UNLOCK_EFFORT_REFIT : 1);
   return { idea: IDEA_STAGES.idea * E, small: IDEA_STAGES.small * E, scale: IDEA_STAGES.scale * E, testFrac: IDEA_STAGES.testFrac };
 }
 
@@ -157,7 +159,8 @@ export const ideaTaste = (q: number) => 1 + TASTE_MEAN * (1 - 1 / Math.max(0.2, 
  *  position (default: the line's pool now) with its taste and batch; ideas and axes their prior × taste's lift. */
 export function priorMean(s: GameStateV2, n: TreeNodeDef, c: Partial<Pick<Candidate, 'at' | 'q' | 'b'>> = {}, spec = 0): number {
   if (n.kind === 'line') return poolMean(linePool(s, n), c.at ?? s.player.tree[n.id]?.cap?.pool ?? 0, c.q ?? 1, c.b ?? 1);
-  return (n.effect?.mean ?? 1) * Math.pow(SPECULATIVE.mean, spec) * ideaTaste(c.q ?? 1);
+  // An unlock's x is "works as designed" = 1: taste sharpens which approach is picked, it does not make the effect bigger.
+  return (n.effect?.mean ?? 1) * Math.pow(SPECULATIVE.mean, spec) * (isUnlockProject(n) ? 1 : ideaTaste(c.q ?? 1));
 }
 
 /** Base odds that the direction works in a world (paradigm prior or node odds; lines always). */
@@ -215,7 +218,7 @@ export function candidateTruth(s: GameStateV2, n: TreeNodeDef, st: CapProjectSta
   const pub = priorMean(s, n, c, spec);
   if (!works(s, n, spec)) return { x: Math.sqrt(c.b) * pub * DUD_SD * z, s: sx, k: kx };
   const sd = n.effect?.sd ?? PROJECT_SD;
-  const T = pub * Math.exp(sd * Z(s, `T:${n.id}:${spec}:${c.gen}`) - (sd * sd) / 2);
+  const T = isUnlockProject(n) ? pub : pub * Math.exp(sd * Z(s, `T:${n.id}:${spec}:${c.gen}`) - (sd * sd) / 2);
   const spread = Math.pow(SPECULATIVE.spread, spec);
   const x = c.b * T * (CAND.mean0 + CAND.meanNov * c.nov) + Math.sqrt(c.b) * T * (CAND.sd0 + CAND.sdNov * c.nov) * spread * z;
   return { x, s: sx, k: kx };
@@ -300,18 +303,11 @@ export function capEta(s: GameStateV2, id: string, sci: { cap: number; q: number
   // The project's experiment CES at its inputs (projectExpInputs' compute; labour at the believed λ), believed, scaled to observed.
   const { cc, reEval } = projectExpInputs(s, id);
   const X = cc > 0 && reEval > 0 ? Xces(P, cc, expLabour(P.lam, 1, reEval, RE_LABOUR_UNIT)) * observedScale(s, speed) : 0; // L5: reEval is effective
-  if (isUnlockProject(n)) {
-    // RD-R05: one test, science teams and the experiment CES on the same work.
-    const left = st?.trial ? Math.max(0, st.trial.workNeed - st.trial.work) : trialWork(n) * (1 - (st ? capProgress(st) : 0));
-    const rate = sciWorkRate(P.lam, x?.mIdeas ?? 1, sci, speed) + (X > 0 ? (X * speed * Math.sqrt(RE_LABOUR_UNIT)) / 30 : 0);
-    const experiments = rate > 0 ? left / rate : Infinity;
-    return { ideation: 0, experiments, eta: experiments };
-  }
   const ideaPerDay = sci.cap > 0 ? (Math.pow(Math.max(1, x?.mIdeas ?? 1) * sci.cap, P.lam) * speed) / (sg.idea * b * 30) : 0;
   const workPerDay = X > 0 ? (X * speed * Math.sqrt(RE_LABOUR_UNIT)) / 30 : 0;
   const t = st?.test;
   const ideation = t ? 0 : ideaPerDay > 0 ? Math.max(0, PICK_AT - (st?.cands.length ?? 0) - (st?.idea ?? 0)) / ideaPerDay : Infinity;
-  const left = t ? Math.max(0, t.workNeed - t.work) + (st?.stage === 'small' ? sg.scale * t.c.b : 0) : (sg.small + sg.scale) * b;
+  const left = t ? Math.max(0, t.workNeed - t.work) + (st?.stage === 'small' && !isUnlockProject(n) ? sg.scale * t.c.b : 0) : (sg.small + sg.scale) * b;
   const experiments = workPerDay > 0 ? left / workPerDay : Infinity;
   return { ideation, experiments, eta: ideation + experiments };
 }
@@ -355,16 +351,11 @@ export function capState(s: GameStateV2, id: string): CapProjectState {
 }
 
 /** Stages in which a project uses science teams. */
-export const takesTeams = (st: CapProjectState | undefined) => !st || st.stage === 'ideation' || st.stage === 'small' || st.stage === 'scale' || st.stage === 'test';
+export const takesTeams = (st: CapProjectState | undefined) => !st || st.stage === 'ideation' || st.stage === 'small' || st.stage === 'scale';
 
-/** RD-R05 (CAP-13, DD-14): an unlock project (an idea or axis without a typed effect: RL focus nodes, options, features'
- *  nodes) runs one "does it work" test instead of the idea pipeline: no candidates, no effect band. */
+/** An unlock project (an idea or axis without a typed effect: RL focus nodes, options, features' nodes): its candidates are
+ *  approaches that work or do not (binary adoption, no effect band); one test stage of the small and scale work together. */
 export const isUnlockProject = (n: TreeNodeDef | undefined): boolean => !!n && isCapProject(n) && n.kind !== 'line' && !hasTypedEffect(n);
-/** An unlock project's test work (team-months at unit inputs): the project's whole stage work (stagesOf, = effortTM). */
-export const trialWork = (n: TreeNodeDef) => {
-  const sg = stagesOf(n);
-  return PICK_AT * sg.idea + sg.small + sg.scale;
-};
 /** Science teams' work per day on a project (team-months at unit inputs: (m_IDEAS × capacity)^λ × speed / 30; taste sets
  *  quality, not how fast the work goes). */
 export const sciWorkRate = (lam: number, mIdeas: number, sci: { cap: number }, speed: number) =>
@@ -373,20 +364,6 @@ export const sciWorkRate = (lam: number, mIdeas: number, sci: { cap: number }, s
  *  engineers `re` in the caller's units (`unit` of them make one labour unit: capability team-equivalents ÷ RE_LABOUR_UNIT;
  *  safety heads ÷ HEADS_PER_LABOUR_UNIT). One function for both departments (safety/lineProjects.ts lineRates). */
 export const expLabour = (lam: number, mExp: number, re: number, unit: number) => Math.pow(Math.max(1e-12, (mExp * re) / unit), lam);
-/** An unlock project's test state, started on first use. */
-function trialOf(n: TreeNodeDef, st: CapProjectState): NonNullable<CapProjectState['trial']> {
-  if (!st.trial) {
-    const W = trialWork(n);
-    const done = st.stage === 'ideation' || st.stage === 'small' || st.stage === 'scale' ? capProgress(st) : 0;
-    st.trial = { work: done * W, workNeed: W, flop: 0 };
-    st.cands = [];
-    st.idea = 0;
-    delete st.test;
-    st.stage = 'test';
-  }
-  return st.trial;
-}
-
 // ───────────────────────────── allocation: scientists (V2.5) ─────────────────────────────
 
 /** B4: whether a project's teams wanted is "auto". */
@@ -395,26 +372,15 @@ export const wantIsAuto = (s: GameStateV2, id: string) => !!s.player.research.wa
 export const teamsWanted = (s: GameStateV2, id: string) => Math.max(0, Math.min(PROJECT_MAX_TEAMS, Math.round(s.player.research.want[id] ?? DEFAULT_TEAMS_WANTED)));
 
 /** RD-A03 (CAP-08): a one-off idea (typed effect, not a line) in its small or big test releases its science teams: new
- *  candidates only matter after a drop, so the teams go elsewhere (lines keep ideating; an unlock's test uses them). */
+ *  candidates only matter after a drop, so the teams go elsewhere (lines keep ideating). An unlock project does the same. */
 export const releasesTeams = (n: TreeNodeDef | undefined, st: CapProjectState | undefined): boolean =>
-  !!n && n.kind !== 'line' && !isUnlockProject(n) && (st?.stage === 'small' || st?.stage === 'scale');
+  !!n && n.kind !== 'line' && (st?.stage === 'small' || st?.stage === 'scale');
 
-/** Lab-wide inputs of the planner's value (read once per plan): m_IDEAS, research speed, the unit throughput X (a line's
- *  batch) and an unlock's experiment work per day (as capEta, from the research-engineer allocation). */
+/** Lab-wide inputs of the planner's value (read once per plan): m_IDEAS, research speed and the unit throughput X (a line's
+ *  batch). */
 function valueEnv(s: GameStateV2) {
   const x = s.player.research.last?.x;
-  const speed = researchMods(s).speed;
-  let alloc: ReAllocation | undefined;
-  return {
-    mIdeas: Math.max(1e-12, x?.mIdeas ?? 1),
-    speed,
-    X: x?.X ?? 1,
-    expRate: (id: string) => {
-      alloc ??= reAllocation(s);
-      const { X } = projectExpInputs(s, id, alloc);
-      return X > 0 ? (X * speed * Math.sqrt(RE_LABOUR_UNIT)) / 30 : 0;
-    },
-  };
+  return { mIdeas: Math.max(1e-12, x?.mIdeas ?? 1), speed: researchMods(s).speed, X: x?.X ?? 1 };
 }
 
 /** Each team's taste (as sciOn: the human/AI mixture mean on the AIFM taste distribution; 1 = a Strong team without AI). */
@@ -438,7 +404,7 @@ const valueOom = (n: TreeNodeDef, x: number) =>
  *  - a line: candidates per day × the pool's prior mean of a batch (each result is tested and adopted);
  *  - a one-off idea in ideation: candidates per day ÷ PICK_AT (one result per PICK_AT candidates) × the attempt's odds ×
  *    the prior mean (taste lifts it); in its small or big test 0 (releasesTeams);
- *  - an unlock: its share of the test work per day (science teams + the experiment CES) × odds × VALUE_PROXY.unlock.
+ *  - an unlock is a one-off idea whose result is worth VALUE_PROXY.unlock (valueOom of an effect with no stack).
  *  m_IDEAS and speed are lab-wide (they scale every term alike); they are in so that the value is in real units. */
 export function projectValue(s: GameStateV2, id: string, env = valueEnv(s)): (cap: number, q: number) => number {
   const n = node(id);
@@ -448,11 +414,6 @@ export function projectValue(s: GameStateV2, id: string, env = valueEnv(s)): (ca
   const work = (cap: number) => (cap > 0 ? (Math.pow(env.mIdeas * cap, lam) * env.speed) / 30 : 0);
   const spec = st?.spec ?? 0;
   const odds = attemptOdds(n, spec);
-  if (isUnlockProject(n)) {
-    const exp = env.expRate(id);
-    const v = (odds * VALUE_PROXY.unlock) / trialWork(n);
-    return (cap) => (work(cap) + exp) * v;
-  }
   const sg = stagesOf(n);
   if (n.kind === 'line') {
     // RD-R08: one idea per candidate; the flow runs the same ideas in expectation.
@@ -675,7 +636,7 @@ export function allocate<K extends string>(cap: number, alloc: Allocation<K>, de
 /** Projects in an experiment stage, in priority order. */
 const experimenting = (s: GameStateV2, q: string[]) => q.filter((id) => {
   const st = s.player.tree[id]?.cap;
-  return !!st && (!!st.test || st.stage === 'test');
+  return !!st && !!st.test;
 });
 
 /** Today's research-engineer base need per need, in EFFECTIVE team-equivalents (L5: the pool is m_EXP × heads, so the
@@ -783,6 +744,11 @@ const RISK = (s: GameStateV2) => RISK_KAPPA[s.player.research.risk ?? 'balanced'
 /** The score a team pursues: μ + κσ of its belief. */
 export const candidateScore = (c: Pick<Candidate, 'mu' | 'sd'>, kappa: number) => c.mu + kappa * c.sd;
 
+/** The noise of a new candidate's belief: BELIEF_NOISE × the prior mean × √batch × (0.5 + novelty) × the reopen spread, ÷ the
+ *  team's mixture taste q [D]. */
+export const beliefSd = (pub: number, b: number, nov: number, spec: number, q: number) =>
+  (Math.sqrt(b) * pub * BELIEF_NOISE * (0.5 + nov) * Math.pow(SPECULATIVE.spread, spec)) / Math.max(0.2, q);
+
 /** A new candidate from ideation (belief = truth + noise; the team's mixture taste q lowers the noise). Lines read their
  *  pool now. With `src` (sciOn's qh, qa, s) the candidate comes from the AI with probability s, else from the humans, and
  *  its quality is that source's taste (its `q`); the expectation over the sources is q = (1 − s)·qh + s·qa. */
@@ -796,7 +762,7 @@ export function newCandidate(s: GameStateV2, n: TreeNodeDef, st: CapProjectState
   const truth = candidateTruth(s, n, st, c);
   const pub = priorMean(s, n, c, spec);
   // The mixture taste narrows the belief noise ÷ T [D; V2a: ÷ quality², but AI taste reaches T ≈ 30–200].
-  const sd = (Math.sqrt(b) * pub * BELIEF_NOISE * (0.5 + nov) * Math.pow(SPECULATIVE.spread, spec)) / Math.max(0.2, q);
+  const sd = beliefSd(pub, b, nov, spec, q);
   c.mu = truth.x + sd * Z(s, `cb:${n.id}:${spec}:${k}`);
   c.sd = sd;
   return c;
@@ -837,7 +803,8 @@ export function pickCandidate(cands: Candidate[], kappa: number): number {
 function startTest(s: GameStateV2, n: TreeNodeDef, c: Candidate): CapProjectState['test'] {
   const sg = stagesOf(n);
   const fTest = sg.testFrac * latestBaseFlop(s);
-  return { c, work: 0, workNeed: sg.small * c.b, flop: 0, flopNeed: 0, fTest };
+  // An unlock's one test carries the scale work too (SPEC-RESEARCH §2.1: the scale share is folded into the small test).
+  return { c, work: 0, workNeed: isUnlockProject(n) ? sg.small + sg.scale : sg.small * c.b, flop: 0, flopNeed: 0, fTest };
 }
 
 // ───────────────────────────── one day ─────────────────────────────
@@ -905,15 +872,6 @@ export function completeAdoption(s: GameStateV2, ctx: SystemCtx, id: string, bui
   const ts = s.player.tree[id];
   const st = ts?.cap;
   if (!n || !isCapProject(n) || !st) return;
-  if (st.trial?.buildId === buildId) {
-    // RD-R05: an unlock's build-in: the lever unlocks (no effect enters a stack).
-    delete st.trial;
-    ts.status = 'known';
-    ts.day = ctx.day;
-    onKnown?.(id);
-    ctx.log('research', `${n.name} is built into the lab's recipe.`, 2, id, 'researchResult');
-    return;
-  }
   const r = n.kind === 'line' ? st.pending?.find((x) => x.buildId === buildId) : st.result?.buildId === buildId ? st.result : undefined;
   if (!r) return;
   // RD-R08: a flow result carries its true (expected) effect; a candidate's is recomputed from the seed.
@@ -1142,47 +1100,13 @@ function stepFlow(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, st: CapProject
   return flopDay * phi * Math.min(1, (k * f.w) / work);
 }
 
-/** RD-R02b: one project day's department-specific inputs. Capability: the research inputs, the project's research-engineer
- *  team-equivalents `reCap` and experiment FLOP share `flopDay`, and the build queue. Safety (a node of a safety line, or a
- *  line's open study): the project's one test state, its work rates from the science teams and from the experiment CES
- *  (safety/lineProjects.ts lineRates, months of work per day), its FLOP per day, and the result handler (`works` = the
- *  draw from the agenda's hidden efficacy; undefined for an open study, whose result is an event). */
-export type ProjectDay =
-  | { dept: 'cap'; inp: ResearchInputs; reCap: number; flopDay: number; queueBuild: (tw: number) => string }
-  | { dept: 'saf'; trial: ProjectTrial; sciRate: number; expRate: number; flopDay: number; onResult: (works: boolean | undefined) => void };
-/** A one-question test's state: work done / needed and FLOP used (capability unlock projects, safety projects). */
-export interface ProjectTrial { work: number; workNeed: number; flop: number }
+/** One capability project day's inputs: the research inputs, the project's research-engineer team-equivalents `reCap`
+ *  and experiment FLOP share `flopDay`, and the build queue. */
+export interface ProjectDay { inp: ResearchInputs; reCap: number; flopDay: number; queueBuild: (tw: number) => string }
 
-/** RD-R02b: one day of a one-question test (RD-R05's unlock projects and every safety project). The science teams' and
- *  the experiment CES's work rates add up on the same work; returns the FLOP used and whether the work is done. */
-function stepTest(tr: ProjectTrial, sciRate: number, expRate: number, flopDay: number): { used: number; done: boolean } {
-  const rate = sciRate + expRate;
-  if (rate <= 0) return { used: 0, done: false };
-  const need = Math.max(0, tr.workNeed - tr.work);
-  const step = Math.min(1, need / rate);
-  tr.work = rate < need ? tr.work + rate : tr.workNeed;
-  const used = expRate > 0 ? flopDay * step : 0;
-  tr.flop += used;
-  return { used, done: tr.work >= tr.workNeed - 1e-12 };
-}
-
-/** RD-R02b: does a safety node's test work on this attempt? A hidden per-world draw against the agenda's true efficacy
- *  (deterministic: hash32(seed, 'saf:'+id+':'+attempt)), never read by the views (they show the posterior). */
-export function safetyWorks(s: GameStateV2, n: TreeNodeDef, attempt: number): boolean {
-  if (!n.agenda) return false;
-  return hash32(s.setup.seed, `saf:${n.id}:${attempt}`) / 4294967296 < trueEfficacy(s, n.agenda as AgendaId);
-}
-
-/** One day of one project's lifecycle, for both departments (RD-R02b). Capability: `reCap` = research-engineer
- *  team-equivalents on it today (human); `flopDay` = its share of the experiment FLOP per day (consumed while it
- *  experiments). Safety: one "does it work" test, as an unlock project; at its end the works draw (node projects) or the
- *  open study's event. Returns the FLOP used. */
+/** One day of one capability project's lifecycle (RD-R02b). `reCap` = research-engineer team-equivalents on it today
+ *  (human); `flopDay` = its share of the experiment FLOP per day (consumed while it experiments). Returns the FLOP used. */
 export function stepProject(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, day: ProjectDay): number {
-  if (day.dept === 'saf') {
-    const r = stepTest(day.trial, day.sciRate, day.expRate, day.flopDay);
-    if (r.done) day.onResult(n.followUp ? undefined : safetyWorks(s, n, s.player.tree[n.id]?.attempts ?? 1));
-    return r.used;
-  }
   const { inp, reCap, flopDay, queueBuild } = day;
   const st = capState(s, n.id);
   if (st.stage === 'failed' || st.stage === 'adopting') return 0;
@@ -1190,7 +1114,6 @@ export function stepProject(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, day:
   const kappa = RISK(s);
   const sg = stagesOf(n);
   const sci = sciOn(s, n.id);
-  if (isUnlockProject(n)) return stepTrial(s, ctx, n, st, inp, sci, experimentRate(s, inp, reCap, flopDay), flopDay, queueBuild);
   // RD-R08: at high experiment throughput a line runs share φ of its day as the expected flow (stepFlow), the rest as the
   // explicit pipeline below (ideation and experiment time × (1 − φ)).
   const phi = n.kind === 'line' ? flowShare(inp.X) : 0;
@@ -1238,55 +1161,42 @@ export function stepProject(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, day:
   return used;
 }
 
-/** RD-R05: one day of an unlock project's test. The science teams (at the ideation rate) and the experiment CES (research
- *  engineers and the project's FLOP) do the same work, the project's whole stage work; when it is done the hidden
- *  per-world draw `works()` decides: it works (the engineers build it in) or it fails (reopen at lower odds). Returns
- *  the FLOP used. */
-function stepTrial(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, st: CapProjectState, inp: ResearchInputs, sci: { cap: number; q: number }, expRate: number, flopDay: number, queueBuild: (tw: number) => string): number {
-  const tr = trialOf(n, st);
-  const { used, done } = stepTest(tr, sciWorkRate(s.hidden.timeline.prod.lam, inp.mIdeas, sci, inp.speed), expRate, flopDay);
-  if (!done) return used;
+/** The small test's work is done: a reading of x narrows the belief; then drop, go on to the scale test, or (an unlock) build in.
+ *  Returns true if the project can keep testing today. */
+function resolveSmall(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, st: CapProjectState, t: NonNullable<CapProjectState['test']>, queueBuild: (tw: number) => string): boolean {
   const spec = st.spec ?? 0;
-  const ts = s.player.tree[n.id];
-  if (works(s, n, spec)) {
-    tr.buildId = queueBuild(adoptTW(n, 0));
-    st.stage = 'adopting';
-    ts.progress = 1;
-    ctx.log('research', `${n.name} works. The engineers are building it in.`, 2, n.id, 'researchResult');
-  } else {
-    st.stage = 'failed';
-    ts.status = 'failed';
-    ts.day = ctx.day;
-    const pc = (x: number) => `${Math.round(x * 100)}%`;
-    ctx.log('research', `${n.name}: the test showed it does not work (this attempt's chance was ${pc(attemptOdds(n, spec))}). Reopening as speculative tries again at ${pc(attemptOdds(n, spec + 1))}.`, 2, n.id, 'researchResult');
+  const c = t.c;
+  const per = priorMean(s, n, c, spec);
+  const unlock = isUnlockProject(n);
+  // An unlock's one test carries the scale work too: a sharp reading (the scale test's), so a pass is a working approach.
+  const se = Math.sqrt(c.b) * per * (unlock ? TEST_READ_SD : EXP_NOISE);
+  const y = candidateTruth(s, n, st, c).x + se * Z(s, `ce:${n.id}:${spec}:${c.k}`);
+  const w1 = 1 / (c.sd * c.sd);
+  const w2 = 1 / (se * se);
+  c.mu = (c.mu * w1 + y * w2) / (w1 + w2);
+  c.sd = Math.sqrt(1 / (w1 + w2));
+  const kappa = RISK(s);
+  const score = candidateScore(c, kappa);
+  // An unlock has no scale test to go on to: under the floor it is dropped whatever the pool holds.
+  if (dropRule(score, score < DROP_FRAC * per * c.b, unlock ? [] : st.cands.map((o) => candidateScore(o, kappa)))) return !dropTest(s, ctx, n, st, unlock ? 'the approach did not work' : 'small experiments showed too little');
+  if (unlock) {
+    finishUnlock(s, ctx, n, st, t, queueBuild);
+    return false;
   }
-  return used;
+  st.stage = 'scale';
+  st.test = { c, work: 0, workNeed: stagesOf(n).scale * c.b, flop: 0, flopNeed: 0, fTest: t.fTest };
+  return true;
 }
 
 /** A test stage's work is done: read the result and move on. Returns true if the project can keep testing today (a line,
  *  or a dropped candidate of a project still running). */
 function resolveStage(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, st: CapProjectState, t: NonNullable<CapProjectState['test']>, queueBuild: (tw: number) => string): boolean {
   const spec = st.spec ?? 0;
-  const sg = stagesOf(n);
   const c = t.c;
   const per = priorMean(s, n, c, spec);
   const pub = per * c.b;
   const truth = candidateTruth(s, n, st, c);
-  if (st.stage === 'small') {
-    // Small experiments: a reading of x narrows the belief.
-    const se = Math.sqrt(c.b) * per * EXP_NOISE;
-    const y = truth.x + se * Z(s, `ce:${n.id}:${spec}:${c.k}`);
-    const w1 = 1 / (c.sd * c.sd);
-    const w2 = 1 / (se * se);
-    c.mu = (c.mu * w1 + y * w2) / (w1 + w2);
-    c.sd = Math.sqrt(1 / (w1 + w2));
-    const kappa = RISK(s);
-    const score = candidateScore(c, kappa);
-    if (dropRule(score, score < DROP_FRAC * pub, st.cands.map((o) => candidateScore(o, kappa)))) return !dropTest(s, ctx, n, st, 'small experiments showed too little');
-    st.stage = 'scale';
-    st.test = { c, work: 0, workNeed: sg.scale * c.b, flop: 0, flopNeed: 0, fTest: t.fTest };
-    return true;
-  }
+  if (st.stage === 'small') return resolveSmall(s, ctx, n, st, t, queueBuild);
   // Scale test: reads the effect at test scale and the scale exponent.
   const at = atTest(n, c, truth);
   const xT = at.xTest * (1 + TEST_READ_SD * Z(s, `ct:${n.id}:${spec}:${c.k}`));
@@ -1337,6 +1247,16 @@ function resolveStage(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, st: CapPro
   return false;
 }
 
+/** An unlock's approach passed its test: the result is "it works" (est 1, no band); the engineers build it in (binary). */
+function finishUnlock(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, st: CapProjectState, t: NonNullable<CapProjectState['test']>, queueBuild: (tw: number) => string): void {
+  st.result = { c: t.c, xTest: 1, sHat: 0, fTest: t.fTest, est: 1, estSd: 0, day: ctx.day };
+  delete st.test;
+  st.stage = 'adopting';
+  s.player.tree[n.id].progress = 1;
+  ctx.log('research', `${n.name} works. The engineers are building it in.`, 2, n.id, 'researchResult');
+  queueAdoption(n, st, queueBuild);
+}
+
 const fmtEst = (n: TreeNodeDef, est: number, sd: number) => (n.effect?.stack ? `${est.toFixed(3)} ± ${sd.toFixed(3)} OOM` : n.effect?.domains ? `×${est.toFixed(2)} of the expected effect` : 'it unlocks');
 
 /** Progress readout of a project (0..1 of the current stage chain) for the tree's progress ring. */
@@ -1344,7 +1264,6 @@ export function capProgress(st: CapProjectState | undefined): number {
   if (!st) return 0;
   if (st.stage === 'adopting') return 1;
   if (st.stage === 'failed') return 0;
-  if (st.stage === 'test') return st.trial && st.trial.workNeed > 0 ? Math.min(1, st.trial.work / st.trial.workNeed) : 0;
   const t = st.test;
   const frac = (x: number, y: number) => (y > 0 ? Math.min(1, x / y) : 1);
   if (!t) return (0.33 * Math.min(PICK_AT, st.cands.length + st.idea)) / PICK_AT;
@@ -1392,7 +1311,7 @@ export function capResearchDay(s: GameStateV2, ctx: SystemCtx, ready: string[], 
     const n = node(id) as TreeNodeDef;
     // A test that starts today gets research engineers (and FLOP) from tomorrow's allocation.
     const re = alloc.perProject.get(id) ?? 0;
-    used += stepProject(s, ctx, n, { dept: 'cap', inp, reCap: re, flopDay: sh.perProject.get(id) ?? 0, queueBuild: (tw) => queueBuild(id, tw) });
+    used += stepProject(s, ctx, n, { inp, reCap: re, flopDay: sh.perProject.get(id) ?? 0, queueBuild: (tw) => queueBuild(id, tw) });
     const ts = p.tree[id];
     if (ts?.cap) ts.progress = capProgress(ts.cap);
   }

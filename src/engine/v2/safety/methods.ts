@@ -11,7 +11,8 @@
 // environment hardening (T-HARDEN) is suite hardening (Suites tab); hazard data filtering (T-FILTER) is the base run's Hazard data filter (a pretraining choice).
 import { TECHNIQUE_BY_ID } from '../../../data/v2/techniques';
 import type { CostLine, GameStateV2, PostDesign, TechniqueId } from '../types';
-import { ANTISCHEME_EA_MULT, ANTISCHEME_REMOVAL, INOC_MULT, RETRAIN_TRUE, RETRAIN_VISIBLE } from './traits';
+import { ANTISCHEME_REMOVAL, INOC_MULT, RETRAIN_TRUE, RETRAIN_VISIBLE } from './traits';
+import { ANTISCHEME_EA_MULT } from '../core/traitGraph';
 import { UNDO_MISUSE_MULT } from './incidents';
 import { measuredOom } from './oversight';
 import { realUseRange } from './validation';
@@ -20,6 +21,7 @@ import { methodScaleOf } from '../world/hidden';
 import { gV0 } from '../core/capScale';
 import { believedEfficacy, clamp01, trueEfficacy, versionById } from './common';
 import { techniqueRole } from './techniques';
+import { AGAINST, type EffView, type MethodQ } from '../core/traitInputs';
 
 // ── SR-15: a method's effect scales with its research efficacy (SAFETY-REDESIGN §3.4, SAF-07, P6) ──
 //
@@ -35,7 +37,6 @@ import { techniqueRole } from './techniques';
 // research/RD-SR24 H3, Denison 2024: retraining cuts gaming up to 10×, "not to zero").
 // The engine reads e = trueEfficacy (hidden, with the known λ2 shift); the run plan's prediction reads the
 // posterior mean (believedEfficacy) through the same code (view), so the two differ only through hidden truth.
-export type EffView = 'true' | 'believed';
 /** The efficacy of method `id`'s agenda in a view (0 for an unknown technique). */
 export function methodEfficacy(s: GameStateV2, id: string, view: EffView = 'true'): number {
   const ag = s.player.safety.techniques[id]?.agenda;
@@ -61,8 +62,6 @@ export function methodUntested(id: string, oom: number | undefined): number {
   const x = Math.min(1, Math.max(0, (oom - t.oom) / METHOD_SCALE.k));
   return x * x * (3 - 2 * x);
 }
-/** Believed view: a stated q, or an end of the lab's range for each method (RF-S14: methodQRange; predictBeliefs' spread). */
-export type MethodQ = number | 'lo' | 'hi';
 /** The strength factor on the method's exponent at `oom`: the hidden q in the true view; in the believed, the midpoint
  *  of the lab's q range at `oom` (RF-S14: narrowed by a validation of the method, else the stated range), or `q`. */
 export function methodStrength(s: GameStateV2, id: string, oom: number | undefined, view: EffView = 'true', q?: MethodQ): number {
@@ -164,10 +163,6 @@ export const FOLDED_METHODS: Record<string, string> = {
   'T-CCLASS': 'deployment safeguards (classifiers)',
 };
 
-/** Prefix of a "train against an instrument" entry in PostDesign.methods. */
-export const AGAINST = 'against:';
-export const againstOf = (post: Pick<PostDesign, 'methods'> | undefined): TechniqueId[] =>
-  (post?.methods ?? []).filter((m) => m.startsWith(AGAINST)).map((m) => m.slice(AGAINST.length));
 /** Does the run use method `id`? The ONLY switch for a method's effect. */
 export const usesMethod = (post: Pick<PostDesign, 'methods'> | undefined, id: TechniqueId): boolean => !!post?.methods?.includes(id);
 
