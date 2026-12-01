@@ -240,7 +240,7 @@ Primary sources only (memory: primary sources). One Sonnet-high agent, ~60 min, 
 | T5b | dt-stock2 | Sonnet high | merged c91da348; S = real × (1+κ) × P21, start S 411T; writer = cheapest model; open: the reference synthetic compute share (21–28%) now idle; rephrasing cost display only (~100 H100e) |
 | split fold | dataspec (lead) | — | 98f24c13: synthetic share → experiments, DAY0_EXPERIMENT_SHARE 0.56 |
 | T6 Data panel | dt-ui | Sonnet high | running |
-| T7 RefBot | dt-bot | Sonnet high | running |
+| T7 RefBot | dt-bot | Sonnet high | merged; stream share = useful cap; licences bought by value ((10^Δ − 1) × run compute cost vs price; 4/2/1-pass sizes), runway ≥ 5 quarters, one round per base; never shrinks the base |
 | T8 cleanup, then checkpoint (ask designer) | | | waiting |
 
 Merge plan: each task branch merges into `dataspec`; one checkpoint run (asked first) before `dataspec` → master.
