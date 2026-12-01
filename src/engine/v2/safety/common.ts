@@ -3,7 +3,7 @@
 // v3 E6: OOM of effective compute, no research multiplier). UI code reads safety/view.ts selectors instead.
 import { AGENDA_BY_ID } from '../../../data/v2/agendas';
 import { LEVEL_KNOTS } from '../../../data/v2/calibration';
-import { gV0, levelOfG } from '../models/capability';
+import { gV0, levelOfG } from '../core/capScale';
 import { bestPlayerVersion } from '../models/labs';
 import type { AgendaId, GameStateV2, ModelVersion } from '../types';
 

@@ -18,7 +18,7 @@ import { EVENT_BY_ID, SYSTEMS, validateRegistry } from '../../src/engine/v2/core
 import { STREAMS, StreamRng } from '../../src/engine/v2/core/rng';
 import { MIN_SCHEMA_REV, OLD_SAVE_MESSAGE, SAVE_BUDGET_BYTES, SCHEMA_REV, deserialize, serialize, stateHash } from '../../src/engine/v2/core/save';
 import { cadencesDue } from '../../src/engine/v2/core/time';
-import { gV0 } from '../../src/engine/v2/models/capability';
+import { gV0 } from '../../src/engine/v2/core/capScale';
 import { kindOf, positionOf } from '../../src/data/v2/starts';
 import { ownedOnline, rentedOnline } from '../../src/engine/v2/compute/power';
 import { nodeKnown } from '../../src/engine/v2/models/tree';

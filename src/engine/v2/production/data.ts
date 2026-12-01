@@ -24,7 +24,8 @@ import {
 import { DOMAIN_IDS, PHI_FLOP_PER_H100E_DAY } from '../../../data/v2/calibration';
 import { BASE_DATA, HAZARD_FILTER, QUALITY_FILTER, REFERENCE_BASE } from '../../../data/v2/runDesign';
 import { effectiveTokens, fDataEff } from '../models/effective';
-import { gOfBuild, gV0, versionDomainG } from '../models/capability';
+import { gOfBuild, versionDomainG } from '../models/capability';
+import { gV0 } from '../core/capScale';
 import { internalVersion, versionById } from '../models/labs';
 import type { BaseDesign, DataAsset, DataKind, DataPortfolio, Deployment, DomainId, GameStateV2, ModelVersion, OwnedDataAsset, SystemCtx } from '../types';
 

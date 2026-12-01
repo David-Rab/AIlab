@@ -11,7 +11,7 @@
 // saved, not in the state hash). Between points it is linear in G; flat below L 0 and above ASI.
 import { REFERENCE_POST } from '../../../data/v2/runDesign';
 import { H50_V0_MIN } from '../../../data/v2/workTypes';
-import { gOfLevel, gV0, h50Growth, levelOfG } from '../models/capability';
+import { gOfLevel, gV0, h50Growth, levelOfG } from '../core/capScale';
 import {
   basePrior, G_S5_0, K_S5G, misalignment, postHackOf, postSignalsOf, referenceEnv, referenceSignalLab, RHO_REF, S5_AI, stepTraits, zeroSignals,
 } from '../safety/traits';

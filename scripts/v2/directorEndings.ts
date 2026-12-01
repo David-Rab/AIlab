@@ -36,7 +36,8 @@ import { deserialize } from '../../src/engine/v2/core/save';
 import { DIRECTOR } from '../../src/engine/v2/events/director';
 import { bestG, internalVersion, publicG } from '../../src/engine/v2/models/labs';
 import { footholdFromEscape } from '../../src/engine/v2/safety/footholds';
-import { gOfLevel, lagDays, levelOfG } from '../../src/engine/v2/models/capability';
+import { lagDays } from '../../src/engine/v2/models/capability';
+import { gOfLevel, levelOfG } from '../../src/engine/v2/core/capScale';
 /** Lead of lab a over lab b in days (the lead clock; RD-L03 deleted the engine alias). */
 const leadBetween = (s: GameStateV2, a: LabId, b: LabId): number => lagDays(s, b, a);
 import { LEVEL_KNOTS } from '../../src/data/v2/calibration';

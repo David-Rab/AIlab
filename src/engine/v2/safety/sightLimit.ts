@@ -14,7 +14,7 @@ import { internalVersion, measuredLOf } from '../models/labs';
 import type { AgendaId, GameStateV2, ModelVersion, TechniqueState, TraitId } from '../types';
 import { hash32 } from '../core/rng';
 import { believedEfficacy, clamp01 } from './common';
-import { oomOfLevel } from './oversight';
+import { oomOfLevel } from '../core/capScale';
 import { combineKeyed, combineTools, groupKeyOf, cotObfuscation, eaSuppression } from './detection';
 import { techniqueRole } from './techniques';
 import { reliability } from './instruments';

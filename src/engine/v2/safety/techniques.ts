@@ -10,7 +10,8 @@ import { AG05_OVERSIGHT, DECAY_KAPPA, OOM_PER_400_ELO } from '../../../data/v2/o
 import { TECHNIQUES, TECHNIQUE_BY_ID } from '../../../data/v2/techniques';
 import type { GameStateV2, TechniqueId, TechniqueState, ToolFamily } from '../types';
 import { believedEfficacy, flag, lambda2Delta, trueEfficacy } from './common';
-import { oomOfLevel, versionOom } from './oversight';
+import { versionOom } from './oversight';
+import { oomOfLevel } from '../core/capScale';
 import { internalVersion } from '../models/labs';
 
 /** Half-strength decay in OOM: 1/(1 + 10^(k·κ·(x − x½))); k ≤ 0 or x½ = ∞ never decays. */

@@ -4,7 +4,8 @@
 import { clamp } from '../../rng';
 import { B0_PARAMS, PARAM_RANGE, SHAPE } from '../../../data/v2/runDesign';
 import { RIVAL_TPP, SERVE_RATE0 } from '../../../data/v2/npcLabs';
-import { domainRefShift, domainsOf, gOfBuild, levelOfG, versionDomainG } from '../models/capability';
+import { domainsOf, gOfBuild, versionDomainG } from '../models/capability';
+import { domainRefShift, levelOfG } from '../core/capScale';
 import { paramsForFlop } from '../models/effective';
 import { decodeUtilOf, serveFlopOomOf } from '../models/stacks';
 import type { DomainId, GameStateV2, SimpleModel, TimelineWorld } from '../types';

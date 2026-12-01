@@ -46,7 +46,7 @@ import { believedResultThreat, believedSabotage } from '../safety/covert';
 import { safetyAgentVersion } from '../safety/agents';
 import { footholdView } from '../safety/footholdDetection';
 import { caseRoom } from '../safety/investigations';
-import { gOfLevel, gV0 } from '../models/capability';
+import { gOfLevel, gV0 } from '../core/capScale';
 import { missingNeeds, nodeKnown, optionLocked } from '../models/tree';
 import { suiteRef, unbuiltSuiteFamilies } from '../models/suites';
 import { TREE_BY_ID } from '../../../data/v2/tree';

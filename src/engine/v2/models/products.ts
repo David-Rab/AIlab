@@ -10,7 +10,8 @@ import { LOCKDOWN_COLLUSION_MULT, labControlSetting, lockdownOn } from '../safet
 import { controlOn } from '../safety/safeguards';
 import { COLLUSION_TRAITS, COPY_COLLUSION } from '../../../data/v2/features';
 import { PRODUCT_TOOL_BY_ID, type ProductToolDef, type ProductToolId } from '../../../data/v2/tools';
-import { controlProtocol, monitorCatchAt, oomOfLevel, oversightGap } from '../safety/oversight';
+import { controlProtocol, monitorCatchAt, oversightGap } from '../safety/oversight';
+import { oomOfLevel } from '../core/capScale';
 import { MONITOR_ACTED_ON, MONITOR_CATCH_BASE, PRODUCT_MONITOR_WATCH } from '../../../data/v2/oversight';
 import { containment } from '../safety/techniques';
 import type { Deployment, GameStateV2, ModelVersion, TraitId } from '../types';

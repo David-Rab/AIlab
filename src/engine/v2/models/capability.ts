@@ -1,12 +1,13 @@
 // Capability: the display level λ(G) (one map for every lab), domains, horizons, milestones, true lead (V2-SPEC
 // §3.1.3–3.1.6; model v3 V1, V3b, F3: design/MODEL-V3.md §2, design/archive/V3-BUILD.md). Owner: WS1. Every lab's capability is its
 // effective compute G; model v3 F3 retired the progress coordinate pm = Φ(G) and the know-how readout pa.
-import { LEVEL_KNOTS, DOMAIN_IDS, START_STATE } from '../../../data/v2/calibration';
+import { DOMAIN_IDS } from '../../../data/v2/calibration';
 import { E_START, PRE_GAME_G_PER_YEAR, REFERENCE_BASE, RL_BUDGET } from '../../../data/v2/runDesign';
-import { COGNITIVE_WORK, H50_BASE_FLOOR, H50_PER_OOM, H50_V0_MIN, SKILL_MARK_STANDINS, SKILL_TESTS, SKILL_TEST_CODE, TOP_SD, WORK_TYPES, refDelta, skillRefDelta } from '../../../data/v2/workTypes';
+import { H50_PER_OOM, H50_V0_MIN, SKILL_MARK_STANDINS, SKILL_TESTS, SKILL_TEST_CODE, TOP_SD, refDelta } from '../../../data/v2/workTypes';
 import { labMilestones, milestonesOf, referenceProfileModel } from '../departments/workfit';
 import { clamp } from '../../rng';
 import { START_DATE, decimalYearOf } from '../core/time';
+import { LEVEL_AT, domainRefShift, gOfLevel, gV0, h50Growth, levelKnotsG, levelOfG, startStateOf } from '../core/capScale';
 import { npcServeFpt } from '../npc/model';
 import type { BaseDesign, Day, DomainId, EngineSystem, GameStateV2, LabId, MilestoneIdx, ModelVersion, RivalLab, SystemCtx, TimelineWorld, VersionBuild } from '../types';
 import { PLAYER_ID, bestG, labCore, otherLabs, publicG } from './labs';
@@ -16,41 +17,6 @@ import { REF_RL_PROFILE, flopOfDesign, gPreOf, rlFamiliesAvailable, rlGains, rlW
 export const MILESTONE_NAMES = ['Agent', 'Reliable agent', 'Research agent', 'Superhuman coder', 'Superhuman AI researcher', 'Superintelligent AI researcher', 'Superintelligence'];
 
 // ───────────────────────────── display level λ(G) (model v3 V3b) ─────────────────────────────
-
-/** Reference-recipe effective compute of the level knots (OOM): V0 (the 2025 start, L 5) and the points where a model
- *  with the reference recipe meets the work-type milestones: SC (SWE at the best human), SAR (IDEAS at the best human;
- *  EXP is below it), SIAR (IDEAS 2·Δ_bm beyond), ASI (every cognitive work type 2·Δ_bm beyond: OTHER binds). */
-const knotMemo = new WeakMap<TimelineWorld, number[]>();
-export function levelKnotsG(w: TimelineWorld): number[] {
-  const hit = knotMemo.get(w);
-  if (hit) return hit;
-  const rd = refDelta(w.v3.sdSC);
-  const best = (wt: keyof typeof WORK_TYPES) => {
-    let d = 0;
-    for (const [dom, x] of Object.entries(WORK_TYPES[wt].w) as [DomainId, number][]) d += x * rd[dom];
-    return w.v3.gSC + w.v3.dBM * d;
-  };
-  const ideas = Math.max(best('IDEAS'), best('EXP'));
-  const asi = Math.max(...COGNITIVE_WORK.map((wt) => best(wt))) + 2 * w.v3.dBM;
-  const g = [gV0(w), w.v3.gSC, ideas, best('IDEAS') + 2 * w.v3.dBM, Math.max(asi, best('IDEAS') + 2 * w.v3.dBM + 1e-3)];
-  knotMemo.set(w, g);
-  return g;
-}
-/** Level knots (V0 L 5; SC 10, SAR 12, SIAR 13.5, ASI 15 = v2's LEVEL_KNOTS at those milestones). */
-const LEVEL_AT = [LEVEL_KNOTS[0], LEVEL_KNOTS[3], LEVEL_KNOTS[4], LEVEL_KNOTS[5], LEVEL_KNOTS[6]];
-/** Display level λ(G): piecewise linear in effective compute through the knots (Epoch's capability index is close to
- *  linear in log compute between them), below V0 at the first slope (≥ 0), capped at 15. */
-export function levelOfG(w: TimelineWorld, G: number): number {
-  const g = levelKnotsG(w);
-  if (G <= g[0]) return Math.max(0, LEVEL_AT[0] + ((LEVEL_AT[1] - LEVEL_AT[0]) / Math.max(1e-9, g[1] - g[0])) * (G - g[0]));
-  for (let i = 0; i < g.length - 1; i++) if (G < g[i + 1]) return LEVEL_AT[i] + ((LEVEL_AT[i + 1] - LEVEL_AT[i]) * (G - g[i])) / Math.max(1e-9, g[i + 1] - g[i]);
-  return LEVEL_AT[LEVEL_AT.length - 1];
-}
-/** CAL2-S: the median expert's score in world w, λ(G_SC − Δ_bm) (RD-U05: the same on the general scale and on every
- *  domain score, since each domain's median expert sits Δ_bm below its best human). ai2027 6.39, authors2026 8.02,
- *  slow 9.24, fast 9.18 at the CAL-T presets (scripts/v2/_cals/medexp.ts @ 54c393bb). Read by the framework's default High rules (decision 11); the RL
- *  graders (CP3h(a), decision 9) read the same point as effective compute, G_SC − Δ_bm. */
-export const medianExpertLevel = (w: TimelineWorld): number => levelOfG(w, w.v3.gSC - w.v3.dBM);
 
 /** UB-1b (DECISIONS "Measurement scale", revised): the marks of one skill bar (MODELS / TRAINING) on the JOB scale: the
  *  domain score of the median expert and of the best human DOING THE JOB in that skill, the work fit's whole-job
@@ -75,15 +41,6 @@ export function skillMarks(w: TimelineWorld, d: DomainId): SkillMarks {
   const at = (g: number) => clamp(levelOfG(w, g), 0, 15);
   return { median: at(best - w.v3.dBM), best: at(best), z, test: t.test, fact: t.fact, model: t.model, standIn: !sourced || d === 'SOCIAL' || d === 'MEDIA' };
 }
-/** Inverse of λ on [0, 15): the effective compute at display level L (the smallest G with λ(G) ≥ L; λ is increasing
- *  there). L ≥ 15 returns the ASI point, L ≤ 0 the G where the first slope reaches 0. */
-export function gOfLevel(w: TimelineWorld, L: number): number {
-  const g = levelKnotsG(w);
-  if (L <= LEVEL_AT[0]) return g[0] + (Math.max(0, L) - LEVEL_AT[0]) * (Math.max(1e-9, g[1] - g[0]) / (LEVEL_AT[1] - LEVEL_AT[0]));
-  for (let i = 0; i < g.length - 1; i++) if (L < LEVEL_AT[i + 1]) return g[i] + ((L - LEVEL_AT[i]) * Math.max(1e-9, g[i + 1] - g[i])) / (LEVEL_AT[i + 1] - LEVEL_AT[i]);
-  return g[g.length - 1];
-}
-
 /** RD-P04: OOM of effective compute per display level at level L (the inverse slope of λ on the knot segment holding
  *  L). A v2 spread of s levels around a threshold L* is s × oomPerLevel(L*) OOM: exact while G stays on that segment. */
 export function oomPerLevel(w: TimelineWorld, L: number): number {
@@ -100,13 +57,6 @@ export const levelGate = (w: TimelineWorld, x: number, L: number, s: number) => 
 export const yearOfDay = (day: Day) => decimalYearOf(START_DATE, day);
 
 // ───────────────────────────── start state (RD-U06) ─────────────────────────────
-
-/** The start state of world w (data/v2/calibration.ts START_STATE): G(V0), B0's pretraining recipe, V0's RL recipe. */
-export const startStateOf = (_w: TimelineWorld) => START_STATE;
-/** G of the reference start version V0 in world w (data): the reference base B0 (≈ 354B active × 400 tokens per
- *  parameter, the recipe of its launch day) plus the reference post-training run (standard budget, broad) at V0's RL
- *  recipe. */
-export const gV0 = (w: TimelineWorld): number => startStateOf(w).g;
 
 /** What a start lab's last base was trained as: its FLOP, tokens per parameter and shape. */
 export interface StartInputs { flop: number; tpp: number; shape: BaseDesign['shape'] }
@@ -199,22 +149,6 @@ export function versionDomainG(v: Pick<ModelVersion, 'G' | 'build'> & { domainDg
   return (v.build ? gOfDomain(v.build, d) : v.G) + (v.domainDg?.[d] ?? 0);
 }
 
-/** How far a domain's best human sits above the coding / agency best human on the skill measurement scale (OOM):
- *  best_d − G_SC = δ_d·Δ_bm, δ_d = skillRefDelta(sd_SC)[d] (UB-1, data/v2/workTypes.ts: the 2025 frontier's sourced test
- *  standing per domain against coding's; RD-U05 had read the work fit's refDelta, which put the five expert domains on one
- *  reference 1.3 gaps beyond the research domains). Memo per world calibration, as refPoints'. */
-const shiftMemo = new WeakMap<TimelineWorld['v3'], Record<DomainId, number>>();
-export function domainRefShift(w: TimelineWorld, d: DomainId): number {
-  let m = shiftMemo.get(w.v3);
-  if (!m) {
-    const rd = skillRefDelta(w.v3.sdSC);
-    m = {} as Record<DomainId, number>;
-    for (const k of DOMAIN_IDS) m[k] = rd[k] * w.v3.dBM;
-    shiftMemo.set(w.v3, m);
-  }
-  return m[d];
-}
-
 /** RD-P04: a model's domain G on the general λ scale (OOM): G_d − (best_d − G_SC), so λ of it is the domain score. The
  *  one capability input the world effects read (α, the PHYS gate, control, tech gates, bestPublic). */
 export const domainScaleG = (w: TimelineWorld, v: Pick<ModelVersion, 'G' | 'build'>, d: DomainId) => versionDomainG(v, d) - domainRefShift(w, d);
@@ -267,16 +201,6 @@ export const horizonG = (_w: TimelineWorld, v: Pick<ModelVersion, 'G' | 'build'>
  *  multiplier (long-horizon RL, P07, P12). Replaces the v1 horizon curve on pm. */
 export const h50Of = (w: TimelineWorld, v: Pick<ModelVersion, 'G' | 'build'>, d: DomainId = 'AGENCY') =>
   H50_V0_MIN * h50Growth(w, horizonG(w, v, d) - gV0(w)) * (v.build?.h80Mult ?? 1);
-/** R2.3: the horizon's growth over V0's at x OOM of effective compute above V0's, in world w (V3Cal h50PerOOM / h50Accel). Without
- *  acceleration a constant factor per OOM (the pre-R2.3 law, bit for bit); with it the AIFM decaying-doubling-time law: the
- *  doubling length T = ln2 / ln(h50PerOOM) OOM at V0 grows by A per doubling, so horizon = (1 − A·x/T)^(ln2 / ln(1 − A)),
- *  the base floored at H50_BASE_FLOOR (the law's pole). */
-export function h50Growth(w: TimelineWorld, x: number): number {
-  const k = w.v3.h50PerOOM ?? H50_PER_OOM;
-  const a = w.v3.h50Accel ?? 0;
-  if (!a) return Math.pow(k, x);
-  return Math.pow(Math.max(H50_BASE_FLOOR, 1 - (a * x * Math.log(k)) / Math.LN2), Math.LN2 / Math.log(1 - a));
-}
 /** The horizon ratio between two effective computes g1 over g0 in the same domain (a measured against a true horizon). */
 export function h50Ratio(w: TimelineWorld, g1: number, g0: number): number {
   if (!w.v3.h50Accel) return Math.pow(w.v3.h50PerOOM ?? H50_PER_OOM, g1 - g0);

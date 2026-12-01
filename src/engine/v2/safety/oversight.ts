@@ -16,19 +16,10 @@ import type { ControlSetting } from '../types';
 import {
   CONTROL_GAP_FULL, ELO_PER_OOM, GREENBLATT_TM, HUMAN_REVIEW_L, MONITOR_ANCHOR, MONITOR_CATCH_BASE, OOM_PER_400_ELO,
 } from '../../../data/v2/oversight';
-import { gOfLevel, gV0, levelOfG } from '../models/capability';
+import { gV0, oomOfLevel } from '../core/capScale';
 import { measuredLOf } from '../models/labs';
 import { AGENT_USES } from '../../../data/v2/agents';
 import type { GameStateV2, ModelVersion, TimelineWorld } from '../types';
-
-/** λ⁻¹: effective compute (OOM above the start model V0) of a model at display level L: gOfLevel(L) − G_V0, the one
- *  level map (models/capability.ts; RD-U02). Exact inverse of levelOfG on [0, 15); L ≥ 15 maps to the ASI knot, as λ
- *  caps. Clamping below 0: gOfLevel clamps L < 0 to 0 (λ itself never goes below 0), where the old duplicate extended
- *  the first slope linearly; no caller passes a negative level (levels come from λ or from grids ≥ 0). */
-export const oomOfLevel = (w: TimelineWorld, L: number): number => gOfLevel(w, L) - gV0(w);
-
-/** λ: display level of a model x OOM above the start model (capped at 15). */
-export const levelOfOom = (w: TimelineWorld, x: number) => levelOfG(w, gV0(w) + x);
 
 /** TRUE capability of a version in OOM above V0: its true G − G_V0 (RD-U02: reads G instead of λ⁻¹(λ(G)), which capped
  *  every model past the ASI knot at one value). Equal to the old value on λ ∈ [0, 15). Engine only. */

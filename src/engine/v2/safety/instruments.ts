@@ -11,7 +11,8 @@ import { TECHNIQUE_BY_ID } from '../../../data/v2/techniques';
 import type { GameStateV2, ModelVersion, TechniqueState, ToolFamily, TraitId } from '../types';
 import { versionById } from './common';
 import { believedPenaltyParts, falseMask, familyPenalty } from './detection';
-import { measuredOom, oomOfLevel } from './oversight';
+import { measuredOom } from './oversight';
+import { oomOfLevel } from '../core/capScale';
 import { reliabilityBase, techniqueRole } from './techniques';
 
 /** Instrument kinds (concept 3). Real-use logs are what safeguards' monitors see in deployment: the reasoning-reading

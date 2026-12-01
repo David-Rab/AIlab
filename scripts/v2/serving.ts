@@ -79,7 +79,7 @@ import { paramsOfVersion, planRun } from '../../src/engine/v2/models/runs';
 import { DISTILL } from '../../src/data/v2/runDesign';
 import { baseParams, fptOfParams, fptOfSimpleModel, npcDecodeU, npcServeFpt, npcServeOom } from '../../src/engine/v2/npc/model';
 import { npcModelFlop, setNpcModel } from '../../src/engine/v2/npc/lab';
-import { gV0 } from '../../src/engine/v2/models/capability';
+import { gV0 } from '../../src/engine/v2/core/capScale';
 import { SERVE_FLOP_MAX, TOK_MIN, TOK_PER_RL_OOM, INTERNAL_TOKENS_PER_WORK_HOUR, U_DECODE, U_DECODE_MAX, U_PREFILL } from '../../src/data/v2/workTypes';
 import { SERVE_RATE0 } from '../../src/data/v2/npcLabs';
 import { decodeUtilNow, decodeUtilOf, rlGOfBuild, serveFlopOomOf, serveNow, SERVE_U_OOM } from '../../src/engine/v2/models/stacks';

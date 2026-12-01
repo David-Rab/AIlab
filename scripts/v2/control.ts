@@ -28,7 +28,7 @@ import { ACTION_BY_ID } from '../../src/engine/v2/core/registry';
 import { exfiltrationHazard } from '../../src/engine/v2/safety/incidents';
 import { securitySystem } from '../../src/engine/v2/security/security';
 import { misalignment } from '../../src/engine/v2/safety/traits';
-import { gOfLevel } from '../../src/engine/v2/models/capability';
+import { gOfLevel } from '../../src/engine/v2/core/capScale';
 import { toleranceNoiseOf } from '../../src/engine/v2/world/hidden';
 import type { DomainId, EndingV2, Foothold, FootholdKind, GameStateV2, MilestoneIdx, ModelVersion, TraitVector } from '../../src/engine/v2/types';
 import { FIXTURE_DIR, HERE, check, finish } from './lib';

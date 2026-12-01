@@ -8,7 +8,8 @@ import { EVAL_DEPTHS, FULL_ROLLOUTS } from '../../../data/v2/evals';
 import { COGNITIVE } from '../../../data/v2/runDesign';
 import { runAlignmentEvals } from '../safety/alignmentEvals';
 import type { DomainId, EvalDepth, EvalRecord, GameStateV2, ModelVersion, RngLike, SystemCtx, TimelineWorld } from '../types';
-import { gOfLevel, h50Of, levelOfG } from './capability';
+import { h50Of } from './capability';
+import { gOfLevel, levelOfG } from '../core/capScale';
 import { bestPlayerVersion, versionById } from './labs';
 import { inPlaceRecipe } from './stacks';
 
