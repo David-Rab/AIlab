@@ -1122,6 +1122,9 @@ export interface SafetyDept {
   techniques: Record<TechniqueId, TechniqueState>;
   findings: FindingRecord[];
   investigations: Investigation[];
+  /** Deep looks asked for and not yet taken (SPEC-HARM §2.8: heavy safety training asks for one on its new model; D3's
+   *  cases consume the list). Newest last. */
+  deepLooks: DeepLookRequest[];
   incidents: Incident[];
   discoveredUModes: UModeId[]; // known to the player (cards visible)
   /** SR-19: the lab's Safety framework (its own rules: capability thresholds on measured levels, required safeguards and
@@ -1155,6 +1158,8 @@ export interface SafetyDept {
 
 /** SR-10: one reading in a disagreement: instrument kind (InstrumentKind), family, reading, its noise. */
 export interface DisagreementSide { kind: string; family: ToolFamily; reading: number; noise: number; day: number }
+/** A deep look a lab has to take: a model, the traits to look at and why it was asked for. */
+export interface DeepLookRequest { day: Day; versionId: string; traits: TraitId[]; why: 'heavy safety training' }
 /** SR-10: two independent instruments read the same trait of the same model outside each other's ranges. */
 export interface Disagreement { day: number; model: string; trait: TraitId; a: DisagreementSide; b: DisagreementSide }
 

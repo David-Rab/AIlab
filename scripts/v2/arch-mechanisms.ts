@@ -585,7 +585,7 @@ export const MECHANISMS: Mechanism[] = [
     id: 'detection', label: 'Evals and monitors update beliefs', cadence: 'daily',
     what: 'Behavioural evals (fooled by eval awareness), white-box audits, CoT reads and weekly runtime monitoring give noisy readings of traits into beliefs with ranges.',
     inputs: ['traits', 'masks', 'techniques', 'evalTasks', 'oversight'], outputs: ['beliefs'],
-    spec: 'design/MODEL-V3.md §11.5', code: `${E}safety/detection.ts:safetyEvalSuite / runtimeMonitoring / observeVersion; ${E}safety/agendas.ts:safetyResearchSystem`,
+    spec: 'design/MODEL-V3.md §11.5', code: `${E}safety/detection.ts:releaseReadings / runtimeMonitoring / takeReading; ${E}safety/agendas.ts:safetyResearchSystem`,
   },
   {
     id: 'validation', label: 'Validation measures instrument reliability', cadence: 'daily',

@@ -15,15 +15,12 @@ import { defaultFramework } from '../../../data/v2/framework';
 import { frameworkOf } from './framework';
 import { markRead, safetyInputs } from './inputs';
 import { clamp01, versionById } from './common';
-import { versionOom } from './oversight';
 import { lineCycleDays, lineProjectsOf, safAllocation } from './lineProjects';
-import { combineTools, observeVersion, runtimeMonitoring, safetyEvalSuite } from './detection';
+import { releaseReadings, runtimeMonitoring } from './detection';
 import { investigationsStep, safetyReHeads } from './investigations';
 import { initialTechniques } from './techniques';
 import { initialItems } from './items';
-import { coverageOf, familyOf, instrumentStrength, instruments, programmeOf } from './instruments';
 import { initialValidation, validationStep } from './validation';
-import { caseOnModel } from './footholdDetection';
 import { adoptFinishedResults } from './findings';
 
 /** Player safety department at game start (lines are idle until teams work their projects; models/tree.ts puts the
@@ -40,6 +37,7 @@ export function initialSafetyDept(highL?: number, models: Record<string, ModelAl
     techniques: initialTechniques(),
     findings: [],
     investigations: [],
+    deepLooks: [],
     incidents: [],
     discoveredUModes: [],
     framework: defaultFramework('full', false, highL), // CAL2-S: High at the world's median expert (init.ts)
@@ -148,38 +146,18 @@ export const deadEndTotal = (s: GameStateV2) => Object.values(s.player.safety.ag
 
 // ───────── daily system ─────────
 
-/** Process alignment audits queued by heavy-safety runs (WB observations of AF and SCHEME, clarity ≈ +0.15). */
-function auditStep(s: GameStateV2, ctx: SystemCtx) {
-  for (const [k, day] of Object.entries(s.flags)) {
-    if (!k.startsWith('ws2.audit.') || typeof day !== 'number') continue;
-    delete s.flags[k];
-    const v = versionById(s, k.slice('ws2.audit.'.length));
-    if (!v) continue;
-    const X = versionOom(s, v);
-    const wb = instruments(s).filter((t) => programmeOf(t) === 'AG02' && familyOf(t) === 'WB');
-    let dMax = 0;
-    for (const trait of ['AF', 'SCHEME'] as const) {
-      const d = combineTools(wb.map((t) => ({ agenda: programmeOf(t), d: coverageOf(t, trait) * instrumentStrength(s, t, X, false) })));
-      observeVersion(s, ctx.rng('safety'), ctx.day, v, trait, 'WB', Math.max(0.3, d), 1, 'audit');
-      dMax = Math.max(dMax, d);
-    }
-    // Model v3 E8: the audit is a case on the model at clarity = its white-box strength (footholds of its lineage).
-    caseOnModel(s, ctx, v, ['AF', 'SCHEME'], Math.max(0.3, dMax), `audit:${v.id}:${ctx.day}`, 'an alignment audit');
-  }
-}
-
-/** Run the behavioural safety suite for every evaluation suite finished since the cursor (once per version: its latest). */
+/** Release evaluations (SPEC-HARM §2.8 occasion 1): every evaluation finished since the cursor reads the model once, from the
+ *  finished-evaluations log (an outside evaluator's evaluation is its own entry). */
 function suiteHook(s: GameStateV2, ctx: SystemCtx) {
   const inp = safetyInputs(s);
   if (!inp.newEvals.length) return;
-  const latest = new Map<string, number>();
-  for (const e of inp.newEvals) latest.set(e.versionId, e.day);
   markRead(s, inp, 'evals');
-  for (const v of s.player.models.versions) {
-    const day = latest.get(v.id);
-    if (day === undefined || v.status === 'retired') continue;
-    if (frameworkOf(s).evalDepth === 'none' && day > 0) continue;
-    safetyEvalSuite(s, ctx.rng('safety'), ctx.day, v);
+  const rng = ctx.rng('safety');
+  for (const e of inp.newEvals) {
+    const v = versionById(s, e.versionId);
+    if (!v || v.status === 'retired') continue;
+    if (frameworkOf(s).evalDepth === 'none' && e.day > 0) continue;
+    releaseReadings(s, rng, ctx.day, v, e);
   }
 }
 
@@ -199,7 +177,6 @@ export const safetyResearchSystem: EngineSystem = {
     adoptFinishedResults(s, ctx); // research's finished-results log (R3; until R5a / R9 through the findings path)
     validationStep(s, ctx);
     investigationsStep(s, ctx);
-    auditStep(s, ctx);
     suiteHook(s, ctx);
     if (ctx.day % 7 === 0) runtimeMonitoring(s, ctx);
   },

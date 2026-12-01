@@ -830,10 +830,8 @@ function applyPostRun(r: RunSubject): void {
   // P14 Goodhart: steering along the probes' directions masks the steered traits from the WB family (E24's masks).
   probeGoodhart(al, steer);
   trainAgainstDetectors(s, ctx.rng('safety'), version, post);
-  // Heavy safety: alignment-audit observation (WB clarity +0.15 on AF/SCHEME if AG02 techniques are unlocked).
-  if (post.safety === 'heavy' && instruments(s).some((t) => programmeOf(t) === 'AG02')) {
-    pendingAudit(s, version.id);
-  }
+  // Heavy safety training asks for a deep look at the new model (a record for D3; no hidden audit reading).
+  if (post.safety === 'heavy') s.player.safety.deepLooks.push({ day: s.time.day, versionId: version.id, traits: ['AF', 'SCHEME'], why: 'heavy safety training' });
 }
 
 /** Goodhart: detectors explicitly trained against in this run (§3.5.6). P23: a faithful-CoT run's COT masks resist. */
@@ -844,11 +842,6 @@ function trainAgainstDetectors(s: GameStateV2, rng: RngLike, version: ModelVersi
     const covered = instrumentReads(t).filter((k) => coverageOf(t, k) >= 0.3);
     goodhartTrain(s, rng, version, id, covered, familyOf(t) === 'COT' ? 1 - cotResist(post.cot) : 1);
   }
-}
-
-/** Queue an alignment audit (WB observations of AF/SCHEME) for the next safetyResearch tick. */
-function pendingAudit(s: GameStateV2, versionId: string) {
-  setFlag(s, `audit.${versionId}`, s.time.day);
 }
 
 /** Continual learning (§3.3.1 stream): trait drift at ω = 0.6/42 per day on the stream version. */

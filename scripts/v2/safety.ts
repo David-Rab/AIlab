@@ -5,12 +5,18 @@
 // The played S4/S5 targets (RefBot / safe-only P_mis at ASI, Mixed sight limit, half staffing) and the RefBot-game rates
 // moved to scripts/v2/calreport/safety.ts, the calibration report.
 // H2 (safety inputs): the snapshot equals the direct reads and each owner's log (runs, evaluations, adopted results) is
-// delivered exactly once through safety's cursors. Cost: ~10 s of constructed cases plus the S4 direction check (2 × 120 days ≈ 10 s); no cached game. `--smoke` changes nothing.
+// delivered exactly once through safety's cursors. H8 (reading rule): σ ∝ 1/√depth, release / monitor / deep-look occasions, latent reasoning, no
+// reading from research results, the heavy-training deep-look record (constructed on new games, ~2 s). Cost: ~10 s of constructed cases plus the S4 direction check (2 × 120 days ≈ 10 s); no cached game. `--smoke` changes nothing.
 // games to SAR; M11: 20 + 2 × 80), which the full tier skips to stay ≲ 20 min wall; the merge wave runs it once.
 import { AGENDA_IDS } from '../../src/data/v2/agendas';
 import { defaultSetupV2, newGame } from '../../src/engine/v2/core/init';
 import { act, makeCtx } from '../../src/engine/v2/core/loop';
-import { expectedObservation, familyPenalty, observeVersion } from '../../src/engine/v2/safety/detection';
+import { expectedObservation, familyDetection, familyPenalty, read, readingSigma, runtimeMonitoring, takeReading } from '../../src/engine/v2/safety/detection';
+import { safetyResearchSystem } from '../../src/engine/v2/safety/agendas';
+import { watchStrength } from '../../src/engine/v2/safety/acts';
+import { versionOom } from '../../src/engine/v2/safety/oversight';
+import { applyRunToTraits } from '../../src/engine/v2/safety/traits';
+import { TRAIT_BY_ID, TRAIT_IDS } from '../../src/data/v2/traits';
 import { fireFinding } from '../../src/engine/v2/safety/findings';
 import { goodhartTrain } from '../../src/engine/v2/safety/traits';
 import { safetyAgentVersion, safetyFleet, trustedShare } from '../../src/engine/v2/safety/agents';
@@ -18,7 +24,7 @@ import { lineLabour, resetSafAllocation } from '../../src/engine/v2/safety/lineP
 import { openInvestigation } from '../../src/engine/v2/safety/investigations';
 import { sampleHidden } from '../../src/engine/v2/world/hidden';
 import { Rng } from '../../src/engine/rng';
-import type { GameStateV2, TraitId } from '../../src/engine/v2/types';
+import type { GameStateV2, TraitId, TrainingRun } from '../../src/engine/v2/types';
 import { check, finish, FIXTURE_DIR, setSafetyAgents } from './lib';
 import { readAdoptedResults } from '../../src/engine/v2/safety/covert';
 import { TRUTH } from '../../src/engine/v2/safety/safetyView';
@@ -122,7 +128,7 @@ const pct = (x: number) => `${(x * 100).toFixed(0)}%`;
   alignOf(s, v.id).traitsTrue.SCHEME = 0.5;
   const rng = new Rng(99);
   const obs: number[] = [];
-  for (let i = 0; i < 4000; i++) obs.push(observeVersion(s, rng, 1, v, 'SCHEME', 'BB', 1));
+  for (let i = 0; i < 4000; i++) obs.push(takeReading(s, rng, 1, v, 'SCHEME', 'BB', 1, 1, 'suite'));
   const want = 0.5 * (1 - 0.8 * 0.4);
   check(Math.abs(mean(obs) - want) < 0.01, 'S3 mean BB observation of SCHEME ≈ true·(1 − 0.8·EA)', `${mean(obs).toFixed(3)} vs ${want.toFixed(3)}`);
   alignOf(s, v.id).traitsTrue.EA = 0.4;
@@ -374,5 +380,76 @@ const day900 = () => deserialize(readFileSync(join(FIXTURE_DIR, 'day900.json'), 
 }
 
 // RD-B07 (the safety pool's claims) retired by RD-A05a: monitors and safety agents have their own lines of the flat allocation.
+
+// ───────────────────────────── H8: the reading rule and its three occasions ─────────────────────────────
+// Constructed on a new game: σ ∝ 1/√depth; a release evaluation reads once, from the finished-evaluations log; a monitor
+// reads at depth = its coverage; latent reasoning blinds reasoning readers by a known rule (no hidden λ2); research
+// results read no model; heavy safety training leaves a deep-look record, not a hidden reading.
+{
+  const s = newGame(defaultSetupV2({ seed: 11, world: 'tl-central', alignment: 'medium' }));
+  const v = s.player.models.versions[0];
+  const al = alignOf(s, v.id);
+  al.uModes = [];
+  const rng = new Rng(5);
+  // σ = σ0 · m_occ / (base · √depth)
+  const r1 = read(s, rng, v, 'SCHEME', 'BB', 0.5, 1, 'suite').sigma;
+  const r4 = read(s, rng, v, 'SCHEME', 'BB', 0.5, 4, 'suite').sigma;
+  const rm = read(s, rng, v, 'SCHEME', 'BB', 0.5, 1, 'monitor').sigma;
+  check(Math.abs(r1 - 0.12 / 0.5) < 1e-12 && Math.abs(r4 - r1 / 2) < 1e-12 && Math.abs(rm - 2 * r1) < 1e-12, 'H8 σ = σ0·m_occ/(base·√depth): depth 4 halves it, a live monitor doubles it', `${r1} ${r4} ${rm}`);
+  // Release evaluations: one reading per finished evaluation, from the log.
+  const traitBB = TRAIT_IDS.find((t) => familyDetection(s, v, t, 'BB', versionOom(s, v)) > 0.02);
+  check(!!traitBB, 'H8 setup: an owned behavioural test reads some trait');
+  const n = (src: string) => (alignOf(s, v.id).beliefs[traitBB!]?.evidence ?? []).filter((e) => e.source === src).length;
+  const ctx = makeCtx(s);
+  markRead(s, safetyInputs(s), 'evals');
+  runEvalSuite(s, ctx, v.id, 'self', 'full');
+  const a0 = n('suite/BB');
+  safetyResearchSystem.run(s, ctx);
+  const a1 = n('suite/BB');
+  safetyResearchSystem.run(s, ctx);
+  check(a1 === a0 + 1 && n('suite/BB') === a1, 'H8 a finished evaluation gives one release reading, then none until the next', `${a0} -> ${a1} -> ${n('suite/BB')}`);
+  runEvalSuite(s, ctx, v.id, 'evalIndep', 'full');
+  safetyResearchSystem.run(s, ctx);
+  check(n('external/BB') === 1 && n('suite/BB') === a1, 'H8 an outside evaluator\'s evaluation is its own reading (external)');
+  // Live monitor: depth = coverage.
+  const iv = internalVersion(s)!;
+  const cov = watchStrength(s, iv);
+  check(cov > 0.05, 'H8 setup: the internal fleet is watched', `${cov}`);
+  const trM = TRAIT_IDS.find((t) => TRAIT_BY_ID[t].layer !== 'P' && familyDetection(s, iv, t, 'WB', versionOom(s, iv)) > 0.05);
+  if (trM) {
+    runtimeMonitoring(s, ctx);
+    const ev = [...(alignOf(s, iv.id).beliefs[trM]?.evidence ?? [])].reverse().find((e) => e.source === 'monitor/WB');
+    const want = readingSigma(familyDetection(s, iv, trM, 'WB', versionOom(s, iv)), cov, 'monitor');
+    check(!!ev && Math.abs(ev.noise - want) < 1e-3, 'H8 a monitor reading has depth = the watched coverage', `${ev?.noise} vs ${want}`);
+  }
+  // Latent reasoning: reasoning readers read 0 on that model; a hidden λ2 draw no longer matters.
+  s.hidden.latents.cotLoadBearing = -5;
+  v.design = { ...v.design, cot: 'faithful' };
+  const monitorable = TRAIT_IDS.filter((t) => familyPenalty(s, aligned(s, v), t, 'COT') > 0).length;
+  v.design = { ...v.design, cot: 'latent' };
+  const blind = TRAIT_IDS.every((t) => familyPenalty(s, aligned(s, v), t, 'COT') === 0);
+  check(monitorable > 0 && blind, 'H8 latent reasoning gives reasoning readers 0 on that model; otherwise they read whatever the hidden λ2 is', `${monitorable} traits readable with faithful CoT`);
+  v.design = { ...v.design, cot: 'faithful' };
+  // Research results read no model.
+  const ev0 = JSON.stringify(Object.values(s.player.safety.models).map((m) => m.beliefs));
+  for (const a of AGENDA_IDS) for (let i = 0; i < 3; i++) fireFinding(s, ctx, a);
+  check(JSON.stringify(Object.values(s.player.safety.models).map((m) => m.beliefs)) === ev0, 'H8 research results (findings) add no reading to any model');
+}
+{
+  // Heavy safety training: a deep-look record, no hidden audit reading.
+  const s = newGame(defaultSetupV2({ seed: 12, world: 'tl-central', alignment: 'medium' }));
+  const v0 = s.player.models.versions[0];
+  alignOf(s, v0.id).uModes = [];
+  s.player.models.bases[0].uModes = [];
+  const nv = JSON.parse(JSON.stringify(v0)) as typeof v0;
+  nv.id = 'VH8';
+  nv.parentVersionId = v0.id;
+  nv.design = { ...v0.design, safety: 'heavy' } as typeof v0.design;
+  const run = { id: 'RVH8', kind: 'post', name: 'post', startDay: 0, flopNeeded: 1, flopDone: 1, poolShare: 0.1, cashCost: 0, status: 'done', baseId: v0.baseId, post: nv.design } as unknown as TrainingRun;
+  applyRunToTraits(s, makeCtx(s), run, nv);
+  const dl = s.player.safety.deepLooks;
+  check(dl.length === 1 && dl[0].versionId === 'VH8' && dl[0].why === 'heavy safety training', 'H8 heavy safety training leaves one deep-look record on the new model', JSON.stringify(dl));
+  check(!Object.keys(s.flags).some((k) => k.includes('audit')) && !(alignOf(s, 'VH8').beliefs.AF?.evidence ?? []).some((e) => e.source.startsWith('audit')), 'H8 no hidden audit flag or reading');
+}
 
 finish('safety');

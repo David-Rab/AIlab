@@ -8,7 +8,7 @@
 //                evals       steered successor: Σ_t |δ_t| · the stack's detection of t on the successor ÷ 0.1 per 30 days
 //                traffic     an escaped copy security missed (model v3 E9): copyTrace × WSL/5 per day
 //              and at once when a caught act of the same kind by the same lineage prompts a sweep (footholds.ts).
-//   detected   a case (an investigation at its resolution, a heavy-safety alignment audit) on a model of the foothold's
+//   detected   a case (an investigation at its resolution) on a model of the foothold's
 //              lineage (or its steered successor) at clarity c, trait relevance ρ: a suspected foothold is located with
 //              c·ρ, a hidden one with c·ρ/2 (and made suspected with another c·ρ/2). A corrupted tool (a rigged
 //              instrument, until R6) is located and removed by the existing cross-checks (an AG02/AG08 NEG result, a case
@@ -169,7 +169,7 @@ export function caseOdds(f: Foothold, traits: readonly TraitId[], clarity: numbe
 }
 
 /**
- * A case on model v (an investigation resolving, an alignment audit) looked at `traits` with clarity c: it may locate
+ * A case on model v (an investigation resolving) looked at `traits` with clarity c: it may locate
  * the footholds of v's lineage (and a steered successor in v), or find traces that make a hidden one suspected.
  * `key` keys the draw, `how` names the case in the log.
  */
