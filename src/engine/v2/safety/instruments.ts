@@ -163,6 +163,18 @@ export function believedMask(s: GameStateV2, family: ToolFamily, cotPressured: b
   return m;
 }
 
+/** sd of what one training-against leaves visible, (1 − vis) ÷ (1 − d) with vis and d uniform over RETRAIN_VISIBLE and
+ *  RETRAIN_TRUE (safety/traits.ts goodhartTrain): 0.087 [D, derived; the published ranges are the player's]. */
+export const MASK_SD = 0.087;
+/** The relative sd of the believed mask's visible factor (1 − believedMask) on a family: each trained-against instrument's
+ *  factor is known to MASK_SD (relative errors add in quadrature); the pressured-reasoning factor is a known rule. */
+export function believedMaskRelSd(s: GameStateV2, family: ToolFamily): number {
+  if (family === 'OR') return 0;
+  let rel2 = 0;
+  for (const t of instruments(s)) if (familyOf(t) === family && (t.trainedAgainst ?? 0) > 0) rel2 += (MASK_SD / (1 - Math.min(0.9, 0.65 * (t.trainedAgainst ?? 0)))) ** 2;
+  return Math.sqrt(rel2);
+}
+
 const pts = (f: number) => `−${Math.round((1 - f) * 100)}`;
 const nameOf = (s: GameStateV2, id: string | null | undefined) => (id ? versionById(s, id)?.name ?? id : s.player.models.versions[0]?.name ?? 'V0');
 

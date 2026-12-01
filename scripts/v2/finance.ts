@@ -36,6 +36,7 @@ import { affiliatedLab, dealVotes, dealWith, exclusiveBlocker, firstYearCommit, 
 import { capabilityThresholds, leadEstimate, licensedGap, licensedModel } from '../../src/engine/v2/finance/observe';
 import { addLedger, ledgerDue, monthFirsts, qOf, RENEGOTIATE, totalFlows } from '../../src/engine/v2/finance/ledger';
 import { budgetFactor, budgetRoom, DIVISION, divisionView, parentPaymentQ } from '../../src/engine/v2/finance/parent';
+import { priorBelief } from '../../src/engine/v2/safety/beliefs';
 import { parentBudgetYear, positionOf } from '../../src/data/v2/starts';
 import { runwayOf } from '../../src/engine/v2/finance/runway';
 import { deployGate } from '../../src/engine/v2/models/deployments';
@@ -482,7 +483,7 @@ for (const a of FINANCE_ACTIONS) {
 // ───────────────────────────── FIN3b: charter rights, low confidence, distress (FINANCE-V3 §7.2, §7.5, §8) ─────────────
 {
   const fx = () => deserialize(readFileSync(join(FIXTURE_DIR, 'day400.json'), 'utf8'));
-  const B = (k: number, est: number, clarity = 0.7) => ({ est, sd: 0.1, clarity, lastObsDay: k, evidence: [] });
+  const B = (k: number, est: number) => priorBelief(k, 'prior', est, 0.1);
   /** A ready full-model copy of the newest full version (so a live product can swap to it). */
   const candidate = (s: GameStateV2, id: string) => {
     const v = [...s.player.models.versions].reverse().find((x) => x.variant === 'full' && (x.status === 'ready' || x.status === 'deployed'))!;

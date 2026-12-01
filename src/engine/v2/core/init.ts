@@ -210,7 +210,7 @@ function buildPlayer(rng: Rng, s: Pick<GameStateV2, 'setup' | 'hidden'>, startDa
       ];
   // Known safety ideas come with their tools (research/18 §5: probes, SAEs): known instruments are owned items.
   const known = leader ? [] : def.known;
-  const safety = initialSafetyDept(frameworkHighL(medianExpertLevel(hidden.timeline)), { [V0.id]: align0, ...Object.fromEntries(minis.map((m) => [m.id, distilledAlignment(align0)])) }, setup.seed, known); // CAL2-S decision 11
+  const safety = initialSafetyDept(frameworkHighL(medianExpertLevel(hidden.timeline)), { [V0.id]: align0, ...Object.fromEntries(minis.map((m) => [m.id, distilledAlignment(align0, V0.id)])) }, setup.seed, known); // CAL2-S decision 11
   safety.endCheck.theta = lossThreshold({ hidden }); // the end check reads the world's tolerance from day 0
   for (const id of known) {
     const t = safety.techniques[id];

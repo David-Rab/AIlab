@@ -582,16 +582,23 @@ export type Variant = 'full' | 'mini' | 'imported';
 
 export type TraitVector = Record<TraitId, number>; // 0..1 propensity strength
 
-/** One piece of evidence behind a belief (SR-06, SAFETY-REDESIGN §2.2 concept 2): the day, where it came from, what it
- *  read and its noise (σ of the reading; for a prior or a predicted start, the sd it contributed). `source` is
- *  "<kind>/<family>" for an instrument reading (suite/BB, external/BB, bench/BB, monitor/COT, monitor/WB, audit/WB,
- *  finding/<family>, case/<family>), "case" for a case verdict, "prior" for the public lineage prior, "start" for the
- *  starting model's evals, "inherit:<parent id>" for a new model's start (the parent's belief moved by the run's
- *  predicted change), "stream" for a stream version's training since the last entry. */
-export interface BeliefEvidence { day: Day; source: string; reading: number; noise: number; }
+/** One reading behind a belief (SPEC-HARM §2.9): the day, where it came from, what it read (o) and its believed noise σ,
+ *  and the believed penalty p̂ of its kind with that penalty's sd at reading time. `source` is "<occasion>/<family>"
+ *  for an instrument reading (suite/BB, external/BB, monitor/COT, monitor/WB, case/<family>), "eval/BB/<eval id>" for an
+ *  alignment eval's k of n, "case" for a case verdict. `of`: an eval that reads the mean of n traits, [n, the believed
+ *  sum of the other traits, its sd] at reading time. `drift`: on a stream version, the predicted change of the trait
+ *  since the reading and its sd (the reading is about an earlier checkpoint). */
+export interface BeliefEvidence { day: Day; source: string; reading: number; noise: number; pHat: number; sdP: number; of?: [number, number, number]; drift?: [number, number] }
 
-/** `evidence`: the last BELIEF_EVIDENCE_CAP (20) updates of this belief, oldest first. */
-export interface TraitBelief { est: number; sd: number; clarity: number; lastObsDay?: Day; evidence: BeliefEvidence[]; }
+/** Where a belief starts before any reading of its checkpoint: `source` "start" (the starting model's evals), "prior"
+ *  (the public lineage prior), "inherit:<parent id>" (the parent's belief moved and widened by the run's predicted
+ *  change). A stream version's training moves and widens it. */
+export interface BeliefPrior { day: Day; source: string; est: number; sd: number }
+
+/** The player's belief about one trait, recomputed from `prior` and `evidence` (detection.ts beliefFromEvidence; est,
+ *  sd and clarity are that result, stored). `evidence`: the last BELIEF_CHANNEL_CAP readings of each kind, oldest
+ *  first. */
+export interface TraitBelief { est: number; sd: number; clarity: number; prior: BeliefPrior; evidence: BeliefEvidence[] }
 
 export interface EvalRecord {
   suiteDay?: Day; // last full suite run

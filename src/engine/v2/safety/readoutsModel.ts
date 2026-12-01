@@ -13,7 +13,8 @@ import { CASE_WORK, INV_FTE, INV_MAX_DAYS, caseDailyWork, caseDays, caseH100e, d
 import { caseComputeScale } from './lineProjects';
 import { oomOfLevel } from '../core/capScale';
 import { trustLine, trustOf } from './trusted';
-import type { GameStateV2, InstrumentKind, ModelVersion, ToolFamily, TraitId } from '../types';
+import type { GameStateV2, InstrumentKind, ModelVersion, ToolFamily, TraitBelief, TraitId } from '../types';
+import { SD_MAX, deBiased, evidenceWeights } from './beliefs';
 import { alignOf, aligned, type AlignedVersion } from './align';
 
 const Z90 = 1.64;
@@ -62,17 +63,16 @@ export function testsVsUse(v: Pick<AlignedVersion, 'beliefs' | 'evals'>): TestsV
 export type EvidenceKind = 'start' | 'tests' | 'reasoning' | 'internals' | 'formal' | 'realUse' | 'case' | 'external';
 const FAMILY_KIND: Record<string, EvidenceKind> = { BB: 'tests', COT: 'reasoning', WB: 'internals', OR: 'formal' };
 export function evidenceKind(source: string): EvidenceKind {
-  if (source.startsWith('inherit:') || source === 'stream' || source === 'prior') return 'start';
   if (source.startsWith('monitor/')) return 'realUse';
   if (source === 'case' || source.startsWith('case/')) return 'case';
   if (source.startsWith('external/')) return 'external';
-  const fam = source.split('/')[1];
-  return (source.startsWith('suite/') || source.startsWith('eval/')) && fam ? FAMILY_KIND[fam] ?? 'tests' : 'tests';
+  return FAMILY_KIND[source.split('/')[1] ?? ''] ?? 'tests';
 }
 
-/** One source of a trait belief's evidence: its latest reading with the 90% range, and how much the source counts for
- *  (its readings' precision 1 / noise², normalised over every reading: the belief update's weights; the start belief
- *  counts, the predicted drift in training does not). `readings`: how many readings the source gave. */
+/** One source of a trait belief's evidence: its latest reading (de-biased by its believed penalty, SPEC-HARM §2.9) with
+ *  the 90% range, and how much the source counts for (its share of the belief's precision: beliefs.ts evidenceWeights,
+ *  where each kind counts at most as much as its own systematic error allows). `readings`: how many readings the source
+ *  gave. The start row is the belief's prior. */
 export interface EvidenceRow { source: string; kind: EvidenceKind; name: string; detail: string; day: number; reading: number; lo: number; hi: number; weight: number; readings: number }
 /** The evidence behind one trait belief of a model. Home: SAFETY › Model, the trait's evidence drawer · L2; the counts
  *  are the trait table's evidence chips · L1. Unit: % (low–high) per reading, counts-for share. Basis: M (readings),
@@ -81,49 +81,56 @@ export interface TraitEvidence {
   trait: TraitId; rows: EvidenceRow[]; counts: Partial<Record<EvidenceKind, number>>;
   est: number; lo: number; hi: number; certainty: Certainty; read: boolean;
 }
+const range = (y: number, sd: number) => ({ lo: clamp01(y - Z90 * sd), hi: clamp01(y + Z90 * sd) });
+function startRow(s: GameStateV2, b: TraitBelief, weight: number): EvidenceRow {
+  const src = b.prior.source;
+  const p = src.startsWith('inherit:') ? versionById(s, src.slice(8)) : undefined;
+  const [name, detail] = src === 'prior' ? ['Public starting estimate', 'what is published for models of its size']
+    : src === 'start' ? ['Starting evaluations', 'its evaluations before the game']
+    : [`Started from ${p?.name ?? 'its parent'}`, 'its belief at training, moved by the run (and any training since)'];
+  return { source: src, kind: 'start', name, detail, day: b.prior.day, reading: b.prior.est, ...range(b.prior.est, b.prior.sd), weight, readings: 1 };
+}
+/** A release reading's name and detail: the kind's instruments in player words. */
+function suiteName(s: GameStateV2, kind: EvidenceKind, family: string): [string, string] {
+  const names = instruments(s).filter((t) => familyOf(t) === family).map(instrumentName);
+  if (kind === 'reasoning') return [names.length === 1 ? names[0] : 'Reasoning readers', 'reads its written reasoning'];
+  const name: Partial<Record<EvidenceKind, string>> = { tests: 'Behavioural tests', internals: 'Internals readings' };
+  return [name[kind] ?? 'Formal checks', names.join(', ') || 'your test suite'];
+}
+const REAL_USE_PART: Partial<Record<EvidenceKind, string>> = { internals: 'internals', reasoning: 'reasoning' };
+function sourceName(s: GameStateV2, v: ModelVersion, source: string, kind: EvidenceKind): [string, string] {
+  const parts = source.split('/');
+  if (parts[0] === 'eval') {
+    const id = parts[2] ?? '';
+    const r = v.evals.safety[id];
+    return [alignEvalName(id), `alignment eval${r?.n ? ` · ${r.k} of ${r.n}` : ''}${id !== 'evalAware' && id !== 'honesty' ? ' · scaled to real use' : ''}`];
+  }
+  if (parts[0] === 'suite') return suiteName(s, kind, parts[1] ?? '');
+  if (kind === 'realUse') return ['Real-use logs', `monitors on its work · ${REAL_USE_PART[FAMILY_KIND[parts[1] ?? '']] ?? 'behaviour'}`];
+  if (kind === 'case') return source === 'case' ? ['Case verdict', 'a case on this model'] : ['Case readings', 'instruments in a case on this model'];
+  return kind === 'external' ? ['External evaluation', 'outside evaluators'] : ['Tests', 'your test suite'];
+}
 export function traitEvidence(s: GameStateV2, v: ModelVersion, trait: TraitId): TraitEvidence {
   const b = alignOf(s, v.id).beliefs[trait];
   const ev = b?.evidence ?? [];
-  const own = instruments(s);
-  const fam = (f: string) => own.filter((t) => familyOf(t) === f).map(instrumentName);
-  // The training-stream entry is the predicted drift while it trained (a moved prior, not a reading): no weight.
-  const prec = (e: { source: string; noise: number }) => (e.source === 'stream' ? 0 : 1 / Math.max(1e-6, e.noise) ** 2);
-  const W = ev.reduce((a, e) => a + prec(e), 0);
-  const bySource = new Map<string, { e: (typeof ev)[number]; w: number; n: number }>();
-  for (const e of ev) { const g = bySource.get(e.source); bySource.set(e.source, { e: !g || e.day >= g.e.day ? e : g.e, w: (g?.w ?? 0) + prec(e), n: (g?.n ?? 0) + 1 }); }
-  const rows: EvidenceRow[] = [...bySource.values()].sort((a, b) => a.e.day - b.e.day).map(({ e, w, n }) => {
+  const w = b ? evidenceWeights(b) : { prior: 0, items: [] };
+  const bySource = new Map<string, { i: number; w: number; n: number }>();
+  ev.forEach((e, i) => { const g = bySource.get(e.source); bySource.set(e.source, { i: !g || e.day >= ev[g.i].day ? i : g.i, w: (g?.w ?? 0) + w.items[i], n: (g?.n ?? 0) + 1 }); });
+  const rows: EvidenceRow[] = [...bySource.values()].sort((a, c) => ev[a.i].day - ev[c.i].day).map(({ i, w: wt, n }) => {
+    const e = ev[i];
     const kind = evidenceKind(e.source);
-    const parts = e.source.split('/');
-    let name: string;
-    let detail: string;
-    if (kind === 'start') {
-      const p = versionById(s, e.source.slice(8));
-      name = `Started from ${p?.name ?? 'its parent'}`;
-      detail = 'its belief at training';
-      if (e.source === 'stream') { name = 'Training since'; detail = 'predicted change while it trained'; }
-      if (e.source === 'prior') { name = 'Public starting estimate'; detail = 'what is published for models of its size'; }
-    } else if (e.source.startsWith('eval/')) {
-      const id = parts[2] ?? '';
-      const r = v.evals.safety[id];
-      name = alignEvalName(id);
-      detail = `alignment eval${r?.n ? ` · ${r.k} of ${r.n}` : ''}${id !== 'evalAware' && id !== 'honesty' ? ' · scaled to real use' : ''}`;
-    } else if (e.source.startsWith('suite/')) {
-      const names = fam(parts[1] ?? '');
-      name = kind === 'tests' ? 'Behavioural tests' : kind === 'reasoning' ? (names.length === 1 ? names[0] : 'Reasoning readers') : kind === 'internals' ? 'Internals readings' : 'Formal checks';
-      detail = kind === 'reasoning' ? 'reads its written reasoning' : names.join(', ') || 'your test suite';
-    } else if (kind === 'realUse') { const k = evidenceKind(`suite/${parts[1] ?? ''}`); name = 'Real-use logs'; detail = `monitors on its work · ${k === 'internals' ? 'internals' : k === 'reasoning' ? 'reasoning' : 'behaviour'}`; }
-    else if (kind === 'case') { name = 'Case verdict'; detail = 'a case on this model'; }
-    else if (kind === 'external') { name = 'External evaluation'; detail = 'outside evaluators'; }
-    else { name = 'Tests'; detail = 'your test suite'; }
-    return { source: e.source, kind, name, detail, day: e.day, reading: e.reading, lo: clamp01(e.reading - Z90 * e.noise), hi: clamp01(e.reading + Z90 * e.noise), weight: W > 0 ? w / W : 0, readings: n };
+    const [name, detail] = sourceName(s, v, e.source, kind);
+    const d = deBiased(e);
+    return { source: e.source, kind, name, detail, day: e.day, reading: d.y, ...range(d.y, Math.hypot(d.s, d.y * d.rel)), weight: wt, readings: n };
   });
+  if (b) rows.unshift(startRow(s, b, w.prior));
   const counts: TraitEvidence['counts'] = {};
   for (const r of rows) if (r.kind !== 'start') counts[r.kind] = (counts[r.kind] ?? 0) + r.readings;
   const est = b?.est ?? 0;
-  const sd = b?.sd ?? 0.35;
+  const sd = b?.sd ?? SD_MAX;
   const lo = clamp01(est - Z90 * sd);
   const hi = clamp01(est + Z90 * sd);
-  return { trait, rows, counts, est, lo, hi, certainty: chanceCertainty(lo, hi), read: own.some((t) => instrumentReads(t).includes(trait)) };
+  return { trait, rows, counts, est, lo, hi, certainty: chanceCertainty(lo, hi), read: instruments(s).some((t) => instrumentReads(t).includes(trait)) };
 }
 
 /** Whether an instrument's kind has produced a reading on `trait` for this model. Home: the evidence drawer's "how often

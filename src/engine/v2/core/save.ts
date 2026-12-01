@@ -34,7 +34,9 @@ import type { GameStateV2 } from '../types';
 // 143: safety rework H7: SafetyDept.endCheck (the stored end check: theta, takeover rows, loose copies, rogue); security.huntEnd.
 // 144: safety rework H8: SafetyDept.deepLooks (heavy safety training asks for a deep look; the ws2.audit flags are gone).
 // 145: safety rework R5b: methods are owned items too; TechniqueState keeps safeguards only.
-export const SCHEMA_REV = 145;
+// 146: safety rework H9: a trait belief keeps its prior and readings with their believed penalty (pHat, sdP); est and sd are
+//      recomputed from them; lastObsDay is gone.
+export const SCHEMA_REV = 146;
 /** The oldest save that loads: a save below it is refused. */
 export const MIN_SCHEMA_REV = SCHEMA_REV;
 /** What the player is told when a save is older than MIN_SCHEMA_REV. */

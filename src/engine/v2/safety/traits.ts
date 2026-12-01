@@ -14,7 +14,7 @@ import { suiteExploitMap, suiteFamilies } from '../models/suites';
 import { bestPlayerVersion, CHINA_ID, internalVersion, PLAYER_ID } from '../models/labs';
 import { drawData, playerDraw, startPortfolio, startStockCtx, type DataDraw } from '../production/data';
 import type {
-  BaseDesign, BaseModel, BeliefEvidence, DataKind, EngineSystem, GameStateV2, ModelAlign, ModelVersion, PostDesign, RLFamily, RngLike,
+  BaseDesign, BaseModel, DataKind, EngineSystem, GameStateV2, ModelAlign, ModelVersion, PostDesign, RLFamily, RngLike,
   SystemCtx, ToolFamily, TrainingRun, TraitBelief, TraitId, TraitVector, UModeId,
 } from '../types';
 import { h50Of } from '../models/capability';
@@ -24,7 +24,8 @@ import { AG05_OVERSIGHT } from '../../../data/v2/oversight';
 import { H50_V0_MIN, WORK_TYPES } from '../../../data/v2/workTypes';
 import { adopted, clamp01, copyRec, labLevel, setFlag, versionById } from './common';
 import { coverageOf, debateCredit, familyOf, instrumentReads, instruments, ownedInstrument, programmeOf } from './instruments';
-import { SD_MAX, believedStackDetectionMap, eaCoef, eaSuppression, stackDetectionMap, withEvidence } from './detection';
+import { believedStackDetectionMap, eaCoef, eaSuppression, stackDetectionMap } from './detection';
+import { SD_MAX, priorBelief, streamed } from './beliefs';
 import { METHOD_MULT, methodItemStrength, methodMult, methodRemoval, methodUntested, ownedMethod, usesMethod } from './methods';
 import { PROGRAMMES } from '../../../data/v2/agendas';
 import { aiOversight, probeGoodhart, probeSteer, steerGrowth } from './ideas';
@@ -363,9 +364,9 @@ const W_BAR: Record<string, number> = Object.fromEntries(EDGES.map((e) => [e.id,
  *  SR-06 widening rule: sd' = min(SD_MAX, √(sd² + w²)), w = 0.3·|Δ| + floor, Δ = the predicted change of the estimate
  *  and floor = PREDICT_SD_FLOOR (0.04) for a run; the prediction's error is independent of the parent's, so variances
  *  add. A stream day passes floor·√(ω_day / OMEGA_KIND.post) so a stream's widening over the training of one post-run
- *  adds the same variance as that run. Each belief gets one evidence entry (source `from`, reading = the new estimate,
- *  noise = w): a new model's list starts with it ("inherit:<parent>"); `from` 'stream' keeps the version's list and
- *  folds into a trailing 'stream' entry (noise = √(old² + w²)). */
+ *  adds the same variance as that run. A new model's belief is that prior (source `from`: "inherit:<parent>", "prior")
+ *  with no reading yet; `from` 'stream' moves a stream version's prior and readings by the day's change instead
+ *  (beliefs.ts streamed), so the readings keep counting, at their kind's floor (SPEC-HARM §2.9). */
 export const PREDICT_SD_FLOOR = 0.04;
 export function predictBeliefs(s: GameStateV2, prior: Record<TraitId, TraitBelief>, sg: Signals, omega: number, post: PostDesign | undefined, lineage: string, omegaSafety = omega, growthBy?: Partial<Record<TraitId, number>>, lh = 0, gTrained?: number, pretrain = false, memory = memoryOn(s), from = 'predicted', floor = PREDICT_SD_FLOOR, v?: AlignedVersion, hackH: number | undefined = post && !pretrain ? postHack(s, post).h : undefined): Record<TraitId, TraitBelief> {
   const est = {} as TraitVector;
@@ -394,20 +395,10 @@ export function predictBeliefs(s: GameStateV2, prior: Record<TraitId, TraitBelie
   const out = {} as Record<TraitId, TraitBelief>;
   const day = s.time.day;
   for (const t of TRAIT_IDS) {
-    const p: TraitBelief = prior[t] ?? { est: TRAIT_START[t], sd: SD_MAX, clarity: 0, evidence: [] };
+    const p = prior[t];
     const wm = nLo && nHi ? Math.abs(nHi[t] - nLo[t]) / Math.sqrt(12) : 0;
     const wd = Math.sqrt((0.3 * Math.abs(next[t] - est[t]) + floor) ** 2 + wm * wm);
-    const sd = Math.min(SD_MAX, Math.sqrt(p.sd * p.sd + wd ** 2));
-    let evidence: BeliefEvidence[];
-    if (from !== 'stream') evidence = withEvidence(undefined, { day, source: from, reading: next[t], noise: wd });
-    else {
-      const last = p.evidence?.[p.evidence.length - 1];
-      const prev = last?.source === 'stream' ? p.evidence.slice(0, -1) : p.evidence;
-      evidence = withEvidence(prev, { day, source: 'stream', reading: next[t], noise: last?.source === 'stream' ? Math.sqrt(last.noise ** 2 + wd ** 2) : wd });
-    }
-    const b: TraitBelief = { est: next[t], sd, clarity: Math.max(0, 1 - sd / SD_MAX), evidence };
-    if (p.lastObsDay !== undefined) b.lastObsDay = p.lastObsDay;
-    out[t] = b;
+    out[t] = from === 'stream' && p ? streamed(p, next[t] - est[t], wd) : priorBelief(day, from, next[t], Math.sqrt((p?.sd ?? SD_MAX) ** 2 + wd ** 2));
   }
   return out;
 }
@@ -422,15 +413,12 @@ export function emptyMasks(): Record<TraitId, Partial<Record<ToolFamily, number>
  *  drawn around the start traits (sd 0.2, one reading "start"). */
 export function startAlignment(rng: Pick<RngLike, 'normal'>, uModes: UModeId[]): ModelAlign {
   const beliefs = {} as Record<TraitId, TraitBelief>;
-  for (const t of TRAIT_IDS) {
-    const est = clamp01(TRAIT_START[t] + rng.normal(0, 0.08));
-    beliefs[t] = { est, sd: 0.2, clarity: 1 - 0.2 / 0.35, lastObsDay: -20, evidence: [{ day: -20, source: 'start', reading: Math.round(est * 1000) / 1000, noise: 0.2 }] };
-  }
+  for (const t of TRAIT_IDS) beliefs[t] = priorBelief(-20, 'start', TRAIT_START[t] + rng.normal(0, 0.08), 0.2);
   return { traitsTrue: { ...TRAIT_START }, masks: emptyMasks(), uModes, beliefs };
 }
 
 /** A start student's alignment: its teacher's distilled-start traits, masks, U-modes and distilled beliefs (E19, without a run). */
-export const distilledAlignment = (a: ModelAlign): ModelAlign => ({ traitsTrue: distilledStart(a.traitsTrue), masks: copyRec(a.masks), uModes: [...a.uModes], beliefs: distilledBeliefs(a.beliefs) });
+export const distilledAlignment = (a: ModelAlign, teacherId: string): ModelAlign => ({ traitsTrue: distilledStart(a.traitsTrue), masks: copyRec(a.masks), uModes: [...a.uModes], beliefs: distilledBeliefs(a.beliefs, -20, `inherit:${teacherId}`) });
 
 /** What the stack's believed detection reads of a model whose run is still going: its parent's (or the internal model's)
  *  estimates, a little wider; no readings yet. */
@@ -439,8 +427,7 @@ function probeBeliefs(s: GameStateV2, parent: ModelAlign | undefined): Record<Tr
   const out = {} as Record<TraitId, TraitBelief>;
   for (const t of TRAIT_IDS) {
     const b = src?.beliefs[t];
-    const sd = b ? Math.min(0.35, b.sd + 0.05) : 0.3;
-    out[t] = { est: b ? b.est : 0.2, sd, clarity: Math.max(0, 1 - sd / 0.35), evidence: [] };
+    out[t] = priorBelief(s.time.day, 'prior', b ? b.est : 0.2, b ? b.sd + 0.05 : 0.3);
   }
   return out;
 }
@@ -449,7 +436,7 @@ function probeBeliefs(s: GameStateV2, parent: ModelAlign | undefined): Record<Tr
 function defaultBeliefs(s: GameStateV2): Record<TraitId, TraitBelief> {
   const prior = basePrior(tierOfLevel(labLevel(s)));
   const out = {} as Record<TraitId, TraitBelief>;
-  for (const t of TRAIT_IDS) out[t] = { est: prior[t], sd: SD_MAX * 0.8, clarity: 0.2, evidence: withEvidence(undefined, { day: s.time.day, source: 'prior', reading: prior[t], noise: SD_MAX * 0.8 }) };
+  for (const t of TRAIT_IDS) out[t] = priorBelief(s.time.day, 'prior', prior[t], SD_MAX * 0.8);
   return out;
 }
 
@@ -690,9 +677,10 @@ export function synTeachers(s: GameStateV2, draw: Pick<BaseQuantities['draw'], '
   return Object.entries(draw.bySynTeacher ?? {}).filter(([, n]) => n > 0)
     .map(([id, n]) => ({ id, x: (id && versionById(s, id) ? alignOf(s, id).traitsTrue : undefined) ?? TRAIT_START, share: n / T }));
 }
-export function distilledBeliefs(b: Record<TraitId, TraitBelief>): Record<TraitId, TraitBelief> {
+/** A student's starting beliefs: the teacher's estimates through the distilled start, the teacher's sd (no reading yet). */
+export function distilledBeliefs(b: Record<TraitId, TraitBelief>, day: number, from: string): Record<TraitId, TraitBelief> {
   const est = distilledStart(Object.fromEntries(TRAIT_IDS.map((t) => [t, b[t]?.est ?? TRAIT_START[t]])) as TraitVector);
-  return Object.fromEntries(TRAIT_IDS.map((t) => [t, { ...(b[t] ?? { sd: SD_MAX, clarity: 0 }), est: est[t] }])) as Record<TraitId, TraitBelief>;
+  return Object.fromEntries(TRAIT_IDS.map((t) => [t, priorBelief(day, from, est[t], b[t]?.sd ?? SD_MAX)])) as Record<TraitId, TraitBelief>;
 }
 
 /** What a post-training run's environment is made of: the env stepTraits reads, plus the pieces the caller's belief
@@ -802,7 +790,7 @@ function applyDistillRun({ s, ctx, run, version, base, al, lineage }: RunSubject
   al.traitsTrue = stepTraits(x0, env);
   al.uModes = ta ? [...ta.uModes] : [...(base?.uModes ?? [])];
   al.masks = ta ? copyRec(ta.masks) : emptyMasks();
-  al.beliefs = ta && teacher ? predictBeliefs(s, distilledBeliefs(ta.beliefs), sg, om.growth, undefined, lineage, om.safety, undefined, 0, predictedG(s, run), false, undefined, `inherit:${teacher.id}`) : defaultBeliefs(s);
+  al.beliefs = ta && teacher ? predictBeliefs(s, distilledBeliefs(ta.beliefs, s.time.day, `inherit:${teacher.id}`), sg, om.growth, undefined, lineage, om.safety, undefined, 0, predictedG(s, run), false, undefined, `inherit:${teacher.id}`) : defaultBeliefs(s);
 }
 
 /** A post-training run: the parent's traits (or the base's) through the run's environment, the CoT-pressure masks, the
