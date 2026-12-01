@@ -220,7 +220,7 @@ export const BELIEF: SafetyView = {
   rdShare: (s) => believedRdShare(s),
   rdParts: (s) => { const w = workContext(s).slots; return partsOf(s, (k) => measuredLabour(s, w[k]).L); },
   contain: (s, v) => containment(s, measuredOom(s, v), true, true),
-  legible: (s, v, t) => { const p = believedPenaltyParts(s, aligned(s, v), t, 'COT', measuredOom(s, v)); return Math.max(0, p.legible * (1 - p.mask)); },
+  legible: (s, v, t) => { const p = believedPenaltyParts(s, aligned(s, v), t, 'COT', measuredOom(s, v)); return Math.max(0, p.legible * (1 - p.mask) * p.blind); },
   probe: (s, v, t) => probeOf(s, v, t, measuredOom(s, v), true),
   classifier: (s, v) => classifierStrength(s, measuredOom(s, v), true),
   gate: (s) => gatekeeperRelative(s, true),

@@ -4,7 +4,7 @@
 // candidates by source; a rigged one keeps the flag on the record (engine-only); a give-up is a record that moves no posterior;
 // (2) with every roll succeeding, a frontier test of a programme that can reveal a blind spot names it (R-2 `revealedBy`), once,
 // found on the lines that have it, and an internals instrument carries a spillover (own know-how up); a programme that cannot
-// reveal it names nothing; (3) publishing a discovery tells the world (knowledge.namedBlindSpots), publishing a spillover leaks
+// reveal it names nothing; (3) publishing a discovery is recorded once (the lab named it at the find), publishing a spillover leaks
 // (a rival's lag falls), publishing twice changes nothing; the 'all' policy publishes a new result as it lands but not a spillover;
 // (4) the results view carries the record; the safety view holds what the screen reads and nothing else.
 // Cost: a handful of calls on one newGame (about 5 CPU-seconds, mostly the start). Tier: quick and full.
@@ -103,10 +103,10 @@ const SAE = { node: 'T-SAE', programme: 'AG01', kind: 'instrument', item: 'T-SAE
   const disc = s.player.safety.results.find((r) => r.outcome === 'discovery')!;
   const spill = s.player.safety.results.find((r) => r.outcome === 'spill')!;
   const lag0 = spillMoves(s).map((m) => m.lab.npc.d);
-  check(!s.knowledge.namedBlindSpots.length && !s.knowledge.publishedResults.length, '(3) nothing is published under the selective policy until the player presses Publish');
+  check(!s.knowledge.publishedResults.length, '(3) nothing is published under the selective policy until the player presses Publish');
   publishResult(s, ctx, disc.id);
   publishResult(s, ctx, disc.id);
-  check(disc.published && s.knowledge.namedBlindSpots.join() === disc.blindSpot && s.knowledge.publishedResults.join() === disc.id, '(3) publishing a discovery tells the world the failure mode exists, once');
+  check(disc.published && s.knowledge.publishedResults.join() === disc.id, '(3) publishing a discovery is recorded once (the lab already named it at the find)');
   check(spillMoves(s).map((m) => m.lab.npc.d).join() === lag0.join(), '(3) a published discovery leaks no capability');
   publishResult(s, ctx, spill.id);
   const lag1 = spillMoves(s).map((m) => m.lab.npc.d);
