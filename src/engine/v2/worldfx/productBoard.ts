@@ -10,7 +10,6 @@ import { CERT_SECTORS } from '../../../data/v2/tools';
 import { SECTOR_BY_ID } from '../../../data/v2/sectors';
 import { LAUNCH_TW } from '../departments/build';
 import { harnessesCertifying } from '../models/certs';
-import { CHANNEL_VARIANTS } from '../models/deployments';
 import { sectorHoursOf } from './use';
 import { engAllocView } from '../models/researchView';
 import { knowHowAreas } from '../models/rdReadouts';
@@ -78,8 +77,7 @@ export function winBack(s: GameStateV2, d: Deployment): WinBack[] {
   const cur = s.player.models.versions.find((v) => v.id === d.versionId);
   const inProduct = new Set([d.versionId, ...(d.lineup ?? [])]);
   const curL = measuredLOf(s, cur).L;
-  const ok = CHANNEL_VARIANTS[d.channel] ?? [];
-  const cand = s.player.models.versions.filter((v) => !inProduct.has(v.id) && ok.includes(v.variant) && (v.status === 'evaluating' || ((v.status === 'ready' || v.status === 'deployed') && measuredLOf(s, v).L > curL + 0.05)))
+  const cand = s.player.models.versions.filter((v) => !inProduct.has(v.id) && (v.status === 'evaluating' || ((v.status === 'ready' || v.status === 'deployed') && measuredLOf(s, v).L > curL + 0.05)))
     .sort((a, b) => b.day - a.day)[0];
   if (cand) out.push({ kind: 'model', version: cand, testing: cand.status === 'evaluating' });
   const pre = knowHowAreas(s).filter((a) => a.waiting && a.waiting.x >= 1.05).sort((a, b) => b.waiting!.x - a.waiting!.x)[0];

@@ -22,7 +22,6 @@ import type { Deployment, GameStateV2, Money, PriceStance, SectorId } from '../t
 import { certDoneBy } from '../models/certs';
 import { measuredLOf, versionById } from '../models/labs';
 import { editBlock, previewEdit, type ProductChanges } from '../models/productOps';
-import { CHANNEL_VARIANTS } from '../models/deployments';
 import { flopPerToken } from '../departments/workfit';
 import { CONSUMER_MKT } from '../../../data/v2/serving';
 import { freeTierVersion, lineupVersions, serveDollarsPerHour } from './serving';
@@ -203,12 +202,11 @@ export function toolsOn(s: GameStateV2, d: Deployment): ToolsView {
 }
 const CERT_NAME: Partial<Record<SectorId, string>> = { FIN: 'Finance', HEALTH: 'Healthcare', GOV: 'Government', MIL: 'Military' };
 
-/** Models you could add to a product: usable (ready or deployed), allowed on its channel, not in it already. */
+/** Models you could add to a product: usable (ready or deployed), not in it already. */
 export function addableModels(s: GameStateV2, d: Deployment): string[] {
   const inIt = new Set([d.versionId, ...(d.lineup ?? [])]);
-  const ok = CHANNEL_VARIANTS[d.channel] ?? [];
   return s.player.models.versions.filter((v) => (v.status === 'ready' || v.status === 'deployed') && !inIt.has(v.id)
-    && (ok.includes(v.variant) || (v.variant === 'mini' && ok.includes('full')))).map((v) => v.id);
+  ).map((v) => v.id);
 }
 
 /** One product card (a live product of yours), or undefined. `base`: today's market readouts (marketBase), shared by

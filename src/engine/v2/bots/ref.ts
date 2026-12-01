@@ -523,19 +523,19 @@ export function refPlay(s: GameStateV2, api: EngineApi, o: RefPlayOpts = {}): vo
   if (pub) {
     const mL = (id: string) => m.versions.find((v) => v.id === id)?.evals.measuredL ?? 0;
     const pubL = pub.evals.measuredL ?? 0;
-    // Enterprise takes full versions only: the best one that does not exceed the public release by more than 0.25 L
+    // Enterprise takes the best version that does not exceed the public release by more than the margin
     // (the frontier stays internal).
-    const ent = [...m.versions].filter((v) => v.variant === 'full' && (v.status === 'ready' || v.status === 'deployed') && (v.evals.measuredL ?? 99) <= pubL + c.enterpriseMargin)
+    const ent = [...m.versions].filter((v) => (v.status === 'ready' || v.status === 'deployed') && (v.evals.measuredL ?? 99) <= pubL + c.enterpriseMargin)
       .sort((x, y) => (y.evals.measuredL ?? 0) - (x.evals.measuredL ?? 0))[0];
     for (const d of p.deployments) {
       if (!c.productChannels.includes(d.channel) || d.status !== 'live') continue;
-      const want = d.channel === 'enterprise' ? (o.release === 'frontier' && pub.variant === 'full' ? pub : ent ?? pub) : pub;
+      const want = d.channel === 'enterprise' ? (o.release === 'frontier' ? pub : ent ?? pub) : pub;
       if (want && want.id !== d.versionId && (want.evals.measuredL ?? 0) > mL(d.versionId)) tryAct(s, api, 'product.update', { id: d.id, versionId: want.id });
     }
   }
 
-  // A follower start without a product (the spinout) launches Chat, API and Enterprise once it has a model it may
-  // sell (an imported model must be post-trained first, D6); the updates above then keep them current.
+  // A follower start without a product (the spinout) launches Chat, API and Enterprise once it has a model;
+  // the updates above then keep them current.
   if (follower && day % 30 === 0) {
     for (const ch of c.productChannels) if (!p.deployments.some((d) => d.channel === ch && d.status !== 'withdrawn')) tryAct(s, api, 'product.launch', { channel: ch });
   }

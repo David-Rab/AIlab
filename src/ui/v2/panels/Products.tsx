@@ -21,7 +21,7 @@ import { CONSUMER_MKT, WIN_SHARE_FRACTION } from '../../../data/v2/serving';
 import { SECTORS } from '../../../data/v2/sectors';
 import { TREE_BY_ID } from '../../../data/v2/tree';
 import {
-  CHANNEL_VARIANTS, buildEtas, deployGate, dateOf, editBlock, fmtDate, isProduct,
+  buildEtas, deployGate, dateOf, editBlock, fmtDate, isProduct,
   featureView, toolRivalsView, measuredLOf, nodeKnown, previewEdit, versionById,
   pendingLaunch, charterHolds, CERT_CASH, CERT_DAYS, CERT_FRICTION_CUT, CERT_SECTORS,
   limitReason, demandModifiers, launchReady, winBack, marketBase, productCards, productsStrip, lineupSwapOptions, lineupAddOptions, lineupRemovePreview, stancePreview,
@@ -494,10 +494,10 @@ function ToolChip({ s, d, t }: { s: GameStateV2; d: Deployment; t: ToolOnProduct
 // ───────── a product not launched: the launch card in its place ─────────
 function LaunchCard({ s, ch }: { s: GameStateV2; ch: Ch4 }) {
   const ready = useMemo(() => launchReady(s), [s, s.time.day]);
-  const vs = s.player.models.versions.filter((v) => usable(v) && CHANNEL_VARIANTS[ch].includes(v.variant)).sort((a, b) => mL(s, b) - mL(s, a));
+  const vs = s.player.models.versions.filter((v) => usable(v) ).sort((a, b) => mL(s, b) - mL(s, a));
   const v = vs[0];
-  // The launch gate (safety committee holds, missing variant): the button is blocked with its reason.
-  const gate = v ? deployGate(s, v, ch) : `${pname(ch)} needs a ${CHANNEL_VARIANTS[ch].join(' or ')} model: train one on Next run`;
+  // The launch gate (safety committee holds, no ready model): the button is blocked with its reason.
+  const gate = v ? deployGate(s, v, ch) : `${pname(ch)} needs a ready model: train one on Next run`;
   const Icon = P_ICON[ch] ?? ICON.product;
   const pend = pendingLaunch(s, ch);
   const eta = pend ? buildEtas(s).etas.get(pend.id) : undefined;
