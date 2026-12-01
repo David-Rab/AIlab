@@ -11,7 +11,7 @@ import { internalVersion, measuredLOf } from '../models/labs';
 import type { ActionDef, AgendaId, ControlSetting, CostLine, GameStateV2, ResponseKind, RLFamily, TechniqueState, TraitId } from '../types';
 import { RL_FAMILY_IDS } from '../../../data/v2/runDesign';
 import { clamp01, versionById } from './common';
-import { oomOfLevel } from './oversight';
+import { oomOfLevel } from '../core/capScale';
 import { safetyLabour } from '../departments/workfit';
 import { lineResultsPerYear } from './agendas';
 import { believedCaseThreat, believedSabotage } from './covert';

@@ -13,7 +13,7 @@ import { TRAIT_START } from '../../../src/data/v2/traits';
 import { REFERENCE_POST } from '../../../src/data/v2/runDesign';
 import { WORK_TYPES } from '../../../src/data/v2/workTypes';
 import { defaultSetupV2, newGame } from '../../../src/engine/v2/core/init';
-import { gV0 } from '../../../src/engine/v2/models/capability';
+import { gV0 } from '../../../src/engine/v2/core/capScale';
 import type { FamilyMap } from '../../../src/engine/v2/models/effective';
 import { suiteExploitMap } from '../../../src/engine/v2/models/suites';
 import { itemTerms } from '../../../src/engine/v2/safety/covert';

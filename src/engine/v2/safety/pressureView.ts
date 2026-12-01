@@ -18,7 +18,8 @@ import { adopted, clamp01 } from './common';
 import { believedPenalty, combineTools } from './detection';
 import { aiRdShare } from './incidents';
 import { containment, strengthBelieved, techniqueRole } from './techniques';
-import { controlProtocol, gapFactor, oomOfLevel, oversightGap, underControl } from './oversight';
+import { controlProtocol, gapFactor, oversightGap, underControl } from './oversight';
+import { oomOfLevel } from '../core/capScale';
 import { HUMAN_REVIEW_L } from '../../../data/v2/oversight';
 import { againstOf, methodMult, usesMethod } from './methods';
 import {

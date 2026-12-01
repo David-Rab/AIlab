@@ -4,7 +4,7 @@
 //   p = clamp(1 − months to the nearest competitor, ahead or behind, ÷ RACE_MONTHS, 0, 1)
 //   m = M_world(G_internal) × (1 − 0.5 × safety emphasis × (1 − race response × p))
 //   model incidents a year = H0_PER_YEAR × (m ÷ M_world(G(V0))) × (1 − 0.8 × safety emphasis)
-import { gV0, levelOfG } from '../models/capability';
+import { gV0, levelOfG } from '../core/capScale';
 import { activeRivals, bestG } from '../models/labs';
 import { clockOfGAt, refSlopePerDay } from './lab';
 import { mWorld } from './misalignment';

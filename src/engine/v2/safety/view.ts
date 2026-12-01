@@ -11,7 +11,7 @@ import { UMODE_BY_ID } from '../../../data/v2/umodes';
 import { internalVersion, measuredLOf } from '../models/labs';
 import type { AgendaId, FindingType, GameStateV2, SafJobResult, Incident, TraitBelief, TraitId, UModeId } from '../types';
 import { flagNum, versionById } from './common';
-import { levelOfOom, oomOfLevel } from './oversight';
+import { levelOfOom, oomOfLevel } from '../core/capScale';
 import { deadEndTotal, lineCapacity, lineMult, lineResultsPerYear, lineTeams, posteriorBand, promisingIdle, safetyRe, type LineHealth } from './agendas';
 import { decayAt, strengthBelieved, techniqueRole } from './techniques';
 import { labMisalignment, misalignment, misalignmentBand, misalignmentEstimate } from './traits';

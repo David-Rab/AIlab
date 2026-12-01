@@ -11,11 +11,10 @@ import { LEVEL_KNOTS } from '../../src/data/v2/calibration';
 import { defaultSetupV2, newGame } from '../../src/engine/v2/core/init';
 import { labourOf, resetSafetyLabour, resetWorkContext } from '../../src/engine/v2/departments/workfit';
 import { agentsView } from '../../src/engine/v2/departments/agentActions';
-import { gOfLevel, gV0, levelKnotsG, levelOfG } from '../../src/engine/v2/models/capability';
+import { gOfLevel, gV0, levelKnotsG, levelOfG } from '../../src/engine/v2/core/capScale';
 import { catchRate } from '../../src/engine/v2/models/products';
-import {
-  controlProtocol, gapFactor, humanReviewFactor, levelOfOom, monitorCatchAt, oomOfLevel, oversightGap, useControl, versionOom,
-} from '../../src/engine/v2/safety/oversight';
+import { controlProtocol, gapFactor, humanReviewFactor, monitorCatchAt, oversightGap, useControl, versionOom } from '../../src/engine/v2/safety/oversight';
+import { levelOfOom, oomOfLevel } from '../../src/engine/v2/core/capScale';
 import { decayAt, decayOom, strengthTrue } from '../../src/engine/v2/safety/techniques';
 import { sightLimit, trueSightLimit } from '../../src/engine/v2/safety/sightLimit';
 // SR-11: the sight limit in the shape these analyses read (U = sight limit, margin = sight limit − level).

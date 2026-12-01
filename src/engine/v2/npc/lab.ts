@@ -14,7 +14,7 @@ import { CHINA_POSTURE_BASE, KIND_CLAUSE, KIND_POSTURES } from '../../../data/v2
 import { PRE_GAME_G_PER_YEAR, REFERENCE_BASE } from '../../../data/v2/runDesign';
 import { flopOfDesign } from '../models/effective';
 import { clockOfG, refGAt, refYear } from './reference';
-import { gV0 } from '../models/capability';
+import { gV0 } from '../core/capScale';
 import { baseParams, setModelG } from './model';
 import { seedRivalLineup } from './market';
 import { referenceProfileModel } from '../departments/workfit';

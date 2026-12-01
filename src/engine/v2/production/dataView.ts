@@ -3,7 +3,8 @@
 import { LICENCE_DELIVERY_DAYS, LICENCE_TIERS, PUBLIC_WEB, USAGE_LEVELS, USAGE_QUALITY, type DomainMix, type LicenceTier, type UsageLevel } from '../../../data/v2/dataAssets';
 import { DOMAIN_IDS } from '../../../data/v2/calibration';
 import { BASE_DATA, REFERENCE_BASE } from '../../../data/v2/runDesign';
-import { gOfBuild, gV0 } from '../models/capability';
+import { gOfBuild } from '../models/capability';
+import { gV0 } from '../core/capScale';
 import { versionById } from '../models/labs';
 import type { DataKind, DomainId, GameStateV2, ModelVersion } from '../types';
 import {

@@ -25,7 +25,7 @@ import { beliefHi } from './detection';
 import { controlOn, reviewOn } from './safeguards';
 import { schemingReading } from './trusted';
 import { internalVersion } from '../models/labs';
-import { medianExpertLevel } from '../models/capability';
+import { medianExpertLevel } from '../core/capScale';
 import { PRODUCT_DEFS } from '../../../data/v2/features';
 /** A product's display name for log lines (VOCAB §4: names, never ids). */
 const depName = (s: GameStateV2, id?: string) => PRODUCT_DEFS[s.player.deployments.find((d) => d.id === id)?.channel ?? 'api']?.name ?? 'a product';

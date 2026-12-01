@@ -9,7 +9,7 @@ import { PRODUCT_DEFS } from '../../../data/v2/features';
 import type { GameStateV2, Incident, ModelVersion, TechniqueState, TraitId } from '../types';
 import { ACT_INFO } from './actTable';
 import { clamp01, versionById } from './common';
-import { oomOfLevel } from './oversight';
+import { oomOfLevel } from '../core/capScale';
 import { strengthBelieved } from './techniques';
 import { believedPenalty, combineTools } from './detection';
 import { isDiscovered } from './umodes';

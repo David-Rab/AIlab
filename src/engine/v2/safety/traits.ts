@@ -17,7 +17,8 @@ import type {
   BaseDesign, BaseModel, BeliefEvidence, DomainId, EngineSystem, GameStateV2, HiddenWorld, ModelVersion, PostDesign, RLFamily, RngLike, SignalId,
   SystemCtx, ToolFamily, TrainingRun, TraitBelief, TraitId, TraitVector, UModeId,
 } from '../types';
-import { gOfLevel, gV0, h50Growth, h50Of, levelOfG } from '../models/capability';
+import { h50Of } from '../models/capability';
+import { gOfLevel, gV0, h50Growth, levelOfG } from '../core/capScale';
 import { gapFactor, measuredOom, versionOom } from './oversight';
 import { AG05_OVERSIGHT } from '../../../data/v2/oversight';
 import { H50_V0_MIN } from '../../../data/v2/workTypes';

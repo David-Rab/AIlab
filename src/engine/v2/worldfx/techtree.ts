@@ -12,7 +12,8 @@
 // The player's moonshot adds S_player = M_sci(internal)·computeShare·10 [D] and opens the gate to the internal model.
 import { TECH_BY_ID, WORLD_TECHS, type WorldTechDef } from '../../../data/v2/techs';
 import { internalVersion } from '../models/labs';
-import { domainRefShift, domainScaleGs, gOfLevel, gOfV2Level, levelOfG, oomPerLevel, v2LevelGate } from '../models/capability';
+import { domainScaleGs, gOfV2Level, oomPerLevel, v2LevelGate } from '../models/capability';
+import { domainRefShift, gOfLevel, levelOfG } from '../core/capScale';
 import type { DomainId, GameStateV2, SystemCtx, TimelineWorld } from '../types';
 import { worldMix, type WorldMix } from './mix';
 import { sigmoid, techRamp } from './util';

@@ -31,7 +31,7 @@ import { internalVersion } from '../../src/engine/v2/models/labs';
 import { planRun } from '../../src/engine/v2/models/runs';
 import { completeSuiteWork, exploitFloor, hardenCut, suiteWorkCost, suiteWorkEffect } from '../../src/engine/v2/models/suites';
 import { cotControllability, familyPenalty } from '../../src/engine/v2/safety/detection';
-import { oomOfLevel } from '../../src/engine/v2/safety/oversight';
+import { oomOfLevel } from '../../src/engine/v2/core/capScale';
 import { aarAuto, aarFindingOom, aiOversight, probeSteer, steerGrowth } from '../../src/engine/v2/safety/ideas';
 import { lineLabour, resetSafAllocation } from '../../src/engine/v2/safety/lineProjects';
 import { addSafeguard } from '../../src/engine/v2/safety/safeguards';
@@ -39,7 +39,7 @@ import { researchMods } from '../../src/engine/v2/departments/workfit';
 /** RD-R02b: lineSpeed is gone; a line's speed is the shared research modifiers. */
 const lineSpeed = (s: GameStateV2, _ag: string) => researchMods(s).speed;
 import { applyRunToTraits, playerEnv, postSignals, stepTraits, zeroSignals } from '../../src/engine/v2/safety/traits';
-import { gOfLevel } from '../../src/engine/v2/models/capability';
+import { gOfLevel } from '../../src/engine/v2/core/capScale';
 import type { GameStateV2, ModelVersion, PostDesign, Team, TrainingRun } from '../../src/engine/v2/types';
 import { FIXTURE_DIR, check, finish } from './lib';
 

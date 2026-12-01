@@ -5,7 +5,8 @@
 // models/capability.ts anchorOffset, ≈ +0.38 OOM above V0). Series: data/v2/timelineSeries.ts (generated).
 // S_ref (refS) is the run's SOFTWARE path: the know-how scale of production/diffusion.ts (F1), 0 at the anchor = that same current recipe.
 import type { GameStateV2 } from '../types';
-import { anchorOffset, gV0 } from '../models/capability';
+import { anchorOffset } from '../models/capability';
+import { gV0 } from '../core/capScale';
 import { PRE_GAME_G_PER_YEAR } from '../../../data/v2/runDesign';
 import { decimalYear } from '../core/time';
 import { timelineOf } from '../../../data/v2/timelineWorlds';

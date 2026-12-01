@@ -5,7 +5,7 @@
 import { bestLg, internalVersion, measuredLOf, PLAYER_ID } from '../models/labs';
 import { misalignment, predictBeliefs, runHack, runOmega, type Signals } from '../safety/traits';
 import { sightLimitPoint } from '../safety/sightLimit';
-import { levelOfOom, oomOfLevel } from '../safety/oversight';
+import { levelOfOom, oomOfLevel } from './capScale';
 import { strengthBelieved } from '../safety/techniques';
 import { planRun, type LaunchRunParams } from '../models/runs';
 import { leadDays } from '../actors/intel';
