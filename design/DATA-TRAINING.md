@@ -221,6 +221,11 @@ Primary sources only (memory: primary sources). One Sonnet-high agent, ~60 min, 
   0.2 × users' words; no tracked synthetic tokens or assets, model replies don't feed the stock (only continual
   learning's fresh tokens). U01's synthetic share is κ/(1+κ). This supersedes the saturation curve in R1 (b).
 
+- **T5b leftovers (designer, 2026-12-01)**: (a) the reference compute split's synthetic share folds into experiments
+  (the AI Futures Model counts synthetic data inside experiment compute: 35% + 21% = its 56%); a calibration mover for
+  the calibration session. The rephrasing compute cost is neither charged nor shown (≈100 H100e at the start); the stock's
+  tooltip mentions it.
+
 ## 10. Build log
 
 | Task | Branch | Model | Status |
