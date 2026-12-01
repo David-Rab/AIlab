@@ -70,7 +70,7 @@ export const GLOSSARY: Record<string, Meaning> = {
   "player.safety.disagreements": { meaning: "Cases where two independent safety tests read the same model trait differently.", changedBy: "safety research and validation" },
   "player.safety.framework": { meaning: "Your Safety framework: capability thresholds, required safeguards and evidence, and the holds it currently applies. \"Safety framework\".", changedBy: "player edits; the daily framework check" },
   "player.safety.incidents": { meaning: "Safety incidents (misuse, misbehaviour) at your lab: severity, status, who knows.", changedBy: "the daily incident check; player responses" },
-  "player.safety.investigations": { meaning: "Open cases where safety staff investigate a suspected model trait or an incident.", changedBy: "player action: investigate" },
+  "player.safety.looks": { meaning: "Deep looks: a model read with every owned instrument after an incident, a disagreement, a suspected foothold or heavy safety training.", changedBy: "the safety daily step" },
   "player.safety.models": { meaning: "Each of your model versions' alignment: its true traits, hidden masks and failure modes, and what you believe about them.", changedBy: "training runs finishing; safety evals, probes and investigations; the daily trait step" },
   "player.safety.monitorabilityCommitment": { meaning: "Switch: you pledged to keep the model's reasoning readable. \"Faithful-CoT pledge\".", changedBy: "player action: safety pledge" },
   "player.safety.useAllMethods": { meaning: "Switch: new run plans list every safety method you own. \"Use all known methods\".", changedBy: "player action: policy toggle" },

@@ -10,7 +10,7 @@
 //                                                                           gives it away (footholdDetection.ts), which starts the hunt
 //   takeover      no roll (the end check, endings)
 // Public incidents are state the world reads (world/public.ts reads `Incident.public`; usgov.ts each severity-5 misuse).
-import { drawSeverity, type ActKind, type CovertActId } from '../../../data/v2/danger';
+import { drawSeverity, type ActId, type ActKind, type CovertActId } from '../../../data/v2/danger';
 import { lawsInForce } from '../../../data/v2/laws';
 import { hash32 } from '../core/rng';
 import { misalignment } from '../core/traitGraph';
@@ -29,7 +29,7 @@ export const covertDraw = (s: GameStateV2, key: string) => hash32(s.setup.seed, 
 export const covertFlag = (act: CovertActId, k: string) => `covert.${act}.${k}`;
 
 const WHAT: Record<CovertActId, string> = {
-  SAFSAB: 'tampering with safety research caught (a rigged test reading or a sandbagged idea); the honest result stands',
+  SAFSAB: 'tampering with safety work caught (a rigged test reading, a sandbagged idea or a deep look); the honest result stands',
   STEER: 'a capability result built in toward the model\'s own ends was caught and rebuilt',
   SUCCSTEER: 'an attempt to write its dispositions into the next model\'s training was caught',
   BACKDOOR: 'a planted backdoor in the lab\'s infrastructure was caught and removed',
@@ -44,14 +44,14 @@ export interface ActLanding {
   source?: TraitId | 'misuse'; d?: Deployment; domain?: 'BIO' | 'CYBER'; act?: CovertActId; ref?: string; fleetH?: number; rng?: RngLike;
 }
 
-/** An internal incident on model v (the monitors saw what it did), logged with what was caught. Undefined without a live
- *  internal deployment. */
-export function recordInternalIncident(s: GameStateV2, ctx: SystemCtx, v: ModelVersion, source: TraitId | 'misuse', severity: Incident['severity'], what: string): Incident | undefined {
+/** An internal incident on model v (the monitors saw what it did: `act`), logged with what was caught. Undefined without a
+ *  live internal deployment. */
+export function recordInternalIncident(s: GameStateV2, ctx: SystemCtx, v: ModelVersion, source: TraitId | 'misuse', severity: Incident['severity'], what: string, act: ActId): Incident | undefined {
   const d = s.player.deployments.find((x) => x.channel === 'internal' && x.status !== 'withdrawn');
   if (!d) return undefined;
   const inc: Incident = {
     id: newIncidentId(s), day: ctx.day, labId: 'player', versionId: v.id, deploymentId: d.id,
-    trueSource: source, apparent: source, severity, exposure: 'internal', status: 'open', responses: [],
+    trueSource: source, apparent: source, severity, act, exposure: 'internal', status: 'open', responses: [],
   };
   pushIncident(s, inc);
   ctx.log('incident', `${source} incident (severity ${severity}) on ${v.name}, internal: ${what}.`, severity, inc.id);
@@ -90,11 +90,14 @@ function harmIncident(s: GameStateV2, ctx: SystemCtx, e: ActLanding, d: Deployme
   const exposure: Incident['exposure'] = d.channel === 'internal' || e.outcome === 'caught' ? 'internal' : d.channel === 'consumer' || d.channel === 'open' ? 'public' : 'customer';
   const inc: Incident = {
     id: newIncidentId(s), day: ctx.day, labId: 'player', versionId: e.v.id, deploymentId: d.id,
-    trueSource: e.source ?? e.apparent, apparent: e.apparent, severity: sev, exposure, status: 'open', responses: [],
+    trueSource: e.source ?? e.apparent, apparent: e.apparent, severity: sev, act: harmAct(e), exposure, status: 'open', responses: [],
   };
   if (exposure === 'customer') inc.publicTimerDays = publicTimer(s, e.rng ?? ctx.rng('incidents'));
   return inc;
 }
+
+/** The act a landed harm shows: misuse by its domain; a misbehaviour act reads as its apparent trait (act id = trait). */
+const harmAct = (e: ActLanding): ActId => (e.apparent === 'misuse' ? (e.domain === 'BIO' ? 'MISUSE_BIO' : 'MISUSE_CYBER') : (e.apparent as ActId));
 
 /** The log line of a landed harm (a product's monitor catching it before customers says so). */
 function logHarm(ctx: SystemCtx, e: ActLanding, d: Deployment, inc: Incident): void {
@@ -116,7 +119,7 @@ function landCovert(s: GameStateV2, ctx: SystemCtx, e: ActLanding, sev: Incident
   if (!act) return undefined;
   if (e.outcome === 'caught') {
     setFlag(s, covertFlag(act, 'caught'), flagNum(s, covertFlag(act, 'caught')) + 1);
-    recordInternalIncident(s, ctx, e.v, e.apparent, sev, WHAT[act]);
+    recordInternalIncident(s, ctx, e.v, e.apparent, sev, WHAT[act], act);
     sweepOnCaught(s, ctx, act, e.v, `${act}:${ctx.day}:${e.uSev}`, (k) => covertDraw(s, k));
     return undefined;
   }
@@ -131,7 +134,7 @@ function landCovert(s: GameStateV2, ctx: SystemCtx, e: ActLanding, sev: Incident
  *  copy outside the lab. */
 function landEscape(s: GameStateV2, ctx: SystemCtx, e: ActLanding, sev: Incident['severity']): Foothold | undefined {
   if (e.outcome === 'caught') {
-    recordInternalIncident(s, ctx, e.v, e.apparent, sev, 'a copy of the model was stopped as it tried to leave');
+    recordInternalIncident(s, ctx, e.v, e.apparent, sev, 'a copy of the model was stopped as it tried to leave', 'EXFIL');
     return undefined;
   }
   return footholdFromEscape(s, ctx.day, e.v, misalignment(alignOf(s, e.v.id).traitsTrue));

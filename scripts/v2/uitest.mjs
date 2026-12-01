@@ -811,7 +811,7 @@ await tabTo('model');
 ok('SAFETY › Model: trait beliefs (4 families + other), in tests vs in real use, where beliefs come from', (await page.$$('[data-home=traitBeliefs] [data-family]')).length === 5 && (await page.$$('[data-home=traitBeliefs] [data-trait]')).length === 17 && !!(await page.$('[data-home=testGap]')) && !!(await page.$('[data-home=beliefSources]')));
 await page.click('[data-test="trait-open.SCHEME"]');
 await wait(150);
-ok('SAFETY › Model: a trait opens its evidence drawer with an Open case button', !!(await page.$('[data-home=traitEvidence] [data-act="trait-case"]')));
+ok('SAFETY › Model: a trait opens its evidence drawer', !!(await page.$('[data-home=traitEvidence]')));
 await page.click('[data-test=sf-drawer-close]');
 // UB-9: safety programmes live on RESEARCH › Portfolio (UB-6); SAFETY has a link chip, no second copy.
 ok('SAFETY: no Programmes tab; a Safety programmes chip links to RESEARCH › Portfolio', !(await page.$('main.center [data-tabs=safety] [data-tab=lines]')) && !(await page.$('[data-home=researchLines]')) && !!(await page.$('.sf-tabs [data-ref=safetyProgrammes]')));
@@ -819,8 +819,7 @@ await check('SAFETY: the Safety programmes chip opens RESEARCH › Portfolio', '
 ok('SAFETY: the chip lands on the Portfolio safety column', !!(await page.$('[data-home=safetyProgrammes]')));
 await nav('safety');
 await tabTo('cases');
-await check('Investigations: open a case with 20 engineers', 'JSON.stringify(s.player.safety.investigations.filter((i) => !i.outcome).map((i) => i.fte))', async () => { await page.selectOption('[data-test=inv-trait]', 'SUCC'); await page.selectOption('[data-test=inv-fte]', '20'); await page.click('[data-panel=safety] [data-home=investigations] [data-act="safety.investigate"]'); });
-ok('Investigations: the open case shows as a case card', !!(await page.$('[data-home=investigations] [data-case]')));
+ok('Deep looks: the card lists the looks (they run by themselves)', !!(await page.$('[data-panel=safety] [data-home=investigations]')));
 ok('SAFETY › Incidents & cases: incident timeline and disclosure policy', !!(await page.$('[data-home=incidentTimeline]')) && !!(await page.$('[data-home=disclosure] [data-act^="disclosure."]')));
 for (const t of await tabsOf()) await check(`Safety tab ${t}`, 'store.tab.safety || ""', () => tabTo(t), 30).catch(() => {});
 await tabTo('risks');
@@ -2582,7 +2581,6 @@ await page.evaluate(() => {
   st.notify();
 });
 await closeModals();
-await page.evaluate(() => window.ai27v2.act('safety.investigate', { trait: 'SUCC', fte: 20 }));
 for (const l of LIMIT_DEFS.filter((x) => x.panel !== 'codex')) {
   if (limitSeen.has(l.id)) continue;
   if (l.id.startsWith('speed.')) { await hoverCollect('.topstrip2 [data-test=speed]'); continue; } // UB-5: research speed's limits sit in its L0 tooltip

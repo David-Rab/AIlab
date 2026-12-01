@@ -10,7 +10,7 @@
 // bundles (Standard / High / Critical) are gone: editing a rule changes the package.
 // Nothing here is a new cost: the preview runs the engine's own charging functions on the deployment before and after
 // each part (revenue and serving need of the product: worldfx/productView previewDeployments; internal: the control
-// protocol's compute on the monitors' line, departments/agents.ts monitorBudget; the review staff, safety/investigations
+// protocol's compute on the monitors' line, departments/agents.ts monitorBudget; the review staff, safety/lineProjects
 // safeguardFte; the Slowdown on the agents' work, safety/oversight.ts useControl). Part lines are increments, applied
 // in order, so they sum to the package's total. Stop rates are the act table's (believed), before → after.
 // Parts stay editable after (product.update safeguards, the control / review / lockdown verbs).
@@ -22,7 +22,7 @@ import { hypothetical, previewDeployments } from '../worldfx/productView';
 import { actTable, type ActTarget } from './actTable';
 import { BELIEF } from './safetyView';
 import { requiredSafeguards, type FrameworkCandidate } from './framework';
-import { safeguardFte } from './investigations';
+import { safeguardFte } from './lineProjects';
 import { useControl } from './oversight';
 import { CONTROL_SETTINGS, addSafeguard, controlOn, reviewOn, setControl, staffControlOn } from './safeguards';
 import { ITEM_ORDER } from '../../../data/v2/restraint';

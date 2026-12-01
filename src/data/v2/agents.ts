@@ -69,7 +69,7 @@ export const TRUST_EST_DEFAULT = 0.3;
 export const MONITOR_STD_POOL_SHARE = 0.2;
 
 /** Trusted to AI (one policy for all safety work, replacing per-agenda automation): the share of safety research and
- *  investigation work handed to the safety agents, 0–100% (model v3 E2 removed v2's 50% cap before P27: how much the
+ *  deep-look work handed to the safety agents, 0–100% (model v3 E2 removed v2's 50% cap before P27: how much the
  *  agents can do comes from their SAF_* coverage). */
 /** Share of the safety pool the safety agents get when Trusted to AI is turned on with none running [D]. */
 export const SAFETY_AGENT_DEFAULT_SHARE = 0.2;

@@ -58,7 +58,7 @@ export { lineMult, lineResultsPerYear, posteriorBand, safetyRe } from '../safety
 export { safetySpend, type SafetySpend, type SafetyNeedRow } from '../safety/spend';
 export { basePressure, plannedPressure, postPressure, signalPushes, storedBaseRows, successorPullView, versionPressure } from '../safety/pressureView';
 export type { FamilyId, ImitationView, PressureRow, PushTarget, RunPressure, SuccessorPartView, SuccessorPullView } from '../safety/pressureView';
-export { INV_FTE, INV_MAX_DAYS } from '../safety/investigations';
+export { DEEP_LOOK } from '../../../data/v2/agendas';
 export { safetyAgentVersion, safetyFleet, trustedShare } from '../safety/agents';
 export { lineLabour } from '../safety/lineProjects';
 // R7 internal agent packages (Lab › AI staff & needs).

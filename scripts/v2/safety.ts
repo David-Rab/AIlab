@@ -22,7 +22,7 @@ import { adoptFinishedResults } from '../../src/engine/v2/safety/results';
 import { goodhartTrain } from '../../src/engine/v2/safety/traits';
 import { safetyAgentVersion, safetyFleet, trustedShare } from '../../src/engine/v2/safety/agents';
 import { lineLabour, resetSafAllocation } from '../../src/engine/v2/safety/lineProjects';
-import { openInvestigation } from '../../src/engine/v2/safety/investigations';
+import { applyTrigger } from '../../src/engine/v2/safety/deepLooks';
 import { sampleHidden } from '../../src/engine/v2/world/hidden';
 import { Rng } from '../../src/engine/rng';
 import type { EngineSystem, GameStateV2, TraitId, TrainingRun } from '../../src/engine/v2/types';
@@ -217,8 +217,8 @@ const day900 = () => deserialize(readFileSync(join(FIXTURE_DIR, 'day900.json'), 
   const weak = safetyFleet(s, 'safetyRe');
   check(trustedShare(s) === 0.5 && weak.aiFte > 0 && weak.aiShare < 0.05, 'B3 the start model: Trusted to AI applies (no level gate), but low SAF coverage keeps the work AI does small', `work AI does ${(weak.aiShare * 100).toFixed(1)}%`);
   check(!act(s, 'agents.trusted', { share: 0.8 }) && s.player.policies.trustedToAI === 0.8, 'B3 Trusted to AI can be raised at any model level (no 50% cap)');
-  const r = openInvestigation(s, ctx, { kind: 'trait', versionId: v.id, trait: 'SCHEME' }, 10, {});
-  check(typeof r !== 'string', 'B3 investigations open with the safety agents on', String(typeof r === 'string' ? r : r.id));
+  const r = applyTrigger(s, ctx, { day: ctx.day, why: 'disagreement', versionId: v.id, traits: ['SCHEME'], depth: 1 });
+  check(!!r && r.aiShare === Math.round(safetyLabour(s).exp.A * 1000) / 1000, 'B3 deep looks open with the safety agents on (their AI share recorded)', r ? `${r.id} AI ${r.aiShare}` : 'none');
   if (v.build) v.build.dg += 6;
   resetSafAllocation(s);
   check(safetyFleet(s, 'safetyRe').aiShare > 10 * weak.aiShare && lineLabour(s, 'AG08').exp > 1.5, 'B3 a covering model does most of the handed work', `work AI does ${(safetyFleet(s, 'safetyRe').aiShare * 100).toFixed(0)}%`);
@@ -428,8 +428,8 @@ const day900 = () => deserialize(readFileSync(join(FIXTURE_DIR, 'day900.json'), 
   nv.design = { ...v0.design, safety: 'heavy' } as typeof v0.design;
   const run = { id: 'RVH8', kind: 'post', name: 'post', startDay: 0, flopNeeded: 1, flopDone: 1, poolShare: 0.1, cashCost: 0, status: 'done', baseId: v0.baseId, post: nv.design } as unknown as TrainingRun;
   applyRunToTraits(s, makeCtx(s), run, nv);
-  const dl = s.player.safety.deepLooks;
-  check(dl.length === 1 && dl[0].versionId === 'VH8' && dl[0].why === 'heavy safety training', 'H8 heavy safety training leaves one deep-look record on the new model', JSON.stringify(dl));
+  const dl = s.player.safety.lookAsks;
+  check(dl.length === 1 && dl[0].versionId === 'VH8' && dl[0].why === 'heavy', 'H8 heavy safety training leaves one deep-look ask on the new model', JSON.stringify(dl));
   check(!Object.keys(s.flags).some((k) => k.includes('audit')) && !(alignOf(s, 'VH8').beliefs.AF?.evidence ?? []).some((e) => e.source.startsWith('audit')), 'H8 no hidden audit flag or reading');
 }
 

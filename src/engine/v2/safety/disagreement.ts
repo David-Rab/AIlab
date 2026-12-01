@@ -8,7 +8,8 @@
 //    (|a − b| > DISAGREE_Z·√(σa² + σb²)) it is a disagreement: recorded once per (model, trait, pair) in
 //    SafetyDept.disagreements: one of them is wrong, the player is not told which. Trust does not move on a
 //    disagreement (CAL2-S, decision 10: the automatic DISAGREE_DROP cut was deleted as an unsourced effect on beliefs);
-//    the record feeds the chip and the framework / case hook, and a validation measures which instrument is wrong.
+//    the record feeds the chip and a deep look (once per record; a look's own readings fire none: deepLooks.ts), and a
+//    validation measures which instrument is wrong.
 // 2. VALIDATION (validation.ts completeValidation) sets the trust factor on the validated model to measured ÷ believed.
 // RF-S5: trust is per model (instruments.ts trustOf): a model with no entry reads the last validated model's.
 //    A rigged (sabotaged) instrument is exposed there only when humans ran the job: an AI-assisted validation of it
@@ -21,7 +22,7 @@ import { deBiased } from './beliefs';
 
 const FAMILIES: readonly ToolFamily[] = ['BB', 'COT', 'WB', 'OR'];
 
-/** The instrument kind and family of a belief-evidence source "<use>/<family>[/<eval id>]" (null for a case verdict). */
+/** The instrument kind and family of a belief-evidence source "<use>/<family>[/<eval id>]" (null when it has none). */
 export function readingOf(source: string): { kind: InstrumentKind; family: ToolFamily } | null {
   const [use, family] = source.split('/') as [string, ToolFamily | undefined];
   if (!family || !FAMILIES.includes(family)) return null;
@@ -72,7 +73,7 @@ export function noteReading(s: GameStateV2, v: ModelVersion, trait: TraitId, e: 
     const dept = s.player.safety;
     const list = (dept.disagreements ??= []);
     if (list.some((d) => d.model === v.id && d.trait === trait && pairKey(d.a, d.b) === key)) continue;
-    const d: Disagreement = { day: e.day, model: v.id, trait, a: other, b: me };
+    const d: Disagreement = { day: e.day, model: v.id, trait, a: other, b: me, ...(e.source.startsWith('look/') ? { look: true as const } : {}) };
     list.push(d);
     if (list.length > DISAGREE_CAP) list.splice(0, list.length - DISAGREE_CAP);
     out.push(d);

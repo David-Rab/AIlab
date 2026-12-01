@@ -11,8 +11,8 @@
 //             (writeSabotageOdds) and research applies them in its own tests (models/research.ts): the engineers' AI
 //             rigs AI-run test readings (uncaught → a weak result adopted with its estimate too high, a corrupted-tool
 //             foothold on the item), the scientists' AI proposes duds (uncaught → the project reads "nothing found");
-//             caught → an internal incident (readTamperLog) and the honest result stands. Per investigation: uncaught →
-//             a corrupted case. SAFMECH: targeted: only work that would expose the saboteur's own tendencies, × that
+//             caught → an internal incident (readTamperLog) and the honest result stands. Per deep look (lookTamper):
+//             uncaught → its readings on the saboteur's traits read low and it locates nothing. SAFMECH: targeted: only work that would expose the saboteur's own tendencies, × that
 //             threat (below).
 //   STEER     per adopted capability result (the research log, read by readAdoptedResults): uncaught → the result is built in
 //             toward the model's ends: its OOM join a hidden steered stock that adds STEER_S4 per OOM to the TRUE CoT
@@ -26,8 +26,7 @@
 //             compute (subtracted from the lab's usable compute).
 // Uncaught SAFSAB (an adopted rigged result), SUCCSTEER, BACKDOOR and HIDCOMP acts leave footholds; a caught act prompts a
 // sweep for its lineage's hidden footholds of that kind.
-// Draws are hashes of (seed, day, act, key) except in investigations (the safety stream, as E2's draws), so no other RNG
-// stream moves. Caught counts and STEER's steered stock live in flags (`ws2.covert.<act>.*`, engine
+// Draws are hashes of (seed, day, act, key), so no RNG stream moves. Caught counts and STEER's steered stock live in flags (`ws2.covert.<act>.*`, engine
 // only); every other uncaught act is a foothold (state).
 import { ACTS, COVERT_IDS, STEER_S4, type CovertActId } from '../../../data/v2/danger';
 import { AGENDA_BY_ID } from '../../../data/v2/agendas';
@@ -132,6 +131,8 @@ export function covertRecord(s: GameStateV2, act: CovertActId): { n: number; sev
 // project's output reads (SPEC-HARM §4).
 /** Misaligned tendencies a saboteur wants unseen (the traits marked `difficulty` in data/v2/traits.ts). */
 const HIDE: readonly TraitId[] = TRAITS_V2.filter((t) => t.difficulty).map((t) => t.id);
+/** The traits a saboteur wants unseen: a tampered deep look reads them low (SPEC-LEVERS §4.2). */
+export const SABOTEUR_TRAITS = HIDE;
 
 /** Share of model v's misaligned tendencies (by their level) that work covering `traits` would expose (0–1). `x` reads a
  *  trait level: the TRUE traits by default (engine), the lab's estimates for previews. */
@@ -242,6 +243,26 @@ export function noteRiggedAdoption(s: GameStateV2, ctx: SystemCtx, ref: string, 
   const j = jobAct(s, 'safetyRe');
   const fh = j ? noteCovert(s, ctx, j.v, j.t, 'uncaught', covertDraw(s, `SAFSAB:${key}:sev`), ref) : undefined;
   if (fh) fh.size = size;
+}
+
+/**
+ * SAFSAB on a deep look (SPEC-LEVERS §4.2): the look's AI-done `share` is one safety work item the safety engineers'
+ * model may sabotage, × the look's threat to it (caseThreat: a look on its own lineage, by the share of its misaligned
+ * tendencies the look's traits cover), watched by spot-checks of tests. One hash draw keyed by the look: caught → an
+ * internal incident and a sweep (landOutcome); uncaught → the look is tampered (the caller biases its readings and finds
+ * nothing) and E5's silent-harm count.
+ */
+export function lookTamper(s: GameStateV2, ctx: SystemCtx, target: ModelVersion, traits: readonly TraitId[], share: number, key: string): ActOutcome {
+  const v = safetyAgentVersion(s, 'safetyRe');
+  const t = v ? safetySabotage(s, share, caseThreat(s, target, traits)) : undefined;
+  if (!v || !t) return 'none';
+  const outcome = covertOutcome(t, covertDraw(s, `SAFSAB:${key}`));
+  if (outcome === 'caught') noteCovert(s, ctx, v, t, 'caught', covertDraw(s, `SAFSAB:${key}:sev`));
+  if (outcome === 'uncaught') {
+    setFlag(s, 'uncaughtInternal', flagNum(s, 'uncaughtInternal') + 1);
+    setFlag(s, covertFlag('SAFSAB', 'looks'), flagNum(s, covertFlag('SAFSAB', 'looks')) + 1);
+  }
+  return outcome;
 }
 
 // ───────────────────────────── R&D parts (STEER, SUCCSTEER) ─────────────────────────────
@@ -375,9 +396,9 @@ export function covertDanger(s: GameStateV2): CovertTerms[] {
   return [...(saf ? [saf] : []), ...partTerms(s, 'STEER'), ...partTerms(s, 'SUCCSTEER'), ...fleetCovertTerms(s)];
 }
 
-/** The lab's estimate of SAFSAB attempts per safety work item of which AI does `share` (previews: Trusted to AI,
- *  Investigate): the same terms on the belief view, × `threat` (SAFMECH: the believed threat of the work, from the
- *  lab's estimates: believedResultThreat, believedCaseThreat). */
+/** The lab's estimate of SAFSAB attempts per safety work item of which AI does `share` (previews: Trusted to AI): the
+ *  same terms on the belief view, × `threat` (SAFMECH: the believed threat of the work, from the
+ *  lab's estimates: believedResultThreat). */
 export function believedSabotage(s: GameStateV2, share: number, threat = 1): number {
   const v = safetyAgentVersion(s, 'safetyRe');
   if (!v || share <= 0) return 0;
@@ -402,17 +423,7 @@ export function believedResultThreat(s: GameStateV2): number {
   return sum / ags.size;
 }
 
-/** SAFMECH: the lab's estimate of a case's threat to the safety model: a case on the safety model's own lineage, on
- *  `traits`, threatens it by those traits' share of its believed misaligned tendencies; a case on another lineage 0.
- *  Beliefs only. */
-export function believedCaseThreat(s: GameStateV2, versionId: string, traits: readonly TraitId[]): number {
-  const v = safetyAgentVersion(s, 'safetyRe');
-  const target = versionById(s, versionId);
-  if (!v || !target || lineageOf(s, target) !== lineageOf(s, v)) return 0;
-  return sabotageThreat(s, v, traits, (t) => alignOf(s, v.id).beliefs[t]?.est ?? 0);
-}
-
-/** SAFMECH: the TRUE threat of a case on `target` (its lineage) and `traits` to the safety model (engine only). */
+/** SAFMECH: the TRUE threat of a deep look on `target` (its lineage) and `traits` to the safety model (engine only). */
 export function caseThreat(s: GameStateV2, target: ModelVersion, traits: readonly TraitId[]): number {
   const v = safetyAgentVersion(s, 'safetyRe');
   return v && lineageOf(s, target) === lineageOf(s, v) ? sabotageThreat(s, v, traits) : 0;

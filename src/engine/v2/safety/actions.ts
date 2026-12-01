@@ -5,20 +5,15 @@ import { CONTROL_SETTINGS, LOCKDOWN_COLLUSION_MULT, LOCKDOWN_SLOWDOWN, addSafegu
 import { controlSettingPreviews } from './readoutsSafeguards';
 import { TECHNIQUE_BY_ID } from '../../../data/v2/techniques';
 import { PRODUCT_DEFS } from '../../../data/v2/features';
-import { CRITICAL_TRAITS, TRAIT_BY_ID, TRAIT_IDS } from '../../../data/v2/traits';
+import { TRAIT_BY_ID, TRAIT_IDS } from '../../../data/v2/traits';
 import { evalDaysFor } from '../models/evals';
 import { internalVersion } from '../models/labs';
-import type { ActionDef, AgendaId, ControlSetting, CostLine, GameStateV2, OwnedItem, ResponseKind, RLFamily, TraitId } from '../types';
+import type { ActionDef, AgendaId, ControlSetting, CostLine, GameStateV2, ResponseKind, RLFamily, TraitId } from '../types';
 import { RL_FAMILY_IDS } from '../../../data/v2/runDesign';
 import { clamp01, versionById } from './common';
-import { oomOfLevel } from '../core/capScale';
-import { safetyLabour } from '../departments/workfit';
 import { lineResultsPerYear } from './agendas';
-import { believedCaseThreat, believedSabotage } from './covert';
 import { publishResult } from './results';
 import { spillMoves } from '../npc/shocks';
-import { caseComputeScale } from './lineProjects';
-import { CASE_WORK, INV_FTE, INV_MAX_DAYS, caseDailyWork, casePreview, closeInvestigation, corruptOdds, defaultTools, caseRoom, openInvestigation, ownedTools } from './investigations';
 import {
   DISCLOSURE_POLICIES, RESPONSE_INFO, UNDO_RESPONSES, applyResponse,
   hardenFamily, methodChoice, mustReport, responseOptions, responseTrait, restrictTargets,
@@ -37,16 +32,14 @@ import { FRAMEWORK_BELIEF_SLACK, FRAMEWORK_LEVEL_SLACK } from '../../../data/v2/
 import { worldFrameworkRules } from './framework';
 import { redFlagLine } from '../events/catalog/safety';
 import { METHOD_BY_ID, methodQRange, ownedMethods } from './methods';
-import { believedPenalty, combineTools } from './detection';
 import { removalPreview } from './footholdDetection';
 import { RESTRICT, controlDangerDelta, controlReadout, restrictDangerDelta } from './dangerView';
 import { VAL_DAYS, VAL_N } from '../../../data/v2/agendas';
 import { canValidate, humanRun, isMethod, jobEngineers, queueValidation, sampleRange, validationOf, validationRange } from './validation';
-import { coverageOf, familyOf, instrumentName, instrumentStrength, instruments, ownedInstrument, programmeOf } from './instruments';
+import { instrumentName, instruments, ownedInstrument } from './instruments';
 import { believedSpotCatch, spotCheckChosen, spotCheckFte } from './workPackage';
 import { safetyAgentVersion } from './agents';
 import { SUITE_ACTIONS, suiteWorkBlock } from '../models/suites';
-import { aligned } from './align';
 
 type P = Record<string, number | string | boolean>;
 type Preview = { costs: CostLine[]; gains: CostLine[]; exposure: CostLine[] };
@@ -55,113 +48,6 @@ const r2 = (x: number) => Math.round(x * 100) / 100;
 const str = (p: P, k: string): string | undefined => (typeof p[k] === 'string' ? (p[k] as string) : undefined);
 const num = (p: P, k: string): number | undefined => (typeof p[k] === 'number' ? (p[k] as number) : undefined);
 const isTrait = (x: string | undefined): x is TraitId => !!x && (TRAIT_IDS as string[]).includes(x);
-
-/** Default investigation target: the internal model's critical trait with the highest believed level. */
-function defaultTarget(s: GameStateV2): { versionId: string; trait: TraitId } | undefined {
-  const v = internalVersion(s);
-  if (!v) return undefined;
-  return { versionId: v.id, trait: responseTrait(s, v) };
-}
-
-/** F6e / RF-S12: the case's believed reliability (caseReliability's rule at BELIEVED strength and penalty on the measured
- *  level, the default tools or the chosen ones) and its engineer-days a day (caseDailyWork at the engineers asked and
- *  the compute the needs list would grant). */
-function caseOutlook(s: GameStateV2, versionId: string, traits: TraitId[], tools: OwnedItem[], fte: number, computeServed: number): { reliability: number; perDay: number } {
-  const v = versionById(s, versionId);
-  const perDay = caseDailyWork(s, fte, computeServed);
-  if (!v) return { reliability: 0, perDay };
-  const L = v.evals.measuredL ?? 0;
-  const x = oomOfLevel(s.hidden.timeline, L);
-  let g = 0;
-  for (const k of traits) g = Math.max(g, combineTools(tools.map((t) => ({ agenda: programmeOf(t), d: coverageOf(t, k) * instrumentStrength(s, t, x, true) * believedPenalty(s, aligned(s, v), k, familyOf(t), L) }))));
-  return { reliability: g, perDay };
-}
-
-/** SR-17 / RF-S12: the case job's preview lines (investigations.casePreview at believed reliability): which instruments,
- *  how long, what it can find, and each verdict's belief width after if the instruments are as reliable as believed. */
-function caseGains(s: GameStateV2, versionId: string, traits: TraitId[], tools: OwnedItem[], fte: number, granted: number, o: { reliability: number; perDay: number }, on: string): CostLine[] {
-  const cp = casePreview(s, versionById(s, versionId), traits, tools, fte, granted, o.perDay, o.reliability);
-  const when = cp.done >= 1 - 1e-9 ? `done in ~${cp.days} d` : `${Math.round(cp.done * 100)}% done when it stops at ${INV_MAX_DAYS} d`;
-  const out: CostLine[] = [
-    { currency: 'alignment', amount: r2(cp.reliability), unit: 'reliability', target: `on ${on}: these instruments together catch about ${Math.round(cp.reliability * 100)}% (believed); ${CASE_WORK} engineer-days of work, ${when} (estimate); ${Math.round(cp.h100e).toLocaleString()} H100e` },
-    { currency: 'alignment', amount: cp.instruments.length, unit: cp.instruments.length === 1 ? 'instrument' : 'instruments', target: cp.instruments.map((i) => `${i.name} (${i.family}${i.reads.length ? `: ${i.reads.join(', ')}` : ': reads none of the targets'})`).join('; ') },
-  ];
-  for (const r of cp.ranges) {
-    if (!r.now) continue;
-    out.push({ currency: 'alignment', amount: r2(r.now.sd - r.confirmed), unit: `${r.trait} ±`, target: `believed ${r.now.est.toFixed(2)} ± ${r.now.sd.toFixed(2)} → about ± ${r.confirmed.toFixed(2)} if it confirms, ± ${r.benign.toFixed(2)} if it clears, ± ${r.inconclusive.toFixed(2)} if inconclusive (if your instruments are as reliable as believed; estimate)` });
-  }
-  for (const f of cp.canFind) out.push({ currency: 'alignment', amount: 0, unit: 'can find', target: f });
-  return out;
-}
-
-const INVESTIGATE: ActionDef = {
-  id: 'safety.investigate', verb: 'respond', system: 'safety', sphere: 'safety', owner: 'WS2', title: 'Open case',
-  available: (s) => caseRoom(s, INV_FTE[0]) > 1e-9 || 'No safety research engineers left for a case at its place in the needs order',
-  preview(s, p) {
-    const fte = Math.max(INV_FTE[0], Math.min(INV_FTE[1], num(p, 'fte') ?? 15));
-    const inc = str(p, 'incidentId') ? s.player.safety.incidents.find((i) => i.id === str(p, 'incidentId')) : undefined;
-    const t = defaultTarget(s);
-    const versionId = inc?.versionId ?? str(p, 'versionId') ?? t?.versionId ?? '';
-    const misuse = inc?.apparent === 'misuse';
-    const trait = isTrait(str(p, 'trait')) ? (str(p, 'trait') as TraitId) : inc && !misuse ? (inc.apparent as TraitId) : t?.trait ?? 'SCHEME';
-    // F6e: the case's real terms (investigations.ts): its traits (the critical set for a misuse incident), its
-    // tools (the chosen ones, else every unlocked detector covering them), its compute share of the safety pool.
-    const traits = misuse ? [...CRITICAL_TRAITS] : [trait];
-    const cs = clamp01(num(p, 'computeShare') ?? 0.05);
-    const ids = str(p, 'tools')?.split(',').filter(Boolean);
-    const tools = ownedTools(s, ids?.length ? ids : defaultTools(s, traits));
-    const csScale = caseComputeScale(s, cs); // SR-21: the cases' compute need, filled in the safety needs list's order
-    const o = caseOutlook(s, versionId, traits, tools, fte, csScale);
-    // Share of the case's work AI does (safety experiments, model v3 E2): what a sabotaging model can corrupt; model v3
-    // E7: its sabotage attempts on that share (covert.ts SAFSAB, from beliefs and the measured level) × (1 − the tools'
-    // verifiability), the odds resolveInvestigation draws.
-    const ai = safetyLabour(s).exp.A;
-    const pc = ai > 0.005 ? corruptOdds(believedSabotage(s, ai, believedCaseThreat(s, versionId, traits)), tools) : 0;
-    const on = misuse ? 'the critical traits (misuse incident)' : TRAIT_BY_ID[trait]?.name ?? trait;
-    return {
-      costs: [
-        { currency: 'staffTime', amount: fte, target: `safety research engineers until its work is done (≤ ${INV_MAX_DAYS} d; before validation jobs in the default order)` },
-        { currency: 'compute', amount: cs, target: csScale < 1 ? `of the safety compute pool (gets ${Math.round(cs * csScale * 1000) / 10}%: the monitors come first)` : 'of the safety compute pool' },
-      ],
-      gains: tools.length ? caseGains(s, versionId, traits, tools, fte, cs * csScale, o, on) : [{ currency: 'alignment', amount: 0, target: 'no owned instrument reads this: the case cannot open' }],
-      exposure: pc > 0 ? [{ currency: 'alignment', amount: -1, unit: 'case', probability: pc, target: 'conclusion corrupted by sabotaging safety AI (reads benign or inconclusive; estimate)' }] : [],
-    };
-  },
-  apply(s, ctx, p) {
-    const fte = Math.max(INV_FTE[0], Math.min(INV_FTE[1], num(p, 'fte') ?? 15));
-    const tools = str(p, 'tools')?.split(',').filter(Boolean);
-    const opts = { tools, computeShare: num(p, 'computeShare') };
-    const incId = str(p, 'incidentId');
-    let r;
-    if (incId) r = openInvestigation(s, ctx, { kind: 'incident', incidentId: incId }, fte, opts);
-    else {
-      const t = defaultTarget(s);
-      const versionId = str(p, 'versionId') ?? t?.versionId;
-      const trait = isTrait(str(p, 'trait')) ? (str(p, 'trait') as TraitId) : t?.trait;
-      if (!versionId || !trait) return 'Open case: no model to look into.';
-      r = openInvestigation(s, ctx, { kind: 'trait', versionId, trait }, fte, opts);
-    }
-    if (typeof r === 'string') return `Case not opened: ${r}.`;
-  },
-};
-
-const CLOSE_CASE: ActionDef = {
-  id: 'safety.closeCase', verb: 'respond', system: 'safety', sphere: 'safety', owner: 'WS2', title: 'Close case',
-  available: (s) => s.player.safety.investigations.some((i) => !i.outcome) || 'No open case',
-  preview(s, p) {
-    const inv = s.player.safety.investigations.find((i) => i.id === str(p, 'id')) ?? s.player.safety.investigations.find((i) => !i.outcome);
-    return {
-      costs: [{ currency: 'alignment', amount: r2(1 - (inv?.progress ?? 0)), target: `of the case's work not done: its verdict counts for ${Math.round((inv?.progress ?? 0) * 100)}% of a full one` }],
-      gains: [{ currency: 'staffTime', amount: inv?.fte ?? 0, target: 'safety research engineers freed' }],
-      exposure: [],
-    };
-  },
-  apply(s, ctx, p) {
-    const id = str(p, 'id') ?? s.player.safety.investigations.find((i) => !i.outcome)?.id;
-    const err = id ? closeInvestigation(s, ctx, id) : 'No case';
-    if (err) return `Close case: ${err}.`;
-  },
-};
 
 const RESPONSE_KINDS = Object.keys(RESPONSE_INFO) as ResponseKind[];
 
@@ -805,6 +691,6 @@ const WHISTLEBLOWER_CHANNEL: ActionDef = simpleAction({
   },
 });
 
-export const SAFETY_ACTIONS: ActionDef[] = [INVESTIGATE, CLOSE_CASE, RESPOND, DISCLOSE, DISCLOSURE_POLICY, PUBLISH, POLICY, PLEDGE, PAUSE_TRAINING, STOP_MODEL, FRAMEWORK_EVALS, FRAMEWORK_RULE, FRAMEWORK_OVERRIDE, SAFEGUARD_PACKAGE, CONTROL_SETTING, VALIDATE, VALIDATION_POLICY, METHOD_POLICY, SPOT_CHECK, PREDEPLOY_TESTING, PUBLISH_FRAMEWORK, WHISTLEBLOWER_CHANNEL];
+export const SAFETY_ACTIONS: ActionDef[] = [RESPOND, DISCLOSE, DISCLOSURE_POLICY, PUBLISH, POLICY, PLEDGE, PAUSE_TRAINING, STOP_MODEL, FRAMEWORK_EVALS, FRAMEWORK_RULE, FRAMEWORK_OVERRIDE, SAFEGUARD_PACKAGE, CONTROL_SETTING, VALIDATE, VALIDATION_POLICY, METHOD_POLICY, SPOT_CHECK, PREDEPLOY_TESTING, PUBLISH_FRAMEWORK, WHISTLEBLOWER_CHANNEL];
 
 

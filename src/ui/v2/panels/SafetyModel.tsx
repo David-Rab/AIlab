@@ -10,10 +10,10 @@ import { RISK_FAMILIES } from '../../../data/v2/agents';
 import { TRAIT_BY_ID, TRAIT_IDS } from '../../../data/v2/traits';
 import {
   beliefSources, chanceCertainty, dateOf, fmtDate, frameworkLine, HIDDEN_GOAL_TRAITS, instrumentHasReading, instrumentReliability, isUnknown, riskFamilies, testsVsUse,
-  traitCase, traitEvidence, versionById,
+  traitEvidence, versionById,
 } from '../../../engine/v2';
 import type { EvidenceKind, GameStateV2, ModelVersion, TraitEvidence, TraitId } from '../../../engine/v2';
-import { ActBtn, Term, Tip, TipCard } from '../ui';
+import { Term, Tip, TipCard } from '../ui';
 import { store } from '../store';
 import { Ref } from '../kit';
 import * as F from '../fmt';
@@ -51,7 +51,7 @@ function RBar({ est, lo, hi, line, big }: { est: number; lo: number; hi: number;
 
 const KIND_CHIP: { k: EvidenceKind; label: string; icon: typeof ClipboardCheck }[] = [
   { k: 'tests', label: 'tests', icon: ClipboardCheck }, { k: 'reasoning', label: 'reasoning', icon: MessageSquareText },
-  { k: 'internals', label: 'internals', icon: ScanEye }, { k: 'realUse', label: 'in use', icon: Activity }, { k: 'case', label: 'case', icon: Search },
+  { k: 'internals', label: 'internals', icon: ScanEye }, { k: 'realUse', label: 'in use', icon: Activity }, { k: 'look', label: 'deep look', icon: Search },
 ];
 const KIND_WORD: Record<string, string> = { tests: 'Tests (alignment evals and behavioural tests)', reasoning: 'Reasoning readers', internals: 'Internals readings', realUse: 'Real-use logs', case: 'Case verdicts', external: 'External evaluation', formal: 'Formal checks' };
 
@@ -211,16 +211,13 @@ function SourcesCard({ s, v, onCase }: { s: GameStateV2; v: ModelVersion; onCase
 
 // ───────── the evidence drawer (L2) ─────────
 
-const EV_ICON: Record<EvidenceKind, typeof ClipboardCheck> = { start: GitBranch, tests: ClipboardCheck, reasoning: MessageSquareText, internals: ScanEye, formal: ClipboardCheck, realUse: Activity, case: Search, external: ClipboardCheck };
-const FTES = [5, 10, 15, 20, 30, 40];
+const EV_ICON: Record<EvidenceKind, typeof ClipboardCheck> = { start: GitBranch, tests: ClipboardCheck, reasoning: MessageSquareText, internals: ScanEye, formal: ClipboardCheck, realUse: Activity, look: Search, external: ClipboardCheck };
 
 function EvidenceBody({ s, v, t, e }: { s: GameStateV2; v: ModelVersion; t: TraitId; e: TraitEvidence }) {
-  const [fte, setFte] = useState(10);
   const flip = !!FLIP[t];
   const x = shown(e, t);
   const ir = useMemo(() => instrumentReliability(s, v.id), [s, store.version, v.id]);
   const inst = ir.rows.filter((r) => r.reads.includes(t));
-  const cs = useMemo(() => traitCase(s, v, t, fte), [s, store.version, v, t, fte]);
   const P = (z: number) => `${Math.max(0, Math.min(100, z * 100))}%`;
   const unk = isUnknown(x.lo, x.hi);
   const wide = e.rows.filter((r) => r.kind !== 'start' && r.weight < 0.05).length;
@@ -282,27 +279,8 @@ function EvidenceBody({ s, v, t, e }: { s: GameStateV2; v: ModelVersion; t: Trai
       <div className="card2 sfm-dc">
         <div className="sfm-cap">Learn more</div>
         <div className="sfm-lm">
-          <div>
-            <b className="w"><Term id="investigation">Open a case</Term></b>: {t === 'SCHEME' ? `"Is ${v.name} scheming?"` : `${tname(t)} in ${v.name}`}
-            <div className="t3 small">{cs.instruments.length ? `${cs.instruments.join(', ')}: ${cs.kinds} independent kind${cs.kinds > 1 ? 's' : ''}${cs.kinds >= 2 ? ', so it can also catch a false instrument and look for footholds' : '; it can also look for footholds'}` : 'no instrument you own reads it: a case cannot open'}</div>
-          </div>
-          <div className="sfm-lmr">
-            <span className="row-i">
-              <Tip content={() => <TipCard title={<Term id="caseStaffing">Case staffing</Term>} value={`${fte} engineers`}>Safety research engineers on the case: more finish sooner.</TipCard>}>
-                <select className="text-input sfm-sel" data-test="case-fte" value={fte} onChange={(ev) => setFte(Number(ev.target.value))}>{FTES.map((n) => <option key={n} value={n}>{n} engineers</option>)}</select>
-              </Tip>
-              <ActBtn id="safety.investigate" testId="trait-case" params={{ versionId: v.id, trait: t, fte }} icon={Search} label="Open case" primary />
-            </span>
-            <Tip content={() => <TipCard title={<Term id="investigation">Case</Term>} rows={[
-              { label: 'Time', value: cs.done < 1 ? `${F.pct(cs.done)} done by ${cs.days} d` : `~${cs.days} d` },
-              { label: 'Engineers', value: String(cs.fte) },
-              { label: 'Compute', value: `${F.h100e(cs.h100e)} H100e` },
-              { label: 'Instruments together catch', value: `~${F.pct(cs.reliability)} (believed)` },
-              { label: 'AI share of the work', value: F.pct(cs.aiShare) },
-            ]} footer="Estimate from your beliefs about the instruments.">What the case would take at this staffing.</TipCard>}>
-              <span className="mono t2 small" data-test="case-cost">~{cs.days} d · {cs.fte} engineers · {F.h100e(cs.h100e)} H100e</span>
-            </Tip>
-          </div>
+          <div><b className="w"><Term id="investigation">Deep look</Term></b>: runs by itself on {v.name} after a serious or surprising incident, a disagreement between your instruments or a suspected foothold<div className="t3 small">it reads the model with every instrument you own</div></div>
+          <div className="sfm-lmr" />
           <div><b className="w"><Term id="realUseLogs">Real-use logs</Term></b>: watch {v.name}&apos;s work with a monitor<div className="t3 small">compares what it does in use with what it does in tests</div></div>
           <div className="sfm-lmr"><Ref id="agentMonitor" to={TAB('safeguards')}>Monitors</Ref></div>
         </div>

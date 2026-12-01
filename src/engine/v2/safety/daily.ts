@@ -18,7 +18,7 @@ import { footholdsStep } from './footholdDetection';
 import { frameworkOf, refreshFramework } from './framework';
 import { rollEscape, rollSiteActs, tickTimers } from './incidents';
 import { markRead, safetyInputs } from './inputs';
-import { investigationsStep } from './investigations';
+import { deepLooksStep } from './deepLooks';
 import { autoApplyPackages } from './packages';
 import { disclosureStep } from './responses';
 import { learnRealism } from './realism';
@@ -69,7 +69,7 @@ function readFinishedEvals(s: GameStateV2, ctx: SystemCtx): void {
 export function readings(s: GameStateV2, ctx: SystemCtx): void {
   readFinishedEvals(s, ctx);
   if (ctx.day % 7 === 0) runtimeMonitoring(s, ctx);
-  investigationsStep(s, ctx);
+  deepLooksStep(s, ctx);
   if (ctx.day % 7 === 0) learnRealism(s);
 }
 

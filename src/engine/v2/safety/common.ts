@@ -80,7 +80,7 @@ export function newIncidentId(s: GameStateV2): string {
 export function pushIncident(s: GameStateV2, inc: Incident): void {
   s.player.safety.incidents.push(inc);
   if (s.player.safety.incidents.length > 200) {
-    const drop = s.player.safety.incidents.findIndex((i) => i.status !== 'open' && i.status !== 'investigating');
+    const drop = s.player.safety.incidents.findIndex((i) => i.status !== 'open');
     if (drop >= 0) s.player.safety.incidents.splice(drop, 1);
   }
 }
