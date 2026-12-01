@@ -78,20 +78,23 @@ export function ruleTriggered(s: GameStateV2, rule: FrameworkRule, v: ModelVersi
 /** The candidate's safeguards a deploy rule checks. */
 export interface FrameworkCandidate { restraint?: Restraint<ProductItems> }
 
+/** Whether a rule's required safeguard `g` is met: a deploy rule on the candidate's resolved items, a training rule on the AI
+ *  staff's (with no live internal deployment there is no internal AI work to guard: control and review count as met). */
+function safeguardMet(s: GameStateV2, g: FrameworkRule['safeguards'][number], holds: FrameworkRule['holds'], cand?: FrameworkCandidate): boolean {
+  const items = cand?.restraint ? productItems(s, cand.restraint) : undefined;
+  if (g === 'classifiers') return items?.misuse === 'classifiers' || items?.misuse === 'hardened';
+  if (g === 'hardened') return items?.misuse === 'hardened';
+  if (holds === 'deploy') return g === 'control' && !!items && items.control !== 'off';
+  if (!liveInternal(s).length) return true;
+  return g === 'control' ? staffItems(s).control !== 'off' : staffItems(s).review;
+}
+
 /** Requirements of `rule` not met for `v` (deploy rules: on the candidate deployment; training rules: on the lab's live
  *  internal deployments; RF-S13c: with none there is no internal AI work to guard, so control / review count as met).
  *  Labels in player language. */
 export function missingFor(s: GameStateV2, rule: FrameworkRule, v: ModelVersion, cand?: FrameworkCandidate): string[] {
   const out: string[] = [];
-  const internal = liveInternal(s);
-  for (const g of rule.safeguards) {
-    const items = cand?.restraint ? productItems(s, cand.restraint) : undefined;
-    const ok = g === 'classifiers' ? items?.misuse === 'classifiers' || items?.misuse === 'hardened'
-      : g === 'hardened' ? items?.misuse === 'hardened'
-      : g === 'control' ? (rule.holds === 'deploy' ? !!items && items.control !== 'off' : !internal.length || staffItems(s).control !== 'off')
-      : rule.holds === 'deploy' ? false : !internal.length || staffItems(s).review;
-    if (!ok) out.push(SAFEGUARD_NEED_LABEL[g]);
-  }
+  for (const g of rule.safeguards) if (!safeguardMet(s, g, rule.holds, cand)) out.push(SAFEGUARD_NEED_LABEL[g]);
   for (const e of rule.evidence) {
     const ok = e === 'suite' ? v.evals.suiteDay !== undefined : externallyEvaluated(v);
     if (!ok) out.push(EVIDENCE_NEED_LABEL[e]);

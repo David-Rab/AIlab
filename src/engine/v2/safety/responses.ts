@@ -151,6 +151,21 @@ export function restrictTargets(s: GameStateV2, v: ModelVersion, inc?: Incident)
 }
 
 
+/** The control protocol on a model: its products' and, when any AI staff job runs it, the AI staff's (one protocol for the staff). */
+function switchControl(s: GameStateV2, v: ModelVersion, on: boolean): string | undefined {
+  const deps = s.player.deployments.filter((d) => d.versionId === v.id && d.status !== 'withdrawn' && d.channel !== 'open' && d.channel !== 'internal' && controlOn(s, d) !== on);
+  const staff = AGENT_USES.some((u) => agentVersion(s, u)?.id === v.id) && staffControlOn(s) !== on;
+  if (!deps.length && !staff) return on ? 'Model is not deployed' : 'No control layer on this model';
+  for (const d of deps) setControl(s, d, on, labControlSetting(s));
+  if (staff) setStaffControl(s, on ? labControlSetting(s) : 'off');
+  return undefined;
+}
+/** A rolled-back model's watcher seats (AI staff jobs and products) pass to its checkpoint. */
+function repointWatchers(s: GameStateV2, from: string, to: string) {
+  for (const u of AGENT_USES) if (staffWatcher(s, u) === from) setStaffWatcher(s, u, to);
+  for (const d of s.player.deployments) if (productWatcher(d) === from) setProductWatcher(d, to);
+}
+
 export interface ResponseOpts { trait?: TraitId; techniqueId?: string; /** removeFoothold: the located foothold. */ footholdId?: string; /** patchSignal (SR-16): the RL family to fix. */ family?: RLFamily }
 
 /**
@@ -199,21 +214,10 @@ export function applyResponse(s: GameStateV2, ctx: SystemCtx, kind: ResponseKind
       for (const d of deps) removeSafeguard(s, d, 'restrict');
       break;
     }
-    case 'addControl': {
-      // Products on the model, and the AI staff's restraint when any of its jobs runs it (the protocol is the staff's, one).
-      const deps = s.player.deployments.filter((d) => d.versionId === v.id && d.status !== 'withdrawn' && d.channel !== 'open' && d.channel !== 'internal');
-      const staff = AGENT_USES.some((u) => agentVersion(s, u)?.id === v.id);
-      if (!deps.length && !staff) return 'Model is not deployed';
-      for (const d of deps) setControl(s, d, true, labControlSetting(s));
-      if (staff) setStaffControl(s, labControlSetting(s));
-      break;
-    }
+    case 'addControl':
     case 'removeControl': {
-      const deps = s.player.deployments.filter((d) => d.versionId === v.id && d.status !== 'withdrawn' && d.channel !== 'internal' && controlOn(s, d));
-      const staff = staffControlOn(s) && AGENT_USES.some((u) => agentVersion(s, u)?.id === v.id);
-      if (!deps.length && !staff) return 'No control layer on this model';
-      for (const d of deps) setControl(s, d, false);
-      if (staff) setStaffControl(s, 'off');
+      const err = switchControl(s, v, kind === 'addControl');
+      if (err) return err;
       break;
     }
     case 'addLockdown': {
@@ -236,8 +240,7 @@ export function applyResponse(s: GameStateV2, ctx: SystemCtx, kind: ResponseKind
       if (!parent || parent.status === 'retired') return 'No checkpoint to roll back to';
       for (const d of s.player.deployments) if (d.versionId === v.id) d.versionId = parent.id;
       for (const a of Object.values(s.player.agents)) if (a.versionId === v.id) a.versionId = parent.id;
-      for (const u of AGENT_USES) if (staffWatcher(s, u) === v.id) setStaffWatcher(s, u, parent.id);
-      for (const d of s.player.deployments) if (productWatcher(d) === v.id) setProductWatcher(d, parent.id);
+      repointWatchers(s, v.id, parent.id);
       if (s.player.models.stream?.versionId === v.id) delete s.player.models.stream;
       v.status = 'rolledBack';
       break;

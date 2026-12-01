@@ -58,11 +58,12 @@ export function withAgentChange(s: GameStateV2, use: AgentUse, c: AgentChange): 
     if (c.versionId) p.versionId = c.versionId;
     else if (use !== 'capRoutine') delete p.versionId;
   }
-  const staff: Restraint<StaffItems> = { level: s.player.safety.staff.level, edits: { ...s.player.safety.staff.edits, watchers: { ...s.player.safety.staff.edits.watchers } } };
+  const watchers = { ...s.player.safety.staff.edits.watchers };
   if (c.monitorId !== undefined) {
-    if (c.monitorId) staff.edits.watchers![use] = c.monitorId;
-    else delete staff.edits.watchers![use];
+    if (c.monitorId) watchers[use] = c.monitorId;
+    else delete watchers[use];
   }
+  const staff: Restraint<StaffItems> = { level: s.player.safety.staff.level, edits: { ...s.player.safety.staff.edits, watchers } };
   return { agents: a, staff };
 }
 

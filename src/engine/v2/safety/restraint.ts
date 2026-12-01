@@ -72,6 +72,16 @@ function meets(a: ProductItems | StaffItems, b: ProductItems | StaffItems): bool
 }
 const sameItems = (a: ProductItems | StaffItems, b: ProductItems | StaffItems) => meets(a, b) && meets(b, a);
 
+/** What a chosen level falls back on (its items not owned yet), in player language. */
+export function fallbackNotes(s: GameStateV2, kind: RestraintKind, level: RestraintLevel): string[] {
+  const i = idx(level);
+  const out: string[] = [];
+  if (kind === 'staff' && LOCKDOWN[i] && !owns(s, LOCKDOWN_ITEM)) out.push('comms lockdown not owned yet: the item is absent');
+  const c = CONTROL[kind][i];
+  if (c !== 'off' && !owns(s, CONTROL_UPGRADE.needs)) out.push(`resampling not owned yet: ${c === 'defer10' ? 'defer 10%' : 'defer 20%'}`);
+  return out;
+}
+
 export interface LevelMet {
   /** The highest level whose every ordered item the deployment meets; undefined = below Light. */
   level?: RestraintLevel;
@@ -79,19 +89,22 @@ export interface LevelMet {
   edited: boolean;
   /** "Standard", "Standard (edited)", "Below Light (edited)". */
   label: string;
+  /** What the chosen level falls back on (fallbackNotes). */
+  notes: string[];
 }
 /** The highest level met by resolved `items` of `kind` (a product or the AI staff). */
-export function levelMet(s: GameStateV2, kind: RestraintKind, items: ProductItems | StaffItems): LevelMet {
+export function levelMet(s: GameStateV2, kind: RestraintKind, items: ProductItems | StaffItems, chosen?: RestraintLevel): LevelMet {
   const at = (l: RestraintLevel) => (kind === 'staff' ? staffLevelItems(s, l) : productLevelItems(s, l));
   let met: RestraintLevel | undefined;
   for (const l of RESTRAINT_LEVELS) if (meets(items, at(l))) met = l;
   const edited = !met || !sameItems(items, at(met));
-  return { level: met, edited, label: `${met ? LEVEL_LABEL[met] : 'Below Light'}${edited ? ' (edited)' : ''}` };
+  return { level: met, edited, label: `${met ? LEVEL_LABEL[met] : 'Below Light'}${edited ? ' (edited)' : ''}`, notes: chosen ? fallbackNotes(s, kind, chosen) : [] };
 }
 /** The highest level met by a deployment (undefined for open weights). */
 export function deploymentLevel(d: Deployment, s: GameStateV2): LevelMet | undefined {
   const items = restraintItems(d, s);
-  return items ? levelMet(s, d.channel === 'internal' ? 'staff' : 'product', items) : undefined;
+  const r = d.channel === 'internal' ? s.player.safety.staff : d.restraint ?? newProductRestraint();
+  return items ? levelMet(s, d.channel === 'internal' ? 'staff' : 'product', items, r.level) : undefined;
 }
 
 // ───────────────────────────── writers (safety's actions only) ─────────────────────────────
