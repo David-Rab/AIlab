@@ -104,10 +104,21 @@ const bestTeacher = (s: GameStateV2) => {
   const full = s.player.models.versions.filter((v) => v.variant === 'full' && v.status !== 'retired' && v.status !== 'rolledBack');
   return [...full].sort((a, b) => (b.evals.measuredL ?? -1) - (a.evals.measuredL ?? -1))[0]?.id ?? full.slice(-1)[0]?.id ?? '';
 };
+/** The model that grades a teacher-graded run on this base: its best full (not distilled) version (null: none). */
+const graderTeacher = (s: GameStateV2, baseId: string) => {
+  const full = s.player.models.versions.filter((v) => v.baseId === baseId && v.variant === 'full' && v.status !== 'retired' && v.status !== 'rolledBack');
+  return [...full].sort((a, b) => (b.evals.measuredL ?? -1) - (a.evals.measuredL ?? -1))[0];
+};
+/** Why the teacher cannot grade this run (undefined: it can). */
+const teacherBlock = (s: GameStateV2, baseId: string) =>
+  nodeStatus(s, 'P18') !== 'known' ? 'Needs the discovery Iterated distillation & amplification' : graderTeacher(s, baseId) ? undefined : 'Needs a full model (not a distilled student) on this base';
 function toLP(s: GameStateV2, kind: Kind, p: Params): LaunchRunParams {
   const lp: LaunchRunParams = { kind, poolShare: Number(p.poolShare) };
   if (kind === 'base') lp.base = baseFromParams(p);
-  if (kind === 'post') { lp.post = postFromParams(p, s); lp.baseId = String(p.baseId); }
+  if (kind === 'post') {
+    lp.post = postFromParams(p, s); lp.baseId = String(p.baseId);
+    if (p.grader === 'teacher') { lp.grader = 'teacher'; lp.teacherVersionId = graderTeacher(s, lp.baseId)?.id ?? ''; }
+  }
   if (kind === 'continue') lp.baseId = String(p.baseId);
   if (kind === 'distill') {
     lp.teacherVersionId = String(p.teacherVersionId || bestTeacher(s));
@@ -205,7 +216,7 @@ function NextRun({ s }: { s: GameStateV2 }) {
   const warn: string[] = [];
   if (pledged && ((kind === 'base' && p.shape === 'latent') || (kind === 'post' && (p.cot === 'latent' || p.cot === 'pressured')))) warn.push('Breaks your monitorability pledge');
   if (kind === 'base' && s.player.dataPortfolio.assets.some((a) => a.kind === 'public' && !a.licensed)) warn.push('Unlicensed web crawl: copyright-suit risk');
-  const launchParams: Params = { ...p, ...(kind === 'distill' ? { teacherVersionId: String(p.teacherVersionId || bestTeacher(s)) } : {}) };
+  const launchParams: Params = { ...p, ...(kind === 'distill' ? { teacherVersionId: String(p.teacherVersionId || bestTeacher(s)) } : {}), ...(kind === 'post' && p.grader === 'teacher' ? { teacherVersionId: graderTeacher(s, String(p.baseId))?.id ?? '' } : {}) };
   return (
     <div className="tr-main">
       <div className="tr-grid">
@@ -224,6 +235,7 @@ function NextRun({ s }: { s: GameStateV2 }) {
           <Stage n={2} title="Post-training" days={kind === 'post' ? card?.etaDays : kind === 'base' && card ? postDaysAfterBase(s, card.flop) : undefined} test="stage-post">
             {kind === 'post' ? <>
               {POST_SLOTS.map((sl) => <SlotRow key={sl.field} s={s} kind={kind} sl={sl} p={p} onPick={set} />)}
+              <GraderRow s={s} p={p} onPick={set} />
               <MethodsRow s={s} p={p} onPick={set} />
               <SuitesRow s={s} p={p} />
             </> : (
@@ -491,6 +503,22 @@ function OptPreview({ s, kind, label, p, np }: { s: GameStateV2; kind: Kind; lab
   );
 }
 
+/** The grader choice of a post-training run: the standard graders, or your best model (Amplify, discovery P18). */
+function GraderRow({ s, p, onPick }: { s: GameStateV2; p: Params; onPick: (p: Params) => void }) {
+  const why = teacherBlock(s, String(p.baseId));
+  const on = p.grader === 'teacher';
+  return (
+    <div className="tr-opt" data-line="grader">
+      <span className="k"><Term id="idaCycle">Graders</Term></span>
+      <span className="v">
+        <button className={`tr-pill ${on ? '' : 'on'}`} data-opt="grader:standard" onClick={() => onPick({ ...p, grader: 'standard' })}>Standard</button>
+        <Tip content={() => <TipCard title="Amplify" value={why ? <span className="tag2">locked</span> : undefined}>{why ?? 'Your best model on this base grades the run, which post-trains it again at the budget chosen above. Misaligned traits compound each cycle.'}</TipCard>}>
+          <button className={`tr-pill ${on ? 'on' : ''} ${why ? 'lk' : ''}`} data-opt="grader:teacher" disabled={!!why} onClick={() => onPick({ ...p, grader: 'teacher' })}>{why ? <Lock size={11} /> : null}Teacher (Amplify)</button>
+        </Tip>
+      </span>
+    </div>
+  );
+}
 function BaseFacts({ s, p, kind }: { s: GameStateV2; p: Params; kind: Kind }) {
   const m = s.player.models;
   const b = m.bases.find((x) => x.id === p.baseId);

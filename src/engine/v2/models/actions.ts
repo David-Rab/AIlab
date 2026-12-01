@@ -102,7 +102,13 @@ function runParams(s: GameStateV2, kind: LaunchRunParams['kind'], p: Params): La
     lp.base = baseFromParams(p); // RD-B01: a base takes no teacher; its synthetic tokens carry their own (base.teacherData)
   } else if (kind === 'post') {
     lp.post = postFromParams(p, s);
-    const b = str(p, 'baseId', latestBase(s)?.id ?? '');
+    let b = str(p, 'baseId', latestBase(s)?.id ?? '');
+    // Grader choice (P18): the teacher grades (iterated distillation & amplification); it is the run's start version, on its base.
+    if (p.grader === 'teacher') {
+      lp.grader = 'teacher';
+      lp.teacherVersionId = str(p, 'teacherVersionId', latestFull(s)?.id ?? '');
+      b = versionById(s, lp.teacherVersionId)?.baseId ?? b;
+    }
     lp.baseId = b;
     if (latestBase(s)?.design.shape === 'latent' && p.cot === undefined && b === latestBase(s)?.id) lp.post.cot = 'latent';
   } else if (kind === 'distill') {
@@ -153,9 +159,6 @@ const runAction = (id: string, title: string, kind: LaunchRunParams['kind'], ext
   },
 });
 
-/** The IDA run on version `v` (P18): a post-train with the teacher in the loop. */
-const idaParams = (v: ModelVersion | undefined): LaunchRunParams => ({ kind: 'post', grader: 'teacher', baseId: v?.baseId, teacherVersionId: v?.id, post: v?.design ?? REFERENCE_POST });
-
 /** The stream's standing load (start: costs; stop: freed): its training pool share and the research engineers'
  *  operations (models/research.ts reDemand; RD-B09: engineers no longer keep runs or the stream going). */
 const streamCosts = (): CostLine[] => [
@@ -163,27 +166,11 @@ const streamCosts = (): CostLine[] => [
   { currency: 'staffTime', amount: RE_OPS.stream, unit: 'teams', target: 'research engineers on stream operations' },
 ];
 
-const p18 = (s: GameStateV2) => (adopted(s, 'P18') ? true : 'Needs the discovery Iterated distillation & amplification');
-
 const RUN_ACTIONS: ActionDef[] = [
   runAction('launchBase', 'Pretrain base', 'base'),
   runAction('launchPost', 'Post-train', 'post', (s) => (s.player.models.bases.length ? true : 'No base')),
   runAction('launchDistill', 'Distill mini', 'distill'),
   runAction('launchContinue', 'Continue base', 'continue', (s) => (s.player.models.bases.length ? true : 'No base')),
-  {
-    id: 'idaCycle', verb: 'train', system: 'models', sphere: 'models', owner: 'WS1', title: 'Amplify',
-    available: p18,
-    // RD-B19 (B37): the run's own plan, as launched (pool share, forecast gain over the teacher, training pressure).
-    preview: (s, p) => {
-      const v = versionById(s, str(p, 'versionId', latestFull(s)?.id ?? ''));
-      return runPreview(s, idaParams(v), v);
-    },
-    apply: (s, ctx, p) => {
-      const v = versionById(s, str(p, 'versionId', latestFull(s)?.id ?? ''));
-      const r = launchRun(s, ctx, idaParams(v));
-      if (typeof r === 'string') fail(r);
-    },
-  },
   {
     id: 'runs.setShare', verb: 'train', system: 'models', sphere: 'models', owner: 'WS1', title: 'Training share',
     available: (s) => (s.player.models.runs.some((r) => r.status === 'running') ? true : 'No running runs'),

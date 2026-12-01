@@ -13,7 +13,7 @@
 import { PHI_FLOP_PER_H100E_DAY } from '../../../data/v2/calibration';
 import { PLAYER_MODEL_FAMILY } from '../../../data/v2/names';
 import {
-  CONTINUE_SHARE, DISTILL_TPP, E_START, GOODPUT, IDA_RL_SHARE, MFU_RL_FACTOR, P07_LONG_TASKS_HORIZON, PARAM_RANGE, RL_BUDGET, RL_FAMILY_IDS,
+  CONTINUE_SHARE, DISTILL_TPP, E_START, GOODPUT, MFU_RL_FACTOR, P07_LONG_TASKS_HORIZON, PARAM_RANGE, RL_BUDGET, RL_FAMILY_IDS,
   STREAM_PERIOD_DAYS, STREAM_POOL_SHARE, STUDENT_DEFAULT, TPP_RANGE,
 } from '../../../data/v2/runDesign';
 import { buildEtas, buildWaitNew, engScale, queueBuild, runSetupTW, runWaiting } from '../departments/build';
@@ -59,10 +59,11 @@ export interface LaunchRunParams {
   teacherVersionId?: string;
   base?: BaseDesign;
   post?: PostDesign;
-  /** Share of the training pool (0..1). Default RUN_POOL_DEFAULT (IDA 0.3). */
+  /** Share of the training pool (0..1). Default RUN_POOL_DEFAULT. */
   poolShare?: number;
-  /** RL with the teacher (teacherVersionId) as grader: the iterated distillation & amplification cycle (P18), one more
-   *  RL budget (IDA_RL_SHARE × the base's FLOP) on the teacher at today's RL recipe (RD-T01a: TrainingRun.grader). */
+  /** A post run's grader choice. 'teacher' (teacherVersionId grades): the iterated distillation & amplification cycle
+   *  (P18), a post-training run (the design's RL budget × the base's FLOP) on the teacher at today's RL recipe
+   *  (RD-T01a: TrainingRun.grader). Absent: the standard graders. */
   grader?: 'teacher';
   /** Distillation: student active parameters (default STUDENT_DEFAULT × the teacher's). */
   studentParams?: number;
@@ -624,8 +625,8 @@ function pretrain(s: GameStateV2, src: PretrainSource, rec?: RunRecipe): Pretrai
 type RlStart = { on: 'base'; base: BaseModel } | { on: 'version'; base: BaseModel; version: ModelVersion };
 const rlStartOf = (base: BaseModel, grader: TrainingRun['grader'], teacher: ModelVersion | undefined): RlStart | undefined =>
   grader === 'teacher' ? (teacher ? { on: 'version', base, version: teacher } : undefined) : { on: 'base', base };
-/** RL FLOP of a run: a share of its base's pretraining FLOP (the design's budget; IDA_RL_SHARE with the teacher grading). */
-const rlFlopOf = (base: BaseModel, d: PostDesign, grader: TrainingRun['grader']) => (grader === 'teacher' ? IDA_RL_SHARE : RL_BUDGET[d.rlBudget]) * base.flop;
+/** RL FLOP of a run: the design's budget × its base's pretraining FLOP (the same with either grader). */
+const rlFlopOf = (base: BaseModel, d: PostDesign) => RL_BUDGET[d.rlBudget] * base.flop;
 
 /** The RL act: `extra` RL FLOP on the start at the frozen recipe `rec` (no penalty here). The gain comes from the RL
  *  curve on the start's base FLOP; RL on a version adds to its RL FLOP and keeps the better of its recipe and today's
@@ -701,6 +702,7 @@ function planRl(s: GameStateV2, p: LaunchRunParams): ActPlan | string {
   if (!d) return 'No design';
   const start = rlStartOf(base, p.grader, versionById(s, p.teacherVersionId));
   if (!start) return 'Pick a version to amplify';
+  if (p.grader === 'teacher' && !adopted(s, 'P18')) return 'Needs the discovery Iterated distillation & amplification';
   // MODEL-NAMING §5: amplify works on a full model; a distilled student is not amplified.
   if (start.on === 'version' && start.version.variant === 'mini') return 'Amplify needs a full model, not a distilled student';
   // Model v3 D5: a family with no environment suite cannot be focused (checked first: no environments, no RL).
@@ -711,7 +713,7 @@ function planRl(s: GameStateV2, p: LaunchRunParams): ActPlan | string {
   if (d.cot === 'latent' && base.design.shape !== 'latent') reason = 'Latent CoT needs a latent base';
   if (base.design.shape === 'latent' && d.cot !== 'latent') reason = 'A latent base forces latent CoT';
   if (d.rlFocus !== 'broad' && d.rlFocus.length > 2) reason = 'Pick at most 2 environment families';
-  const flopNeeded = rlFlopOf(base, d, p.grader);
+  const flopNeeded = rlFlopOf(base, d);
   const build = rlBuild(s, start, d, postRecipeNow(s), flopNeeded);
   const rl = rlGains(build.flopPre, build.rlFlop, build.rlW, build.eRL, build.aRL ?? 0, build.rlFid);
   // Model v3 D5: no per-run grader cash any more; the suites are assets (built and hardened on the build queue).
@@ -724,14 +726,14 @@ function planRl(s: GameStateV2, p: LaunchRunParams): ActPlan | string {
 /** Plan (and validate) a run without launching it: FLOP, wall time, cash, G and the run-card prediction. */
 export function planRun(s: GameStateV2, p: LaunchRunParams): RunPlan {
   const w = s.hidden.timeline;
-  const poolShare = clamp(p.poolShare ?? (p.grader === 'teacher' ? 0.3 : RUN_POOL_DEFAULT[p.kind]), POOL_SHARE_RANGE[0], POOL_SHARE_RANGE[1]);
+  const poolShare = clamp(p.poolShare ?? RUN_POOL_DEFAULT[p.kind], POOL_SHARE_RANGE[0], POOL_SHARE_RANGE[1]);
   const effShare = shareIfLaunched(s, poolShare);
   const rate = Math.max(1, runFlopPerShareDay(s, { kind: p.kind }) * effShare);
   const a = runAct(p.kind) === 'pretrain' ? planPretrain(s, p, rate) : planRl(s, p);
   if (typeof a === 'string') return failPlan(a);
   const { flopNeeded, cash, build, limits } = a;
   let reason = a.reason;
-  const setupTW = runSetupTW(p.kind, engScale(flopNeeded), p.grader === 'teacher');
+  const setupTW = runSetupTW(p.kind, engScale(flopNeeded));
   const setupDays = buildWaitNew(s, setupTW, 'runSetup');
   const etaDays = limits ? limits.wallDays : setupDays + Math.ceil(daysFor(flopNeeded, rate));
   if (cash > s.player.finance.cash) reason ??= 'Not enough cash';
