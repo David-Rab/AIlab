@@ -17,7 +17,7 @@ export const GLOSSARY: Record<string, Meaning> = {
   "china.lab.publicModel": { meaning: "China's current public model, the one customers can buy or download.", changedBy: "China's release step" },
   "commitments.[]": { meaning: "One public promise you signed (e.g. no dangerous deployment without safeguards): its condition and status live/kept/broken.", changedBy: "player actions: sign a pledge, community package, safety pledge" },
   "knowledge.openWeightsG": { meaning: "How capable the best openly released model in the world is (effective-compute level, orders of magnitude).", changedBy: "any lab releasing open weights; player action: release weights" },
-  "knowledge.publishedFindings.[]": { meaning: "One safety finding published for the whole world to use.", changedBy: "publishing safety research (policy)" },
+  "knowledge.publishedResults.[]": { meaning: "One safety result published for the whole world to use.", changedBy: "publishing safety research (policy)" },
   "labour.stars.[]": { meaning: "One named star researcher: skill, pay, and whether you employ them or they work outside.", changedBy: "player hires; the weekly labour market" },
   "market.cost": { meaning: "What a chip costs to make this quarter ($ thousand per H100-equivalent).", changedBy: "the quarterly chip market" },
   "market.listPrice": { meaning: "The chip price you pay this quarter ($ thousand per H100e): cost, mark-up and shortage premium.", changedBy: "the quarterly chip market" },

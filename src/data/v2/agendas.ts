@@ -1,7 +1,7 @@
 // Safety research agendas AG01–AG18 (V2-SPEC §3.5.2, research/14 §1.2). Owner: WS2.
 // Every numeric parameter is a research/14 [D] value (R14 states there is no expert survey of per-agenda credences);
 // Compute ranges are R14's "serious programme at one frontier lab" column, `computeRef` is their midpoint.
-import type { AgendaId, Column, ToolFamily, TraitId, ProgrammeId, BlindSpotId } from '../../engine/v2/types';
+import type { AgendaId, Column, ToolFamily, TraitId, ProgrammeId } from '../../engine/v2/types';
 import { PHI_FLOP_PER_H100E_DAY } from './calibration';
 import { C_UNIT_FLOP_PER_DAY } from './workTypes';
 
@@ -213,9 +213,7 @@ export interface ProgrammeDef {
   r: number;
   n0: number;
   column: Column;
-  /** Blind spots a finished frontier test of this programme can reveal (§2.6; from the DISC findings F04 F09 F24 F41). */
-  reveals: BlindSpotId[];
-  /** Shown when the programme gives up a project (from the DEAD findings F15 F33 F36). */
+  /** Shown when the programme gives up a project (the give-up texts of F15, F33, F36). */
   giveUpText?: string;
 }
 /** [D stand-in, a known gap: no source or fit gives a safety line's returns r_p or its first version's gain. Capability lines
@@ -227,8 +225,6 @@ const LINE_R_STANDIN = 0.25;
 const FIRST_VERSION_MU = 0.15;
 /** A fresh pool's n₀ from the first idea's mean μ₁ = r·log₁₀(1 + 1/n₀) (models/research.ts freshN0). */
 const startPool = (r: number, mu1: number) => 1 / (Math.pow(10, mu1 / r) - 1);
-/** Blind spots a programme's frontier tests can name (SPEC-DIALS R-2 replaces this list in DL5; U02 and U07 were folded by DL1). */
-const REVEALS: Partial<Record<ProgrammeId, BlindSpotId[]>> = { AG01: ['B-RSN'] };
 const GIVE_UP: Partial<Record<ProgrammeId, string>> = {
   AG04: 'Explanations cannot be found efficiently (Matolcsi 2025, "Obstacles in ARC\'s agenda")',
   AG10: 'World-model specifications are intractable for open-ended agents (ARIA pivot: TA2 dropped)',
@@ -236,5 +232,5 @@ const GIVE_UP: Partial<Record<ProgrammeId, string>> = {
 };
 export const PROGRAMMES: ProgrammeDef[] = AGENDAS.map((a) => ({
   id: a.id, name: a.name, odds: a.prior[0] / (a.prior[0] + a.prior[1]), T1: a.T1, computeNeed: a.computeNeed, auto: a.auto,
-  r: LINE_R_STANDIN, n0: startPool(LINE_R_STANDIN, FIRST_VERSION_MU), column: a.column, reveals: REVEALS[a.id] ?? [], ...(GIVE_UP[a.id] ? { giveUpText: GIVE_UP[a.id] } : {}),
+  r: LINE_R_STANDIN, n0: startPool(LINE_R_STANDIN, FIRST_VERSION_MU), column: a.column, ...(GIVE_UP[a.id] ? { giveUpText: GIVE_UP[a.id] } : {}),
 }));

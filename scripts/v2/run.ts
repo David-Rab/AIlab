@@ -94,6 +94,7 @@ const JOBS: Job[] = [
   { id: 'worldLinks', script: 'worldLinks.ts', budget: { quick: 15, full: 15 }, ...S(ALL, 3) } as Job, // safety rework DL3: the links object and the fold (stepTraits equals the pre-DL3 one with D = k, ln k's draw per level, the loss threshold draw)
   { id: 'worldK', script: 'worldK.ts', budget: { quick: 25, full: 25 }, ...S(ALL, 10) } as Job, // safety rework DL6: k̂ (prior from the level, Kalman update on release readings, method-targeted traits out, no hidden read)
   { id: 'safeguarditems', script: 'safeguarditems.ts', budget: { quick: 10, full: 10 }, ...S(ALL, 3) } as Job, // safety rework R5c: safeguards as owned items (start truth, containment, adoption, gatekeeper, classifiers)
+  { id: 'results', script: 'results.ts', budget: { quick: 10, full: 10 }, ...S(ALL, 3) } as Job, // safety rework R9: the results log (one record per project, side finds, publishing)
   { id: 'instrumentitems', script: 'instrumentitems.ts', budget: { quick: 10, full: 10 }, ...S(ALL, 3) } as Job, // safety rework R5a: instruments as owned items (start truth, believed vs true, validation, adoption)
   { id: 'safetyideas', script: 'safetyideas.ts', budget: { quick: 12, full: 12 }, ...S(ALL, 30) } as Job,
   // E10: safety-rate mechanisms (directions and identities) on one typical probe world; the sourced bands are estimates (estimates/safety.ts).

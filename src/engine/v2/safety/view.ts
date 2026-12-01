@@ -1,25 +1,22 @@
 // Safety selectors for the UI (Safety panel, Trait Graph, Incidents). Owner: WS2.
 // Everything here is what the PLAYER knows: posteriors, believed strengths, beliefs, apparent incidents, discovered
 // blind spots, revealed edge weights. `safetyTruth` is the only truth selector and is for the END SCREEN only.
-import { AGENDAS, AGENDA_BY_ID } from '../../../data/v2/agendas';
+import { AGENDAS, PROGRAMMES } from '../../../data/v2/agendas';
 import { lineExpectedObserved } from './workPackage';
-import { FINDING_BY_ID } from '../../../data/v2/findings';
-import { TECHNIQUE_BY_ID } from '../../../data/v2/techniques';
+import { SAFETY_ITEM_BY_ID } from '../../../data/v2/safetyItems';
 import { BLIND_SPOT_BY_ID } from '../../../data/v2/blindSpots';
 import { internalVersion, measuredLOf } from '../models/labs';
-import type { AgendaId, FindingRecord, FindingType, GameStateV2, SafJobResult, Incident, TraitBelief, TraitId, BlindSpotId } from '../types';
+import type { AgendaId, BlindSpotId, GameStateV2, IdeaSources, CandidateSource, ResultRecord, SafJobResult, TraitId } from '../types';
 import { versionById } from './common';
-import { deadEndTotal, lineCapacity, lineMult, lineResultsPerYear, lineTeams, posteriorBand, promisingIdle, safetyRe, type LineHealth } from './agendas';
-import { labMisalignment, misalignmentBand, misalignmentEstimate } from './traits';
+import { instrumentName } from './instruments';
+import { lineCapacity, lineMult, lineResultsPerYear, lineTeams, posteriorBand, safetyRe, type LineHealth } from './agendas';
+import { labMisalignment } from './traits';
 import { misalignment } from '../core/traitGraph';
 import { sightLimit } from './sightLimit';
 import { exfiltrationHazard } from './acts';
-import { safetyAgentVersion, safetyFleet, trustedShare } from './agents';
-import { safetyAgents } from '../departments/split';
-import { lineLabour, safAllocation } from './lineProjects';
+import { lineLabour } from './lineProjects';
 import { validationView } from './validation';
-import { monitorBudget } from '../departments/agents';
-import { RISK_FAMILIES, RISK_UNSEEN_CLARITY, SAFETY_USES } from '../../../data/v2/agents';
+import { RISK_FAMILIES, RISK_UNSEEN_CLARITY } from '../../../data/v2/agents';
 import { CRITICAL_TRAITS } from '../../../data/v2/traits';
 import { PROJECT_BY_ID, TREE, isLineNode, lineNodeId } from '../../../data/v2/tree';
 import { nextLineProject, nodeKnown, projectEta, projectReady } from '../models/tree';
@@ -32,7 +29,7 @@ export interface LineRow {
   teams: { id: string; specialty?: string; heads: number; projectId?: string }[];
   heads: number; capacity: number; mult: number; computeShare: number; aiLabour: number;
   /** Results so far by shown type, and the total. */
-  results: Partial<Record<FindingType, number>>; findings: number; resultsPerYear: number; deadEndTM: number;
+  results: Partial<Record<ResultType, number>>; resultCount: number; resultsPerYear: number; deadEndTM: number;
   /** SR-22: the line's tests over the last year: Σ expected chance it works (beliefs before each) vs working results. */
   expObs: { n: number; expected: number; observed: number; aiShare: number };
   /** Projects with teams: progress, ETA to the next result (days). */
@@ -40,16 +37,28 @@ export interface LineRow {
   /** Ideas of the line on the tree: known / total; the next project teams would take. */
   ideasKnown: number; ideasTotal: number; next?: string; nextReason?: string;
 }
-export interface FindingRow { id: string; agenda: AgendaId; type: FindingType; title: string; day: number; published: boolean; nodeId?: string; job?: SafJobResult; ideas?: FindingRecord['ideas'] }
+/** What a results-log entry shows as (the player's words for the kind of result). */
+export type ResultType = 'instrument' | 'eval' | 'method' | 'safeguard' | 'unlock' | 'gaveUp' | 'discovery' | 'spill';
+/** One entry of the results log as the Safety screen shows it (SafetyDept.results; nothing hidden). */
+export interface ResultRow {
+  id: string; programme: AgendaId; type: ResultType; title: string; day: number; published: boolean;
+  /** The owned item and version it made, and the estimate with its sd. */
+  item?: string; version?: number; est?: number; estSd?: number;
+  /** A side find: the entry of the project it came from. */
+  from?: string;
+  sources?: IdeaSources & { src?: CandidateSource }; job?: SafJobResult;
+  /** A give-up: why the programme is stuck, if it has a known reason. */
+  note?: string;
+}
 
 export function lineRows(s: GameStateV2): LineRow[] {
   const dept = s.player.safety;
   return AGENDAS.map((a) => {
     const st = dept.agendas[a.id];
     const teams = lineTeams(s, a.id);
-    const results: Partial<Record<FindingType, number>> = {};
-    let findings = 0;
-    for (const f of dept.findings) if (f.agenda === a.id) { results[f.type] = (results[f.type] ?? 0) + 1; findings++; }
+    const results: Partial<Record<ResultType, number>> = {};
+    let resultCount = 0;
+    for (const r of dept.results) if (r.programme === a.id) { const k = resultType(r); results[k] = (results[k] ?? 0) + 1; resultCount++; }
     const projIds = [...new Set(teams.map((t) => t.projectId as string))];
     const ideas = TREE.filter((n) => n.agenda === a.id && isLineNode(n));
     const next = nextLineProject(s, a.id);
@@ -58,7 +67,7 @@ export function lineRows(s: GameStateV2): LineRow[] {
       id: a.id, name: a.name, column: a.column, T1: a.T1, band: posteriorBand(st), status: st.status,
       teams: teams.map((t) => ({ id: t.id, specialty: t.specialty, heads: t.heads, projectId: t.projectId })),
       heads: teams.reduce((x, t) => x + t.heads, 0), capacity: lineCapacity(s, a.id), mult: lineMult(s, a.id), computeShare: st.computeShare,
-      aiLabour: teams.length ? lineLabour(s, a.id, false /* UB-2: no hidden sandbagging */).aiShare : 0, results, findings, resultsPerYear: Math.round(lineResultsPerYear(s, a.id) * 100) / 100, expObs: lineExpectedObserved(s, a.id),
+      aiLabour: teams.length ? lineLabour(s, a.id, false /* UB-2: no hidden sandbagging */).aiShare : 0, results, resultCount, resultsPerYear: Math.round(lineResultsPerYear(s, a.id) * 100) / 100, expObs: lineExpectedObserved(s, a.id),
       deadEndTM: st.deadEndTM ?? 0,
       projects: projIds.map((id) => {
         const n = id === lineNodeId(a.id) ? undefined : TREE.find((x) => x.id === id);
@@ -70,11 +79,6 @@ export function lineRows(s: GameStateV2): LineRow[] {
       ...(!next && firstOpen ? { nextReason: String(projectReady(s, firstOpen.id)) } : !next ? { nextReason: String(projectReady(s, lineNodeId(a.id))) } : {}),
     };
   });
-}
-
-/** Research-lines tab badges: promising lines with no team, team-months lost on dead ends. */
-export function lineBadges(s: GameStateV2): { promisingIdle: AgendaId[]; deadEndTM: number } {
-  return { promisingIdle: promisingIdle(s), deadEndTM: Math.round(deadEndTotal(s) * 10) / 10 };
 }
 
 /** The four risk families of a version (STRUCTURE §4.5, L1): the worst believed trait in each with its band, how clearly
@@ -114,106 +118,42 @@ export function validationPanel(s: GameStateV2) {
   return { ...validationView(s), L, capPerMo, heads: re.heads, validationHeads: re.validation, investigations: re.investigations, patches: re.patches, experiments: re.experiments };
 }
 
-/** Title of a result with no catalog row: a discovered failure mode, a tool validated by its project, or the kind. */
-function genericTitle(f: { id: string; agenda: AgendaId; type: FindingType; nodeId?: string }): string {
-  if (f.id.startsWith('DISC-')) return BLIND_SPOT_BY_ID[/^DISC-(B-[A-Z]+)/.exec(f.id)?.[1] as BlindSpotId]?.name ?? 'Discovery';
-  const line = AGENDA_BY_ID[f.agenda]?.name ?? f.agenda;
-  const tech = f.nodeId ? PROJECT_BY_ID[f.nodeId]?.technique : undefined;
-  if ((f.type === 'TECH' || f.type === 'EVAL') && tech && TECHNIQUE_BY_ID[tech]?.unlockedBy === 'generic') return `${TECHNIQUE_BY_ID[tech].name} validated`;
-  if (f.type === 'TECH') return `${line}: instruments sharpened`;
-  if (f.type === 'EVAL') return `${line}: evals sharpened`;
-  if (f.type === 'DEAD') return `${line}: nothing found`;
-  if (f.type === 'NEG') return `${line}: negative result`;
-  return `${line}: result`;
+/** The kind a log entry shows as: an instrument (an eval when it reads by tests), method, safeguard, unlock, give-up or side find. */
+function resultType(r: ResultRecord): ResultType {
+  if (r.outcome !== 'adopted') return r.outcome === 'gaveUp' ? 'gaveUp' : r.outcome;
+  const d = r.item ? SAFETY_ITEM_BY_ID[r.item] : undefined;
+  if (!d) return 'unlock';
+  return d.kind === 'instrument' && d.instKind === 'tests' ? 'eval' : d.kind;
 }
 
-export function findingRows(s: GameStateV2): FindingRow[] {
-  return s.player.safety.findings.map((f) => ({
-    id: f.id, agenda: f.agenda, type: f.type, title: FINDING_BY_ID[f.id]?.title ?? genericTitle(f),
-    day: f.day, published: f.published, ...(f.nodeId ? { nodeId: f.nodeId } : {}), ...(f.job ? { job: f.job } : {}), ...(f.ideas ? { ideas: f.ideas } : {}),
+/** The player's name of a log entry: the item (with its version), the node, the blind spot, the insight. */
+function resultTitle(r: ResultRecord): string {
+  if (r.outcome === 'discovery') return r.blindSpot ? BLIND_SPOT_BY_ID[r.blindSpot as BlindSpotId].name : 'Discovery';
+  if (r.outcome === 'spill') return 'Interpretability insight speeds up training';
+  if (r.outcome === 'gaveUp') return `${PROJECT_BY_ID[r.node]?.name ?? r.node}: nothing found`;
+  if (r.item) return `${instrumentName(r.item)}${(r.version ?? 1) > 1 ? ` version ${r.version}` : ''}`;
+  return PROJECT_BY_ID[r.node]?.name ?? r.node;
+}
+
+const giveUp = (id: string) => PROGRAMMES.find((p) => p.id === id)?.giveUpText;
+
+/** The results log as the Safety screen's results drawer shows it (oldest first). */
+export function resultRows(s: GameStateV2): ResultRow[] {
+  return s.player.safety.results.map((r) => ({
+    id: r.id, programme: r.programme, type: resultType(r), title: resultTitle(r), day: r.day, published: r.published,
+    ...(r.item ? { item: r.item } : {}), ...(r.version ? { version: r.version } : {}), ...(r.est !== undefined ? { est: r.est, estSd: r.estSd } : {}),
+    ...(r.from ? { from: r.from } : {}), ...(r.sources ? { sources: r.sources } : {}), ...(r.job ? { job: r.job } : {}),
+    ...(r.outcome === 'gaveUp' && giveUp(r.programme) ? { note: giveUp(r.programme) } : {}),
   }));
 }
 
-/** Beliefs for a version (est ± sd, clarity), the misalignment estimate and its band. */
-export function beliefView(s: GameStateV2, versionId?: string): { versionId: string; beliefs: Record<TraitId, TraitBelief>; misEst: number; misBand: [number, number] } | undefined {
-  const v = versionById(s, versionId) ?? internalVersion(s);
-  if (!v) return undefined;
-  return { versionId: v.id, beliefs: alignOf(s, v.id).beliefs, misEst: misalignmentEstimate(alignOf(s, v.id)), misBand: misalignmentBand(alignOf(s, v.id)) };
-}
-
-/** Player-visible incident rows (apparent cause only; trueSource is never exposed). */
-export function incidentRows(s: GameStateV2): Omit<Incident, 'trueSource'>[] {
-  return s.player.safety.incidents.map(({ trueSource: _t, ...rest }) => rest);
-}
-
-/** Named blind-spot cards. */
-export function blindSpotCards(s: GameStateV2): { id: BlindSpotId; name: string; source: string }[] {
-  return s.player.safety.namedBlindSpots.map((u) => ({ id: u, name: BLIND_SPOT_BY_ID[u].name, source: BLIND_SPOT_BY_ID[u].source }));
-}
-
-/** What the safety department's people, compute and agents are doing right now (R8: science teams on research lines,
- *  research engineers on cases, patches and tool upkeep). */
-export interface SafetyUtilisation {
-  staff: { sci: number; onLines: number; idleSci: number; idleTeams: number; re: number; investigations: number; patches: number; validation: number; idleRe: number };
-  /** H100e. idle = safety compute nobody uses (after monitoring, investigations, agents and the lines' shares). */
-  compute: { pool: number; monitoring: number; investigations: number; evals: number; agents: number; idle: number };
-  fleet: { versionId?: string; versionName?: string; level: number; copies: number; aiFte: number; automated: number; idle: boolean };
-}
-
-export function safetyUtilisation(s: GameStateV2): SafetyUtilisation {
-  const dept = s.player.safety;
-  let sci = 0;
-  let onLines = 0;
-  let idleTeams = 0;
-  for (const t of s.player.teams) {
-    if (t.role !== 'sci' || t.dept !== 'saf') continue;
-    sci += t.heads;
-    if (t.projectId) onLines += t.heads;
-    else idleTeams++;
-  }
-  const re = safetyRe(s);
-  const online = s.player.computeOnline;
-  // RD-A05a: all safety compute = its three allocation lines (safety agents, monitors, safety research); the monitors'
-  // unused budget and the research line's unused compute show as idle.
-  const sp = s.player.split;
-  const line = online * sp.safety;
-  const pool = online * (sp.safety + sp.monitors + safetyAgents(sp));
-  const monitoring = online * monitorBudget(s).used;
-  const al = safAllocation(s); // SR-21: the safety line's sub-uses come from the needs list
-  const invC = al.compute.cases.got;
-  const evC = al.compute.evals.got;
-  const agents = online * safetyAgents(sp);
-  let got = 0;
-  for (const a of AGENDAS) {
-    got += line * dept.agendas[a.id].computeShare;
-  }
-  const fl = SAFETY_USES.map((u) => safetyFleet(s, u));
-  const copies = fl[0].copies + fl[1].copies;
-  const aiFte = fl[0].aiFte + fl[1].aiFte;
-  const v = safetyAgentVersion(s, 'safetyRe');
-  const automated = trustedShare(s) > 0 ? AGENDAS.filter((a) => lineTeams(s, a.id).length > 0).length + dept.investigations.filter((i) => !i.outcome).length : 0;
-  return {
-    staff: { sci, onLines, idleSci: sci - onLines, idleTeams, re: re.heads, investigations: re.investigations, patches: re.patches, validation: re.validation, idleRe: re.idle },
-    compute: { pool, monitoring, investigations: invC, evals: evC, agents, idle: Math.max(0, pool - monitoring - invC - evC - agents - got) },
-    fleet: { versionId: v?.id, versionName: v?.name, level: v?.evals.measuredL ?? 0, copies, aiFte, automated, idle: fl[0].compute + fl[1].compute > 0 && automated === 0 },
-  };
-}
-
-/** Everything the Safety panel needs in one call. */
+/** What the Safety panel reads in one call: the sight limit, the results log, the validation queue and the framework. */
 export function safetyView(s: GameStateV2) {
   return {
     sightLimit: sightLimit(s),
-    lines: lineRows(s),
-    lineBadges: lineBadges(s),
-    findings: findingRows(s),
-    investigations: s.player.safety.investigations,
-    incidents: incidentRows(s),
-    blindSpots: blindSpotCards(s),
-    beliefs: beliefView(s),
-    framework: s.player.safety.framework,
-    utilisation: safetyUtilisation(s),
+    results: resultRows(s),
     validation: validationPanel(s),
-    monitorabilityCommitment: s.player.safety.monitorabilityCommitment,
+    framework: s.player.safety.framework,
   };
 }
 

@@ -351,7 +351,7 @@ export function newGame(setupIn: SetupV2): GameStateV2 {
     capital: initialCapital(rSector),
     world: initialWorld(labIds),
     labour: initialLabour({ rng: rngState, hidden }, player),
-    knowledge: { publishedFindings: [], openWeightsG: openGs.length ? Math.max(...openGs) : g0 - 1.2 /* was 1 progress-year */ },
+    knowledge: { publishedResults: [], namedBlindSpots: [], openWeightsG: openGs.length ? Math.max(...openGs) : g0 - 1.2 /* was 1 progress-year */ },
     events: { pending: [], fired: {}, director: { tension: 0, lastCrisisDay: -999, quietUntil: 0, concurrentCrises: 0 }, requests: [] },
     rivalIncidents: [],
     endingProgress: { retired: false, overtakenDays: {} },
