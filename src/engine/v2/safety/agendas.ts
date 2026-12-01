@@ -46,6 +46,7 @@ export function initialSafetyDept(highL?: number, models: Record<string, ModelAl
     monitorabilityCommitment: false,
     footholds: [],
     effectiveControl: { level: 1, exposure: 0, lowest: 1, believed: 1 },
+    endCheck: { theta: 0.4, rows: [], contain: 0, copies: [] },
     validation: initialValidation(),
     useAllMethods: true,
     disclosure: 'legal',

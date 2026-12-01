@@ -874,7 +874,7 @@ export const PARAMS_CORE = defineParams([
   },
   {
     id: 'core.endings.escapeHunt',
-    ref: { kind: 'inline', file: 'src/engine/v2/endings/endings.ts', anchor: "hunt === 'quiet' ? 0.004 : 0.01 * Math.max(0.5, s.player.security.wsl - 2)" },
+    ref: { kind: 'inline', file: 'src/engine/v2/endings/endings.ts', anchor: "hunt === 'quiet' ? 0.004 : 0.01 * Math.max(0.5, sec.wsl - 2)" },
     value: [0.004, 0.01], unit: 'daily capture probability (quiet; hunted, per max(0.5, wsl-2))', area: 'safety', layer: 'world', actor: 'model', kind: 'untagged',
     evidence: 'no tag; endings.ts:96-100 "The hunt for a noticed escape may capture the copy each day"',
   },
@@ -904,9 +904,9 @@ export const PARAMS_CORE = defineParams([
   },
   {
     id: 'core.epilogue.playerContain',
-    ref: { kind: 'inline', file: 'src/engine/v2/endings/epilogue.ts', anchor: 'gate.active ? 0.2 : 0;' },
+    ref: { kind: 'inline', file: 'src/engine/v2/safety/control.ts', anchor: 'gate.active ? 0.2 : 0)' },
     value: [0.2, 0.1], unit: 'containment (verified gatekeeper; AG10 adopted)', area: 'safety', layer: 'world', actor: 'player', kind: 'designer', source: 'V2-SPEC §5.2',
-    evidence: 'no tag; epilogue.ts:23 "Cont = Contain(ASI) + 0.2·[F32 verified gatekeeper] + 0.1·[AG10 e > 0.6 adopted], clamped 0..1" (§5.2)',
+    evidence: 'no tag; safety/control.ts endCheckOf (was epilogue.ts) "Cont = Contain(ASI) + 0.2·[F32 verified gatekeeper] + 0.1·[AG10 e > 0.6 adopted], clamped 0..1" (§5.2)',
     notes: 'A8c: spec states Cont = Contain(2000) + 0.2 [F32] + 0.1 [AG10 e > 0.6].',
   },
   // ───────────────────────────── events/ ─────────────────────────────
