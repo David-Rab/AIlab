@@ -85,7 +85,7 @@ const owned = (s: GameStateV2) => Object.keys(s.player.safety.items).filter((id)
   check(t2.version === 2 && t2.truth === 0.6 && t2.est === 0.55, '(3) a second result for the same safeguard is its next version', `v${t2.version}`);
   // A version result on AG07: its main item is the first owned (data order: trusted monitoring), moved in logit units.
   const p0 = { ...s.player.safety.items['T-TMON'] };
-  log.push({ id: log.length + 1, node: 'line:AG07', programme: 'AG07', kind: 'version', outcome: 'result', est: 0.3, estSd: 0.1, truth: 0.2, odds: 1, teamMonths: 3, day: s.time.day });
+  log.push({ id: log.length + 1, node: 'line:AG07', programme: 'AG07', kind: 'version', outcome: 'result', est: 0.3, estSd: 0.1, truth: 0.2, odds: 1, teamMonths: 3, day: s.time.day, tested: { ai: 0, human: 1 } });
   adoptFinishedResults(s, ctx);
   const p1 = s.player.safety.items['T-TMON'];
   const logit = (p: number) => Math.log(p / (1 - p));

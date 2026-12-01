@@ -37,6 +37,16 @@
 // months of work at reference inputs (T₁ split by SAF_STAGES: a clean pass at reference inputs takes T₁); their rates
 // (safetyRates) come from inputs the wiring passes (safety's science taste, AI labour, engineers and compute per project:
 // research does not call safety). The frontier test reads the effect itself (it is defined on the model it is built on).
+// Sabotage by the safety AI staff (SPEC-RESEARCH §2.7, R6) runs through this lifecycle at odds safety writes daily as state
+// (SafetyDept.sabotageOdds: per trait of the saboteur's tendencies; research sums them over the traits the project's
+// output reads, so only work that would expose it is attacked). A candidate the safety scientists' AI proposed is, with
+// odds p_dud, a dud (its truth a non-working draw, its belief drawn as for the honest one): it reads weak and is dropped,
+// and a project of duds gives up "after three weak candidates", nothing found. Each test reading is AI-run with the
+// candidate's AI share of its test work (`ai`); at its first AI-run reading the safety engineers' AI rigs it with odds
+// p_rig, and then every AI-run reading of the candidate reads RIG_BETA standard errors high, so a weak candidate passes
+// and is filed `rigged` with its estimate above its truth. Caught acts (either job) and uncaught duds go to the tamper
+// log (research.tamper) for safety; the draws are hashes of the seed (no RNG stream moves). Each filed attempt carries its
+// candidates by source (`tested`) and the passing one's source: the record that exposes sandbagging.
 // A finished project goes to the finished-results log (research.finished, append-only; safety reads it through its
 // cursor); a give-up too, and the node is failed: its programme (models/tree.ts safTargets) moves to its next project and reopens
 // it as speculative only when it has nothing better. A project in its tests releases its scientists (releasesTeams).
@@ -54,18 +64,19 @@
 import {
   BELIEF_NOISE, CAND, UNLOCK_EFFORT_REFIT, DROP_FRAC, DUD_SD, EXP_NOISE, IDEA_DEFAULT_TM, IDEA_STAGES, LINE_FIT, LINE_START_INPUT, LINE_STAGES, MID_GAME_LINES, PRETRAIN_START_LINES, MAX_DROPS, PACE_BATCH,
   AUTO_RANK_W, DEFAULT_TEAMS_WANTED, PICK_AT, POOL_MAX, PROJECT_MAX_TEAMS, PROJECT_SD, RE_OPS, RE_FULL_PROJECT, RISK_KAPPA, SMALL_TO_TEST,
-  SPECULATIVE, SURVIVE_FRAC, S_RANGE, S_READ_SD, TASTE_MEAN, TEST_READ_SD, ADOPT_TW, VALUE_PROXY, K_READ_SD, KAPPA_MAX, KAPPA_TIER, kappaMean,
+  SPECULATIVE, SURVIVE_FRAC, S_RANGE, S_READ_SD, TASTE_MEAN, TEST_READ_SD, ADOPT_TW, VALUE_PROXY, K_READ_SD, KAPPA_MAX, KAPPA_TIER, kappaMean, RIG_BETA,
 } from '../../../data/v2/research';
 import { PHI_FLOP_PER_H100E_DAY } from '../../../data/v2/calibration';
 import { C_UNIT_FLOP_PER_DAY, RE_LABOUR_UNIT, RE_UNIT_HEADS } from '../../../data/v2/workTypes';
 import { EFFORT_TM, PROJECT_BY_ID, TREE, lineNodeId, type EffortClass, type TreeNodeDef } from '../../../data/v2/tree';
-import { PROGRAMMES, SAF_RE_ASK, SAF_STAGES, SERIOUS_CAP, type ProgrammeDef } from '../../../data/v2/agendas';
-import { publishedStrength } from '../../../data/v2/safetyItems';
+import { AGENDA_BY_ID, PROGRAMMES, SAF_RE_ASK, SAF_STAGES, SERIOUS_CAP, type ProgrammeDef } from '../../../data/v2/agendas';
+import { SAFETY_ITEM_BY_ID, publishedStrength } from '../../../data/v2/safetyItems';
 import { COLUMN_DEPT } from '../../../data/v2/teams';
 import { hash32 } from '../core/rng';
 import { reCapacity, teamCapacity } from '../departments/capacity';
 import type {
-  Allocation, CapProjectState, CapResult, Candidate, FinishedSafetyResult, GameStateV2, ProdParams, ReNeed, SafetyOutputKind, StackKey, SystemCtx, Team, TeamDept,
+  Allocation, CapProjectState, CapResult, Candidate, FinishedSafetyResult, GameStateV2, InstrumentKind, ProdParams, ReNeed, SafetyOutputKind, StackKey, SystemCtx,
+  TamperRecord, Team, TeamDept, TraitId,
 } from '../types';
 import { poolsOf } from '../compute/power';
 import { Phi, Xces } from '../production/ces';
@@ -262,7 +273,8 @@ export function candidateTruth(s: GameStateV2, n: TreeNodeDef, st: CapProjectSta
   const par = n.effect?.par ?? 0;
   const kx = par > 0 && U(s, `cp:${key}`) < par ? KAPPA_MAX * (KAPPA_TIER[0] + (KAPPA_TIER[1] - KAPPA_TIER[0]) * U(s, `ck:${key}`)) : 0;
   const pub = priorMean(s, n, c, spec);
-  if (!works(s, n, spec)) return { x: Math.sqrt(c.b) * pub * DUD_SD * z, s: sx, k: kx };
+  // A dud (R6: a sandbagged idea) is drawn as a direction that does not work.
+  if (c.dud || !works(s, n, spec)) return { x: Math.sqrt(c.b) * pub * DUD_SD * z, s: sx, k: kx };
   const T = isBinaryProject(n) ? pub : projectDraw(pub, n.effect?.sd ?? PROJECT_SD, Z(s, `T:${n.id}:${spec}:${c.gen}`));
   return { x: candidateX(T, c.nov, z, c.b, Math.pow(SPECULATIVE.spread, spec)), s: sx, k: kx };
 }
@@ -426,7 +438,7 @@ export const HEADS_PER_LABOUR_UNIT = RE_LABOUR_UNIT * RE_UNIT_HEADS;
  *  in by the wiring (research does not call safety, design/ARCHITECTURE.md): the science teams' capacity and taste, the
  *  safety AI labour multiplier on ideas, the project's experiment-labour factor over the safety slot's (kLine), and its
  *  effective engineers (heads) and experiment FLOP per day from the safety needs list. */
-export interface SafProjectInputs { sci: SciTaste; mIdeas: number; kLine: number; re: number; flop: number }
+export interface SafProjectInputs { sci: SciTaste; mIdeas: number; kLine: number; re: number; flop: number; aiRe: number }
 /** A safety project's stage rates in months of stage work per day (each 1/30 at reference inputs) and its experiment inputs
  *  in reference units: ideation (m_ideas × capacity ÷ SERIOUS_CAP)^λ × speed ÷ 30 (sciWorkRate, as capability), candidates
  *  per day = that ÷ one candidate's ideation work; tests X(c, ℓ) × speed ÷ (30 X_ref) with c = FLOP ÷ (the programme's
@@ -853,21 +865,100 @@ export function readBelief(c: Pick<Candidate, 'mu' | 'sd'>, y: number, se: numbe
 
 /** A new candidate from ideation (belief = truth + noise; the team's mixture taste q lowers the noise). Lines read their
  *  pool now. With `src` (sciOn's qh, qa, s) the candidate comes from the AI with probability s, else from the humans, and
- *  its quality is that source's taste (its `q`); the expectation over the sources is q = (1 − s)·qh + s·qa. */
+ *  its quality is that source's taste (its `q`); the expectation over the sources is q = (1 − s)·qh + s·qa. An AI-proposed
+ *  candidate on a safety project may be sandbagged (sandbag). */
 export function newCandidate(s: GameStateV2, n: TreeNodeDef, st: CapProjectState, q: number, b: number, src?: Pick<SciTaste, 'qh' | 'qa' | 's'>): Candidate {
   const spec = st.spec ?? 0;
   const k = st.next++;
   const nov = U(s, `nov:${n.id}:${spec}:${k}`);
-  const mix = !!src && src.qa !== undefined && src.qh !== undefined && (src.s ?? 0) > 0;
-  const cq = mix ? (U(s, `src:${n.id}:${spec}:${k}`) < (src!.s as number) ? (src!.qa as number) : (src!.qh as number)) : q;
-  const c: Candidate = { k, gen: st.gen, nov, b, q: cq, mu: 0, sd: 1, muS: n.effect?.s?.[0] ?? 0, sdS: n.effect?.s?.[1] ?? 0, muK: kappaMean(n.effect?.par), sdK: n.effect?.par ? KAPPA_MAX / 2 : 0, ...(isPooled(n) ? { at: st.pool ?? 0 } : {}) };
+  const { byAI, cq } = sourceOf(s, `${n.id}:${spec}:${k}`, q, src);
+  const c: Candidate = {
+    k, gen: st.gen, nov, b, q: cq, ...(src ? { src: byAI ? 'ai' : 'human' } : {}), mu: 0, sd: 1, muS: n.effect?.s?.[0] ?? 0, sdS: n.effect?.s?.[1] ?? 0,
+    muK: kappaMean(n.effect?.par), sdK: n.effect?.par ? KAPPA_MAX / 2 : 0, ...(isPooled(n) ? { at: st.pool ?? 0 } : {}),
+  };
   const truth = candidateTruth(s, n, st, c);
   const pub = priorMean(s, n, c, spec);
   // The mixture taste narrows the belief noise ÷ T [D; V2a: ÷ quality², but AI taste reaches T ≈ 30–200].
   const sd = beliefSd(pub, b, nov, spec, q);
   c.mu = truth.x + sd * Z(s, `cb:${n.id}:${spec}:${k}`);
   c.sd = sd;
+  if (byAI) sandbag(s, n, spec, c);
   return c;
+}
+
+/** Who proposes candidate `key` (the AI with probability s, else the humans) and its quality (that source's taste; the
+ *  mixture q when the sources are not split). */
+function sourceOf(s: GameStateV2, key: string, q: number, src?: Pick<SciTaste, 'qh' | 'qa' | 's'>): { byAI: boolean; cq: number } {
+  if (!src || src.qa === undefined || src.qh === undefined || !((src.s ?? 0) > 0)) return { byAI: false, cq: q };
+  const byAI = U(s, `src:${key}`) < (src.s as number);
+  return { byAI, cq: byAI ? src.qa : src.qh };
+}
+
+// ───────────────────────────── sabotage of safety research (R6) ─────────────────────────────
+
+/** Traits a safety project's output would read, the saboteur's threat (SAFMECH, covert.ts sabotageThreat): an
+ *  instrument's reads, a method's, safeguard's or version's programme coverage; an unlock reads none. */
+export function outputTraits(n: TreeNodeDef): TraitId[] {
+  const k = safetyKind(n);
+  if (k === 'unlock') return [];
+  const reads = k === 'instrument' && n.output?.kind === 'instrument' ? SAFETY_ITEM_BY_ID[n.output.item]?.reads : undefined;
+  return reads ? (Object.keys(reads) as TraitId[]).filter((t) => (reads[t] ?? 0) > 0) : [...(AGENDA_BY_ID[programmeOf(n).id]?.coverage ?? [])];
+}
+
+/** The instrument kind of a safety project's test work (spot-checks re-check kinds differently): an instrument's kind,
+ *  else tests. */
+const workKind = (n: TreeNodeDef): InstrumentKind =>
+  (n.output?.kind === 'instrument' && !n.followUp ? SAFETY_ITEM_BY_ID[n.output.item]?.instKind : undefined) ?? 'tests';
+
+/** Today's odds (state safety wrote yesterday) that job `job`'s AI tampers with one AI-run work item of project n and is
+ *  not caught / is caught: the per-trait attempts summed over the traits the output reads (capped at 1) × the job's
+ *  shares of an attempt that get through uncaught or are caught. */
+export function tamperOdds(s: GameStateV2, n: TreeNodeDef, job: TamperRecord['job']): { uncaught: number; caught: number } {
+  const o = s.player.safety.sabotageOdds?.[job];
+  if (!o) return { uncaught: 0, caught: 0 };
+  let a = 0;
+  for (const t of outputTraits(n)) a += o.attempts[t] ?? 0;
+  a = Math.min(1, a);
+  if (job === 'safetySci') return { uncaught: a * s.player.safety.sabotageOdds.safetySci.uncaught, caught: a * s.player.safety.sabotageOdds.safetySci.caught };
+  const kind = workKind(n);
+  const re = s.player.safety.sabotageOdds.safetyRe;
+  return { uncaught: a * re.uncaught[kind], caught: a * re.caught[kind] };
+}
+
+/** Append a tampering act to the tamper log (safety lands caught ones as incidents). */
+function logTamper(s: GameStateV2, n: TreeNodeDef, job: TamperRecord['job'], outcome: TamperRecord['outcome']): void {
+  const log = s.player.research.tamper;
+  log.push({ id: (log[log.length - 1]?.id ?? 0) + 1, day: s.time.day, node: n.id, programme: programmeOf(n).id, job, outcome });
+}
+
+/** Sandbagged idea (SPEC-RESEARCH §2.7): an AI-proposed candidate on a safety project is, with odds p_dud, a dud (its
+ *  belief is already drawn as for the honest candidate); a caught attempt is logged and the candidate stays honest. */
+function sandbag(s: GameStateV2, n: TreeNodeDef, spec: number, c: Candidate): void {
+  if (!isSafetyProject(n)) return;
+  const o = tamperOdds(s, n, 'safetySci');
+  if (o.uncaught + o.caught <= 0) return;
+  const u = U(s, `dud:${n.id}:${spec}:${c.k}`);
+  if (u < o.uncaught) {
+    c.dud = true;
+    logTamper(s, n, 'safetySci', 'uncaught');
+  } else if (u < o.uncaught + o.caught) logTamper(s, n, 'safetySci', 'caught');
+}
+
+/** Rigged reading (SPEC-RESEARCH §2.7): the shift a safety project's test reading of candidate c carries. The reading is
+ *  AI-run with the candidate's AI share of its test work; at the candidate's first AI-run reading the engineers' AI decides
+ *  (odds p_rig) to rig it, and then every AI-run reading of it reads RIG_BETA × `se0` high (a caught attempt is logged,
+ *  the reading stays honest and the candidate is not tried again). 0 for an honest reading. */
+function rigShift(s: GameStateV2, n: TreeNodeDef, st: CapProjectState, c: Candidate, stage: 'small' | 'scale', se0: number): number {
+  if (!isSafetyProject(n) || !((c.ai ?? 0) > 0)) return 0;
+  const key = `${n.id}:${st.spec ?? 0}:${c.k}`;
+  if (U(s, `air:${key}:${stage}`) >= (c.ai ?? 0)) return 0;
+  if (c.rig === undefined) {
+    const o = tamperOdds(s, n, 'safetyRe');
+    const u = U(s, `rig:${key}`);
+    c.rig = u < o.uncaught;
+    if (!c.rig && u < o.uncaught + o.caught) logTamper(s, n, 'safetyRe', 'caught');
+  }
+  return c.rig ? RIG_BETA * se0 : 0;
 }
 
 /** A line candidate picked for testing reads its pool at today's state (results since it was found made ideas harder);
@@ -907,6 +998,24 @@ function startTest(s: GameStateV2, n: TreeNodeDef, c: Candidate): CapProjectStat
   const fTest = sg.testFrac * latestBaseFlop(s);
   // An unlock's one test carries the scale work too (SPEC-RESEARCH §2.1: the scale share is folded into the small test).
   return { c, work: 0, workNeed: isBinaryProject(n) ? sg.small + sg.scale : sg.small * c.b, flop: 0, flopNeed: 0, fTest };
+}
+
+/** R6: the AI share of a safety candidate's test work today (visible; the chance a reading is AI-run). */
+function noteAiShare(c: Candidate, aiRe: number | undefined): void {
+  if (aiRe !== undefined) c.ai = Math.round(aiRe * 1000) / 1000;
+}
+
+/** The pool's best candidate (under the lab's risk policy) goes into its small test; a safety project counts it by who
+ *  proposed it (R6: the attempt's record). */
+function testNext(s: GameStateV2, n: TreeNodeDef, st: CapProjectState, kappa: number): void {
+  const c = st.cands.splice(pickCandidate(st.cands, kappa), 1)[0];
+  repool(s, n, st, c);
+  st.test = startTest(s, n, c);
+  st.stage = 'small';
+  if (!isSafetyProject(n)) return;
+  const t = (st.tested ??= { ai: 0, human: 0 });
+  if (c.src === 'ai') t.ai += 1;
+  else t.human += 1;
 }
 
 // ───────────────────────────── one day ─────────────────────────────
@@ -1209,7 +1318,7 @@ function stepFlow(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, st: CapProject
 /** One project day's inputs, in the project's stage units: the science teams on it (capacity and taste), candidates per day
  *  at full ideation, test work per day and the project's experiment FLOP per day (consumed while it experiments), the
  *  lab's experiment throughput X (a line's flow share) and the engineers' build queue (capability adoption). */
-export interface ProjectDay { sci: SciTaste; ideasPerDay: number; rate: number; flopDay: number; X: number; queueBuild: (tw: number) => string }
+export interface ProjectDay { sci: SciTaste; ideasPerDay: number; rate: number; flopDay: number; X: number; queueBuild: (tw: number) => string; aiRe?: number }
 
 /** One day of one project's lifecycle (RD-R02b; capability and safety). Returns the FLOP used. */
 export function stepProject(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, day: ProjectDay): number {
@@ -1235,18 +1344,15 @@ export function stepProject(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, day:
   }
   let time = 1 - phi;
   for (let guard = 0; guard < 6 && time > 1e-9; guard++) {
-    if (!st.test && st.cands.length >= PICK_AT) {
-      const i = pickCandidate(st.cands, kappa);
-      const cand = st.cands.splice(i, 1)[0];
-      repool(s, n, st, cand);
-      st.test = startTest(s, n, cand);
-      st.stage = 'small';
-    }
+    if (!st.test && st.cands.length >= PICK_AT) testNext(s, n, st, kappa);
     const t = st.test;
     if (!t) {
       st.stage = 'ideation';
       break;
     }
+    // R6: the AI share of the candidate's test work (the safety engineers' job's, on this programme): visible, and the
+    // chance a reading is AI-run.
+    noteAiShare(t.c, day.aiRe);
     if (rate <= 0) break;
     t.flopNeed = t.flop + (Math.max(0, t.workNeed - t.work) / rate) * flopDay; // expected FLOP of the stage (readout)
     const need = Math.max(0, t.workNeed - t.work);
@@ -1271,7 +1377,8 @@ function resolveSmall(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, st: CapPro
   const unlock = isBinaryProject(n);
   // An unlock's one test carries the scale work too: a sharp reading (the scale test's), so a pass is a working approach.
   const se = Math.sqrt(c.b) * per * (unlock ? TEST_READ_SD : EXP_NOISE);
-  readBelief(c, candidateTruth(s, n, st, c).x + se * Z(s, `ce:${n.id}:${spec}:${c.k}`), se);
+  const rig = rigShift(s, n, st, c, 'small', Math.sqrt(c.b) * per * EXP_NOISE);
+  readBelief(c, candidateTruth(s, n, st, c).x + se * Z(s, `ce:${n.id}:${spec}:${c.k}`) + rig, se);
   const kappa = RISK(s);
   const score = candidateScore(c, kappa);
   // An unlock has no scale test to go on to: under the floor it is dropped whatever the pool holds.
@@ -1297,7 +1404,9 @@ function resolveStage(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, st: CapPro
   if (st.stage === 'small') return resolveSmall(s, ctx, n, st, t, queueBuild);
   // Scale test: reads the effect at test scale and the scale exponent.
   const at = atTest(n, c, truth);
-  const xT = at.xTest * (1 + TEST_READ_SD * Z(s, `ct:${n.id}:${spec}:${c.k}`));
+  // R6: a rigged reading of a safety project's frontier test is shifted by the same RIG_BETA small-test errors.
+  const rig = rigShift(s, n, st, c, 'scale', Math.sqrt(c.b) * per * EXP_NOISE);
+  const xT = at.xTest * (1 + TEST_READ_SD * Z(s, `ct:${n.id}:${spec}:${c.k}`)) + rig;
   const sHat = at.s + S_READ_SD * Z(s, `cs2:${n.id}:${spec}:${c.k}`);
   const kHat = Math.max(0, at.k + K_READ_SD * Z(s, `ck2:${n.id}:${spec}:${c.k}`));
   c.muS = sHat;
@@ -1317,7 +1426,7 @@ function resolveStage(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, st: CapPro
     return !dropTest(s, ctx, n, st, 'the effect did not hold at scale');
   }
   // A safety project's frontier test reads the effect on the frontier model, where it is built (no scale slope).
-  if (isSafetyProject(n)) return fileSafetyResult(s, ctx, n, st, { est: xT, estSd: Math.abs(xT) * TEST_READ_SD, truth: truth.x });
+  if (isSafetyProject(n)) return fileSafetyResult(s, ctx, n, st, { est: xT, estSd: Math.abs(xT) * TEST_READ_SD, truth: truth.x, ...(rig > 0 ? { rigged: true } : {}) });
   // The estimate at the lab's latest base (read when the scale test ends; the build-in starts the same day).
   const ratio = Math.log10(Math.max(1, latestBaseFlop(s) / t.fTest));
   const est = xT * (1 + kHat * ratio);
@@ -1359,22 +1468,27 @@ function finishUnlock(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, st: CapPro
 
 /** Append a safety project's finished attempt to the finished-results log (SPEC-RESEARCH §2.6, interface I5; append-only,
  *  safety reads it through its cursor). */
-function logFinished(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, st: CapProjectState, outcome: FinishedSafetyResult['outcome'], r: Pick<FinishedSafetyResult, 'est' | 'estSd' | 'truth'>): void {
+function logFinished(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, st: CapProjectState, outcome: FinishedSafetyResult['outcome'], r: FileResult): void {
   const log = s.player.research.finished;
   const ts = s.player.tree[n.id];
   const o = n.output;
   const spec = st.spec ?? 0;
+  const src = outcome === 'result' ? st.test?.c.src : undefined;
   log.push({
     id: log.length + 1, node: n.id, programme: programmeOf(n).id, kind: safetyKind(n),
     ...(o && o.kind !== 'unlock' && !n.followUp ? { item: o.item } : {}), ...(o?.kind === 'unlock' ? { unlocks: o.unlocks } : {}),
     outcome, ...r, odds: attemptOdds(n, spec), teamMonths: Math.round((ts?.tm ?? 0) * 100) / 100, day: ctx.day,
+    tested: st.tested ?? { ai: 0, human: 0 }, ...(src ? { src } : {}),
   });
+  delete st.tested;
 }
+/** What a filed safety result carries from its test: the estimate, the truth and whether the reading was rigged. */
+type FileResult = Pick<FinishedSafetyResult, 'est' | 'estSd' | 'truth' | 'rigged'>;
 
 /** A safety project's frontier test (or an unlock's test) passed: the result goes to the finished-results log (safety's
  *  daily step adopts it). A node is known; a follow-up starts its next generation. Returns true if the project can keep
  *  testing today (a follow-up). */
-function fileSafetyResult(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, st: CapProjectState, r: Pick<FinishedSafetyResult, 'est' | 'estSd' | 'truth'>): boolean {
+function fileSafetyResult(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, st: CapProjectState, r: FileResult): boolean {
   logFinished(s, ctx, n, st, 'result', r);
   const ts = s.player.tree[n.id];
   ts.tm = 0;
@@ -1421,7 +1535,7 @@ export function safResearchDay(s: GameStateV2, ctx: SystemCtx, ids: string[], in
     const x = inputsOf(id);
     const r = safetyRates(P, speed, n, x);
     // No build queue: a safety result goes to the finished-results log, never to the engineers' adoption builds.
-    stepProject(s, ctx, n, { sci: x.sci, ideasPerDay: r.ideasPerDay, rate: r.exp, flopDay: x.flop, X: 0, queueBuild: () => '' });
+    stepProject(s, ctx, n, { sci: x.sci, ideasPerDay: r.ideasPerDay, rate: r.exp, flopDay: x.flop, X: 0, queueBuild: () => '', aiRe: x.aiRe });
     const ts = s.player.tree[id];
     if (ts?.cap && ts.status === 'researching') ts.progress = capProgress(ts.cap);
   }

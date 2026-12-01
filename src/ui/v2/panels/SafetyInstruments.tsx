@@ -260,8 +260,12 @@ function DetectionGrid({ s }: { s: GameStateV2 }) {
 const FTYPE: Record<string, { icon: LucideIcon; label: string; tone: string }> = {
   TECH: { icon: Wrench, label: 'Instrument', tone: 'good' }, EVAL: { icon: Ruler, label: 'Eval', tone: 'good' }, DISC: { icon: Telescope, label: 'Discovery', tone: 'warn' },
   DEAD: { icon: Ban, label: 'Failed', tone: 'neu' }, NEG: { icon: TrendingDown, label: 'Negative', tone: 'bad' }, SPILL: { icon: Droplets, label: 'Spillover', tone: 'neu' },
-  FALSE: { icon: Wrench, label: 'Instrument', tone: 'good' },
 };
+/** A result's ideas tried by who proposed them, and whose passed. */
+function ideasText(x: NonNullable<SV['findings'][number]['ideas']>): string {
+  const won = x.src === 'ai' ? 'an AI-proposed one passed' : x.src === 'human' ? "your scientists' one passed" : 'none passed';
+  return `${x.ai} AI-proposed, ${x.human} from your scientists · ${won}`;
+}
 const lineName = (id: string) => AGENDA_BY_ID[id as keyof typeof AGENDA_BY_ID]?.name ?? id;
 
 function Results({ s, sv }: { s: GameStateV2; sv: SV }) {
@@ -278,9 +282,9 @@ function Results({ s, sv }: { s: GameStateV2; sv: SV }) {
           return (
             <div className="sf-find sfi-find" key={f.id + f.day} data-finding={f.id}>
               <span className={`ftype2 ${ft.tone}`}><ft.icon size={12} />{ft.label}</span>
-              <Tip content={() => <TipCard title={f.title} rows={[{ label: 'Programme', value: lineName(f.agenda) }, { label: 'Date', value: fmtDate(dateOf(s, f.day)) }, ...(f.job ? [{ label: <Term id="expectedObserved">Expected vs observed</Term>, value: `${F.pct(f.job.expected)} chance it works · ${f.job.observed ? 'worked' : 'did not'}` }, { label: <Term id="aiDoneShare">AI share</Term>, value: `${F.pct(f.job.aiShare)}${f.job.aiShare > 0 ? ` · spot-checked ${F.pct(f.job.spot)}` : ''}` }] : [])]} />}><span className={`ellip ${f.retracted ? 'strike' : ''}`}>{f.title}</span></Tip>
+              <Tip content={() => <TipCard title={f.title} rows={[{ label: 'Programme', value: lineName(f.agenda) }, { label: 'Date', value: fmtDate(dateOf(s, f.day)) }, ...(f.job ? [{ label: <Term id="expectedObserved">Expected vs observed</Term>, value: `${F.pct(f.job.expected)} chance it works · ${f.job.observed ? 'worked' : 'did not'}` }, { label: <Term id="aiDoneShare">AI share</Term>, value: `${F.pct(f.job.aiShare)}${f.job.aiShare > 0 ? ` · spot-checked ${F.pct(f.job.spot)}` : ''}` }] : []), ...(f.ideas && f.ideas.ai + f.ideas.human > 0 ? [{ label: <Term id="ideaSources">Ideas tried</Term>, value: ideasText(f.ideas) }] : [])]} />}><span className="ellip">{f.title}</span></Tip>
               <span className="t3 sm">{date(s, f.day)}</span>
-              {f.published ? <span className="tag2 good">published</span> : f.retracted ? <span className="tag2 bad">retracted</span> : <ActBtn id="safety.publish" testId={`safety.publish.${f.id}`} params={{ findingId: f.id }} label="Publish" />}
+              {f.published ? <span className="tag2 good">published</span> : <ActBtn id="safety.publish" testId={`safety.publish.${f.id}`} params={{ findingId: f.id }} label="Publish" />}
             </div>
           );
         })}

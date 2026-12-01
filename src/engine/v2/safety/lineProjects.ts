@@ -29,7 +29,7 @@ import { trainNow } from '../models/stacks';
 import type { AgendaId, GameStateV2, SafReNeed } from '../types';
 import type { SciTaste } from '../models/research';
 import { spotCheckFte } from './workPackage';
-import { safetySandbag } from './covert';
+
 import { investigationFte, safeguardFte, safetyReHeads } from './investigations';
 import { aarAuto, aarFindingOom } from './ideas';
 
@@ -71,28 +71,24 @@ export function safSciOn(s: GameStateV2, id: string, truth = true): SciTaste & {
  *  coverage (a × Auto; Auto 1 = the work type, AG12's 0.2 barely automatable; P27's AAR harnesses close half the gap to
  *  1, safety/ideas.ts aarAuto, and add fit on SAF_*, workfit.ts safetyLabour; AG17's science teams add their harness's
  *  fit there too, model v3 E14), and F44 raises the safety model's fit on the benchmarked agendas' work (AG18 / AG03 /
- *  AG16: safety/ideas.ts aarFindingOom, E14). A sabotaging safety model sandbags a share of its own labour (model v3
- *  E7, safety/covert.ts safetySandbag): the lines slow. */
-export function lineLabour(s: GameStateV2, ag: AgendaId, truth = true): { ideas: number; exp: number; aiShare: number } {
+ *  AG16: safety/ideas.ts aarFindingOom, E14). `aiRe`: the engineers' job's share of the line's test work (a reading is
+ *  AI-run with it, R6). */
+export function lineLabour(s: GameStateV2, ag: AgendaId, truth = true): { ideas: number; exp: number; aiShare: number; aiRe: number } {
   const sl = safetyLabour(s);
-  if (sl.t <= 0) return { ideas: 1, exp: 1, aiShare: 0 };
+  if (sl.t <= 0) return { ideas: 1, exp: 1, aiShare: 0, aiRe: 0 };
   // UB-2: the readouts (truth false) use the believed production parameters and the measured fits.
   const P = truth ? s.hidden.timeline.prod : believedProd(s).mid;
   const auto = aarAuto(s, AGENDA_BY_ID[ag].auto);
-  // Model v3 E7: the share of their own work the safety agents sandbag (SAFSAB attempts containment does not stop) is lost;
-  // SAFMECH: on the lines whose work would expose them (× the line's threat). Hidden: the readouts (`truth` false: ETAs,
-  // cycle times, results per year) leave it out, so a sandbagged line runs slower than the lab expects (the symptom).
-  const kept = truth ? 1 - safetySandbag(s, ag) : 1;
   const dG = aarFindingOom(s, ag);
   const one = (x: LabourOf) => {
     if (x.aiFte <= 0) return { m: 1, A: 0 };
     const f = shiftFit(s.hidden.timeline, x.wt, truth ? x.fit : measuredLabour(s, x).fit, dG);
-    return handedLabour(P, f.a * auto, x.t, x.H, x.AI * kept, f.assist);
+    return handedLabour(P, f.a * auto, x.t, x.H, x.AI, f.assist);
   };
   const e = one(sl.exp);
   const i = one(sl.ideas);
-  // The share of the line's work AI does on its own: the ideas and experiments jobs' A weighted by their stage shares (the weight of a false result, findings.ts).
-  return { ideas: i.m, exp: e.m, aiShare: SAF_STAGES.idea * i.A + (1 - SAF_STAGES.idea) * e.A };
+  // The share of the line's work AI does on its own: the ideas and experiments jobs' A weighted by their stage shares.
+  return { ideas: i.m, exp: e.m, aiShare: SAF_STAGES.idea * i.A + (1 - SAF_STAGES.idea) * e.A, aiRe: e.A };
 }
 /** The multipliers alone (E1's plug). */
 export function lineLabourMult(s: GameStateV2, ag: AgendaId, truth = true): { ideas: number; exp: number } {
@@ -292,9 +288,9 @@ export function safAllocation(s: GameStateV2, extra?: string): SafAlloc {
  *  engineers and FLOP per day the needs list gives it. `truth` false: the readouts' believed inputs (UB-2). */
 export function safProjectInputs(s: GameStateV2, id: string, alloc: SafAlloc, cap?: number, truth = true): SafProjectInputs {
   const n = node(id) as TreeNodeDef;
-  const m = lineLabourMult(s, agendaOf(n), truth);
+  const m = lineLabour(s, agendaOf(n), truth);
   const sci = safSciOn(s, id, truth);
-  return { sci: cap === undefined ? sci : { ...sci, cap }, mIdeas: m.ideas, kLine: m.exp / evalM(s), re: alloc.re.get(id) ?? 0, flop: alloc.flop.get(id) ?? 0 };
+  return { sci: cap === undefined ? sci : { ...sci, cap }, mIdeas: m.ideas, kLine: m.exp / evalM(s), re: alloc.re.get(id) ?? 0, flop: alloc.flop.get(id) ?? 0, aiRe: m.aiRe };
 }
 /** A safety project's stage rates today (models/research.ts safetyRates) at its inputs; `truth` false: the believed
  *  production parameters (UB-2). */
