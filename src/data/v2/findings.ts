@@ -5,7 +5,7 @@
 //   R5a: the instruments' NEG effects (s0 / oHalf / probe collapse on instruments) and their rows' clarity and debate
 //   flags are gone (SPEC-RESEARCH §2.12: a weak tool reads weak in its own tests and validations; Debate's overseer credit
 //   is item data).
-//   revealTrait:<T>               a strong observation (σ 0.05) of one trait on the internal version
+//   (H8: a result never reads a model: revealTrait is gone; a discovery names a failure mode, `reveal` below)
 //   reveal:<U-mode>               DISC: discover a U-mode (present → its card; absent → learnt that it exists)
 //   s0:<technique>:<×>            scale one technique's base strength
 //   s0Agenda:<agenda>:<×>         scale every technique of an agenda
@@ -49,7 +49,7 @@ export const FINDINGS: FindingDef[] = [
   { id: 'F20', agenda: 'AG07', type: 'TECH', title: 'Resampling protocols (Ctrl-Z)', effects: ['unlock:T-RESAMPLE'], source: 'Bhatt 2025: attack success 58% → 7%' },
   { id: 'F21', agenda: 'AG07', type: 'NEG', title: 'Control protocols underperform at high capability', effects: ['oHalf:AG07:-1.11'], source: 'Redwood 2026 retry vs resample' },
   { id: 'F22', agenda: 'AG07', type: 'EVAL', title: 'Control evaluation with a red-team model', effects: ['unlock:T-CEVAL'], source: 'Greenblatt & Shlegeris' },
-  { id: 'F23', agenda: 'AG08', type: 'DISC', title: 'Alignment-faking model organism', effects: ['revealTrait:AF'], source: 'Greenblatt 2024: 12% → 78% after RL' },
+  { id: 'F23', agenda: 'AG08', type: 'DISC', title: 'Alignment-faking model organism', effects: [], source: 'Greenblatt 2024: 12% → 78% after RL' },
   { id: 'F25', agenda: 'AG08', type: 'DISC', title: 'Production reward hacking → sabotage and faking', effects: ['unlock:T-INOC'], source: 'MacDiarmid 2025: 12% sabotage' },
   { id: 'F26', agenda: 'AG08', type: 'EVAL', title: 'Realistic honeypots lower eval awareness', effects: ['unlock:T-HONEY'], source: 'GDM 2026 honeypots' },
   { id: 'F27', agenda: 'AG08', type: 'NEG', title: 'Precursor evals do not predict', effects: [], source: 'Apollo 2025 precursor evals' },
@@ -69,7 +69,7 @@ export const FINDINGS: FindingDef[] = [
   { id: 'F42', agenda: 'AG16', type: 'TECH', title: 'Constitutional classifiers', effects: ['s0:T-CCLASS:1.25'], source: 'Anthropic 2025: jailbreak 86% → low' },
   { id: 'F43', agenda: 'AG16', type: 'NEG', title: 'Universal jailbreak found', effects: ['flag:jailbreak', 's0:T-CCLASS:0.8'], source: '2025 bounty; UK AISI boundary-point attack' },
   { id: 'F44', agenda: 'AG17', type: 'TECH', title: 'AI researchers mitigate well-characterized failures', effects: ['flag:aar'], source: 'Anthropic AAR 2026: 7/7' },
-  { id: 'F45', agenda: 'AG17', type: 'DISC', title: 'AI researcher cheats on its benchmark', effects: ['revealTrait:RH'], source: 'Anthropic AAR 2026: 2.4% flagged' },
+  { id: 'F45', agenda: 'AG17', type: 'DISC', title: 'AI researcher cheats on its benchmark', effects: [], source: 'Anthropic AAR 2026: 2.4% flagged' },
   { id: 'F46', agenda: 'AG18', type: 'TECH', title: 'Inoculation prompting', effects: ['unlock:T-INOC'], source: 'MacDiarmid 2025' },
   { id: 'F47', agenda: 'AG18', type: 'TECH', title: 'Anti-scheming spec training', effects: ['unlock:T-ANTISCHEME'], source: 'Apollo/OpenAI 2025: 13% → 0.4%' },
   { id: 'F48', agenda: 'anyWB', type: 'SPILL', title: 'Interpretability insight speeds up training', effects: [], source: '[D]; AI 2027 Agent-4' },
