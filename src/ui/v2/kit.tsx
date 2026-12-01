@@ -314,6 +314,12 @@ export function effX(dOom: number): string {
 export const effMult = (oom: number) => { const m = Math.pow(10, oom); return `×${m >= 100 ? m.toFixed(0) : m >= 10 ? m.toFixed(1) : m.toFixed(2)}`; };
 /** UB-4 (VOCAB §3 MODELS): skill-domain display names. Domain codes never reach the player. */
 export const DOMAIN_WORD: Record<string, string> = { CODE: 'Code', RSCH: 'AI research', REASON: 'Math & reasoning', AGENCY: 'Long tasks', SOCIAL: 'Social', MEDIA: 'Media', CYBER: 'Cyber', BIO: 'Bio', PHYS: 'Physical' };
+/** One player-facing line per skill (radar hover). */
+export const DOMAIN_LINE: Record<string, string> = {
+  CODE: 'Writing and fixing software.', RSCH: 'Choosing and running good AI research.', REASON: 'Maths and step-by-step logic.',
+  AGENCY: 'Carrying out long tasks without help.', SOCIAL: 'Persuading and working with people.', MEDIA: 'Reading and making images, audio and video.',
+  CYBER: 'Finding and exploiting software weaknesses.', BIO: 'Biology and lab know-how.', PHYS: 'Controlling robots in the physical world.',
+};
 export const domainWord = (d?: string) => (d ? DOMAIN_WORD[d] ?? d : '');
 /** UB-4: model states in player words. */
 export const STATUS_WORD: Record<string, string> = { evaluating: 'Testing', ready: 'Ready', deployed: 'In use', retired: 'Retired', rolledBack: 'Rolled back' };

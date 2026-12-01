@@ -34,3 +34,5 @@
 .skb-legend .lg-best { background: #fff; width: 2px; height: 12px; }
 .skb-axis > .skb-ax.end { transform: translateX(-85%); }
 .skb-axis > .skb-ax.end::before { left: 85%; }
+.skb-tl.m { transform: translateX(calc(-100% - 4px)); }
+.skb-tl.b { transform: translateX(4px); }

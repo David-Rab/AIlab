@@ -310,6 +310,7 @@ function Prediction({ s, kind, card, err, gains }: { s: GameStateV2; kind: Kind;
           {mid === undefined ? <span className="dim">{err ?? (gains.reason ?? 'No forecast')}</span>
             : pm.meets ? <span>Would meet <b>{pm.meets.name}</b></span>
             : <span>No new milestone{pm.next ? <> · next: <b>{pm.next.name}</b></> : null}</span>}
+          {mid !== undefined && <><span className="dim">·</span><span data-test="pred-level"><Term id="L">capability</Term> {ref?.evals.measuredL !== undefined && <><b>{F.num(ref.evals.measuredL, 1)}</b> → </>}<b>~{F.num(mid, 1)}</b></span></>}
           <span className="dim">·</span><span>ready <b data-test="bp-ready">{ready}</b></span>
           <span className="sp" />
           {wait?.waiting && (

@@ -64,8 +64,8 @@ export function SkillBars({ rows, axis, head, hi: hiIn, notMeasured = 'not measu
         <div className="skb-row skb-head">
           <span />
           <div className="skb-track bare">
-            <span className="skb-tl" style={{ left: x(head.median) }}><Term id="medianExpert">median expert</Term></span>
-            <span className="skb-tl" style={{ left: x(head.best) }}><Term id="bestHuman">best human</Term></span>
+            <span className="skb-tl m" style={{ left: x(head.median) }}><Term id="medianExpert">median expert</Term></span>
+            <span className="skb-tl b" style={{ left: x(head.best) }}><Term id="bestHuman">best human</Term></span>
           </div>
         </div>
       )}
@@ -130,8 +130,8 @@ export function SkillHead({ marks, hi }: { marks: { median: number; best: number
   const x = (L: number) => `${(Math.max(0, Math.min(1, L / hi)) * 100).toFixed(2)}%`;
   return (
     <div className="skb-track bare">
-      <span className="skb-tl" style={{ left: x(marks.median) }}><Term id="medianExpert">median expert</Term></span>
-      <span className="skb-tl" style={{ left: x(marks.best) }}><Term id="bestHuman">best human</Term></span>
+      <span className="skb-tl m" style={{ left: x(marks.median) }}><Term id="medianExpert">median expert</Term></span>
+      <span className="skb-tl b" style={{ left: x(marks.best) }}><Term id="bestHuman">best human</Term></span>
     </div>
   );
 }
