@@ -194,6 +194,18 @@ Primary sources only (memory: primary sources). One Sonnet-high agent, ~60 min, 
 - **D3 yes**: remove the three research nodes that only unlock data mix presets (codeMath, scienceData, multimodal).
 - **D4 yes**: the lab's own AI staff work counts as fresh experience for continual learning (§3).
 
+- **R1 decisions (designer, 2026-12-01, from C:	mp\dataspec\R1-sources.md)**:
+  - (a) Public web starts at ≈100T (Villalobos et al. 2024 quality-adjusted stock; the old 300T was their
+    repetition-adjusted figure, so the game's own repetition law counted repetition twice) and grows 7 %/yr (Epoch's
+    assumption, range 0–10 %). The same stock for every lab.
+  - (b) Synthetic data is one lane, rephrasing: effective synthetic tokens = K·(1 − e^(−generated/K)), K = κ × the lab's
+    real (non-synthetic) text, κ = 2 [D]; P10 (synthetic data flywheel) raises κ. About 1 kept token per generated
+    token; generation cost = a small rephrasing model's FLOP per token (bigger teachers don't help rephrasing). Replaces
+    the teacher-quality rule and SYN_OVERGEN.
+  - (c) Licence price per token is [D], below the ≈$22B per T tokens implied by the Bartz settlement (a damages
+    figure, not a market price).
+  - (d) Usage splits into human-written text (worth as web) and model replies (worth as synthetic).
+
 ## 10. Build log
 
 | Task | Branch | Model | Status |
@@ -203,6 +215,6 @@ Primary sources only (memory: primary sources). One Sonnet-high agent, ~60 min, 
 | T2 amplify | dt-amplify | Sonnet high | running |
 | T3 stream | dt-stream | Sonnet high | running |
 | T4 data removal | dt-data | Opus high (c) | running, 120 min budget |
-| T5–T8 | | | waiting (T5 after R1 + T4; T6 after T5; T7 after T3 + T5; T8 last) |
+| T5–T8 | | | waiting (T5 now has its R1 decisions) (T5 after R1 + T4; T6 after T5; T7 after T3 + T5; T8 last) |
 
 Merge plan: each task branch merges into `dataspec`; one checkpoint run (asked first) before `dataspec` → master.
