@@ -343,7 +343,7 @@ export interface StaffByRole { cap: number; saf: number; }
 /** RD-A05a: ONE flat allocation of a lab's compute to its uses, each a share of total compute, summing to 1 with
  *  `idle` (departments/split.ts). The other labs' engineering, safetyAgents and monitors are 0. */
 export interface ComputeSplit {
-  training: number; synthetic: number; experiments: number;
+  training: number; experiments: number;
   /** Routine and frontier research agents. */
   routine: number; frontier: number;
   /** Engineering agents (coding for the build queue). */
@@ -1386,18 +1386,14 @@ export interface PublicWebUse {
   licensed: boolean;
 }
 
-/** An owned pretraining source: tokens (trillions). Licensed tokens and usage (the users' own turns) are real text;
- *  a synthetic asset holds generated tokens G (rephrased text and the products' model replies), which count in the
- *  stock only up to the saturating cap (production/data.ts stockParts). */
+/** An owned pretraining source: tokens (trillions). Licensed text and usage (the users' own turns, counted at the
+ *  web's quality adjustment) are real text; the rephrasings of it are not stored (production/data.ts stockParts). */
 export interface OwnedDataAsset {
   id: string;
-  kind: 'licensed' | 'usage' | 'synthetic';
+  kind: 'licensed' | 'usage';
   tokensT: number;
-  /** Day of the last licence delivery, or of a synthetic asset's first generation (absent: before the game). */
+  /** Day of the last licence delivery (absent: before the game). */
   day?: Day;
-  /** Synthetic: the version whose outputs it holds (absent: before the game); a base trained on it inherits that
-   *  version's traits (subliminal learning, research/20 F3). */
-  teacherId?: string;
 }
 
 export type DataAsset = PublicWebUse | OwnedDataAsset;
@@ -1407,21 +1403,12 @@ export interface PendingData {
   asset: OwnedDataAsset;
   due: Day;
 }
-/** A synthetic generation job (model v3 D2): `share` of the synthetic pool generates with `teacherId` until `until`. */
-export interface SynJob {
-  teacherId: string;
-  share: number;
-  until: Day;
-}
-
 export interface DataPortfolio {
   assets: DataAsset[];
   /** Data policy (action data.usagePolicy, USAGE_LEVELS): share of eligible product output tokens kept as usage data. */
   usageShare: number;
   /** Deals paid and waiting for delivery (model v3 D2). */
   pending: PendingData[];
-  /** The synthetic pool's job written as a chosen model (absent: the whole pool writes as the internal research model). */
-  synJob?: SynJob;
 }
 
 /** Internal uses of the lab's own models (R7): engineering, capabilities routine and frontier research, safety. */

@@ -32,7 +32,6 @@ export const GLOSSARY: Record<string, Meaning> = {
   "player.cloud.[]": { meaning: "One rented cloud compute contract: provider, size, yearly cost, end day. \"Cloud contract\".", changedBy: "player action: rent compute; partner deals" },
   "player.computeOnline": { meaning: "Compute you can use today (H100-equivalents): installed chips in live sites plus rentals. \"Compute online\".", changedBy: "chips arriving, sites going live, rentals" },
   "player.dataPortfolio.pending": { meaning: "Data you have paid for that is not delivered yet, with its due day.", changedBy: "player action: license data" },
-  "player.dataPortfolio.synJob": { meaning: "The running job making synthetic data with a chosen teacher model: its share of the pool and end day.", changedBy: "player action: synthesize data" },
   "player.dataPortfolio.usageShare": { meaning: "Share of your products' output kept as new training data. \"Data policy\".", changedBy: "player action: data usage policy" },
   "player.deployments.[]": { meaning: "One deployment: a live product (Chat, API, Enterprise, Vetted), the internal AI-staff fleet, or an open-weights release.", changedBy: "player actions: launch, retire, update product, serving share" },
   "player.finance.deals": { meaning: "Your strategic partner deals (hyperscaler, chip vendor, state), with their terms. \"Strategic partner\".", changedBy: "player action: sign a partner deal" },

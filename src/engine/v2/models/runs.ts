@@ -12,6 +12,7 @@
 // pool in proportion to their pool shares, and training compute no run uses flows to research experiments or data.
 import { PHI_FLOP_PER_H100E_DAY } from '../../../data/v2/calibration';
 import { PLAYER_MODEL_FAMILY } from '../../../data/v2/names';
+import { USAGE_HUMAN_PER_REPLY } from '../../../data/v2/dataAssets';
 import {
   CONTINUE_SHARE, DISTILL_TPP, E_START, GOODPUT, MFU_RL_FACTOR, P07_LONG_TASKS_HORIZON, PARAM_RANGE, RL_BUDGET, RL_FAMILY_IDS,
   STREAM_PERIOD_DAYS, STREAM_SHARE_DEFAULT, STUDENT_DEFAULT, TPP_RANGE,
@@ -998,11 +999,12 @@ export function aiStaffWorkHoursPerDay(s: GameStateV2): number {
   return ((w.SWE.aiFte + w.EXP.aiFte + w.IDEAS.aiFte + safetyFleet(s).aiFte) * FTE_HOURS_PER_YEAR) / 365;
 }
 
-/** Fresh tokens per day the stream can learn from (D4): consumer usage the data policy allows (production/data.ts
- *  usageRateAt, trillions a day) plus the lab's own AI staff work (internal agent trajectories, output tokens per
- *  work-hour). No stock is drawn: these tokens are new. */
+/** Fresh tokens per day the stream can learn from (D4): consumer conversations the data policy allows, both sides of
+ *  them (production/data.ts usageRateAt = the replies, trillions a day; the users' turns are USAGE_HUMAN_PER_REPLY as
+ *  many; raw, not the stock's 0.2: continual learning reads every token it gets) plus the lab's own AI staff work
+ *  (internal agent trajectories, output tokens per work-hour). No stock is drawn: these tokens are new. */
 export const freshTokensPerDay = (s: GameStateV2) =>
-  usageRateAt(s, s.player.dataPortfolio.usageShare) * 1e12 + aiStaffWorkHoursPerDay(s) * INTERNAL_TOKENS_PER_WORK_HOUR.output;
+  usageRateAt(s, s.player.dataPortfolio.usageShare) * 1e12 * (1 + USAGE_HUMAN_PER_REPLY) + aiStaffWorkHoursPerDay(s) * INTERNAL_TOKENS_PER_WORK_HOUR.output;
 
 /** The stream's RL : pretraining split q = ρ/(1+ρ), ρ = the version's RL FLOP over its pretraining FLOP. */
 const streamRlShare = (b: VersionBuild) => {

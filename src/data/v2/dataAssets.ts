@@ -44,19 +44,18 @@ export const LICENCE_SIZE_T = { min: 0.01, max: 20 } as const;
  *  (finance copyrightQ). */
 export const WEB_LICENCE = { baseB: 1, perTB: 0.005 } as const;
 
-/** Synthetic data: one lane, rephrasing (designer decision R1 (b), design/data/R1-sources.md Q2-Q3). A small model
- *  rewrites the lab's real text; its knowledge is the seed's, so its worth saturates against the real text it rephrases:
- *    effective synthetic tokens E = K·(1 − e^(−G/K)),   K = κ × the lab's real text (web + licensed + human usage),
- *  G = the generated tokens (kept ≈ generated: WRAP generates 85B rephrased tokens with no discard step, arXiv 2401.16380
- *  §3/§7.1; Nemotron-CC "we synthesize over 1.8T tokens" and holds "1.9T synthetically derived tokens", arXiv 2412.02595
- *  §2.3: ≈ 1 kept per generated token [P]). Each effective token is worth 1 (the web's): WRAP's own framing is that
- *  "corpus 'knowledge' is the actual currency" and "we can potentially rephrase the same document multiple times" (§5);
- *  the form is Muennighoff's repeated-token law (the same saturation shape). The teacher does not set the worth:
- *  "Larger generator models do not necessarily yield better pre-training data than 8B-param models" (Kang et al.,
- *  arXiv 2510.01631 §5.4) and "diminishing returns when increasing rephraser size beyond 3B" (BeyondWeb, arXiv 2508.10975
- *  §1). Synthetic data accumulates beside real data, which avoids collapse (Gerstgrasser et al. 2024, arXiv 2404.01413),
- *  so there is no collapse term. A base still inherits its writer's traits (subliminal learning, research/20 F3): each
- *  asset keeps the version whose outputs it holds (safety/traits.ts synTeachers).
+/** Synthetic data: one lane, automatic rephrasing (designer, DATA-TRAINING §4.1 and the T5 follow-ups). A small model
+ *  rewrites the lab's real text, and does it within days at a compute cost that is small beside the lab's fleet, so the
+ *  stock always holds the rephrasings up to the cap and nothing tracks them:
+ *    rephrased tokens = κ × real text (web + licensed + users' words × USAGE_WORDS_QUALITY),   S = real × (1 + κ).
+ *  Each rephrased token is worth 1 (the web's): WRAP's own framing is that "corpus 'knowledge' is the actual currency"
+ *  and "we can potentially rephrase the same document multiple times" (arXiv 2401.16380 §5); the saturation shape is
+ *  Muennighoff's repeated-token law, which the cap stands for. The writer does not set the worth: "Larger generator
+ *  models do not necessarily yield better pre-training data than 8B-param models" (Kang et al., arXiv 2510.01631
+ *  §5.4) and "diminishing returns when increasing rephraser size beyond 3B" (BeyondWeb, arXiv 2508.10975 §1).
+ *  Synthetic data accumulates beside real data, which avoids collapse (Gerstgrasser et al. 2024, arXiv 2404.01413). A
+ *  base still inherits its writer's traits (subliminal learning, research/20 F3): the writer is the lab's cheapest
+ *  model (production/data.ts rephraser).
  *  SYN_KAPPA 2 [D, anchored]: Kimi K2 rephrases each corpus "at most twice" in production (arXiv 2507.20534 §2.2); one
  *  rephrasing pass gives 0.2-0.4 of the seed (phi-4: 290B web rewrites from 1.3T filtered web, arXiv 2412.08905 Table 5;
  *  Nemotron-CC: 1.9T from 4.4T). */
@@ -72,8 +71,6 @@ export const REPHRASER_PARAMS = 8e9;
  *  start's utilisations this runs at ≈ 6% of peak, against the measured ≈ 3-4% of H100 peak for 1.7B (FinePhrase) and
  *  70B (REWIRE) rephrasers and WRAP's "3M tokens per hour on a single A100" with Mistral-7B (R1 Q3). */
 export const REPHRASE_IN_PER_OUT = 1;
-/** Generated tokens made before the game (T): the start stock's synthetic data (v1's 20T). */
-export const SYN_START_T = 20;
 /** P10 (synthetic data flywheel, model v3 D9): raise of κ per unit of the project's effect (2 → 4 as designed; the
  *  hidden per-world draw has a relative sd of 0.3). Support for "more than twice" [P], size [D]: Kimi K2 (§2.2, Table
  *  1) gains from 10 rephrasings × 1 epoch (SimpleQA 28.94) over 1 rephrasing × 10 epochs (27.39); BeyondWeb (§4.6)
@@ -95,12 +92,16 @@ export const P21_WORTH_OOM = 0.3;
  *  consumer terms 2025-08-28 exclude Work, Government, Education and API; R1 Q5 [P]). Policy share 0.2 [D]: the
  *  consenting, retained and deduplicated part of eligible output tokens (no provider publishes an opt-in share). A
  *  conversation is two kinds of text (designer decision R1 (d)): the users' own turns are human text (worth 1, real
- *  text: they count like the web and raise the synthetic cap), the model's replies are model-written (they join the
- *  generated tokens G and saturate with them). */
+ *  text: they raise the rephrased part with it), the model's replies are model-written and add nothing to the stock (they
+ *  only feed continual learning's fresh tokens, models/runs.ts freshTokensPerDay). */
 export const USAGE_POLICY_SHARE = 0.2;
 /** Human-written tokens per reply token: WildChat (Zhao et al. 2024, arXiv 2405.01470, Table 1 [P]) mean 295.58 user
  *  tokens per prompt and 441.34 chatbot tokens per response (1.04M real conversations, GPT-3.5/4 era). */
 export const USAGE_HUMAN_PER_REPLY = 295.58 / 441.34;
+/** Worth of the users' words in the stock: the web's quality adjustment, 0.2 = 100T of 510T raw rounded (Villalobos et al. 2024, arXiv 2211.04325v2
+ *  Fig. 3: 100T quality-adjusted of 510T raw indexed web) [P]. Raw users' words still count in full for continual
+ *  learning, which reads every token it gets. */
+export const USAGE_WORDS_QUALITY = 0.2;
 /** Usage-data policy (action data.usagePolicy, model v3 D2): the share of eligible output tokens kept as training data
  *  per level [D]: none 0 (no training on users' chats), standard 0.2 (USAGE_POLICY_SHARE: opt-out training with the
  *  usual retention), broad 0.5 (opt-out by default, long retention, little filtering). (Its privacy side, the Civil
@@ -113,7 +114,3 @@ export const USAGE_LEVELS: Record<UsageLevel, { share: number; label: string }> 
 };
 export const USAGE_ELIGIBLE: Partial<Record<Channel, number>> = { consumer: 1 };
 
-/** Synthetic generation job (action data.synthesize, model v3 D2): a share of the synthetic pool writes as a chosen
- *  model for some days (the data carries that model's traits; cost and worth are the rephraser's, the same for every
- *  model); the rest keeps the default writer (the internal research model). Defaults [D]: the whole pool for 90 days. */
-export const SYN_JOB = { share: 1, days: 90, maxDays: 730 } as const;

@@ -231,6 +231,7 @@ Primary sources only (memory: primary sources). One Sonnet-high agent, ~60 min, 
 | T3 stream | dt-stream | Sonnet high | merged 4c89cd9b; AI staff work = all AI staff FTE × 2000 h/yr (D4); a version without a base uses fpt/2 as N; start cap ≈ 9% of pool |
 | T4 data removal | dt-data | Opus high (c) | merged; one stock, fQ / domain mix / quality toggle gone, S5 per source, hazard −0.2433 OOM BIO/CYBER, expert data on suites, one licence ($2B/T placeholder); reference base G unchanged, RefBot bases +0.08–0.11 OOM from 2026 (fQ drag gone); note C:/tmp/dataspec/T4-data.md |
 | T5 stock | dt-stock | Opus high (b) | merged; web 100T mid-2024 × 1.07/yr (no crawl coverage), rephrasing lane K·(1 − e^(−G/K)) with K = 2 × real text (P10 +2 per unit), 8B rephraser at serving utilisation, usage = human turns (295/441) + replies to generated, U01 presence by synthetic share; start S 310T → 156T; note C:/tmp/dataspec/T5-stock.md |
+| T5b stock follow-ups | dt-stock2 | Sonnet high | done; rephrasings automatic and untracked (S = real x (1 + kappa), real = web + licensed + 0.2 x users' words), no synthetic split line, no generate-data job, writer = cheapest model, stream counts users' turns raw; note C:/tmp/dataspec/T5b.md |
 | T6–T8 | | | waiting (T6 after T5; T7 after T3 + T5; T8 last) |
 
 Merge plan: each task branch merges into `dataspec`; one checkpoint run (asked first) before `dataspec` → master.
