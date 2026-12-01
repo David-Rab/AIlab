@@ -7,7 +7,7 @@
     ]
   },
   "cycles": {
-    "cycleFiles": 84,
+    "cycleFiles": 83,
     "mutualPairs": [
       "actors<->compute",
       "actors<->core",
@@ -117,7 +117,7 @@
       "src/engine/v2/models/runs.ts::planPretrain": 21,
       "src/engine/v2/models/runs.ts::planRl": 22,
       "src/engine/v2/models/runs.ts::planRun": 17,
-      "src/engine/v2/models/tree.ts::researchDay": 28,
+      "src/engine/v2/models/tree.ts::researchDay": 22,
       "src/engine/v2/models/treeActions.ts::capLines": 26,
       "src/engine/v2/models/treeActions.ts::safLines": 18,
       "src/engine/v2/npc/lab.ts::castOf": 21,
@@ -129,7 +129,6 @@
       "src/engine/v2/safety/dangerView.ts::controlReadout": 17,
       "src/engine/v2/safety/findings.ts::applyEffects": 22,
       "src/engine/v2/safety/findings.ts::fireFinding": 38,
-      "src/engine/v2/safety/findings.ts::nodeTestResult": 17,
       "src/engine/v2/safety/footholdDetection.ts::removeFoothold": 17,
       "src/engine/v2/safety/footholdDetection.ts::suspicionRate": 25,
       "src/engine/v2/safety/framework.ts::refreshFramework": 24,

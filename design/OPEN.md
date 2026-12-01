@@ -114,7 +114,7 @@ The **safety session started 2026-12-01**: plan design/safety/MECHANICS.md (appr
 | Monitor stop rate vs SR-12 (a93a01ec may have fixed it) | Safety session | archive/RD-AUDIT/REVIEW-FIXES.md |
 | Sandbagged discoveries should read "nothing found" (SABREAD) | Safety session | archive/V3-TASKS.md |
 | F6 persistence of SCHEME through a standard safety run stays below the sourced 0.8 (64-66% vs 80-100%); closing it means a HEAL_K or detection weight below the sourced ratio, a design bet | Safety session (KNOWN in safetyrates F6) | scripts/v2/safetyrates.ts |
-| Safety line pacing: the first result at reference inputs comes at ≈ T₁/2, not the documented T₁ (`stepTest` adds the science and experiment rates); which one is right | Bug or spec fix → safety session (KNOWN in safetyresearch E1) | bal/SAFETY-UNIFY.md:37; test-audit/G2-report.md |
+| ~~Safety line pacing T₁ vs T₁/2~~ resolved by the safety rework R3 (T₁ = one clean pass; designer A1 2026-12-01) | Done | design/safety/SAFETY-TASKS.md |
 
 ## UI
 
