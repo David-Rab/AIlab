@@ -26,7 +26,8 @@ import { adopted, believedEfficacy, clamp01, copyRec, flag, labLevel, setFlag, t
 import { SD_MAX, believedStackDetectionMap, eaCoef, eaSuppression, stackDetectionMap, withEvidence } from './detection';
 import { METHOD_MULT, methodMult, methodRemoval, methodUntested, usesMethod } from './methods';
 import { aiOversight, probeGoodhart, probeSteer, steerGrowth } from './ideas';
-import { aiRdShare, internalOversight } from './incidents';
+import { aiRdShare } from './incidents';
+import { internalOversight, TRUTH } from './safetyView';
 import { steerS4, steerSuccessor } from './covert';
 import { linkSteeredSuccessor } from './footholds';
 import { agentVersion, routineMonitor } from '../departments/agents';
@@ -526,7 +527,7 @@ export const kappaSucc = (succ: number) => K_SUCC_0 + (1 - K_SUCC_0) * clamp01(s
  * The only oversight read of the pull.
  */
 export function successorOversight(s: GameStateV2, v: ModelVersion): number {
-  return clamp01(internalOversight(s, v, 'SUCC').oversight);
+  return clamp01(internalOversight(s, TRUTH, v, 'SUCC').oversight);
 }
 
 export interface SuccessorPart {

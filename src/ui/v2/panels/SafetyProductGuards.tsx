@@ -8,6 +8,7 @@ import { MONITOR_AUTO } from '../../../data/v2/agents';
 import { SAFEGUARD_DG } from '../../../data/v2/serving';
 import { PRODUCT_DEFS } from '../../../data/v2/features';
 import { actTable } from '../../../engine/v2/safety/actTable';
+import { BELIEF } from '../../../engine/v2/safety/safetyView';
 import { catchRate, editBlock, editedProduct, kycDemandFactor, KYC_REFUSE, previewEdit, stopSpread, versionById } from '../../../engine/v2';
 import type { Deployment, GameStateV2, ProductChanges, StopSpread } from '../../../engine/v2';
 import { productMonitorVersion } from '../../../engine/v2/models/products';
@@ -75,8 +76,8 @@ function GuardPreview({ s, d, c, reset }: { s: GameStateV2; d: Deployment; c: Pr
   const view = useMemo(() => {
     if (block) return undefined;
     const s2: GameStateV2 = { ...s, player: { ...s.player, deployments: s.player.deployments.map((x) => (x.id === d.id ? n : x)) } };
-    const a = actTable(s, { deploymentId: d.id }, true);
-    const b = actTable(s2, { deploymentId: d.id }, true);
+    const a = actTable(s, { deploymentId: d.id }, BELIEF);
+    const b = actTable(s2, { deploymentId: d.id }, BELIEF);
     const v = versionById(s, d.versionId);
     const pv = previewEdit(s, d, c);
     const today = previewEdit(s, d, c, undefined, 0); // where buyers head today, the target share

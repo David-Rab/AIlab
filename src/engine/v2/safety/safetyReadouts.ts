@@ -10,6 +10,7 @@ import { agentVersion, internalFleets, monitorVersion, usesOf } from '../departm
 import { PRODUCT_DEFS } from '../../../data/v2/features';
 import { modelLossRisk, rowSev, runningModels, type LossRisk } from './lossRisk';
 import { actTable } from './actTable';
+import { BELIEF } from './safetyView';
 import { internalVersion, measuredLOf, versionById } from '../models/labs';
 import { believedEfficacy, clamp01 } from './common';
 import { instrumentName, instrumentReads, instruments, reliability, reliabilityReasons, validatedLabel } from './instruments';
@@ -196,11 +197,11 @@ export function riskTableOf(s: GameStateV2, versionId: string | undefined): Risk
   const d = s.player.deployments.find((x) => x.channel === 'internal' && x.status !== 'withdrawn');
   const fl = internalFleets(s).find((f) => f.v.id === v.id);
   if (d && fl) {
-    const t = actTable(s, { deploymentId: d.id, versionId: v.id, usage: fl.usage }, true);
+    const t = actTable(s, { deploymentId: d.id, versionId: v.id, usage: fl.usage }, BELIEF);
     if (t) return { table: t, where: 'staff', deploymentId: d.id };
   }
   const pd = s.player.deployments.find((x) => x.channel !== 'internal' && x.status !== 'withdrawn' && x.versionId === v.id);
-  const t = pd ? actTable(s, { deploymentId: pd.id }, true) : undefined;
+  const t = pd ? actTable(s, { deploymentId: pd.id }, BELIEF) : undefined;
   return pd && t ? { table: t, where: 'product', deploymentId: pd.id, product: PRODUCT_DEFS[pd.channel]?.name ?? pd.channel } : undefined;
 }
 
