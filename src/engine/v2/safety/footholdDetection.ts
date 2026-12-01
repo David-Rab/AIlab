@@ -6,23 +6,22 @@
 //                            fleets (the stop function's monitor watchers, safety/stop.ts monitorCaught)
 //                accounting  hidden compute: (its share of the installed fleet ÷ accounting noise) per 90 days
 //                evals       steered successor: Σ_t |δ_t| · the stack's detection of t on the successor ÷ 0.1 per 30 days
-//                organisms   corrupted tool: model organisms (T-MO) test recall: T-MO's strength per 90 days
 //                traffic     an escaped copy security missed (model v3 E9): copyTrace × WSL/5 per day
 //              and at once when a caught act of the same kind by the same lineage prompts a sweep (footholds.ts).
 //   detected   a case (an investigation at its resolution, a heavy-safety alignment audit) on a model of the foothold's
 //              lineage (or its steered successor) at clarity c, trait relevance ρ: a suspected foothold is located with
-//              c·ρ, a hidden one with c·ρ/2 (and made suspected with another c·ρ/2). A corrupted tool is located and
-//              removed by the existing cross-checks (an AG02/AG08 NEG result, a case with an independent tool family).
+//              c·ρ, a hidden one with c·ρ/2 (and made suspected with another c·ρ/2). A corrupted tool (a rigged
+//              instrument, until R6) is located and removed by the existing cross-checks (an AG02/AG08 NEG result, a case
+//              with an independent tool family); a human-run validation measures what it really reads. (Model organisms
+//              are the means of validation, not an instrument: the old T-MO recall channel is gone, SPEC-RESEARCH §2.11.)
 //   removed    the Respond menu's "Remove foothold" on a located one: safety research engineers for some days, internal
 //              agents off for the downtime, a progress penalty (steered successor); the effect ends (preview = effect).
 // Draws are hashes of (seed, foothold, day or case), so no named RNG stream moves. The player sees only suspected,
 // detected and removed footholds and their symptoms (footholdView), never hidden ones.
 import { COVERT_ACTS, FOOTHOLD } from '../../../data/v2/danger';
-import { TECHNIQUE_BY_ID } from '../../../data/v2/techniques';
 import { hash32 } from '../core/rng';
 import { computeOnlineOf } from '../compute/power';
 import { internalFleets } from '../departments/agents';
-import { internalVersion } from '../models/labs';
 import type { CostLine, Foothold, FootholdKind, GameStateV2, ModelVersion, SystemCtx, TraitId } from '../types';
 import { clamp01, flagNum, setFlag, versionById } from './common';
 import { stackDetectionMap } from './detection';
@@ -32,8 +31,6 @@ import { TRUTH } from './safetyView';
 import { revealFalse } from './findings';
 import { FOOTHOLD_ACT, FOOTHOLD_NAME, footholdsOf, lineageOf } from './footholds';
 import { needRoom, resetSafAllocation } from './lineProjects';
-import { versionOom } from './oversight';
-import { strengthTrue } from './techniques';
 import { alignOf, aligned } from './align';
 
 /** Uniform in [0, 1) from the seed and a key (foothold draws never move a named RNG stream). */
@@ -70,7 +67,7 @@ function successorOf(s: GameStateV2, f: Foothold): ModelVersion | undefined {
 
 export interface SuspicionTerms {
   /** Per-day rates of each symptom channel and their sum. */
-  monitors: number; accounting: number; evals: number; organisms: number; traffic: number; total: number;
+  monitors: number; accounting: number; evals: number; traffic: number; total: number;
 }
 
 /** Today's suspicion rate of a foothold (engine only: reads the foothold and true detection). */
@@ -84,7 +81,7 @@ function lineageMonitorCatch(s: GameStateV2, lineage: string, trait: TraitId): n
 }
 
 export function suspicionRate(s: GameStateV2, f: Foothold): SuspicionTerms {
-  const out: SuspicionTerms = { monitors: 0, accounting: 0, evals: 0, organisms: 0, traffic: 0, total: 0 };
+  const out: SuspicionTerms = { monitors: 0, accounting: 0, evals: 0, traffic: 0, total: 0 };
   if (f.status === 'removed') return out;
   if (f.kind === 'exfiltratedCopy') {
     // Model v3 E9: an escape security missed leaves outbound traffic (copyTrace per day × WSL/5).
@@ -110,13 +107,7 @@ export function suspicionRate(s: GameStateV2, f: Foothold): SuspicionTerms {
       out.evals = g / FOOTHOLD.anomalyGap / FOOTHOLD.anomalyDays;
     }
   }
-  if (f.kind === 'corruptedTool') {
-    const tool = f.ref ? s.player.safety.techniques[f.ref] : undefined;
-    const mo = s.player.safety.techniques['T-MO'];
-    const iv = internalVersion(s);
-    if (tool?.falseValidated && tool.unlocked && tool.active && mo?.unlocked && mo.active && iv) out.organisms = strengthTrue(s, mo, versionOom(s, iv)) / FOOTHOLD.moDays;
-  }
-  out.total = out.monitors + out.accounting + out.evals + out.organisms + out.traffic;
+  out.total = out.monitors + out.accounting + out.evals + out.traffic;
   return out;
 }
 
@@ -127,11 +118,10 @@ const shownShare = (s: GameStateV2, h: number) => {
 };
 
 function symptomOf(s: GameStateV2, f: Foothold, t: SuspicionTerms): string {
-  const top = (['monitors', 'accounting', 'evals', 'organisms', 'traffic'] as const).reduce((a, b) => (t[b] > t[a] ? b : a), 'monitors');
+  const top = (['monitors', 'accounting', 'evals', 'traffic'] as const).reduce((a, b) => (t[b] > t[a] ? b : a), 'monitors');
   if (top === 'traffic') return 'unexplained outbound traffic from the weights store: a copy may have left';
   if (top === 'accounting') return `unexplained compute use ≈ ${shownShare(s, f.size)}% of the fleet`;
   if (top === 'evals') return `${successorOf(s, f)?.name ?? 'a new model'}'s evals drift from its predicted dispositions`;
-  if (top === 'organisms') return `model organisms: ${TECHNIQUE_BY_ID[f.ref ?? '']?.name ?? 'an AI-validated instrument'} missed planted behaviour`;
   const v = internalFleets(s).find((fl) => lineageOf(s, fl.v) === f.lineage)?.v;
   return `monitors flagged unexplained ${f.kind === 'hiddenCompute' ? 'job launches' : 'access'} by ${v?.name ?? 'an internal fleet'}`;
 }
@@ -247,7 +237,7 @@ export function removeFoothold(s: GameStateV2, ctx: SystemCtx, id: string): stri
     if (base) strip(base.traitsTrue);
     for (const v of targets) strip(alignOf(s, v.id).traitsTrue);
   }
-  if (f.kind === 'corruptedTool' && f.ref && s.player.safety.techniques[f.ref]?.falseValidated) revealFalse(s, ctx, f.ref);
+  if (f.kind === 'corruptedTool' && f.ref && s.player.safety.items[f.ref]?.rigged) revealFalse(s, ctx, f.ref);
   if (c.downtime > 0) s.player.safety.agentsOffUntil = Math.max(s.player.safety.agentsOffUntil ?? -1, ctx.day + c.downtime);
   if (c.progress > 0) setFlag(s, 'runPenalty', flagNum(s, 'runPenalty') + c.progress);
   f.status = 'removed';

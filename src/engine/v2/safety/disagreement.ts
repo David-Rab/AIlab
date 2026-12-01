@@ -9,14 +9,13 @@
 //    disagreement (CAL2-S, decision 10: the automatic DISAGREE_DROP cut was deleted as an unsourced effect on beliefs);
 //    the record feeds the chip and the framework / case hook, and a validation measures which instrument is wrong.
 // 2. VALIDATION (validation.ts completeValidation) sets the trust factor on the validated model to measured ÷ believed.
-// RF-S5: trust is per model (techniques.ts trustOf): a model with no entry reads the last validated model's.
-//    A false (sabotaged) instrument is exposed there only when humans ran the job: an AI-assisted validation of it
+// RF-S5: trust is per model (instruments.ts trustOf): a model with no entry reads the last validated model's.
+//    A rigged (sabotaged) instrument is exposed there only when humans ran the job: an AI-assisted validation of it
 //    reports what it is believed to find.
 // Readings, ranges and the trust factor are all player-visible numbers; nothing here reads hidden truth.
 import { DISAGREE_CAP, DISAGREE_Z, TRUST_EVIDENCE_CAP, TRUST_MAX } from '../../../data/v2/agendas';
-import type { BeliefEvidence, Disagreement, DisagreementSide, GameStateV2, InstrumentKind, ModelVersion, TechniqueState, ToolFamily, TraitId, TrustEvidence } from '../types';
-import { INSTRUMENT_KIND_LABEL, instrumentKind } from './instruments';
-import { trustOf } from './techniques';
+import type { BeliefEvidence, Disagreement, DisagreementSide, GameStateV2, InstrumentKind, ModelVersion, OwnedItem, ToolFamily, TraitId, TrustEvidence } from '../types';
+import { INSTRUMENT_KIND_LABEL, readingKind, trustOf } from './instruments';
 
 const FAMILIES: readonly ToolFamily[] = ['BB', 'COT', 'WB', 'OR'];
 
@@ -27,7 +26,7 @@ export function readingOf(source: string): { kind: InstrumentKind; family: ToolF
   if (i < 0) return null;
   const family = source.slice(i + 1) as ToolFamily;
   if (!FAMILIES.includes(family)) return null;
-  return { kind: instrumentKind({ family }, source.slice(0, i)), family };
+  return { kind: readingKind(family, source.slice(0, i)), family };
 }
 
 /** Independent instruments: another kind and another family. */
@@ -36,7 +35,7 @@ export const independent = (a: { kind: string; family: ToolFamily }, b: { kind: 
 export { trustOf };
 
 /** Set an instrument's trust factor on the evidence's model (`e.model`) and record why. */
-export function setTrust(t: TechniqueState, f: number, e: Omit<TrustEvidence, 'f'>): void {
+export function setTrust(t: OwnedItem, f: number, e: Omit<TrustEvidence, 'f'>): void {
   const nf = Math.round(Math.max(0, Math.min(TRUST_MAX, f)) * 1000) / 1000;
   const evidence = [...(t.trust?.evidence ?? []), { ...e, f: nf }];
   t.trust = { byModel: { ...(t.trust?.byModel ?? {}), [e.model]: nf }, evidence: evidence.slice(-TRUST_EVIDENCE_CAP) };
@@ -52,7 +51,7 @@ const pct = (x: number) => `${Math.round(x * 100)}%`;
  */
 export function noteReading(s: GameStateV2, day: number, v: ModelVersion, trait: TraitId, family: ToolFamily, use: string, o: number, sigma: number, evidence: readonly BeliefEvidence[] | undefined): Disagreement[] {
   if (!evidence?.length) return [];
-  const me: DisagreementSide = { kind: instrumentKind({ family }, use), family, reading: o, noise: sigma, day };
+  const me: DisagreementSide = { kind: readingKind(family, use), family, reading: o, noise: sigma, day };
   const seen = new Set<string>();
   const out: Disagreement[] = [];
   for (let i = evidence.length - 1; i >= 0; i--) {

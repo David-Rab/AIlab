@@ -23,13 +23,18 @@ import { organismRealismOf } from '../world/hidden';
 import { safetyLabour } from '../departments/workfit';
 import { jobAiShare, jobRecord } from './workPackage';
 import { internalVersion } from '../models/labs';
-import type { GameStateV2, ModelVersion, RngLike, SafetyDept, SystemCtx, TechniqueId, TechniqueState, ValidationJob } from '../types';
+import type { GameStateV2, ModelVersion, OwnedItem, RngLike, SafetyDept, SystemCtx, TechniqueId, TechniqueState, ValidationJob } from '../types';
 import { clamp01, versionById } from './common';
-import { instrumentName, instrumentReads, instruments, reliability } from './instruments';
+import { instrumentName, instrumentReads, instruments, ownedInstrument, programmeOf, reliability } from './instruments';
 import { measuredOom, versionOom } from './oversight';
 import { METHOD_BY_ID, methodUntested, ownedMethods, plantedRemoval } from './methods';
 import { safAllocation } from './lineProjects';
 import { disagreementsOn, setTrust, trustOf } from './disagreement';
+
+/** Whether a job's tool is owned: an owned instrument (an item) or (RF-S14) an owned method (a technique). */
+const owned = (s: GameStateV2, tool: TechniqueId) => (isMethod(tool) ? ownedMethods(s).includes(tool) : !!ownedInstrument(s, tool));
+/** A tool's last measurement: an owned instrument's or (RF-S14) an owned method's. */
+const lastMeasured = (s: GameStateV2, tool: TechniqueId) => (isMethod(tool) ? s.player.safety.techniques[tool] : ownedInstrument(s, tool))?.measured;
 
 export const initialValidation = (): NonNullable<SafetyDept['validation']> => ({ jobs: [], autoNew: true, lastModel: null });
 
@@ -51,7 +56,7 @@ export function liveJobs(s: GameStateV2): ValidationJob[] {
   if (!v) return [];
   return v.jobs.filter((j) => {
     const m = versionById(s, j.model);
-    return !!m && m.status !== 'retired' && !!s.player.safety.techniques[j.tool]?.unlocked;
+    return !!m && m.status !== 'retired' && owned(s, j.tool);
   });
 }
 
@@ -60,7 +65,10 @@ export const validationDemand = (s: GameStateV2) => liveJobs(s).reduce((a, j) =>
 
 /** A job's compute need, in the line projects' need units (shared by need with them): VAL_COMPUTE_FRAC of a serious
  *  project's on the instrument's line. */
-export const jobComputeNeed = (s: GameStateV2, j: ValidationJob) => VAL_COMPUTE_FRAC * (AGENDA_BY_ID[s.player.safety.techniques[j.tool]?.agenda]?.computeNeed ?? 0);
+export const jobComputeNeed = (s: GameStateV2, j: ValidationJob) => {
+  const ag = isMethod(j.tool) ? s.player.safety.techniques[j.tool]?.agenda : ownedInstrument(s, j.tool) && programmeOf({ id: j.tool });
+  return VAL_COMPUTE_FRAC * (ag ? AGENDA_BY_ID[ag as keyof typeof AGENDA_BY_ID]?.computeNeed ?? 0 : 0);
+};
 
 /** Engineers per live job in queue order from what the need got (the first jobs are staffed first). */
 export function jobStaffing(s: GameStateV2, got: number): Map<string, number> {
@@ -84,14 +92,13 @@ export const isMethod = (tool: TechniqueId) => !!METHOD_BY_ID[tool];
 /** Whether an instrument (RF-S14: or a method) can be validated on a model: owned, the model exists, not already measured
  *  there or queued; a method only on a model past the scale its source tested (below it a validation says nothing new). */
 export function canValidate(s: GameStateV2, tool: TechniqueId, model: string): true | string {
-  const t = s.player.safety.techniques[tool];
   const method = isMethod(tool);
-  if (method ? !ownedMethods(s).includes(tool) : !t?.unlocked || !instruments(s).includes(t)) return method ? 'Not an owned method' : 'Not an owned instrument';
+  if (!owned(s, tool)) return method ? 'Not an owned method' : 'Not an owned instrument';
   const v = versionById(s, model);
   if (!v || v.status === 'retired') return 'No such model';
   if (method && methodUntested(tool, measuredOom(s, v)) <= 0) return `${v.name} is within the scale it was tested at: nothing new to learn`;
   if (isQueued(s, tool, model)) return 'Already queued';
-  if (t.measured?.on === model) return `Already validated on ${v.name}`;
+  if (lastMeasured(s, tool)?.on === model) return `Already validated on ${v.name}`;
   return true;
 }
 
@@ -106,7 +113,7 @@ export function queueValidation(s: GameStateV2, tool: TechniqueId, model: string
 
 /** TRUE recall on planted behaviour: the true reliability on model v, mean over the traits the instrument reads. Engine
  *  only. */
-export function trueRecall(s: GameStateV2, t: TechniqueState, v: ModelVersion): number {
+export function trueRecall(s: GameStateV2, t: OwnedItem, v: ModelVersion): number {
   const x = versionOom(s, v);
   const reads = instrumentReads(t);
   if (!reads.length) return reliability(s, t, { x }, false).value;
@@ -130,17 +137,22 @@ function binomial(rng: RngLike, n: number, p: number): number {
   return k;
 }
 
-/** Finish a job: the instrument is validated (ported) on the model, then its planted-case recall is sampled.
- *  SR-10: a false (sabotaged) instrument validated with an AI share of the work reports what it is believed to find (the
- *  AI doing the work hides it, §3.10 "validations that pass when AI-run but fail when human-run"); human-run, it finds
- *  what it really finds. The result sets the instrument's trust factor to measured ÷ believed on that model. */
+/** Finish a job: the instrument is validated (ported) on the model, then its planted-case recall is sampled: the TRUE
+ *  recall reads the item's truth (validation measures truth). SR-10: a rigged instrument validated with an AI share of
+ *  the work reports what it is believed to find (the AI doing the work hides it, §3.10 "validations that pass when
+ *  AI-run but fail when human-run"); human-run, it finds what it really finds. The result sets the instrument's trust
+ *  factor to measured ÷ believed on that model. */
 export function completeValidation(s: GameStateV2, rng: RngLike, day: number, j: ValidationJob): void {
-  const t = s.player.safety.techniques[j.tool];
   const v = versionById(s, j.model);
-  if (!t || !v) return;
-  if (isMethod(j.tool)) return completeMethodValidation(s, rng, day, j, t, v);
-  t.validatedOn = v.id;
-  t.validatedOom = versionOom(s, v);
+  if (!v) return;
+  if (isMethod(j.tool)) {
+    const m = s.player.safety.techniques[j.tool];
+    if (m) completeMethodValidation(s, rng, day, j, m, v);
+    return;
+  }
+  const t = ownedInstrument(s, j.tool);
+  if (!t) return;
+  t.built = { on: v.id, oom: versionOom(s, v) };
   const human = humanRun(s, j);
   const prior = t.trust;
   t.trust = undefined;
@@ -153,7 +165,7 @@ export function completeValidation(s: GameStateV2, rng: RngLike, day: number, j:
   // there is the believed real recall ÷ the believed r).
   const real = plantedRecall(s, trueRecall(s, t, v));
   const believedPlanted = clamp01(believed / ORGANISM_REALISM_BELIEVED);
-  const p = t.falseValidated && !human ? job.spot * real + (1 - job.spot) * believedPlanted : real;
+  const p = t.rigged && !human ? job.spot * real + (1 - job.spot) * believedPlanted : real;
   const found = binomial(rng, VAL_N, p);
   t.measured = { on: v.id, found, n: VAL_N, day, human, job: { ...job, observed: Math.round((found / VAL_N) * 1000) / 1000 } };
   const f = believed > 1e-6 ? believedTransfer(found / VAL_N) / believed : trustOf(t, v.id);
@@ -170,10 +182,7 @@ function completeMethodValidation(s: GameStateV2, rng: RngLike, day: number, j: 
   const believed = clamp01(plantedRemoval(s, t.id, 'believed', measuredOom(s, v)));
   t.measured = prior;
   const job = jobRecord(s, jobAiShare(s, 'validation', { human }), believed);
-  const real = plantedRecall(s, plantedRemoval(s, t.id, 'true', versionOom(s, v)));
-  const believedPlanted = clamp01(believed / ORGANISM_REALISM_BELIEVED);
-  const p = t.falseValidated && !human ? job.spot * real + (1 - job.spot) * believedPlanted : real;
-  const found = binomial(rng, VAL_N, p);
+  const found = binomial(rng, VAL_N, plantedRecall(s, plantedRemoval(s, t.id, 'true', versionOom(s, v))));
   t.measured = { on: v.id, found, n: VAL_N, day, human, job: { ...job, observed: Math.round((found / VAL_N) * 1000) / 1000 } };
 }
 
@@ -200,11 +209,11 @@ export function validationStep(s: GameStateV2, ctx: SystemCtx, got?: number): vo
   }
   for (const j of done) {
     completeValidation(s, ctx.rng('safety'), ctx.day, j);
-    const t = s.player.safety.techniques[j.tool];
+    const m = lastMeasured(s, j.tool);
     const v = versionById(s, j.model);
-    if (t?.measured) ctx.log('research', isMethod(j.tool)
-      ? `Validation (${t.measured.human ? 'human-run' : 'AI-assisted'}): ${instrumentName(t)} removed ${t.measured.found} of ${t.measured.n} planted cases on ${v?.name ?? j.model}.`
-      : `Validation (${t.measured.human ? 'human-run' : 'AI-assisted'}): ${instrumentName(t)} found ${t.measured.found} of ${t.measured.n} planted on ${v?.name ?? j.model} (reliability ${Math.round((100 * t.measured.found) / t.measured.n)}%).`, 1);
+    if (m) ctx.log('research', isMethod(j.tool)
+      ? `Validation (${m.human ? 'human-run' : 'AI-assisted'}): ${instrumentName(j.tool)} removed ${m.found} of ${m.n} planted cases on ${v?.name ?? j.model}.`
+      : `Validation (${m.human ? 'human-run' : 'AI-assisted'}): ${instrumentName(j.tool)} found ${m.found} of ${m.n} planted on ${v?.name ?? j.model} (reliability ${Math.round((100 * m.found) / m.n)}%).`, 1);
   }
   val.jobs = val.jobs.filter((j) => !done.includes(j));
 }
@@ -227,7 +236,7 @@ export function realUseRange(found: number, n: number): { value: number; lo: num
 }
 
 /** Mean believed reliability over the traits an instrument reads, at model v's measured capability (or OOM x). */
-function believedOn(s: GameStateV2, t: TechniqueState, v: ModelVersion, x = versionOom(s, v)): number {
+function believedOn(s: GameStateV2, t: OwnedItem, v: ModelVersion, x = versionOom(s, v)): number {
   const reads = instrumentReads(t);
   if (!reads.length) return reliability(s, t, { x }, true).value;
   let sum = 0;
@@ -253,7 +262,7 @@ export interface ReliabilityRange {
  * (decay by gap, penalties), range widened by VAL_WIDEN_PER_OOM per OOM of gap; never measured: the believed reliability
  * with VAL_UNMEASURED_HALF more. Believed inputs only.
  */
-export function validationRange(s: GameStateV2, t: TechniqueState, v: ModelVersion): ReliabilityRange {
+export function validationRange(s: GameStateV2, t: OwnedItem, v: ModelVersion): ReliabilityRange {
   const m = t.measured;
   const mv = m ? versionById(s, m.on) : undefined;
   const x = versionOom(s, v);
@@ -270,9 +279,9 @@ export function validationRange(s: GameStateV2, t: TechniqueState, v: ModelVersi
     return { value, lo: clamp01(pLo * ratio - w), hi: clamp01(pHi * ratio + w), basis: 'extrapolated', from: mv.id, gap, human: m.human ?? null };
   }
   const value = clamp01(believedOn(s, t, v, x));
-  const gap = Math.max(0, x - (t.validatedOom ?? 0));
+  const gap = Math.max(0, x - t.built.oom);
   const half = VAL_UNMEASURED_HALF + VAL_WIDEN_PER_OOM * gap;
-  return { value, lo: clamp01(value - half), hi: clamp01(value + half), basis: 'unmeasured', from: t.validatedOn, gap, human: null };
+  return { value, lo: clamp01(value - half), hi: clamp01(value + half), basis: 'unmeasured', from: t.built.on, gap, human: null };
 }
 
 /** Days a queued job would take to finish at today's staffing of the queue (Infinity when unstaffed). */
@@ -296,7 +305,7 @@ export function validationView(s: GameStateV2) {
     methodsOpen: iv ? ownedMethods(s).filter((id) => canValidate(s, id, iv.id) === true).length : 0,
     model: iv?.name,
     jobs: liveJobs(s).map((j) => ({
-      id: j.id, tool: j.tool, name: instrumentName(s.player.safety.techniques[j.tool]), model: versionById(s, j.model)?.name ?? j.model,
+      id: j.id, tool: j.tool, name: instrumentName(j.tool), model: versionById(s, j.model)?.name ?? j.model,
       progress: j.progress, by: j.by, human: humanRun(s, j), engineers: staff.get(j.id) ?? 0, daysLeft: jobDaysLeft(s, j),
       aiShare: jobAiShare(s, 'validation', { human: humanRun(s, j) }),
     })),

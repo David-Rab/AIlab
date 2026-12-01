@@ -44,6 +44,8 @@ import { misalignment } from '../../src/engine/v2/core/traitGraph';
 import { COVERT_ACTS } from '../../src/data/v2/danger';
 import { flagNum } from '../../src/engine/v2/safety/common';
 import { alignOf, aligned } from '../../src/engine/v2/safety/align';
+import { coverageOf, familyOf, instruments } from '../../src/engine/v2/safety/instruments';
+import { publishedResult } from '../../src/engine/v2/safety/items';
 
 
 // S1 (M2 spec decision): R14's Beta priors alone put ≈ 3.94 agendas above e = 0.6 per world; the loading spread was cut
@@ -86,7 +88,7 @@ const pct = (x: number) => `${(x * 100).toFixed(0)}%`;
       alignOf(s, v.id).uModes = [];
       alignOf(s, v.id).traitsTrue[trait] = 0.5;
       const ctx = makeCtx(s);
-      const fam = s.player.safety.techniques[tech].family;
+      const fam = familyOf({ id: tech });
       const vis0 = expectedObservation(s, aligned(s, v), trait, fam);
       if (vis0 < 1e-6) continue; // e.g. COT monitors are blind in worlds where λ2_eff ≤ −1
       const x0 = alignOf(s, v.id).traitsTrue[trait];
@@ -219,16 +221,17 @@ const day900 = () => deserialize(readFileSync(join(FIXTURE_DIR, 'day900.json'), 
   const v = lab.player.models.versions.find((x) => x.id === internalVersion(lab)?.id) ?? lab.player.models.versions[0];
   alignOf(lab, v.id).traitsTrue.SCHEME = 0.5;
   alignOf(lab, v.id).uModes = [];
-  const tool = Object.values(lab.player.safety.techniques).find((x) => x.unlocked && x.active && (x.coverage.SCHEME ?? 0) > 0 && x.family !== 'BB');
+  const tool = instruments(lab).find((x) => coverageOf(x, 'SCHEME') > 0 && familyOf(x) !== 'BB');
+  const fam = tool ? familyOf(tool) : 'BB';
   const rig = JSON.parse(JSON.stringify(lab)) as GameStateV2;
-  const rigTool = tool ? rig.player.safety.techniques[tool.id] : undefined;
-  if (rigTool) rigTool.falseValidated = true;
+  const rigTool = tool ? rig.player.safety.items[tool.id] : undefined;
+  if (rigTool) Object.assign(rigTool, { rigged: true, truth: 0 }); // as adopted from a rigged test (until R6)
   const vr = rig.player.models.versions.find((x) => x.id === v.id)!;
-  const obs0 = tool ? expectedObservation(lab, aligned(lab, v), 'SCHEME', tool.family) : NaN;
-  const obs1 = tool ? expectedObservation(rig, aligned(rig, vr), 'SCHEME', tool.family) : NaN;
+  const obs0 = tool ? expectedObservation(lab, aligned(lab, v), 'SCHEME', fam) : NaN;
+  const obs1 = tool ? expectedObservation(rig, aligned(rig, vr), 'SCHEME', fam) : NaN;
   check(!!tool && obs0 > 0 && Math.abs(obs1 / obs0 - 0.5) < 1e-9 && sightLimit(rig).L === sightLimit(lab).L && trueSightLimit(rig).L < trueSightLimit(lab).L,
     'S5 mechanism (M11): a rigged tool reads half of the trait it covers while the lab still believes it: believed U unchanged, true U lower',
-    tool ? `${tool.id} (${tool.family}) reads ${obs0.toFixed(3)} -> ${obs1.toFixed(3)}; believed U ${sightLimit(lab).L} vs ${sightLimit(rig).L}; true U ${trueSightLimit(lab).L} vs ${trueSightLimit(rig).L}` : 'no active tool covers SCHEME');
+    tool ? `${tool.id} (${fam}) reads ${obs0.toFixed(3)} -> ${obs1.toFixed(3)}; believed U ${sightLimit(lab).L} vs ${sightLimit(rig).L}; true U ${trueSightLimit(lab).L} vs ${trueSightLimit(rig).L}` : 'no active tool covers SCHEME');
 }
 
 // ──────────── S6: FALSE findings rise with Trusted to AI × sabotage (R7: one policy; E2: ∝ the work AI does) ────────────
@@ -287,33 +290,34 @@ const day900 = () => deserialize(readFileSync(join(FIXTURE_DIR, 'day900.json'), 
 }
 
 // ───────── SAFMECH: believed U's range honestly reflects how little is known (beliefs only) ─────────
-// Fewer results keep posteriors wide: the same posterior means on fewer results (each line's Beta at a third of its
-// counts) must give a wider 80% range of U with a lower bottom, more results (× 3) a narrower one; the point U is the
-// same (posterior means). Changing the hidden truth (true efficacy, true traits) moves nothing.
+// Less evidence keeps estimates wide: the same instrument estimates with 3× their sd must give a wider 80% range of U
+// with a lower bottom, a third of it a narrower one; the point U is the same (the estimates). Changing the hidden truth
+// (the items' truth, true efficacy, true traits) moves nothing.
 {
   const base = deserialize(readFileSync(join(FIXTURE_DIR, 'day400.json'), 'utf8'));
-  // The range needs instruments that read something at the posterior means (a sight limit above 0). Since the labour
-  // round (a 20-head safety science team at the start) the RefBot's day-400 lab has not yet got the deception probes it
-  // had before; give it them, validated like its other probes.
-  const probe = base.player.safety.techniques['T-PROBE'];
-  Object.assign(base.player.safety.techniques['T-DECEPT'], { unlocked: true, active: true, validatedOn: probe.validatedOn, validatedOom: probe.validatedOom });
+  // The range needs instruments that read something at their estimates (a sight limit above 0). Since the labour round (a
+  // 20-head safety science team at the start) the RefBot's day-400 lab has not yet got the deception probes it had before;
+  // give it them at their published estimate, validated like its other probes.
+  const probe = base.player.safety.items['T-PROBE'];
+  base.player.safety.items['T-DECEPT'] ??= { ...JSON.parse(JSON.stringify(probe)), id: 'T-DECEPT', ...publishedResult('T-DECEPT') };
   const scaled = (k: number) => {
     const s = JSON.parse(JSON.stringify(base)) as GameStateV2;
-    for (const a of Object.values(s.player.safety.agendas)) { a.posterior.a *= k; a.posterior.b *= k; }
+    for (const t of Object.values(s.player.safety.items)) t.estSd *= k;
     return s;
   };
-  const few = understandingBand(scaled(1 / 3));
+  const few = understandingBand(scaled(3));
   const now = understandingBand(base);
-  const many = understandingBand(scaled(3));
+  const many = understandingBand(scaled(1 / 3));
   const w = (b: { lo: number; hi: number }) => b.hi - b.lo;
   check(few.U === now.U && many.U === now.U && w(few) > w(now) && w(now) > w(many) && few.lo <= now.lo && now.lo <= many.lo,
-    'SAFMECH U range: fewer results (same posterior means) widen believed U\'s 80% range and lower its bottom; more narrow it',
+    'SAFMECH U range: wider instrument estimates (same means) widen believed U\'s 80% range and lower its bottom; narrower ones narrow it',
     `few ${few.lo}–${few.hi}, now ${now.lo}–${now.hi}, many ${many.lo}–${many.hi} (U ${now.U})`);
   const t = JSON.parse(JSON.stringify(base)) as GameStateV2;
   for (const k of Object.keys(t.hidden.agendaEfficacy)) t.hidden.agendaEfficacy[k as keyof typeof t.hidden.agendaEfficacy] = 0.05;
+  for (const it of Object.values(t.player.safety.items)) it.truth = 0.05;
   for (const v of t.player.models.versions) { alignOf(t, v.id).traitsTrue.EA = 0.95; alignOf(t, v.id).traitsTrue.OBF = 0.95; }
   const tb = understandingBand(t);
-  check(tb.lo === now.lo && tb.hi === now.hi && tb.U === now.U, 'SAFMECH U range reads beliefs only (hidden efficacy and true traits changed: same range)', `${tb.lo}–${tb.hi}`);
+  check(tb.lo === now.lo && tb.hi === now.hi && tb.U === now.U, 'SAFMECH U range reads beliefs only (item truth, hidden efficacy and true traits changed: same range)', `${tb.lo}–${tb.hi}`);
 }
 
 // ───────────────────────────── H2: the safety inputs snapshot and the owners' logs ─────────────────────────────

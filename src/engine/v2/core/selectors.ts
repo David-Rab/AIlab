@@ -6,8 +6,6 @@ import { bestLg, internalVersion, measuredLOf, PLAYER_ID } from '../models/labs'
 import { predictBeliefs, runHack, runOmega } from '../safety/traits';
 import { misalignment, type Signals } from './traitGraph';
 import { sightLimitPoint } from '../safety/sightLimit';
-import { levelOfOom, oomOfLevel } from './capScale';
-import { strengthBelieved } from '../safety/techniques';
 import { planRun, type LaunchRunParams } from '../models/runs';
 import { leadDays } from '../actors/intel';
 import type { DecisionSnapshot, GameStateV2, HiddenWorld, SignalId, TraitId } from '../types';
@@ -51,8 +49,8 @@ export { plannedSightLimit, sightGrid, sightLimit } from '../safety/sightLimit';
 export { leadDays, riskLevers, riskSources, RISK_LEVERS } from '../actors/intel';
 export { raiseCeiling } from '../finance/equity';
 // WS2 safety-panel selectors (beliefs, posteriors, incidents as the player sees them). `safetyTruth` is END SCREEN ONLY.
-export { beliefView, findingRows, incidentRows, lineBadges, lineRows, riskFamilies, safetyTruth, safetyUtilisation, safetyView, techniqueRows, uModeCards, validationPanel } from '../safety/view';
-export type { FindingRow, LineRow, SafetyUtilisation, TechniqueRow } from '../safety/view';
+export { beliefView, findingRows, incidentRows, lineBadges, lineRows, riskFamilies, safetyTruth, safetyUtilisation, safetyView, uModeCards, validationPanel } from '../safety/view';
+export type { FindingRow, LineRow, SafetyUtilisation } from '../safety/view';
 export { footholdView } from '../safety/footholdDetection';
 export { controlView } from '../safety/control';
 export type { FootholdRow } from '../safety/footholdDetection';
@@ -109,20 +107,6 @@ export function decisionSnapshot(s: GameStateV2): DecisionSnapshot {
 }
 
 // ───────── M5 UX read-only selectors (Safety lab, Run designer). Player-visible data only. ─────────
-
-/** Believed strength of a technique against capability level (Tools tab small multiples): strength at each level
- *  in `levels`, the level at which the overseen model reaches the tool's half-strength point (model v3 E6: oHalf OOM
- *  above the start model, as a level; undefined when it does not decay or lies beyond L 15), and the current measured
- *  level. */
-export function techniqueCurve(s: GameStateV2, id: string, levels: number[]): { strength: number[]; halfL: number | undefined; L: number } | undefined {
-  const t = s.player.safety.techniques[id];
-  if (!t) return undefined;
-  const w = s.hidden.timeline;
-  const L = measuredLOf(s, internalVersion(s)).L;
-  let halfL: number | undefined;
-  if (t.k > 0 && t.oHalf < 1e8 && t.agenda !== 'AG05' && t.oHalf < oomOfLevel(w, 15)) halfL = Math.round(levelOfOom(w, t.oHalf) * 100) / 100;
-  return { strength: levels.map((l) => strengthBelieved(s, t, oomOfLevel(w, l))), halfL, L };
-}
 
 /** Training-signal pressure of the run(s) that built a version (the player's own recipe). */
 export function versionSignals(s: GameStateV2, versionId?: string): Partial<Record<SignalId, number>> {

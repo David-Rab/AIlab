@@ -214,9 +214,6 @@ export const FOOTHOLD = {
    *  dispositions, seen at full detection strength, is noticed within `anomalyDays` [D]. */
   anomalyGap: 0.1,
   anomalyDays: 30,
-  /** Model organisms (T-MO) check detector recall: a masking tool misses the planted behaviour; one check per
-   *  `moDays` at T-MO's strength [D]. */
-  moDays: 90,
   /** A caught act of the same kind by the same lineage prompts a sweep: its hidden footholds become suspected [D]. */
   caughtSuspect: 0.5,
   /** A case (investigation or audit) on the foothold's lineage at clarity c and trait relevance ρ locates a suspected

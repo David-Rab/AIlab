@@ -18,7 +18,7 @@
 //    start the programme's next (pipelining); programmes the player has not ranked are auto and take spare teams by value.
 // Product-feature nodes wait for live products (R6).
 import { AG17_MIN_L, PROGRAMMES, SERIOUS_CAP } from '../../../data/v2/agendas';
-import { SAFETY_ITEMS } from '../../../data/v2/safetyItems';
+import { programmeMainItem } from '../../../data/v2/safetyItems';
 import { PICK_AT, SPECULATIVE } from '../../../data/v2/research';
 import { positionOf } from '../../../data/v2/starts';
 import {
@@ -111,7 +111,7 @@ export function nodeKnown(s: GameStateV2, id: string): boolean {
   if (s.player.tree[id]?.status === 'known') return true;
   const n = node(id);
   if (!n || n.followUp) return false;
-  if (n.technique) return !!s.player.safety.techniques[n.technique]?.unlocked;
+  if (n.technique) return !!s.player.safety.items[n.technique] || !!s.player.safety.techniques[n.technique]?.unlocked;
   if (n.finding) return s.player.safety.findings.some((f) => f.id === n.finding);
   return false;
 }
@@ -348,7 +348,7 @@ const PROGRAMME_NODES: Record<string, TreeNodeDef[]> = {};
 for (const n of TREE) if (isSafetyProject(n)) (PROGRAMME_NODES[n.agenda as string] ??= []).push(n);
 
 /** An item of the programme the lab owns (the one a version project improves), or undefined. */
-const mainItem = (s: GameStateV2, ag: ProgrammeId) => SAFETY_ITEMS.find((i) => i.programme === ag && s.player.safety.techniques[i.id]?.unlocked);
+const mainItem = (s: GameStateV2, ag: ProgrammeId) => programmeMainItem(ag, (id) => !!s.player.safety.items[id] || !!s.player.safety.techniques[id]?.unlocked);
 
 /** A programme's projects in the order it takes them (SPEC-RESEARCH §2.4): its open ideas in tree order (in progress or not
  *  yet tried; needs known), then its version project if it owns an item to improve, else its failed ideas (retries). */

@@ -210,10 +210,11 @@ function buildPlayer(rng: Rng, s: Pick<GameStateV2, 'setup' | 'hidden'>, startDa
         ...def.products.map((x, i) => ({ ...dep(`D${i + 1}`, x.channel, x.servingShare, x.channel === 'api' ? 1 : 0), features: [...(x.features ?? [])] })),
         dep(`D${def.products.length + 1}`, 'internal', 0, 0),
       ];
-  const safety = initialSafetyDept(frameworkHighL(medianExpertLevel(hidden.timeline)), { [V0.id]: align0, ...Object.fromEntries(minis.map((m) => [m.id, distilledAlignment(align0)])) }); // CAL2-S decision 11
-  // Known safety ideas come with their tools (research/18 §5: probes, SAEs).
-  for (const id of def.known) {
-    const t = leader ? undefined : safety.techniques[id];
+  // Known safety ideas come with their tools (research/18 §5: probes, SAEs): known instruments are owned items.
+  const known = leader ? [] : def.known;
+  const safety = initialSafetyDept(frameworkHighL(medianExpertLevel(hidden.timeline)), { [V0.id]: align0, ...Object.fromEntries(minis.map((m) => [m.id, distilledAlignment(align0)])) }, setup.seed, known); // CAL2-S decision 11
+  for (const id of known) {
+    const t = safety.techniques[id];
     if (t && !t.unlocked) Object.assign(t, { unlocked: true, active: TECHNIQUE_BY_ID[id]?.role !== 'fix' });
   }
   const compute = leader ? undefined : startCompute(def, kind, startDate);

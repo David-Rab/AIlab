@@ -25,11 +25,11 @@ export const pMisOf = (s: GameStateV2, mis: number) => sigmoid((mis - s.hidden.d
 
 /** Player containment at ASI (§5.2): Cont = Contain(ASI) + 0.2·[F32 verified gatekeeper] + 0.1·[AG10 e > 0.6
  *  adopted], clamped 0..1. Contain(ASI) is WS2's (control layer × best AG07 tool on a model at the ASI level). The gatekeeper counts
- *  when F32 fired ('ws2.gatekeeper') and T-GATE is in the active stack and real (WS2's exfiltration rule); AG10 is
+ *  when F32 fired ('ws2.gatekeeper') and T-GATE is in the active stack (WS2's exfiltration rule); AG10 is
  *  adopted when the agenda is active and its TRUE efficacy exceeds 0.6. */
 export function playerContain(s: GameStateV2): number {
   const gate = s.player.safety.techniques['T-GATE'];
-  const f32 = s.flags['ws2.gatekeeper'] !== undefined && !!gate?.unlocked && gate.active && !gate.falseValidated ? 0.2 : 0;
+  const f32 = s.flags['ws2.gatekeeper'] !== undefined && !!gate?.unlocked && gate.active ? 0.2 : 0;
   const ag10 = s.player.safety.agendas.AG10?.status === 'active' && trueEfficacy(s, 'AG10') > 0.6 ? 0.1 : 0;
   return clamp(containAtAsi(s) + f32 + ag10, 0, 1);
 }

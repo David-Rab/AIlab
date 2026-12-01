@@ -8,8 +8,7 @@ import { CRITICAL_TRAITS } from '../../../data/v2/traits';
 import { chanceCertainty, type Certainty } from '../core/certainty';
 import { agentSplitShare, agentVersion, monitorBudget, monitorVersion } from '../departments/agents';
 import { measuredLOf, versionById } from '../models/labs';
-import type { GameStateV2, InstrumentKind, ModelVersion, TechniqueState, TraitId } from '../types';
-import { believedEfficacy } from './common';
+import type { GameStateV2, InstrumentKind, ModelVersion, OwnedItem, TraitId } from '../types';
 import { INSTRUMENT_KIND_LABEL, instrumentKind, instrumentName, instrumentReads, instruments, reliability } from './instruments';
 import { methodQRange, ownedMethods } from './methods';
 import { TECHNIQUE_BY_ID } from '../../../data/v2/techniques';
@@ -24,9 +23,8 @@ const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 // ───────────────────────────── one reliability range ─────────────────────────────
 
 /** A reason an instrument's believed reliability on a model is below what it could be, in player words. `factor` is
- *  the multiplier it applies (0..1; the approach chip carries the believed chance the approach works); `warn` marks a
- *  big loss (factor below 0.8, or an approach believed to work less than half the time). */
-export interface ReliabilityReason { key: 'tests' | 'approach' | 'legible' | 'fades' | 'trained' | 'masked' | 'notPorted'; text: string; factor: number; warn: boolean }
+ *  the multiplier it applies (0..1); `warn` marks a big loss (factor below 0.8). */
+export interface ReliabilityReason { key: 'tests' | 'legible' | 'fades' | 'trained' | 'masked' | 'notPorted'; text: string; factor: number; warn: boolean }
 
 /**
  * ONE reliability per instrument × model, with ONE 90% range (UB-C; DATA-c "One must go"). Home: SAFETY › Instruments
@@ -35,7 +33,7 @@ export interface ReliabilityReason { key: 'tests' | 'approach' | 'legible' | 'fa
  * - Best guess: the believed reliability at the model's measured capability, mean over the traits it reads
  *   (instrumentReliability). It already carries each validation: a validation sets the trust factor to measured ÷
  *   believed, so on the validated model the best guess IS the measured share found × the believed realism (0.7).
- * - Range: the programme's believed efficacy at the ends of its 90% range (instrumentReliability's range). Picked over
+ * - Range: the instrument's estimate at the ends of its 90% range (instrumentReliability's range). Picked over
  *   validationRange's sample range because (1) the sample's k of 20 is already in the best guess through the trust
  *   factor, so adding the binomial range on top would count that evidence twice, and (2) validationRange reads the
  *   model's true capability. Away from the validated model the range widens by VAL_WIDEN_PER_OOM per OOM of measured
@@ -43,7 +41,7 @@ export interface ReliabilityReason { key: 'tests' | 'approach' | 'legible' | 'fa
  * - basis: 'validated' = measured on this model; 'extrapolated' = measured on another model; 'unvalidated' = never.
  */
 export interface InstrumentRange { pct: number; lo: number; hi: number; certainty: Certainty; basis: 'validated' | 'extrapolated' | 'unvalidated'; from?: string; gapOom: number }
-export function instrumentRange(s: GameStateV2, t: TechniqueState, v: ModelVersion, base?: { pct: number; lo: number; hi: number }): InstrumentRange {
+export function instrumentRange(s: GameStateV2, t: OwnedItem, v: ModelVersion, base?: { pct: number; lo: number; hi: number }): InstrumentRange {
   const b = base ?? instrumentReliability(s, v.id).rows.find((r) => r.id === t.id) ?? { pct: 0, lo: 0, hi: 0 };
   const m = t.measured;
   const mv = m ? versionById(s, m.on) : undefined;
@@ -58,11 +56,11 @@ export function instrumentRange(s: GameStateV2, t: TechniqueState, v: ModelVersi
 /**
  * Reasons in player words (UB-C; replaces reliabilityReasons' dev strings on screen). Home: SAFETY › Instruments "Main
  * limit" chips · L1 (the first), all of them in its tooltip · L3. Unit: × factor / %. Basis: B (believed parts of
- * reliability(): notices tests, approach works?, reasoning hidden, fades with skill, trained against, masked by
+ * reliability(): notices tests, reasoning hidden, fades with skill, trained against, masked by
  * training; plus "not validated on" when the last validation was on another model). Mean over the traits it reads at
  * the model's measured capability. Warn chips first, then the biggest loss.
  */
-export function reliabilityReasonsWords(s: GameStateV2, t: TechniqueState, v: ModelVersion): ReliabilityReason[] {
+export function reliabilityReasonsWords(s: GameStateV2, t: OwnedItem, v: ModelVersion): ReliabilityReason[] {
   const x = measuredOom(s, v);
   const reads = instrumentReads(t);
   const parts = (reads.length ? reads : [undefined]).map((trait) => reliability(s, t, { x, v, ...(trait ? { trait } : {}) }, true));
@@ -70,8 +68,6 @@ export function reliabilityReasonsWords(s: GameStateV2, t: TechniqueState, v: Mo
   const r2 = (n: number) => Math.round(n * 100) / 100;
   const out: ReliabilityReason[] = [];
   const add = (key: ReliabilityReason['key'], f: number, text: string) => { if (f < 0.995) out.push({ key, factor: f, text, warn: f < 0.8 }); };
-  const eff = believedEfficacy(s, t.agenda);
-  out.push({ key: 'approach', factor: eff, text: `approach works? ${Math.round(eff * 100)}%`, warn: eff < 0.5 });
   const tests = mean((r) => r.tests);
   const legible = mean((r) => r.legible);
   const decay = mean((r) => r.decay);
@@ -100,7 +96,7 @@ export interface InstrumentRow {
 }
 const FOUND = /found (\d+) of (\d+)/;
 /** An instrument's past validations, oldest first (the facts its trust evidence records). Basis: M. */
-export function validationHistory(s: GameStateV2, t: TechniqueState): ValidationHistoryRow[] {
+export function validationHistory(s: GameStateV2, t: OwnedItem): ValidationHistoryRow[] {
   return (t.trust?.evidence ?? []).filter((e) => e.source === 'validation').map((e) => {
     const m = FOUND.exec(e.note);
     return m ? { model: versionById(s, e.model)?.name ?? e.model, day: e.day, k: Number(m[1]), n: Number(m[2]), human: e.note.startsWith('human-run') } : undefined;
@@ -122,7 +118,7 @@ export function instrumentsGrid(s: GameStateV2, versionId: string | undefined, n
     return {
       id: t.id, name: instrumentName(t), kind, kindLabel: INSTRUMENT_KIND_LABEL[kind], reads, hiddenGoal: reads.filter((k) => CRITICAL_TRAITS.includes(k)).length,
       range: instrumentRange(s, t, v, base.find((r) => r.id === t.id)), ...(nv ? { next: instrumentRange(s, t, nv, nbase.find((r) => r.id === t.id)) } : {}),
-      reasons: reliabilityReasonsWords(s, t, v), history: validationHistory(s, t), trainedAgainst: t.trainedAgainst > 0.05,
+      reasons: reliabilityReasonsWords(s, t, v), history: validationHistory(s, t), trainedAgainst: (t.trainedAgainst ?? 0) > 0.05,
     };
   }).sort((a, b) => b.range.pct - a.range.pct);
   const queued = new Set(liveJobs(s).filter((j) => j.model === v.id).map((j) => j.tool));
@@ -172,14 +168,13 @@ export interface MethodToValidate { id: string; name: string; lo: number; hi: nu
 export function validationBatches(s: GameStateV2, modelId: string | undefined): { batches: ValidationBatch[]; methods: MethodToValidate[] } {
   const by = new Map<string, ValidationBatch>();
   for (const j of liveJobs(s)) {
-    const tn = s.player.safety.techniques[j.tool];
     const b = by.get(j.model) ?? { model: versionById(s, j.model)?.name ?? j.model, modelId: j.model, count: 0, human: true, engineers: 0, daysLeft: 0, progress: 0, names: [] };
     b.count++;
     b.human = b.human && humanRun(s, j);
     b.engineers += jobEngineers(s, j);
     b.daysLeft = Math.max(b.daysLeft, jobDaysLeft(s, j));
     b.progress += j.progress;
-    b.names.push((tn ? instrumentName(tn) : j.tool));
+    b.names.push(instrumentName(j.tool));
     by.set(j.model, b);
   }
   const batches = [...by.values()].map((b) => ({ ...b, progress: b.progress / Math.max(1, b.count) }));

@@ -8,13 +8,12 @@ import { safetyLabour } from '../departments/workfit';
 import { alignmentEvalView } from './alignmentEvals';
 import { clamp01, RED_FLAG_TRAITS, versionById } from './common';
 import { believedPenalty, combineTools } from './detection';
-import { instrumentName, instrumentReads, instruments } from './instruments';
-import { CASE_WORK, INV_FTE, INV_MAX_DAYS, caseDailyWork, caseDays, caseH100e, defaultTools } from './investigations';
+import { coverageOf, familyOf, instrumentName, instrumentReads, instrumentStrength, instruments, programmeOf } from './instruments';
+import { CASE_WORK, INV_FTE, INV_MAX_DAYS, caseDailyWork, caseDays, caseH100e, defaultTools, ownedTools } from './investigations';
 import { caseComputeScale } from './lineProjects';
 import { oomOfLevel } from '../core/capScale';
-import { strengthBelieved } from './techniques';
 import { trustLine, trustOf } from './trusted';
-import type { GameStateV2, InstrumentKind, ModelVersion, TechniqueState, TraitId } from '../types';
+import type { GameStateV2, InstrumentKind, ModelVersion, ToolFamily, TraitId } from '../types';
 import { alignOf, aligned, type AlignedVersion } from './align';
 
 const Z90 = 1.64;
@@ -86,7 +85,7 @@ export function traitEvidence(s: GameStateV2, v: ModelVersion, trait: TraitId): 
   const b = alignOf(s, v.id).beliefs[trait];
   const ev = b?.evidence ?? [];
   const own = instruments(s);
-  const fam = (f: string) => own.filter((t) => t.family === f).map(instrumentName);
+  const fam = (f: string) => own.filter((t) => familyOf(t) === f).map(instrumentName);
   // The training-stream entry is the predicted drift while it trained (a moved prior, not a reading): no weight.
   const prec = (e: { source: string; noise: number }) => (e.source === 'stream' ? 0 : 1 / Math.max(1e-6, e.noise) ** 2);
   const W = ev.reduce((a, e) => a + prec(e), 0);
@@ -129,8 +128,8 @@ export function traitEvidence(s: GameStateV2, v: ModelVersion, trait: TraitId): 
 
 /** Whether an instrument's kind has produced a reading on `trait` for this model. Home: the evidence drawer's "how often
  *  each instrument would show it" · L2 ("no reading yet"). Basis: M. */
-export function instrumentHasReading(s: GameStateV2, v: ModelVersion, trait: TraitId, t: Pick<TechniqueState, 'family'>): boolean {
-  return (alignOf(s, v.id).beliefs[trait]?.evidence ?? []).some((e) => /^(suite|eval|monitor)\//.test(e.source) && e.source.split('/')[1] === t.family);
+export function instrumentHasReading(s: GameStateV2, v: ModelVersion, trait: TraitId, family: ToolFamily): boolean {
+  return (alignOf(s, v.id).beliefs[trait]?.evidence ?? []).some((e) => /^(suite|eval|monitor)\//.test(e.source) && e.source.split('/')[1] === family);
 }
 
 // ───────────────────────────── framework line, belief sources ─────────────────────────────
@@ -163,7 +162,7 @@ export function beliefSources(s: GameStateV2, v: ModelVersion): BeliefSources {
   const FAM: Record<string, string> = { tests: 'BB', reasoning: 'COT', internals: 'WB', formal: 'OR' };
   const labels = kinds.map((k) => {
     if (k === 'tests') return 'the behavioural test suite';
-    const names = own.filter((x) => x.family === FAM[k]).map(instrumentName);
+    const names = own.filter((x) => familyOf(x) === FAM[k]).map(instrumentName);
     return names.length === 1 ? `the ${names[0]}` : k === 'reasoning' ? 'the reasoning readers' : k === 'internals' ? 'internals readings' : 'formal checks';
   });
   const t = trustOf(s, v);
@@ -193,15 +192,15 @@ function trustWhy(why: string): string {
 export interface TraitCase { trait: TraitId; fte: number; days: number; done: number; h100e: number; reliability: number; instruments: string[]; kinds: number; aiShare: number }
 export function traitCase(s: GameStateV2, v: ModelVersion, trait: TraitId, fte = 10, computeShare = 0.05): TraitCase {
   const f = Math.max(INV_FTE[0], Math.min(INV_FTE[1], fte));
-  const tools = defaultTools(s, [trait]).map((id) => s.player.safety.techniques[id]).filter((t): t is TechniqueState => !!t?.unlocked);
+  const tools = ownedTools(s, defaultTools(s, [trait]));
   const scale = caseComputeScale(s, computeShare);
   const perDay = caseDailyWork(s, f, scale);
   const L = v.evals.measuredL ?? 0;
   const x = oomOfLevel(s.hidden.timeline, L); // the public level scale
-  const rel = combineTools(tools.map((t) => ({ agenda: t.agenda, d: (t.coverage[trait] ?? 0) * strengthBelieved(s, t, x) * believedPenalty(s, aligned(s, v), trait, t.family, L) })));
+  const rel = combineTools(tools.map((t) => ({ agenda: programmeOf(t), d: coverageOf(t, trait) * instrumentStrength(s, t, x, true) * believedPenalty(s, aligned(s, v), trait, familyOf(t), L) })));
   const { days, done } = caseDays(perDay, CASE_WORK);
   return {
     trait, fte: f, days: Math.min(days, INV_MAX_DAYS), done, h100e: caseH100e(s, computeShare * scale), reliability: r3(rel),
-    instruments: tools.map(instrumentName), kinds: new Set(tools.map((t) => t.family)).size, aiShare: safetyLabour(s).exp.A,
+    instruments: tools.map(instrumentName), kinds: new Set(tools.map(familyOf)).size, aiShare: safetyLabour(s).exp.A,
   };
 }

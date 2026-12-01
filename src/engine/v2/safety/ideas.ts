@@ -12,11 +12,11 @@ import { TRAIT_ORDER } from '../../../data/v2/traits';
 import { safetyLabour } from '../departments/workfit';
 import { internalVersion } from '../models/labs';
 import { sameLineage } from './stop';
-import type { AgendaId, GameStateV2, ModelAlign, TechniqueState, TraitId } from '../types';
+import type { AgendaId, GameStateV2, ModelAlign, OwnedItem, TraitId } from '../types';
 import { adopted, clamp01, flag } from './common';
 import { combineTools, familyPenalty } from './detection';
 import { measuredOom, versionOom } from './oversight';
-import { believedMask, strengthBelieved, strengthTrue, techniqueRole } from './techniques';
+import { believedMask, coverageOf, familyOf, instrumentStrength, instruments, programmeOf } from './instruments';
 import { agentVersion } from '../departments/agents';
 import { type AlignedVersion } from './align';
 
@@ -25,13 +25,12 @@ import { type AlignedVersion } from './align';
 /** Traits a run can steer: every trait the trait step grows (HONEST and CORRIG are set by the brackets). */
 const STEERABLE: TraitId[] = TRAIT_ORDER.filter((t) => t !== 'HONEST' && t !== 'CORRIG');
 
-const wbTools = (s: GameStateV2): TechniqueState[] =>
-  Object.values(s.player.safety.techniques).filter((t) => t.unlocked && t.active && t.family === 'WB' && techniqueRole(t) !== 'fix');
+const wbTools = (s: GameStateV2): OwnedItem[] => instruments(s).filter((t) => familyOf(t) === 'WB');
 
 /**
- * P14: the white-box probes' detection d_t of each trait on version v (the new model as training meets it): the active
- * WB detect tools' coverage × strength at v's capability (E6: decays in OOM above V0), combined as correlated tools, ×
- * the WB family penalty (masks, hidden U-modes). `believed`: posterior efficacy, measured capability and the player's
+ * P14: the white-box probes' detection d_t of each trait on version v (the new model as training meets it): the owned
+ * internals instruments' coverage × strength at v's capability (E6: decays in OOM above V0), combined as correlated
+ * tools, × the WB family penalty (masks, hidden U-modes). `believed`: the items' estimates, measured capability and the player's
  * own masks (the run card and predicted beliefs). Empty unless P14 is adopted.
  */
 export function probeSteer(s: GameStateV2, v: AlignedVersion, believed = false): Partial<Record<TraitId, number>> {
@@ -40,13 +39,13 @@ export function probeSteer(s: GameStateV2, v: AlignedVersion, believed = false):
   const tools = wbTools(s);
   if (!tools.length) return out;
   const X = believed ? measuredOom(s, v) : versionOom(s, v);
-  const str = tools.map((t) => (believed ? strengthBelieved(s, t, X) : strengthTrue(s, t, X)));
+  const str = tools.map((t) => instrumentStrength(s, t, X, believed));
   const seen = believed ? 1 - believedMask(s, 'WB', false) : 1;
   for (const trait of STEERABLE) {
     const items: { agenda: string; d: number }[] = [];
     tools.forEach((t, i) => {
-      const cov = t.coverage[trait] ?? 0;
-      if (cov > 0 && str[i] > 0) items.push({ agenda: t.agenda, d: cov * str[i] });
+      const cov = coverageOf(t, trait);
+      if (cov > 0 && str[i] > 0) items.push({ agenda: programmeOf(t), d: cov * str[i] });
     });
     if (!items.length) continue;
     const d = clamp01(combineTools(items) * (believed ? seen : familyPenalty(s, v, trait, 'WB')));

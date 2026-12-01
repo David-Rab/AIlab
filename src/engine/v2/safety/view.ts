@@ -9,9 +9,7 @@ import { UMODE_BY_ID } from '../../../data/v2/umodes';
 import { internalVersion, measuredLOf } from '../models/labs';
 import type { AgendaId, FindingType, GameStateV2, SafJobResult, Incident, TraitBelief, TraitId, UModeId } from '../types';
 import { versionById } from './common';
-import { levelOfOom, oomOfLevel } from '../core/capScale';
 import { deadEndTotal, lineCapacity, lineMult, lineResultsPerYear, lineTeams, posteriorBand, promisingIdle, safetyRe, type LineHealth } from './agendas';
-import { decayAt, strengthBelieved, techniqueRole } from './techniques';
 import { labMisalignment, misalignmentBand, misalignmentEstimate } from './traits';
 import { misalignment } from '../core/traitGraph';
 import { sightLimit } from './sightLimit';
@@ -42,7 +40,6 @@ export interface LineRow {
   /** Ideas of the line on the tree: known / total; the next project teams would take. */
   ideasKnown: number; ideasTotal: number; next?: string; nextReason?: string;
 }
-export interface TechniqueRow { id: string; name: string; agenda: AgendaId; family: string; role: string; unlocked: boolean; active: boolean; strength: number; decay: number; /** Half-strength point in OOM above V0 and as a display level (undefined = does not decay with capability; AG05 follows the overseer gap). */ oHalf: number; halfL: number | undefined; trainedAgainst: number }
 export interface FindingRow { id: string; agenda: AgendaId; type: FindingType; title: string; day: number; published: boolean; retracted: boolean; nodeId?: string; job?: SafJobResult }
 
 export function lineRows(s: GameStateV2): LineRow[] {
@@ -115,18 +112,6 @@ export function validationPanel(s: GameStateV2) {
   const back = Math.min(13, n - 1);
   const capPerMo = back > 0 ? Math.max(0, (S.Lmeasured[n - 1] - S.Lmeasured[n - 1 - back]) / (back * 7 / 30.4)) : 0;
   return { ...validationView(s), L, capPerMo, heads: re.heads, validationHeads: re.validation, investigations: re.investigations, patches: re.patches, experiments: re.experiments };
-}
-
-export function techniqueRows(s: GameStateV2): TechniqueRow[] {
-  const v = internalVersion(s);
-  const w = s.hidden.timeline;
-  const x = oomOfLevel(w, measuredLOf(s, v).L);
-  return Object.values(s.player.safety.techniques).map((t) => ({
-    id: t.id, name: TECHNIQUE_BY_ID[t.id]?.name ?? `AI-validated ${AGENDA_BY_ID[t.agenda].name} instrument`, agenda: t.agenda, family: t.family,
-    role: techniqueRole(t), unlocked: t.unlocked, active: t.active, strength: Math.round(strengthBelieved(s, t, x) * 100) / 100,
-    decay: Math.round(decayAt(s, t, x, false) * 100) / 100, oHalf: t.oHalf,
-    halfL: t.k > 0 && t.oHalf < 1e8 && t.agenda !== 'AG05' ? Math.round(levelOfOom(w, t.oHalf) * 100) / 100 : undefined, trainedAgainst: t.trainedAgainst,
-  }));
 }
 
 /** Title of a result with no catalog row: a discovered failure mode, a tool validated by its project, or the kind. */
@@ -220,7 +205,6 @@ export function safetyView(s: GameStateV2) {
     sightLimit: sightLimit(s),
     lines: lineRows(s),
     lineBadges: lineBadges(s),
-    techniques: techniqueRows(s),
     findings: findingRows(s),
     investigations: s.player.safety.investigations,
     incidents: incidentRows(s),

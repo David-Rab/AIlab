@@ -7,12 +7,12 @@
 import { useCallback, useMemo, useState } from 'react';
 import { Activity, Ban, ChartColumn, Check, ClipboardCheck, Crosshair, Droplets, FlaskConical, GitCompare, Info, MessageSquareText, Repeat, Ruler, ScanEye, Syringe, Telescope, TrendingDown, Wrench, type LucideIcon } from 'lucide-react';
 import { AGENDA_BY_ID } from '../../../data/v2/agendas';
-import { TECHNIQUE_BY_ID } from '../../../data/v2/techniques';
+import { SAFETY_ITEM_BY_ID } from '../../../data/v2/safetyItems';
 import { CRITICAL_TRAITS, TRAIT_BY_ID } from '../../../data/v2/traits';
 import { PROJECT_BY_ID, TREE, isLineNode } from '../../../data/v2/tree';
 import {
   dateOf, disagreementsView, fmtDate, hiddenGoalReads, instrumentsGrid, nodeKnown, projectEta, projectReady, realUseLogs, riskFamilies, safetyView, sightGrid, sightLimit,
-  teamsOn, validationBatches, versionById,
+  sightLimitIfOwned, teamsOn, validationBatches, versionById,
 } from '../../../engine/v2';
 import type { GameStateV2, InstrumentRange, InstrumentRow, TraitId } from '../../../engine/v2';
 import { ActBtn, Term, Tip, TipCard } from '../ui';
@@ -81,7 +81,7 @@ function Limits({ row }: { row: InstrumentRow }) {
   if (!first) return <span className="t3 sm">none</span>;
   const more = row.reasons.length - 1;
   return (
-    <Tip content={() => <TipCard title={<>What limits {row.name}</>} rows={row.reasons.map((r) => ({ label: r.text, value: r.key === 'approach' ? 'believed chance it works' : r.key === 'notPorted' ? 'read by extrapolation' : `keeps ${F.pct(r.factor)}`, tone: r.warn ? 'neg' as const : 'neutral' as const }))} footer="From what you believe, at the model's measured skill; averaged over the traits it reads.">
+    <Tip content={() => <TipCard title={<>What limits {row.name}</>} rows={row.reasons.map((r) => ({ label: r.text, value: r.key === 'notPorted' ? 'read by extrapolation' : `keeps ${F.pct(r.factor)}`, tone: r.warn ? 'neg' as const : 'neutral' as const }))} footer="From what you believe, at the model's measured skill; averaged over the traits it reads.">
       <b>notices tests</b>: the model behaves better when it thinks it is tested. <b>approach works?</b>: your belief that the programme behind it works at all. <b>reasoning hidden</b>: its written reasoning shows less of what it does. <b>fades with skill</b>: lost with the capability gap from the model it was validated on.</TipCard>}>
       <span className="sfi-lim"><span className={`sfi-chip ${first.warn ? 'warn' : ''}`}>{first.text}</span>{more > 0 && <span className="t3 sm">+{more} more</span>}</span>
     </Tip>
@@ -123,10 +123,10 @@ function bestIdea(s: GameStateV2, fams: Fams): { id: string; name: string; activ
   if (!weak) return undefined;
   let best: { id: string; name: string; score: number; active: boolean } | undefined;
   for (const n of TREE) {
-    if (!n.technique || !isLineNode(n) || nodeKnown(s, n.id)) continue;
-    const t = TECHNIQUE_BY_ID[n.technique];
-    if (!t || t.role === 'fix') continue;
-    const cov = weak.traits.reduce((a, k) => a + (t.coverage[k] ?? 0), 0);
+    if (n.output?.kind !== 'instrument' || !isLineNode(n) || nodeKnown(s, n.id)) continue;
+    const t = SAFETY_ITEM_BY_ID[n.output.item];
+    if (!t) continue;
+    const cov = weak.traits.reduce((a, k) => a + (t.reads?.[k] ?? 0), 0);
     if (cov <= 0) continue;
     const active = teamsOn(s, n.id).length > 0;
     const ready = projectReady(s, n.id) === true;
@@ -136,14 +136,10 @@ function bestIdea(s: GameStateV2, fams: Fams): { id: string; name: string; activ
   return best ? { id: best.id, name: best.name, active: best.active } : undefined;
 }
 
-/** Sight limit if an idea works (estimate from believed efficacy): with its instrument unlocked. */
+/** Sight limit if an idea works (at its instrument's published estimate): with its instrument owned. */
 function uIfWorks(s: GameStateV2, id: string): number | undefined {
-  const tid = PROJECT_BY_ID[id]?.technique;
-  const t = tid ? s.player.safety.techniques[tid] : undefined;
-  if (!t || t.unlocked) return undefined;
-  const techniques = { ...s.player.safety.techniques, [t.id]: { ...t, unlocked: true, active: true } };
-  const hypo = { ...s, player: { ...s.player, safety: { ...s.player.safety, techniques } } } as GameStateV2;
-  return sightLimit(hypo).L;
+  const o = PROJECT_BY_ID[id]?.output;
+  return o?.kind === 'instrument' ? sightLimitIfOwned(s, o.item) : undefined;
 }
 
 function RaceChart({ s, sv, cand }: { s: GameStateV2; sv: SV; cand: ReturnType<typeof bestIdea> }) {

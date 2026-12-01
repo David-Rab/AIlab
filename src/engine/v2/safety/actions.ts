@@ -8,7 +8,7 @@ import { PRODUCT_DEFS } from '../../../data/v2/features';
 import { CRITICAL_TRAITS, TRAIT_BY_ID, TRAIT_IDS } from '../../../data/v2/traits';
 import { evalDaysFor } from '../models/evals';
 import { internalVersion, measuredLOf } from '../models/labs';
-import type { ActionDef, AgendaId, ControlSetting, CostLine, GameStateV2, ResponseKind, RLFamily, TechniqueState, TraitId } from '../types';
+import type { ActionDef, AgendaId, ControlSetting, CostLine, GameStateV2, OwnedItem, ResponseKind, RLFamily, TraitId } from '../types';
 import { RL_FAMILY_IDS } from '../../../data/v2/runDesign';
 import { clamp01, versionById } from './common';
 import { oomOfLevel } from '../core/capScale';
@@ -17,7 +17,7 @@ import { lineResultsPerYear } from './agendas';
 import { believedCaseThreat, believedSabotage } from './covert';
 import { publishFinding } from './findings';
 import { caseComputeScale } from './lineProjects';
-import { CASE_WORK, INV_FTE, INV_MAX_DAYS, caseDailyWork, casePreview, closeInvestigation, corruptOdds, defaultTools, caseRoom, openInvestigation } from './investigations';
+import { CASE_WORK, INV_FTE, INV_MAX_DAYS, caseDailyWork, casePreview, closeInvestigation, corruptOdds, defaultTools, caseRoom, openInvestigation, ownedTools } from './investigations';
 import {
   DISCLOSURE_POLICIES, RESPONSE_INFO, UNDO_RESPONSES, applyResponse,
   hardenFamily, methodChoice, mustReport, responseOptions, responseTrait, restrictTargets,
@@ -34,14 +34,13 @@ import { PACKAGE_LABEL, applyPackage, packageBlock, previewPackage } from './pac
 import { FRAMEWORK_BELIEF_SLACK, FRAMEWORK_LEVEL_SLACK } from '../../../data/v2/framework';
 import { worldFrameworkRules } from './framework';
 import { redFlagLine } from '../events/catalog/safety';
-import { strengthBelieved } from './techniques';
 import { METHOD_BY_ID, methodQRange, ownedMethods } from './methods';
 import { believedPenalty, combineTools } from './detection';
 import { removalPreview } from './footholdDetection';
 import { RESTRICT, controlDangerDelta, controlReadout, restrictDangerDelta } from './dangerView';
 import { VAL_DAYS, VAL_N } from '../../../data/v2/agendas';
 import { canValidate, humanRun, isMethod, jobEngineers, queueValidation, sampleRange, validationOf, validationRange } from './validation';
-import { instrumentName, instruments } from './instruments';
+import { coverageOf, familyOf, instrumentName, instrumentStrength, instruments, ownedInstrument, programmeOf } from './instruments';
 import { believedSpotCatch, spotCheckChosen, spotCheckFte } from './workPackage';
 import { safetyAgentVersion } from './agents';
 import { SUITE_ACTIONS, suiteWorkBlock } from '../models/suites';
@@ -65,20 +64,20 @@ function defaultTarget(s: GameStateV2): { versionId: string; trait: TraitId } | 
 /** F6e / RF-S12: the case's believed reliability (caseReliability's rule at BELIEVED strength and penalty on the measured
  *  level, the default tools or the chosen ones) and its engineer-days a day (caseDailyWork at the engineers asked and
  *  the compute the needs list would grant). */
-function caseOutlook(s: GameStateV2, versionId: string, traits: TraitId[], tools: TechniqueState[], fte: number, computeServed: number): { reliability: number; perDay: number } {
+function caseOutlook(s: GameStateV2, versionId: string, traits: TraitId[], tools: OwnedItem[], fte: number, computeServed: number): { reliability: number; perDay: number } {
   const v = versionById(s, versionId);
   const perDay = caseDailyWork(s, fte, computeServed);
   if (!v) return { reliability: 0, perDay };
   const L = v.evals.measuredL ?? 0;
   const x = oomOfLevel(s.hidden.timeline, L);
   let g = 0;
-  for (const k of traits) g = Math.max(g, combineTools(tools.map((t) => ({ agenda: t.agenda, d: (t.coverage[k] ?? 0) * strengthBelieved(s, t, x) * believedPenalty(s, aligned(s, v), k, t.family, L) }))));
+  for (const k of traits) g = Math.max(g, combineTools(tools.map((t) => ({ agenda: programmeOf(t), d: coverageOf(t, k) * instrumentStrength(s, t, x, true) * believedPenalty(s, aligned(s, v), k, familyOf(t), L) }))));
   return { reliability: g, perDay };
 }
 
 /** SR-17 / RF-S12: the case job's preview lines (investigations.casePreview at believed reliability): which instruments,
  *  how long, what it can find, and each verdict's belief width after if the instruments are as reliable as believed. */
-function caseGains(s: GameStateV2, versionId: string, traits: TraitId[], tools: TechniqueState[], fte: number, granted: number, o: { reliability: number; perDay: number }, on: string): CostLine[] {
+function caseGains(s: GameStateV2, versionId: string, traits: TraitId[], tools: OwnedItem[], fte: number, granted: number, o: { reliability: number; perDay: number }, on: string): CostLine[] {
   const cp = casePreview(s, versionById(s, versionId), traits, tools, fte, granted, o.perDay, o.reliability);
   const when = cp.done >= 1 - 1e-9 ? `done in ~${cp.days} d` : `${Math.round(cp.done * 100)}% done when it stops at ${INV_MAX_DAYS} d`;
   const out: CostLine[] = [
@@ -108,7 +107,7 @@ const INVESTIGATE: ActionDef = {
     const traits = misuse ? [...CRITICAL_TRAITS] : [trait];
     const cs = clamp01(num(p, 'computeShare') ?? 0.05);
     const ids = str(p, 'tools')?.split(',').filter(Boolean);
-    const tools = (ids?.length ? ids : defaultTools(s, traits)).map((id) => s.player.safety.techniques[id]).filter((x): x is TechniqueState => !!x?.unlocked);
+    const tools = ownedTools(s, ids?.length ? ids : defaultTools(s, traits));
     const csScale = caseComputeScale(s, cs); // SR-21: the cases' compute need, filled in the safety needs list's order
     const o = caseOutlook(s, versionId, traits, tools, fte, csScale);
     // Share of the case's work AI does (safety experiments, model v3 E2): what a sabotaging model can corrupt; model v3
@@ -477,7 +476,7 @@ const FRAMEWORK_EVALS: ActionDef = {
     if (ext !== fw.externalReview) {
       costs.push({ currency: 'progress', amount: ext ? 1 : -1, unit: 'release check', target: ext ? 'every external launch needs an external evaluation of its version' : 'external launches no longer need an external evaluation' });
     }
-    if (s.player.safety.techniques['T-PROP']?.unlocked && (fw.evalDepth === 'none') !== (to === 'none')) {
+    if (ownedInstrument(s, 'T-PROP') && (fw.evalDepth === 'none') !== (to === 'none')) {
       const line: CostLine = { currency: 'alignment', amount: 1, unit: 'training pressure', target: `reward hacking → persona drift in training: weight ${to === 'none' ? '×0.7 → ×1' : '×1 → ×0.7'} (with propensity evals)` };
       if (to === 'none') costs.push({ ...line, amount: -1 });
       else gains.push(line);
@@ -631,15 +630,11 @@ const CONTROL_SETTING: ActionDef = {
 };
 /** SR-09: the instruments a validate action queues (tool id, or 'all' = every owned instrument not measured on the model).
  *  RF-S14: 'methods' = every owned method the model has outgrown and not validated there (a method id: that one). */
-function validateTargets(s: GameStateV2, p: P): { model: string; tools: TechniqueState[] } {
+function validateTargets(s: GameStateV2, p: P): { model: string; tools: string[] } {
   const model = str(p, 'model') ?? internalVersion(s)?.id ?? '';
   const tool = str(p, 'tool') ?? 'all';
-  const tools = tool === 'all'
-    ? instruments(s).filter((t) => canValidate(s, t.id, model) === true)
-    : tool === 'methods'
-      ? ownedMethods(s).filter((id) => canValidate(s, id, model) === true).map((id) => s.player.safety.techniques[id]!)
-      : [s.player.safety.techniques[tool]].filter((t): t is TechniqueState => !!t && canValidate(s, t.id, model) === true);
-  return { model, tools };
+  const ids = tool === 'all' ? instruments(s).map((t) => t.id) : tool === 'methods' ? ownedMethods(s) : [tool];
+  return { model, tools: ids.filter((id) => canValidate(s, id, model) === true) };
 }
 
 const VALIDATE: ActionDef = {
@@ -654,7 +649,7 @@ const VALIDATE: ActionDef = {
     const { model, tools } = validateTargets(s, p);
     const human = p.human === true;
     const v = versionById(s, model);
-    const methods = p.tool === 'methods' || (tools.length > 0 && isMethod(tools[0].id));
+    const methods = p.tool === 'methods' || (tools.length > 0 && isMethod(tools[0]));
     if (!v || !tools.length) return { costs: [{ currency: 'staffTime', amount: 0, target: v ? (methods ? `nothing to validate on ${v.name}: every method it has outgrown is validated or queued` : `nothing to validate on ${v.name}: every instrument is measured or queued`) : 'no such model' }], gains: [], exposure: [] };
     const ahead = s.player.safety.validation?.jobs.length ?? 0;
     const per = jobEngineers(s, { human });
@@ -666,10 +661,12 @@ const VALIDATE: ActionDef = {
     // RF-S14: a method's job plants the trait in a test copy, trains it with the method and counts the planted cases removed;
     // the result narrows how strong the lab believes the method is on this model and larger ones (methods.ts methodQRange).
     if (methods) {
-      const q0 = methodQRange(s, tools[0].id);
+      const q0 = methodQRange(s, tools[0]);
       return { costs, gains: [{ currency: 'alignment', amount: tools.length, unit: 'methods', target: `tested on ${v.name}: the trait planted in a test copy, trained with the method, planted cases removed counted from ${VAL_N} (e.g. ${instrumentName(tools[0])}: how well it holds at scale now anywhere from ${Math.round(q0.lo * 100)}% to ${Math.round(q0.hi * 100)}% of its tested strength; after: a narrower range on ${v.name}, widening again on larger models)` }], exposure: [] };
     }
-    const r0 = validationRange(s, tools[0], v);
+    const first = ownedInstrument(s, tools[0]);
+    if (!first) return { costs, gains: [], exposure: [] };
+    const r0 = validationRange(s, first, v);
     const sr = sampleRange(Math.round(r0.value * VAL_N), VAL_N);
     return {
       costs,
@@ -680,8 +677,8 @@ const VALIDATE: ActionDef = {
   apply(s, ctx, p) {
     const { model, tools } = validateTargets(s, p);
     if (!tools.length) return 'Validate: nothing to validate on that model.';
-    for (const t of tools) queueValidation(s, t.id, model, 'player', ctx.day, p.human === true);
-    const what = isMethod(tools[0].id) ? 'method' : 'instrument';
+    for (const id of tools) queueValidation(s, id, model, 'player', ctx.day, p.human === true);
+    const what = isMethod(tools[0]) ? 'method' : 'instrument';
     ctx.log('research', `Validation queued: ${tools.length} ${what}${tools.length === 1 ? '' : 's'} on ${versionById(s, model)?.name ?? model}.`, 1);
   },
 };

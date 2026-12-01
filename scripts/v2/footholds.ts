@@ -118,9 +118,9 @@ const uncaught = (s: GameStateV2, act: 'BACKDOOR' | 'HIDCOMP', v: ModelVersion, 
     if (s.player.safety.findings.length > snapF + 50) break;
   }
   const f = footholdsOf(s).find((x) => x.kind === 'corruptedTool');
-  const t = f?.ref ? s.player.safety.techniques[f.ref] : undefined;
-  check(!!f && !!t && t.falseValidated && t.unlocked && f.size === t.s0 && f.status === 'hidden' && footholdsOf(s).every((x) => x.kind === 'corruptedTool' && !!x.ref),
-    'creation: an uncaught safety-sabotage act (a FALSE finding) leaves a corrupted-tool foothold on its masking technique', f ? `${f.id} → ${f.ref} (s0 ${t?.s0}) after ${i} results` : `none in ${i}`);
+  const t = f?.ref ? s.player.safety.items[f.ref] : undefined;
+  check(!!f && !!t && !!t.rigged && f.size === t.est && f.status === 'hidden' && footholdsOf(s).every((x) => x.kind === 'corruptedTool' && !!x.ref),
+    'creation: an uncaught safety-sabotage act (a FALSE finding) leaves a corrupted-tool foothold on its rigged instrument', f ? `${f.id} → ${f.ref} (est ${t?.est}) after ${i} results` : `none in ${i}`);
   if (f?.ref) {
     revealFalse(s, ctx, f.ref);
     check(f.status === 'removed' && f.detectedDay === s.time.day, 'detection: the cross-check that exposes a masking tool locates and removes its foothold');
@@ -213,6 +213,7 @@ function suspicionTrial(s: GameStateV2, f: Foothold, K: number, days: number) {
   const tb = suspicionRate(s2, b);
   const noMon = clone(s2);
   for (const u of Object.values(noMon.player.agents)) delete (u as { monitorId?: string }).monitorId;
+  noMon.player.safety.items = {};
   for (const tt of Object.values(noMon.player.safety.techniques)) tt.active = false;
   resetWorkContext(noMon);
   const tbn = suspicionRate(noMon, footholdsOf(noMon).find((x) => x.id === b.id)!);
@@ -231,21 +232,13 @@ function suspicionTrial(s: GameStateV2, f: Foothold, K: number, days: number) {
   check(Math.abs(sw - FOOTHOLD.caughtSuspect) < 4 * Math.sqrt(0.25 / K), 'suspicion: a caught backdoor attempt makes the lineage\'s hidden backdoors suspected with P 0.5 (a sweep)', `${pct(sw)} of ${K}`);
 }
 {
-  // Steered successor: eval drift on the successor; corrupted tool: model organisms.
+  // Steered successor: eval drift on the successor.
   const s = scheming(12, { SUCC: 1 });
   const v = routine(s);
   const f: Foothold = { id: 'FX1', kind: 'steeredSuccessor', versionId: v.id, lineage: lineageOf(s, v), day: s.time.day, acts: 1, severity: 3, size: 0.3, ref: v.id, delta: { SUCC: 0.3, SCHEME: 0.2 }, status: 'hidden' };
   s.player.safety.footholds = [f];
   const t = suspicionRate(s, f);
   check(t.evals > 0 && t.monitors === 0, 'suspicion: a steered successor shows as eval drift (Σ |δ| × the stack\'s detection ÷ 0.1 per 30 days)', `${t.evals.toExponential(2)}/day`);
-  const g = newGame(defaultSetupV2({ seed: 6, alignment: 'medium' }));
-  g.player.safety.techniques['T-FAKE'] = { ...clone(g.player.safety.techniques['T-MO']), id: 'T-FAKE', falseValidated: true, unlocked: true, active: true };
-  const ft: Foothold = { id: 'FX2', kind: 'corruptedTool', versionId: g.player.models.versions[0].id, lineage: lineageOf(g, g.player.models.versions[0]), day: 0, acts: 1, severity: 2, size: 0.8, ref: 'T-FAKE', status: 'hidden' };
-  g.player.safety.footholds = [ft];
-  const tc = suspicionRate(g, ft);
-  g.player.safety.techniques['T-MO'].active = false;
-  const tc0 = suspicionRate(g, ft);
-  check(tc.organisms > 0 && tc0.total === 0, 'suspicion: model organisms (T-MO) expose a masking tool\'s missing recall; without them nothing does', `${tc.organisms.toExponential(2)}/day`);
 }
 
 // ───────────── detection: cases locate at the stated probabilities ─────────────
@@ -278,7 +271,7 @@ function suspicionTrial(s: GameStateV2, f: Foothold, K: number, days: number) {
   // Through the investigation mechanics: a resolving case on the maker with its work done on SCHEME locates it.
   f.status = 'suspected';
   delete f.detectedDay;
-  const inv: Investigation = { id: 'INV-T', target: { kind: 'trait', versionId: v.id, trait: 'SCHEME' }, fte: 15, computeShare: 0.05, tools: ['T-MO'], startDay: s.time.day - 60, progress: 1 };
+  const inv: Investigation = { id: 'INV-T', target: { kind: 'trait', versionId: v.id, trait: 'SCHEME' }, fte: 15, computeShare: 0.05, tools: ['T-PROBE'], startDay: s.time.day - 60, progress: 1 };
   s.player.safety.investigations.push(inv);
   resolveInvestigation(s, makeCtx(s), inv);
   check((f.status as string) === 'detected' && /a case on /.test(f.symptom ?? ''), 'location: an investigation resolving on the maker (SCHEME, clarity 1) locates a suspected backdoor', `${inv.outcome}; ${f.symptom}`);
