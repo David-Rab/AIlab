@@ -22,6 +22,8 @@ import {
   successorPullView, suitesView, tppLabel, versionById,
 } from '../../../engine/v2';
 import type { DomainId, GameStateV2, LaunchRunParams, RunPressure, TraitId } from '../../../engine/v2';
+import { worldKRange } from '../../../engine/v2/safety/worldK';
+import { DIFFICULTY_RANGE } from '../../../engine/v2/world/hidden';
 import { store, useV2 } from '../store';
 import { ActBtn, Term, Tip, TipCard, unlocked, type Params } from '../ui';
 import { Card, DOMAIN_WORD, PanelHead, Ref, tabOf, Tabs } from '../kit';
@@ -657,6 +659,7 @@ function Pushes({ s, cur, pr, open, setOpen }: { s: GameStateV2; cur: Eval; pr?:
         <span className="sp" />
         <button className="tr-link" data-test="bp-push-details" onClick={() => setOpen(!open)}>{open ? 'hide' : 'details'} <ChevronRight size={12} /></button>
       </div>
+      <WorldKLine s={s} />
       {open && (
         <div className="tr-push-body">
           <div className="row-i small"><span className="dim">signals of this run</span><span className="sp" />{pr && <OmegaChip p={pr} />}</div>
@@ -670,6 +673,18 @@ function Pushes({ s, cur, pr, open, setOpen }: { s: GameStateV2; cur: Eval; pr?:
         </div>
       )}
     </div>
+  );
+}
+
+/** What the lab has learned about how far training effects spread in this world (k̂, DL6): the 90% range of the link factor. */
+function WorldKLine({ s }: { s: GameStateV2 }) {
+  const r = worldKRange(s, DIFFICULTY_RANGE);
+  const range = `×${r.lo.toFixed(1)}–${r.hi.toFixed(1)}`;
+  const learned = r.n === 0 ? 'from your alignment level' : `learned from ${r.n} ${r.n === 1 ? 'model' : 'models'}`;
+  return (
+    <Tip as="div" content={() => <TipCard title={<Term id="worldK">This world</Term>} value={range} rows={[{ label: 'Evidence', value: learned }]} footer="Narrows with every model you release and evaluate.">How far bad tendencies spread through training in this world, against the published typical (×1). Above ×1, they spread more than the papers measured.</TipCard>}>
+      <div className="dim small" data-test="bp-worldk">this world: training generalises {range} ({learned})</div>
+    </Tip>
   );
 }
 

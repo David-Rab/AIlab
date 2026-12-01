@@ -10,7 +10,7 @@
 import { AGENDAS, LINE_MULT_MAX, SERIOUS_CAP } from '../../../data/v2/agendas';
 import { PROJECT_BY_ID, isLineNode } from '../../../data/v2/tree';
 import { teamCapacity } from '../departments/capacity';
-import type { AgendaId, AgendaState, EngineSystem, GameStateV2, ModelAlign, SafetyDept, SystemCtx, Team } from '../types';
+import type { AgendaId, AlignDiffId, AgendaState, EngineSystem, GameStateV2, ModelAlign, SafetyDept, SystemCtx, Team } from '../types';
 import { defaultFramework } from '../../../data/v2/framework';
 import { frameworkOf } from './framework';
 import { markRead, safetyInputs } from './inputs';
@@ -22,17 +22,19 @@ import { initialItems } from './items';
 import { initialValidation, validationStep } from './validation';
 import { adoptFinishedResults } from './results';
 import { readFinishedRuns } from './traits';
+import { linkKPrior } from '../world/hidden';
 import { noSabotageOdds, readTamperLog, writeSabotageOdds } from './covert';
 
 /** Player safety department at game start (lines are idle until teams work their projects; models/tree.ts puts the
  *  start teams on their lines). `seed` draws the start instruments' hidden truth; `known`: the start position's known
  *  ideas (their instruments are owned). */
-export function initialSafetyDept(highL?: number, models: Record<string, ModelAlign> = {}, seed = 0, known: readonly string[] = []): SafetyDept {
+export function initialSafetyDept(highL?: number, models: Record<string, ModelAlign> = {}, seed = 0, known: readonly string[] = [], alignment: AlignDiffId = 'sampled'): SafetyDept {
   const agendas = {} as Record<AgendaId, AgendaState>;
   for (const a of AGENDAS) agendas[a.id] = { computeShare: 0, posterior: { a: a.prior[0], b: a.prior[1] }, status: 'idle', deadEndTM: 0 };
   return {
     cursors: { runs: 0, evals: 0, adopted: 0, finished: 0, tamper: 0 },
     sabotageOdds: noSabotageOdds(),
+    worldK: linkKPrior(alignment),
     models,
     agendas,
     items: initialItems(seed, known),
