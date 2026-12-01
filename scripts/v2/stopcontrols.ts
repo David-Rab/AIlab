@@ -12,7 +12,7 @@ import { act, makeCtx } from '../../src/engine/v2/core/loop';
 import { ACTION_BY_ID } from '../../src/engine/v2/core/registry';
 import { frontierPaused, runsSystem } from '../../src/engine/v2/models/runs';
 import { trainingHeld } from '../../src/engine/v2/safety/framework';
-import { setStaffWatcher, staffWatcher } from '../../src/engine/v2/safety/restraint';
+import { productWatcher, setProductWatcher, setStaffWatcher, staffWatcher } from '../../src/engine/v2/safety/restraint';
 import { previewDeployments } from '../../src/engine/v2/worldfx/productView';
 import type { GameStateV2, TrainingRun } from '../../src/engine/v2/types';
 import { FIXTURE_DIR, check, finish } from './lib';
@@ -46,14 +46,17 @@ const run = (kind: TrainingRun['kind'], id: string) =>
   check(trainingHeld(h) && h.player.models.runs[0].status === 'paused', '(1) a framework hold still pauses after the player lifts the pause');
 }
 
-// (2) Stop using a model, (3) its preview is the applied state. The day-900 lab: V69 is the main model of every product and
-// the internal deployment (checkpoint V66), V71 (a distilled tier, checkpoint V69) is in their lineups.
+// (2) Stop using a model, (3) its preview is the applied state. The day-900 lab: the api product's model is the main model of every product and
+// the internal deployment, its checkpoint is its parent, and a distilled tier (whose checkpoint is the main model) is in their lineups.
 {
   const s = fresh();
-  const vid = 'V69';
-  const cp = 'V66';
+  const api = s.player.deployments.find((d) => d.channel === 'api' && d.status === 'live')!;
+  const vid = api.versionId;
+  const cp = s.player.models.versions.find((v) => v.id === vid)!.parentVersionId!;
+  const tier = api.lineup![0];
   for (const a of Object.values(s.player.agents)) a.versionId = vid;
   setStaffWatcher(s, 'capRoutine', vid);
+  setProductWatcher(api, vid);
   const orig = structuredClone(s);
   const ext = s.player.deployments.filter((d) => d.status === 'live' && d.channel !== 'internal' && d.channel !== 'open');
   const pv = ACTION_BY_ID.get('safety.stopModel')!.preview(s, { versionId: vid });
@@ -62,7 +65,7 @@ const run = (kind: TrainingRun['kind'], id: string) =>
   check(act(s, 'safety.stopModel', { versionId: vid }) === undefined, '(2) the stop goes through');
   const live = s.player.deployments.filter((d) => d.status !== 'withdrawn');
   const usesLeft = live.filter((d) => d.versionId === vid || d.lineup?.includes(vid)).length + Object.values(s.player.agents).filter((a) => a.versionId === vid).length;
-  check(usesLeft === 0 && staffWatcher(s, 'capRoutine') === cp, '(2) no deployment, lineup entry, AI staff job or watcher still uses the model');
+  check(usesLeft === 0 && staffWatcher(s, 'capRoutine') === cp && productWatcher(api) === cp, '(2) no deployment, lineup entry, AI staff job or watcher still uses the model');
   check(live.every((d) => d.versionId === cp) && Object.values(s.player.agents).every((a) => a.versionId === cp), '(2) all of them moved to the checkpoint');
   check(s.player.models.versions.find((v) => v.id === vid)!.status === 'rolledBack', '(2) the model is shelved');
   const pa = previewDeployments(orig, s.player.deployments, ext[0].id);
@@ -71,7 +74,7 @@ const run = (kind: TrainingRun['kind'], id: string) =>
   check(act(s, 'safety.stopModel', { versionId: vid }) !== undefined, '(2) stopping a shelved model is refused');
   // A lineup entry moves too (and does not duplicate the main model when its checkpoint is already the main one).
   const l = fresh();
-  check(act(l, 'safety.stopModel', { versionId: 'V71' }) === undefined && l.player.deployments.filter((d) => d.status !== 'withdrawn').every((d) => !d.lineup?.includes('V71') && !d.lineup?.includes(d.versionId)), '(2) a lineup model is replaced by its checkpoint, never doubled with the main model');
+  check(act(l, 'safety.stopModel', { versionId: tier }) === undefined && l.player.deployments.filter((d) => d.status !== 'withdrawn').every((d) => !d.lineup?.includes(tier) && !d.lineup?.includes(d.versionId)), '(2) a lineup model is replaced by its checkpoint, never doubled with the main model');
   const root = { ...structuredClone(l.player.models.versions[0]), id: 'v-root', parentVersionId: undefined, status: 'ready' as const };
   l.player.models.versions.push(root);
   check(act(l, 'safety.stopModel', { versionId: root.id }) !== undefined, '(2) a model with no checkpoint is refused');
