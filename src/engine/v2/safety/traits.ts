@@ -26,7 +26,7 @@ import { adopted, clamp01, copyRec, labLevel, setFlag, versionById } from './com
 import { coverageOf, debateCredit, familyOf, instrumentReads, instruments, ownedInstrument, programmeOf } from './instruments';
 import { believedStackDetectionMap, eaCoef, eaSuppression, stackDetectionMap } from './detection';
 import { SD_MAX, priorBelief, streamed } from './beliefs';
-import { K_SLOPE_MIN, K_SLOPE_STEP } from './worldK';
+import { K_SLOPE_MIN, K_SLOPE_STEP, worldKBelief } from './worldK';
 import { METHOD_MULT, methodItemStrength, methodMult, methodRemoval, methodUntested, ownedMethod, usesMethod } from './methods';
 import { aiOversight, probeGoodhart, probeSteer, steerGrowth } from './ideas';
 import { routineWatch } from './acts';
@@ -320,9 +320,9 @@ export function healRate(s: GameStateV2, post: PostDesign, view: EffView = 'true
 export const trueRunView = (s: GameStateV2, post: PostDesign | undefined, v?: AlignedVersion): RunView => ({
   eff: 'true', w: linkStrengths(s.hidden.links), det: post && v ? stackDetectionMap(s, v, REMOVABLE_TRAITS) : undefined,
 });
-/** The believed run view: the public w̄ at the lab's k̂ (DL6: exp of the worldK mean, `kShift` further in ln k). */
+/** The believed run view: the public w̄ at the lab's k̂ (DL6: exp of the worldK mean cut to the possible range, `kShift` further in ln k). */
 export function believedRunView(s: GameStateV2, post: PostDesign | undefined, v?: AlignedVersion, kShift = 0): RunView {
-  const w = linkStrengths({ k: Math.exp(s.player.safety.worldK.mu + kShift), w: {} });
+  const w = linkStrengths({ k: Math.exp(worldKBelief(s).mu + kShift), w: {} });
   return { eff: 'believed', w, det: post && v ? believedStackDetectionMap(s, v, REMOVABLE_TRAITS) : undefined };
 }
 
@@ -365,7 +365,7 @@ export const PREDICT_SD_FLOOR = 0.04;
 /** DL6: what the lab does not know about the world's k widens a plan's band: per trait, half the difference of the prediction at
  *  k̂ ± 1 sd (added in quadrature). Zero on a slope probe (`kShift` ≠ 0), which wants only the centre, or with k̂ certain. */
 function kSpreadOf(s: GameStateV2, kShift: number, stepAt: (dK: number) => TraitVector): TraitVector {
-  const sd = Math.sqrt(s.player.safety.worldK.var);
+  const sd = Math.sqrt(worldKBelief(s).var);
   const off = kShift !== 0 || !(sd > 0);
   const up = off ? undefined : stepAt(sd), dn = off ? undefined : stepAt(-sd);
   const half = {} as TraitVector;
@@ -850,7 +850,7 @@ function kProbeOf(s: GameStateV2, post: PostDesign, parent: Record<TraitId, Trai
     const d = (up[t].prior.est - dn[t].prior.est) / (2 * K_SLOPE_STEP);
     if (Math.abs(d) >= K_SLOPE_MIN) by[t] = { p: beliefs[t].prior.est, d, s: parent[t]?.sd ?? SD_MAX };
   }
-  return { mu: s.player.safety.worldK.mu, by };
+  return { mu: worldKBelief(s).mu, by };
 }
 
 /** Goodhart: detectors explicitly trained against in this run (§3.5.6). P23: a faithful-CoT run's COT masks resist. */

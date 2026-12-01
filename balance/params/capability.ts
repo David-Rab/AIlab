@@ -113,7 +113,7 @@ export const PARAMS_CAPABILITY = defineParams([
   },
   {
     id: 'core.DIFFICULTY_SCALE',
-    ref: { kind: 'export', module: 'src/engine/v2/world/hidden.ts', symbol: 'DIFFICULTY_SCALE' },
+    ref: { kind: 'export', module: 'src/data/v2/edges.ts', symbol: 'DIFFICULTY_SCALE' },
     value: 1,
     unit: 'multiplier',
     area: 'core', layer: 'world',
@@ -2908,7 +2908,7 @@ export const PARAMS_CAPABILITY = defineParams([
   },
   {
     id: 'cap.DIFFICULTY_RANGE',
-    ref: { kind: 'export', module: 'src/engine/v2/world/hidden.ts', symbol: 'DIFFICULTY_RANGE' },
+    ref: { kind: 'export', module: 'src/data/v2/edges.ts', symbol: 'DIFFICULTY_RANGE' },
     value: [0.6, 1.65],
     unit: 'multiplier',
     area: 'core', layer: 'world',
