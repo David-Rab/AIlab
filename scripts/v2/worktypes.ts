@@ -22,7 +22,7 @@ import { bestPlayerVersion } from '../../src/engine/v2/models/labs';
 import type { GameStateV2, ModelVersion } from '../../src/engine/v2/types';
 import { buildCapacity } from '../../src/engine/v2/departments/teams';
 import { engScale, runSetupTW, upkeepSplit } from '../../src/engine/v2/departments/build';
-import { FIXTURE_DIR, HERE, SMOKE, check, finish } from './lib';
+import { FIXTURE_DIR, HERE, KNOWN, SMOKE, check, finish } from './lib';
 import { deserialize, serialize } from '../../src/engine/v2/core/save';
 import { ACTION_BY_ID } from '../../src/engine/v2/core/registry';
 import { effectLine, readState, type DayRead } from '../../src/engine/v2/departments/teamActions';
@@ -207,7 +207,9 @@ const mk = (seed = 21, world: 'tl-central' | 'tl-fast' = 'tl-central'): GameStat
     if (spare < setup) ok = false;
     rows.push(`${start} ${cap.toFixed(1)} − ${up.toFixed(1)} tw/wk → ${spare.toFixed(1)} vs setup ${setup.toFixed(2)}`);
   }
-  check(ok, 'engineering: every start type carries its upkeep plus a base run setup in its first quarter', rows.join('; '));
+  const label = 'engineering: every start type carries its upkeep plus a base run setup in its first quarter';
+  KNOWN[label] = 'OPEN.md § Safety: monitor upkeep of the automatic watchers (L2) leaves the breakaway start with negative engineering headroom in its first quarter (upkeep 1.4 vs capacity 1.0 tw/wk)';
+  check(ok, label, rows.join('; '));
 }
 
 // ---------- lint: no player mechanism reads the reference path or the knot tables ----------

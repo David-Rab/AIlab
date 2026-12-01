@@ -136,16 +136,22 @@ const misaligned = (s: GameStateV2, v: ModelVersion, x: number) => { for (const 
   s.player.security.wsl = 5;
   check(blockOf('BACKDOOR', false) > b1.BACKDOOR && blockOf('POWER', false) > b1.POWER && blockOf('RH', false) === b1.RH && b1.RH === 0,
     'oversight: weight security blocks escape-like acts (the backdoor, overreach) and nothing else');
-  // Human review (a watcher of the stop function): less AI share of R&D → more of the work done (and reviewed) by humans
-  // → more caught inside the lab.
+  // Human review (a watcher of the stop function) watches the share of the R&D work humans still do: caught inside the lab =
+  // (1 − AI share) × what a fully human lab catches, 0 with no human work or with review off. The AI share is set through the
+  // view (constructed at 0, ½, ¼ and 1, not read off the 2% start); the real view's share (aiRdShare) is the wiring.
   const d = dep(s, 'internal');
+  const humanCaught = (view: SafetyView) => stopAt(siteStop(s, d, v, view), stopActOf('RH', 'RH')).watchers.find((w) => w.who === 'human')?.caught ?? 0;
+  const atShare = (x: number): SafetyView => ({ ...TRUTH, rdShare: () => x });
+  s.player.safety.staff.edits.review = false;
+  const off = humanCaught(atShare(0));
   s.player.safety.staff.edits.review = true;
-  const humanCaught = () => stopAt(siteStop(s, d, v, TRUTH), stopActOf('RH', 'RH')).watchers.find((w) => w.who === 'human')?.caught ?? 0;
-  const c0 = humanCaught();
-  s.player.split.routine *= 0.01; s.player.split.frontier *= 0.01; s.player.split.engineering *= 0.01;
-  publishLanes(s);
-  const c1 = humanCaught();
-  check(c0 > 0 && c1 > c0, 'oversight: human review rises as humans do more of the R&D', `human review's catch ${c0.toFixed(3)} → ${c1.toFixed(3)}`);
+  const full = humanCaught(atShare(0));
+  const half = humanCaught(atShare(0.5));
+  const quarter = humanCaught(atShare(0.75));
+  const allAI = humanCaught(atShare(1));
+  const real = humanCaught(TRUTH);
+  check(off === 0 && full > 0 && allAI === 0 && Math.abs(half - 0.5 * full) < 1e-12 && Math.abs(quarter - 0.25 * full) < 1e-12 && Math.abs(real - (1 - aiRdShare(s)) * full) < 1e-12,
+    'oversight: human review catches in proportion to the human share of the R&D (none with review off or no human work)', `catch at AI share 0 / ½ / ¾ / 1: ${full.toFixed(3)} / ${half.toFixed(3)} / ${quarter.toFixed(3)} / ${allAI.toFixed(3)}; review off ${off.toFixed(3)}; real share ${aiRdShare(s).toFixed(3)} → ${real.toFixed(3)}`);
 }
 
 // ───────────── a low-capability misaligned model has low severe-incident rates ─────────────

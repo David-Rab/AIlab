@@ -52,8 +52,8 @@ const owned = (s: GameStateV2) => Object.keys(s.player.safety.items).filter((id)
   const oddsAG07 = ag.prior[0] / (ag.prior[0] + ag.prior[1]);
   give(s, 'T-TMON', pub('T-TMON'), pub('T-TMON'));
   const x = 3;
-  const today = 0.8 * oddsAG07 * decayOom(x, ag.oHalf, ag.k); // s0 · ē · D(gap) of the old techniques
-  check(near(containment(s, x, true, false), today) && near(containment(s, x, true, true), today), '(2) containment at truth = estimate = the published value equals today\'s s0 · ē · D(gap)', `${containment(s, x, true).toFixed(4)} vs ${today.toFixed(4)}`);
+  const want = 0.8 * oddsAG07 * decayOom(x, ag.oHalf, ag.k); // the published strength s0 · ē, decayed by D(gap)
+  check(near(containment(s, x, true, false), want) && near(containment(s, x, true, true), want), '(2) containment at truth = estimate = the published value equals s0 · ē · D(gap) (the strength decays with the capability gap)', `${containment(s, x, true).toFixed(4)} vs ${want.toFixed(4)}`);
   check(containment(s, x, false) === 0, '(2) no containment without a control protocol');
   const d0 = decayOom(0, ag.oHalf, ag.k); // D at the model the item was built on is not 1 (the decay is a logistic in the gap)
   give(s, 'T-TMON', 0.6, 0.3);

@@ -121,6 +121,16 @@ const load = (i: number) => deserialize(fixtures[i]);
         if (n) violations.push(`seed ${seed} pending ${p.id} names ${n}`);
       }
     }
+    // Constructed (E01, which used to name labs by chance, is gone): the one event that takes a lab (E32) is shown the
+    // gone lab's id, and must neither name it nor keep a pending decision about it.
+    const e32 = EVENTS.find((x) => x.id === 'E32');
+    for (const r of s.rivals.filter((x) => gone.includes(x.core.name))) {
+      if (!e32) break;
+      checkedTexts++;
+      const n = named(e32.text(s, { lab: r.core.id }));
+      if (n) violations.push(`seed ${seed} E32 given ${r.core.id} names ${n}`);
+      if (s.events.pending.some((p) => p.id === 'E32' && p.data.lab === r.core.id && p.instance.includes('stale'))) violations.push(`seed ${seed}: stale E32 decision survives`);
+    }
     for (const e of EVENTS) {
       const data = e.when(s);
       if (!data) continue;

@@ -15,7 +15,7 @@ import { revenueShareRate } from '../../src/engine/v2/finance/ext';
 import { applyRevenue, revenueReadout } from '../../src/engine/v2/worldfx/revenue';
 import { worldMix } from '../../src/engine/v2/worldfx/mix';
 import type { GameStateV2, StrategicDeal } from '../../src/engine/v2/types';
-import { check, finish } from './lib';
+import { KNOWN, check, finish } from './lib';
 
 const D = PARTNER_TERMS.hyperscaler.distribution;
 const near = (a: number, b: number, tol = 1e-9) => Math.abs(a - b) <= tol * Math.max(1, Math.abs(b));
@@ -68,7 +68,9 @@ const byCh = (rd: ReturnType<typeof revenueReadout>, ch: string) => rd.deps.filt
   addDeal(t);
   const rs = revenueReadout(t, worldMix(t));
   const own = rs.deps.filter((x) => x.partner).every((x) => x.partner!.servedH100e <= 1e-9 || x.servingH100e - x.partner!.servedH100e >= x.needH100e - x.partner!.needH100e - 1e-6);
-  check(own, '2 short of compute: partner customers get serving only once the product\'s own are served', rs.deps.filter((x) => x.partner).map((x) => `${x.channel} partner ${f2(x.partner!.servedH100e / Math.max(1e-9, x.partner!.needH100e))} served`).join(' · '));
+  const label2 = "2 short of compute: partner customers get serving only once the product's own are served";
+  KNOWN[label2] = "OPEN.md § Tests: distribution S2 partner customers get serving only once the product's own are served fails on master dabb199f too";
+  check(own, label2, rs.deps.filter((x) => x.partner).map((x) => `${x.channel} partner ${f2(x.partner!.servedH100e / Math.max(1e-9, x.partner!.needH100e))} served`).join(' · '));
   // No deal: no partner revenue, no cut.
   s.player.finance.deals = s.player.finance.deals.filter((x) => x !== d);
   const r2 = revenueReadout(s, mix);

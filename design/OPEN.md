@@ -122,6 +122,7 @@ The **safety session started 2026-12-01**: plan design/safety/MECHANICS.md (appr
 | Monitor stop rate vs SR-12 (a93a01ec may have fixed it) | Safety session | archive/RD-AUDIT/REVIEW-FIXES.md |
 | ~~Sandbagged discoveries should read "nothing found" (SABREAD)~~ done by the safety rework R6 | Done | design/safety/SAFETY-TASKS.md |
 | F6 persistence of SCHEME through a standard safety run stays below the sourced 0.8 (64-66% vs 80-100%); closing it means a HEAL_K or detection weight below the sourced ratio, a design bet | Safety session (KNOWN in safetyrates F6) | scripts/v2/safetyrates.ts |
+| Monitor upkeep of the automatic watchers (L2): each of the five AI staff jobs gets a watcher at a flat 0.4 tw/wk upkeep whatever its spend (Light = 1% budget). The breakaway start (capacity 1.0 tw/wk) now carries 1.4 tw/wk upkeep (master: 1.0), leader/safety/bigtech +1.6, so its first-quarter engineering headroom is negative (worktypes engineering check, KNOWN). Decide at L14: scale watcher upkeep with its budget share, or start watcher-less on a tiny lab | Decide (calibration, KNOWN in worktypes) | src/engine/v2/departments/build.ts upkeepLines; safety/watchers.ts |
 | ~~Safety line pacing T₁ vs T₁/2~~ resolved by the safety rework R3 (T₁ = one clean pass; designer A1 2026-12-01) | Done | design/safety/SAFETY-TASKS.md |
 
 ## UI
@@ -131,7 +132,7 @@ From the R&D UI phase follow-ups (archive/RD-AUDIT/UI-BUILD.md) unless noted.
 | Item | Kind | Detail |
 |---|---|---|
 | Evals tab still shows raw levels (OQ-6) | Check | UI-BUILD |
-| Two registry limits have no readout where they bind: `research.rePerProject` (Research › Projects), `response.hardenFloor` (Safety › Cases, "diminishing fixes"; hardenLevel unused) | Bug (KNOWN in uitest R10) | UI-BUILD; test-audit/G7-report.md |
+| Two registry limits have no readout where they bind: `research.rePerProject` (Research › Projects), `response.hardenFloor` (Safety › Cases: the readout now exists (L8) but the UI test's incidents carry no automatic fix, so it never renders there; give the test an incident with `fix.family`) | Bug (KNOWN in uitest R10) | UI-BUILD; test-audit/G7-report.md |
 | Retire version preview says ok for a version in a live lineup; the act then refuses it | Bug (small; KNOWN in uitest F6c) | test-audit/G7-report.md |
 | Action title over 4 words: `research.safReAlloc` "Safety research engineers by need" | Bug (KNOWN in lint-structure) | test-audit/G6-report.md |
 | Lab › People: each action click takes ≈ 1.2 s in the app (13 clicks ≈ 16 s of uitest) | Check (performance) | test-audit/G7-report.md |

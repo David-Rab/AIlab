@@ -30,7 +30,8 @@ import { postEffect } from '../../src/engine/v2/models/design';
 import { internalVersion } from '../../src/engine/v2/models/labs';
 import { planRun } from '../../src/engine/v2/models/runs';
 import { completeSuiteWork, exploitFloor, hardenCut, suiteWorkCost, suiteWorkEffect } from '../../src/engine/v2/models/suites';
-import { cotControllability, familyPenalty } from '../../src/engine/v2/safety/detection';
+import { cotControllability, familyDetection, familyPenalty } from '../../src/engine/v2/safety/detection';
+import { versionOom } from '../../src/engine/v2/core/oversight';
 import { oomOfLevel } from '../../src/engine/v2/core/capScale';
 import { unlockItem } from '../../src/engine/v2/safety/items';
 import { aarAuto, aarFindingOom, aiOversight, probeSteer, steerGrowth } from '../../src/engine/v2/safety/ideas';
@@ -42,7 +43,7 @@ const lineSpeed = (s: GameStateV2, _ag: string) => researchMods(s).speed;
 import { applyRunToTraits, playerEnv, postSignals } from '../../src/engine/v2/safety/traits';
 import { stepTraits, zeroSignals } from '../../src/engine/v2/core/traitGraph';
 import { gOfLevel } from '../../src/engine/v2/core/capScale';
-import type { GameStateV2, ModelVersion, PostDesign, Team, TrainingRun } from '../../src/engine/v2/types';
+import type { GameStateV2, ModelVersion, PostDesign, Team, TraitId, TrainingRun } from '../../src/engine/v2/types';
 import { FIXTURE_DIR, check, finish, setSafetyAgents, pushVersionCopy } from './lib';
 import { publishLanes } from '../../src/engine/v2/departments/staffLanes';
 import { safetyAgents } from '../../src/engine/v2/departments/split';
@@ -92,8 +93,13 @@ function postRun(s: GameStateV2, design: PostDesign, from?: ModelVersion): Model
   check(Object.keys(probeSteer(s, aligned(s, v0))).length === 0, 'P14: no steering before it is adopted');
   adopt(s, 'P14');
   const d = probeSteer(s, aligned(s, v0));
-  check((d.AF ?? 0) > 0.2 && (d.SCHEME ?? 0) > 0.2 && d.SYC === undefined && d.HONEST === undefined,
-    'P14: the steering strength is the WB probes\' detection of each trait they cover (start probe ≈ 0.3 on AF/SCHEME; none on SYC)',
+  // The detection of each covered trait is the WB instruments' combined detection at the version's capability times the
+  // family penalty (the engine's own functions on the same inputs); a trait no WB instrument covers is not steered.
+  const v = aligned(s, v0);
+  const want = (t: TraitId) => Math.min(1, familyDetection(s, t, 'WB', versionOom(s, v0)) * familyPenalty(s, v, t, 'WB'));
+  const covered = (['AF', 'SCHEME'] as TraitId[]).every((t) => (d[t] ?? 0) > 0 && near(d[t] as number, want(t), 1e-12));
+  const none = (['SYC', 'HONEST'] as TraitId[]).every((t) => d[t] === undefined && familyDetection(s, t, 'WB', versionOom(s, v0)) === 0);
+  check(covered && none, "P14: the steering strength is the WB probes' detection of each trait they cover (instrument coverage × strength, combined, × the family penalty); none on a trait they do not cover (SYC, HONEST)",
     Object.entries(d).map(([k, x]) => `${k} ${x!.toFixed(3)}`).join(' '));
   // The size on the trait step: growth × (1 − k·d) exactly (no removal: a step without a post design).
   const env = playerEnv(s, { ...TRAIT_START }, { ...zeroSignals(), S1: 0.6, S2: 0.6, S3: 0.6, S7: 0.6 }, 0.6, undefined, 'L-test');
