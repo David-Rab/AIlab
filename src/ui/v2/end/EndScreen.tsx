@@ -5,7 +5,7 @@
 // couldn't see.
 import { useEffect, type ReactNode } from 'react';
 import { MILESTONE_NAMES, dateOf, endingView, fmtDate, selectHidden } from '../../../engine/v2';
-import type { EndingView, EndStep, GameStateV2, HiddenLab, RaceLab, ScoreView } from '../../../engine/v2';
+import type { EndingView, EndStep, GameStateV2, HiddenLab, LineSpot, RaceLab, ScoreView, TruthBand } from '../../../engine/v2';
 import { CONTROL_DOMAIN_ICON, ICON, POWER_ICON, STEP_ICON } from '../icons';
 import { store } from '../store';
 import { C, labColor, monogram } from '../theme';
@@ -529,7 +529,6 @@ function Hidden({ v }: { v: View }) {
         {h.why && <Why v={v} />}
         <Labs labs={h.labs} />
         <WorldFacts v={v} />
-        <Agendas v={v} />
       </div>
     </>
   );
@@ -583,13 +582,15 @@ function Why({ v }: { v: View }) {
   );
 }
 
-function BandRow({ chip, name, small, lo, hi, truth, outside, color, tip }: { chip?: ReactNode; name: ReactNode; small?: string; lo: number; hi: number; truth: number; outside: boolean; color?: string; tip: () => ReactNode }) {
+/** A range vs the truth on one bar. `dom` = the bar's span; `range` and `truthText` are the display strings. */
+function BandRow({ chip, name, small, lo, hi, truth, outside, color, tip, dom = [0, 1], range, truthText }: { chip?: ReactNode; name: ReactNode; small?: string; lo: number; hi: number; truth: number; outside: boolean; color?: string; tip: () => ReactNode; dom?: [number, number]; range?: string; truthText?: string }) {
+  const at = (x: number) => Math.min(1, Math.max(0, (x - dom[0]) / (dom[1] - dom[0]))) * 100;
   return (
     <Tip as="div" className={`es-lab ${chip ? '' : 'nochip'}`} content={tip}>
       {chip}
       <span className="nm">{name}{small && <small>{small}</small>}</span>
-      <div className="es-band"><i style={{ left: `${lo * 100}%`, width: `${Math.max(0.5, (hi - lo) * 100)}%`, background: color }} /><b className={outside ? 'miss' : ''} style={{ left: `calc(${truth * 100}% - 1px)` }} /></div>
-      <span className="vv num">{pctI(lo).replace('%', '')}–{pctI(hi)} · <b className={outside ? 'miss' : ''}>{pctI(truth)}</b></span>
+      <div className="es-band"><i style={{ left: `${at(lo)}%`, width: `${Math.max(0.5, at(hi) - at(lo))}%`, background: color }} /><b className={outside ? 'miss' : ''} style={{ left: `calc(${at(truth)}% - 1px)` }} /></div>
+      <span className="vv num">{range ?? `${pctI(lo).replace('%', '')}–${pctI(hi)}`} · <b className={outside ? 'miss' : ''}>{truthText ?? pctI(truth)}</b></span>
     </Tip>
   );
 }
@@ -611,33 +612,67 @@ function Labs({ labs }: { labs: HiddenLab[] }) {
   );
 }
 
-function WorldFacts({ v }: { v: View }) {
-  const d = v.hidden.difficulty;
+const MULT = (x: number) => `×${x.toFixed(1)}`;
+const BAND_COLOR = 'rgba(34,163,148,.38)';
+
+/** One "your range vs the truth" row of the This world card; `ends` label the bar's two ends. */
+function WorldRow({ term, name, b, dom, ends, pct, note, learned }: { term: string; name: ReactNode; b: TruthBand; dom: [number, number]; ends: [string, string]; pct?: boolean; note: string; learned?: string }) {
+  const show = (x: number) => (pct ? pctI(x) : MULT(x));
+  const range = b.lo === b.hi ? show(b.lo) : pct ? `${pctI(b.lo).replace('%', '')}–${pctI(b.hi)}` : `${MULT(b.lo)}–${b.hi.toFixed(1)}`;
   return (
-    <div className="es-card">
-      <div className="es-card-hd"><ICON.world size={16} /><span className="ttl"><Term id="worldFacts">This world</Term></span><span className="sub">how hard alignment really was · fixed at the start</span></div>
-      <div className="es-foot">Alignment was {d.word} in this world (<Tip content={termCard('alignDifficulty', `×${d.mult.toFixed(2)}`)}><span className="num es-dotted">difficulty ×{d.mult.toFixed(2)}</span></Tip>).</div>
+    <div className="es-wrow">
+      <BandRow name={name} lo={b.lo} hi={b.hi} truth={b.truth} outside={b.outside} color={BAND_COLOR} dom={dom} range={range} truthText={show(b.truth)}
+        tip={() => <TipCard title={<Term id={term}>{name}</Term>} value={show(b.truth)} rows={[{ label: 'Your range', value: b.lo === b.hi ? show(b.lo) : `${show(b.lo)}–${show(b.hi)}` }, { label: 'The truth', value: show(b.truth), tone: b.outside ? 'neg' : undefined }, ...(learned ? [{ label: 'Learned from', value: learned }] : [])]}>
+          {note}{b.outside ? ' The truth lay outside your range.' : ''}
+        </TipCard>} />
+      <div className="es-axis es-wax"><span /><div><span>{ends[0]}</span><span>{ends[1]}</span></div><span /></div>
     </div>
   );
 }
 
-function Agendas({ v }: { v: View }) {
-  const h = v.hidden;
-  const fm = h.failureModes;
+const SPOT_STATE = (sp: LineSpot) => (sp.present ? (sp.found ? 'found' : 'missed') : 'absent');
+
+function SpotChip({ sp }: { sp: LineSpot }) {
+  const st = SPOT_STATE(sp);
+  const text = st === 'found' ? 'This line had it, and you found it.'
+    : st === 'missed' ? `This line had it and you never found it${sp.named ? ' (your lab knew the flaw exists)' : ''}.`
+      : sp.named ? 'This line did not have it, though your lab had named it.' : 'This line did not have it.';
   return (
-    <div className="es-card">
-      <div className="es-card-hd"><ICON.safety size={16} /><span className="ttl">Safety research</span>
-        <span className="sub"><Tip content={() => <TipCard title="Programmes you funded">{h.agendaRule}</TipCard>}><span className="es-dotted">programmes you funded</span></Tip> · <Term id="agendaEfficacy">efficacy</Term>: your range vs the truth</span>
+    <Tip as="span" className={`es-spot ${st}`} content={() => <TipCard title={<Term id="blindSpot">{sp.name}</Term>} value={st === 'found' ? 'found' : st === 'missed' ? 'not found' : 'not present'}>{text}</TipCard>}>
+      {st === 'found' ? <ICON.check size={12} /> : st === 'missed' ? <ICON.blind size={12} /> : <span className="dot" />}{sp.name}
+    </Tip>
+  );
+}
+
+function WorldFacts({ v }: { v: View }) {
+  const w = v.hidden.world;
+  const learned = w.k.n === 0 ? 'your alignment level only' : `${w.k.n} ${w.k.n === 1 ? 'model' : 'models'}`;
+  return (
+    <div className="es-card es-world" data-test="end-world">
+      <div className="es-card-hd"><ICON.world size={16} /><span className="ttl"><Term id="worldFacts">This world</Term></span><span className="sub">what you had learned vs the truth, at the end</span></div>
+      <div className="es-wgrid">
+        <div>
+          <WorldRow term="worldK" name="Training spread" b={w.k} dom={[0.6, 1.65]} ends={['×0.6', '×1.65']} learned={learned}
+            note="How far bad tendencies spread through training in this world, against the published typical (×1)." />
+          <WorldRow term="organismRealism" name="Planted vs real" b={w.realism} dom={[0.4, 1]} ends={['40%', '100%']} pct
+            note="How much of an instrument's recall on planted cases carried over to real ones." />
+          <WorldRow term="tolerance" name="Loss tolerance" b={w.theta} dom={[0.2, 0.6]} ends={['20%', '60%']} pct
+            note="How much misaligned drive the world absorbed before control was lost, against the range the game published." />
+          <div className="es-wsub"><Term id="methodAtScale">Methods at scale</Term></div>
+          {w.methods.length ? w.methods.map((m) => (
+            <WorldRow key={m.id} term="methodAtScale" name={m.name} b={m} dom={[0, 2]} ends={['×0', '×2']}
+              note="How well this method worked on models far above the ones its paper tested (×1 = as published)." />
+          )) : <div className="es-empty">You adopted no methods.</div>}
+        </div>
+        <div>
+          <div className="es-wsub"><Term id="blindSpot">Blind spots</Term> per model line</div>
+          {w.lines.map((l) => (
+            <div key={l.line} className="es-line"><span className="nm">{l.line}</span>{l.spots.map((sp) => <SpotChip key={sp.id} sp={sp} />)}</div>
+          ))}
+          <div className="es-chart-cap"><span><b className="sw found" />had it, found</span><span><b className="sw missed" />had it, not found</span><span><b className="sw" />did not have it</span></div>
+        </div>
       </div>
-      {h.agendas.length ? h.agendas.map((a) => (
-        <BandRow key={a.id} name={a.name} lo={a.lo} hi={a.hi} truth={a.truth} outside={a.outside} color="rgba(34,163,148,.38)"
-          tip={() => <TipCard title={a.name} value={pctI(a.truth)} rows={[{ label: 'Your range', value: `${pctI(a.lo)}–${pctI(a.hi)}` }, { label: 'The truth', value: pctI(a.truth), tone: a.outside ? 'neg' : undefined }]}>
-            How well this programme really works in this world.{a.outside ? ' The truth lay outside your range.' : ''}
-          </TipCard>} />
-      )) : <div className="es-empty">You funded no safety programmes.</div>}
-      <Tip as="div" className="es-fm" content={() => <TipCard title="Hidden failure modes" value={String(fm.count)}>{fm.count ? <>Present in your models{RSQ} bases:<ul className="es-fm-list">{fm.names.map((n) => <li key={n}>{n}</li>)}</ul></> : 'None of your models carried one.'}</TipCard>}>
-        <ICON.failureModes size={15} /><span className="n num">{fm.count}</span><span>hidden <Term id="umode">failure modes</Term> {fm.count === 1 ? 'was' : 'were'} in your models</span>{fm.count > 0 && <span className="es-t3 es-ml">hover for names</span>}
-      </Tip>
+      <div className="es-chart-cap"><span><b className="rng" />your range</span><span><b className="tk" />truth</span><span><b className="tk miss" />truth outside your range</span></div>
     </div>
   );
 }

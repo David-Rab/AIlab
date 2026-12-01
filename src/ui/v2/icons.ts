@@ -38,7 +38,7 @@ export const ICON = {
   roleEng: Wrench, roleRE: TestTubeDiagonal, roleSci: Telescope, build: Cog, move: ArrowLeftRight, release: UserMinus, minus: Minus, plus: Plus,
   colPretraining: Layers, colPosttraining: WandSparkles, colSystems: CircuitBoard, colAlignment: Compass, colInterp: ScanSearch, colEvals: ListChecks,
   // end screen
-  newGame: RotateCcw, download: Download, scrollDown: ChevronsDown, jumpDown: ArrowDown, failureModes: EyeOff,
+  newGame: RotateCcw, download: Download, scrollDown: ChevronsDown, jumpDown: ArrowDown,
   taiwan: MapPin, scoreSurvival: HeartPulse, scoreFreedom: Vote, scoreProsperity: TrendingUp, scoreCompany: Hexagon, scoreGeopolitics: Flag,
   economy: TrendingUp, inequality: Scale, ownership: Armchair
 } satisfies Record<string, LucideIcon>;
