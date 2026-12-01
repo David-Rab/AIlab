@@ -18,7 +18,7 @@
 // model that sets it, the footholds the lab knows of, and the control layer's tax (E6).
 // SR-03: both danger readouts are the believed act table's trait rows (actTable.ts actSite + siteActs), so this view and
 // the SAFETY act table cannot drift.
-import { controlOn, labControlSetting } from './safeguards';
+import { controlOn, labControlSetting, staffControlOn } from './safeguards';
 import { AGENT_USES } from '../../../data/v2/agents';
 import { ACTS, type ActId } from '../../../data/v2/danger';
 import { HUMAN_REVIEW_L } from '../../../data/v2/oversight';
@@ -32,7 +32,7 @@ import { believedLowest, controlView, exposureTerms } from './control';
 import { BELIEF } from './safetyView';
 import { footholdView } from './footholdDetection';
 import { lossOfControlRisk, unstoppedHarmPerYear, type LossRisk } from './lossRisk';
-import { controlProtocol, oversightGap, underControl, type ControlReadout } from './oversight';
+import { controlProtocol, oversightGap, type ControlReadout } from './oversight';
 
 /** Restricted status scales opportunity (sites.ts siteOf), and usage and revenue (revenue.ts) by the same 0.3; misuse
  *  reach follows that usage (RD-P10, sites.ts misuseReach); F6e: the Restrict context preview reads it. */
@@ -122,7 +122,7 @@ function laneDanger(s: GameStateV2, use: AgentUse, o: Opts = {}): DangerRead | u
 /** What lowers a site's danger, with the same selector's estimate after each lever where it has one. */
 function levers(s: GameStateV2, d: Deployment, acts: DangerActRead[], monitored: boolean, restricted: boolean, what: (o: Opts) => number | undefined): DangerLever[] {
   const out: DangerLever[] = [];
-  if (!controlOn(d)) out.push({ id: 'control', label: 'Control protocol', after: what({ control: true }), note: 'blocks risky actions and defers the most suspicious to a trusted model (Safety › Overview)' });
+  if (!controlOn(s, d)) out.push({ id: 'control', label: 'Control protocol', after: what({ control: true }), note: 'blocks risky actions and defers the most suspicious to a trusted model (Safety › Overview)' });
   if (!monitored) out.push({ id: 'monitor', label: 'Add a monitor', note: d.channel === 'internal' ? 'the AI staff & needs tab of Lab' : 'the monitor chip on this card' });
   if (!restricted) out.push({ id: 'restrict', label: 'Restrict context', after: what({ restrict: true }), note: d.channel === 'internal' ? 'chances ×0.3 (an incident response)' : 'chances ×0.3; revenue ×0.5 (an incident response)' });
   const top = acts[0];
@@ -236,7 +236,7 @@ export function controlReadout(s: GameStateV2): ControlRead {
   const lane = v ? AGENT_USES.find((u) => agentVersion(s, u)?.id === v.id && monitorVersion(s, u)) : undefined;
   const mon = lane ? monitorVersion(s, lane) : undefined;
   const g = mon ? oversightGap(w, L, measuredLOf(s, mon).L) : undefined;
-  const layer = underControl(s);
+  const layer = staffControlOn(s);
   let best: ControlReadout | undefined;
   let bestUse: AgentUse | undefined;
   for (const u of AGENT_USES) {
@@ -256,7 +256,7 @@ export function controlReadout(s: GameStateV2): ControlRead {
     humanGapOom: oversightGap(w, L, HUMAN_REVIEW_L).oom,
     suspected: fv.suspected, located: fv.located, removed: fv.removed,
     layer, tax: p.tax, missMult: p.missMult, taxUse: bestUse,
-    layerVersionId: s.player.deployments.find((d) => d.channel === 'internal' && d.status === 'live' && controlOn(d))?.versionId,
+    layerVersionId: s.player.deployments.find((d) => d.channel === 'internal' && d.status === 'live' && controlOn(s, d))?.versionId,
     risk, harm: h.harm, harmActs: h.acts,
   };
 }

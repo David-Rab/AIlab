@@ -3,7 +3,8 @@
 // response names): a training signal → a hardening pass on that family's environments (RF-S8: one verb, Harden); a
 // trait in the model → a method for later runs, roll back, restrict, safeguards; misuse → product-side restriction; a located foothold → remove it; unknown → contain. Disclosure
 // is a separate policy (legal minimum by default, OD-8) with a per-incident override; fixing never closes it.
-import { LOCKDOWN_SLOWDOWN, addSafeguard, controlOn, isRestricted, labControlSetting, lockdownOnDep, removeSafeguard, setControl } from './safeguards';
+import { LOCKDOWN_SLOWDOWN, addSafeguard, controlOn, isRestricted, labControlSetting, lockdownOnDep, removeSafeguard, setControl, setStaffControl, staffControlOn } from './safeguards';
+import { productWatcher, setProductWatcher, setStaffWatcher, staffWatcher } from './restraint';
 import { CRITICAL_TRAITS } from '../../../data/v2/traits';
 import type { DisclosurePolicy, GameStateV2, Incident, ModelVersion, ResponseKind, RLFamily, SystemCtx, TechniqueId, TraitId } from '../types';
 import { exploitFloor, queueSuiteWork, suiteExploitMap } from '../models/suites';
@@ -13,7 +14,7 @@ import { coverageOf, instrumentStrength, instruments } from './instruments';
 import { ownedMethods } from './methods';
 import { removeFoothold } from './footholdDetection';
 import { AGENT_USES } from '../../../data/v2/agents';
-import { agentVersion, syncInternalControl } from '../departments/agents';
+import { agentVersion } from '../departments/agents';
 import { TRAIT_BY_ID } from '../../../data/v2/traits';
 import { reportingLaw } from '../../../data/v2/laws';
 import { alignOf } from './align';
@@ -146,7 +147,7 @@ export function methodChoice(s: GameStateV2, trait: TraitId, id?: string): Techn
 
 /** The live external deployments Restrict context restricts (the incident's own deployment when it names one). */
 export function restrictTargets(s: GameStateV2, v: ModelVersion, inc?: Incident) {
-  return s.player.deployments.filter((d) => d.versionId === v.id && d.status === 'live' && !isRestricted(d) && d.channel !== 'internal' && (!inc?.deploymentId || d.id === inc.deploymentId));
+  return s.player.deployments.filter((d) => d.versionId === v.id && d.status === 'live' && !isRestricted(s, d) && d.channel !== 'internal' && (!inc?.deploymentId || d.id === inc.deploymentId));
 }
 
 
@@ -193,28 +194,26 @@ export function applyResponse(s: GameStateV2, ctx: SystemCtx, kind: ResponseKind
       break;
     }
     case 'liftRestriction': {
-      const deps = s.player.deployments.filter((d) => d.versionId === v.id && isRestricted(d) && (!inc?.deploymentId || d.id === inc.deploymentId));
+      const deps = s.player.deployments.filter((d) => d.versionId === v.id && isRestricted(s, d) && (!inc?.deploymentId || d.id === inc.deploymentId));
       if (!deps.length) return 'No restricted deployment of this model';
-      for (const d of deps) removeSafeguard(d, 'restrict');
+      for (const d of deps) removeSafeguard(s, d, 'restrict');
       break;
     }
     case 'addControl': {
-      // RD-A06: products on the model and every agent package running it (the control layer is per package).
-      const deps = s.player.deployments.filter((d) => d.versionId === v.id && d.status !== 'withdrawn');
-      const uses = AGENT_USES.filter((u) => agentVersion(s, u)?.id === v.id);
-      if (!deps.length && !uses.length) return 'Model is not deployed';
-      for (const d of deps) setControl(d, true, labControlSetting(s), s.time.day);
-      for (const u of uses) s.player.agents[u].control = true;
-      syncInternalControl(s);
+      // Products on the model, and the AI staff's restraint when any of its jobs runs it (the protocol is the staff's, one).
+      const deps = s.player.deployments.filter((d) => d.versionId === v.id && d.status !== 'withdrawn' && d.channel !== 'open' && d.channel !== 'internal');
+      const staff = AGENT_USES.some((u) => agentVersion(s, u)?.id === v.id);
+      if (!deps.length && !staff) return 'Model is not deployed';
+      for (const d of deps) setControl(s, d, true, labControlSetting(s));
+      if (staff) setStaffControl(s, labControlSetting(s));
       break;
     }
     case 'removeControl': {
-      const deps = s.player.deployments.filter((d) => d.versionId === v.id && d.status !== 'withdrawn' && controlOn(d));
-      const uses = AGENT_USES.filter((u) => s.player.agents[u].control && agentVersion(s, u)?.id === v.id);
-      if (!deps.length && !uses.length) return 'No control layer on this model';
-      for (const d of deps) setControl(d, false);
-      for (const u of uses) s.player.agents[u].control = false;
-      syncInternalControl(s);
+      const deps = s.player.deployments.filter((d) => d.versionId === v.id && d.status !== 'withdrawn' && d.channel !== 'internal' && controlOn(s, d));
+      const staff = staffControlOn(s) && AGENT_USES.some((u) => agentVersion(s, u)?.id === v.id);
+      if (!deps.length && !staff) return 'No control layer on this model';
+      for (const d of deps) setControl(s, d, false);
+      if (staff) setStaffControl(s, 'off');
       break;
     }
     case 'addLockdown': {
@@ -227,19 +226,18 @@ export function applyResponse(s: GameStateV2, ctx: SystemCtx, kind: ResponseKind
       break;
     }
     case 'removeLockdown': {
-      const deps = s.player.deployments.filter((d) => d.versionId === v.id && lockdownOnDep(d));
+      const deps = s.player.deployments.filter((d) => d.versionId === v.id && lockdownOnDep(s, d));
       if (!deps.length) return 'No comms lockdown on this model';
-      for (const d of deps) removeSafeguard(d, 'lockdown');
+      for (const d of deps) removeSafeguard(s, d, 'lockdown');
       break;
     }
     case 'rollback': {
       const parent = versionById(s, v.parentVersionId);
       if (!parent || parent.status === 'retired') return 'No checkpoint to roll back to';
       for (const d of s.player.deployments) if (d.versionId === v.id) d.versionId = parent.id;
-      for (const a of Object.values(s.player.agents)) {
-        if (a.versionId === v.id) a.versionId = parent.id;
-        if (a.monitorId === v.id) a.monitorId = parent.id;
-      }
+      for (const a of Object.values(s.player.agents)) if (a.versionId === v.id) a.versionId = parent.id;
+      for (const u of AGENT_USES) if (staffWatcher(s, u) === v.id) setStaffWatcher(s, u, parent.id);
+      for (const d of s.player.deployments) if (productWatcher(d) === v.id) setProductWatcher(d, parent.id);
       if (s.player.models.stream?.versionId === v.id) delete s.player.models.stream;
       v.status = 'rolledBack';
       break;

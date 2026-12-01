@@ -103,8 +103,8 @@ export function demandModifiers(s: GameStateV2, d: Deployment): { label: string;
     }
     for (const [e, names] of by) out.push({ label: `Tools in ${names.join(', ')} (coverage in the buyers' choice)`, mult: e });
   }
-  if (isRestricted(d)) out.push({ label: 'Restricted', mult: RESTRICT });
-  if (controlOn(d)) out.push({ label: 'Control protocol (Slowdown)', mult: productUsageMult(d) / restrictMult(d) });
+  if (isRestricted(s, d)) out.push({ label: 'Restricted', mult: RESTRICT });
+  if (controlOn(s, d)) out.push({ label: 'Control protocol (Slowdown)', mult: productUsageMult(s, d) / restrictMult(s, d) });
   if (d.usagePolicy.noDropInReplacement) out.push({ label: 'No drop-in agents', mult: NaN });
   return out;
 }

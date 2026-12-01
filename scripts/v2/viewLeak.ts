@@ -17,7 +17,7 @@ import { controlReadout } from '../../src/engine/v2/safety/dangerView';
 import { lineageOf } from '../../src/engine/v2/safety/footholds';
 import { lossOfControlRisk, unstoppedHarmPerYear } from '../../src/engine/v2/safety/lossRisk';
 import { BELIEF, TRUTH, type SafetyView } from '../../src/engine/v2/safety/safetyView';
-import { setControl } from '../../src/engine/v2/safety/safeguards';
+import { setStaffControl } from '../../src/engine/v2/safety/safeguards';
 import type { DomainId, FootholdKind, GameStateV2, ModelVersion } from '../../src/engine/v2/types';
 import { FIXTURE_DIR, check, finish } from './lib';
 
@@ -95,7 +95,7 @@ function perturb(s: GameStateV2): GameStateV2 {
 for (const fx of ['day400.json', 'day900.json']) {
   const s = fixture(fx);
   // The control layer on every internal deployment, so containment and review count in the readings.
-  for (const d of s.player.deployments) if (d.channel === 'internal') setControl(d, true);
+  setStaffControl(s, 'defer10');
   // Beliefs (visible to the player) high enough that the risk readout is not zero in both arms.
   for (const v of s.player.models.versions) for (const k of TRAIT_IDS) alignOf(s, v.id).beliefs[k] = { ...alignOf(s, v.id).beliefs[k], est: 0.6, sd: 0.15 };
   resetWorkContext(s);

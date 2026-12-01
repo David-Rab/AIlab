@@ -15,6 +15,7 @@ import { PROJECT_BY_ID } from '../../../data/v2/tree';
 import { flopPerToken } from '../departments/workfit';
 import { MONITOR_AUTO } from '../../../data/v2/agents';
 import { autoWatcher } from '../safety/trusted';
+import { productWatcher } from '../safety/restraint';
 
 
 /** Products customers buy (external, paid). */
@@ -66,18 +67,19 @@ export function productHazardMult(s: GameStateV2, d: Deployment, trait: TraitId)
 
 // ───────────────────────────── monitors (SR-12: one formula; D7) ─────────────────────────────
 
-/** SR-20b: a product's monitor model. monitorId 'auto' (MONITOR_AUTO) = the same trusted-watcher picker as internal
+/** SR-20b: a product's monitor model. Its watcher edit 'auto' (MONITOR_AUTO) = the same trusted-watcher picker as internal
  *  deployments (safety/trusted.ts autoWatcher: the most capable live model the lab trusts other than the product's
  *  model); a model id overrides. */
-export function productMonitorVersion(s: GameStateV2, d: Pick<Deployment, 'versionId' | 'monitorId'>): ModelVersion | undefined {
-  if (!d.monitorId) return undefined;
-  if (d.monitorId === MONITOR_AUTO) return autoWatcher(s, versionById(s, d.versionId)).v;
-  return versionById(s, d.monitorId);
+export function productMonitorVersion(s: GameStateV2, d: Pick<Deployment, 'versionId' | 'restraint'>): ModelVersion | undefined {
+  const id = productWatcher(d);
+  if (!id) return undefined;
+  if (id === MONITOR_AUTO) return autoWatcher(s, versionById(s, d.versionId)).v;
+  return versionById(s, id);
 }
 
 /** Cost ratio of a product's monitor: its FLOP per token ÷ the watched model's (0 with no monitor). */
 export function productMonitorCostRatio(s: GameStateV2, d: Deployment): number {
-  if (!d.monitorId) return 0;
+  if (!productWatcher(d)) return 0;
   const mon = productMonitorVersion(s, d);
   const v = versionById(s, d.versionId);
   if (!mon || !v) return 0;

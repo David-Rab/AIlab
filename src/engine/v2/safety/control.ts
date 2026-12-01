@@ -34,7 +34,7 @@ import { gatekeeperRelative } from './safeguardItems';
 import { escapeResolved, footholdsOf, isActive, lineageOf } from './footholds';
 import { BELIEF, TRUTH, type SafetyView } from './safetyView';
 import { fleetRestraint } from './acts';
-import { placeStop, type Restraint } from './stop';
+import { placeStop, type StopRestraint } from './stop';
 import { misalignment } from '../core/traitGraph';
 import { alignOf } from './align';
 
@@ -63,7 +63,7 @@ export interface ControlTerms {
 /** Control terms of model v on a view: the truth's (TRUE traits, levels and footholds; engine only) or the lab's belief
  *  (belief estimate of Mis, believed stop, the footholds it knows of and the unfound allowance). One function, two sets
  *  of inputs; `restraint` = v's fleet's today unless a preview passes another. */
-export function exposureTerms(s: GameStateV2, v: ModelVersion, view: SafetyView, restraint: Restraint = fleetRestraint(s, v)): ControlTerms {
+export function exposureTerms(s: GameStateV2, v: ModelVersion, view: SafetyView, restraint: StopRestraint = fleetRestraint(s, v)): ControlTerms {
   const ps = placeStop(s, v, { internal: true, humanShare: 1 - view.rdShare(s) }, restraint, view);
   const takeover = actRow(s, 'TAKEOVER', { v, ps }, view);
   const st = takeover.parts!;

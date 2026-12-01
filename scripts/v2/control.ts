@@ -6,7 +6,7 @@
 //   control comes only from the process (E above the world's tolerance θ_w = doomThreshold + ε_w while the AI can act),
 //   never from a roll; a lab with strong oversight and no footholds keeps control through ASI; difficulty shifts the
 //   threshold; the endings still resolve.
-import { setControl, controlOn } from '../../src/engine/v2/safety/safeguards';
+import { setStaffControl, controlOn } from '../../src/engine/v2/safety/safeguards';
 import { unlockItem } from '../../src/engine/v2/safety/items';
 import { SAFETY_ITEMS, publishedStrength } from '../../src/data/v2/safetyItems';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -45,8 +45,7 @@ const setLevel = (v: ModelVersion, L: number) => { v.Lg = L; for (const d of DOM
  *  oversight themselves (strongOversight) against a lab without it. */
 function lab(L = 12): GameStateV2 {
   const s = fixture('day400.json');
-  for (const d of s.player.deployments) if (d.channel === 'internal') setControl(d, false);
-  for (const a of Object.values(s.player.agents)) a.control = false;
+  setStaffControl(s, 'off');
   for (const v of s.player.models.versions) {
     alignOf(s, v.id).traitsTrue = { ...TRAIT_START, SCHEME: 0.6, POWER: 0.6, AF: 0.4, SUCC: 0.3 };
     alignOf(s, v.id).uModes = [];
@@ -64,7 +63,7 @@ function plant(s: GameStateV2, kind: FootholdKind, v: ModelVersion, size: number
 /** Strong oversight: the control layer on every internal deployment and every AG07 containment safeguard owned at its full
  *  data strength at any capability (truth = estimate = s0, built far above any model: no decay). */
 function strongOversight(s: GameStateV2) {
-  for (const d of s.player.deployments) if (d.channel === 'internal') setControl(d, true); for (const a of Object.values(s.player.agents)) a.control = true;
+  setStaffControl(s, 'defer10');
   for (const d of SAFETY_ITEMS) {
     if (d.kind !== 'safeguard' || d.programme !== 'AG07') continue;
     unlockItem(s, d.id);
@@ -197,7 +196,7 @@ for (const fx of ['day400.json', 'day900.json']) {
   const x = lab(14);
   const xv = internalVersion(x)!;
   setLevel(xv, 14);
-  for (const d of x.player.deployments) if (d.channel === 'internal') setControl(d, true); for (const a of Object.values(x.player.agents)) a.control = true;
+  setStaffControl(x, 'defer10');
   const p0 = exfiltrationHazard(x);
   plant(x, 'backdoor', xv, 0.5);
   const p1 = exfiltrationHazard(x);
@@ -332,7 +331,7 @@ for (const fx of ['day400.json', 'day900.json']) {
     asiTakeover: (s) => { s.player.safety.models[internalVersion(s)!.id].traitsTrue = { ...BAD }; s.player.milestoneDays[6] = 0; },
     asiContested: (s) => {
       s.player.milestoneDays[6] = 0;
-      for (const d of s.player.deployments) if (d.channel === 'internal') setControl(d, true); for (const a of Object.values(s.player.agents)) a.control = true;
+      setStaffControl(s, 'defer10');
       unlockItem(s, 'T-GATE'); // a gatekeeper 1.5 x its published strength: the end check's full +0.3
       s.player.safety.items['T-GATE'].truth = 1.5 * publishedStrength('T-GATE');
       // Exposure just over the tolerance (1.1 θ_w): a narrow loss that containment can hold.
@@ -400,7 +399,7 @@ for (const fx of ['day400.json', 'day900.json']) {
   act(s, 'safety.respond', { kind: 'removeControl', versionId: vid });
   const off = controlReadout(s);
   const again = applyResponse(s, makeCtx(s), 'removeControl', vid);
-  check(!off.layer && !s.player.deployments.some((d) => d.versionId === vid && controlOn(d)) && again === 'No control layer on this model',
+  check(!off.layer && !s.player.deployments.some((d) => d.versionId === vid && controlOn(s, d)) && again === 'No control layer on this model',
     'F6 off switch: Remove control turns the layer off on every deployment of the model; a second removal is refused', `${off.layer} / ${again}`);
 }
 

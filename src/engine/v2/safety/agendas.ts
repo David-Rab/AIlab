@@ -22,6 +22,7 @@ import { initialItems } from './items';
 import { initialValidation, validationStep } from './validation';
 import { adoptFinishedResults } from './findings';
 import { noSabotageOdds, readTamperLog, writeSabotageOdds } from './covert';
+import { initialStaffRestraint } from './restraint';
 
 /** Player safety department at game start (lines are idle until teams work their projects; models/tree.ts puts the
  *  start teams on their lines). `seed` draws the start instruments' hidden truth; `known`: the start position's known
@@ -31,6 +32,7 @@ export function initialSafetyDept(highL?: number, models: Record<string, ModelAl
   for (const a of AGENDAS) agendas[a.id] = { computeShare: 0, posterior: { a: a.prior[0], b: a.prior[1] }, status: 'idle', deadEndTM: 0 };
   return {
     cursors: { runs: 0, evals: 0, adopted: 0, finished: 0, tamper: 0 },
+    staff: initialStaffRestraint(),
     sabotageOdds: noSabotageOdds(),
     models,
     agendas,

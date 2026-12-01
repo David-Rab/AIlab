@@ -20,6 +20,7 @@ import { cotResist } from '../core/traitInputs';
 import { internalFleets } from '../departments/agents';
 import { routineWatch, watchStrength } from './acts';
 import { takesEaPenalty } from '../core/traitInputs';
+import { productWatcher } from './restraint';
 
 export const SD_MAX = 0.35;
 
@@ -290,7 +291,7 @@ export function runtimeMonitoring(s: GameStateV2, ctx: SystemCtx): void {
     const v = d.status === 'withdrawn' ? undefined : versionById(s, d.versionId);
     if (!v) continue;
     if (d.channel === 'internal') put(v.id, watchStrength(s, v));
-    else put(v.id, d.monitorId ? Math.max(lab, watchStrength(s, v, d)) : lab);
+    else put(v.id, productWatcher(d) ? Math.max(lab, watchStrength(s, v, d)) : lab);
   }
   for (const f of internalFleets(s)) put(f.v.id, watchStrength(s, f.v));
   const rng = ctx.rng('safety');

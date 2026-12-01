@@ -17,13 +17,13 @@
 //   base rule  every external release needs a capability assessment: a suite at `evalDepth` (none = no release
 //              suite) and, with `externalReview`, external evaluators' reading (replaces the eval gate).
 // Holds read only what the player can see (measured levels, beliefs, owned safeguards), never truth.
-import type { Deployment, FrameworkHold, FrameworkRule, GameStateV2, ModelVersion, SafetyFramework, SystemCtx } from '../types';
+import type { Deployment, ProductItems, Restraint, FrameworkHold, FrameworkRule, GameStateV2, ModelVersion, SafetyFramework, SystemCtx } from '../types';
 import { defaultFramework, defaultFrameworkRules, frameworkHighL, EVIDENCE_NEED_LABEL, OVERRIDE_COST, SAFEGUARD_NEED_LABEL } from '../../../data/v2/framework';
 import { frameworkPublished } from '../actors/commitments';
 import { measuredDomain } from '../core/capScale';
 import { RED_FLAG_TRAITS } from './common';
 import { beliefHi } from './detection';
-import { controlOn, reviewOn } from './safeguards';
+import { productItems, staffItems } from './restraint';
 import { schemingReading } from './trusted';
 import { internalVersion } from '../models/labs';
 import { medianExpertLevel } from '../core/capScale';
@@ -76,7 +76,7 @@ export function ruleTriggered(s: GameStateV2, rule: FrameworkRule, v: ModelVersi
 }
 
 /** The candidate's safeguards a deploy rule checks. */
-export interface FrameworkCandidate { safeguards: Deployment['safeguards']; guards?: Deployment['guards'] }
+export interface FrameworkCandidate { restraint?: Restraint<ProductItems> }
 
 /** Requirements of `rule` not met for `v` (deploy rules: on the candidate deployment; training rules: on the lab's live
  *  internal deployments; RF-S13c: with none there is no internal AI work to guard, so control / review count as met).
@@ -85,10 +85,11 @@ export function missingFor(s: GameStateV2, rule: FrameworkRule, v: ModelVersion,
   const out: string[] = [];
   const internal = liveInternal(s);
   for (const g of rule.safeguards) {
-    const ok = g === 'classifiers' ? !!cand && (cand.safeguards === 'classifiers' || cand.safeguards === 'hardened')
-      : g === 'hardened' ? cand?.safeguards === 'hardened'
-      : g === 'control' ? (rule.holds === 'deploy' ? controlOn(cand as Deployment) : internal.every(controlOn))
-      : rule.holds === 'deploy' ? reviewOn(cand as Deployment) : internal.every(reviewOn);
+    const items = cand?.restraint ? productItems(s, cand.restraint) : undefined;
+    const ok = g === 'classifiers' ? items?.misuse === 'classifiers' || items?.misuse === 'hardened'
+      : g === 'hardened' ? items?.misuse === 'hardened'
+      : g === 'control' ? (rule.holds === 'deploy' ? !!items && items.control !== 'off' : !internal.length || staffItems(s).control !== 'off')
+      : rule.holds === 'deploy' ? false : !internal.length || staffItems(s).review;
     if (!ok) out.push(SAFEGUARD_NEED_LABEL[g]);
   }
   for (const e of rule.evidence) {
@@ -129,7 +130,7 @@ export function frameworkDeployBlock(s: GameStateV2, v: ModelVersion, channel: s
   if (base) return base;
   // RD-P05: open weights are a release act with no safeguard the lab keeps (only the hazard filter): no classifiers,
   // hardening, control or review count for it.
-  const h = deployHolds(s, v, channel === 'open' ? { safeguards: 'minimal', guards: [] } : cand)[0];
+  const h = deployHolds(s, v, channel === 'open' ? {} : cand)[0];
   return h ? `Held by your Safety framework ("${h.rule.label}"): ${h.why}; needs ${h.missing.join(', ')} (or override)` : undefined;
 }
 

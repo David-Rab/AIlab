@@ -769,9 +769,6 @@ export interface Deployment {
    *  cheapest model to serve (worldfx/serving.ts freeTierVersion), its paying users the main model. No entry: the main
    *  model alone. */
   lineup?: string[];
-  /** Monitor model watching this product's outputs (R6, D7): catches incidents before customers see them, at a
-   *  serving overhead. */
-  monitorId?: string;
   channel: Channel;
   startDay: Day;
   /** SR-19: the Safety framework hold stopping this deployment today (usage 0 while set; refreshed daily). */
@@ -788,9 +785,10 @@ export interface Deployment {
   servingShare: number;
   /** MK-11: the product tools switched on for this product (data/v2/tools.ts ProductToolId; built lab-wide first, R6). */
   features: string[];
-  safeguards: 'minimal' | 'standard' | 'classifiers' | 'hardened';
-  /** Owned safeguard items (SR-13: control protocol, human review, restriction, comms lockdown; safety/safeguards.ts). */
-  guards: SafeguardItem[];
+  /** The product's restraint: a level plus edits on top of it (safety/restraint.ts resolves it into items: misuse filter,
+   *  monitor, control protocol, restriction). Absent on open weights (no restraint) and on the internal deployment (the
+   *  lab's AI staff carry `SafetyDept.staff`). */
+  restraint?: Restraint<ProductItems>;
   /** MK-11 (M14): this product's sector certifications (started or done; models/certs.ts). They move to the next launch
    *  on the channel (a relaunch) and stop acting when the product is retired. */
   certs: Certification[];
@@ -1132,6 +1130,9 @@ export interface SafetyDept {
   /** Safety rework R5a (SPEC-RESEARCH §2.6, §2.10): the owned instruments, methods and safeguards, adopted by safety's step from research's
    *  finished-results log (start items at game start, CHOICES A5). Methods and safeguards are items too (R5b, R5c). */
   items: Record<ItemId, OwnedItem>;
+  /** The restraint of the lab's AI staff as one deployment (every AI staff job; SPEC-LEVERS §3.1). Written by safety's
+   *  actions only; readers go through safety/restraint.ts. */
+  staff: Restraint<StaffItems>;
   findings: FindingRecord[];
   investigations: Investigation[];
   /** Deep looks asked for and not yet taken (SPEC-HARM §2.8: heavy safety training asks for one on its new model; D3's
@@ -1560,19 +1561,13 @@ export interface DataPortfolio {
 
 /** Internal uses of the lab's own models (R7): engineering, capabilities routine and frontier research, safety engineers and safety scientists. */
 export type AgentUse = 'eng' | 'capRoutine' | 'capFrontier' | 'safetyRe' | 'safetySci';
-/** One internal use: the model (absent = the routine-research model; routine research always names one), the monitor
- *  (absent = none; 'same' = a copy of the watched model) and compute: for engineering and capabilities research a share
- *  of the capabilities agent pool (the three sum to 1); for safety a line of the flat allocation. */
+/** One internal use: the model (absent = the routine-research model; routine research always names one). Its compute is a
+ *  line of the flat allocation (departments/split.ts); its watcher, control protocol and spot-checks are the lab's AI staff
+ *  restraint (`SafetyDept.staff`). */
 export interface AgentPackage {
   /** RD-A06: the package's own model; unset = the newest internal model (departments/agents.ts newestInternal), shown
    *  as such. Routine research always names one (the internal deployment follows it). */
   versionId?: string;
-  monitorId?: string;
-  /** RD-A06: the control layer (trusted monitoring with deferral, safety/oversight.ts useControl) on this package. */
-  control?: boolean;
-  /** SR-22 (safety engineers' package only): the human spot-check share, the fraction of AI-done safety work the safety engineers
-   *  re-check (0, 0.02 or 0.1; absent = 0). Its staff are the 'spotCheck' need in the safety needs list. */
-  spotCheck?: number;
 }
 
 // ───────────────────────────── Build queue (STRUCTURE §4.1, R5) ─────────────────────────────
@@ -1584,7 +1579,8 @@ export interface PendingLaunch {
   versionId: string;
   stance: PriceStance;
   kyc?: 0 | 1 | 2 | 3;
-  monitorId?: string;
+  /** The restraint the product launches with (absent = the Standard level). */
+  restraint?: Restraint<ProductItems>;
 }
 /** One item on the engineers' build queue. Work is in team-weeks (one reference engineering team of ENG_UNIT_HEADS = 150 people for a week). */
 export interface BuildItem {
@@ -2777,7 +2773,23 @@ export interface EndingProgress {
   overtakenDays: Record<LabId, number>;
 }
 
-/** SR-13 safeguard items (safety/safeguards.ts). */
-export type SafeguardKind = 'control' | 'review' | 'restrict' | 'lockdown';
+/** SR-13 control protocol settings (safety/safeguards.ts CONTROL_SETTINGS). */
 export type ControlSetting = 'defer10' | 'defer20' | 'resample';
-export interface SafeguardItem { kind: SafeguardKind; setting?: ControlSetting; since: number }
+
+// ───────────────────────────── Restraint (SPEC-LEVERS §3; data/v2/restraint.ts, safety/restraint.ts) ─────────────────────────────
+
+/** The four levels of the one restraint ladder. */
+export type RestraintLevel = 'light' | 'standard' | 'strict' | 'locked';
+/** A control protocol item: off, or a setting. */
+export type ControlItem = 'off' | ControlSetting;
+/** A product's misuse filter (the usage policy, classifiers, hardened). */
+export type MisuseFilter = 'policy' | 'classifiers' | 'hardened';
+/** What a product's restraint holds once resolved (level values with edits and unlock fallbacks). `watcher` = the
+ *  monitor model watching its outputs (a model id, 'auto' = the trusted-watcher pick; absent = none; edit only). */
+export interface ProductItems { misuse: MisuseFilter; monitorBudget: number; control: ControlItem; restrict: boolean; watcher?: string }
+/** What the AI staff's restraint holds once resolved. `watchers` = the monitor model of each AI staff use (edit only,
+ *  as `ProductItems.watcher`; 'same' = a copy of the watched model). */
+export interface StaffItems { monitorBudget: number; control: ControlItem; review: boolean; spot: number; lockdown: boolean; watchers: Partial<Record<AgentUse, string>> }
+/** A deployment's restraint state: the level the player chose and the item edits on top of it (an edit replaces the
+ *  level's value for that item). */
+export interface Restraint<I = ProductItems | StaffItems> { level: RestraintLevel; edits: Partial<I> }

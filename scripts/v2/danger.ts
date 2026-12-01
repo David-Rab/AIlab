@@ -9,6 +9,7 @@ import { actCapability, actRow, actTheta, exfiltrationHazard, stopActOf } from '
 import { actSite, actTable, siteActs } from '../../src/engine/v2/safety/actTable';
 import { dayTerms } from '../../src/engine/v2/safety/covert';
 import { aiRdShare, siteStop, type Site } from '../../src/engine/v2/safety/acts';
+import { setProductWatcher } from '../../src/engine/v2/safety/restraint';
 import { NO_RESTRAINT, stop, stopAt } from '../../src/engine/v2/safety/stop';
 import { BELIEF, TRUTH, type SafetyView } from '../../src/engine/v2/safety/safetyView';
 import type { Deployment, DomainId, GameStateV2, ModelVersion, TraitId } from '../../src/engine/v2/types';
@@ -112,7 +113,7 @@ const misaligned = (s: GameStateV2, v: ModelVersion, x: number) => { for (const 
   atLevel(v, 9);
   const api = dep(s, 'api');
   const none = dangerOf(s, api, v, 0.3);
-  api.monitorId = v.id; // a copy of itself: no capability gap
+  setProductWatcher(api, v.id); // a copy of itself: no capability gap
   const mon = dangerOf(s, api, v, 0.3);
   check(rate(mon, 'RH') < 0.3 * rate(none, 'RH') && row(mon, 'RH')!.attempts === row(none, 'RH')!.attempts,
     'oversight: a product monitor cuts the harmful rate (attempts unchanged; caught ones stay internal)',
@@ -134,7 +135,7 @@ const misaligned = (s: GameStateV2, v: ModelVersion, x: number) => { for (const 
   // Human review (a watcher of the stop function): less AI share of R&D → more of the work done (and reviewed) by humans
   // → more caught inside the lab.
   const d = dep(s, 'internal');
-  if (!d.guards?.some((g) => g.kind === 'review')) d.guards = [...(d.guards ?? []), { kind: 'review', since: 0 }];
+  s.player.safety.staff.edits.review = true;
   const humanCaught = () => stopAt(siteStop(s, d, v, TRUTH), stopActOf('RH', 'RH')).watchers.find((w) => w.who === 'human')?.caught ?? 0;
   const c0 = humanCaught();
   s.player.split.routine *= 0.01; s.player.split.frontier *= 0.01; s.player.split.engineering *= 0.01;

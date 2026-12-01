@@ -67,14 +67,14 @@ function editParams(id: string, c: ProductChanges): Params {
   if (c.lineup !== undefined) p.lineup = c.lineup.join(',');
   if (c.monitorId !== undefined) p.monitorId = c.monitorId ?? '';
   if (c.stance) p.stance = c.stance;
-  if (c.safeguards) p.safeguards = c.safeguards;
+  if (c.level) p.level = c.level;
   if (c.kyc !== undefined) p.kyc = c.kyc;
   if (c.features) p.features = c.features.join(',');
   return p;
 }
 
 /** What the readouts depend on besides the day: the products as edited (so an edit re-reads the market at once). */
-const depKey = (s: GameStateV2) => JSON.stringify([s.player.policies.servingAuto, s.player.features, s.player.deployments.map((d) => [d.id, d.status, d.versionId, d.lineup, d.stance, d.features, d.servingShare, d.safeguards, d.monitorId, (d.certs ?? []).length])]);
+const depKey = (s: GameStateV2) => JSON.stringify([s.player.policies.servingAuto, s.player.features, s.player.deployments.map((d) => [d.id, d.status, d.versionId, d.lineup, d.stance, d.features, d.servingShare, d.restraint, (d.certs ?? []).length])]);
 
 /** The popover of a product's lineup or tools: swap or add a model, remove or add a tool (anchored beside the clicked row). */
 interface PopAt { id: string; mode: 'swap' | 'add' | 'tool' | 'toolAdd'; slot?: string; x: number; y: number; arrowY: number; side: 'left' | 'right' }

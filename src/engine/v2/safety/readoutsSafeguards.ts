@@ -7,7 +7,7 @@ import { ACTS, type ActId } from '../../../data/v2/danger';
 import { PRODUCT_DEFS } from '../../../data/v2/features';
 import { agentSplitShare, agentVersion, monitorBudget, monitorVersion } from '../departments/agents';
 import { measuredDomainOf } from '../models/labs';
-import type { AgentUse, ControlSetting, Deployment, GameStateV2, ModelVersion, TraitId } from '../types';
+import type { AgentUse, ControlSetting, GameStateV2, MisuseFilter, ModelVersion, StaffItems, TraitId } from '../types';
 import { actTable, monitorRead, type ActRow, type ActTable } from './actTable';
 import { BELIEF } from './safetyView';
 import { stopAt, type WatcherPart } from './stop';
@@ -15,7 +15,8 @@ import { RED_FLAG_TRAITS, versionById } from './common';
 import { beliefHi } from './detection';
 import { frameworkOf, worldHighL } from './framework';
 import { modelLossRisk } from './lossRisk';
-import { CONTROL_SETTINGS, controlComputeShare, controlOn, guardOf, isRestricted, labControlSetting, lockdownOnDep, reviewOn, totalSlowdown } from './safeguards';
+import { CONTROL_SETTINGS, controlComputeShare, controlOf, controlOn, isRestricted, labControlSetting, lockdownOnDep, reviewOn, totalSlowdown } from './safeguards';
+import { newProductRestraint, productItems, productWatcher, staffWatcher } from './restraint';
 import { riskTableOf, unstoppedBySeverity } from './safetyReadouts';
 import { schemingReading, trustOf } from './trusted';
 import { alignOf } from './align';
@@ -50,7 +51,7 @@ export function staffJobRows(s: GameStateV2): StaffJobRow[] {
     const mon = running ? monitorVersion(s, u) : undefined;
     const m = mon ? monitorRead(s, { use: u }) : undefined;
     const tr = mon ? trustOf(s, mon) : undefined;
-    const id = s.player.agents[u].monitorId;
+    const id = staffWatcher(s, u);
     return {
       use: u, job: USE_JOB[u], running, ...(running ? { model: v!.name, modelId: v!.id } : {}),
       ...(mon ? { watcher: mon.name, watcherTrusted: tr!.trusted, watcherWhy: tr!.why } : {}),
@@ -77,12 +78,12 @@ export function staffGuards(s: GameStateV2, versionId: string | undefined): Staf
   const g = t?.guards ?? [];
   const cg = g.find((x) => x.kind === 'control');
   const rg = g.find((x) => x.kind === 'review');
-  const setting = d ? guardOf(d, 'control')?.setting ?? 'defer10' : 'defer10';
+  const setting = (d && controlOf(s, d)) || 'defer10';
   return {
     depId: d?.id, depVersionId: d?.versionId, table: t, model: site?.v.name,
-    ...(d && controlOn(d) ? { control: { setting, label: CONTROL_SETTINGS[setting].label, block: site?.contain ?? 0, missMult: site?.controlMiss ?? 1, slowdown: cg?.slowdown ?? 0, computeH100e: staffControlH100e(s, setting) } } : {}),
-    ...(d && reviewOn(d) ? { review: { people: rg?.people ?? 0, catch: site?.human ?? 0 } } : {}),
-    lockdown: !!d && lockdownOnDep(d), restricted: !!d && isRestricted(d),
+    ...(d && controlOn(s, d) ? { control: { setting, label: CONTROL_SETTINGS[setting].label, block: site?.contain ?? 0, missMult: site?.controlMiss ?? 1, slowdown: cg?.slowdown ?? 0, computeH100e: staffControlH100e(s, setting) } } : {}),
+    ...(d && reviewOn(s, d) ? { review: { people: rg?.people ?? 0, catch: site?.human ?? 0 } } : {}),
+    lockdown: !!d && lockdownOnDep(s, d), restricted: !!d && isRestricted(s, d),
     slowdown: totalSlowdown(g), stop: stopSpread(t),
   };
 }
@@ -100,7 +101,7 @@ export function staffControlH100e(s: GameStateV2, setting: ControlSetting): numb
  *  table: misbehaviour rows and misuse rows). */
 export interface ProductGuardRow {
   ids: string[]; names: string[]; model: string; modelId: string; lineup: number;
-  safeguards: Deployment['safeguards']; monitor?: string; watched: number; control?: string; restricted: boolean;
+  filter: MisuseFilter; monitor?: string; watched: number; control?: string; restricted: boolean;
   misbehaviour?: StopSpread; misuse?: StopSpread; slowdown: number; held: boolean;
 }
 export function productGuardRows(s: GameStateV2): ProductGuardRow[] {
@@ -110,17 +111,18 @@ export function productGuardRows(s: GameStateV2): ProductGuardRow[] {
     const v = versionById(s, d.versionId);
     if (!v) continue;
     const lineup = ((d as { lineup?: unknown[] }).lineup ?? []).length;
-    const key = JSON.stringify([d.versionId, d.safeguards, (d.guards ?? []).map((g) => `${g.kind}:${g.setting ?? ''}`).sort(), d.monitorId ?? '', lineup, !!d.held]);
+    const items = productItems(s, d.restraint ?? newProductRestraint());
+    const key = JSON.stringify([d.versionId, items.misuse, items.control, items.restrict, productWatcher(d) ?? '', lineup, !!d.held]);
     const name = PRODUCT_DEFS[d.channel]?.name ?? d.channel;
     const prev = out.find((r) => r.key === key);
     if (prev) { prev.ids.push(d.id); prev.names.push(name); continue; }
     const t = actTable(s, { deploymentId: d.id }, BELIEF);
 
-    const cg = guardOf(d, 'control');
+    const wid = productWatcher(d);
     out.push({
-      key, ids: [d.id], names: [name], model: v.name, modelId: v.id, lineup, safeguards: d.safeguards,
-      ...(d.monitorId ? { monitor: versionById(s, d.monitorId)?.name ?? 'a monitor' } : {}), watched: t?.site.watched ?? 0,
-      ...(cg ? { control: CONTROL_SETTINGS[cg.setting ?? 'defer10'].label } : {}), restricted: isRestricted(d),
+      key, ids: [d.id], names: [name], model: v.name, modelId: v.id, lineup, filter: items.misuse,
+      ...(wid ? { monitor: versionById(s, wid)?.name ?? 'a monitor' } : {}), watched: t?.site.watched ?? 0,
+      ...(items.control !== 'off' ? { control: CONTROL_SETTINGS[items.control].label } : {}), restricted: items.restrict,
       misbehaviour: stopSpread(t, 'misbehaviour'), misuse: stopSpread(t, 'misuse'), slowdown: totalSlowdown(t?.guards ?? []), held: !!d.held,
     });
   }
@@ -186,19 +188,13 @@ export function stopStoryAct(t: ActTable): string | undefined {
 
 // ───────────────────────────── previews of safeguard edits ─────────────────────────────
 
-/** A state copy with the internal deployment's control protocol at `setting` ('off' = none); shallow: only the
- *  deployments and the AI staff packages change. */
-function withStaffControl(s: GameStateV2, setting: ControlSetting | 'off'): GameStateV2 {
-  const deployments = s.player.deployments.map((d) => {
-    if (d.channel !== 'internal' || d.status === 'withdrawn') return d;
-    const guards = (d.guards ?? []).filter((g) => g.kind !== 'control');
-    if (setting !== 'off') guards.push({ kind: 'control', setting, since: guardOf(d, 'control')?.since ?? s.time.day });
-    return { ...d, guards };
-  });
-  const agents = { ...s.player.agents };
-  for (const u of AGENT_USES) agents[u] = { ...agents[u], control: setting === 'off' ? false : !!agentVersion(s, u) };
-  return { ...s, player: { ...s.player, deployments, agents } };
+/** A state copy with the AI staff restraint edited (shallow: only that restraint changes); the control protocol at
+ *  `setting` ('off' = none). */
+function withStaffEdit(s: GameStateV2, edit: Partial<StaffItems>): GameStateV2 {
+  const staff = { level: s.player.safety.staff.level, edits: { ...s.player.safety.staff.edits, ...edit } };
+  return { ...s, player: { ...s.player, safety: { ...s.player.safety, staff } } };
 }
+const withStaffControl = (s: GameStateV2, setting: ControlSetting | 'off'): GameStateV2 => withStaffEdit(s, { control: setting });
 /** A state copy with the monitors' allocation line at `share` of total compute (taken from the safety research line). */
 function withMonitorLine(s: GameStateV2, share: number): GameStateV2 {
   const sp = { ...s.player.split };
@@ -243,7 +239,7 @@ export type ControlChoice = ControlSetting | 'off';
 export function controlSettingPreviews(s: GameStateV2, versionId: string | undefined, actId?: string): (SafeguardPreview & { setting: ControlChoice; locked?: string })[] {
   const d = liveInternal(s);
   if (!d) return [];
-  const cur: ControlChoice = controlOn(d) ? labControlSetting(s) : 'off';
+  const cur: ControlChoice = controlOn(s, d) ? labControlSetting(s) : 'off';
   const c0 = cur === 'off' ? 0 : staffControlH100e(s, cur);
   const out: (SafeguardPreview & { setting: ControlChoice; locked?: string })[] = [];
   for (const k of ['off', 'defer10', 'defer20', 'resample'] as const) {
@@ -271,9 +267,8 @@ export function monitorFundPreview(s: GameStateV2, versionId: string | undefined
  *  work). Same units and basis as the other previews. */
 export function lockdownPreview(s: GameStateV2, versionId: string | undefined, actId?: string): SafeguardPreview | undefined {
   const d = liveInternal(s);
-  if (!d || lockdownOnDep(d) || !s.player.safety.items['T-LOCK']) return undefined;
-  const deployments = s.player.deployments.map((x) => (x.id === d.id ? { ...x, guards: [...(x.guards ?? []), { kind: 'lockdown' as const, since: s.time.day }] } : x));
-  return previewOn(s, { ...s, player: { ...s.player, deployments } }, versionId, actId, 'lockdown', 'Comms lockdown', false, { before: 0, after: 0 });
+  if (!d || lockdownOnDep(s, d) || !s.player.safety.items['T-LOCK']) return undefined;
+  return previewOn(s, withStaffEdit(s, { lockdown: true }), versionId, actId, 'lockdown', 'Comms lockdown', false, { before: 0, after: 0 });
 }
 
 // ───────────────────────────── the framework card ─────────────────────────────

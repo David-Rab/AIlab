@@ -29,7 +29,7 @@ import { itemTerms, safetySabotage, SLOT_USE } from './covert';
 import { autonomyOf, fleetRestraint, internalScale, laneRestraint, placeOf, productRestraint, siteOf, USE_WORK, type Site } from './acts';
 import { useControl } from './oversight';
 import { BELIEF, type SafetyView } from './safetyView';
-import { monitorStrength, placeStop, stopAt, type PlaceStop, type Restraint } from './stop';
+import { monitorStrength, placeStop, stopAt, type PlaceStop, type StopRestraint } from './stop';
 
 const YEAR = 365;
 /** Restricted status scales opportunity (incidents.ts siteOf), and usage and revenue by the same 0.3 (misuse reach through
@@ -67,7 +67,7 @@ export interface ActRow {
 export interface ActSite {
   d: Deployment; v: ModelVersion; use?: AgentUse; site: Site; usage: number;
   layer: boolean; restricted: boolean; monitored: boolean;
-  restraint: Restraint; ps: PlaceStop;
+  restraint: StopRestraint; ps: PlaceStop;
   contain: number; monitor: number; human: number; controlMiss: number; watched: number;
 }
 
@@ -93,14 +93,14 @@ function laneUsage(s: GameStateV2, use: AgentUse): number {
 }
 
 /** What the target is: its deployment, model, AI staff job, usage, chances and restraint today. */
-function targetOf(s: GameStateV2, target: ActTarget, view: SafetyView): { d: Deployment; v: ModelVersion; use?: AgentUse; usage: number; site: Site; restraint: Restraint } | undefined {
+function targetOf(s: GameStateV2, target: ActTarget, view: SafetyView): { d: Deployment; v: ModelVersion; use?: AgentUse; usage: number; site: Site; restraint: StopRestraint } | undefined {
   if ('use' in target) {
     const v = agentVersion(s, target.use);
     const d = liveInternal(s);
     if (!v || !d || v.status === 'retired') return undefined;
     const on = (s.player.split.routine + s.player.split.frontier) > 0 ? 1 : 0;
     const usage = laneUsage(s, target.use) * (v.id === d.versionId ? on : 1);
-    const site: Site = { internal: true, scale: usage * internalScale(s) * restrictMult(d), autonomy: autonomyOf(WORK_TYPES[USE_WORK[target.use]].H), afford: CHANNEL_AFFORD.internal, rd: view.rdShare(s) };
+    const site: Site = { internal: true, scale: usage * internalScale(s) * restrictMult(s, d), autonomy: autonomyOf(WORK_TYPES[USE_WORK[target.use]].H), afford: CHANNEL_AFFORD.internal, rd: view.rdShare(s) };
     return { d, v, use: target.use, usage, site, restraint: laneRestraint(s, target.use) };
   }
   const d = s.player.deployments.find((x) => x.id === target.deploymentId);
@@ -117,10 +117,10 @@ export function actSite(s: GameStateV2, target: ActTarget, view: SafetyView, o: 
   const t = targetOf(s, target, view);
   if (!t) return undefined;
   const { d, v } = t;
-  const restricted = isRestricted(d) || !!o.restrict;
-  const site: Site = { ...t.site, scale: t.site.scale * (o.restrict && !isRestricted(d) ? RESTRICT : 1) };
+  const restricted = isRestricted(s, d) || !!o.restrict;
+  const site: Site = { ...t.site, scale: t.site.scale * (o.restrict && !isRestricted(s, d) ? RESTRICT : 1) };
   const control = o.control === undefined ? t.restraint.control : o.control ? t.restraint.control ?? (d.channel === 'internal' ? labControlSetting(s) : 'defer10') : undefined;
-  const restraint: Restraint = { ...t.restraint, control };
+  const restraint: StopRestraint = { ...t.restraint, control };
   const ps = placeStop(s, v, placeOf(s, d, view), restraint, view);
   const human = ps.human ? ps.human.watched * ps.human.flagged : 0;
   const watched = restraint.monitors.reduce((a, w) => Math.max(a, w.watched), 0);
@@ -187,7 +187,7 @@ export function actTable(s: GameStateV2, target: ActTarget, view: SafetyView, o:
     if (m !== undefined) r.measured = m;
   }
   const gap = a.use ? useControl(s, a.v, monitorVersion(s, a.use), true, view.believed).gapOom : undefined;
-  return { site: a, rows, guards: safeguardLines(a.d, { gapOom: gap, humanShare: a.site.internal ? 1 - a.site.rd : 0 }) };
+  return { site: a, rows, guards: safeguardLines(s, a.d, { gapOom: gap, humanShare: a.site.internal ? 1 - a.site.rd : 0 }) };
 }
 
 /** A believed monitor readout on an AI staff job or a product (Lab › AI staff, SAFETY › Safeguards, Products): the

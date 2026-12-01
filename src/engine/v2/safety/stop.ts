@@ -19,13 +19,15 @@
 // strength, containment and classifier strength, footholds' reach), the restraint every choice the player makes (control
 // setting, review, lockdown, monitors and their watched shares, spot-checks): D3's previews pass a hypothetical one.
 //
-// Runtime imports: data, the kernel and safeguards.ts only (this file stays out of the engine's import cycle).
+// Runtime imports: data, the kernel, safeguards.ts and restraint.ts only (this file stays out of the engine's import cycle).
 import { COLLUSION_TRAITS, COPY_COLLUSION } from '../../../data/v2/features';
 import { HUMAN_REVIEW } from '../../../data/v2/danger';
 import { HUMAN_REVIEW_L, MONITOR_ACTED_ON } from '../../../data/v2/oversight';
 import { VERIFIABILITY } from '../../../data/v2/agendas';
 import { oomOfLevel } from '../core/capScale';
 import { gapFactor, monitorCatchAt } from '../core/traitInputs';
+import { MISUSE_BLOCK } from '../../../data/v2/restraint';
+import { newProductRestraint, productItems } from './restraint';
 import { CONTROL_SETTINGS, LOCKDOWN_COLLUSION_MULT } from './safeguards';
 import type { ControlSetting, Deployment, GameStateV2, ModelVersion, ToolFamily, TraitId } from '../types';
 import type { FootholdTerms, SafetyView } from './safetyView';
@@ -39,9 +41,8 @@ export const BAKER_ACTION_RECALL = 0.6;
 /** [D] Escape's formally verified gatekeeper (T-GATE) blocks half the attempts at its published strength (today's ×0.5); the
  *  owned item's strength scales it (view.gate: relative to the published value). */
 export const GATE_BLOCK = 0.5;
-/** [D, today's table] A product's misuse safeguards by level; classifiers add up to half again at full strength 0.4;
- *  an open release keeps only the base run's hazard-data filter. */
-const SAFEGUARD: Record<Deployment['safeguards'], number> = { minimal: 0, standard: 0.3, classifiers: 0.6, hardened: 0.85 };
+/** An open release keeps only the base run's hazard-data filter (a product's misuse filter blocks data/v2/restraint.ts
+ *  MISUSE_BLOCK; classifiers add up to half again at full strength 0.4). */
 const HAZARD_FILTER = 0.5;
 
 // ───────────────────────────── types ─────────────────────────────
@@ -57,14 +58,14 @@ export interface StopPlace { internal: boolean; humanShare: number; d?: Deployme
 
 /** The player's choices at a place (D3 previews pass hypothetical ones). `review` = human review's staffing served
  *  (0 = no review); `monitors` = each watcher model and the share of the place's actions it watches. */
-export interface Restraint {
+export interface StopRestraint {
   control?: ControlSetting;
   review: number;
   lockdown: boolean;
   monitors: readonly { m: ModelVersion; watched: number }[];
   spot: number;
 }
-export const NO_RESTRAINT: Restraint = { review: 0, lockdown: false, monitors: [], spot: 0 };
+export const NO_RESTRAINT: StopRestraint = { review: 0, lockdown: false, monitors: [], spot: 0 };
 
 /** One watcher's part on one act (L2's per-watcher detail). `flagged0` / `caught0` before the control protocol. */
 export interface WatcherPart {
@@ -83,7 +84,7 @@ export interface StopParts {
 
 /** A place's trait-independent parts, computed once (incident rolls read many acts at one place). */
 export interface PlaceStop {
-  s: GameStateV2; v: ModelVersion; view: SafetyView; place: StopPlace; restraint: Restraint;
+  s: GameStateV2; v: ModelVersion; view: SafetyView; place: StopPlace; restraint: StopRestraint;
   contain: number; wsl: number; reach: number; gate: number; miss: number;
   /** The view's footholds of v (internal places; their reach is `reach`). */
   footholds?: FootholdTerms;
@@ -116,13 +117,13 @@ export const sameLineage = (a: Pick<ModelVersion, 'baseId'>, b: Pick<ModelVersio
 export function productGuard(s: GameStateV2, v: ModelVersion, d: Deployment, view: SafetyView): number {
   if (d.channel === 'open') return s.player.models.bases.find((b) => b.id === v.baseId)?.design.curation.hazard ? HAZARD_FILTER : 0;
   const cls = view.classifier(s, v);
-  const boost = cls !== undefined && d.safeguards !== 'minimal' ? 0.5 + 0.5 * Math.min(1, cls / 0.4) : 1;
-  return clamp01(SAFEGUARD[d.safeguards] * boost);
+  const boost = cls !== undefined ? 0.5 + 0.5 * Math.min(1, cls / 0.4) : 1;
+  return clamp01(MISUSE_BLOCK[productItems(s, d.restraint ?? newProductRestraint()).misuse] * boost);
 }
 
 /** The trait-independent parts of the stop at a place: containment, weight security, reach, the gatekeeper, the control
  *  protocol's miss multiplier and each watcher's watched share, gap and lineage. */
-export function placeStop(s: GameStateV2, v: ModelVersion, place: StopPlace, restraint: Restraint, view: SafetyView): PlaceStop {
+export function placeStop(s: GameStateV2, v: ModelVersion, place: StopPlace, restraint: StopRestraint, view: SafetyView): PlaceStop {
   const Lv = view.level(s, v);
   const monitors = restraint.monitors.filter((w) => w.watched > 0).map((w) => ({ m: w.m, watched: clamp01(w.watched), gapOom: gapOf(s, Lv, view.level(s, w.m)), copy: sameLineage(v, w.m) }));
   const gh = gapOf(s, Lv, HUMAN_REVIEW_L);
@@ -191,7 +192,7 @@ export function stopAt(ps: PlaceStop, act: StopAct, withCaught = true): StopPart
 
 /** THE stop function: stop(act, place, model, restraint, view) (SPEC-HARM §2.3; D3 calls it with a hypothetical
  *  restraint for previews). */
-export function stop(s: GameStateV2, act: StopAct, place: StopPlace, v: ModelVersion, restraint: Restraint, view: SafetyView): StopParts {
+export function stop(s: GameStateV2, act: StopAct, place: StopPlace, v: ModelVersion, restraint: StopRestraint, view: SafetyView): StopParts {
   return stopAt(placeStop(s, v, place, restraint, view), act);
 }
 

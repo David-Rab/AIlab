@@ -8,7 +8,9 @@ import { PRODUCT_DEFS } from '../../../data/v2/features';
 import { PRODUCT_TOOL_BY_ID, toolOffered, type ProductToolId } from '../../../data/v2/tools';
 import { buildWaitNew, LAUNCH_TW, pendingLaunch, queueBuild } from '../departments/build';
 import { bookCash } from '../finance/ledger';
-import type { ActionDef, Channel, CostLine, Deployment, EngineSystem, GameStateV2, ModelVersion, PriceStance, SystemCtx } from '../types';
+import type { ActionDef, Channel, CostLine, Deployment, EngineSystem, GameStateV2, ModelVersion, PriceStance, RestraintLevel, SystemCtx } from '../types';
+import { RESTRAINT_LEVELS } from '../../../data/v2/restraint';
+import { newProductRestraint, productRestraintOf, productWatcher, setProductWatcher } from '../safety/restraint';
 import { hypothetical, previewDeployments, type EditPreview, type MarketBase } from '../worldfx/productView';
 import { inheritGoing } from '../worldfx/mix';
 import { RECIPE_LEAK_SHARE } from '../production/diffusion';
@@ -40,7 +42,8 @@ export interface ProductChanges {
   monitorId?: string | null;
   /** MK-6 (M6): the price stance. */
   stance?: PriceStance;
-  safeguards?: Deployment['safeguards'];
+  /** The restraint level (data/v2/restraint.ts; the edits stay). */
+  level?: RestraintLevel;
   kyc?: Deployment['kyc'];
   features?: string[];
 }
@@ -52,7 +55,7 @@ export function changesFromParams(p: Params): ProductChanges {
   if (typeof p.lineup === 'string') c.lineup = p.lineup.split(',').map((x) => x.trim()).filter((x) => x && x !== 'none');
   if (typeof p.monitorId === 'string') c.monitorId = p.monitorId && p.monitorId !== 'none' ? p.monitorId : null;
   if (p.stance === 'profit' || p.stance === 'share') c.stance = p.stance;
-  if (typeof p.safeguards === 'string') c.safeguards = p.safeguards as Deployment['safeguards'];
+  if (typeof p.level === 'string' && (RESTRAINT_LEVELS as readonly string[]).includes(p.level)) c.level = p.level as RestraintLevel;
   if (typeof p.kyc === 'number') c.kyc = Math.max(0, Math.min(3, Math.round(p.kyc))) as Deployment['kyc'];
   if (typeof p.features === 'string') c.features = p.features.split(',').map((x) => x.trim()).filter(Boolean);
   return c;
@@ -60,18 +63,16 @@ export function changesFromParams(p: Params): ProductChanges {
 
 /** The product after an edit (a copy). */
 export function editedProduct(d: Deployment, c: ProductChanges): Deployment {
-  const n: Deployment = { ...d, features: [...(c.features ?? d.features)], certs: (d.certs ?? []).map((x) => ({ ...x })), usagePolicy: { ...d.usagePolicy } };
+  const n: Deployment = { ...d, ...(d.restraint ? { restraint: { level: d.restraint.level, edits: { ...d.restraint.edits } } } : {}), features: [...(c.features ?? d.features)], certs: (d.certs ?? []).map((x) => ({ ...x })), usagePolicy: { ...d.usagePolicy } };
   if (c.versionId) n.versionId = c.versionId;
   if (c.lineup !== undefined) {
     if (c.lineup.length) n.lineup = [...c.lineup];
     else delete n.lineup;
   }
-  if (c.monitorId !== undefined) {
-    if (c.monitorId) n.monitorId = c.monitorId;
-    else delete n.monitorId;
-  }
+  if (c.monitorId !== undefined) setProductWatcher(n, c.monitorId ?? undefined);
   if (c.stance) n.stance = c.stance;
-  if (c.safeguards) n.safeguards = c.safeguards;
+  const r = c.level ? productRestraintOf(n) : undefined;
+  if (r && c.level) r.level = c.level;
   if (c.kyc !== undefined) n.kyc = c.kyc;
   return n;
 }
@@ -85,13 +86,13 @@ export function editBlock(s: GameStateV2, d: Deployment, c: ProductChanges): str
   if (c.versionId && c.versionId !== d.versionId) {
     const v = versionById(s, c.versionId);
     if (!v) return 'Unknown version';
-    const g = deployGate(s, v, d.channel, { safeguards: n.safeguards, guards: n.guards, usagePolicy: n.usagePolicy, frameworkApplied: n.frameworkApplied });
+    const g = deployGate(s, v, d.channel, { restraint: n.restraint, usagePolicy: n.usagePolicy, frameworkApplied: n.frameworkApplied });
     if (g !== true) return g;
   }
-  if (c.safeguards && c.safeguards !== d.safeguards) {
+  if (c.level && c.level !== d.restraint?.level) {
     const v = versionById(s, n.versionId);
     if (v) {
-      const g = deployGate(s, v, d.channel, { safeguards: n.safeguards, usagePolicy: n.usagePolicy });
+      const g = deployGate(s, v, d.channel, { restraint: n.restraint, usagePolicy: n.usagePolicy });
       if (g !== true && g.startsWith('Blocked')) return g;
     }
   }
@@ -105,12 +106,13 @@ export function editBlock(s: GameStateV2, d: Deployment, c: ProductChanges): str
       if (!m) return 'Unknown version';
       if (!usable(m)) return `${m.name} is not ready`;
       // SR-19 x RD-P01a: every lineup model is sold, so it passes the Safety framework as the main model does.
-      const held = frameworkDeployBlock(s, m, d.channel, { safeguards: n.safeguards, guards: n.guards ?? [] });
+      const held = frameworkDeployBlock(s, m, d.channel, { restraint: n.restraint });
       if (held) return `${m.name}: ${held}`;
     }
   }
-  if (n.monitorId && n.monitorId !== d.monitorId && n.monitorId !== MONITOR_AUTO) {
-    const m = versionById(s, n.monitorId);
+  const mon = productWatcher(n);
+  if (mon && mon !== productWatcher(d) && mon !== MONITOR_AUTO) {
+    const m = versionById(s, mon);
     if (!usable(m)) return 'The monitor must be a ready model';
   }
   for (const f of n.features) if (!d.features.includes(f)) {
@@ -130,7 +132,6 @@ export function applyEdit(s: GameStateV2, ctx: SystemCtx | undefined, d: Deploym
   if (going) s.world.fx.going = going;
   Object.assign(d, n);
   if (!n.lineup?.length) delete d.lineup;
-  if (!n.monitorId) delete d.monitorId;
   if (swapped) {
     d.versionSince = s.time.day;
     const v = versionById(s, d.versionId);
@@ -162,7 +163,7 @@ export function upgradeProducts(s: GameStateV2, ctx: SystemCtx) {
   if (!s.player.policies.upgradeToNewest) return;
   for (const d of s.player.deployments) {
     if (!isProduct(d) || d.status !== 'live') continue;
-    const v = newestCleared(s, d, (x) => deployGate(s, x, d.channel, { safeguards: d.safeguards, guards: d.guards, usagePolicy: d.usagePolicy, frameworkApplied: d.frameworkApplied }));
+    const v = newestCleared(s, d, (x) => deployGate(s, x, d.channel, { restraint: d.restraint, usagePolicy: d.usagePolicy, frameworkApplied: d.frameworkApplied }));
     if (v) applyEdit(s, ctx, d, { versionId: v.id });
   }
 }
@@ -240,13 +241,12 @@ export const PRODUCT_ACTIONS: ActionDef[] = [
         const tmp: Deployment = {
           id: '__new', kind: 'product', versionId: v.id, channel: ch, startDay: s.time.day, stance: 'profit', servingShare: 0,
           // RD-B12: the launch as it goes live (built tools on for the channel, a relaunch's certifications).
-          safeguards: 'classifiers', guards: [], certs: relaunchCerts(s, ch).certs, features: launchFeatures(s, ch), kyc: ch === 'api' ? 1 : 0, status: 'live',
+          restraint: newProductRestraint(), certs: relaunchCerts(s, ch).certs, features: launchFeatures(s, ch), kyc: ch === 'api' ? 1 : 0, status: 'live',
           usagePolicy: { noDropInReplacement: false, noSurveillance: false, noAutonomousWeapons: false, minorsProtections: false },
         };
         // RF-S13b: the parts the Safety framework adds as it goes live (deploy → applyFrameworkParts) are in the numbers.
         const fc = frameworkCandidate(s, v, ch, tmp);
-        tmp.safeguards = fc.safeguards;
-        tmp.guards = fc.guards ?? [];
+        tmp.restraint = fc.restraint;
         if (fc.parts.length) costs.push({ currency: 'revenue', amount: 0, target: `your Safety framework adds "${PACKAGE_LABEL}": ${fc.parts.join(', ')} (its cost is in the revenue and serving lines)` });
         const pv = previewDeployments(s, [...s.player.deployments, tmp], tmp.id);
         const dl = deltaLines(pv);
@@ -270,14 +270,14 @@ export const PRODUCT_ACTIONS: ActionDef[] = [
       const stance: PriceStance = str(p, 'stance', 'profit') === 'share' ? 'share' : 'profit';
       {
         // J2 P1: the engineers build a product launch first (gates checked now and again at release).
-        const gate = deployGate(s, v, ch, { safeguards: 'classifiers', usagePolicy: { noDropInReplacement: false, noSurveillance: false, noAutonomousWeapons: false, minorsProtections: ch === 'consumer' } });
+        const gate = deployGate(s, v, ch, { usagePolicy: { noDropInReplacement: false, noSurveillance: false, noAutonomousWeapons: false, minorsProtections: ch === 'consumer' } });
         if (gate !== true) return fail(gate);
         const wait = launchWaitText(s);
         queueBuild(s, 'launch', ch, LAUNCH_TW, {
           launch: {
             channel: ch, versionId: v.id, stance,
             ...(typeof p.kyc === 'number' ? { kyc: Math.max(0, Math.min(3, Math.round(p.kyc))) as Deployment['kyc'] } : {}),
-            ...(typeof p.monitorId === 'string' && p.monitorId ? { monitorId: p.monitorId } : {}),
+            ...(typeof p.monitorId === 'string' && p.monitorId ? { restraint: newProductRestraint('standard', { watcher: p.monitorId }) } : {}),
           },
         });
         ctx.log('company', `Engineers start building the ${PRODUCT_DEFS[ch]?.name ?? ch} launch (live in ${wait}).`, 1);
