@@ -677,14 +677,17 @@ if (apiId) {
     await luPop();
     await check('Products (MK-13): Remove from lineup removes the model', lineupOf, () => page.click('[data-test=lu-pop-remove]'), 200);
   }
-  await page.click(`[data-test="prod-tool-add.${apiId}"]`);
 }
-const buildBtn = await page.$('[data-panel=products] [data-act^="feature.build."]:not([disabled])');
+// The tools popover: a tool not built yet shows its build cost; clicking it queues the build (and its switch-on here).
+await page.click(`[data-test="prod-tool-add.${apiId}"]`);
+const buildBtn = await page.$('[data-test=lu-pop] button.po[data-feature]:not([disabled]):has-text("build:")');
 if (buildBtn) await check('Products: Build a tool (engineers\' queue)', `s.player.build.queue.filter(i => i.kind === 'feature').length`, () => buildBtn.click());
 // The leader start has every tool built, so build the case: Computer use unbuilt and its idea (P06) not known.
 await page.evaluate(() => { const st = window.ai27v2, s = st.state; window.__ftSave = { f: [...s.player.features], p: s.player.tree.P06 }; s.player.features = s.player.features.filter((x) => x !== 'computerUse'); delete s.player.tree.P06; st.notify(); });
-await page.waitForSelector('[data-panel=products] .ft.locked[data-node=P06]', { timeout: 3000 }).catch(() => {});
-ok('Products: locked tools name their idea', /needs \S/.test(await page.$eval('[data-panel=products] [data-feature=computerUse] [data-test^="feature-gate."]', (e) => e.textContent ?? '').catch(() => '')));
+await page.click(`[data-test="prod-tool-add.${apiId}"]`).catch(() => {});
+await page.click(`[data-test="prod-tool-add.${apiId}"]`).catch(() => {});
+await page.waitForSelector('[data-test=lu-pop] .po.locked[data-feature=computerUse]', { timeout: 3000 }).catch(() => {});
+ok('Products: locked tools name their idea', /needs \S/.test(await page.$eval('[data-test=lu-pop] [data-feature=computerUse] [data-test^="feature-gate."]', (e) => e.textContent ?? '').catch(() => '')));
 await page.evaluate(() => { const st = window.ai27v2, s = st.state, v = window.__ftSave; s.player.features = v.f; if (v.p) s.player.tree.P06 = v.p; st.notify(); });
 ok('Products (TIERS): every product card shows its lineup rows', JSON.parse(await get(`[...document.querySelectorAll('[data-panel=products] [data-product]')].every((c) => c.querySelectorAll('[data-test^=prod-lineup] [data-test^=prod-tier]').length >= 1)`)));
 await page.click('[data-test=prod-policies]');
@@ -1024,7 +1027,7 @@ async function b2Check(where) {
   const first = cards.find((c) => c.ch !== 'consumer') ?? cards[0];
   if (!first) return;
   await page.click(`[data-test="prod-tool-add.${first.id}"]`);
-  const feats = await page.$$eval(`[data-product="${first.id}"] [data-feature]`, (els) => els.map((e) => ({
+  const feats = await page.$$eval('[data-test=lu-pop] [data-feature]', (els) => els.map((e) => ({
     f: e.getAttribute('data-feature'), kinds: [...e.querySelectorAll('.ft-k')].map((k) => k.getAttribute('data-kind')),
     fx: e.querySelector('[data-test^="feature-fx."]')?.textContent ?? '', gate: e.querySelector('[data-test^="feature-gate."]')?.textContent ?? '',
   })));
@@ -1035,7 +1038,7 @@ async function b2Check(where) {
   if (am) ok(`B2 ${where}: Agent mode shows what it does (a type chip and an effect line)`, am.kinds.length > 0, `${am.kinds} | ${am.fx}`);
   const fmiss = [];
   for (const x of feats) {
-    const tx = await hoverTip(`[data-product="${first.id}"] [data-feature="${x.f}"] .ft-fx`);
+    const tx = await hoverTip(`[data-test=lu-pop] [data-feature="${x.f}"]`);
     if (!(/Build/.test(tx) && /Upkeep/.test(tx) && /On this product/.test(tx) && /Unlocked by/.test(tx))) fmiss.push(`${x.f}: ${tx.replace(/\n/g, ' ').slice(0, 60)}`);
   }
   await clearTips();

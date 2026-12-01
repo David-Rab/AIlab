@@ -1473,6 +1473,8 @@ export interface BuildItem {
   /** kind 'launch': the product settings; kind 'feature': ref = the product tool (data/v2/tools.ts); kind 'adopt': ref =
    *  the project (tree node) whose result is built into the stack (model v3 V2). */
   launch?: PendingLaunch;
+  /** kind 'feature': the products to switch the tool on for when it is built. */
+  onFor?: string[];
 }
 export interface BuildState {
   queue: BuildItem[];
