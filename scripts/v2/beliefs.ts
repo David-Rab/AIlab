@@ -178,4 +178,32 @@ const item = (o: number, noise: number, pHat: number, sdP: number, source = 'sui
   check(named.sd > plain.sd * 1.5 && named.est > plain.est && deBiased(ev[0]).y === 0.25, 'H9 (8) the DL5 hook: a named, unchecked blind spot on a kind lowers its p̂ and widens its floor', `${plain.est.toFixed(3)} ± ${plain.sd.toFixed(3)} → ${named.est.toFixed(3)} ± ${named.sd.toFixed(3)}`);
 }
 
+// ───────────────────────────── (9) clamped readings are censored ─────────────────────────────
+{
+  const invPhi = (q: number) => { let lo = -8, hi = 8; for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; if (Phi(m) < q) lo = m; else hi = m; } return (lo + hi) / 2; };
+  const clamped = (x: number, sigma: number, n: number, sdP = 0, pHat = 1) => Array.from({ length: n }, (_, i) => item(Math.min(1, Math.max(0, pHat * x + sigma * invPhi((i + 0.5) / n))), sigma, pHat, sdP));
+  const weak = { est: 0.5, sd: 1e3 };
+  // (i) 50 readings of a trait at 0.05 (σ 0.25), at the noise's quantiles: the clamped ones are censored, not read as values.
+  const low = clamped(0.05, 0.25, 50), high = clamped(0.95, 0.25, 50);
+  const naive = low.reduce((a, e) => a + deBiased(e).y, 0) / low.length;
+  const bl = beliefFromEvidence(weak, low), bh = beliefFromEvidence(weak, high);
+  check(low.filter((e) => e.reading === 0).length > 15 && naive > 0.12 && Math.abs(bl.est - 0.05) < 0.03 && Math.abs(bh.est - 0.95) < 0.03, 'H9b (i) clamped readings are censored: 50 readings of a trait at 0.05 (and 0.95), σ 0.25, give 0.05 (the plain mean is high)', `low ${bl.est.toFixed(3)} (plain mean ${naive.toFixed(3)}), high ${bh.est.toFixed(3)}`);
+  // (ii) unclamped readings: the precision-weighted mean as before.
+  const mid = [0.3, 0.4, 0.35].map((o, i) => item(o * 0.8, 0.04 + 0.03 * i, 0.8, 0.05));
+  let W = 0, Y = 0;
+  for (const e of mid) { const d = deBiased(e); W += 1 / d.s ** 2; Y += d.y / d.s ** 2; }
+  const cs = channelSums(mid)[0];
+  check(Math.abs(cs.y - Y / W) < 1e-12 && Math.abs(cs.varRandom - 1 / W) < 1e-12, 'H9b (ii) unclamped readings combine exactly as before (precision-weighted mean)', `${cs.y.toFixed(4)} vs ${(Y / W).toFixed(4)}`);
+  // a reading at 1 says z ≥ 1/p̂ on the trait's scale: through a noisy half-blind kind that is nearly no information
+  const weakHi = beliefFromEvidence(weak, [item(1, 0.5, 0.5, 0), item(1, 0.5, 0.5, 0)]);
+  check(weakHi.sd > 0.2, 'H9b (ii) a reading at 1 through a noisy half-blind kind says little about the trait', `sd ${weakHi.sd.toFixed(3)}`);
+  // (iii) the floor still holds for clamped readings; recompute is idempotent
+  const fl = beliefFromEvidence({ est: 0.3, sd: 0.3 }, clamped(0.05, 0.25, 10, 0.3, 0.8));
+  const flFloor = Math.sqrt(1 / (1 / 0.3 ** 2 + 1 / channelSums(clamped(0.05, 0.25, 10, 0.3, 0.8))[0].varSys));
+  check(fl.sd >= flFloor - 1e-9, 'H9b (iii) the systematic floor of a kind holds for clamped readings', `sd ${fl.sd.toFixed(3)} ≥ floor ${flFloor.toFixed(3)}`);
+  const sb = settled({ prior: { day: 0, source: 'prior', est: 0.3, sd: 0.3 }, evidence: low.slice(0, 10) });
+  const sb2 = settled(sb);
+  check(sb.est === sb2.est && sb.sd === sb2.sd, 'H9b (iii) recompute with clamped readings is idempotent', `${sb.est}`);
+}
+
 finish('beliefs');
