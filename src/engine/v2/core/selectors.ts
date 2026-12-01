@@ -55,7 +55,6 @@ export { beliefView, findingRows, incidentRows, lineBadges, lineRows, riskFamili
 export type { FindingRow, LineRow, SafetyUtilisation, TechniqueRow } from '../safety/view';
 export { footholdView } from '../safety/footholdDetection';
 export { controlView } from '../safety/control';
-export { believedInternalOversight } from '../safety/believedOversight';
 export type { FootholdRow } from '../safety/footholdDetection';
 export { lineMult, lineResultsPerYear, posteriorBand, promisingIdle, safetyRe } from '../safety/agendas';
 export { safetySpend, type SafetySpend, type SafetyNeedRow } from '../safety/spend';

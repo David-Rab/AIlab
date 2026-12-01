@@ -23,8 +23,7 @@
 //   · a backdoor raises exfiltration odds: its reach bypasses weight security and containment (incidents.ts);
 //   · an escape goes unnoticed with P = 1 − C of the escaping model: a hidden copy (no alert, no hunt); its outbound
 //     traffic makes it suspected at 1/180 per day × WSL/5 (footholdDetection.ts).
-import { CONTROL, FOOTHOLD } from '../../../data/v2/danger';
-import { computeOnlineOf } from '../compute/power';
+import { CONTROL } from '../../../data/v2/danger';
 import { hash32 } from '../core/rng';
 import { internalFleets } from '../departments/agents';
 import { bestPlayerVersion } from '../models/labs';
@@ -32,9 +31,7 @@ import type { Foothold, GameStateV2, ModelVersion, SystemCtx } from '../types';
 import { defenceIndex } from '../worldfx/readouts';
 import { clamp01 } from './common';
 import { footholdsOf, isActive, lineageOf } from './footholds';
-import { believedInternalOversight } from './believedOversight';
-import { internalOversight } from './incidents';
-import { misalignmentEstimate } from './traits';
+import { BELIEF, internalOversight, TRUTH, type SafetyView } from './safetyView';
 import { misalignment } from '../core/traitGraph';
 import { alignOf } from './align';
 
@@ -44,23 +41,6 @@ export function lossThreshold(s: GameStateV2): number {
 }
 /** The control level below which control is lost (1 − θ_w). Engine only. */
 export const controlThreshold = (s: GameStateV2) => 1 - lossThreshold(s);
-
-/** Weight of a foothold's effect: removed 0; located (in the lab) half; hidden, suspected or any escaped copy 1. */
-function weight(f: Foothold): number {
-  if (!isActive(f)) return 0;
-  if (f.kind === 'exfiltratedCopy') return 1;
-  return f.status === 'detected' ? CONTROL.locatedWeight : 1;
-}
-
-/** An escaped copy's capacity in F: copyBase · (1 + log₂ copies). */
-export const copyF = (size: number) => CONTROL.copyBase * (1 + Math.log2(Math.max(1, size)));
-
-/** Backdoor reach of a lineage for control (located backdoors at half weight). */
-function reachOf(s: GameStateV2, lin: string): number {
-  let miss = 1;
-  for (const f of footholdsOf(s)) if (f.kind === 'backdoor' && f.lineage === lin) miss *= 1 - weight(f) * f.size;
-  return Math.min(FOOTHOLD.reachMax, 1 - miss);
-}
 
 export interface ControlTerms {
   versionId: string;
@@ -72,47 +52,19 @@ export interface ControlTerms {
   exposure: number; control: number;
 }
 
-/** Hidden compute capacity in F: Σ weight·H100e ÷ installed fleet ÷ hidCompFull (lab-wide: the misaligned fleet's). */
-function hiddenComputeF(s: GameStateV2): number {
-  const installed = computeOnlineOf(s);
-  if (installed <= 0) return 0;
-  let h = 0;
-  for (const f of footholdsOf(s)) if (f.kind === 'hiddenCompute') h += weight(f) * f.size;
-  return h / installed / CONTROL.hidCompFull;
-}
-
-/** Escaped copies' capacity in F (lab-wide: outside the lab, they coordinate with any misaligned fleet). */
-function copiesF(s: GameStateV2): number {
-  let x = 0;
-  for (const f of footholdsOf(s)) if (f.kind === 'exfiltratedCopy') x += weight(f) * copyF(f.size);
-  return x;
-}
-
-/** Steered successors in v's lineage (made by it, or steering v itself or its base): steeredPerPull · Σ weight·|δ|. */
-function steeredF(s: GameStateV2, v: ModelVersion, lin: string): number {
-  let x = 0;
-  for (const f of footholdsOf(s)) {
-    if (f.kind !== 'steeredSuccessor' || !f.delta) continue;
-    if (f.lineage !== lin && f.ref !== v.id && f.ref !== v.baseId) continue;
-    x += weight(f) * Object.values(f.delta).reduce((a, d) => a + Math.abs(d ?? 0), 0);
-  }
-  return CONTROL.steeredPerPull * x;
+/** Control terms of model v on a view: the truth's (TRUE traits, levels and footholds; engine only) or the lab's belief
+ *  (belief estimate of Mis, believed oversight, only the footholds it knows of). One function, two sets of inputs. */
+export function exposureTerms(s: GameStateV2, v: ModelVersion, view: SafetyView): ControlTerms {
+  const o = internalOversight(s, view, v, CONTROL.trait);
+  const f = view.footholds(s, v);
+  const oEff = 1 - (1 - o.block * (1 - f.reach)) * (1 - o.catch * (1 - f.reach));
+  const mis = view.mis(s, v).mis;
+  const exposure = mis * (1 - oEff) * (1 + f.F);
+  return { versionId: v.id, mis, oversight: o.oversight, reach: f.reach, oEff, hiddenCompute: f.hiddenCompute, copies: f.copies, steered: f.steered, F: f.F, exposure, control: clamp01(1 - exposure) };
 }
 
 /** Control terms of model v (TRUE traits, levels and footholds). Engine only. */
-export function controlTerms(s: GameStateV2, v: ModelVersion): ControlTerms {
-  const lin = lineageOf(s, v);
-  const o = internalOversight(s, v, CONTROL.trait);
-  const reach = reachOf(s, lin);
-  const oEff = 1 - (1 - o.block * (1 - reach)) * (1 - o.catch * (1 - reach));
-  const hiddenCompute = hiddenComputeF(s);
-  const copies = copiesF(s);
-  const steered = steeredF(s, v, lin);
-  const F = hiddenCompute + copies + steered;
-  const mis = misalignment(alignOf(s, v.id).traitsTrue);
-  const exposure = mis * (1 - oEff) * (1 + F);
-  return { versionId: v.id, mis, oversight: o.oversight, reach, oEff, hiddenCompute, copies, steered, F, exposure, control: clamp01(1 - exposure) };
-}
+export const controlTerms = (s: GameStateV2, v: ModelVersion): ControlTerms => exposureTerms(s, v, TRUTH);
 
 /** The models whose control counts: the lab's best model (its ASI when it gets there) and each running internal fleet. */
 function candidates(s: GameStateV2): ModelVersion[] {
@@ -178,31 +130,6 @@ export function escapeNoticed(s: GameStateV2, v: ModelVersion, day: number): boo
 
 // ───────────────────────────── the player's estimate ─────────────────────────────
 
-/** The lab's believed control of model v: its belief estimate of Mis, believed oversight (E15: believedOversight.ts,
- *  the same terms as the danger readout: believed tool strengths and masks, measured levels, no U-modes), and only the
- *  footholds it knows of (located at their size, suspected ones at suspectedF each). */
-export function believedTerms(s: GameStateV2, v: ModelVersion, aiShare?: number): { mis: number; oversight: number; F: number; exposure: number; control: number } {
-  // UB-2: readouts pass the measured AI share of R&D work (workfit.ts believedRdShare); controlStep keeps the default.
-  const o = aiShare === undefined ? believedInternalOversight(s, v, CONTROL.trait) : believedInternalOversight(s, v, CONTROL.trait, aiShare);
-  const lin = lineageOf(s, v);
-  let F = 0;
-  let miss = 1;
-  const installed = computeOnlineOf(s);
-  for (const f of footholdsOf(s)) {
-    if (f.status === 'hidden' || f.status === 'removed') continue;
-    if (f.status === 'suspected') { F += CONTROL.suspectedF; continue; }
-    if (f.kind === 'hiddenCompute' && installed > 0) F += (weight(f) * f.size) / installed / CONTROL.hidCompFull;
-    else if (f.kind === 'exfiltratedCopy') F += copyF(f.size);
-    else if (f.kind === 'steeredSuccessor' && (f.lineage === lin || f.ref === v.id || f.ref === v.baseId)) F += weight(f) * CONTROL.steeredPerPull * Object.values(f.delta ?? {}).reduce((a, d) => a + Math.abs(d ?? 0), 0);
-    else if (f.kind === 'backdoor' && f.lineage === lin) miss *= 1 - weight(f) * f.size;
-  }
-  const reach = 1 - miss;
-  const oEff = 1 - (1 - o.block * (1 - reach)) * (1 - o.catch * (1 - reach));
-  const mis = misalignmentEstimate(alignOf(s, v.id));
-  const exposure = mis * (1 - oEff) * (1 + F);
-  return { mis, oversight: oEff, F, exposure, control: clamp01(1 - exposure) };
-}
-
 /** What the player sees (E11's control readout): the believed control of the lab's AI and the model it is lowest for.
  *  Never the true level or the world's threshold (R9). */
 export function controlView(s: GameStateV2): { believed: number; versionId?: string } {
@@ -252,7 +179,7 @@ export function controlStep(s: GameStateV2, ctx: SystemCtx): void {
 export function believedLowest(s: GameStateV2): { versionId: string; control: number } | undefined {
   let out: { versionId: string; control: number } | undefined;
   for (const v of candidates(s)) {
-    const control = believedTerms(s, v).control;
+    const control = exposureTerms(s, v, BELIEF).control;
     if (!out || control < out.control) out = { versionId: v.id, control };
   }
   return out;
