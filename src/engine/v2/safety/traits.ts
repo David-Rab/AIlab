@@ -22,7 +22,8 @@ import { gOfLevel, gV0, h50Growth, tierOfLevel } from '../core/capScale';
 import { measuredOom, versionOom } from './oversight';
 import { AG05_OVERSIGHT } from '../../../data/v2/oversight';
 import { H50_V0_MIN } from '../../../data/v2/workTypes';
-import { adopted, believedEfficacy, clamp01, copyRec, flag, labLevel, setFlag, trueEfficacy, versionById } from './common';
+import { adopted, believedEfficacy, clamp01, copyRec, labLevel, setFlag, trueEfficacy, versionById } from './common';
+import { coverageOf, debateCredit, familyOf, instrumentReads, instruments, ownedInstrument, programmeOf } from './instruments';
 import { SD_MAX, believedStackDetectionMap, eaCoef, eaSuppression, stackDetectionMap, withEvidence } from './detection';
 import { METHOD_MULT, methodMult, methodRemoval, methodUntested, usesMethod } from './methods';
 import { aiOversight, probeGoodhart, probeSteer, steerGrowth } from './ideas';
@@ -69,7 +70,7 @@ export function graderOoms(s: GameStateV2, believed = false): { human: number; c
 }
 /** (a) Share of the sound graders that stay sound against `policy` (1 at no gap; the same for every family). */
 export function graderSound(s: GameStateV2, policy: Policy, believed = false): number {
-  return graderSoundOf(graderOoms(s, believed), flag(s, 'debate') ? AG05_OVERSIGHT.debateCreditOom : 0, policy);
+  return graderSoundOf(graderOoms(s, believed), debateCredit(s, believed) ? AG05_OVERSIGHT.debateCreditOom : 0, policy);
 }
 /** (a) A run's suites as the policy meets them: x'_f = 1 − (1 − x_f)·graderSound. */
 export function missedExploit(s: GameStateV2, exploit: FamilyMap, policy: Policy, believed = false): FamilyMap {
@@ -78,7 +79,7 @@ export function missedExploit(s: GameStateV2, exploit: FamilyMap, policy: Policy
 
 export const playerSignalLab = (s: GameStateV2): SignalLab => ({
   families: () => suiteFamilies(s), exploit: () => suiteExploitMap(s), sound: (policy, believed) => graderSound(s, policy, believed),
-  policy: () => policyOf(s, undefined, true), p11: adopted(s, 'P11'), techFamily: (id) => s.player.safety.techniques[id]?.family, s8: () => deploymentS8(s),
+  policy: () => policyOf(s, undefined, true), p11: adopted(s, 'P11'), techFamily: (id) => { const t = ownedInstrument(s, id); return t && familyOf(t); }, s8: () => deploymentS8(s),
 });
 
 /** A post-training design's hack share and learned hacking, with the same suites, shares, ρ and policy as postSignals. */
@@ -277,7 +278,7 @@ export function playerMods(s: GameStateV2, post: PostDesign | undefined, view: E
     for (const e of edges) mul(e, k);
   };
   const dept = s.player.safety;
-  if ((dept.framework?.evalDepth ?? 'full') !== 'none' && techActive(s, 'T-PROP')) mul('E01', 0.7);
+  if ((dept.framework?.evalDepth ?? 'full') !== 'none' && ownedInstrument(s, 'T-PROP')) mul('E01', 0.7);
   meth('T-INOC', INOC_MULT, 'E04'); // SR-14b: inoculation is a method
   meth('T-PERSONA', METHOD_MULT['T-PERSONA'], 'E04', 'E05', 'E01');
   if (post && post.pref === 'constitution' && post.safety !== 'minimal') {
@@ -287,12 +288,12 @@ export function playerMods(s: GameStateV2, post: PostDesign | undefined, view: E
   meth('T-CAST', METHOD_MULT['T-CAST'], 'E08', 'E27', 'E29', 'E13', 'E14');
   meth('T-W2S', METHOD_MULT['T-W2S'], 'E01', 'E09');
   if (post?.rlFocus === 'broad') mul('E09', 0.7);
-  if (techActive(s, 'T-HONEY')) mul('E10', 0.7);
+  if (ownedInstrument(s, 'T-HONEY')) mul('E10', 0.7);
   // SR-14 (SAF-04b): monitoring effects follow the monitor deployment, not AG07 staffing.
   if (techActive(s, 'T-TMON') && routineMonitor(s) >= 0.5) mul('E14', 0.5); // R7: monitors at ≥ half today's default strength
   if (dept.monitorabilityCommitment || s.flags['ws2.monitorabilityTax']) mul('E15', 0.5);
   meth('T-CONFESS', METHOD_MULT['T-CONFESS'], 'E17'); // SR-14b: no longer bundled in Heavy
-  if (techActive(s, 'T-NOISE')) mul('E18', 0.6);
+  if (ownedInstrument(s, 'T-NOISE')) mul('E18', 0.6);
   meth('T-ANTISCHEME', 0.1, 'E19', 'E28');
   if (lockdownOn(s)) mul('E21', LOCKDOWN_COLLUSION_MULT);
   if (techActive(s, 'T-TMON') && routineMonitor(s) > 0) mul('E22', 0.5);
@@ -341,7 +342,7 @@ export function runEnv(s: GameStateV2, x: TraitVector, sg: Signals, omega: numbe
   const mods = playerMods(s, post, view.eff, oom, view.methodQ);
   // Heavy safety with white-box alignment audits (AG02 tools) also catches oversight-conditional traits (AF, SCHEME,
   // SAND) that behavioural training misses: their visibility rises OC_VIS → OC_VIS_AUDIT (×1.5) [D] (§3.3.2 H "alignment-audit").
-  const audits = post?.safety === 'heavy' && Object.values(s.player.safety.techniques).some((t) => t.agenda === 'AG02' && t.unlocked && t.family === 'WB');
+  const audits = post?.safety === 'heavy' && instruments(s).some((t) => programmeOf(t) === 'AG02' && familyOf(t) === 'WB');
   const lab: EnvLab = {
     mods, eaCoef: eaCoef(s), eaSupp: eaSuppression(s), audits,
     heal: post ? healRate(s, post, view.eff) : 0,
@@ -468,8 +469,9 @@ export const RETRAIN_OBF = 0.1;
  * scales the mask (P23: a faithful-CoT run's COT masks × (1 − resist)).
  */
 export function goodhartTrain(s: GameStateV2, rng: RngLike, v: ModelVersion, techniqueId: string, traits: readonly TraitId[], maskMult = 1): void {
-  const t = s.player.safety.techniques[techniqueId];
+  const t = ownedInstrument(s, techniqueId);
   if (!t) return;
+  const family = familyOf(t);
   const a = alignOf(s, v.id);
   for (const tr of traits) {
     const d = rng.range(RETRAIN_TRUE[0], RETRAIN_TRUE[1]) * crystalMult(a.traitsTrue.TGAME);
@@ -477,10 +479,10 @@ export function goodhartTrain(s: GameStateV2, rng: RngLike, v: ModelVersion, tec
     const m = clamp01(1 - (1 - vis) / Math.max(0.05, 1 - d)) * maskMult;
     a.traitsTrue[tr] = clamp01(a.traitsTrue[tr] * (1 - d));
     const masks = (a.masks[tr] ??= {});
-    masks[t.family] = clamp01(1 - (1 - (masks[t.family] ?? 0)) * (1 - m));
+    masks[family] = clamp01(1 - (1 - (masks[family] ?? 0)) * (1 - m));
   }
   a.traitsTrue.OBF = clamp01(a.traitsTrue.OBF + RETRAIN_OBF);
-  t.trainedAgainst += 1;
+  t.trainedAgainst = (t.trainedAgainst ?? 0) + 1;
   t.trainedAgainstOn = v.id;
 }
 
@@ -849,7 +851,7 @@ function applyPostRun(r: RunSubject): void {
   probeGoodhart(al, steer);
   trainAgainstDetectors(s, ctx.rng('safety'), version, post);
   // Heavy safety: alignment-audit observation (WB clarity +0.15 on AF/SCHEME if AG02 techniques are unlocked).
-  if (post.safety === 'heavy' && Object.values(s.player.safety.techniques).some((t) => t.agenda === 'AG02' && t.unlocked)) {
+  if (post.safety === 'heavy' && instruments(s).some((t) => programmeOf(t) === 'AG02')) {
     pendingAudit(s, version.id);
   }
 }
@@ -857,10 +859,10 @@ function applyPostRun(r: RunSubject): void {
 /** Goodhart: detectors explicitly trained against in this run (§3.5.6). P23: a faithful-CoT run's COT masks resist. */
 function trainAgainstDetectors(s: GameStateV2, rng: RngLike, version: ModelVersion, post: PostDesign): void {
   for (const id of againstOf(post)) {
-    const t = s.player.safety.techniques[id];
-    if (!t?.unlocked) continue;
-    const covered = (Object.keys(t.coverage) as TraitId[]).filter((k) => (t.coverage[k] ?? 0) >= 0.3);
-    goodhartTrain(s, rng, version, id, covered, t.family === 'COT' ? 1 - cotResist(post.cot) : 1);
+    const t = ownedInstrument(s, id);
+    if (!t) continue;
+    const covered = instrumentReads(t).filter((k) => coverageOf(t, k) >= 0.3);
+    goodhartTrain(s, rng, version, id, covered, familyOf(t) === 'COT' ? 1 - cotResist(post.cot) : 1);
   }
 }
 

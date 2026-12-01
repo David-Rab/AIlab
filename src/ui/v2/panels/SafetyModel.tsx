@@ -262,7 +262,7 @@ function EvidenceBody({ s, v, t, e }: { s: GameStateV2; v: ModelVersion; t: Trai
         <div className="sfm-cap">How often each instrument would show it, if present</div>
         {inst.length ? <div className="sfm-ir">
           {inst.map((r) => {
-            const has = instrumentHasReading(s, v, t, s.player.safety.techniques[r.id] ?? { family: 'BB' });
+            const has = instrumentHasReading(s, v, t, r.family);
             const one = r.pct > 0.005 ? Math.max(1, Math.round(1 / r.pct)) : 0;
             return (
               <Tip key={r.id} as="div" className="sfm-irr" content={() => <TipCard title={<Term id="technique">{r.name}</Term>} value={F.pct(r.pct)} rows={[

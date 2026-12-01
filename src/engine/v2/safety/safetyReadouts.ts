@@ -12,13 +12,13 @@ import { modelLossRisk, rowSev, runningModels, type LossRisk } from './lossRisk'
 import { actTable } from './actTable';
 import { BELIEF } from './safetyView';
 import { internalVersion, measuredLOf, versionById } from '../models/labs';
-import { believedEfficacy, clamp01 } from './common';
-import { instrumentName, instrumentReads, instruments, reliability, reliabilityReasons, validatedLabel } from './instruments';
+import { clamp01 } from './common';
+import { familyOf, instrumentName, instrumentReads, instruments, reliability, reliabilityReasons, validatedLabel } from './instruments';
 import { measuredOom, oversightGap } from './oversight';
 import { plannedSightLimit, sightLimit } from './sightLimit';
 import { lineRows } from './view';
 import type { ActRow, ActTable } from './actTable';
-import type { AgendaId, AgentUse, GameStateV2 } from '../types';
+import type { AgendaId, AgentUse, GameStateV2, ToolFamily } from '../types';
 
 const Z90 = 1.64;
 
@@ -77,28 +77,25 @@ export function safetyProgrammes(s: GameStateV2): SafetyProgramme[] {
 
 /** Each instrument's reliability on a model as % with a 90% range. Home: SAFETY › Instruments reliability grid · L1.
  *  Unit: % (low–high). Basis: M / B: the believed reliability at the model's measured capability (instruments.ts
- *  reliability, believed), averaged over the traits it reads; the range runs the programme's believed efficacy at the
- *  ends of its 90% range (Beta posterior, normal approximation). */
-export interface InstrumentReading { id: string; name: string; reads: string[]; pct: number; lo: number; hi: number; certainty: Certainty; validatedOn: string; reasons: string[] }
+ *  reliability, believed), averaged over the traits it reads; the range runs the instrument's estimate at the ends of
+ *  its 90% range (est ± 1.64·estSd). `family`: the evidence channel its readings go to. */
+export interface InstrumentReading { id: string; name: string; family: ToolFamily; reads: string[]; pct: number; lo: number; hi: number; certainty: Certainty; validatedOn: string; reasons: string[] }
 export function instrumentReliability(s: GameStateV2, versionId?: string): { model?: string; rows: InstrumentReading[] } {
   const v = versionById(s, versionId) ?? internalVersion(s);
   if (!v) return { rows: [] };
   const x = measuredOom(s, v);
   const rows = instruments(s).map((t) => {
     const reads = instrumentReads(t);
-    const p = s.player.safety.agendas[t.agenda]?.posterior;
-    const be = believedEfficacy(s, t.agenda);
-    const sd = p ? Math.sqrt((p.a * p.b) / ((p.a + p.b) ** 2 * (p.a + p.b + 1))) : 0;
-    const at = (eff?: number) => {
-      if (!reads.length) return reliability(s, t, { x, v, ...(eff !== undefined ? { eff } : {}) }, true).value;
+    const at = (est?: number) => {
+      if (!reads.length) return reliability(s, t, { x, v, ...(est !== undefined ? { est } : {}) }, true).value;
       let sum = 0;
-      for (const trait of reads) sum += reliability(s, t, { x, v, trait, ...(eff !== undefined ? { eff } : {}) }, true).value;
+      for (const trait of reads) sum += reliability(s, t, { x, v, trait, ...(est !== undefined ? { est } : {}) }, true).value;
       return sum / reads.length;
     };
     const pct = at();
-    const lo = Math.min(pct, at(clamp01(be - Z90 * sd)));
-    const hi = Math.max(pct, at(clamp01(be + Z90 * sd)));
-    return { id: t.id, name: instrumentName(t), reads, pct, lo, hi, certainty: chanceCertainty(lo, hi), validatedOn: validatedLabel(s, t), reasons: reliabilityReasons(s, t, v) };
+    const lo = Math.min(pct, at(clamp01(t.est - Z90 * t.estSd)));
+    const hi = Math.max(pct, at(clamp01(t.est + Z90 * t.estSd)));
+    return { id: t.id, name: instrumentName(t), family: familyOf(t), reads, pct, lo, hi, certainty: chanceCertainty(lo, hi), validatedOn: validatedLabel(s, t), reasons: reliabilityReasons(s, t, v) };
   });
   return { model: v.name, rows };
 }

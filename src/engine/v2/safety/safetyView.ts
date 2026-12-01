@@ -24,12 +24,12 @@ import { covertDisposition, dayTerms, itemTerms, rdParts, safetySabotage, type C
 import { monitoringCatch } from './detection';
 import { footholdsOf, isActive, lineageOf } from './footholds';
 import { actCapability, actTerms, aiRdShare, autonomyOf, dispositionOf, usageOf, type exfilTerms, type misuseHazards } from './incidents';
-import { reliability } from './instruments';
+import { familyOf, instruments } from './instruments';
 import { reviewCatch } from './lineProjects';
 import { controlProtocol, humanReviewFactor, measuredOom, oversightGap, underControl, versionOom } from './oversight';
 import { controlOn, labControlSetting, reviewOn } from './safeguards';
 import { sightAt } from './sightLimit';
-import { containment, techniqueRole } from './techniques';
+import { containment, strengthBelieved } from './techniques';
 import { misalignmentBand, misalignmentEstimate } from './traits';
 import { misalignment } from '../core/traitGraph';
 import type { ActSite } from './actTable';
@@ -232,7 +232,7 @@ function believedItem(s: GameStateV2, v: ModelVersion, id: CovertActId, share: n
 /** Believed monitoring catch on trait k inside the lab: CoT and white-box tools as the player believes them, at the
  *  model's measured level, x (1/2 + 1/2 x the fleet's monitor strength). */
 function believedMonitorCatch(s: GameStateV2, v: ModelVersion, trait: TraitId): number {
-  const tools = Object.values(s.player.safety.techniques).filter((t) => t.unlocked && t.active && techniqueRole(t) !== 'fix' && (t.family === 'COT' || t.family === 'WB'));
+  const tools = instruments(s).filter((t) => familyOf(t) === 'COT' || familyOf(t) === 'WB');
   const det = tools.length ? sightAt(s, v, trait, measuredLOf(s, v).L, tools) : 0;
   return Math.max(0, Math.min(1, det * (0.5 + 0.5 * fleetMonitor(s, v, trait, true))));
 }
@@ -290,7 +290,7 @@ export const BELIEF: SafetyView = {
   useMonitor: (s, use) => useMonitor(s, use, undefined, true),
   usage: (s, d, v) => (d.channel === 'open' ? 1 : usageOf(s, d, v)),
   footholds: believedFootholds,
-  misuse: (s, v) => ({ level: (dom) => measuredDomainOf(s, v, dom), strength: (t) => reliability(s, t, { x: measuredOom(s, v) }, true).base }),
+  misuse: (s, v) => ({ level: (dom) => measuredDomainOf(s, v, dom), strength: (t) => strengthBelieved(s, t, measuredOom(s, v)) }),
   exfil: (s, v, contain) => {
     const traits = {} as TraitVector;
     for (const t of ['POWER', 'SCHEME'] as TraitId[]) traits[t] = alignOf(s, v.id).beliefs[t]?.est ?? 0;

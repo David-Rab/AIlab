@@ -119,7 +119,7 @@ export function sarRead(s: GameStateV2): SarRead {
   const r2 = (x: number) => Math.round(x * 100) / 100;
   const band = understandingBand(s);
   const iv0 = internalVersion(s);
-  const rigged = Object.values(s.player.safety.techniques).filter((t) => t.falseValidated && t.unlocked).length;
+  const rigged = Object.values(s.player.safety.items).filter((t) => t.rigged).length;
   const sandbagged = flagNum(s, 'covert.SAFSAB.sandbagged');
   return { u: u.U, margin: u.margin, trueGap: r2(tu.U - tu.L), marginLatent: ul.margin, trueGapLatent: r2(tl.U - tl.L), uLo: band.lo, uHi: band.hi, uTrue: r2(tu.U), rigged, sandbagged, caught: flagNum(s, 'covert.SAFSAB.caught'), misBel: iv0 ? misalignmentEstimate(alignOf(s, iv0.id)) : 0, misTrue: iv0 ? misalignment(alignOf(s, iv0.id).traitsTrue) : 0 };
 }

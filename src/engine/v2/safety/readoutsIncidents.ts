@@ -3,18 +3,17 @@
 // staff, compute, AI share, what it can find, verdict odds with their range). Pure view functions on beliefs,
 // measurements and facts only, never hidden truth (no trueSource, no true traits, no true instrument strength).
 import { CRITICAL_TRAITS, TRAIT_BY_ID } from '../../../data/v2/traits';
-import { TECHNIQUE_BY_ID } from '../../../data/v2/techniques';
 import { UMODE_BY_ID } from '../../../data/v2/umodes';
 import { PRODUCT_DEFS } from '../../../data/v2/features';
-import type { GameStateV2, Incident, ModelVersion, TechniqueState, TraitId } from '../types';
+import type { GameStateV2, Incident, ModelVersion, OwnedItem, TraitId } from '../types';
 import { ACT_INFO } from './actTable';
 import { clamp01, versionById } from './common';
 import { oomOfLevel } from '../core/capScale';
-import { strengthBelieved } from './techniques';
+import { coverageOf, familyOf, instrumentName, instrumentStrength, itemDef, programmeOf } from './instruments';
 import { believedPenalty, combineTools } from './detection';
 import { isDiscovered } from './umodes';
 import { caseComputeScale } from './lineProjects';
-import { CASE_WORK, INV_FTE, caseDailyWork, caseDays, caseH100e, caseRoom, defaultTools, safetyReHeads } from './investigations';
+import { CASE_WORK, INV_FTE, caseDailyWork, caseDays, caseH100e, caseRoom, defaultTools, ownedTools, safetyReHeads } from './investigations';
 import { jobAiShare } from './workPackage';
 import { frameworkOf } from './framework';
 import { SEVERITY_WORDS } from './safetyReadouts';
@@ -133,11 +132,11 @@ export function caseStaff(s: GameStateV2): { heads: number; free: number; word: 
 
 /** The believed reliability of a set of instruments on a model's traits: the case rule (combineTools over coverage ×
  *  believed strength × believed family penalty at the measured level), the best target trait. Basis: B. */
-function believedCaseReliability(s: GameStateV2, v: ModelVersion, traits: TraitId[], tools: TechniqueState[]): number {
+function believedCaseReliability(s: GameStateV2, v: ModelVersion, traits: TraitId[], tools: OwnedItem[]): number {
   const L = v.evals.measuredL ?? 0;
   const x = oomOfLevel(s.hidden.timeline, L); // the public level scale (as the Open case preview reads it)
   let g = 0;
-  for (const k of traits) g = Math.max(g, combineTools(tools.map((t) => ({ agenda: t.agenda, d: (t.coverage[k] ?? 0) * strengthBelieved(s, t, x) * believedPenalty(s, aligned(s, v), k, t.family, L) }))));
+  for (const k of traits) g = Math.max(g, combineTools(tools.map((t) => ({ agenda: programmeOf(t), d: coverageOf(t, k) * instrumentStrength(s, t, x, true) * believedPenalty(s, aligned(s, v), k, familyOf(t), L) }))));
   return g;
 }
 
@@ -167,14 +166,14 @@ export function caseDraft(s: GameStateV2, versionId: string, trait: TraitId, fte
   const v = versionById(s, versionId);
   if (!v) return undefined;
   const traits: TraitId[] = [trait];
-  const tools = defaultTools(s, traits).map((id) => s.player.safety.techniques[id]).filter((t): t is TechniqueState => !!t?.unlocked);
+  const tools = ownedTools(s, defaultTools(s, traits));
   const rel = believedCaseReliability(s, v, traits, tools);
   const scale = caseComputeScale(s, CASE_COMPUTE_SHARE);
   const perDay = caseDailyWork(s, fte, scale);
   const { days, done } = caseDays(perDay, CASE_WORK);
   const c = rel * done;
-  const fams = new Set(tools.map((t) => t.family));
-  const ags = new Set(tools.map((t) => t.agenda));
+  const fams = new Set(tools.map(familyOf));
+  const ags = new Set<string>(tools.map(programmeOf));
   const failureModes = Object.values(UMODE_BY_ID).filter((u) => !isDiscovered(s, u.id) && u.revealedBy.some((a) => ags.has(a))).map((u) => u.name);
   const tName = TRAIT_BY_ID[trait]?.name ?? trait;
   const canFind = [
@@ -188,7 +187,7 @@ export function caseDraft(s: GameStateV2, versionId: string, trait: TraitId, fte
   const est = b?.est ?? 0;
   const onlyTests = fams.size === 1 && fams.has('BB');
   const ea = alignOf(s, v.id).beliefs.EA?.est ?? 0;
-  const fpr = tools.reduce((a, t) => a + (TECHNIQUE_BY_ID[t.id]?.fpr ?? 0.01), 0);
+  const fpr = tools.reduce((a, t) => a + (itemDef(t).fpr ?? 0.01), 0);
   const odds = (x: number): Record<CaseVerdict, number> => {
     const pd = failureModes.length ? 0.5 * c : 0;
     const powerBenign = trait === 'POWER' && x < 0.2;
@@ -202,7 +201,7 @@ export function caseDraft(s: GameStateV2, versionId: string, trait: TraitId, fte
   const ks: CaseVerdict[] = ['confirmed', 'cleared', 'inconclusive', 'discovery'];
   return {
     versionId: v.id, model: v.name, traits, question: caseQuestion(v.name, trait), fte,
-    instruments: tools.map((t) => ({ id: t.id, name: TECHNIQUE_BY_ID[t.id]?.name ?? t.id, family: t.family })), kinds: fams.size,
+    instruments: tools.map((t) => ({ id: t.id, name: instrumentName(t), family: familyOf(t) })), kinds: fams.size,
     reliability: rel, days, done, h100e: caseH100e(s, CASE_COMPUTE_SHARE * scale), aiShare: caseAiShare(s),
     canFind, failureModes,
     beliefs: traits.map((k) => { const bb = alignOf(s, v.id).beliefs[k]; const e = bb?.est ?? 0; const d = bb?.sd ?? 0.35; return { trait: k, est: e, sd: d, lo: clamp01(e - Z90 * d), hi: clamp01(e + Z90 * d) }; }),

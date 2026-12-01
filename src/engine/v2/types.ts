@@ -1107,6 +1107,11 @@ export interface SafetyDept {
   /** Per-version alignment state (true traits, masks, remaining U-modes, the player's beliefs), keyed by version id. */
   models: Record<string, ModelAlign>;
   agendas: Record<AgendaId, AgendaState>;
+  /** Safety rework R5a (SPEC-RESEARCH §2.6, §2.10): the owned instruments, adopted by safety's step from research's
+   *  finished-results log (start items at game start, CHOICES A5). Methods and safeguards stay in `techniques` until
+   *  R5b / R5c. */
+  items: Record<ItemId, OwnedItem>;
+  /** Methods and safeguards (the old path until R5b / R5c); instruments are `items`. */
   techniques: Record<TechniqueId, TechniqueState>;
   findings: FindingRecord[];
   investigations: Investigation[];
@@ -1226,32 +1231,22 @@ export interface AgendaState {
   deadEndTM: number;
 }
 
+/** A method or safeguard on the old path (until R5b / R5c); instruments are OwnedItem. */
 export interface TechniqueState {
   id: TechniqueId;
   agenda: AgendaId;
-  family: ToolFamily;
   unlocked: boolean;
   active: boolean; // part of the deployed safety stack
   s0: number; // base strength
-  /** Model v3 E6 / SR-08: capability gap in OOM above the model the tool was validated on (validatedOom) at which its
-   *  reliability halves (lowered by negative results; 1e9 = never decays). */
+  /** Model v3 E6 / SR-08: capability gap in OOM above the model the safeguard was validated on (validatedOom) at which
+   *  its strength halves (1e9 = never decays). */
   oHalf: number;
   k: number;
-  goodhart: number; // G
-  trainedAgainst: number; // 0..1 cumulative
-  /** SR-08: the version this instrument was last trained against (the player chose it, so it is known); null = never. */
-  trainedAgainstOn: string | null;
-  /** SR-08: the model this instrument was last validated on (null = the start model V0) and that model's OOM above V0.
-   *  Reliability decays with the capability gap from it. A tool counts as validated on the internal model when it is
-   *  unlocked; SR-09 validation jobs move it and set `measured`. */
+  /** SR-08: the model this safeguard was validated on at unlock (null = the start model V0) and its OOM above V0. */
   validatedOn: string | null;
   validatedOom: number;
-  /** SR-09: the last validation's measurement (null / absent = never measured: reliability extrapolated, wider range). */
+  /** RF-S14 (methods): the last validation's measurement (null / absent = never measured). */
   measured?: ValidationResult | null;
-  falseValidated: boolean; // hidden: came from an F49 FALSE finding (masks, does not detect)
-  /** SR-10: trust in this instrument from evidence (validations, disagreements); absent = 1. Believed only. */
-  trust?: InstrumentTrust;
-  coverage: Partial<Record<TraitId, number>>;
 }
 
 /** What a safety project produces (SPEC-RESEARCH §2.1): an instrument, a method, a safeguard upgrade, an unlock, or (a
@@ -1298,7 +1293,8 @@ export interface OwnedItem {
   estSd: number;
   /** Engine-only, like the stacks' true effects. */
   truth: number;
-  /** Engine-only: the item was adopted from a rigged test. */
+  /** Engine-only: the item was adopted from a rigged test (until R6: it reads nothing and masks its kind, as the old
+   *  FALSE result's tool). */
   rigged?: boolean;
   /** The model it was built on / last ported on, and that model's OOM. */
   built: { on: string | null; oom: number };
@@ -1344,7 +1340,7 @@ export interface Investigation {
   target: { kind: 'trait'; versionId: string; trait: TraitId } | { kind: 'incident'; incidentId: string };
   fte: number;
   computeShare: number;
-  tools: TechniqueId[];
+  tools: ItemId[];
   startDay: Day;
   /** RF-S12: share of the case's work done (0..1; CASE_WORK engineer-days). */
   progress: number;

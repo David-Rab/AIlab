@@ -9,7 +9,7 @@ import type { DisclosurePolicy, GameStateV2, Incident, ModelVersion, ResponseKin
 import { exploitFloor, queueSuiteWork, suiteExploitMap } from '../models/suites';
 import { flagNum, setFlag, versionById } from './common';
 import { measuredOom } from './oversight';
-import { strengthBelieved, techniqueRole } from './techniques';
+import { coverageOf, instrumentStrength, instruments } from './instruments';
 import { ownedMethods } from './methods';
 import { removeFoothold } from './footholdDetection';
 import { AGENT_USES } from '../../../data/v2/agents';
@@ -61,9 +61,8 @@ export function bestDetector(s: GameStateV2, v: ModelVersion, trait: TraitId): s
   const X = measuredOom(s, v);
   let best: string | undefined;
   let bd = 0;
-  for (const t of Object.values(s.player.safety.techniques)) {
-    if (!t.unlocked || !t.active || techniqueRole(t) === 'fix') continue;
-    const d = (t.coverage[trait] ?? 0) * strengthBelieved(s, t, X);
+  for (const t of instruments(s)) {
+    const d = coverageOf(t, trait) * instrumentStrength(s, t, X, true);
     if (d > bd) {
       bd = d;
       best = t.id;

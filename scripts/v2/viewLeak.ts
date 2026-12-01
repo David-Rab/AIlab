@@ -64,7 +64,7 @@ function readings(s: GameStateV2, view: SafetyView) {
 function perturb(s: GameStateV2): GameStateV2 {
   const p = clone(s);
   for (const a of Object.keys(p.hidden.agendaEfficacy)) p.hidden.agendaEfficacy[a as keyof typeof p.hidden.agendaEfficacy] = 0.05;
-  for (const t of Object.values(p.player.safety.techniques)) t.falseValidated = true;
+  for (const t of Object.values(p.player.safety.items)) Object.assign(t, { truth: 0.05, rigged: true });
   for (const v of p.player.models.versions) {
     const al = alignOf(p, v.id);
     for (const k of TRAIT_IDS) { al.masks[k] = { BB: 0.9, COT: 0.9, WB: 0.9 }; al.traitsTrue[k] = Math.min(1, al.traitsTrue[k] + 0.3); }

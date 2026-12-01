@@ -59,7 +59,7 @@ import { PHI_FLOP_PER_H100E_DAY } from '../../../data/v2/calibration';
 import { C_UNIT_FLOP_PER_DAY, RE_LABOUR_UNIT, RE_UNIT_HEADS } from '../../../data/v2/workTypes';
 import { EFFORT_TM, PROJECT_BY_ID, TREE, type EffortClass, type TreeNodeDef } from '../../../data/v2/tree';
 import { PROGRAMMES, SAF_RE_ASK, SAF_STAGES, SERIOUS_CAP, type ProgrammeDef } from '../../../data/v2/agendas';
-import { SAFETY_ITEM_BY_ID } from '../../../data/v2/safetyItems';
+import { publishedStrength } from '../../../data/v2/safetyItems';
 import { COLUMN_DEPT } from '../../../data/v2/teams';
 import { hash32 } from '../core/rng';
 import { reCapacity, teamCapacity } from '../departments/capacity';
@@ -95,7 +95,7 @@ const repeats = (n: TreeNodeDef) => n.kind === 'line' || !!n.followUp;
 export function safetyPub(n: TreeNodeDef): number {
   const o = n.output;
   if (n.followUp || !o || o.kind === 'unlock' || o.kind === 'method') return 1;
-  return (SAFETY_ITEM_BY_ID[o.item]?.s0 ?? 1) * programmeOf(n).odds;
+  return publishedStrength(o.item);
 }
 
 // ───────────────────────────── hidden draws (deterministic per world) ─────────────────────────────

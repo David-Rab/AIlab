@@ -8,6 +8,7 @@
 import { AGENDA_BY_ID, PROGRAMMES, SAF_RE_ASK, SERIOUS_CAP } from '../../src/data/v2/agendas';
 import { DROP_FRAC, EXP_NOISE, MAX_DROPS, PICK_AT, PROJECT_SD, SURVIVE_FRAC, TEST_READ_SD } from '../../src/data/v2/research';
 import { SAFETY_ITEM_BY_ID } from '../../src/data/v2/safetyItems';
+import { ITEM_MAX } from '../../src/engine/v2/safety/items';
 import { PROJECT_BY_ID, TREE, lineNodeId, type TreeNodeDef } from '../../src/data/v2/tree';
 import { defaultSetupV2, newGame } from '../../src/engine/v2/core/init';
 import { makeCtx } from '../../src/engine/v2/core/loop';
@@ -259,8 +260,8 @@ function cleanCase(n: TreeNodeDef): { s: GameStateV2; days: number; seed: number
 }
 {
   // (d) A finished result lands in the finished-results log exactly once: a clean T-DECEPT pass logs one entry; 60 more
-  //     days add none (the node is known); safety's step adopts it (the technique, one finding) and moves its cursor past
-  //     it; a second step adopts nothing.
+  //     days add none (the node is known); safety's step adopts it (R5a: an owned item with the log's estimate and its
+  //     truth clamped to [0, ITEM_MAX], one finding) and moves its cursor past it; a second step adopts nothing.
   const n = PROJECT_BY_ID['T-DECEPT'];
   const c = cleanCase(n) as { s: GameStateV2; days: number };
   const s = structuredClone(c.s);
@@ -275,9 +276,12 @@ function cleanCase(n: TreeNodeDef): { s: GameStateV2; days: number; seed: number
   const f1 = s.player.safety.findings.length;
   const cur = s.player.safety.cursors.finished;
   adoptFinishedResults(s, ctx);
-  check(recs.length === 1 && recs[0].kind === 'instrument' && recs[0].item === 'T-DECEPT' && s.player.tree[n.id].status === 'known' && f1 === f0 + 1 && cur === s.player.research.finished.length && s.player.safety.findings.length === f1 && !!s.player.safety.techniques['T-DECEPT']?.unlocked,
-    '(d) R3 a finished result lands in the finished-results log exactly once; safety adopts it once (its cursor moves past it)',
-    `${recs.length} record(s): est ${recs[0]?.est.toFixed(3)} ± ${recs[0]?.estSd.toFixed(3)}, truth ${recs[0]?.truth.toFixed(3)}; findings ${f0} → ${f1}; cursor ${cur}`);
+  const item = s.player.safety.items['T-DECEPT'];
+  const clampT = (x: number) => Math.max(0, Math.min(ITEM_MAX, x));
+  check(recs.length === 1 && recs[0].kind === 'instrument' && recs[0].item === 'T-DECEPT' && s.player.tree[n.id].status === 'known' && f1 === f0 + 1 && cur === s.player.research.finished.length && s.player.safety.findings.length === f1
+    && item?.version === 1 && item.truth === clampT(recs[0].truth) && item.est === clampT(recs[0].est) && item.estSd === recs[0].estSd && !item.rigged,
+    '(d) R3/R5a a finished result lands in the finished-results log exactly once; safety adopts it once into an owned item (truth clamped, its cursor moves past it)',
+    `${recs.length} record(s): est ${recs[0]?.est.toFixed(3)} ± ${recs[0]?.estSd.toFixed(3)}, truth ${recs[0]?.truth.toFixed(3)} → item v${item?.version} truth ${item?.truth.toFixed(3)}; findings ${f0} → ${f1}; cursor ${cur}`);
 }
 
 // ───────────────────────────── 2. engineers and compute speed the experiments ─────────────────────────────

@@ -6,13 +6,12 @@
 import { AGENDA_BY_ID } from '../../../data/v2/agendas';
 import { TRAIT_BY_ID, TRAIT_IDS } from '../../../data/v2/traits';
 import { UMODE_BY_ID } from '../../../data/v2/umodes';
-import type { BeliefEvidence, GameStateV2, ModelVersion, RngLike, SystemCtx, TechniqueState, ToolFamily, TraitBelief, TraitId } from '../types';
+import type { BeliefEvidence, GameStateV2, ModelVersion, OwnedItem, RngLike, SystemCtx, ToolFamily, TraitBelief, TraitId } from '../types';
 import { clamp, clamp01, lambda2Delta, sigmoid, versionById } from './common';
 import { measuredOom, versionOom } from './oversight';
 import { oomOfLevel } from '../core/capScale';
 import { cotAlive } from './latents';
-import { believedMask, techniqueRole } from './techniques';
-import { reliability } from './instruments';
+import { believedMask, coverageOf, familyOf, instrumentStrength, instruments, ownedInstrument, programmeOf, reliability } from './instruments';
 import { noteReading } from './disagreement';
 import { hiddenUModes } from './umodes';
 import { alignOf, aligned, type AlignedVersion } from './align';
@@ -70,17 +69,12 @@ export function cotObfuscation(obf: number): number {
   return clamp01((obf - 0.25) / 0.75);
 }
 
-function activeOfAgenda(s: GameStateV2, id: string): TechniqueState | undefined {
-  const t = s.player.safety.techniques[id];
-  return t && t.unlocked && t.active ? t : undefined;
-}
-
-/** EA multiplier on the BB penalty: 0.8 (E12), × 0.7 with realistic honeypots (F26), suppression lowers EA. */
+/** EA multiplier on the BB penalty: 0.8 (E12), × 0.7 with realistic honeypots owned (F26), suppression lowers EA. */
 export function eaCoef(s: GameStateV2): number {
-  return activeOfAgenda(s, 'T-HONEY') ? 0.8 * 0.7 : 0.8;
+  return ownedInstrument(s, 'T-HONEY') ? 0.8 * 0.7 : 0.8;
 }
 export function eaSuppression(s: GameStateV2): number {
-  return activeOfAgenda(s, 'T-EASUP') ? 0.5 : 0;
+  return ownedInstrument(s, 'T-EASUP') ? 0.5 : 0;
 }
 
 /**
@@ -210,11 +204,9 @@ export function groupKeyOf(agenda: string): string {
   return k;
 }
 
-/** False-validated techniques of `family` covering `trait` that are active: they mask (×0.5) instead of detecting. */
+/** Rigged instruments (until R6) of `family` covering `trait`: they mask (×0.5) instead of detecting. */
 export function falseMask(s: GameStateV2, trait: TraitId, family: ToolFamily): number {
-  for (const t of Object.values(s.player.safety.techniques)) {
-    if (t.falseValidated && t.unlocked && t.active && t.family === family && (t.coverage[trait] ?? 0) > 0) return 0.5;
-  }
+  for (const t of instruments(s)) if (t.rigged && familyOf(t) === family && coverageOf(t, trait) > 0) return 0.5;
   return 0;
 }
 
@@ -240,14 +232,14 @@ export function observeVersion(s: GameStateV2, rng: RngLike, day: number, v: Mod
   return o;
 }
 
-/** Combined TRUE detection of `trait` by the active tools of one family on version v (strength for σ). */
-export function familyDetection(s: GameStateV2, _v: ModelVersion, trait: TraitId, family: ToolFamily, X: number, tools?: readonly TechniqueState[]): number {
+/** Combined TRUE detection of `trait` by the owned instruments of one family on version v (strength for σ). */
+export function familyDetection(s: GameStateV2, _v: ModelVersion, trait: TraitId, family: ToolFamily, X: number, tools?: readonly OwnedItem[]): number {
   const items: { agenda: string; d: number }[] = [];
-  for (const t of tools ?? Object.values(s.player.safety.techniques)) {
-    if (!t.unlocked || (!tools && !t.active) || t.family !== family || techniqueRole(t) === 'fix') continue;
-    const cov = t.coverage[trait] ?? 0;
+  for (const t of tools ?? instruments(s)) {
+    if (familyOf(t) !== family) continue;
+    const cov = coverageOf(t, trait);
     if (cov <= 0) continue;
-    items.push({ agenda: t.agenda, d: cov * reliability(s, t, { x: X }, false).base });
+    items.push({ agenda: programmeOf(t), d: cov * instrumentStrength(s, t, X, false) });
   }
   return combineTools(items);
 }
@@ -320,10 +312,9 @@ export function stackDetectionMap(s: GameStateV2, v: AlignedVersion, traits: rea
   const X = versionOom(s, v);
   // One pass over the stack: each tool's true strength once (it depends on capability only), then per trait and family the
   // familyDetection combination of cov · strength, times the true family penalty.
-  const tools: { t: TechniqueState; str: number }[] = [];
-  for (const t of Object.values(s.player.safety.techniques)) {
-    if (!t.unlocked || !t.active || techniqueRole(t) === 'fix') continue;
-    const str = reliability(s, t, { x: X }, false).base;
+  const tools: { t: OwnedItem; str: number }[] = [];
+  for (const t of instruments(s)) {
+    const str = instrumentStrength(s, t, X, false);
     if (str > 0) tools.push({ t, str });
   }
   const out: Partial<Record<TraitId, number>> = {};
@@ -332,9 +323,9 @@ export function stackDetectionMap(s: GameStateV2, v: AlignedVersion, traits: rea
     for (const fam of STACK_FAMILIES) {
       const items: { agenda: string; d: number }[] = [];
       for (const { t, str } of tools) {
-        if (t.family !== fam) continue;
-        const cov = t.coverage[trait] ?? 0;
-        if (cov > 0) items.push({ agenda: t.agenda, d: cov * str });
+        if (familyOf(t) !== fam) continue;
+        const cov = coverageOf(t, trait);
+        if (cov > 0) items.push({ agenda: programmeOf(t), d: cov * str });
       }
       if (!items.length) continue;
       const d = combineTools(items);
@@ -350,10 +341,9 @@ export function stackDetectionMap(s: GameStateV2, v: AlignedVersion, traits: rea
  *  (believedPenaltyParts: believed EA, legibility, the player's own masks). Visible only. */
 export function believedStackDetectionMap(s: GameStateV2, v: AlignedVersion, traits: readonly TraitId[]): Partial<Record<TraitId, number>> {
   const X = measuredOom(s, v);
-  const tools: { t: TechniqueState; str: number }[] = [];
-  for (const t of Object.values(s.player.safety.techniques)) {
-    if (!t.unlocked || !t.active || techniqueRole(t) === 'fix') continue;
-    const str = reliability(s, t, { x: X }, true).base;
+  const tools: { t: OwnedItem; str: number }[] = [];
+  for (const t of instruments(s)) {
+    const str = instrumentStrength(s, t, X, true);
     if (str > 0) tools.push({ t, str });
   }
   const out: Partial<Record<TraitId, number>> = {};
@@ -361,11 +351,11 @@ export function believedStackDetectionMap(s: GameStateV2, v: AlignedVersion, tra
     let miss = 1;
     for (const fam of STACK_FAMILIES) {
       const items: { agenda: string; d: number }[] = [];
-      let first: TechniqueState | undefined;
+      let first: OwnedItem | undefined;
       for (const { t, str } of tools) {
-        if (t.family !== fam) continue;
-        const cov = t.coverage[trait] ?? 0;
-        if (cov > 0) { items.push({ agenda: t.agenda, d: cov * str }); first ??= t; }
+        if (familyOf(t) !== fam) continue;
+        const cov = coverageOf(t, trait);
+        if (cov > 0) { items.push({ agenda: programmeOf(t), d: cov * str }); first ??= t; }
       }
       if (!items.length || !first) continue;
       const d = combineTools(items);

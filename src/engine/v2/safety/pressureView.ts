@@ -17,7 +17,8 @@ import type { BaseModel, GameStateV2, ModelVersion, PostDesign, RLFamily, Signal
 import { adopted, clamp01 } from './common';
 import { believedPenalty, combineTools } from './detection';
 import { aiRdShare } from './incidents';
-import { containment, strengthBelieved, techniqueRole } from './techniques';
+import { containment } from './techniques';
+import { coverageOf, familyOf, instrumentStrength, instruments, ownedInstrument, programmeOf } from './instruments';
 import { controlProtocol, oversightGap, underControl } from './oversight';
 import { gapFactor } from '../core/traitInputs';
 import { oomOfLevel } from '../core/capScale';
@@ -100,8 +101,9 @@ export function postPressure(s: GameStateV2, post: PostDesign, rho: number, expl
   const learned = learnedHackingOf(hacked);
   const s3f = famTerms(w, (f, wf) => { const h = runTaskH(f, policy); return { x: h, term: K_S3 * wf * Math.log10(1 + h) }; }).filter((r) => r.x > 0);
   const against = againstOf(post);
-  const cotMonitor = against.some((id) => s.player.safety.techniques[id]?.family === 'COT');
-  const bb = against.filter((id) => s.player.safety.techniques[id]?.family === 'BB').length;
+  const famOf = (id: string) => { const t = ownedInstrument(s, id); return t && familyOf(t); };
+  const cotMonitor = against.some((id) => famOf(id) === 'COT');
+  const bb = against.filter((id) => famOf(id) === 'BB').length;
   const agentFte = s.player.prodCache?.labor.agentFte ?? 0;
   const ps = prefShare(rho);
   const rows: PressureRow[] = [
@@ -236,10 +238,10 @@ function believedCatchSucc(s: GameStateV2, v: ModelVersion, x: number, L: number
   let miss = 1;
   for (const fam of MON_FAMILIES) {
     const items: { agenda: string; d: number }[] = [];
-    for (const t of Object.values(s.player.safety.techniques)) {
-      if (!t.unlocked || !t.active || t.family !== fam || techniqueRole(t) === 'fix') continue;
-      const cov = t.coverage.SUCC ?? 0;
-      if (cov > 0) items.push({ agenda: t.agenda, d: cov * strengthBelieved(s, t, x) });
+    for (const t of instruments(s)) {
+      if (familyOf(t) !== fam) continue;
+      const cov = coverageOf(t, 'SUCC');
+      if (cov > 0) items.push({ agenda: programmeOf(t), d: cov * instrumentStrength(s, t, x, true) });
     }
     if (items.length) miss *= 1 - combineTools(items) * believedPenalty(s, aligned(s, v), 'SUCC', fam, L);
   }

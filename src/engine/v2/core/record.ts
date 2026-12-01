@@ -4,7 +4,7 @@ import { bestG, bestLg, publicG, internalVersion, measuredLOf, otherLabs } from 
 import { misalignmentEstimate } from '../safety/traits';
 import { misalignment } from './traitGraph';
 import { sightLimitPoint, trueSightLimit } from '../safety/sightLimit';
-import { METHOD_BY_ID } from '../safety/methods';
+import { instruments } from '../safety/instruments';
 import { automationShare } from '../worldfx/readouts';
 import { recordCause, trimCauses } from './causes';
 import { aiStaffSpeedPart, labSpeedRel } from '../production/production';
@@ -72,13 +72,13 @@ export function sampleSeries(s: GameStateV2) {
  */
 function noteUnderstandingMove(s: GameStateV2, U: number, prevU: number | undefined) {
   const v = internalVersion(s);
-  const tools = Object.values(s.player.safety.techniques).filter((t) => t.unlocked && t.active);
+  const tools = instruments(s);
   const now = {
     model: v?.id ?? '',
     L: measuredLOf(s, v).L,
     tools: tools.map((t) => t.id).sort().join(','),
     ea: Math.round((alignOfMaybe(s, v?.id)?.beliefs.EA?.est ?? 0) * 100) / 100,
-    val: Object.values(s.player.safety.techniques).filter((t) => t.measured?.on === v?.id && !METHOD_BY_ID[t.id]).length, // RF-S14: instruments only
+    val: tools.filter((t) => t.measured?.on === v?.id).length,
   };
   const prev = s.flags['ws2.uDrivers'];
   s.flags['ws2.uDrivers'] = JSON.stringify(now);
