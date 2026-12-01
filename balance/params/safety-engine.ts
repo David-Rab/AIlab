@@ -88,15 +88,15 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   // ───────────────────────── incidents.ts ─────────────────────────
   {
     id: 'sfe.UNDO_MISUSE_MULT',
-    ref: { kind: 'export', module: INC, symbol: 'UNDO_MISUSE_MULT' },
+    ref: { kind: 'export', module: 'src/data/v2/danger.ts', symbol: 'UNDO_MISUSE_MULT' },
     value: 0.5, unit: 'multiplier on hazardous capability',
     area: 'safety', layer: 'world', kind: 'designer',
-    evidence: 'incidents.ts:139 "SR-14 (SAF-06): distill-after-unlearn\'s cut of hazardous bio / cyber capability for misuse [D]."',
+    evidence: 'danger.ts "SR-14 (SAF-06): distill-after-unlearn\'s cut of hazardous bio / cyber capability for misuse [D]."',
     notes: 'The comment cites Lee et al. 2025 for the method, not for the 0.5.',
   },
   {
     id: 'sfe.incidents.SAFEGUARD',
-    ref: { kind: 'inline', file: INC, anchor: "const SAFEGUARD: Record<Deployment['safeguards'], number> = { minimal: 0, standard: 0.3, classifiers: 0.6, hardened: 0.85 };" },
+    ref: { kind: 'inline', file: 'src/engine/v2/safety/stop.ts', anchor: "const SAFEGUARD: Record<Deployment['safeguards'], number> = { minimal: 0, standard: 0.3, classifiers: 0.6, hardened: 0.85 };" },
     value: [0, 0.3, 0.6, 0.85], unit: 'misuse block share',
     area: 'safety', layer: 'world', kind: 'untagged',
     evidence: 'no tag; incidents.ts:141 (the share of misuse blocked at each deployment safeguard level)',
@@ -137,10 +137,10 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   // ───────────────────────── lossRisk.ts ─────────────────────────
   {
     id: 'sfe.UNFOUND_YEARS',
-    ref: { kind: 'export', module: LOSS, symbol: 'UNFOUND_YEARS' },
+    ref: { kind: 'export', module: 'src/engine/v2/safety/safetyView.ts', symbol: 'UNFOUND_YEARS' },
     value: 1, unit: 'years',
     area: 'safety', layer: 'world', kind: 'designer',
-    evidence: 'lossRisk.ts:39 "Years of the table\'s expected unstopped covert acts counted as unfound footholds [D]."',
+    evidence: 'safetyView.ts "Years of the table\'s expected unstopped covert acts counted as unfound footholds [D]."',
     notes: 'readout (A10). Feeds the believed loss-of-control readout, not the engine loss test.',
   },
   {
@@ -734,17 +734,17 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.incidents.dispositionExponent',
-    ref: { kind: 'inline', file: INC, anchor: 'Math.pow(Math.max(0, x), 1.5)' },
+    ref: { kind: 'inline', file: 'src/engine/v2/safety/acts.ts', anchor: 'Math.pow(Math.max(0, x), 1.5)' },
     value: 1.5, unit: 'exponent',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'incidents.ts:72 "Disposition from a trait value: x^1.5 (v2\'s convexity: weak tendencies rarely become acts) [D]."',
   },
   {
     id: 'sfe.incidents.misuseDemand',
-    ref: { kind: 'inline', file: INC, anchor: 'if (s.time.day - jb < 90) demand *= 3;' },
+    ref: { kind: 'inline', file: 'src/engine/v2/safety/acts.ts', anchor: "if (s.time.day - flagNum(s, 'jailbreak', -1e9) < 90) demand *= 3;" },
     value: [2, 3, 90], unit: 'demand x (minimal safety training), x (after jailbreak), days',
     area: 'safety', layer: 'world', kind: 'untagged',
-    evidence: 'no tag; incidents.ts:143-145 "demand ×2 on minimal safety training, ×3 for 90 days after a jailbreak" (§3.5.10 spec pointer)',
+    evidence: 'no tag; acts.ts wouldDemand "demand ×2 on minimal safety training, ×3 for 90 days after a jailbreak" (§3.5.10 spec pointer)',
     notes: 'The x2 is `v.design.safety === \'minimal\' ? 2 : 1` two lines above the anchor.',
   },
   {

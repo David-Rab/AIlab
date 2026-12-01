@@ -336,6 +336,7 @@ function suspicionTrial(s: GameStateV2, f: Foothold, K: number, days: number) {
   const pb2 = uncaught(poor, 'BACKDOOR', poor.player.models.versions.find((x) => x.id === v.id)!)!;
   pb2.status = 'detected';
   for (const t of poor.player.teams) if (t.role === 're' && t.dept === 'saf') t.heads = 0;
+  resetSafAllocation(poor); // the allocation is memoised per state and day; the harness changed the teams behind it
   respond.apply(poor, makeCtx(poor), { kind: 'removeFoothold', footholdId: pb2.id });
   check(pb2.status === 'detected', 'removal: refused without free safety research engineers');
 }
