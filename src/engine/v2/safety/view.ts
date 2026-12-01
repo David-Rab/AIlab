@@ -82,7 +82,7 @@ export function lineRows(s: GameStateV2): LineRow[] {
 }
 
 /** The four risk families of a version (STRUCTURE §4.5, L1): the worst believed trait in each with its band, how clearly
- *   the tools read it and whether a case is open on it. */
+ *   the tools read it and whether a deep look is open on it. */
 export function riskFamilies(s: GameStateV2, versionId?: string) {
   const v = versionById(s, versionId) ?? internalVersion(s);
   return RISK_FAMILIES.map((f) => {
@@ -95,13 +95,12 @@ export function riskFamilies(s: GameStateV2, versionId?: string) {
     const b = alignOfMaybe(s, v?.id)?.beliefs[worst];
     const est = b?.est ?? 0;
     const sd = b?.sd ?? 0.35;
-    const investigating = !!v && s.player.safety.investigations.some((i) => !i.outcome && ((i.target.kind === 'trait' && i.target.versionId === v.id && f.traits.includes(i.target.trait))
-      || (i.target.kind === 'incident' && s.player.safety.incidents.some((x) => x.id === (i.target as { incidentId: string }).incidentId && x.versionId === v.id && f.traits.includes(x.apparent as TraitId)))));
+    const looking = !!v && s.player.safety.looks.some((l) => !l.end && l.versionId === v.id && l.traits.some((t) => f.traits.includes(t)));
     return {
       id: f.id, label: f.label, traits: f.traits, worst, est, sd, lo: Math.max(0, est - 1.64 * sd), hi: Math.min(1, est + 1.64 * sd),
       clarity: clar / f.traits.length, critical: f.traits.some((t) => CRITICAL_TRAITS.includes(t)),
       // Unseen: the tools cannot read the family's beliefs (mean clarity under 0.3, as the Company risk badges).
-      unseen: clar / f.traits.length < RISK_UNSEEN_CLARITY, investigating,
+      unseen: clar / f.traits.length < RISK_UNSEEN_CLARITY, looking,
     };
   });
 }
@@ -115,7 +114,7 @@ export function validationPanel(s: GameStateV2) {
   const n = S.Lmeasured.length;
   const back = Math.min(13, n - 1);
   const capPerMo = back > 0 ? Math.max(0, (S.Lmeasured[n - 1] - S.Lmeasured[n - 1 - back]) / (back * 7 / 30.4)) : 0;
-  return { ...validationView(s), L, capPerMo, heads: re.heads, validationHeads: re.validation, investigations: re.investigations, patches: re.patches, experiments: re.experiments };
+  return { ...validationView(s), L, capPerMo, heads: re.heads, validationHeads: re.validation, looks: re.looks, patches: re.patches, experiments: re.experiments };
 }
 
 /** The kind a log entry shows as: an instrument (an eval when it reads by tests), method, safeguard, unlock, give-up or side find. */

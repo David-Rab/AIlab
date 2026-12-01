@@ -23,7 +23,7 @@ import { hypothetical, previewDeployments } from '../worldfx/productView';
 import { actTable, type ActTarget } from './actTable';
 import { BELIEF } from './safetyView';
 import { refreshFramework, requiredSafeguards, type FrameworkCandidate } from './framework';
-import { safeguardFte } from './investigations';
+import { safeguardFte } from './lineProjects';
 import { useControl } from './oversight';
 import { CONTROL_SETTINGS, addSafeguard, controlOn, reviewOn, setControl } from './safeguards';
 import type { Channel, Deployment, EngineSystem, FrameworkRule, GameStateV2, ModelVersion, SystemCtx } from '../types';

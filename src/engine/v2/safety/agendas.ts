@@ -15,9 +15,9 @@ import { defaultFramework } from '../../../data/v2/framework';
 import { frameworkOf } from './framework';
 import { markRead, safetyInputs } from './inputs';
 import { clamp01, versionById } from './common';
-import { lineCycleDays, lineProjectsOf, safAllocation } from './lineProjects';
+import { lineCycleDays, lineProjectsOf, safAllocation, safetyReHeads } from './lineProjects';
 import { releaseReadings, runtimeMonitoring } from './detection';
-import { investigationsStep, safetyReHeads } from './investigations';
+import { deepLooksStep } from './deepLooks';
 import { initialItems } from './items';
 import { initialValidation, validationStep } from './validation';
 import { adoptFinishedResults } from './results';
@@ -39,8 +39,10 @@ export function initialSafetyDept(highL?: number, models: Record<string, ModelAl
     agendas,
     items: initialItems(seed, known),
     results: [],
-    investigations: [],
-    deepLooks: [],
+    looks: [],
+    lookAsks: [],
+    triggers: [],
+    lookScan: 0,
     incidents: [],
     namedBlindSpots: [],
     found: {},
@@ -87,9 +89,9 @@ export const lineStaffed = (s: GameStateV2, ag: AgendaId) => s.player.teams.some
 
 /** Safety research engineers (heads) and what each need got today (RD-A04: one needs list in the player's
  *  order, safety/lineProjects.ts safAllocation; SR-13b: the safeguards' staff first); idle = what no need takes. */
-export function safetyRe(s: GameStateV2): { heads: number; investigations: number; patches: number; safeguards: number; experiments: number; validation: number; evals: number; idle: number } {
+export function safetyRe(s: GameStateV2): { heads: number; looks: number; patches: number; safeguards: number; experiments: number; validation: number; evals: number; idle: number } {
   const al = safAllocation(s);
-  return { heads: safetyReHeads(s), investigations: al.got.cases, patches: al.got.removal, safeguards: al.safeguards, experiments: al.exp, validation: al.got.validation, evals: al.got.evals, idle: al.idle };
+  return { heads: safetyReHeads(s), looks: al.got.cases, patches: al.got.removal, safeguards: al.safeguards, experiments: al.exp, validation: al.got.validation, evals: al.got.evals, idle: al.idle };
 }
 
 // ───────── compute ─────────
@@ -157,7 +159,7 @@ function suiteHook(s: GameStateV2, ctx: SystemCtx) {
   }
 }
 
-/** safetyResearch (70, daily): line compute and status; validation jobs (SR-09); investigations; eval-suite hook; weekly runtime
+/** safetyResearch (70, daily): line compute and status; validation jobs (SR-09); deep looks; eval-suite hook; weekly runtime
  *  monitoring (no belief drift: SR-06). Safety projects run in the research system (models/research.ts); their finished
  *  results reach safety here, from research's finished-results log. U is computed
  *  on demand by understanding(). */
@@ -176,7 +178,7 @@ export const safetyResearchSystem: EngineSystem = {
     writeSabotageOdds(s); // R6: tomorrow's sabotage odds for research's tests (state, I1)
 
     validationStep(s, ctx);
-    investigationsStep(s, ctx);
+    deepLooksStep(s, ctx);
     suiteHook(s, ctx);
     if (ctx.day % 7 === 0) runtimeMonitoring(s, ctx);
   },

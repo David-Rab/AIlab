@@ -29,6 +29,7 @@
 
 import type { DataDraw } from './production/data';
 import type { SiteSource } from '../../data/v2/deals';
+import type { ActId } from '../../data/v2/danger';
 
 // ───────────────────────────── Ids ─────────────────────────────
 
@@ -1164,10 +1165,17 @@ export interface SafetyDept {
   items: Record<ItemId, OwnedItem>;
   /** The results log: finished projects and their side finds, oldest first. */
   results: ResultRecord[];
-  investigations: Investigation[];
-  /** Deep looks asked for and not yet taken (SPEC-HARM §2.8: heavy safety training asks for one on its new model; D3's
-   *  cases consume the list). Newest last. */
-  deepLooks: DeepLookRequest[];
+  /** Deep looks (SPEC-LEVERS §4, safety/deepLooks.ts): open ones in no order (served in the needs order each day) and
+   *  the last concluded ones (a concluded look on a version is the evidence a framework rule asks for, C5). */
+  looks: DeepLook[];
+  /** Deep looks asked for inside safety's step (heavy safety training on its new model, SPEC-HARM §2.8; framework
+   *  evidence, L5; "look into this now", L7), taken by the next daily step. Newest last. */
+  lookAsks: LookTrigger[];
+  /** Today's triggers (SPEC-LEVERS §4.1), published by safety's daily step: the asks and every incident, disagreement
+   *  and suspected foothold recorded since `lookScan`. */
+  triggers: LookTrigger[];
+  /** Records dated on or after this day have not been scanned for triggers yet. */
+  lookScan: Day;
   incidents: Incident[];
   /** Blind spots the lab knows exist (named; cards visible). */
   namedBlindSpots: BlindSpotId[];
@@ -1204,10 +1212,38 @@ export interface SafetyDept {
 
 /** SR-10: one reading in a disagreement: instrument kind (InstrumentKind), family, reading, its noise. */
 export interface DisagreementSide { kind: string; family: ToolFamily; reading: number; noise: number; day: number }
-/** A deep look a lab has to take: a model, the traits to look at and why it was asked for. */
-export interface DeepLookRequest { day: Day; versionId: string; traits: TraitId[]; why: 'heavy safety training' }
-/** SR-10: two independent instruments read the same trait of the same model outside each other's ranges. */
-export interface Disagreement { day: number; model: string; trait: TraitId; a: DisagreementSide; b: DisagreementSide }
+/** Why a deep look runs (SPEC-LEVERS §4.1): a framework rule asks for evidence, the player's "look into this now", a
+ *  suspected foothold, a serious incident, a surprising one, a disagreement between instrument kinds, heavy safety
+ *  training. */
+export type LookWhy = 'framework' | 'now' | 'foothold' | 'incident' | 'surprise' | 'disagreement' | 'heavy';
+/** One trigger of a deep look: the model, the traits to read, the depth it asks (d: 30·d engineer-days) and why;
+ *  `severity` for incidents, `ref` the record that fired it (incident, foothold). */
+export interface LookTrigger { day: Day; why: LookWhy; versionId: string; traits: TraitId[]; depth: number; severity?: number; ref?: string }
+/** A deep look (SPEC-LEVERS §4.2, SPEC-HARM §2.8 job shape {model, traits, depth}): it asks the safety engineers and
+ *  compute of one look in the needs order and reads the model with every owned instrument when its work is done. */
+export interface DeepLook {
+  id: string; versionId: string; traits: TraitId[];
+  /** Depth asked (its triggers' largest): the work is 30·depth engineer-days. */
+  depth: number;
+  /** Its triggers' reasons, first = the one that opened it; `severity` = the worst incident among them (order); `refs` =
+   *  the records that fired it (incidents, footholds). */
+  why: LookWhy[]; severity: number; refs: string[];
+  openDay: Day;
+  /** The first day it got engineers (its 120 days count from here). */
+  startDay?: Day;
+  /** Engineer-days done; engineers it got today (the needs list, in the looks' order). */
+  work: number; engineers: number;
+  /** Share of its work AI staff do (the safety experiments' AI share when it opened). */
+  aiShare: number;
+  /** Beliefs on its traits when it opened (est, sd): the result's "what changed" baseline. */
+  before: Partial<Record<TraitId, { est: number; sd: number }>>;
+  /** Set when it concludes: the depth reached (engineer-days ÷ 30), readings stored, footholds located or suspected,
+   *  blind spots found, beliefs it moved. */
+  end?: { day: Day; depth: number; readings: number; footholds: number; found: BlindSpotId[]; changes: LookChange[] };
+}
+/** SR-10: two independent instruments read the same trait of the same model outside each other's ranges. `look`: the
+ *  newer reading is a deep look's own (it fires no look: SPEC-LEVERS §4.1 no loops). */
+export interface Disagreement { day: number; model: string; trait: TraitId; a: DisagreementSide; b: DisagreementSide; look?: true }
 
 /** SR-10: one update of an instrument's believed reliability (trust factor f after it). */
 export interface TrustEvidence { day: number; source: 'validation' | 'disagreement'; model: string; note: string; f: number }
@@ -1417,28 +1453,8 @@ export interface ResultRecord {
   rigged?: boolean;
 }
 
-export interface Investigation {
-  id: string;
-  target: { kind: 'trait'; versionId: string; trait: TraitId } | { kind: 'incident'; incidentId: string };
-  fte: number;
-  computeShare: number;
-  tools: ItemId[];
-  startDay: Day;
-  /** RF-S12: share of the case's work done (0..1; CASE_WORK engineer-days). */
-  progress: number;
-  outcome?: 'confirmed' | 'benign' | 'inconclusive' | 'falseAlarm' | 'discovery';
-  outcomeDetail?: { severityEst?: number; blindSpot?: BlindSpotId; corrupted?: boolean; changes?: CaseChange[]; evidence?: string[] };
-  /** SR-17: the case's beliefs when it opened (est, sd per target trait): the verdict's "what changed" baseline. */
-  before?: Partial<Record<TraitId, { est: number; sd: number }>>;
-  /** SR-17: readings the case added to beliefs (RF-S12: one per instrument family when it concludes). */
-  readings?: number;
-  /** SR-22: AI share, spot-check, expected (believed level of the most severe target trait at opening) vs observed
-   *  (1 if the verdict found it: confirmed or a discovery; else 0). */
-  job?: SafJobResult;
-}
-
-/** SR-17: one belief a case's verdict moved (believed values only). */
-export interface CaseChange { trait: TraitId; from: { est: number; sd: number }; to: { est: number; sd: number } }
+/** One belief a deep look moved (believed values only). */
+export interface LookChange { trait: TraitId; from: { est: number; sd: number }; to: { est: number; sd: number } }
 
 export interface Incident {
   id: string;
@@ -1449,9 +1465,11 @@ export interface Incident {
   trueSource: TraitId | 'misuse'; // hidden
   apparent: TraitId | 'misuse'; // shown
   severity: 1 | 2 | 3 | 4 | 5;
+  /** The act that showed (a misbehaviour act reads as its apparent trait; a caught covert act or escape as itself). */
+  act?: ActId;
   exposure: 'internal' | 'customer' | 'public';
   publicTimerDays?: number; // days until it goes public unless resolved/disclosed
-  status: 'open' | 'investigating' | 'resolved' | 'disclosed' | 'covered' | 'leaked';
+  status: 'open' | 'resolved' | 'disclosed' | 'covered' | 'leaked';
   responses: ResponseKind[];
   /** SR-18: per-incident disclosure override (absent = the lab's disclosure policy). */
   disclose?: 'yes' | 'no';

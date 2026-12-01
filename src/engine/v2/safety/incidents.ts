@@ -26,7 +26,7 @@ import { stopAt } from './stop';
 
 /** Open (unresolved) incidents of the player, for WS4 events and WS5 headlines. */
 export function openIncidents(s: GameStateV2): Incident[] {
-  return s.player.safety.incidents.filter((i) => i.status === 'open' || i.status === 'investigating');
+  return s.player.safety.incidents.filter((i) => i.status === 'open');
 }
 
 /**
@@ -81,7 +81,7 @@ export function coverUpDiscovery(s: GameStateV2): number {
 function tickTimers(s: GameStateV2, ctx: SystemCtx, rng: RngLike) {
   for (const inc of s.player.safety.incidents) {
     if (inc.publicTimerDays === undefined) continue;
-    if (inc.status !== 'open' && inc.status !== 'investigating' && inc.status !== 'covered') {
+    if (inc.status !== 'open' && inc.status !== 'covered') {
       delete inc.publicTimerDays;
       continue;
     }

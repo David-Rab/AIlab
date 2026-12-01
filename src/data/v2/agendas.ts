@@ -180,7 +180,7 @@ export const VAL_UNMEASURED_HALF = 0.15;
 
 /** AG09 under latent reasoning (R14 §1.2: "250 / 1 legible → 5 / 2 neuralese"; v2 M½ 5 = the SC level; RD-U03: OOM literal, the value the removed reference-path conversion gave). */
 export const AG09_LATENT = { oHalf: 2.492, k: 2 };
-/** Tool verifiability for investigation corruption (§3.5.8). */
+/** How well a spot-check of AI-done safety work re-checks each instrument family (§3.5.8; safety/stop.ts spot-checks). */
 export const VERIFIABILITY: Record<ToolFamily, number> = { WB: 0.7, OR: 0.9, BB: 0.5, COT: 0.6 };
 
 /** SR-10 (SAFETY-REDESIGN §4.3 channels 1–2): instrument trust. A reading of a trait disagrees with the latest reading
@@ -195,6 +195,22 @@ export const DISAGREE_Z = 1.64;
 export const TRUST_MAX = 1.5;
 export const TRUST_EVIDENCE_CAP = 20;
 export const DISAGREE_CAP = 40;
+
+/** Deep looks (SPEC-LEVERS §4.1–4.2; safety/deepLooks.ts). `work`: engineer-days per unit of depth (d = engineer-days
+ *  done ÷ 30) [stand-in, proxy: research/RD-SR24-safety-params.md C1, C3: an audit is 0.2–30 person-days (Marks et al.
+ *  2025: 1.5–70+ researcher-hours; Taylor et al. 2025: blue budget ≈ 240 person-hours); 30 = the top of the range,
+ *  research/CAL-safety-sources.md §2, proxy, low]. Each open look asks `engineers` safety engineers and `compute` of the
+ *  safety research line [D: the old case's defaults], served in the needs order; it ends when its work is done or
+ *  `maxDays` after it first got engineers [D]. A look whose depth reached less than `minDepth` reads nothing [D]. */
+export const DEEP_LOOK = { work: 30, engineers: 15, compute: 0.05, maxDays: 120, minDepth: 0.05 } as const;
+/** SPEC-LEVERS §4.1: the depth each trigger asks (framework: 1, Critical rules 2, L5) [D]. */
+export const LOOK_DEPTH = { framework: 1, now: 1, foothold: 2, incident: 1, surprise: 1, disagreement: 1, heavy: 1 } as const;
+/** SPEC-LEVERS §4.1: an incident of at least this severity is serious [D]; one whose act the belief view expected less
+ *  than `surprisePerYear` times a year at its site is surprising (D4 L-1) [D]. */
+export const LOOK_INCIDENT = { serious: 3, surprisePerYear: 0.5 } as const;
+/** SPEC-LEVERS §4.2: a tampered look's readings on the saboteur's traits are biased down by β standard errors (D1 §2.7's
+ *  β, R6's rigged shift) [D]. */
+export const LOOK_TAMPER_BETA = 2;
 
 // ───────────────────── programmes (safety rework, SPEC-RESEARCH §2.13; additive until the agenda fields go) ─────────────────────
 /** A programme: an agenda as the research machine sees it. The efficacy prior becomes `odds = a/(a+b)` (the chance a

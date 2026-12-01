@@ -38,11 +38,9 @@ function dilemma(what: string) {
   ];
 }
 
-/** E01 source (§4.2 "the first confirmed trait or discovery"): an investigation confirmed a trait or made a
- *  discovery, or WS2 discovered a blind spot ('ws2.lastDiscoveryDay', safety/blindSpots.ts). */
-const hasConfirmed = (s: GameStateV2) =>
-  flag(s, 'lastDiscoveryDay') !== undefined ||
-  s.player.safety.investigations.some((i) => i.outcome === 'confirmed' || i.outcome === 'discovery');
+/** E01 source (§4.2 "the first confirmed trait or discovery"): WS2 discovered a blind spot ('ws2.lastDiscoveryDay',
+ *  safety/blindSpots.ts: a research side find or a deep look). */
+const hasConfirmed = (s: GameStateV2) => flag(s, 'lastDiscoveryDay') !== undefined;
 
 /** Where each learned trait mostly comes from in a run recipe (trait-graph first-order edges), for E01's text. */
 const RECIPE_CAUSE: Partial<Record<TraitId, (d: ModelVersion['design']) => string>> = {
@@ -54,14 +52,13 @@ const RECIPE_CAUSE: Partial<Record<TraitId, (d: ModelVersion['design']) => strin
   SA: () => 'scale and AI-generated data',
 };
 /** E01 text (M5, PLAN B6): names the version, the trait with the strongest belief (or the confirmed one) and the
- *  recipe cause, from what the player can see (beliefs, investigations, design). Display only: no state change. */
+ *  recipe cause, from what the player can see (beliefs, design). Display only: no state change. */
 function firstFindingText(s: GameStateV2): string {
-  const inv = [...s.player.safety.investigations].reverse().find((i) => i.target.kind === 'trait' && (i.outcome === 'confirmed' || i.outcome === 'discovery'));
   const vs = s.player.models.versions;
-  const v = (inv && inv.target.kind === 'trait' ? vs.find((x) => x.id === (inv.target as { versionId: string }).versionId) : undefined) ?? internalVersion(s) ?? vs[vs.length - 1];
+  const v = internalVersion(s) ?? vs[vs.length - 1];
   const tail = 'Disclose it or keep it quiet? Keeping quiet fixes nothing.';
   if (!v) return `Your safety team confirmed a real flaw in your model. ${tail}`;
-  let trait: TraitId | undefined = inv && inv.target.kind === 'trait' ? inv.target.trait : undefined;
+  let trait: TraitId | undefined;
   if (!trait) {
     let best = -1;
     for (const k of Object.keys(RECIPE_CAUSE) as TraitId[]) {

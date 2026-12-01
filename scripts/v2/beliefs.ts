@@ -84,7 +84,7 @@ const item = (o: number, noise: number, pHat: number, sdP: number, source = 'sui
   al.traitsTrue.SCHEME = 0.4;
   al.beliefs.EA = priorBelief(0, 'prior', 0.3, 0.15); // eval awareness known only to ±0.15
   const rng = new Rng(7);
-  for (let i = 0; i < 100; i++) takeReading(s, rng, 1 + i, v, 'SCHEME', 'BB', { truth: 0.8, believed: 0.8 }, 16, 'case'); // deep looks: precise readings
+  for (let i = 0; i < 100; i++) takeReading(s, rng, 1 + i, v, 'SCHEME', 'BB', { truth: 0.8, believed: 0.8 }, 16, 'look'); // deep looks: precise readings
   const b = al.beliefs.SCHEME;
   const fl = floorSd(b);
   const pen = penaltyBelief(s, aligned(s, v), 'SCHEME', 'BB', measuredOom(s, v));

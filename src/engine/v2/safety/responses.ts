@@ -118,9 +118,9 @@ export const CAUSE_LABEL: Record<BelievedCause, string> = {
 };
 
 /** The cause-aware response list for a model (and incident): the cause, its responses, and whether a case would help. */
-export function responseOptions(s: GameStateV2, v: ModelVersion, inc?: Incident, trait?: TraitId): { cause: BelievedCause; label: string; kinds: ResponseKind[]; investigate: boolean } {
+export function responseOptions(s: GameStateV2, v: ModelVersion, inc?: Incident, trait?: TraitId): { cause: BelievedCause; label: string; kinds: ResponseKind[] } {
   const cause = believedCause(s, v, inc, trait);
-  return { cause, label: CAUSE_LABEL[cause], kinds: CAUSE_RESPONSES[cause], investigate: cause === 'unknown' || (!!inc && inc.status === 'open') };
+  return { cause, label: CAUSE_LABEL[cause], kinds: CAUSE_RESPONSES[cause] };
 }
 
 /** Owned safety methods that act on a trait (the "method for later runs" response), strongest fit first. */
@@ -249,7 +249,7 @@ export function applyResponse(s: GameStateV2, ctx: SystemCtx, kind: ResponseKind
     inc.responses.push(kind);
     // SR-18: a fix resolves the incident's handling but never its disclosure: an incident with a public timer stays open
     // until the timer ends or it is disclosed (the disclosure policy decides; a fix is not a quiet cover-up).
-    if ((inc.status === 'open' || inc.status === 'investigating') && inc.publicTimerDays === undefined) inc.status = 'resolved';
+    if (inc.status === 'open' && inc.publicTimerDays === undefined) inc.status = 'resolved';
   }
   ctx.log('company', `${RESPONSE_INFO[kind].title}: ${v.name}${inc ? ' (after an incident)' : ''}, ${TRAIT_BY_ID[trait]?.name ?? trait}.`, 2, inc?.id ?? v.id);
   return undefined;
@@ -272,7 +272,7 @@ export function willDisclose(s: GameStateV2, inc: Incident): boolean {
   return p === 'full' ? inc.exposure !== 'internal' || inc.severity >= 3 : p === 'legal' ? mustReport(s, inc) : false;
 }
 /** Incidents whose disclosure is still to apply (a new incident is decided the day it appears; the override action applies at once). */
-const undecided = (inc: Incident) => inc.status === 'open' || inc.status === 'investigating';
+const undecided = (inc: Incident) => inc.status === 'open';
 
 /** The per-incident override (player): 'yes' discloses now; 'no' withholds (a cover-up if it must be reported); 'policy' clears it. */
 export function setIncidentDisclosure(s: GameStateV2, ctx: SystemCtx, inc: Incident, choice: 'yes' | 'no' | 'policy'): string | undefined {

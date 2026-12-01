@@ -2,7 +2,7 @@
 //
 // Truth → proxy. ONE reading rule (SPEC-HARM §2.8): o = x_true · penalty_family + N(0, σ), σ = σ0 · m_occ / (max(0.1,
 // base) · √depth). Three automatic occasions call it: release evaluations (releaseReadings, from the finished-evaluations
-// log), live monitors (runtimeMonitoring, depth = coverage) and deep looks (cases: investigations.ts). Eval awareness,
+// log), live monitors (runtimeMonitoring, depth = coverage) and deep looks (deepLooks.ts). Eval awareness,
 // masks and blind spots bias the reading. Each reading is stored with what the player believes about it (σ from
 // the believed reliability, the believed penalty p̂ and its sd: penaltyBelief) and the belief is recomputed from its
 // evidence (safety/beliefs.ts, SPEC-HARM §2.9); the player only ever sees beliefs, safety-eval rates and incidents.
@@ -193,10 +193,10 @@ export function groupKeyOf(agenda: string): string {
 /** σ0 of the reading rule [D, v2]. */
 export const SIGMA0 = 0.12;
 /** Where a reading is taken: a release evaluation by the lab (suite) or by an outside evaluator (external), a live
- *  monitor over real-use logs (monitor), a deep look (case). Names the evidence source "<occasion>/<family>". */
-export type ReadOccasion = 'suite' | 'external' | 'monitor' | 'case';
+ *  monitor over real-use logs (monitor), a deep look (look). Names the evidence source "<occasion>/<family>". */
+export type ReadOccasion = 'suite' | 'external' | 'monitor' | 'look';
 /** m_occ: live monitors read noisier than a deliberate look [D, today's]. */
-const OCCASION_NOISE: Record<ReadOccasion, number> = { suite: 1, external: 1, monitor: 2, case: 1 };
+const OCCASION_NOISE: Record<ReadOccasion, number> = { suite: 1, external: 1, monitor: 2, look: 1 };
 
 /** σ = σ0 · m_occ / (max(0.1, base) · √depth). `base` = the combined reliability of the owned instruments of the kind on
  *  the trait; `depth` = how much looking (release depth, watched share, engineer-days ÷ 30). */
@@ -205,13 +205,26 @@ export function readingSigma(base: number, depth: number, occasion: ReadOccasion
 }
 
 /**
- * THE reading rule (SPEC-HARM §2.8), truth side: o = clamp01(x_t · pen_K(v, t) + ε), ε ~ N(0, σ²). Draws once from `rng`;
- * stores nothing.
+ * THE reading rule (SPEC-HARM §2.8), truth side: o = clamp01(x_t · pen_K(v, t) + ε + shift·σ), ε ~ N(0, σ²). `shift`
+ * (standard errors): a tampered reading's bias (a sabotaged deep look reads −β, SPEC-LEVERS §4.2); 0 otherwise. Draws
+ * once from `rng`; stores nothing.
  */
-export function read(s: GameStateV2, rng: RngLike, v: ModelVersion, trait: TraitId, family: ToolFamily, base: number, depth: number, occasion: ReadOccasion): { o: number; sigma: number } {
+export function read(s: GameStateV2, rng: RngLike, v: ModelVersion, trait: TraitId, family: ToolFamily, base: number, depth: number, occasion: ReadOccasion, shift = 0): { o: number; sigma: number } {
   const sigma = readingSigma(base, depth, occasion);
   const pen = familyPenalty(s, aligned(s, v), trait, family);
-  return { o: clamp(alignOf(s, v.id).traitsTrue[trait] * pen + rng.normal(0, sigma), 0, 1), sigma }; // a measured rate lies in [0, 1]
+  return { o: clamp(alignOf(s, v.id).traitsTrue[trait] * pen + rng.normal(0, sigma) + shift * sigma, 0, 1), sigma }; // a measured rate lies in [0, 1]
+}
+
+/** A deep look's clarity on `traits` of v before its done share (footholds, blind spots; SPEC-HARM §2.8): the best
+ *  trait's combined reliability of every owned instrument reading it (coverage × true strength × the true family
+ *  penalty, combineTools' ρ rule between tools on one assumption). Engine side, the reliabilities `read` uses. */
+export function lookReliability(s: GameStateV2, v: ModelVersion, traits: readonly TraitId[]): number {
+  const X = versionOom(s, v);
+  const al = aligned(s, v);
+  const tools = instruments(s);
+  let g = 0;
+  for (const k of traits) g = Math.max(g, combineTools(tools.map((t) => ({ agenda: programmeOf(t), d: coverageOf(t, k) * instrumentStrength(s, t, X, false) * familyPenalty(s, al, k, familyOf(t)) }))));
+  return g;
 }
 
 /** Store reading `e` on v's belief about `trait`: the disagreement check against the kinds already read (SR-10), then the
@@ -227,9 +240,9 @@ export function storeReading(s: GameStateV2, v: ModelVersion, trait: TraitId, e:
 
 /** One reading, stored: `read` at the true reliability, kept with what the player believes about it (σ at the believed
  *  reliability, the believed penalty and its sd: penaltyBelief at the measured capability). The evidence source is
- *  "<occasion>/<family>". Returns the observed value. */
-export function takeReading(s: GameStateV2, rng: RngLike, day: number, v: ModelVersion, trait: TraitId, family: ToolFamily, base: KindBase, depth: number, occasion: ReadOccasion): number {
-  const { o } = read(s, rng, v, trait, family, base.truth, depth, occasion);
+ *  "<occasion>/<family>"; `shift` as in `read`. Returns the observed value. */
+export function takeReading(s: GameStateV2, rng: RngLike, day: number, v: ModelVersion, trait: TraitId, family: ToolFamily, base: KindBase, depth: number, occasion: ReadOccasion, shift = 0): number {
+  const { o } = read(s, rng, v, trait, family, base.truth, depth, occasion, shift);
   const pen = penaltyBelief(s, aligned(s, v), trait, family, measuredOom(s, v));
   storeReading(s, v, trait, { day, source: `${occasion}/${family}`, reading: o, noise: readingSigma(base.believed, depth, occasion), pHat: pen.p, sdP: pen.sd });
   return o;

@@ -4,21 +4,15 @@
 import { TECHNIQUE_BY_ID } from '../../../data/v2/techniques';
 import { CRITICAL_TRAITS, TRAIT_BY_ID } from '../../../data/v2/traits';
 import { chanceCertainty, type Certainty } from '../core/certainty';
-import { safetyLabour } from '../departments/workfit';
 import { alignmentEvalView } from './alignmentEvals';
 import { clamp01, RED_FLAG_TRAITS, versionById } from './common';
-import { believedPenalty, combineTools } from './detection';
-import { coverageOf, familyOf, instrumentName, instrumentReads, instrumentStrength, instruments, programmeOf } from './instruments';
-import { CASE_WORK, INV_FTE, INV_MAX_DAYS, caseDailyWork, caseDays, caseH100e, defaultTools, ownedTools } from './investigations';
-import { caseComputeScale } from './lineProjects';
-import { oomOfLevel } from '../core/capScale';
+import { familyOf, instrumentName, instrumentReads, instruments } from './instruments';
 import { trustLine, trustOf } from './trusted';
 import type { GameStateV2, InstrumentKind, ModelVersion, ToolFamily, TraitBelief, TraitId } from '../types';
 import { SD_MAX, deBiased, evidenceWeights } from './beliefs';
-import { alignOf, aligned, type AlignedVersion } from './align';
+import { alignOf, type AlignedVersion } from './align';
 
 const Z90 = 1.64;
-const r3 = (x: number) => Math.round(x * 1000) / 1000;
 
 // ───────────────────────────── alignment evals in player words ─────────────────────────────
 
@@ -60,11 +54,11 @@ export function testsVsUse(v: Pick<AlignedVersion, 'beliefs' | 'evals'>): TestsV
 // ───────────────────────────── evidence per trait ─────────────────────────────
 
 /** Where a reading came from, in player kinds. */
-export type EvidenceKind = 'start' | 'tests' | 'reasoning' | 'internals' | 'formal' | 'realUse' | 'case' | 'external';
+export type EvidenceKind = 'start' | 'tests' | 'reasoning' | 'internals' | 'formal' | 'realUse' | 'look' | 'external';
 const FAMILY_KIND: Record<string, EvidenceKind> = { BB: 'tests', COT: 'reasoning', WB: 'internals', OR: 'formal' };
 export function evidenceKind(source: string): EvidenceKind {
   if (source.startsWith('monitor/')) return 'realUse';
-  if (source === 'case' || source.startsWith('case/')) return 'case';
+  if (source.startsWith('look/')) return 'look';
   if (source.startsWith('external/')) return 'external';
   return FAMILY_KIND[source.split('/')[1] ?? ''] ?? 'tests';
 }
@@ -107,7 +101,7 @@ function sourceName(s: GameStateV2, v: ModelVersion, source: string, kind: Evide
   }
   if (parts[0] === 'suite') return suiteName(s, kind, parts[1] ?? '');
   if (kind === 'realUse') return ['Real-use logs', `monitors on its work · ${REAL_USE_PART[FAMILY_KIND[parts[1] ?? '']] ?? 'behaviour'}`];
-  if (kind === 'case') return source === 'case' ? ['Case verdict', 'a case on this model'] : ['Case readings', 'instruments in a case on this model'];
+  if (kind === 'look') return ['Deep look', 'every instrument you own, in a deep look on this model'];
   return kind === 'external' ? ['External evaluation', 'outside evaluators'] : ['Tests', 'your test suite'];
 }
 export function traitEvidence(s: GameStateV2, v: ModelVersion, trait: TraitId): TraitEvidence {
@@ -190,24 +184,3 @@ function trustWhy(why: string): string {
   return why;
 }
 
-// ───────────────────────────── a case on one trait ─────────────────────────────
-
-/** What a case on one trait of a model would take and read (the Open case preview's numbers: believed reliability at the
- *  measured level, days at the engineers asked, compute at the default 5% of the safety pool). Home: SAFETY › Model,
- *  evidence drawer · L2. Unit: days · engineers · H100e · %. Basis: B·fc. The belief range after a verdict is not given:
- *  the engine's preview has none for a benign verdict (DATA-c.md NEW). */
-export interface TraitCase { trait: TraitId; fte: number; days: number; done: number; h100e: number; reliability: number; instruments: string[]; kinds: number; aiShare: number }
-export function traitCase(s: GameStateV2, v: ModelVersion, trait: TraitId, fte = 10, computeShare = 0.05): TraitCase {
-  const f = Math.max(INV_FTE[0], Math.min(INV_FTE[1], fte));
-  const tools = ownedTools(s, defaultTools(s, [trait]));
-  const scale = caseComputeScale(s, computeShare);
-  const perDay = caseDailyWork(s, f, scale);
-  const L = v.evals.measuredL ?? 0;
-  const x = oomOfLevel(s.hidden.timeline, L); // the public level scale
-  const rel = combineTools(tools.map((t) => ({ agenda: programmeOf(t), d: coverageOf(t, trait) * instrumentStrength(s, t, x, true) * believedPenalty(s, aligned(s, v), trait, familyOf(t), L) })));
-  const { days, done } = caseDays(perDay, CASE_WORK);
-  return {
-    trait, fte: f, days: Math.min(days, INV_MAX_DAYS), done, h100e: caseH100e(s, computeShare * scale), reliability: r3(rel),
-    instruments: tools.map(instrumentName), kinds: new Set(tools.map(familyOf)).size, aiShare: safetyLabour(s).exp.A,
-  };
-}

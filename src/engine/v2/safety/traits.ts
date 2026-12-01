@@ -7,6 +7,7 @@
 // Nodes are visited in topological order S → L → A → B (data/v2/traits.ts TRAIT_ORDER).
 import { LOCKDOWN_COLLUSION_MULT, lockdownOn } from './safeguards';
 import { EDGES } from '../../../data/v2/edges';
+import { LOOK_DEPTH } from '../../../data/v2/agendas';
 import { TRAIT_BY_ID, TRAIT_IDS, TRAIT_ORDER, TRAIT_START } from '../../../data/v2/traits';
 import { REFERENCE_BASE, RL_BUDGET } from '../../../data/v2/runDesign';
 import { againstOf, cotResist, type EffView, type FamilyMap, type MethodQ } from '../core/traitInputs';
@@ -827,7 +828,7 @@ function applyPostRun(r: RunSubject): void {
   probeGoodhart(al, steer);
   trainAgainstDetectors(s, ctx.rng('safety'), version, post);
   // Heavy safety training asks for a deep look at the new model (a record for D3; no hidden audit reading).
-  if (post.safety === 'heavy') s.player.safety.deepLooks.push({ day: s.time.day, versionId: version.id, traits: ['AF', 'SCHEME'], why: 'heavy safety training' });
+  if (post.safety === 'heavy') s.player.safety.lookAsks.push({ day: s.time.day, versionId: version.id, traits: ['AF', 'SCHEME'], why: 'heavy', depth: LOOK_DEPTH.heavy });
 }
 
 /** The traits a run's methods act on (an edge into them is moderated by a method of the run): the lab knows their strength

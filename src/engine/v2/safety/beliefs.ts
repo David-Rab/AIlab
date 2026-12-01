@@ -29,10 +29,10 @@ export const P_HAT_MIN = 0.05;
 
 /** The kind a reading went through (its channel): the instrument family ('BB' behavioural tests, 'COT' reasoning
  *  reading, 'WB' internals, 'OR' formal), whatever the occasion, since a live monitor reading reasoning shares the
- *  reasoning reader's penalty and its error; 'case' for a case verdict. */
-export type BeliefChannel = ToolFamily | 'case';
+ *  reasoning reader's penalty and its error. */
+export type BeliefChannel = ToolFamily;
 export function channelOf(e: Pick<BeliefEvidence, 'source'>): BeliefChannel {
-  return e.source === 'case' ? 'case' : (e.source.split('/')[1] as ToolFamily);
+  return e.source.split('/')[1] as ToolFamily;
 }
 
 /** One reading de-biased: y (on the trait's scale), s (its random noise), rel = sd_p / p̂ (its kind's relative systematic

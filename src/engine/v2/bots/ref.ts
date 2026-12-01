@@ -52,7 +52,7 @@ import { believedResultThreat, believedSabotage, itemTerms } from '../safety/cov
 import { WORK_TYPES } from '../../../data/v2/workTypes';
 import { safetyAgentVersion } from '../safety/agents';
 import { footholdView } from '../safety/footholdDetection';
-import { caseRoom } from '../safety/investigations';
+import { DEEP_LOOK } from '../../../data/v2/agendas';
 import { gOfLevel, gV0 } from '../core/capScale';
 import { missingNeeds, nodeKnown, optionLocked } from '../models/tree';
 import { suiteRef, unbuiltSuiteFamilies } from '../models/suites';
@@ -154,12 +154,12 @@ export function refAlignShare(year: number, c: RefBotSettings = DEFAULT_REF): nu
 /** RD-A05a: the lab's safety compute = its three allocation lines (safety research, monitors, safety agents). */
 const safetyTotal = (sp: ComputeSplit) => sp.safety + sp.monitors + safetyAgents(sp);
 
-/** Share of the safety compute that is not safety research: the monitors' used compute and open investigations. */
+/** Share of the safety compute that is not safety research: the monitors' used compute and the open deep looks'. */
 function safetyReserved(s: GameStateV2): number {
   const sp = s.player.split;
   const tot = safetyTotal(sp);
   if (tot <= 0) return 0;
-  const inv = s.player.safety.investigations.filter((i) => !i.outcome).reduce((a, i) => a + i.computeShare, 0);
+  const inv = s.player.safety.looks.reduce((a, l) => a + (l.end ? 0 : DEEP_LOOK.compute), 0);
   return (monitorBudget(s).used + Math.min(1, inv) * sp.safety) / tot;
 }
 
@@ -167,7 +167,7 @@ function safetyReserved(s: GameStateV2): number {
  * S5R: RefBot's safety compute share. Its safety research (line experiments + safety agents) takes the alignment share
  * of the research the reference lab runs, a/(1 − a) × (experiments + agents of shareRef), the table's experiments and
  * automation rows (alignment's share of the synthetic-data row is training data: the post-training design, not the
- * safety pool); the pool adds the monitors' and investigations' share on top. 2026: 0.03/0.97 × 10% ≈ 0.31% of compute
+ * safety pool); the pool adds the monitors' and deep looks' share on top. 2026: 0.03/0.97 × 10% ≈ 0.31% of compute
  * on safety research (before S5R: ≈ 1.7%, five times the source), Q4 2027 ≈ 1.3%. SAFMECH: the monitors take the
  * source's monitoring spend (refMonitors: 1/20 of the watched fleets' compute, AI 2027's compute forecast) out of
  * the pool, which grows by it.
@@ -806,27 +806,16 @@ export function refTrusted(s: GameStateV2, api: EngineApi, c: RefBotSettings = D
   if (Math.abs(t - s.player.policies.trustedToAI) > 1e-9) tryAct(s, api, 'agents.trusted', { share: t });
 }
 
-/** F5 footholds: safety research engineers RefBot puts on a case on a suspected foothold [D] (INV_FTE's 15-person
- *  default); it opens one only when that many are free, so a case never displaces patches or another case. */
-export const FOOTHOLD_CASE_FTE = DEFAULT_REF.footholdCaseFte;
-
 /**
- * F5: RefBot's foothold policy (E8 found it never investigated one). Weekly, on the lab's foothold view (suspected,
- * located; never hidden ones): a suspected foothold with a model to examine gets a case on that model and the act's main
- * trait when FOOTHOLD_CASE_FTE safety research engineers are free (the case costs only their time); a located one is
- * removed (Respond › Remove foothold: engineers for 2–4 weeks, internal agents off for ≤ 7 days).
+ * F5: RefBot's foothold policy. Weekly, on the lab's foothold view (located; never hidden ones): a located one is removed
+ * (Respond › Remove foothold: engineers for 2–4 weeks, internal agents off for ≤ 7 days). A suspected one needs nothing:
+ * a deep look on it runs by itself (safety/deepLooks.ts).
  */
-export function refFootholds(s: GameStateV2, api: EngineApi, c: RefBotSettings = DEFAULT_REF): void {
+export function refFootholds(s: GameStateV2, api: EngineApi): void {
   if (s.time.day % 7 !== 4) return;
   const fv = footholdView(s);
-  if (!fv.suspected && !fv.located) return;
-  for (const r of fv.rows) {
-    if (r.status === 'detected') tryAct(s, api, 'safety.respond', { kind: 'removeFoothold', footholdId: r.id });
-    if (r.status !== 'suspected' || !r.caseVersionId || !r.caseTrait) continue;
-    const open = s.player.safety.investigations.some((i) => !i.outcome && i.target.kind === 'trait' && i.target.versionId === r.caseVersionId && i.target.trait === r.caseTrait);
-    if (open || caseRoom(s, c.footholdCaseFte) < c.footholdCaseFte - 1e-9) continue; // only a fully staffed case
-    tryAct(s, api, 'safety.investigate', { versionId: r.caseVersionId, trait: r.caseTrait, fte: c.footholdCaseFte });
-  }
+  if (!fv.located) return;
+  for (const r of fv.rows) if (r.status === 'detected') tryAct(s, api, 'safety.respond', { kind: 'removeFoothold', footholdId: r.id });
 }
 
 /** RefBot's reference-play options: only the safety compute share (S5R). */
@@ -844,7 +833,7 @@ export function refAct(
   staffLines(s, api, lines);
   answerFramework(s, api);
   refTrusted(s, api, c);
-  refFootholds(s, api, c);
+  refFootholds(s, api);
   refPlay(s, api, o);
   refSafetyAgents(s, api, c);
   refMonitors(s, api, c);

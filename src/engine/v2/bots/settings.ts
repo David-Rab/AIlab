@@ -114,8 +114,6 @@ export interface RefBotSettings {
   trustSabMax: number;
   /** bots.ref.refTrusted.step: the Trusted to AI share moves in steps of this size. */
   trustStep: number;
-  /** bots.ref.FOOTHOLD_CASE_FTE: safety research engineers put on a foothold case. */
-  footholdCaseFte: number;
   /** No registry id (finance/plan.ts REF_AUTOPILOT): the finance autopilot options the bot runs. */
   autopilot: AutopilotOpts;
 }
@@ -176,7 +174,6 @@ export const DEFAULT_REF: RefBotSettings = {
   trustOversight: [0.4, 0.8],
   trustSabMax: 0.1,
   trustStep: 0.1,
-  footholdCaseFte: 15,
   autopilot: REF_AUTOPILOT,
 };
 

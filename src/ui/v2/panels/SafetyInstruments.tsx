@@ -390,10 +390,10 @@ function Disagreements({ s, id, name }: { s: GameStateV2; id?: string; name: str
         <div className="t3 sm sfi-last">Last one</div>
         <Tip as="div" content={tip(d.last)}>
           <div className="sfi-dl"><span><b className="w">{d.last.model} · {tname(d.last.trait)}</b> <span className="t3">· {date(s, d.last.day)}</span></span>
-            <span className="row-i">{line(d.last)}<span className="sp" /><Ref id="investigation" to={CASES}>Open case</Ref></span></div>
+            <span className="row-i">{line(d.last)}<span className="sp" /><Ref id="investigation" to={CASES}>Deep looks</Ref></span></div>
         </Tip>
       </>}
-      {d.onModel.length > 0 && <div className="row-i">{d.onModel.length > 2 && <Tip content={() => <TipCard title={<>Disagreements on {name}</>} rows={d.onModel.map((x) => ({ label: `${tname(x.trait)} · ${date(s, x.day)}`, value: `${F.pct(x.a.reading)} vs ${F.pct(x.b.reading)}` }))} />}><span className="t3 sm">+{d.onModel.length - 2} more on {name}</span></Tip>}<span className="sp" /><Ref id="investigation" to={CASES}>Open case</Ref></div>}
+      {d.onModel.length > 0 && <div className="row-i">{d.onModel.length > 2 && <Tip content={() => <TipCard title={<>Disagreements on {name}</>} rows={d.onModel.map((x) => ({ label: `${tname(x.trait)} · ${date(s, x.day)}`, value: `${F.pct(x.a.reading)} vs ${F.pct(x.b.reading)}` }))} />}><span className="t3 sm">+{d.onModel.length - 2} more on {name}</span></Tip>}<span className="sp" /><Ref id="investigation" to={CASES}>Deep looks</Ref></div>}
     </Card>
   );
 }

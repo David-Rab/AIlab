@@ -339,12 +339,6 @@ export const PARAMS_CORE = defineParams([
     value: 0.1, unit: 'share of safety work', ...BOT, kind: 'untagged',
     evidence: 'no tag; ref.ts:709-710 "(oversight − 0.4) ÷ 0.4 clamped to 0–1 in steps of 0.1"',
   },
-  {
-    id: 'bots.ref.FOOTHOLD_CASE_FTE',
-    ref: { kind: 'export', module: 'src/engine/v2/bots/settings.ts', symbol: 'DEFAULT_REF', path: ['footholdCaseFte'] },
-    value: 15, unit: 'safety research engineers', ...BOT, kind: 'designer',
-    evidence: 'ref.ts:723-725 "safety research engineers RefBot puts on a case on a suspected foothold [D] (INV_FTE\'s 15-person default)"',
-  },
   // ───────────────────────────── bots/mixed.ts ─────────────────────────────
   {
     id: 'bots.mixed.LOTTERY',
