@@ -11,7 +11,7 @@ export const capex2xBot: BotPolicy = {
   act(s, api) {
     setRestraintLevels(s, api, 'standard', 'standard');
     refPlay(s, api);
-    answerFramework(s, api); // RefBot's old E17 Continue
+    answerFramework(s, api); // the old E17 Continue
     financeAutopilot(s, CAPEX2X_AUTOPILOT);
   },
   decide(s, d) {
