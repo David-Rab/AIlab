@@ -13,7 +13,6 @@
 import { disclosureStep } from './responses';
 import { approvalPush, PUBLIC } from '../world/public';
 import { ACTS, drawSeverity, type ActId } from '../../../data/v2/danger';
-import { bestPlayerVersion } from '../models/labs';
 import type { Deployment, EngineSystem, GameStateV2, Incident, ModelVersion, RngLike, SystemCtx, TraitId } from '../types';
 import { flagNum, newIncidentId, pushIncident, setFlag, versionById } from './common';
 import { internalFleets } from '../departments/agents';
@@ -195,14 +194,4 @@ export const incidentsSystem: EngineSystem = {
     tickTimers(s, ctx, rng);
   },
 };
-
-/**
- * Containment at ASI of the player's internal fleet, for WS4's ASI resolution (§5.2 `Cont`): the containment part of the
- * takeover row's stop at the best model's internal place (TRUE). Engine only.
- */
-export function containAtAsi(s: GameStateV2): number {
-  const v = bestPlayerVersion(s);
-  const d = s.player.deployments.find((x) => x.channel === 'internal' && x.status !== 'withdrawn');
-  return v && d ? stopAt(siteStop(s, d, v, TRUTH), stopActOf('TAKEOVER'), false).contain : 0;
-}
 

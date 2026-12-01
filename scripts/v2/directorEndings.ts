@@ -17,7 +17,7 @@
 // E4: the pacing limits are per-tick invariants; the spam fires the same crises each day, so one seed already sees ~30
 // crises (check: > 50 in all); 3 seeds in full.
 import { setControl } from '../../src/engine/v2/safety/safeguards';
-import { asiControl } from '../../src/engine/v2/safety/control';
+import { storeEndCheck } from '../../src/engine/v2/safety/control';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { TRAIT_IDS, TRAIT_START } from '../../src/data/v2/traits';
@@ -282,7 +282,7 @@ const load = (i: number) => deserialize(fixtures[i]);
     }
     // Lost on every seed: θ_w at its floor (a takeover); for a contested ASI at 0.9 x the exposure, so the containment share
     // 1 − θ_w/E (resolveAsi) is one the lab's control can cover.
-    if (bad) pinTolerance(s, contain ? Math.max(0.05, 0.9 * (asiControl(s)?.exposure ?? 0.5)) : 0.05);
+    if (bad) pinTolerance(s, contain ? Math.max(0.05, 0.9 * (storeEndCheck(s)[0]?.exposure ?? 0.5)) : 0.05);
   }
   const missing = cached('directorEndings-e5', { endings: Object.keys(setups), maxSeed: 3, days: 3, v: 2 }, ME, () => {
   const missing: string[] = [];

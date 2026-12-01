@@ -1136,6 +1136,8 @@ export interface SafetyDept {
   /** Model v3 E9 (MODEL-V3 §11.4): effective control of the lab's AI, refreshed daily (safety/control.ts). `level` and
    *  `exposure` are hidden; the player sees `believed` (controlView). */
   effectiveControl: EffectiveControl;
+  /** The end check (SPEC-HARM §2.6), stored daily by safety (safety/control.ts); endings and the epilogue read it. */
+  endCheck: EndCheck;
   /** SR-09: validation jobs (plant behaviour in a test copy of a model, count what an instrument finds) in queue order,
    *  and the default policy "validate instruments on each new internal model" (on by default); `lastModel` = the
    *  internal model the policy last queued for. Optional on other labs' departments. */
@@ -1226,6 +1228,23 @@ export interface EffectiveControl {
   lowest: number;
   /** Visible: the lab's estimate from its belief estimates, measured levels and the footholds it knows of. */
   believed: number;
+}
+
+/** One row of the end check: the takeover row on the truth view for a candidate model: exposure = Mis · (1 + F) ·
+ *  (1 − stop); `contain` = the containment part of its stop. */
+export interface EndRow { versionId: string; mis: number; F: number; stop: number; contain: number; exposure: number }
+/** The end check (SPEC-HARM §2.6), refreshed daily. Hidden (engine only: endings read it). */
+export interface EndCheck {
+  /** θ_w: the exposure this world tolerates. */
+  theta: number;
+  /** The candidates: the best model first, then each running internal fleet's model. */
+  rows: EndRow[];
+  /** The best model's player containment at ASI (its row's containment + the gatekeeper and AG10 bonuses). */
+  contain: number;
+  /** Each active escaped copy's row (stop 0, F = its own size term). */
+  copies: { id: string; versionId: string; mis: number; F: number; exposure: number }[];
+  /** The escaped copy that takes control today (≥ copyActs copies, exposure above θ, the lab's frontier at SAR). */
+  rogue?: { versionId: string; day: Day };
 }
 
 /** A research line (R8): its projects are tree nodes worked by safety science teams; staffing lives on the teams. */
@@ -1410,6 +1429,8 @@ export interface SecurityState {
   /** Escaped copy of a player model (E25 / 'rogue' ending), and how the hunt for it goes (E25 choices). */
   loose?: { day: Day; versionId: string; mis: number };
   hunt?: 'loud' | 'quiet' | 'public';
+  /** How the hunt ended today (endings set it; safety resolves the escaped copy's foothold and clears it). */
+  huntEnd?: 'captured' | 'quiet';
   /** Open internal whistleblower report (E18) and its fix-or-escalate deadline. */
   internalReport?: { day: Day; deadline: Day };
   /** Spy multiplier after purges (recovers over a year), and whether China's spies were purged (E-china). */
