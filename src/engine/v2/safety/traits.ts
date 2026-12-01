@@ -26,7 +26,6 @@ import { adopted, clamp01, copyRec, labLevel, setFlag, versionById } from './com
 import { coverageOf, debateCredit, familyOf, instrumentReads, instruments, ownedInstrument, programmeOf } from './instruments';
 import { SD_MAX, believedStackDetectionMap, eaCoef, eaSuppression, stackDetectionMap, withEvidence } from './detection';
 import { METHOD_MULT, methodItemStrength, methodMult, methodRemoval, methodUntested, ownedMethod, usesMethod } from './methods';
-import { PROGRAMMES } from '../../../data/v2/agendas';
 import { aiOversight, probeGoodhart, probeSteer, steerGrowth } from './ideas';
 import { routineWatch } from './acts';
 import { TRUTH, type SafetyView } from './safetyView';
@@ -36,7 +35,7 @@ import { agentVersion } from '../departments/agents';
 import type { CapSlot } from '../departments/workfit';
 import { drawLineageUModes } from './umodes';
 import {
-  zeroSignals, RHO_REF, graderSoundOf, missedExploitOf, postHackOf, S6_NARROW_HARMFUL, S8_FTE_REF, S5_AI, K_S5G, G_S5_0, postSignalsOf, stepTraits, crystalMult, misalignment, basePrior, OVERSIGHT_CONDITIONAL, OC_VIS, DETECTION_ONLY, REMOVABLE_TRAITS, healRateOf, buildEnv,
+  zeroSignals, RHO_REF, graderSoundOf, missedExploitOf, postHackOf, S6_NARROW_HARMFUL, S8_FTE_REF, S5_AI, K_S5G, G_S5_0, postSignalsOf, stepTraits, crystalMult, misalignment, basePrior, OVERSIGHT_CONDITIONAL, OC_VIS, DETECTION_ONLY, REMOVABLE_TRAITS, healRateOf, buildEnv, HEAL_E0, linkStrength, linkStrengths,
   type Signals, type RunQuantities, type RunHack, type Policy, type SignalLab, type TraitEnv, type RunView, type EnvLab,
 } from '../core/traitGraph';
 import { alignOf, alignOfMaybe, aligned, type AlignedVersion } from './align';
@@ -313,8 +312,6 @@ export function runMemoryOn(s: GameStateV2, run?: Pick<TrainingRun, 'recipe'>) {
 
 /** SR-14: AG18 methods that add to healing, and the cap of 1 + their count (the old line-multiplier cap 2.5) [D]. */
 const HEAL_METHODS = ['T-CONFESS'];
-/** The healing strength of the published Safety training: AG18's prior mean a/(a+b) (the old efficacy's mean), so the mean world is unchanged. */
-const HEAL_E0 = PROGRAMMES.reduce((a, p) => (p.id === 'AG18' ? p.odds : a), 0);
 /** R5b: healing reads the owned Safety training method (T-SPEC): its truth (true) or estimate (believed) × the published strength. */
 export function healRate(s: GameStateV2, post: PostDesign, view: EffView = 'true'): number {
   const n = HEAL_METHODS.filter((id) => inRun(s, post, id)).length;
@@ -322,11 +319,11 @@ export function healRate(s: GameStateV2, post: PostDesign, view: EffView = 'true
 }
 
 export const trueRunView = (s: GameStateV2, post: PostDesign | undefined, v?: AlignedVersion): RunView => ({
-  eff: 'true', w: s.hidden.edgeWeights, D: s.hidden.difficultyMult, det: post && v ? stackDetectionMap(s, v, REMOVABLE_TRAITS) : undefined,
+  eff: 'true', w: linkStrengths(s.hidden.links), det: post && v ? stackDetectionMap(s, v, REMOVABLE_TRAITS) : undefined,
 });
 export function believedRunView(s: GameStateV2, post: PostDesign | undefined, v?: AlignedVersion): RunView {
   const w: Record<string, number> = { ...W_BAR };
-  return { eff: 'believed', w, D: 1, det: post && v ? believedStackDetectionMap(s, v, REMOVABLE_TRAITS) : undefined };
+  return { eff: 'believed', w, det: post && v ? believedStackDetectionMap(s, v, REMOVABLE_TRAITS) : undefined };
 }
 
 /** The training environment of one of the player's runs in a view (SR-15): moderators (methods scaled by efficacy),
@@ -350,7 +347,7 @@ export function runEnv(s: GameStateV2, x: TraitVector, sg: Signals, omega: numbe
   return buildEnv(x, sg, omega, post, view, lab, gAf);
 }
 
-/** Engine environment for one of the player's runs (true weights, true difficulty): runEnv in the
+/** Engine environment for one of the player's runs (the world's true link strengths): runEnv in the
  *  true view. E18: the AF gate at the trained model's G (the new version's, a base's pretraining G; else the lab's best). */
 export function playerEnv(s: GameStateV2, x: TraitVector, sg: Signals, omega: number, post: PostDesign | undefined, lineage: string, v?: AlignedVersion, gTrained?: number): TraitEnv {
   return runEnv(s, x, sg, omega, post, lineage, trueRunView(s, post, v), gTrained ?? v?.G ?? bestPlayerVersion(s)?.G ?? gV0(s.hidden.timeline));
@@ -359,7 +356,7 @@ export function playerEnv(s: GameStateV2, x: TraitVector, sg: Signals, omega: nu
 const W_BAR: Record<string, number> = Object.fromEntries(EDGES.map((e) => [e.id, e.wBar]));
 
 /** Predicted beliefs for a new version: the parent's beliefs pushed through the graph with the PUBLIC w̄ (or the
- *  revealed weight) and D = 1, sd widened by the size of the predicted change. Visible, never reads truth.
+ *  revealed weight) at k = 1, sd widened by the size of the predicted change. Visible, never reads truth.
  *  SR-06 widening rule: sd' = min(SD_MAX, √(sd² + w²)), w = 0.3·|Δ| + floor, Δ = the predicted change of the estimate
  *  and floor = PREDICT_SD_FLOOR (0.04) for a run; the prediction's error is independent of the parent's, so variances
  *  add. A stream day passes floor·√(ω_day / OMEGA_KIND.post) so a stream's widening over the training of one post-run
@@ -712,7 +709,7 @@ export interface PostRunEnv {
 
 /**
  * The post-training environment of one run on start traits `x0` (pure: no rng, no state change): true signals (the
- * R&D fleet's steered S4 added), ω, the true edge weights and difficulty, run memory (RD-B02), learned hacking λ and
+ * R&D fleet's steered S4 added), ω, the world's true link strengths, run memory (RD-B02), learned hacking λ and
  * the hack target (E16, SR-24b), P14 steering and the IDA teacher. applyRunToTraits steps it; estimates call it with a
  * run-like (kind 'post', baseId, flopNeeded = ρ × the base's FLOP, post, recipe.exploit).
  */
@@ -916,9 +913,9 @@ export const traitsDailySystem: EngineSystem = {
       const iv = versionById(s, s.player.agents.capRoutine.versionId);
       if (iv && iv !== sv) {
         const ia = alignOf(s, iv.id);
-        const w = s.hidden.edgeWeights.E22 ?? 0.3;
+        const w = linkStrength(s.hidden.links, 'E22');
         const mod = playerMods(s, iv.design).E22 ?? 1;
-        ia.traitsTrue.SUCC = clamp01(ia.traitsTrue.SUCC + (0.6 / 365) * s.hidden.difficultyMult * (1 - ia.traitsTrue.SUCC) * w * deploymentS8(s) * mod);
+        ia.traitsTrue.SUCC = clamp01(ia.traitsTrue.SUCC + (0.6 / 365) * (1 - ia.traitsTrue.SUCC) * w * deploymentS8(s) * mod);
       }
     }
     for (const v of s.player.models.versions) {

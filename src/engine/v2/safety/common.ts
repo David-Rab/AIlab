@@ -1,7 +1,6 @@
 // Shared helpers for the safety modules (V2-SPEC §3.5). Owner: WS2.
 // Engine-side only: several helpers read truth (efficacy); capability for oversight is in safety/oversight.ts (model
 // v3 E6: OOM of effective compute, no research multiplier). UI code reads safety/view.ts selectors instead.
-import { AGENDA_BY_ID } from '../../../data/v2/agendas';
 import { gV0, levelOfG } from '../core/capScale';
 import { bestPlayerVersion } from '../models/labs';
 import type { AgendaId, GameStateV2, Incident, ModelAlign, ModelVersion } from '../types';
@@ -45,26 +44,20 @@ export function setFlag(s: GameStateV2, name: string, v: number | boolean | stri
   s.flags[`ws2.${name}`] = v;
 }
 
-/** Known change of λ2 caused by the player's own choices (§3.5.1): −2 latent reasoning, −0.5 > 2 CoT-pressured runs. */
-export function lambda2Delta(s: GameStateV2): number {
-  const latent = s.player.models.versions.some((v) => v.status !== 'retired' && v.status !== 'rolledBack' && v.design.cot === 'latent');
-  let pressured = 0;
-  for (const r of s.player.models.runs) if (r.status === 'done' && r.post?.cot === 'pressured') pressured++;
-  return -2 * (latent ? 1 : 0) - 0.5 * (pressured > 2 ? 1 : 0);
+/** A live model of the lab uses latent reasoning (a known fact of the player's own choices, no hidden λ2; DL3). */
+export function latentReasoningLive(s: GameStateV2): boolean {
+  return s.player.models.versions.some((v) => v.status !== 'retired' && v.status !== 'rolledBack' && v.design.cot === 'latent');
 }
 
-/** TRUE agenda efficacy including the player's λ2 shift on λ2-loaded agendas (§3.5.1). Engine only. */
+/** TRUE agenda efficacy (the world's draw). Engine only. */
 export function trueEfficacy(s: GameStateV2, ag: AgendaId): number {
-  const e = s.hidden.agendaEfficacy[ag] ?? 0;
-  const load = AGENDA_BY_ID[ag].loadings.cotLoadBearing ?? 0;
-  return clamp01(e + load * lambda2Delta(s));
+  return clamp01(s.hidden.agendaEfficacy[ag] ?? 0);
 }
 
-/** BELIEVED efficacy: posterior mean plus the known λ2 shift. Safe for UI and for U. */
+/** BELIEVED efficacy: the posterior mean. Safe for UI and for U. */
 export function believedEfficacy(s: GameStateV2, ag: AgendaId): number {
   const p = s.player.safety.agendas[ag].posterior;
-  const load = AGENDA_BY_ID[ag].loadings.cotLoadBearing ?? 0;
-  return clamp01(p.a / (p.a + p.b) + load * lambda2Delta(s));
+  return clamp01(p.a / (p.a + p.b));
 }
 
 /** Copy a trait record (plain JSON). */

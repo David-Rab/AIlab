@@ -279,7 +279,7 @@ export interface TimelineWorld {
   h0: number; hSC: number; T: number; growth: 'super' | 'exp' | 'sub'; decay: number;
   g0: number; cs: number; base0: number; share: number; pEx: number; sEx: number;
   G: [number, number, number]; p0: number; aifm: boolean; sarSpeed?: number;
-  computeElasticity: number; computeGrowth: number; alignDifficulty: number; doomThreshold: number;
+  computeElasticity: number; computeGrowth: number;
   neuraleseBoost: number;
   // v2 additions
   /** Production-function parameters (research/13 §1.4). The player and the other labs (model v3 F1) read only the CES
@@ -310,22 +310,21 @@ export interface ProdParams {
   m2b: number; // taste top/median (3.25 / 3.7)
 }
 
-/** Six safety world latents, standard normal (research/14 §1.1). */
-export interface SafetyLatents {
-  legibility: number; // λ1
-  cotLoadBearing: number; // λ2 (player-modified by latent reasoning, §3.5.1)
-  verificationAdvantage: number; // λ3
-  benignGeneralization: number; // λ4
-  formalizability: number; // λ5
-  schemingDefault: number; // λ6
+/** DL3 (design/safety/SPEC-DIALS.md §3.2): the world's links. `k` is the one shared link factor (the old six latents and
+ *  the difficulty multiplier folded: ln k ~ N(−2·K_LOG_SCALE·s, K_LOG_SCALE·√2) by the alignment level's shift s, clamped);
+ *  `w` the per-link draws w_e = w̄_e · clamp(exp(N(0, σ_grade · 0.5)), ½, 2). A link's strength is w_e · k^a_e
+ *  (core/traitGraph.ts linkStrength, a_e in data/v2/edges.ts LINK_K_EXP). Hidden: the lab learns k only through results. */
+export interface WorldLinks {
+  k: number;
+  w: Record<string, number>;
 }
 
 export interface HiddenWorld {
   timeline: TimelineWorld;
-  latents: SafetyLatents;
   agendaEfficacy: Record<AgendaId, number>; // e ∈ [0,1]
   paradigmSuccess: Record<ParadigmId, boolean>; // drawn at start; revealed when the project resolves
-  edgeWeights: Record<string, number>; // edge id (E01..E26) -> realised w for this world
+  links: WorldLinks;
+  /** The loss threshold's centre: 0.40, or U(0.30, 0.50) when the alignment level is unknown (data/v2/danger.ts THETA_PRIOR). */
   doomThreshold: number;
   /** Model v3 E9: the world's tolerance noise ε_w ~ Logistic(0, 0.06) (a hash of the seed, no stream draw): control is
    *  lost when exposure > doomThreshold + ε_w (safety/control.ts lossThreshold). */
@@ -336,7 +335,6 @@ export interface HiddenWorld {
   /** CP3i / RF-S10: per run method, its hidden strength q ~ U[0, 2] (1 = as tested) on models well above the capability
    *  its source tested (a hash of the seed; safety/methods.ts methodStrength). Hidden: the lab knows only the range. */
   methodScale: Record<string, number>;
-  difficultyMult: number; // D_w = exp(0.35(λ6−λ4)) × align preset (§3.5.4)
   rivalPostures: Record<LabId, SafetyPosture>;
   chinaPosture: SafetyPosture;
 }
@@ -2609,7 +2607,7 @@ export interface EndingV2 {
 
 export interface RngLike {
   float(): number; range(lo: number, hi: number): number; chance(p: number): boolean;
-  normal(mean?: number, sd?: number): number; lognormal80(p10: number, p90: number): number;
+  normal(mean?: number, sd?: number): number;
   beta(a: number, b: number): number; pick<T>(xs: readonly T[]): T;
   weighted<T>(xs: readonly { item: T; weight: number }[]): T;
 }

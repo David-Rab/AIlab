@@ -18,8 +18,8 @@
 //            ε_w ~ Logistic(0, 0.06) is drawn once per world (hidden.toleranceNoise), so with no oversight and no
 //            footholds P(loss | Mis) over worlds equals v1's σ((Mis − doomThreshold)/0.06), but no ending rolls it.
 // Growth once control is low (hash draws only: no named RNG stream moves):
-//   · an escaped copy acquires compute: size × 2 per 30 d · (Mis/0.4) · D_w · (1 − cyber defence), ≤ 16 copies;
-//   · a hidden compute reservation grows 1/60 of itself per day × its lineage's exposure × D_w, ≤ the agent pool;
+//   · an escaped copy acquires compute: size × 2 per 30 d · (Mis/0.4) · k · (1 − cyber defence), ≤ 16 copies;
+//   · a hidden compute reservation grows 1/60 of itself per day × its lineage's exposure × k (the world's link factor), ≤ the agent pool;
 //   · a backdoor raises exfiltration odds: its reach bypasses weight security and containment (incidents.ts);
 //   · an escape goes unnoticed with P = 1 − C of the escaping model: a hidden copy (no alert, no hunt); its outbound
 //     traffic makes it suspected at 1/180 per day × WSL/5 (footholdDetection.ts).
@@ -94,9 +94,10 @@ function copyMis(s: GameStateV2, f: Foothold): number {
   return v ? misalignment(alignOf(s, v.id).traitsTrue) : 0;
 }
 
-/** Daily doubling rate of an escaped copy's compute (log₂ per day): (1/copyDoubling)·(Mis/misRef)·D_w·(1 − cyber defence). */
+/** Daily doubling rate of an escaped copy's compute (log₂ per day): (1/copyDoubling)·(Mis/misRef)·k·(1 − cyber defence),
+ *  k the world's link factor. */
 export function copyGrowthRate(s: GameStateV2, f: Foothold): number {
-  return (copyMis(s, f) / CONTROL.misRef) * s.hidden.difficultyMult * (1 - defenceIndex(s, 'cyber')) / CONTROL.copyDoubling;
+  return (copyMis(s, f) / CONTROL.misRef) * s.hidden.links.k * (1 - defenceIndex(s, 'cyber')) / CONTROL.copyDoubling;
 }
 
 /** Does security notice an escape of model v today? P = the lab's control of v (hash draw; no named stream moves). */
@@ -160,7 +161,7 @@ function growFootholds(s: GameStateV2, prev: EndRow[]): void {
       for (const fl of fleets) if (fl.usage > 0 && fl.v.status !== 'retired' && lineageOf(s, fl.v) === f.lineage) e = Math.max(e, prev.find((r) => r.versionId === fl.v.id)?.exposure ?? 0);
       if (e <= 0) continue;
       const pool = Math.max(0, s.player.computeOnline * ((s.player.split.routine + s.player.split.frontier)));
-      f.size = Math.min(Math.max(f.size, pool), f.size * (1 + CONTROL.hidCompGrowth * e * s.hidden.difficultyMult));
+      f.size = Math.min(Math.max(f.size, pool), f.size * (1 + CONTROL.hidCompGrowth * e * s.hidden.links.k));
     }
   }
 }

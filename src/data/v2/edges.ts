@@ -1,7 +1,9 @@
 // Trait-graph growth edges (V2-SPEC §3.5.4, research/14 §1.5). Owner: WS2.
-// Realised weights are drawn per world: w = w̄ · exp(N(0, σ_grade)), σ = .5 (A), .8 (B), 1.2 (C/D) (§2.3 step 6).
+// Realised weights are drawn per world: w = w̄ · exp(N(0, σ_grade)), σ = .5 (A), .8 (B), 1.2 (C/D) (§2.3 step 6); a link's
+// strength is w · k^a with the world's link factor k (DL3, design/safety/SPEC-DIALS.md §3.2; a = LINK_K_EXP below).
 // w̄ and grades are R14 [D] values anchored to the cited evidence. Drivers and moderators: safety/traits.ts.
 import type { SignalId, TraitId } from '../../engine/v2/types';
+import { TRAIT_BY_ID } from './traits';
 
 export type EdgeGrade = 'A' | 'B' | 'C' | 'D';
 export interface EdgeDef {
@@ -11,8 +13,6 @@ export interface EdgeDef {
   wBar: number;
   /** Grade used for the sampling σ (the worse grade when the spec gives "A/B"). */
   grade: EdgeGrade;
-  /** Multiply w̄ by exp(0.5·λ6) (E19). */
-  schemingScaled?: boolean;
   /** Added in M4: its world draw comes after §2.3 step 10, so every earlier draw keeps its value. */
   late?: boolean;
   /** One-line evidence citation shown in the trait panel (research/14 §1.5). */
@@ -66,7 +66,7 @@ export const EDGES: EdgeDef[] = [
   { id: 'E15', from: ['S4'], to: 'OBF', wBar: 0.7, grade: 'A', cite: 'Baker 2025; controllability 1.7 → 60.9%', moderator: 'monitorability pledge −50%' },
   { id: 'E17', from: ['RH', 'PERSONA'], to: 'CONCEAL', wBar: 0.4, grade: 'B', cite: 'Hacks verbalized <2%; false completion 29%', moderator: 'honesty & confession training −40%' },
   { id: 'E18', from: ['EA', 'TGAME'], to: 'SAND', wBar: 0.3, grade: 'B', cite: 'Apollo 2024 in-context sandbagging; MacDiarmid 2025: sabotaged safety code after learned hacking', moderator: 'learned hacking adds to it (inoculation ×0.15); noise injection −40%' },
-  { id: 'E19', from: ['AF', 'PROXY'], to: 'SCHEME', wBar: 0.2, grade: 'C', schemingScaled: true, cite: 'Apollo 2024: ~1% unnudged; o3 covert 13%', moderator: 'anti-scheming training −90%' },
+  { id: 'E19', from: ['AF', 'PROXY'], to: 'SCHEME', wBar: 0.2, grade: 'C', cite: 'Apollo 2024: ~1% unnudged; o3 covert 13%', moderator: 'anti-scheming training −90%' },
   { id: 'E21', from: ['S8'], to: 'COLLUDE', wBar: 0.3, grade: 'B', cite: 'Peer-shutdown sabotage 38.3% vs 8.4%', moderator: 'comms lockdown −50%' },
   { id: 'E22', from: ['S8'], to: 'SUCC', wBar: 0.3, grade: 'B', cite: 'OpenAI Sep 2026: self-propagating 58%', moderator: 'memory audits −50%' },
   { id: 'E23', from: ['SA', 'AF'], to: 'TGAME', wBar: 0.3, grade: 'C', cite: 'AI 2027 App. D (argument)', moderator: 'TGAME > 0.5: removal ×0.3' },
@@ -85,3 +85,12 @@ export const EDGE_SIGMA_SCALE = 0.5;
 export const EDGE_FACTOR_RANGE: [number, number] = [0.5, 2];
 
 export const EDGE_BY_ID = Object.fromEntries(EDGES.map((e) => [e.id, e])) as Record<string, EdgeDef>;
+
+/** DL3 (SPEC-DIALS §3.2) [D, re-check in calibration]: E19's power of k. Before the fold E19 was w̄·e^{0.5·λ6}·D_w; with
+ *  E[λ6 | ln D] = 1.43·ln D, e^{0.5·λ6} ≈ k^0.71 (a residual of sd 0.35 is dropped), so a = 1 + 0.7. */
+export const E19_K_EXP = 1.7;
+/** a_e, the power of the world's link factor k on each link (linkStrength(e) = w_e · k^a_e, core/traitGraph.ts): 1 on links
+ *  into the 11 difficulty traits (where the old difficulty multiplier D_w acted), 0 on links into SYC, SA, OBF and EA and on
+ *  E06 (the teacher step never read D_w), E19_K_EXP on E19. */
+export const LINK_K_EXP: Record<string, number> = Object.fromEntries(EDGES.map((e) => [e.id,
+  e.id === 'E19' ? E19_K_EXP : e.id === 'E06' || !TRAIT_BY_ID[e.to].difficulty ? 0 : 1]));

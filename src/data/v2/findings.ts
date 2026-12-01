@@ -12,7 +12,7 @@
 //   oHalf:<agenda>:<ΔOOM>         shift the half-strength point of every technique of an agenda (capability robustness;
 //                                 model v3 E6: v2's ×0.5 / ×0.6 on M½ = −1.11 / −0.82 OOM, log10(×)/κ)
 //   flag:<name>                   s.flags['ws2.<name>'] = day (read by detection / incidents / traits)
-// `requires` preconditions: 'e>0.7', 'e>0.6&l1>=0', 'e>0.8' (true efficacy; engine-side only).
+// `requires` precondition: 'e>X' on the line's true efficacy (engine-side only).
 import type { AgendaId, FindingType } from '../../engine/v2/types';
 
 export interface FindingDef {
@@ -40,7 +40,7 @@ export const FINDINGS: FindingDef[] = [
   { id: 'F11', agenda: 'AG03', type: 'TECH', title: 'Eval-awareness suppression vector', effects: ['unlock:T-EASUP'], source: 'Sonnet 4.5 system card' },
   { id: 'F12', agenda: 'AG03', type: 'NEG', title: 'Steering unreliable out of distribution', effects: ['s0Agenda:AG03:0.7'], source: 'Tan et al. 2024' },
   { id: 'F13', agenda: 'AG04', type: 'TECH', title: 'Estimator beats sampling on toy nets', effects: [], source: 'ARC "Competing with sampling" Nov 2025' },
-  { id: 'F14', agenda: 'AG04', type: 'TECH', title: 'Mechanistic anomaly detection on frontier models', requires: 'e>0.6&l1>=0', effects: ['unlock:T-MAD'], source: 'ARC agenda goal; not achieved' },
+  { id: 'F14', agenda: 'AG04', type: 'TECH', title: 'Mechanistic anomaly detection on frontier models', requires: 'e>0.6', effects: ['unlock:T-MAD'], source: 'ARC agenda goal; not achieved' },
   { id: 'F15', agenda: 'AG04', type: 'DEAD', title: 'Explanations cannot be found efficiently', effects: [], source: 'Matolcsi 2025 "Obstacles in ARC\'s agenda"' },
   { id: 'F16', agenda: 'AG05', type: 'TECH', title: 'Debate raises judge accuracy on hard QA', effects: ['unlock:T-DEBATE'], source: 'Khan 2024: 76-88% vs 48-60%' },
   { id: 'F17', agenda: 'AG05', type: 'NEG', title: 'Obfuscated arguments break debate', effects: [], source: 'Buhl, Pfau, Hilton & Irving 2025' },

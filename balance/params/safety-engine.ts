@@ -10,7 +10,6 @@ const COMMON = 'src/engine/v2/safety/common.ts';
 const FIND = 'src/engine/v2/safety/findings.ts';
 const INC = 'src/engine/v2/safety/incidents.ts';
 const INV = 'src/engine/v2/safety/investigations.ts';
-const LOSS = 'src/engine/v2/safety/lossRisk.ts';
 const METH = 'src/engine/v2/safety/methods.ts';
 const SAFEG = 'src/engine/v2/safety/safeguards.ts';
 const SIGHT = 'src/engine/v2/safety/sightLimit.ts';
@@ -142,14 +141,6 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'safetyView.ts "Years of the table\'s expected unstopped covert acts counted as unfound footholds [D]."',
     notes: 'readout (A10). Feeds the believed loss-of-control readout, not the engine loss test.',
-  },
-  {
-    id: 'sfe.THETA_PRIOR',
-    ref: { kind: 'export', module: LOSS, symbol: 'THETA_PRIOR' },
-    value: [0.4, 0.3, 0.5], unit: 'exposure (centre, lo, hi)',
-    area: 'safety', layer: 'world', kind: 'designer', source: 'V2-SPEC (doomThreshold 0.40, U(0.30, 0.50))',
-    evidence: 'no tag; lossRisk.ts:41 "The published centre of what the world tolerates and the sampled range (data/world.ts: 0.40; U(0.30, 0.50))"',
-    notes: 'readout. A7: copy of the data/world.ts doom-threshold prior (V2-SPEC states it). Array order = centre, lo, hi.',
   },
   // ───────────────────────── methods.ts ─────────────────────────
   {
