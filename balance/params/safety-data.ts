@@ -168,6 +168,17 @@ export const PARAMS_SAFETY_DATA = defineParams([
     notes: 'Tags [D] and stand-in both present; see Q-safety-data-2.',
   },
   {
+    id: 'saf.REPORT_DAYS',
+    ref: { kind: 'export', module: 'src/data/v2/laws.ts', symbol: 'REPORT_DAYS' },
+    value: { raise: 3, sb53: 15, licensing: 15 },
+    unit: 'days from the incident to the legal report',
+    area: 'safety', layer: 'world',
+    kind: 'sourced',
+    evidence: 'laws.ts "RAISE 72 hours, SB 53 15 days; federal frontier licensing carries the same obligations as SB 53"',
+    source: 'design/world/SOURCES.md §5 (SB 53, RAISE)',
+    notes: 'The licensing row follows SB 53 (same obligations); the shortest clock in force applies.',
+  },
+  {
     id: 'saf.VAL_N',
     ref: { kind: 'export', module: 'src/data/v2/agendas.ts', symbol: 'VAL_N' },
     value: 20,

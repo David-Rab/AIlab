@@ -11,7 +11,7 @@ import { clamp01, versionById } from './common';
 import { lineResultsPerYear } from './agendas';
 import { publishResult } from './results';
 import { spillMoves } from '../npc/shocks';
-import { DISCLOSURE_POLICIES, mustReport, setIncidentDisclosure } from './disclosure';
+import { DISCLOSURE_POLICIES, mustReport, setIncidentDisclosure, setItemDisclosure, undisclosedItems } from './tell';
 import { lawsInForce } from '../../../data/v2/laws';
 import { L, moraleSafety, pv } from '../actors/fx';
 import { frameworkPublished, hasCommitment, signCommitment } from '../actors/commitments';
@@ -46,12 +46,14 @@ const num = (p: P, k: string): number | undefined => (typeof p[k] === 'number' ?
 function discloseLines(): Preview {
   return { costs: [], gains: [], exposure: [] };
 }
-/** SR-18: what withholding does: a must-report incident is a cover-up (a statutory fine once the report is late). The
+/** What disclosing a found blind spot or hidden-goal evidence does: the public notices the honesty (world/public.ts). */
+const discloseItemLines = (): Preview => ({ costs: [], gains: [{ currency: 'approval', amount: 0, target: 'the public notices the honesty' }], exposure: [] });
+/** SR-18: what withholding does: a must-report incident is a cover-up once its legal deadline passes (a statutory fine). The
  *  public penalty if outsiders find it is not yet wired to approval or concern (OUTSIDE-WORLD §8.1). */
 function withholdLines(s: GameStateV2, must: boolean): CostLine[] {
   const raise = lawsInForce(s).raise;
   return must
-    ? [{ currency: 'cash', amount: raise ? -0.003 : -0.001, target: `statutory fine (${raise ? 'RAISE' : 'SB 53'}) once the report is late` }]
+    ? [{ currency: 'cash', amount: raise ? -0.003 : -0.001, target: `statutory fine (${raise ? 'RAISE' : 'SB 53'}) once the deadline passes` }]
     : [];
 }
 
@@ -77,20 +79,22 @@ const DISCLOSURE_POLICY: ActionDef = {
 };
 
 const DISCLOSE: ActionDef = {
-  id: 'safety.disclose', verb: 'respond', system: 'safety', sphere: 'safety', owner: 'WS2', title: 'Disclose incident',
-  available: (s) => s.player.safety.incidents.some((i) => i.status !== 'disclosed' && i.status !== 'leaked') || 'No incident to disclose',
+  id: 'safety.disclose', verb: 'respond', system: 'safety', sphere: 'safety', owner: 'WS2', title: 'Disclose',
+  available: (s) => s.player.safety.incidents.some((i) => i.status !== 'disclosed' && i.status !== 'leaked') || undisclosedItems(s).length > 0 || 'Nothing to disclose',
   preview(s, p) {
     const inc = s.player.safety.incidents.find((i) => i.id === str(p, 'incidentId'));
-    if (!inc) return { costs: [], gains: [], exposure: [] };
     const choice = str(p, 'choice') ?? 'yes';
-    const must = mustReport(s, inc);
+    if (!inc) return s.player.safety.disclosable.some((i) => i.id === str(p, 'itemId')) && choice !== 'no' ? discloseItemLines() : { costs: [], gains: [], exposure: [] };
+    const must = mustReport(inc);
     if (choice === 'no') return { costs: withholdLines(s, must), gains: [], exposure: [] };
     return discloseLines();
   },
   apply(s, ctx, p) {
     const inc = s.player.safety.incidents.find((i) => i.id === str(p, 'incidentId'));
+    const item = s.player.safety.disclosable.find((i) => i.id === str(p, 'itemId'));
     const c = str(p, 'choice') ?? 'yes';
-    const err = inc ? setIncidentDisclosure(s, ctx, inc, c === 'no' ? 'no' : c === 'policy' ? 'policy' : 'yes') : 'Unknown incident';
+    const choice = c === 'no' ? 'no' : c === 'policy' ? 'policy' : 'yes';
+    const err = inc ? setIncidentDisclosure(s, ctx, inc, choice) : item ? setItemDisclosure(s, ctx, item, choice) : 'Unknown incident or item';
     if (err) return `Disclose: ${err}.`;
   },
 };
@@ -140,11 +144,10 @@ const POLICY: ActionDef = {
 const PLEDGE: ActionDef = {
   id: 'safety.pledge', verb: 'policy', system: 'safety', sphere: 'safety', owner: 'WS2', title: 'Monitorability pledge',
   available: (s) => !s.player.safety.monitorabilityCommitment || 'Already pledged',
-  // SR-01 (inventory O2): what apply does: a live commitment, and in training the push toward obfuscated reasoning
-  // (E15) ×0.5. It blocks no design choice.
+  // What apply does: a live public commitment (CHOICES §E: it changes no training). It blocks no design choice; breaking it costs approval.
   preview: () => ({
-    costs: [{ currency: 'monitorability', amount: 0, target: 'a public promise: it blocks no design choice; breaking it ends the pledge' }],
-    gains: [{ currency: 'monitorability', amount: 0.5, unit: '×', target: 'training pushes toward obfuscated reasoning half as hard' }],
+    costs: [{ currency: 'monitorability', amount: 0, target: 'a public promise: it blocks no design choice; breaking it ends the pledge and costs approval' }],
+    gains: [],
     exposure: [],
   }),
   apply(s, ctx) {

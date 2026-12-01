@@ -22,7 +22,7 @@ import { markRead, safetyInputs } from './inputs';
 import { deepLooksStep } from './deepLooks';
 import { autoApplyPackages } from './packages';
 import { automaticFixes } from './fixes';
-import { disclosureStep } from './disclosure';
+import { disclosureStep } from './tell';
 import { learnRealism } from './realism';
 import { readFinishedRuns, traitsDay } from './traits';
 import { validationStep } from './validation';

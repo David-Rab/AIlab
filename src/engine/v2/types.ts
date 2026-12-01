@@ -143,8 +143,8 @@ export interface GameStateV2 {
 
 export interface PublicState {
   concern: number; approval: number; lastProtestDay?: number;
-  /** Ids of the player's public incidents (Incident.public) whose approval effect has been applied. */
-  incidentsRead?: string[];
+  /** Ids of the player's public incidents (Incident.public) and disclosed items (DisclosableItem.public) whose approval effect has been applied. */
+  publicRead?: string[];
   /** Day an internal safety memo leaked to the press (E19): the misalignment leak the US and China governments react to. */
   misalignLeakDay?: Day;
 }
@@ -1203,7 +1203,7 @@ export interface SafetyDept {
   /** SR-19: the lab's Safety framework (its own rules: capability thresholds on measured levels, required safeguards and
    *  evidence, holds, overrides; safety/framework.ts). Replaces the eval gate. */
   framework: SafetyFramework;
-  monitorabilityCommitment: boolean; // F31 / faithful-CoT pledge
+  monitorabilityCommitment: boolean; // F31 / faithful-CoT pledge: a public promise, no training effect (SPEC-LEVERS §5.3)
   /** The agents are switched off until this day (a containment downtime: foothold detection, the E25 hunt). */
   agentsOffUntil?: Day;
   /** Model v3 E8 (MODEL-V3 §11.4): hidden AI assets left by uncaught covert acts and escapes. Engine state; the player
@@ -1239,8 +1239,13 @@ export interface DisagreementSide { kind: string; family: ToolFamily; reading: n
 export type LookWhy = 'framework' | 'now' | 'foothold' | 'incident' | 'surprise' | 'disagreement' | 'heavy';
 /** One trigger of a deep look: the model, the traits to read, the depth it asks (d: 30·d engineer-days) and why;
  *  `severity` for incidents, `ref` the record that fired it (incident, foothold). */
-/** A found blind spot as an item to disclose (SPEC-DIALS L-2). `line` = the base lineage it was found on. */
-export interface DisclosableItem { id: string; kind: 'blindSpot'; spot: BlindSpotId; line: string; versionId: string; day: Day }
+/** An item the tell decision can disclose besides incidents (SPEC-LEVERS §5.3): a found blind spot (`line` = the base lineage
+ *  it was found on) or hidden-goal evidence on a model you run (a red-flag trait whose 90% range is above the line). `disclose` =
+ *  the per-item override (absent = the policy); `public` = the day it was disclosed (the world reads it once). */
+interface ItemBase { id: string; versionId: string; day: Day; disclose?: 'yes' | 'no'; public?: { day: Day } }
+export type DisclosableItem =
+  | (ItemBase & { kind: 'blindSpot'; spot: BlindSpotId; line: string })
+  | (ItemBase & { kind: 'hiddenGoal'; trait: TraitId });
 export interface LookTrigger { day: Day; why: LookWhy; versionId: string; traits: TraitId[]; depth: number; severity?: number; ref?: string }
 /** A deep look (SPEC-LEVERS §4.2, SPEC-HARM §2.8 job shape {model, traits, depth}): it asks the safety engineers and
  *  compute of one look in the needs order and reads the model with every owned instrument when its work is done. */
@@ -1499,6 +1504,9 @@ export interface Incident {
   fix?: { family?: RLFamily; skipped?: 'floor' | 'recent' | 'queued' | 'cash' | 'none' };
   /** SR-18: per-incident disclosure override (absent = the lab's disclosure policy). */
   disclose?: 'yes' | 'no';
+  /** The legal report deadline (a day) of a must-report incident: reporting law in force when it happened, not internal,
+   *  severity ≥ 3 (SPEC-LEVERS §5.3; REPORT_DAYS). Absent = not required by law. */
+  reportBy?: Day;
   /** The day it became public and how: disclosed by the lab, leaked (its timer ran out), or a cover-up exposed. The world
    *  (world/public.ts) reads this as state and moves approval. */
   public?: { day: Day; how: 'disclosed' | 'leaked' | 'exposed' };

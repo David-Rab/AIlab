@@ -63,7 +63,7 @@ export const EDGES: EdgeDef[] = [
   // the middle environment, 61%. One reference run on V0 with S9 = 1 now reads 61.0% [median of 40 worlds] (trait 76%);
   // 0.9 read 39.8% (trait 50%).
   { id: 'E14', from: ['S9'], to: 'AF', wBar: 1.43, grade: 'B', cite: 'MATS/GDM Oct 2026: gap 43-95% (sales 95%, typecheck 61%, sandbag 43%)', moderator: 'randomised monitoring −50%' },
-  { id: 'E15', from: ['S4'], to: 'OBF', wBar: 0.7, grade: 'A', cite: 'Baker 2025; controllability 1.7 → 60.9%', moderator: 'monitorability pledge −50%' },
+  { id: 'E15', from: ['S4'], to: 'OBF', wBar: 0.7, grade: 'A', cite: 'Baker 2025; controllability 1.7 → 60.9%' },
   { id: 'E17', from: ['RH', 'PERSONA'], to: 'CONCEAL', wBar: 0.4, grade: 'B', cite: 'Hacks verbalized <2%; false completion 29%', moderator: 'honesty & confession training −40%' },
   { id: 'E18', from: ['EA', 'TGAME'], to: 'SAND', wBar: 0.3, grade: 'B', cite: 'Apollo 2024 in-context sandbagging; MacDiarmid 2025: sabotaged safety code after learned hacking', moderator: 'learned hacking adds to it (inoculation ×0.15); noise injection −40%' },
   { id: 'E19', from: ['AF', 'PROXY'], to: 'SCHEME', wBar: 0.2, grade: 'C', cite: 'Apollo 2024: ~1% unnudged; o3 covert 13%', moderator: 'anti-scheming training −90%' },
