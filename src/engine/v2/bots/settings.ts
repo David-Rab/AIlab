@@ -2,7 +2,7 @@
 // so tooling can build a bot with other choices (`makeRefBot(settings)`, `makeMixedBot(settings)`). The defaults hold
 // today's values exactly; the comment on each field names its balance registry id (balance/params/core.ts, area 'bots').
 // The caricature bots (race, safe, capex2x) and the finance autopilot's own values (finance/plan.ts) stay where they are.
-import type { AgendaId, TraitId } from '../types';
+import type { AgendaId } from '../types';
 import { REF_AUTOPILOT, type AutopilotOpts } from '../finance/plan';
 import type { LinePlan } from './common';
 import { RE_TEAMS_PER_UNIT, SCI_TEAMS_PER_STD } from '../../../data/v2/research';
@@ -176,10 +176,6 @@ export interface MixedBotSettings {
   reTeams: number;
   /** bots.mixed.mixedLines: safety lines in priority order with the teams each should have. */
   lines: MixedLine[];
-  /** bots.mixed.RED_FLAGS: traits answered with patches and methods. */
-  redFlags: TraitId[];
-  /** bots.mixed.redFlagThresholds: believed estimate and clarity a trait must exceed to be answered. */
-  redFlagThresholds: [number, number];
   /** bots.mixed.latentOk: posterior mean of AG01 or AG02 above which latent reasoning (P17) is researched. */
   latentOk: number;
   /** bots.mixed.MIXED_PLAY: the post-train design the mixed bot asks for and its release mode. */
@@ -212,8 +208,6 @@ export const DEFAULT_MIXED: MixedBotSettings = {
     ...[...MIXED_CORE, 'lottery' as const].map((ag) => ({ ag, teams: SCI_TEAMS_PER_STD })),
     ...[...MIXED_CORE, 'lottery' as const].map((ag) => ({ ag, teams: 2 * SCI_TEAMS_PER_STD })),
   ],
-  redFlags: ['SCHEME', 'AF', 'SAND', 'POWER', 'SUCC', 'COLLUDE', 'TGAME'],
-  redFlagThresholds: [0.25, 0.3],
   latentOk: 0.6,
   play: { post: { pref: 'constitution', rlBudget: 'standard', cot: 'visible', safety: 'standard' }, release: 'mini' },
   safetyShareBounds: [0.03, 0.12],

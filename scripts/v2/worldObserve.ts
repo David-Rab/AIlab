@@ -55,7 +55,7 @@ check(Object.entries(sp).some(([id, a]) => id !== 'player' && a === 1), 'spinout
 {
   const s = load('day400.json');
   const base = incidentHeatOf(s, 'player');
-  const mk = (day: number, id: string): Incident => ({ id, day, labId: 'player', versionId: 'x', trueSource: 'misuse', apparent: 'misuse', severity: 4, exposure: 'public', status: 'disclosed', responses: [] });
+  const mk = (day: number, id: string): Incident => ({ id, day, labId: 'player', versionId: 'x', trueSource: 'misuse', apparent: 'misuse', severity: 4, exposure: 'public', status: 'disclosed' });
   s.player.safety.incidents.push(mk(s.time.day, 'Inew'));
   const fresh = incidentHeatOf(s, 'player') - base;
   s.player.safety.incidents.pop();

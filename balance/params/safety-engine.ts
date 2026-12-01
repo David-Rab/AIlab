@@ -179,6 +179,14 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
     notes: 'Array order = serious, surprisePerYear.',
   },
   {
+    id: 'sfe.ENV_FIX',
+    ref: { kind: 'export', module: 'src/data/v2/suites.ts', symbol: 'ENV_FIX' },
+    value: [['RH', 'PROXY'], 90], unit: 'incident traits; days',
+    area: 'safety', layer: 'world', kind: 'designer',
+    evidence: 'suites.ts ENV_FIX "the automatic environment fix after an incident [D] (SPEC-LEVERS §5.1): an RH or PROXY incident queues a hardening pass unless one finished on that family in the last cooldownDays"',
+    notes: 'Array order = traits, cooldownDays.',
+  },
+  {
     id: 'sfe.LOOK_TAMPER_BETA',
     ref: { kind: 'export', module: 'src/data/v2/agendas.ts', symbol: 'LOOK_TAMPER_BETA' },
     value: 2, unit: 'standard errors',

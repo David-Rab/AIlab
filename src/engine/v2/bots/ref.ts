@@ -50,7 +50,6 @@ import { BELIEF } from '../safety/safetyView';
 import { believedResultThreat, believedSabotage, itemTerms } from '../safety/covert';
 import { WORK_TYPES } from '../../../data/v2/workTypes';
 import { safetyAgentVersion } from '../safety/agents';
-import { footholdView } from '../safety/footholdDetection';
 import { DEEP_LOOK } from '../../../data/v2/agendas';
 import { gOfLevel, gV0 } from '../core/capScale';
 import { missingNeeds, nodeKnown, optionLocked } from '../models/tree';
@@ -762,18 +761,6 @@ export function refTrusted(s: GameStateV2, api: EngineApi, c: RefBotSettings = D
   if (Math.abs(t - s.player.policies.trustedToAI) > 1e-9) tryAct(s, api, 'agents.trusted', { share: t });
 }
 
-/**
- * F5: RefBot's foothold policy. Weekly, on the lab's foothold view (located; never hidden ones): a located one is removed
- * (Respond › Remove foothold: engineers for 2–4 weeks, internal agents off for ≤ 7 days). A suspected one needs nothing:
- * a deep look on it runs by itself (safety/deepLooks.ts).
- */
-export function refFootholds(s: GameStateV2, api: EngineApi): void {
-  if (s.time.day % 7 !== 4) return;
-  const fv = footholdView(s);
-  if (!fv.located) return;
-  for (const r of fv.rows) if (r.status === 'detected') tryAct(s, api, 'safety.respond', { kind: 'removeFoothold', footholdId: r.id });
-}
-
 /** RefBot's reference-play options: only the safety compute share (S5R). */
 export const REF_PLAY: RefPlayOpts = { safetyShare: refSafetyShare };
 
@@ -789,7 +776,6 @@ export function refAct(
   staffLines(s, api, lines);
   answerFramework(s, api);
   refTrusted(s, api, c);
-  refFootholds(s, api);
   refPlay(s, api, o);
   refSafetyAgents(s, api, c);
   financeAutopilot(s, c.autopilot);
