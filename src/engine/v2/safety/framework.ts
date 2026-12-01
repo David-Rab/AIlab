@@ -2,28 +2,31 @@
 // safety frameworks (data/v2/framework.ts). Owner: WS2.
 //
 //   rule       trigger on a MEASURED domain level (the benchmark fit, actors/commitments.measuredDomain; RD-M01) or on a
-//              believed trait (the upper end of a red-flag trait's 90% range, RF-S1) → required safeguards and evidence.
-//   hold       a rule whose trigger is met and whose requirements are not, and that the player has not overridden for
-//              that version. Deploy holds: an external launch or swap of the version is refused (deployGate) and a live
-//              external deployment serves nobody while held (worldfx/revenue.ts usageKept 0). Training holds: frontier (base / post)
+//              believed trait (the upper end of a red-flag trait's 90% range, RF-S1) → a minimum restraint level for the
+//              deployments it covers and the evidence it asks (an eval suite, an external evaluation, a concluded deep look).
+//   minimum    L5 (SPEC-LEVERS §3.4, §6.1): while a rule is triggered for a model a deployment runs and not overridden, the
+//              deployment runs at its minimum level at least: applyMinimum (safety's daily step; a launch, swap or edit as it
+//              goes live) raises a lower one and records the player's own pick in `Restraint.chosen`, and writes it back when no
+//              rule asks. Choosing below a minimum is the override (safety/restrain.ts), per rule and version.
+//   hold       a rule whose trigger is met and whose EVIDENCE is missing, and that the player has not overridden for that
+//              version. Deploy holds: an external launch or swap of the version is refused (deployGate) and a live external
+//              deployment serves nobody while held (worldfx/revenue.ts usageKept 0). Training holds: frontier (base / post)
 //              runs cannot start and running ones pause (models/runs.frontierPaused); research experiments keep their
-//              compute (HOLD, designer decision 2026-11-23).
-//   package    RF-S13: before the holds are refreshed each day (safety's daily step, safety/daily.ts rulesAndRestraint),
-//              the framework applies its "Meet my framework" package to live deployments a triggered rule asks safeguards
-//              of (safety/packages.ts autoApplyPackages); a hold remains for what the package cannot meet (evidence: an eval suite,
-//              an external evaluation) or a part the player removed afterwards.
+//              compute (HOLD, designer decision 2026-11-23). The evidence is ordered by the framework itself: external
+//              evaluations (models/evals.ts externalEvals) and the deep looks (askFrameworkLooks, deepLooks.ts).
 //   override   explicit, per rule and version; its consequences are stated in the preview and applied as stated
 //              (safety morale, one red flag).
 //   base rule  every external release needs a capability assessment: a suite at `evalDepth` (none = no release
-//              suite) and, with `externalReview`, external evaluators' reading (replaces the eval gate).
-// Holds read only what the player can see (measured levels, beliefs, owned safeguards), never truth.
-import type { Deployment, ProductItems, Restraint, FrameworkHold, FrameworkRule, GameStateV2, ModelVersion, SafetyFramework, SystemCtx } from '../types';
-import { defaultFramework, defaultFrameworkRules, frameworkHighL, EVIDENCE_NEED_LABEL, OVERRIDE_COST, SAFEGUARD_NEED_LABEL } from '../../../data/v2/framework';
+//              suite) and, with an `evaluator`, external evaluators' reading (replaces the eval gate).
+// Holds read only what the player can see (measured levels, beliefs), never truth.
+import type { Deployment, FrameworkHold, FrameworkRule, GameStateV2, ModelVersion, Restraint, RestraintLevel, SafetyFramework, StaffItems, ProductItems, SystemCtx } from '../types';
+import { defaultFramework, defaultFrameworkRules, frameworkHighL, EVIDENCE_NEED_LABEL, OVERRIDE_COST } from '../../../data/v2/framework';
+import { LEVEL_LABEL, RESTRAINT_LEVELS, type RestraintKind } from '../../../data/v2/restraint';
 import { frameworkPublished } from '../actors/commitments';
 import { measuredDomain } from '../core/capScale';
-import { RED_FLAG_TRAITS } from './common';
+import { RED_FLAG_TRAITS, concludedLook } from './common';
 import { beliefHi } from './beliefs';
-import { productItems, staffItems } from '../core/restraint';
+import { levelMet, newProductRestraint, nextRestraint, productItems, setRestraint, staffItemsOf } from '../core/restraint';
 import { schemingReading } from './trusted';
 import { externallyEvaluated, internalVersion } from '../models/labs';
 import { medianExpertLevel } from '../core/capScale';
@@ -36,11 +39,10 @@ const depName = (s: GameStateV2, id?: string) => PRODUCT_DEFS[s.player.deploymen
 export const worldHighL = (s: GameStateV2) => frameworkHighL(medianExpertLevel(s.hidden.timeline));
 /** The default rules in this world (the edit limits are read around them). */
 export const worldFrameworkRules = (s: GameStateV2) => defaultFrameworkRules(worldHighL(s));
-export const frameworkOf = (s: GameStateV2): SafetyFramework => (s.player.safety.framework ??= defaultFramework('full', false, worldHighL(s)));
+export const frameworkOf = (s: GameStateV2): SafetyFramework => (s.player.safety.framework ??= defaultFramework('full', 'none', worldHighL(s)));
 
 /** Every product but internal use is an external deployment; Vetted too (archive/MARKET.md M10: no built-in exemption). */
 const isExternal = (ch: string) => ch !== 'internal';
-const liveInternal = (s: GameStateV2) => s.player.deployments.filter((d) => d.channel === 'internal' && d.status === 'live');
 
 export { frameworkPublished };
 
@@ -70,65 +72,63 @@ export function ruleTriggered(s: GameStateV2, rule: FrameworkRule, v: ModelVersi
   return undefined;
 }
 
-/** The candidate's safeguards a deploy rule checks. */
-export interface FrameworkCandidate { restraint?: Restraint<ProductItems> }
-
-/** Whether a rule's required safeguard `g` is met: a deploy rule on the candidate's resolved items, a training rule on the AI
- *  staff's (with no live internal deployment there is no internal AI work to guard: control and review count as met). */
-export function safeguardMet(s: GameStateV2, g: FrameworkRule['safeguards'][number], holds: FrameworkRule['holds'], cand?: FrameworkCandidate): boolean {
-  const items = cand?.restraint ? productItems(s, cand.restraint) : undefined;
-  if (g === 'classifiers') return items?.misuse === 'classifiers' || items?.misuse === 'hardened';
-  if (g === 'hardened') return items?.misuse === 'hardened';
-  if (holds === 'deploy') return g === 'control' && !!items && items.control !== 'off';
-  if (!liveInternal(s).length) return true;
-  return g === 'control' ? staffItems(s).control !== 'off' : staffItems(s).review;
-}
-
-/** Requirements of `rule` not met for `v` (deploy rules: on the candidate deployment; training rules: on the lab's live
- *  internal deployments; RF-S13c: with none there is no internal AI work to guard, so control / review count as met).
- *  Labels in player language. */
-export function missingFor(s: GameStateV2, rule: FrameworkRule, v: ModelVersion, cand?: FrameworkCandidate): string[] {
+/** Evidence of `rule` still missing for `v`, in player language: an eval suite, an external evaluation, a concluded deep look. */
+export function missingFor(s: GameStateV2, rule: FrameworkRule, v: ModelVersion): string[] {
   const out: string[] = [];
-  for (const g of rule.safeguards) if (!safeguardMet(s, g, rule.holds, cand)) out.push(SAFEGUARD_NEED_LABEL[g]);
-  for (const e of rule.evidence) {
-    const ok = e === 'suite' ? v.evals.suiteDay !== undefined : externallyEvaluated(v);
-    if (!ok) out.push(EVIDENCE_NEED_LABEL[e]);
-  }
+  for (const e of rule.evidence) if (!(e === 'suite' ? v.evals.suiteDay !== undefined : externallyEvaluated(v))) out.push(EVIDENCE_NEED_LABEL[e]);
+  if (rule.look && !concludedLook(s, v.id, rule.look)) out.push(EVIDENCE_NEED_LABEL.look);
   return out;
 }
 
 export const overridden = (s: GameStateV2, ruleId: string, versionId: string) => frameworkOf(s).overrides.some((o) => o.ruleId === ruleId && o.versionId === versionId);
 
-/** Rules that hold an external launch of `v` with these safeguards: [rule, why, missing]. */
-export function deployHolds(s: GameStateV2, v: ModelVersion, cand: FrameworkCandidate): { rule: FrameworkRule; why: string; missing: string[] }[] {
+/** Rules that hold an external launch of `v` for missing evidence: [rule, why, missing]. */
+export function deployHolds(s: GameStateV2, v: ModelVersion): { rule: FrameworkRule; why: string; missing: string[] }[] {
   const out: { rule: FrameworkRule; why: string; missing: string[] }[] = [];
   for (const rule of frameworkOf(s).rules) {
     if (rule.holds !== 'deploy' || overridden(s, rule.id, v.id)) continue;
     const why = ruleTriggered(s, rule, v);
     if (!why) continue;
-    const missing = missingFor(s, rule, v, cand);
+    const missing = missingFor(s, rule, v);
     if (missing.length) out.push({ rule, why, missing });
   }
   return out;
 }
+
+/** An external evaluation is asked of `v`: the base rule asks one (an evaluator is picked) or a triggered, not overridden rule does.
+ *  Ordered by models/evals.ts externalEvals once the version is ready. */
+export function externalAsked(s: GameStateV2, v: ModelVersion): boolean {
+  const fw = frameworkOf(s);
+  if (fw.evaluator !== 'none' && fw.evalDepth !== 'none') return true;
+  return fw.rules.some((r) => r.evidence.includes('external') && !overridden(s, r.id, v.id) && !!ruleTriggered(s, r, v));
+}
+/** The evaluators the framework orders (models/evals.ts Evaluator): government when the agreement is picked, else independent. */
+export const externalEvaluator = (s: GameStateV2): 'evalGov' | 'evalIndep' => (frameworkOf(s).evaluator === 'government' ? 'evalGov' : 'evalIndep');
 
 /** Base rule (replaces the eval gate): what a version lacks for any external release. */
 export function assessmentBlock(s: GameStateV2, v: ModelVersion): string | undefined {
   const fw = frameworkOf(s);
   if (fw.evalDepth === 'none') return undefined;
   if (v.evals.suiteDay === undefined) return 'Not evaluated yet (your Safety framework asks for evals)';
-  if (fw.externalReview && !externallyEvaluated(v)) return 'Needs an external evaluation (your Safety framework)';
+  if (fw.evaluator !== 'none' && !externallyEvaluated(v)) return 'Needs an external evaluation (your Safety framework)';
   return undefined;
 }
 
-/** The framework's reason to refuse an external launch / swap of `v` on `channel`, or undefined. */
-export function frameworkDeployBlock(s: GameStateV2, v: ModelVersion, channel: string, cand: FrameworkCandidate): string | undefined {
+/** The framework's reason to refuse an external launch / swap of `v` on `channel`, or undefined. A product is raised to the
+ *  minimum its triggered rules ask as it goes live (applyMinimum), so only missing evidence refuses it. Open weights carry no
+ *  restraint to raise (RD-P05: a release act with no safeguard the lab keeps): a triggered deploy rule refuses them. */
+export function frameworkDeployBlock(s: GameStateV2, v: ModelVersion, channel: string): string | undefined {
   if (!isExternal(channel)) return undefined;
   const base = assessmentBlock(s, v);
   if (base) return base;
-  // RD-P05: open weights are a release act with no safeguard the lab keeps (only the hazard filter): no classifiers,
-  // hardening, control or review count for it.
-  const h = deployHolds(s, v, channel === 'open' ? {} : cand)[0];
+  if (channel === 'open') {
+    for (const rule of frameworkOf(s).rules) {
+      const why = rule.holds === 'deploy' && !overridden(s, rule.id, v.id) ? ruleTriggered(s, rule, v) : undefined;
+      if (why) return `Held by your Safety framework ("${rule.label}"): ${why}; open weights carry no restraint, it asks ${LEVEL_LABEL[rule.minLevel]} or higher (or override)`;
+    }
+    return undefined;
+  }
+  const h = deployHolds(s, v)[0];
   return h ? `Held by your Safety framework ("${h.rule.label}"): ${h.why}; needs ${h.missing.join(', ')} (or override)` : undefined;
 }
 
@@ -142,7 +142,7 @@ function trainingSubjects(s: GameStateV2, rule: FrameworkRule): ModelVersion[] {
   return s.player.models.versions.filter((v) => v.status !== 'retired' && v.status !== 'rolledBack' && v.evals.suiteDay !== undefined);
 }
 
-/** Training holds in force today (computed). */
+/** Training holds in force today (computed): a triggered, not overridden training rule whose evidence is missing. */
 export function trainingHolds(s: GameStateV2): Omit<FrameworkHold, 'since'>[] {
   const out: Omit<FrameworkHold, 'since'>[] = [];
   for (const rule of frameworkOf(s).rules) {
@@ -156,11 +156,30 @@ export function trainingHolds(s: GameStateV2): Omit<FrameworkHold, 'since'>[] {
   return out;
 }
 
-/** A framework rule that asks safeguards of a deployment for one model: triggered and not overridden. */
+/** The deep looks the rules ask (CHOICES C5; SPEC-LEVERS §4.1 "framework evidence"): for each triggered, not overridden rule that
+ *  asks a look of a version it has none concluded (or open) at that depth, an ask on the red-flag traits, opened by the next
+ *  daily step (deepLooks.ts). Depth 1; 2 for the Critical rule. */
+export function askFrameworkLooks(s: GameStateV2): void {
+  const dept = s.player.safety;
+  for (const rule of frameworkOf(s).rules) {
+    const depth = rule.look;
+    if (!depth) continue;
+    for (const v of trainingSubjects(s, rule)) {
+      if (overridden(s, rule.id, v.id) || !ruleTriggered(s, rule, v) || concludedLook(s, v.id, depth)) continue;
+      if (dept.looks.some((l) => !l.end && l.versionId === v.id && l.why.includes('framework') && l.depth >= depth)) continue;
+      if (dept.lookAsks.some((a) => a.why === 'framework' && a.versionId === v.id && a.depth >= depth)) continue;
+      dept.lookAsks.push({ day: s.time.day, why: 'framework', versionId: v.id, traits: [...RED_FLAG_TRAITS], depth });
+    }
+  }
+}
+
+// ───────────────────────────── minimum levels ─────────────────────────────
+
+/** A framework rule that asks a minimum level of a deployment for one model: triggered and not overridden. */
 export interface RuleAsk { rule: FrameworkRule; versionId: string }
-/** The rules that ask safeguards of deployment `d` (RF-S2): for a product, the deploy rules on any model it sells (main and
- *  lineup); for internal AI work, the training rules (they ask it of every live internal deployment). */
-export function askingRules(s: GameStateV2, d: Deployment): RuleAsk[] {
+/** The rules that ask a minimum of deployment `d` (RF-S2): for a product, the deploy rules on any model it sells (main and
+ *  lineup); for internal AI work, the training rules (they ask it of the AI staff as one deployment). */
+export function askingRules(s: GameStateV2, d: Pick<Deployment, 'channel' | 'versionId' | 'lineup'>): RuleAsk[] {
   const out: RuleAsk[] = [];
   if (d.channel === 'open') return out;
   const fw = frameworkOf(s);
@@ -179,12 +198,69 @@ export function askingRules(s: GameStateV2, d: Deployment): RuleAsk[] {
   return out;
 }
 
-/** RF-S2: the safeguards your framework's triggered (not overridden) rules ask of deployment `d`. The "meet my framework"
- *  package (safety/packages.ts) adds what of this is missing. */
-export function requiredSafeguards(s: GameStateV2, d: Deployment): Set<FrameworkRule['safeguards'][number]> {
-  const out = new Set<FrameworkRule['safeguards'][number]>();
-  for (const a of askingRules(s, d)) for (const g of a.rule.safeguards) out.add(g);
-  return out;
+const rankOf = (l: RestraintLevel) => RESTRAINT_LEVELS.indexOf(l);
+const kindOf = (d: Pick<Deployment, 'channel'>): RestraintKind => (d.channel === 'internal' ? 'staff' : 'product');
+/** The highest level the asks name (undefined: no rule asks). */
+export const askedLevel = (asks: readonly RuleAsk[]): RestraintLevel | undefined => asks.reduce<RestraintLevel | undefined>((m, a) => (m === undefined || rankOf(a.rule.minLevel) > rankOf(m) ? a.rule.minLevel : m), undefined);
+/** The rank of the highest level a restraint meets (levelMet: every item at or above the level's own); -1 below Light. */
+export function metRank(s: GameStateV2, kind: RestraintKind, r: Restraint): number {
+  const items = kind === 'staff' ? staffItemsOf(s, r as Restraint<StaffItems>) : productItems(s, r as Restraint<ProductItems>);
+  const m = levelMet(s, kind, items).level;
+  return m ? rankOf(m) : -1;
+}
+
+/** The restraint a deployment has now (a product's created at Standard when absent, without writing it); undefined for open weights. */
+const restraintNow = (s: GameStateV2, d: Deployment): Restraint | undefined => (d.channel === 'internal' ? s.player.safety.staff : d.channel === 'open' ? undefined : d.restraint ?? newProductRestraint());
+
+/** The player's own pick: `chosen` while the framework runs the deployment above it, with the watcher picks made since. */
+function ownPick(cur: Restraint): Restraint {
+  if (!cur.chosen) return { level: cur.level, edits: cur.edits };
+  const edits = { ...cur.chosen.edits } as Record<string, unknown>;
+  const now = cur.edits as Record<string, unknown>;
+  for (const k of ['watcher', 'watchers']) if (now[k] !== undefined) edits[k] = now[k]; else delete edits[k];
+  return { level: cur.chosen.level, edits: edits as Restraint['edits'] };
+}
+
+/** The restraint the framework leaves a deployment, or undefined when it leaves it as it is: the player's pick raised to the
+ *  highest minimum a triggered rule asks (item edits dropped, the watcher picks stay; the pick kept as `chosen`), or the pick
+ *  back once no rule asks. */
+export function enforcedRestraint(s: GameStateV2, d: Deployment): Restraint | undefined {
+  const cur = restraintNow(s, d);
+  if (!cur) return undefined;
+  const kind = kindOf(d);
+  const own = ownPick(cur);
+  const min = askedLevel(askingRules(s, d));
+  let want: Restraint = own;
+  if (min !== undefined && metRank(s, kind, own) < rankOf(min)) want = { ...nextRestraint(s, kind, own, min, {}, false), chosen: { level: own.level, edits: own.edits } };
+  else if (!cur.chosen) return undefined;
+  return JSON.stringify(want) === JSON.stringify(cur) ? undefined : want;
+}
+
+/** Apply the framework's minimums to one live deployment (safety's daily step, and a launch, swap or edit as it goes live);
+ *  logs the raise (and the lowering back). True when it changed the restraint. */
+export function applyMinimum(s: GameStateV2, d: Deployment, ctx?: SystemCtx): boolean {
+  const want = enforcedRestraint(s, d);
+  if (!want) return false;
+  setRestraint(s, d, want);
+  if (!ctx) return true;
+  const what = d.channel === 'internal' ? 'AI staff' : depName(s, d.id);
+  if (want.chosen) ctx.log('company', `Your Safety framework raised ${what} to ${LEVEL_LABEL[want.level]} (${[...new Set(askingRules(s, d).map((a) => a.rule.label))].join(', ')}); it goes back to ${LEVEL_LABEL[want.chosen.level]} when no rule asks.`, 1, d.id);
+  else ctx.log('company', `Your Safety framework no longer asks a minimum of ${what}: back at ${LEVEL_LABEL[want.level]}.`, 1, d.id);
+  return true;
+}
+
+/** Every live deployment's minimum (the internal AI staff included). Returns the deployments it changed. */
+export function applyMinimums(s: GameStateV2, ctx?: SystemCtx): Deployment[] {
+  return s.player.deployments.filter((d) => d.status === 'live' && applyMinimum(s, d, ctx));
+}
+
+/** An edited or launching product `n` (a copy) as it goes live: raised to the minimum its triggered rules ask. Mutates only
+ *  `n`; returns the line the preview states ("Strict (Biological: Critical)"), or none. */
+export function withMinimum(s: GameStateV2, n: Deployment): string[] {
+  const want = enforcedRestraint(s, n);
+  if (!want || n.channel === 'internal' || n.channel === 'open') return [];
+  n.restraint = want as Restraint<ProductItems>;
+  return [`${LEVEL_LABEL[want.level]} (${[...new Set(askingRules(s, n).map((a) => a.rule.label))].join(', ')})`];
 }
 
 /** Frontier training is held today: by a framework hold (the stored holds, refreshed by safety's daily step and read by runs the next day)
@@ -211,12 +287,12 @@ export function refreshFramework(s: GameStateV2, ctx?: SystemCtx): FrameworkHold
   for (const d of s.player.deployments) {
     if (d.status !== 'live' || !isExternal(d.channel)) { delete d.held; continue; }
     // RD-P01a / RD-P03: a product sells its whole lineup (main model and its lineup entries); a hold on any of them
-    // holds the product. Open weights (RD-P05) have no safeguards to add: a release, once made, is not held.
+    // holds the product. Open weights (RD-P05) have no restraint: a release, once made, is not held.
     if (d.channel === 'open') { delete d.held; continue; }
     const hs: (ReturnType<typeof deployHolds>[number] & { vid: string })[] = [];
     for (const vid of [d.versionId, ...(d.lineup ?? [])]) {
       const v = s.player.models.versions.find((x) => x.id === vid);
-      if (v) for (const h of deployHolds(s, v, d)) hs.push({ ...h, vid });
+      if (v) for (const h of deployHolds(s, v)) hs.push({ ...h, vid });
     }
     for (const h of hs) keep({ ruleId: h.rule.id, versionId: h.vid, target: 'deploy', depId: d.id, missing: h.missing });
     if (hs.length) d.held = `"${hs[0].rule.label}": ${hs[0].why}; needs ${hs[0].missing.join(', ')}`;
@@ -261,9 +337,9 @@ export function overrideRule(s: GameStateV2, ctx: SystemCtx, ruleId: string, ver
   return undefined;
 }
 
-/** Edit a rule within limits (data/v2/framework.ts): threshold within the slack of its default, safeguards and evidence
- *  only added. Returns a reason or undefined. */
-export function editRule(s: GameStateV2, ruleId: string, edit: { level?: number; est?: number; addSafeguard?: FrameworkRule['safeguards'][number]; addEvidence?: FrameworkRule['evidence'][number] }, defaults: readonly FrameworkRule[], slack: { level: number; belief: number }): string | undefined {
+/** Edit a rule within limits (data/v2/framework.ts): threshold within the slack of its default, the minimum level only raised,
+ *  evidence only added. Returns a reason or undefined. */
+export function editRule(s: GameStateV2, ruleId: string, edit: { level?: number; est?: number; minLevel?: RestraintLevel; addEvidence?: FrameworkRule['evidence'][number] }, defaults: readonly FrameworkRule[], slack: { level: number; belief: number }): string | undefined {
   const fw = frameworkOf(s);
   const rule = fw.rules.find((r) => r.id === ruleId);
   const def = defaults.find((r) => r.id === ruleId);
@@ -278,7 +354,10 @@ export function editRule(s: GameStateV2, ruleId: string, edit: { level?: number;
     if (Math.abs(edit.est - def.trigger.est) > slack.belief + 1e-9) return `Threshold must stay within ${Math.round(slack.belief * 100)} pts of ${Math.round(def.trigger.est * 100)}%`;
     rule.trigger.est = edit.est;
   }
-  if (edit.addSafeguard && !rule.safeguards.includes(edit.addSafeguard)) rule.safeguards.push(edit.addSafeguard);
+  if (edit.minLevel !== undefined) {
+    if (rankOf(edit.minLevel) < rankOf(def.minLevel)) return `The minimum level stays at ${LEVEL_LABEL[def.minLevel]} or higher`;
+    rule.minLevel = edit.minLevel;
+  }
   if (edit.addEvidence && !rule.evidence.includes(edit.addEvidence)) rule.evidence.push(edit.addEvidence);
   return undefined;
 }

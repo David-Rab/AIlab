@@ -53,6 +53,7 @@ export function makeMixedBot(S: MixedBotSettings = DEFAULT_MIXED): BotPolicy {
     id: 'mixed',
     act(s, api) {
       if (s.time.day === 0) {
+        tryAct(s, api, 'safety.frameworkEvals', { evaluator: 'government' }); // signs the pre-deployment testing agreement (was A1)
         tryAct(s, api, 'teams.target', { key: 'sci.saf', n: sizedTarget(s, S.sciTeams) });
         tryAct(s, api, 'teams.target', { key: 're.saf', n: sizedTarget(s, S.reTeams) });
         // Plus the best-posterior lottery line (§7.4), chosen once.

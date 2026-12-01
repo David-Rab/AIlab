@@ -196,11 +196,6 @@ export function productRestraintOf(d: Deployment): Restraint<ProductItems> | und
   if (d.channel === 'internal' || d.channel === 'open') return undefined;
   return (d.restraint ??= newProductRestraint());
 }
-/** Set a product's misuse filter as an edit on its restraint. */
-export function setMisuse(d: Deployment, m: ProductItems['misuse']) {
-  const r = productRestraintOf(d);
-  if (r) r.edits.misuse = m;
-}
 /** Replace the AI staff's restraint (the agents action applies a hypothetical-checked change of the watchers). */
 export function setStaffRestraint(s: GameStateV2, r: Restraint<StaffItems>) {
   s.player.safety.staff = r;

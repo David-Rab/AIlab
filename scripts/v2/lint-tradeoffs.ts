@@ -144,7 +144,7 @@ const iv = internalVersion(s4)!;
     `${e ?? ''} ${JSON.stringify(pv.gains)} previewed → realised ${pairs.map((x) => `${x.pre.toFixed(3)} → ${x.got.toFixed(3)}${x.done ? '' : ' (not done)'}`).join(', ')}`);
   // External evaluators under the framework's external review: the release check is previewed and the finished suite meets it.
   const x = clone(s4);
-  x.player.safety.framework.evalDepth = 'deep'; x.player.safety.framework.externalReview = true;
+  x.player.safety.framework.evalDepth = 'deep'; x.player.safety.framework.evaluator = 'independent';
   const xv = x.player.models.versions.find((y) => y.id === ev.id)!;
   const before = externallyEvaluated(xv);
   const px = pvOf(x, 'runEvals', { versionId: ev.id, by: 'evalIndep', depth: 'full' });

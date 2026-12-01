@@ -13,11 +13,9 @@ import type { Deployment, GameStateV2, ProductChanges, RestraintLevel, StopSprea
 import { productMonitorVersion } from '../../../engine/v2/models/products';
 import { productWatcher } from '../../../engine/v2/core/restraint';
 import { LEVEL_LABEL } from '../../../data/v2/restraint';
-import { packageBlock } from '../../../engine/v2/safety/packages';
 import { ActBtn, Seg, Term, Tip, TipCard, type Params } from '../ui';
 import { store } from '../store';
 import * as F from '../fmt';
-import { PackageRow } from './SafetyControl';
 
 /** Pick a level on a product or the AI staff ('staff'). Below what your framework asks, the pick says which rules it overrides
  *  and goes through only on confirmation (the override's cost is stated by the action's preview). */
@@ -69,7 +67,6 @@ function ProductGuards({ s, d }: { s: GameStateV2; d: Deployment }) {
           <Seg testId={`pg-kyc.${d.id}`} value={n.kyc} options={[0, 1, 2, 3].map((k) => ({ v: k as Deployment['kyc'], label: String(k) }))} onChange={(k) => set({ kyc: k })} />
         </>}
       </div>
-      {!packageBlock(s, d) && <div className="row-i"><PackageRow s={s} depId={d.id} testId={`pg-package.${d.id}`} /></div>}
       {Object.keys(c).some((k) => (c as Record<string, unknown>)[k] !== undefined && valueOf(n, k) !== valueOf(d, k))
         ? <GuardPreview s={s} d={d} c={c} reset={() => setC({})} />
         : <div className="t3 sfs-note">Change a setting to see what it does before you apply it.</div>}

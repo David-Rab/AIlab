@@ -619,7 +619,7 @@ function competeRelease(s: GameStateV2, api: EngineApi, skip: string[], c: RefBo
     const cur = versionById(s, d.versionId);
     const curFit = cur ? (fitOf.get(cur.id) ?? sectorFit(s, cur, 'CHAT')) : -Infinity;
     const curFpt = cur ? (fptOf.get(cur.id) ?? flopPerToken(s, cur)) : Infinity;
-    const ok = pool.filter((v) => deployGate(s, v, d.channel, { restraint: d.restraint, usagePolicy: d.usagePolicy }) === true);
+    const ok = pool.filter((v) => deployGate(s, v, d.channel, { usagePolicy: d.usagePolicy }) === true);
     if (!ok.length) continue;
     const adequate = ok.filter((v) => fitOf.get(v.id)! >= target).sort((a, b) => fptOf.get(a.id)! - fptOf.get(b.id)!)[0];
     const best = [...ok].sort((a, b) => fitOf.get(b.id)! - fitOf.get(a.id)!)[0];

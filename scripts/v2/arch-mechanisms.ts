@@ -802,7 +802,7 @@ export const MECHANISMS: Mechanism[] = [
     id: 'pledges', label: 'Pledges bind future choices', cadence: 'on action',
     what: 'Pre-deploy testing, a published framework, a whistleblower channel and safety pledges become commitments; binding ones refuse what they forbid; honour, amend or break move approval and trust.',
     inputs: ['chPledges'], outputs: ['commitments', 'approval', 'govView'],
-    spec: 'design/world/OUTSIDE-WORLD.md §8.1-8.2', code: `${E}safety/actions.ts:A1 / A3 / A6 / safety.pledge; ${E}actors/commitmentActions.ts:CMT_HONOUR / CMT_AMEND / CMT_BREAK`,
+    spec: 'design/world/OUTSIDE-WORLD.md §8.1-8.2', code: `${E}safety/actions.ts:A3 / A6 / safety.pledge (A1 folded into safety.frameworkEvals' government evaluator); ${E}actors/commitmentActions.ts:CMT_HONOUR / CMT_AMEND / CMT_BREAK`,
   },
   {
     id: 'transitionFund', label: 'Transition fund re-employs workers', cadence: 'monthly',

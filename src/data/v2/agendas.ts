@@ -201,8 +201,8 @@ export const DISAGREE_CAP = 40;
  *  safety research line [D: the old case's defaults], served in the needs order; it ends when its work is done or
  *  `maxDays` after it first got engineers [D]. A look whose depth reached less than `minDepth` reads nothing [D]. */
 export const DEEP_LOOK = { work: 30, engineers: 15, compute: 0.05, maxDays: 120, minDepth: 0.05 } as const;
-/** SPEC-LEVERS §4.1: the depth each trigger asks (framework: 1, Critical rules 2, L5) [D]. */
-export const LOOK_DEPTH = { framework: 1, now: 1, foothold: 2, incident: 1, surprise: 1, disagreement: 1, heavy: 1 } as const;
+/** SPEC-LEVERS §4.1: the depth each trigger asks (the framework rules' own: data/v2/framework.ts FRAMEWORK_LOOK) [D]. */
+export const LOOK_DEPTH = { now: 1, foothold: 2, incident: 1, surprise: 1, disagreement: 1, heavy: 1 } as const;
 /** SPEC-LEVERS §4.1: an incident of at least this severity is serious [D]; one whose act the belief view expected less
  *  than `surprisePerYear` times a year at its site is surprising (D4 L-1) [D]. */
 export const LOOK_INCIDENT = { serious: 3, surprisePerYear: 0.5 } as const;

@@ -89,11 +89,6 @@ export function addSafeguard(s: GameStateV2, d: Deployment, kind: SafeguardKind,
   editItem(s, d, kind, true, setting);
   return undefined;
 }
-/** Set / clear a deployment's control protocol without the unlock checks (events, scripts); on the internal
- *  deployment it is the AI staff's. */
-export function setControl(s: GameStateV2, d: Deployment, on: boolean, setting: ControlSetting = 'defer10') {
-  editItem(s, d, 'control', on, setting);
-}
 /** The one combine rule: stop = 1 − Π (1 − stop_i). */
 export const combineStop = (stops: readonly number[]) => 1 - stops.reduce((m, x) => m * (1 - Math.max(0, Math.min(1, x))), 1);
 

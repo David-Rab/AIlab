@@ -27,7 +27,7 @@ export function tryAct(s: GameStateV2, api: EngineApi, id: string, params: Param
 /** Intent → registered action ids in other spheres (first registered one is used). Model cadence, compute and money
  *  are shared policies instead: WS1's `refPlay` (bots/ref.ts) and WS3's `financeAutopilot` (finance/plan.ts). */
 export const BOT_INTENTS: Record<string, string[]> = {
-  frameworkEvals: ['safety.frameworkEvals'], // params { depth: none | basic | full | deep, external: boolean }
+  frameworkEvals: ['safety.frameworkEvals'], // params { depth: none | basic | full | deep, evaluator: none | independent | government }
   raise: ['fin.raise'],
   split: ['setSplit'], // params: ComputeSplit keys (must sum to 1)
   release: ['product.launch'], // params { versionId, channel }
@@ -95,9 +95,8 @@ export function staffLines(s: GameStateV2, api: EngineApi, plan: LinePlan[]) {
 }
 
 /** SR-19 (replaces the E17 "Red flags" decision): RefBot, race and capex override each training hold in force (the old
- *  E17 Continue). RF-S13: the framework applies its own package (safety/packages.ts autoApplyPackages), so a hold here
- *  is one the package cannot meet (evidence: an eval suite, an external evaluation); the safe / mixed bots' 'control' answer
- *  (add control where a hold lacked it) is gone with it, and they leave such holds (the old Pause). */
+ *  E17 Continue). L5: the framework raises levels and orders its evidence itself, so a hold here is one
+ *  still missing evidence (an eval suite, an external evaluation, a deep look); the safe / mixed bots leave such holds (the old Pause). */
 export function answerFramework(s: GameStateV2, api: EngineApi) {
   for (const h of s.player.safety.framework?.holds ?? []) {
     if (h.target === 'training') tryAct(s, api, 'safety.frameworkOverride', { ruleId: h.ruleId, versionId: h.versionId });

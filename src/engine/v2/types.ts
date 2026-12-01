@@ -807,9 +807,6 @@ export interface Deployment {
   startDay: Day;
   /** SR-19: the Safety framework hold stopping this deployment today (usage 0 while set; refreshed daily). */
   held?: string;
-  /** RF-S13: the safeguards the Safety framework applied itself ("versionId:safeguard"; safety/packages.ts
-   *  autoApplyPackages): applied once, so a part the player removes is not put back. */
-  frameworkApplied?: string[];
   /** Day the current version went into this deployment (M4: a swap keeps startDay; set by swapDeployment). */
   versionSince?: Day;
   /** The price stance (PriceStance: each tier at its list price, or at cost + WIN_SHARE_FRACTION of its margin). */
@@ -1017,10 +1014,10 @@ export type RiskPolicy = 'safe' | 'balanced' | 'speculative';
 /** Research-engineer needs (V3-BUILD V2.5): run operations, project experiments. Capacity none of them takes is idle
  *  (RD-E03 removed routine tuning; SR-21 moved evaluations to the safety engineers' needs list). */
 export type ReNeed = 'ops' | 'exp';
-/** Safety research-engineer needs (RD-A04, SR-21, SAFETY-REDESIGN §5): human review on the safeguards, open cases,
- *  validation jobs, eval suites, foothold removals, line-project experiments (by project priority).
+/** Safety research-engineer needs (RD-A04, SR-21, SAFETY-REDESIGN §5): human review on the safeguards, deep looks (the
+ *  ones a framework hold waits on, then the others), validation jobs, eval suites, foothold removals, line-project experiments (by project priority).
  *  Each has a real staff (and compute) demand; capacity none takes is idle. */
-export type SafReNeed = 'review' | 'spotCheck' | 'cases' | 'validation' | 'evals' | 'removal' | 'safExp';
+export type SafReNeed = 'review' | 'spotCheck' | 'holdLooks' | 'looks' | 'validation' | 'evals' | 'removal' | 'safExp';
 /** Engineer needs: run operations and setups, product upkeep, builds (product tools, adoptions, launches). */
 export type EngNeed = 'runs' | 'upkeep' | 'builds';
 /** A broad allocation: needs in priority order and optional caps per need: an amount (`max`) and a share of the
@@ -1119,11 +1116,11 @@ export interface ProductionReadout {
 
 // ───────────────────────────── Safety (§3.5) ─────────────────────────────
 
-/** SR-19: what a framework rule requires before the thing it holds may go ahead. Safeguards: on the deployment
- *  ('classifiers' = classifier or hardened misuse safeguards, 'hardened'), or on the lab's live internal deployments for
- *  a training hold ('control' = control protocol, 'review' = human review). Evidence: 'suite' (an eval suite read the
- *  version), 'external' (external evaluators read it). */
-export type FrameworkSafeguard = 'classifiers' | 'hardened' | 'control' | 'review';
+/** SR-19 / L5: what a framework rule asks. `minLevel`: the lowest restraint level a deployment it covers may run at while the
+ *  rule is triggered for a model it runs (a product for a deploy rule, the AI staff for a training rule); the framework
+ *  raises a lower one on the day and lowers it back when no rule asks (safety/framework.ts applyMinimum). Evidence:
+ *  'suite' (an eval suite read the version), 'external' (external evaluators read it, ordered automatically) and `look`
+ *  (a concluded deep look of at least that depth, CHOICES C5). A hold exists only for evidence still missing. */
 export type FrameworkEvidence = 'suite' | 'external';
 /** SR-19: a framework rule. Trigger on a MEASURED domain level (the benchmark fit, RD-M01) or on a believed trait
  *  (estimate and clarity of the player's own beliefs, never truth). `holds`: external deployments of the version, or the
@@ -1133,20 +1130,26 @@ export interface FrameworkRule {
   label: string;
   trigger: { kind: 'capability'; domain: DomainId; level: number } | { kind: 'belief'; est: number };
   holds: 'deploy' | 'training';
-  safeguards: FrameworkSafeguard[];
+  minLevel: RestraintLevel;
   evidence: FrameworkEvidence[];
+  /** A concluded deep look of at least this depth on the version (absent: none asked). */
+  look?: number;
   /** Source of the default rule (primary framework documents). */
   src: string;
 }
+/** Who reads a version the framework asks an external evaluation of (SafetyFramework.evaluator). */
+export type FrameworkEvaluator = 'none' | 'independent' | 'government';
 /** SR-19: an explicit override of a rule for one version, with the consequences that were stated and applied. */
 export interface FrameworkOverride { ruleId: string; versionId: string; day: Day; consequences: string[] }
 /** SR-19: a hold in force today (refreshed daily; a deploy hold names the live deployment it stops). */
 export interface FrameworkHold { ruleId: string; versionId: string; target: 'deploy' | 'training'; depId?: string; missing: string[]; since: Day }
 export interface SafetyFramework {
   /** Capability assessment every version needs before an external release: the suite depth ('none' = no release suite)
-   *  and whether external evaluators must have read it. */
+   *  and who reads it externally. */
   evalDepth: EvalDepth | 'none';
-  externalReview: boolean;
+  /** Who reads a version an external evaluation is asked of (ordered automatically once it is ready). none: the base rule asks
+   *  none (a rule that asks one gets independent evaluators); government signs the pre-deployment testing agreement. */
+  evaluator: FrameworkEvaluator;
   rules: FrameworkRule[];
   overrides: FrameworkOverride[];
   holds: FrameworkHold[];
@@ -2881,7 +2884,12 @@ export interface ProductItems { misuse: MisuseFilter; monitorBudget: number; con
 export interface StaffItems { monitorBudget: number; control: ControlItem; review: boolean; spot: number; lockdown: boolean; watchers: Partial<Record<AgentUse, string>> }
 /** A deployment's restraint state: the level the player chose and the item edits on top of it (an edit replaces the
  *  level's value for that item). */
-export interface Restraint<I = ProductItems | StaffItems> { level: RestraintLevel; edits: Partial<I> }
+export interface Restraint<I = ProductItems | StaffItems> {
+  level: RestraintLevel; edits: Partial<I>;
+  /** Set while the framework runs the deployment above the player's pick (a triggered rule's minimum level): the player's own
+   *  pick, restored when no rule asks (safety/framework.ts applyMinimum). A pick of the player's own clears it. */
+  chosen?: { level: RestraintLevel; edits: Partial<I> };
+}
 /** The watcher rule's picks (SafetyDept.watch): per AI staff job and per product (deployment id), a model id. */
 export interface WatchState { jobs: Partial<Record<AgentUse, string>>; products: Record<string, string> }
 /** One AI staff job's restraint outputs (SafetyDept.restraintOut). Shares of the job's own compute and work. */

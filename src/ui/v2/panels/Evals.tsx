@@ -81,10 +81,10 @@ function PolicyCard({ s }: { s: GameStateV2 }) {
     <Card title={<span className="row-i"><ListChecks size={15} /><Term id="evals">Eval policy</Term></span>} home="evalPolicy" className="ev-pol">
       <div className="ev-pol-row" data-test="eval-policy">
         <Tip content={() => <TipCard title={<Term id="safetyFramework">Evals before release</Term>} value={gate === 'none' ? 'off' : D.label} rows={[
-          { label: 'Before release', value: gate === 'none' ? 'none (ready at once)' : `${D.label}${fw.externalReview ? ' + external' : ''}` },
+          { label: 'Before release', value: gate === 'none' ? 'none (ready at once)' : `${D.label}${fw.evaluator !== 'none' ? ' + external' : ''}` },
           { label: 'Re-tests', value: D.label },
         ]} footer="Set in your Safety framework (Safety › Policies).">The depth of evals your Safety framework asks of a new model before release, and of re-tests (basic when it asks for none).</TipCard>}>
-          <span className="ev-pol-item" data-test="eval-policy-depth"><span className="tip-cap"><Term id="safetyFramework">Before release</Term></span><b>{gate === 'none' ? 'off' : D.label}</b>{fw.externalReview && <span className="dim small">+ external</span>}</span>
+          <span className="ev-pol-item" data-test="eval-policy-depth"><span className="tip-cap"><Term id="safetyFramework">Before release</Term></span><b>{gate === 'none' ? 'off' : D.label}</b>{fw.evaluator !== 'none' && <span className="dim small">+ external</span>}</span>
         </Tip>
         <Ref id="safetyFramework" to={{ panel: 'safety', tab: 'safeguards', anchor: 'policy' }}>Safety</Ref>
         <span className="ev-sep" />

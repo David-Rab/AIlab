@@ -8,7 +8,7 @@ import { PRODUCT_DEFS } from '../../../data/v2/features';
 import { agentSplitShare, agentVersion, monitorVersion } from '../departments/agents';
 import { productMonitorVersion } from '../models/products';
 import { measuredDomainOf } from '../models/labs';
-import type { AgentUse, ControlSetting, GameStateV2, MisuseFilter, ModelVersion, StaffItems, TraitId } from '../types';
+import type { AgentUse, ControlSetting, GameStateV2, MisuseFilter, ModelVersion, RestraintLevel, StaffItems, TraitId } from '../types';
 import { actTable, monitorRead, type ActRow, type ActTable } from './actTable';
 import { BELIEF } from './safetyView';
 import { stopAt, type WatcherPart } from './stop';
@@ -249,7 +249,8 @@ export function controlSettingPreviews(s: GameStateV2, versionId: string | undef
 export interface FrameworkRuleRow {
   id: string; label: string; holds: 'training' | 'deploy'; kind: 'capability' | 'belief';
   domain?: string; level?: number; skill?: number; medianExpert: number; bestHuman: number;
-  needs: string[]; evidence: string[]; held: boolean; overridden: boolean;
+  /** The lowest restraint level the rule asks of the deployment it covers while triggered. */
+  minLevel: RestraintLevel; evidence: string[]; held: boolean; overridden: boolean;
   /** Belief rule: the highest top of a hidden-goal range, its trait, and whether the model is able to work around
    *  oversight (measured at the scheming-capable level; undefined = not measured). */
   topTrait?: TraitId; top?: number; able?: boolean;
@@ -261,7 +262,7 @@ export function frameworkRuleRows(s: GameStateV2, versionId: string | undefined)
   return fw.rules.map((r): FrameworkRuleRow => {
     const base = {
       id: r.id, label: r.label, holds: r.holds, kind: r.trigger.kind, medianExpert: med, bestHuman: 10,
-      needs: [...r.safeguards] as string[], evidence: [...r.evidence] as string[],
+      minLevel: r.minLevel, evidence: [...r.evidence, ...(r.look ? ['look'] : [])] as string[],
       held: fw.holds.some((h) => h.ruleId === r.id), overridden: !!v && fw.overrides.some((o) => o.ruleId === r.id && o.versionId === v.id),
     };
     if (r.trigger.kind === 'capability') return { ...base, domain: r.trigger.domain, level: r.trigger.level, ...(v ? { skill: measuredDomainOf(s, v, r.trigger.domain) } : {}) };

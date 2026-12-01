@@ -21,8 +21,7 @@ import { leadDays, rivalLeads } from '../actors/intel';
 import { autoEvaluate, featureBuildBlock, featureToggleBlock, isProduct, launchFeatures, newestCleared, productMonitorVersion } from './products';
 import { relaunchCerts } from './certs';
 import { evalPolicyView } from './evals';
-import { frameworkDeployBlock } from '../safety/framework';
-import { PACKAGE_LABEL, applyFrameworkParts, frameworkCandidate, withFrameworkParts } from '../safety/packages';
+import { applyMinimum, frameworkDeployBlock, withMinimum } from '../safety/framework';
 
 type Params = Record<string, number | string | boolean>;
 const str = (p: Params, k: string, d: string) => (typeof p[k] === 'string' ? (p[k] as string) : d);
@@ -74,12 +73,10 @@ export function editedProduct(d: Deployment, c: ProductChanges): Deployment {
 export function editBlock(s: GameStateV2, d: Deployment, c: ProductChanges): string | undefined {
   if (!isProduct(d) || d.status === 'withdrawn') return 'Not a live product';
   const n = editedProduct(d, c);
-  // RF-S13c: judged as it will go live, with the parts the Safety framework adds (applyEdit applies them).
-  withFrameworkParts(s, n);
   if (c.versionId && c.versionId !== d.versionId) {
     const v = versionById(s, c.versionId);
     if (!v) return 'Unknown version';
-    const g = deployGate(s, v, d.channel, { restraint: n.restraint, usagePolicy: n.usagePolicy, frameworkApplied: n.frameworkApplied });
+    const g = deployGate(s, v, d.channel, { usagePolicy: n.usagePolicy });
     if (g !== true) return g;
   }
   if (c.lineup !== undefined) {
@@ -92,7 +89,7 @@ export function editBlock(s: GameStateV2, d: Deployment, c: ProductChanges): str
       if (!m) return 'Unknown version';
       if (!usable(m)) return `${m.name} is not ready`;
       // SR-19 x RD-P01a: every lineup model is sold, so it passes the Safety framework as the main model does.
-      const held = frameworkDeployBlock(s, m, d.channel, { restraint: n.restraint });
+      const held = frameworkDeployBlock(s, m, d.channel);
       if (held) return `${m.name}: ${held}`;
     }
   }
@@ -128,14 +125,14 @@ export function applyEdit(s: GameStateV2, ctx: SystemCtx | undefined, d: Deploym
     if (v && v.status === 'ready') v.status = 'deployed';
   }
   ctx?.log('company', `${PRODUCT_DEFS[d.channel]?.name ?? d.channel} updated (live).`, 1, d.id);
-  applyFrameworkParts(s, d, ctx); // RF-S13c: the parts editBlock counted on (withFrameworkParts)
+  applyMinimum(s, d, ctx); // L5: the minimum level the framework's triggered rules ask of the product as edited
   return undefined;
 }
 
-/** The edited product as it goes live: the edit plus the Safety framework's parts (RF-S13c; a copy) and their labels. */
-export function editedLive(s: GameStateV2, d: Deployment, c: ProductChanges): { n: Deployment; parts: string[] } {
+/** The edited product as it goes live: the edit plus the minimum level the Safety framework raises it to (a copy) and its line. */
+export function editedLive(s: GameStateV2, d: Deployment, c: ProductChanges): { n: Deployment; raised: string[] } {
   const n = editedProduct(d, c);
-  return { n, parts: withFrameworkParts(s, n) };
+  return { n, raised: withMinimum(s, n) };
 }
 
 /** Before → after of an edit over the coming year, buyers moving (pure; `years` 0: tomorrow's market). */
@@ -149,7 +146,7 @@ export function upgradeProducts(s: GameStateV2, ctx: SystemCtx) {
   if (!s.player.policies.upgradeToNewest) return;
   for (const d of s.player.deployments) {
     if (!isProduct(d) || d.status !== 'live') continue;
-    const v = newestCleared(s, d, (x) => deployGate(s, x, d.channel, { restraint: d.restraint, usagePolicy: d.usagePolicy, frameworkApplied: d.frameworkApplied }));
+    const v = newestCleared(s, d, (x) => deployGate(s, x, d.channel, { usagePolicy: d.usagePolicy }));
     if (v) applyEdit(s, ctx, d, { versionId: v.id });
   }
 }
@@ -230,10 +227,9 @@ export const PRODUCT_ACTIONS: ActionDef[] = [
           restraint: newProductRestraint(), certs: relaunchCerts(s, ch).certs, features: launchFeatures(s, ch), kyc: ch === 'api' ? 1 : 0, status: 'live',
           usagePolicy: { noDropInReplacement: false, noSurveillance: false, noAutonomousWeapons: false, minorsProtections: false },
         };
-        // RF-S13b: the parts the Safety framework adds as it goes live (deploy → applyFrameworkParts) are in the numbers.
-        const fc = frameworkCandidate(s, v, ch, tmp);
-        tmp.restraint = fc.restraint;
-        if (fc.parts.length) costs.push({ currency: 'revenue', amount: 0, target: `your Safety framework adds "${PACKAGE_LABEL}": ${fc.parts.join(', ')} (its cost is in the revenue and serving lines)` });
+        // L5: the level the Safety framework raises it to as it goes live (deploy → applyMinimum) is in the numbers.
+        const raised = withMinimum(s, tmp);
+        if (raised.length) costs.push({ currency: 'revenue', amount: 0, target: `your Safety framework runs it at ${raised.join(', ')} (its cost is in the revenue and serving lines)` });
         const pv = previewDeployments(s, [...s.player.deployments, tmp], tmp.id);
         const dl = deltaLines(pv);
         costs.push(...dl.costs);
@@ -315,8 +311,8 @@ export const PRODUCT_ACTIONS: ActionDef[] = [
           const dl = deltaLines(previewEdit(s, d, c));
           costs.push(...dl.costs);
           gains.push(...dl.gains);
-          const { n, parts } = editedLive(s, d, c);
-          if (parts.length) costs.push({ currency: 'revenue', amount: 0, target: `your Safety framework adds "${PACKAGE_LABEL}": ${parts.join(', ')} (its cost is in the revenue and serving lines)` });
+          const { n, raised } = editedLive(s, d, c);
+          if (raised.length) costs.push({ currency: 'revenue', amount: 0, target: `your Safety framework runs it at ${raised.join(', ')} (its cost is in the revenue and serving lines)` });
           for (const l of distillLine(s, s.player.deployments.map((x) => (x.id === d.id ? n : x)))) (l.amount < 0 ? costs : gains).push(l);
         }
       }

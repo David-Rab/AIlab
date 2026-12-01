@@ -224,7 +224,6 @@ function Pledges({ s }: { s: GameStateV2 }) {
       </Gate>
       <div className="pw-cap pad">Make a pledge</div>
       <div className="pw-make" data-test="make-pledge">
-        <ActBtn id="A1" testId="A1" inline label="Pre-deploy testing" />
         <ActBtn id="A3" testId="A3" inline label="Publish framework" />
         <ActBtn id="A6" testId="A6" inline label="Whistleblower channel" />
       </div>
