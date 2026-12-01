@@ -1337,7 +1337,7 @@ function resolveStage(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, st: CapPro
   return false;
 }
 
-const fmtEst = (n: TreeNodeDef, est: number, sd: number) => (n.effect?.stack ? `${est.toFixed(3)} ± ${sd.toFixed(3)} OOM` : n.effect?.domains ? `×${est.toFixed(2)} of the expected effect` : 'it unlocks');
+const fmtEst = (n: TreeNodeDef, est: number, sd: number) => (n.effect?.stack ? `×${(10 ** est).toFixed(3)} (likely ×${(10 ** (est - sd)).toFixed(3)} to ×${(10 ** (est + sd)).toFixed(3)})` : n.effect?.domains ? `×${est.toFixed(2)} of the expected effect` : 'it unlocks');
 
 /** Progress readout of a project (0..1 of the current stage chain) for the tree's progress ring. */
 export function capProgress(st: CapProjectState | undefined): number {

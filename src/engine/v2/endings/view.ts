@@ -531,7 +531,7 @@ export function endingView(s: GameStateV2): EndingView | null {
     hidden: {
       ...(why ? { why } : {}),
       labs: hiddenLabs, facts, difficulty, agendas,
-      agendaRule: 'Agendas with a team on them now, or whose results moved your estimate from its prior, or that hit a dead end (the save keeps no funding history).',
+      agendaRule: 'Agendas with a team on them now, or whose results moved your estimate from its prior, or that hit a dead end.',
       failureModes: { count: present.length, names: present.map((u) => UMODE_BY_ID[u]?.name ?? u) },
     },
   };

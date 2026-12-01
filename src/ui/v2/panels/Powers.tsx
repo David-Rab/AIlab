@@ -117,7 +117,7 @@ function Public({ s }: { s: GameStateV2 }) {
       <TipCard title={<Term id="incidentHeat">Public incidents</Term>} value={F.num(c.incidentHeat, 1)} rows={list.map((x) => ({
         label: <>{labNm(s, x.lab)} · {dateAt(s, x.day)}</>, value: <>severity {x.severity} · {F.pct(x.left, 0)} left</>,
       }))}>
-        Incidents any lab disclosed or leaked, weighted by severity; each fades with a half-life of about {F.num(OBSERVE.incidentHalfLifeDays / 30.4, 0)} months.{!list.length ? ' None now.' : ''}
+        Incidents any lab disclosed or leaked, weighted by severity; each one counts for about {F.num(OBSERVE.incidentHalfLifeDays / 30.4, 0)} months, fading as it ages.{!list.length ? ' None.' : ''}
       </TipCard>
     );
   };

@@ -281,7 +281,7 @@ function MeasureRow({ s, r, on, mk, hi }: { s: GameStateV2; r: EvalMeasureRow; o
   const levelTip = () => (
     <TipCard title={<Term id="L">Capability</Term>} value={L !== undefined ? standing(L, mk) : 'not yet measured'} rows={[
       { label: 'Range (90%)', value: L !== undefined ? `± ${F.num(sd90, 2)} levels` : '—' },
-      { label: 'Measured on', value: `${mk.test}${mk.standIn ? ' (stand-in)' : ''}` },
+      { label: 'Measured on', value: mk.test },
     ]} footer="Your evals' reading, not the truth: from the last evals' benchmark scores, so weak elicitation or a sandbagging model reads low. Bars sit on the job scale: the median expert and the best human doing the job.">Range = how noisy the last evals&apos; scores were.</TipCard>
   );
   return (

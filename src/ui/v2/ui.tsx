@@ -9,7 +9,7 @@ import { GLOSSARY_V2 } from '../../data/v2/glossary';
 import type { Term as TermEntry } from '../../data/glossary';
 import { LIMIT_BY_ID } from '../../data/v2/limits';
 import { SIGNALS, TRAIT_BY_ID } from '../../data/v2/traits';
-import { Tip, TipCard as BaseTipCard } from './Tooltip';
+import { Tip, TipCard as BaseTipCard, isPhrase } from './Tooltip';
 import { fmtNum } from './components';
 import { store, useV2 } from './store';
 
@@ -90,7 +90,7 @@ export function Term({ id, children }: { id: string; children?: ReactNode }) {
   const g = termEntry(id);
   if (!g) return <span data-term={id} data-term-missing="1">{children ?? id}</span>;
   return (
-    <Tip className="term" content={() => <TipCard title={g.title} rows={g.details?.map((d) => ({ label: <Rich text={d.label} />, value: <Rich text={d.value} /> }))} footer={playerSource(g.src) ? `Designer: ${playerSource(g.src)}` : undefined}><Rich text={g.body} /></TipCard>}>
+    <Tip className="term" content={() => <TipCard title={g.title} rows={g.details?.map((d) => ({ label: <Rich text={d.label} />, value: <Rich text={d.value} />, text: isPhrase(d.value) }))} footer={playerSource(g.src) ? `Designer: ${playerSource(g.src)}` : undefined}><Rich text={g.body} /></TipCard>}>
       <span data-term={id}>{children ?? g.title}</span>
     </Tip>
   );
