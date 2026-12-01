@@ -94,7 +94,7 @@ export function staffLines(s: GameStateV2, api: EngineApi, plan: LinePlan[]) {
   }
 }
 
-/** SR-19 (replaces the E17 "Red flags" decision): RefBot, race and capex override each training hold in force (the old
+/** SR-19 (replaces the E17 "Red flags" decision): the race and capex bots override each training hold in force (the old
  *  E17 Continue). L5: the framework raises levels and orders its evidence itself, so a hold here is one
  *  still missing evidence (an eval suite, an external evaluation, a deep look); the safe / mixed bots leave such holds (the old Pause). */
 export function answerFramework(s: GameStateV2, api: EngineApi) {

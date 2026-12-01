@@ -22,7 +22,7 @@ import { believedRunView } from '../../src/engine/v2/safety/traits';
 import { worldKRange } from '../../src/engine/v2/safety/worldK';
 import { realismMean, realismRange } from '../../src/engine/v2/safety/realism';
 import { instruments } from '../../src/engine/v2/safety/instruments';
-import { realUseRange } from '../../src/engine/v2/safety/validation';
+import { realUseRange, validationRange } from '../../src/engine/v2/safety/validation';
 import { instrumentRange } from '../../src/engine/v2/safety/readoutsInstruments';
 import { methodQRange, ownedMethods } from '../../src/engine/v2/safety/methods';
 import { LOOK_NOW } from '../../src/engine/v2/safety/lookNow';
@@ -69,7 +69,7 @@ function readings(s: GameStateV2, view: SafetyView) {
   }));
   // DL6: what the lab believes about the world's k (k̂, its range, the believed run view's link strengths).
   // DL7: what the lab believes about organism realism (r̂, its range) and the validation readouts built on it.
-  const realism = [s.player.safety.realism, realismMean(s), realismRange(s), realUseRange(s, 14, 20), s.player.models.versions.map((v) => instruments(s).map((t) => instrumentRange(s, t, v))), ownedMethods(s).map((m) => methodQRange(s, m))];
+  const realism = [s.player.safety.realism, realismMean(s), realismRange(s), realUseRange(s, 14, 20), s.player.models.versions.map((v) => instruments(s).map((t) => [instrumentRange(s, t, v), validationRange(s, t, v)])), ownedMethods(s).map((m) => methodQRange(s, m))];
   return json({ rdShare: view.rdShare(s), models, tables: tables(s, view), worldK: [s.player.safety.worldK, worldKRange(s), believedRunView(s, undefined).w], realism });
 }
 

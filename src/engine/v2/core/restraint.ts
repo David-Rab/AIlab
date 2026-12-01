@@ -158,11 +158,10 @@ export function restraintOf(d: Deployment, s: GameStateV2): Restraint | undefine
   return (d.restraint ??= newProductRestraint());
 }
 
-/** The AI staff restraint at game start: today's default deployment (review on, no control protocol, no lockdown, no
- *  spot-checks) is the Light level with human review raised (SPEC-LEVERS' own default, Standard, is the lead's call at
- *  L14: it would add 2% spot-checks and a 5% monitor budget and drop the review). Every job is watched at the level's
- *  monitor budget by the watcher rule's pick (safety/watchers.ts). */
-export const initialStaffRestraint = (): Restraint<StaffItems> => ({ level: 'light', edits: { review: true } });
+/** The AI staff restraint at game start: the Standard level, no edits (SPEC-LEVERS' default: 2% spot-checks, a 5% monitor
+ *  budget, no control protocol). Every job is watched at the level's monitor budget by the watcher rule's pick
+ *  (safety/watchers.ts). */
+export const initialStaffRestraint = (): Restraint<StaffItems> => ({ level: 'standard', edits: {} });
 
 /** SPEC-LEVERS §3.3, AI 2027 fn 51: a watcher whose FLOP per token is `ratio` of the watched model's, on a monitor budget
  *  `budget` (share of the watched job's compute or the product's serving need), watches min(1, budget ÷ ratio) of the

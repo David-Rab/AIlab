@@ -239,7 +239,7 @@ export function realUseRange(s: GameStateV2, found: number, n: number): { value:
 }
 
 /** Mean believed reliability over the traits an instrument reads, at model v's measured capability (or OOM x). */
-function believedOn(s: GameStateV2, t: OwnedItem, v: ModelVersion, x = versionOom(s, v)): number {
+function believedOn(s: GameStateV2, t: OwnedItem, v: ModelVersion, x = measuredOom(s, v)): number {
   const reads = instrumentReads(t);
   if (!reads.length) return reliability(s, t, { x }, true).value;
   let sum = 0;
@@ -268,9 +268,9 @@ export interface ReliabilityRange {
 export function validationRange(s: GameStateV2, t: OwnedItem, v: ModelVersion): ReliabilityRange {
   const m = t.measured;
   const mv = m ? versionById(s, m.on) : undefined;
-  const x = versionOom(s, v);
+  const x = measuredOom(s, v);
   if (m && mv) {
-    const gap = Math.abs(x - versionOom(s, mv));
+    const gap = Math.abs(x - measuredOom(s, mv));
     // SR-24b: planted → real use at the believed r; the range spans the stated realism range [lo, hi].
     const ru = realUseRange(s, m.found, m.n);
     const pLo = ru.lo, pHi = ru.hi;
