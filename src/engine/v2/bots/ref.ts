@@ -20,7 +20,14 @@ import { DISTILL, REFERENCE_BASE, REF_TPP } from '../../../data/v2/runDesign';
 import { paramsForFlop, rlCeiling } from '../models/effective';
 import { latestBaseFlop, refRlGain, rlCeilNow, rlMidNow } from '../models/stacks';
 import { takesTeams } from '../models/research';
-import { POOL_SHARE_RANGE, paramsOfVersion, runFlopPerShareDay, streamAskShare } from '../models/runs';
+import { POOL_SHARE_RANGE, paramsOfVersion, runFlopPerShareDay, streamAskShare, streamSetShare, streamUsefulShare } from '../models/runs';
+import { poolsOf } from '../compute/power';
+import { cloudPricePerYear } from '../compute/market';
+import { addAsset, drawData, licenceAsset, stockCtx, stockOf } from '../production/data';
+import { fDataEff } from '../models/effective';
+import type { DataPortfolio } from '../types';
+import { licenceTerms } from '../production/dataActions';
+import { LICENCE_SIZE_T } from '../../../data/v2/dataAssets';
 import { sectorFit, studentParamsFor } from '../worldfx/serving';
 import { flopPerToken, workFit } from '../departments/workfit';
 import { agentCompute, agentVersion, monitorBudget } from '../departments/agents';
@@ -406,7 +413,10 @@ export function refPlay(s: GameStateV2, api: EngineApi, o: RefPlayOpts = {}): vo
     const poolShare = c.basePoolShare;
     const flop = poolShare * runFlopPerShareDay(s, { kind: 'base' }) * days;
     const params = paramsForFlop(flop, REF_TPP);
-    if (flop > 0 && tryAct(s, api, 'launchBase', { ...bp, params, tpp: REF_TPP, poolShare })) {
+    // The data wall: a base whose tokens exceed the text stock would repeat them; buy licensed text first when it is cheap against the run
+    // (refBaseData), and launch once the licence has arrived. The base's size is never lowered for it.
+    const runCostB = (poolShare * poolsOf(s).training * days * cloudPricePerYear(s)) / 365 / 1e6; // the run's compute at the cloud rate, $B
+    if (flop > 0 && refBaseData(s, api, c, params, runCostB) && tryAct(s, api, 'launchBase', { ...bp, params, tpp: REF_TPP, poolShare })) {
       setFlag(s, 'baseShare', poolShare);
       setFlag(s, 'lastBase', day);
     }
@@ -443,6 +453,7 @@ export function refPlay(s: GameStateV2, api: EngineApi, o: RefPlayOpts = {}): vo
   const baseIdx = (v?: ModelVersion) => (v ? m.bases.findIndex((b) => b.id === v.baseId) : -1);
   if (adopted(s, 'P08') && nv) {
     if (!sv || baseIdx(nv) > baseIdx(sv)) tryAct(s, api, 'startStream', { versionId: nv.id });
+    refStreamShare(s, api);
     const cur = m.stream?.versionId;
     if (cur && p.agents.capRoutine.versionId !== cur) tryAct(s, api, 'agents.set', { use: 'capRoutine', versionId: cur });
   } else if (nv && p.agents.capRoutine.versionId !== nv.id) tryAct(s, api, 'agents.set', { use: 'capRoutine', versionId: nv.id });
@@ -669,9 +680,57 @@ function competeRelease(s: GameStateV2, api: EngineApi, skip: string[], c: RefBo
 // MK-6 (design/archive/MARKET.md M5, M7): the bot's capacity pricing (premium tier while serving-cut) is gone with the price
 // tiers: prices are set by competition and capacity is rationed at the list price.
 
+/** Continual learning: the stream's share is set to what its fresh tokens can use (streamUsefulShare), never more (the engine
+ *  asks min(set, useful) anyway, so a larger set share would only be an unused claim; the share range caps it). Acts only on a change. */
+export function refStreamShare(s: GameStateV2, api: EngineApi): void {
+  const st = s.player.models.stream;
+  if (!st) return;
+  const want = Math.min(POOL_SHARE_RANGE[1], Math.max(POOL_SHARE_RANGE[0], streamUsefulShare(s, st.versionId)));
+  if (Math.abs(want - streamSetShare(s)) > 1e-4) tryAct(s, api, 'setStreamShare', { share: want });
+}
+
+/** The data wall before a base of `params` x REF_TPP tokens (DATA-TRAINING §4.1). Returns true when the base may launch now.
+ *  Repetition is read through the engine (drawData and fDataEff, as the launch does): the OOM of capability it costs. Recovering
+ *  that much is worth (10^OOM - 1) x the run's compute cost (the extra compute that would buy the same capability). The bot prices
+ *  licensed text (data.license, deals of at most LICENCE_SIZE_T.max) that brings the base to 4, 2 or 1 pass over the stock, and buys the
+ *  size with the most value minus price, if any is above zero, the cash covers it and the runway is at least settings.dataLicenceRunwayQ.
+ *  Up to about 4 passes the loss is near zero, so nothing is bought there. After buying it waits (false) until the licence is
+ *  delivered, and buys at most once per base. The base's size is never touched. */
+export function refBaseData(s: GameStateV2, api: EngineApi, c: RefBotSettings, params: number, runCostB: number): boolean {
+  const pf = s.player.dataPortfolio;
+  const ctx = stockCtx(s);
+  const tokens = params * REF_TPP;
+  const lastBase = flag(s, 'lastBase', s.player.models.bases[s.player.models.bases.length - 1]?.startDay ?? -120);
+  if (flag(s, 'licenceRound', -2e9) === lastBase) return !(pf.pending ?? []).some((d) => d.asset.kind === 'licensed'); // wait for what it bought, then launch
+  const lostOom = (extraT: number) => {
+    const q: DataPortfolio = { ...pf, assets: pf.assets.map((a) => ({ ...a })) };
+    if (extraT > 0) addAsset(q, licenceAsset(extraT, s.time.day));
+    return Math.log10(fDataEff(params, tokens, drawData(q, tokens, ctx).dEff));
+  };
+  const lost0 = lostOom(0);
+  if (lost0 > -1e-6) return true;
+  const stock = stockOf(pf, ctx);
+  const perT = (1 + ctx.kappa) * ctx.worth * 1e12; // stock tokens one licensed T adds
+  const dealsOf = (needT: number) => { const d: number[] = []; for (let left = needT; left > 1e-9; left -= LICENCE_SIZE_T.max) d.push(Math.min(left, LICENCE_SIZE_T.max)); return d; };
+  let best: { net: number; deals: number[] } | undefined;
+  for (const passes of [4, 2, 1]) {
+    const needT = Math.max(LICENCE_SIZE_T.min, (tokens / passes - stock) / perT);
+    if (tokens / passes <= stock) continue;
+    const deals = dealsOf(needT);
+    const cost = deals.reduce((a, t) => a + licenceTerms(s, { tokensT: t }).cashB, 0);
+    const net = (Math.pow(10, lostOom(needT) - lost0) - 1) * runCostB - cost;
+    if (net > 0 && cost <= s.player.finance.cash && (!best || net > best.net)) best = { net, deals };
+  }
+  if (!best || runwayOf(s).q < c.dataLicenceRunwayQ) return true;
+  let ok = true;
+  for (const t of best.deals) ok = tryAct(s, api, 'data.license', { tokensT: t }) && ok;
+  setFlag(s, 'licenceRound', lastBase);
+  return !ok; // bought: wait for the delivery; a failed purchase launches as before
+}
+
 /** Pool share each kind of run asks for (RefBot's launch shares; the base share is the one it launched with). */
 const askShareOf = (s: GameStateV2, r: TrainingRun, a: AskShares) =>
-  r.kind === 'base' ? flag(s, 'baseShare', a.base) : r.kind === 'post' ? (r.grader === 'teacher' ? a.postTeacher : a.post) : r.kind === 'distill' ? a.distill : a.other;
+  r.kind === 'base' ? flag(s, 'baseShare', a.base) : r.kind === 'post' ? a.post : r.kind === 'distill' ? a.distill : a.other;
 
 /** R5 made the pool allocation proportional. RefBot keeps the pre-R5 priority (base and continue runs keep their
  *  share; the other runs share what is left) by setting every run's pool share to what that rule gives it, so its

@@ -106,6 +106,8 @@ const JOBS: Job[] = [
   // MARKET-V4 "Serving" (2026-11-30): the one queue and each market's own work, on constructed segments and the day-400 fixture. No sim.
   { id: 'queueRules', script: 'queueRules.ts', budget: { quick: 10, full: 10 }, ...S(ALL, 4) } as Job,
   { id: 'money', script: 'money.ts', budget: { quick: 25, full: 30 }, ...S(ALL, 60) } as Job,
+  // T7 (DATA-TRAINING): RefBot's stream share and data-wall licence, constructed on the day-400 fixture, no sim.
+  { id: 'botdata', script: 'botdata.ts', budget: { quick: 20, full: 20 }, ...S(ALL, 4) } as Job,
   { id: 'idle', script: 'idle.ts', budget: { quick: 15, full: 15 }, ...S(ALL, 150) } as Job,
   // P1a: scripts that asserted but ran in no tier (TEST-AUDIT D-orphans Task A). Budgets are interim, set from one measured run.
   { id: 'npcData', script: 'npcData.ts', budget: { quick: 5, full: 15 }, ...S(ALL, 2) } as Job,
