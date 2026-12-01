@@ -415,7 +415,7 @@ export function InstrumentsTab({ s }: { s: GameStateV2 }) {
             {w !== undefined ? <Tip content={() => <TipCard title={<Term id="monitorCoverage">Watched share</Term>} value={F.pct(w, w < 0.1 ? 1 : 0)}>Share of {name}&apos;s AI staff work a monitor watches (averaged over its jobs by their compute). Set on Safeguards.</TipCard>}>
               <span className={`sfi-chip ${w < 0.5 ? 'warn' : ''}`}>watched {F.pct(w, w < 0.1 ? 1 : 0)}</span>
             </Tip> : <span className="t3 sm">no AI staff work</span>}
-            <Ref id="agentMonitor" to={{ panel: 'safety', tab: 'safeguards' }}>Monitors</Ref>
+            <Ref id="agentMonitor" to={{ panel: 'safety', tab: 'restrain' }}>Monitors</Ref>
           </span>
         </div>
         <div className="sfi-notes">

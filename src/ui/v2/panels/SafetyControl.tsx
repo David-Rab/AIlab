@@ -1,12 +1,11 @@
-// Model v3 E11 / UB-9 / UB-C: SAFETY › Safeguards' footholds card (HOME of every foothold the lab knows of: symptoms of
-// suspected ones with where a case could look, located ones with the remove response, removed ones as history) and the
-// framework package button. The AI staff safeguards themselves live in SafetySafeguards.tsx (UB-C). Reads footholdView
+// Model v3 E11 / UB-9 / UB-C: SAFETY › Restrain's footholds card (HOME of every foothold the lab knows of: symptoms of
+// suspected ones with where a case could look, located ones with the remove response, removed ones as history). The
+// restraint levels themselves live in SafetyRestrain.tsx (L12). Reads footholdView
 // only: never a hidden foothold.
-import { PACKAGE_LABEL, packageMeets } from '../../../engine/v2/safety/packages';
 import { dateOf, fmtDate, footholdView, versionById } from '../../../engine/v2';
 import type { FootholdRow, GameStateV2 } from '../../../engine/v2';
 import { TRAIT_BY_ID } from '../../../data/v2/traits';
-import { ActBtn, Term, Tip, TipCard } from '../ui';
+import { Term, Tip, TipCard } from '../ui';
 import { Card, Ref } from '../kit';
 import * as F from '../fmt';
 import { FOOTHOLD_ICON, ICON } from '../icons';
@@ -107,16 +106,5 @@ export function FootholdsTab({ s }: { s: GameStateV2 }) {
       </div>
       <WatchCard />
     </div>
-  );
-}
-
-/** SR-20 / RF-S2: the "Meet my framework" package on one deployment (product or internal agents): one button; its
- *  preview lists every part's charged cost and the stop rates (safety.package). Parts stay editable on their own controls. */
-export function PackageRow({ s, depId, testId }: { s: GameStateV2; depId: string; testId: string }) {
-  return (
-    <span className="row-i small" data-test={testId}>
-      <Tip content={() => { const d = s.player.deployments.find((x) => x.id === depId); return <TipCard title="Framework safeguards">Adds what {d ? packageMeets(s, d) : 'your Safety framework asks'} that this deployment lacks. Your framework does this by itself when a rule starts asking; use this to put back a part you removed. The preview shows each part's cost.</TipCard>; }}><span className="dim">Framework safeguards</span></Tip>
-      <ActBtn id="safety.package" testId={`${testId}.framework`} params={{ deploymentId: depId }} label={PACKAGE_LABEL} />
-    </span>
   );
 }

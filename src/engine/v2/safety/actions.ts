@@ -1,13 +1,10 @@
 // Player actions in the Safety sphere (ActionDef catalog, V2-SPEC §3.4.3 Safety row, §3.5). Owner: WS2.
 // Every preview shows costs, gains and exposure computed from VISIBLE inputs (posteriors, beliefs, FTE, compute);
 // none reads truth; each shows what apply() does (§2.7, lint-tradeoffs).
-import { addSafeguard, controlOn, labControlSetting } from '../core/safeguards';
-import { CONTROL_SETTINGS } from '../../../data/v2/restraint';
-import { controlSettingPreviews } from './readoutsSafeguards';
 import { PRODUCT_DEFS } from '../../../data/v2/features';
 import { evalDaysFor } from '../models/evals';
 import { internalVersion } from '../models/labs';
-import type { ActionDef, AgendaId, ControlSetting, CostLine, GameStateV2 } from '../types';
+import type { ActionDef, AgendaId, CostLine, GameStateV2 } from '../types';
 import { versionById } from './common';
 import { lineResultsPerYear } from './agendas';
 import { publishResult } from './results';
@@ -37,7 +34,6 @@ import { LOOK_NOW } from './lookNow';
 type P = Record<string, number | string | boolean>;
 type Preview = { costs: CostLine[]; gains: CostLine[]; exposure: CostLine[] };
 
-const r2 = (x: number) => Math.round(x * 100) / 100;
 const str = (p: P, k: string): string | undefined => (typeof p[k] === 'string' ? (p[k] as string) : undefined);
 const num = (p: P, k: string): number | undefined => (typeof p[k] === 'number' ? (p[k] as number) : undefined);
 
@@ -334,45 +330,6 @@ const SAFEGUARD_PACKAGE: ActionDef = {
     ctx.log('company', `${PACKAGE_LABEL} added to ${d!.channel === 'internal' ? 'AI staff' : PRODUCT_DEFS[d!.channel]?.name ?? 'a product'}.`, 1, d!.id);
   },
 };
-/** UB-F: switch the running control protocol's setting (defer 10% / defer 20% / resample suspicious actions) on every
- *  deployment that has one (SR-13 safeguard item `setting`; the lab's setting is labControlSetting). The preview is the
- *  believed act table recomputed with the setting (readoutsSafeguards controlSettingPreviews: the same numbers SAFETY ›
- *  Safeguards compares). No physics change: the item's setting already drives controlTerms. */
-const CONTROL_SETTING_IDS: ControlSetting[] = ['defer10', 'defer20', 'resample'];
-const controlDeps = (s: GameStateV2) => s.player.deployments.filter((d) => d.status !== 'withdrawn' && controlOn(s, d));
-const CONTROL_SETTING: ActionDef = {
-  id: 'safety.controlSetting', verb: 'policy', system: 'safety', sphere: 'safety', owner: 'WS2', title: 'Control setting',
-  available: (s) => controlDeps(s).length > 0 || 'No control protocol runs: add one first',
-  preview(s, p) {
-    const k = str(p, 'setting') as ControlSetting | undefined;
-    if (!k || !CONTROL_SETTING_IDS.includes(k)) return { costs: [], gains: [], exposure: [] };
-    const internal = s.player.deployments.find((d) => d.channel === 'internal' && d.status === 'live');
-    const o = controlSettingPreviews(s, internal?.versionId).find((x) => x.setting === k);
-    if (!o || o.current) return { costs: [{ currency: 'progress', amount: 0, target: `${CONTROL_SETTINGS[k].label} already runs: no change` }], gains: [], exposure: [] };
-    const costs: CostLine[] = [];
-    const gains: CostLine[] = [];
-    const dS = Math.round((o.slowdown.after - o.slowdown.before) * 1000) / 10;
-    if (dS) (dS > 0 ? costs : gains).push({ currency: 'progress', amount: -dS, unit: '%', target: `of AI staff work (slowdown ${Math.round(o.slowdown.before * 100)}% → ${Math.round(o.slowdown.after * 100)}%)` });
-    const dH = Math.round(o.computeH100e.after - o.computeH100e.before);
-    if (dH) (dH > 0 ? costs : gains).push({ currency: 'compute', amount: -dH, unit: 'H100e', target: "trusted-model compute (out of the jobs' own)" });
-    const fmt = (x: number) => (x < 0.0005 ? '~0' : x < 0.1 ? x.toFixed(3) : x < 1 ? x.toFixed(2) : x < 10 ? x.toFixed(1) : x.toFixed(0)); // as SAFETY's header
-    const dHarm = o.harm.after - o.harm.before;
-    if (Math.abs(dHarm) > 1e-6) (dHarm < 0 ? gains : costs).push({ currency: 'alignment', amount: r2(-dHarm), unit: 'acts/yr', target: `believed unstopped harmful acts ${fmt(o.harm.before)} → ${fmt(o.harm.after)} / yr on AI staff work` });
-    return { costs, gains, exposure: [] };
-  },
-  apply(s, ctx, p) {
-    const k = str(p, 'setting') as ControlSetting | undefined;
-    if (!k || !CONTROL_SETTING_IDS.includes(k)) return 'Pick a control setting: Defer 10% to trusted, Defer 20% to trusted or Resample suspicious actions.';
-    const deps = controlDeps(s);
-    if (!deps.length) return 'No control protocol runs: add one first.';
-    for (const d of deps) {
-      const why = addSafeguard(s, d, 'control', k);
-      if (why) return why;
-    }
-    refreshFramework(s, ctx);
-    ctx.log('company', `Control protocol: ${CONTROL_SETTINGS[labControlSetting(s)].label.toLowerCase()}.`, 1);
-  },
-};
 /** SR-09: the instruments a validate action queues (tool id, or 'all' = every owned instrument not measured on the model).
  *  RF-S14: 'methods' = every owned method the model has outgrown and not validated there (a method id: that one). */
 function validateTargets(s: GameStateV2, p: P): { model: string; tools: string[] } {
@@ -515,6 +472,6 @@ const WHISTLEBLOWER_CHANNEL: ActionDef = simpleAction({
   },
 });
 
-export const SAFETY_ACTIONS: ActionDef[] = [LOOK_NOW, DISCLOSE, DISCLOSURE_POLICY, PUBLISH, POLICY, PLEDGE, PAUSE_TRAINING, STOP_MODEL, FRAMEWORK_EVALS, FRAMEWORK_RULE, FRAMEWORK_OVERRIDE, SAFEGUARD_PACKAGE, CONTROL_SETTING, VALIDATE, VALIDATION_POLICY, RESTRAINT, PREDEPLOY_TESTING, PUBLISH_FRAMEWORK, WHISTLEBLOWER_CHANNEL];
+export const SAFETY_ACTIONS: ActionDef[] = [LOOK_NOW, DISCLOSE, DISCLOSURE_POLICY, PUBLISH, POLICY, PLEDGE, PAUSE_TRAINING, STOP_MODEL, FRAMEWORK_EVALS, FRAMEWORK_RULE, FRAMEWORK_OVERRIDE, SAFEGUARD_PACKAGE, VALIDATE, VALIDATION_POLICY, RESTRAINT, PREDEPLOY_TESTING, PUBLISH_FRAMEWORK, WHISTLEBLOWER_CHANNEL];
 
 

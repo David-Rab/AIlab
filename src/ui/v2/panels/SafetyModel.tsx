@@ -176,7 +176,7 @@ function TestGapCard({ s, v }: { s: GameStateV2; v: ModelVersion }) {
         {g.logs ? <Tip content={() => <TipCard title={<Term id="realUseLogs">Real-use logs</Term>} rows={g.logs!.map((l) => ({ label: TRAIT_BY_ID[l.trait]?.name ?? l.trait, value: `tests ${F.pct(l.test)} · in use ${F.pct(l.real)}` }))} footer="Latest reading of each; monitors' logs on its work.">What monitors saw of it at work next to what tests saw.</TipCard>}>
           <span><Term id="realUseLogs">Real-use logs</Term>: higher in use than in tests on {g.logs.filter((l) => l.ratio > 1).length} of {g.logs.length} traits{g.logs.some((l) => l.ratio > 1) ? `, up to ×${F.num(Math.max(...g.logs.map((l) => l.ratio)), 1)}` : ''}.</span>
         </Tip> : <span><Term id="realUseLogs">Real-use logs</Term>: none yet on {v.name}. They come from monitors on its work.</span>}
-        <span className="sp" /><Ref id="agentMonitor" to={TAB('safeguards')}>Monitors</Ref>
+        <span className="sp" /><Ref id="agentMonitor" to={TAB('restrain')}>Monitors</Ref>
       </div>
     </section>
   );
@@ -200,7 +200,7 @@ function SourcesCard({ s, v, onCase }: { s: GameStateV2; v: ModelVersion; onCase
         <div className="sfm-cap">Learn more</div>
         <div className="sfm-acts">
           <button className="btn btn-sm btn-primary" data-test="case-on-trait" onClick={onCase}><Search size={14} /> Open case on a trait</button>
-          <Ref id="watchInUse" to={TAB('safeguards')}>Watch it in use</Ref>
+          <Ref id="watchInUse" to={TAB('restrain')}>Watch it in use</Ref>
           <Ref id="validateInstruments" to={TAB('instruments')}>Validate instruments</Ref>
         </div>
         <div className="sfm-foot">Unknown traits stay Unknown until an instrument that reads them exists. <Ref id="safetyProgrammes" to={{ panel: 'research', tab: 'projects' }}>Safety programmes</Ref></div>
@@ -282,7 +282,7 @@ function EvidenceBody({ s, v, t, e }: { s: GameStateV2; v: ModelVersion; t: Trai
           <div><b className="w"><Term id="investigation">Deep look</Term></b>: runs by itself on {v.name} after a serious or surprising incident, a disagreement between your instruments or a suspected foothold<div className="t3 small">it reads the model with every instrument you own</div></div>
           <div className="sfm-lmr" />
           <div><b className="w"><Term id="realUseLogs">Real-use logs</Term></b>: watch {v.name}&apos;s work with a monitor<div className="t3 small">compares what it does in use with what it does in tests</div></div>
-          <div className="sfm-lmr"><Ref id="agentMonitor" to={TAB('safeguards')}>Monitors</Ref></div>
+          <div className="sfm-lmr"><Ref id="agentMonitor" to={TAB('restrain')}>Monitors</Ref></div>
         </div>
       </div>
     </>
