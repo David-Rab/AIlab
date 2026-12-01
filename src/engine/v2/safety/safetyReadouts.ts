@@ -12,7 +12,7 @@ import { BELIEF } from './safetyView';
 import { internalVersion, measuredLOf, versionById } from '../models/labs';
 import { clamp01 } from './common';
 import { familyOf, instrumentName, instrumentReads, instruments, reliability, reliabilityReasons, validatedLabel } from './instruments';
-import { measuredOom, oversightGap } from './oversight';
+import { measuredOom, oversightGap } from '../core/oversight';
 import { plannedSightLimit, sightLimit } from './sightLimit';
 import type { ActRow, ActTable } from './actTable';
 import type { AgentUse, GameStateV2, ToolFamily } from '../types';

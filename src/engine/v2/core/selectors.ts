@@ -145,7 +145,7 @@ export type { ProductChanges } from '../models/productOps';
 export { monitorRead } from '../safety/actTable';
 export { sameLineage } from '../safety/stop';
 export { activeFeatures, featureBuildBlock, featureToggleBlock, isProduct, measuredHorizonH, monitorOverhead } from '../models/products';
-export { type ControlReadout } from '../safety/oversight';
+export { type ControlReadout } from '../core/oversight';
 export { idleServing, servingPool } from '../worldfx/revenue';
 // Model v3 V2b research UI: projects, recipe stacks, allocations, AI labour per work type, milestones, research speed.
 export {

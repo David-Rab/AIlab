@@ -14,7 +14,7 @@ import type { BeliefEvidence, GameStateV2, ModelVersion, RngLike, TraitId } from
 import { clamp01 } from './common';
 import { SD_MAX, channelSums } from './beliefs';
 import { penaltyBelief, storeReading } from './detection';
-import { measuredOom } from './oversight';
+import { measuredOom } from '../core/oversight';
 import { alignOf, aligned, type AlignedVersion } from './align';
 
 /** Test scenarios per alignment eval in a full suite [D]: at a 20% rate the binomial sd √(p(1−p)/n) ≈ 0.063, the old

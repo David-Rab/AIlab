@@ -27,8 +27,8 @@ import { VERIFIABILITY } from '../../../data/v2/agendas';
 import { oomOfLevel } from '../core/capScale';
 import { gapFactor, monitorCatchAt } from '../core/traitInputs';
 import { MISUSE_BLOCK } from '../../../data/v2/restraint';
-import { newProductRestraint, productItems } from './restraint';
-import { CONTROL_SETTINGS, LOCKDOWN_COLLUSION_MULT } from './safeguards';
+import { newProductRestraint, productItems } from '../core/restraint';
+import { LOCKDOWN_COLLUSION_MULT, controlMissMult } from '../core/safeguards';
 import type { ControlSetting, Deployment, GameStateV2, ModelVersion, ToolFamily, TraitId } from '../types';
 import type { FootholdTerms, SafetyView } from './safetyView';
 
@@ -100,9 +100,6 @@ export interface PlaceStop {
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 /** Capability gap overseen − overseer in OOM of effective compute on the display level map (≥ 0). */
 const gapOf = (s: GameStateV2, overseenL: number, overseerL: number) => Math.max(0, oomOfLevel(s.hidden.timeline, overseenL) - oomOfLevel(s.hidden.timeline, overseerL));
-/** The control protocol's miss multiplier at a setting: (1 − safety) ÷ (1 − safety without it) (Greenblatt's table,
- *  Ctrl-Z) [S]; 1 with no protocol. */
-export const controlMissMult = (setting: ControlSetting | undefined) => (setting ? (1 - CONTROL_SETTINGS[setting].safety) / (1 - CONTROL_SETTINGS[setting].safety0) : 1);
 /** B1: a watcher's catch kept at reasoning legibility L (1 = fully readable: Baker's CoT monitor; 0 = actions only). */
 export const legibleFactor = (L: number) => (BAKER_ACTION_RECALL + (BAKER_COT_RECALL - BAKER_ACTION_RECALL) * clamp01(L)) / BAKER_COT_RECALL;
 /** The collusion factor of a same-lineage watcher on collusion-relevant acts (Greenblatt Table 6 worst signal [S]; × 0.5

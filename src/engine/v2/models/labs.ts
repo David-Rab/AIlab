@@ -161,3 +161,8 @@ export function bestMeasuredL(s: GameStateV2): number {
   for (const v of s.player.models.versions) if (LIVE(v) && v.evals.measuredL !== undefined) L = Math.max(L, v.evals.measuredL);
   return L;
 }
+
+/** External evaluators have read this version (a suite run by them). */
+export function externallyEvaluated(v: ModelVersion): boolean {
+  return Object.values(v.evals.bench).some((r) => r.by !== 'self') || Object.values(v.evals.safety).some((r) => r.by !== 'self');
+}

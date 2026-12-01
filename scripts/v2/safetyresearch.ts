@@ -6,6 +6,7 @@
 // grids for the expectations (no seed sweeps). About 20 CPU-s. Tier: quick.
 // Model v3 E2 (§5b): AI labour from the SAF_EXP / SAF_IDEAS work types through the capabilities labour function, the
 // Trusted-to-AI share, parity with capability work (design/archive/notes/E2.md).
+import { publishLanes } from '../../src/engine/v2/departments/staffLanes';
 import { AGENDA_BY_ID, PROGRAMMES, SAF_RE_ASK, SERIOUS_CAP } from '../../src/data/v2/agendas';
 import { DROP_FRAC, EXP_NOISE, MAX_DROPS, PICK_AT, PROJECT_SD, SURVIVE_FRAC, TEST_READ_SD } from '../../src/data/v2/research';
 import { SAFETY_ITEM_BY_ID } from '../../src/data/v2/safetyItems';
@@ -31,7 +32,7 @@ import { safetyRe } from '../../src/engine/v2/safety/agendas';
 import { safetyAgentVersion, safetyFleet } from '../../src/engine/v2/safety/agents';
 import { C_UNIT_FLOP_PER_DAY, WORK_TYPES } from '../../src/data/v2/workTypes';
 import { hash32 } from '../../src/engine/v2/core/rng';
-import { labourOf, resetWorkContext, safetyLabour, workContext } from '../../src/engine/v2/departments/workfit';
+import { labourOf, safetyLabour, workContext } from '../../src/engine/v2/departments/workfit';
 import type { AgendaId, FinishedSafetyResult, GameStateV2, ModelVersion, Team } from '../../src/engine/v2/types';
 import { check, finish, setSafetyAgents } from './lib';
 import { RE_LABOUR_UNIT } from '../../src/data/v2/workTypes';
@@ -454,7 +455,7 @@ function aiLab(ag: AgendaId, o: { t: number; pkg?: number; dg?: number; seed?: n
       if (onSaf && (saf === 'SAF_EXP') !== (t.role === 're')) t.heads = 0;
     }
     resetSafAllocation(s);
-    resetWorkContext(s);
+    publishLanes(s);
     const sl = safetyLabour(s);
     const x = saf === 'SAF_EXP' ? sl.exp : sl.ideas;
     const c0 = workContext(s).slots[cap];
@@ -468,7 +469,7 @@ function aiLab(ag: AgendaId, o: { t: number; pkg?: number; dg?: number; seed?: n
   check(worst < 1e-9, 'E2 parity: at equal fit and verifiability, equal people and agent compute, safety work gets the capability multiplier exactly (Trusted to AI 1)', `worst ${worst.toExponential(1)}`);
   // With the real data safety automates later only through its work types: lower verifiability, longer ideas tasks.
   const { s } = aiLab('AG08', { t: 1, dg: 2 });
-  resetWorkContext(s);
+  publishLanes(s);
   const sl = safetyLabour(s);
   const wc = workContext(s);
   check(sl.exp.fit.a < wc.slots.EXP.fit.a && sl.ideas.fit.a < wc.slots.IDEAS.fit.a, 'E2 with the V3 data safety work is covered later than capability work (lower verifiability v, 80 h ideas tasks)', `same model +2 OOM: SAF_EXP ${sl.exp.fit.a.toFixed(3)} vs EXP ${wc.slots.EXP.fit.a.toFixed(3)}; SAF_IDEAS ${sl.ideas.fit.a.toFixed(3)} vs IDEAS ${wc.slots.IDEAS.fit.a.toFixed(3)}`);

@@ -13,8 +13,8 @@ export const alignOfMaybe = (s: GameStateV2, versionId: string | undefined): Mod
 export type AlignedVersion = ModelVersion & ModelAlign;
 export const aligned = (s: GameStateV2, v: ModelVersion): AlignedVersion => ({ ...v, ...alignOf(s, v.id) });
 
-/** A retired version's masks are dropped when its old evals are compacted (models/deployments.ts compactRetired). */
+/** A retired version keeps no masks (safety's daily step drops them). */
 export function clearMasks(s: GameStateV2, versionId: string): void {
   const a = alignOf(s, versionId);
-  for (const t of Object.keys(a.masks) as (keyof ModelAlign['masks'])[]) a.masks[t] = {};
+  for (const t of Object.keys(a.masks) as (keyof ModelAlign['masks'])[]) if (Object.keys(a.masks[t] ?? {}).length) a.masks[t] = {};
 }

@@ -36,7 +36,7 @@ import { oomOfLevel } from '../../src/engine/v2/core/capScale';
 import { unlockItem } from '../../src/engine/v2/safety/items';
 import { aarAuto, aarFindingOom, aiOversight, probeSteer, steerGrowth } from '../../src/engine/v2/safety/ideas';
 import { lineLabour, resetSafAllocation } from '../../src/engine/v2/safety/lineProjects';
-import { addSafeguard } from '../../src/engine/v2/safety/safeguards';
+import { addSafeguard } from '../../src/engine/v2/core/safeguards';
 import { researchMods } from '../../src/engine/v2/departments/workfit';
 /** RD-R02b: lineSpeed is gone; a line's speed is the shared research modifiers. */
 const lineSpeed = (s: GameStateV2, _ag: string) => researchMods(s).speed;
@@ -45,6 +45,7 @@ import { stepTraits, zeroSignals } from '../../src/engine/v2/core/traitGraph';
 import { gOfLevel } from '../../src/engine/v2/core/capScale';
 import type { GameStateV2, ModelVersion, PostDesign, Team, TraitId, TrainingRun } from '../../src/engine/v2/types';
 import { FIXTURE_DIR, check, finish, setSafetyAgents, pushVersionCopy } from './lib';
+import { publishLanes } from '../../src/engine/v2/departments/staffLanes';
 import { safetyAgents } from '../../src/engine/v2/departments/split';
 import { alignOf, aligned, type AlignedVersion } from '../../src/engine/v2/safety/align';
 
@@ -52,13 +53,13 @@ const near = (a: number, b: number, tol: number) => Math.abs(a - b) <= tol;
 const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
 const game = () => newGame(defaultSetupV2({ world: 'tl-central', alignment: 'medium', seed: 2027, tutorial: false }));
 const fixture = (n: string) => deserialize(readFileSync(join(FIXTURE_DIR, n), 'utf8'));
-const adopt = (s: GameStateV2, id: string) => { s.player.tree[id] = { status: 'known', progress: 1 }; resetSafAllocation(s); };
+const adopt = (s: GameStateV2, id: string) => { s.player.tree[id] = { status: 'known', progress: 1 }; resetSafAllocation(s); publishLanes(s); };
 const post = (o: Partial<PostDesign> = {}): PostDesign => ({ ...REFERENCE_POST, methods: [], ...o });
 /** Hand safety work to the agents: Trusted to AI t on the internal model with 20% of the safety pool. */
 function trust(s: GameStateV2, t: number) {
   s.player.policies.trustedToAI = t;
   setSafetyAgents(s.player.split, Math.max(safetyAgents(s.player.split), 0.2));
-  resetSafAllocation(s);
+  resetSafAllocation(s); publishLanes(s);
 }
 
 /** The day-400 fixture has its safety scientists on no line, and SAF_IDEAS is the humans' scientists on lines (workfit humansOf):
@@ -67,7 +68,7 @@ function staffLine(s: GameStateV2) {
   const sci = s.player.teams.find((t) => t.role === 'sci' && t.dept === 'saf') as Team;
   sci.projectId = lineNodeId('AG08');
   sci.manual = true;
-  resetSafAllocation(s);
+  resetSafAllocation(s); publishLanes(s);
 }
 
 /** A post-training run on the start model's lineage: the new version (a copy of V0) after applyRunToTraits. */
@@ -171,7 +172,7 @@ function postRun(s: GameStateV2, design: PostDesign, from?: ModelVersion): Model
   s.player.models.bases.push({ ...clone(s.player.models.bases.find((b) => b.id === sv.baseId)!), id: 'B-other', lineage: 'L-other' });
   pushVersionCopy(s, other, sv.id);
   s.player.agents.safetyRe.versionId = other.id;
-  resetSafAllocation(s);
+  resetSafAllocation(s); publishLanes(s);
   const o2 = aiOversight(s);
   check(!o2.collusion && o2.A > 0 && near(o2.Aeff, o2.A, 1e-12), 'P15: a critic from another lineage gets full credit', `A ${o2.A.toFixed(3)}, A_eff ${o2.Aeff.toFixed(3)}`);
   // End to end: the finished pass uses the previewed cut.
@@ -255,7 +256,7 @@ function postRun(s: GameStateV2, design: PostDesign, from?: ModelVersion): Model
   const sp = AGS.map((a) => lineSpeed(s, a));
   const ll = AGS.map((a) => lineLabour(s, a));
   s.flags['ws2.aar'] = s.time.day; // F44 found
-  resetSafAllocation(s);
+  resetSafAllocation(s); publishLanes(s);
   const ll2 = AGS.map((a) => lineLabour(s, a));
   const dBM = s.hidden.timeline.v3.dBM;
   check(F44_AAR.agendas.every((a) => aarFindingOom(s, a) === F44_AAR.gapBM * dBM) && aarFindingOom(s, 'AG08') === 0 && aarFindingOom(fixture('day400.json'), 'AG18') === 0,
@@ -270,7 +271,7 @@ function postRun(s: GameStateV2, design: PostDesign, from?: ModelVersion): Model
   const s0 = fixture('day400.json');
   staffLine(s0);
   s0.flags['ws2.aar'] = s0.time.day;
-  resetSafAllocation(s0);
+  resetSafAllocation(s0); publishLanes(s0);
   check(lineLabour(s0, 'AG18').exp === 1 && lineLabour(s0, 'AG18').aiShare === 0, 'F44: nothing without safety work handed to AI');
 
   // AG17's science teams: a harness scaffold on the safety package.
@@ -280,7 +281,7 @@ function postRun(s: GameStateV2, design: PostDesign, from?: ModelVersion): Model
   const l0 = lineLabour(a, 'AG08');
   const sci = a.player.teams.find((t) => t.role === 'sci' && t.dept === 'saf') as Team;
   a.player.teams.push({ ...sci, id: 'e14-ag17', heads: CAPACITY_UNIT * SERIOUS_CAP, specialty: undefined, projectId: lineNodeId('AG17'), manual: true } as Team);
-  resetSafAllocation(a);
+  resetSafAllocation(a); publishLanes(a);
   const b1 = safetyLabour(a);
   const l1 = lineLabour(a, 'AG08');
   check(near(ag17HarnessOom(a), AG17_HARNESS.fitOom, 1e-9) && near(b1.exp.fit.fit - b0.exp.fit.fit, AG17_HARNESS.fitOom, 1e-9) && near(b1.ideas.fit.fit - b0.ideas.fit.fit, AG17_HARNESS.fitOom, 1e-9),
@@ -289,7 +290,7 @@ function postRun(s: GameStateV2, design: PostDesign, from?: ModelVersion): Model
   check(l1.exp > l0.exp && l1.aiShare > l0.aiShare, 'AG17\'s harness raises AI labour on every line (coverage, not AI team-equivalents)', `AG08 m_exp ${l0.exp.toFixed(2)} → ${l1.exp.toFixed(2)}`);
   const big = a.player.teams.find((t) => t.id === 'e14-ag17') as Team;
   big.heads *= 100;
-  resetSafAllocation(a);
+  resetSafAllocation(a); publishLanes(a);
   check(near(ag17HarnessOom(a), AG17_HARNESS.fitOom * Math.sqrt(LINE_MULT_MAX), 1e-9), 'AG17: the harness grows with √ capacity, capped at the old Major (×2.5)');
 }
 

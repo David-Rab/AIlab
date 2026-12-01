@@ -15,7 +15,7 @@
 // levels and strengths); the covert rows are covert.ts's terms on the same view. dangerView builds its readouts on siteActs and actSite, so the believed
 // table and the old readouts cannot drift. blind spots are left out of both readings (the engine rolls them as extra rows
 // of their mapped act; the player does not know which model carries one).
-import { isRestricted, labControlSetting, restrictMult, safeguardLines, type SafeguardLine } from './safeguards';
+import { isRestricted, labControlSetting, restrictMult, safeguardLines, type SafeguardLine } from '../core/safeguards';
 import { AGENT_USES } from '../../../data/v2/agents';
 import { ACTS, actIdsOf, CHANNEL_AFFORD, type ActGroup, type ActId } from '../../../data/v2/danger';
 import { WORK_TYPES } from '../../../data/v2/workTypes';
@@ -27,14 +27,14 @@ import { actRow, actTheta, escapeTerms, misuseActs, traitActs, type ActTerms } f
 import { exposureTerms } from './control';
 import { itemTerms, safetySabotage, SLOT_USE } from './covert';
 import { autonomyOf, fleetRestraint, internalScale, laneRestraint, placeOf, productRestraint, siteOf, USE_WORK, type Site } from './acts';
-import { useControl } from './oversight';
+import { useControl } from '../core/oversight';
 import { BELIEF, type SafetyView } from './safetyView';
 import { monitorStrength, placeStop, stopAt, type PlaceStop, type StopRestraint } from './stop';
 
 const YEAR = 365;
 /** Restricted status scales opportunity (incidents.ts siteOf), and usage and revenue by the same 0.3 (misuse reach through
  *  that usage, RD-P10). */
-import { RESTRICT } from './safeguards';
+import { RESTRICT } from '../core/safeguards';
 export { RESTRICT };
 export type { ActGroup, ActId };
 

@@ -12,7 +12,7 @@ import { agentVersion, jobMonitor, monitorVersion } from '../../src/engine/v2/de
 import { workContext } from '../../src/engine/v2/departments/workfit';
 import { monitorOverhead, productMonitor } from '../../src/engine/v2/models/products';
 import { laneRestraint } from '../../src/engine/v2/safety/acts';
-import { newProductRestraint, setStaffWatcher, watchTerms } from '../../src/engine/v2/safety/restraint';
+import { newProductRestraint, setStaffWatcher, watchTerms } from '../../src/engine/v2/core/restraint';
 import { pickWatchers, ruleWatcher, trustedWatchers } from '../../src/engine/v2/safety/watchers';
 import type { GameStateV2, ModelVersion } from '../../src/engine/v2/types';
 import { check, finish, pushVersionCopy } from './lib';

@@ -3,13 +3,14 @@
 // For every slot at the committed day 0 / 400 / 900 fixtures: plusCompute and plusTeam equal finite differences of the
 // believed labour computed here independently (capabilities slots through labourOf's own scale.k / scale.h paths; every
 // slot through handedLabour on the believed fit), doingNow <= canDo, the bottleneck matches the regime, all finite.
+import { publishLanes } from '../../src/engine/v2/departments/staffLanes';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { deserialize } from '../../src/engine/v2/core/save';
 import { agentsView, workTypeViews } from '../../src/engine/v2';
 import { WORK_TYPES } from '../../src/data/v2/workTypes';
 import { believedProd } from '../../src/engine/v2/production/believed';
-import { handedLabour, labourMargins, marginTeamH, labourOf, measuredLabour, resetSafetyLabour, resetWorkContext, safetyLabour, workContext, type CapSlot, type LabourSlot } from '../../src/engine/v2/departments/workfit';
+import { handedLabour, labourMargins, marginTeamH, labourOf, measuredLabour, safetyLabour, workContext, type CapSlot, type LabourSlot } from '../../src/engine/v2/departments/workfit';
 import { FIXTURE_DIR } from './lib';
 
 let fails = 0;
@@ -26,8 +27,7 @@ for (const day of [0, 400, 900]) {
   // Run each day twice: as built, and with half the safety work handed to the agents (so the safety slots are live).
   for (const trusted of [undefined, 0.5]) {
     if (trusted !== undefined) s.player.policies.trustedToAI = trusted;
-    resetWorkContext(s);
-    resetSafetyLabour(s);
+    publishLanes(s);
     const tag = `day ${day}${trusted !== undefined ? `, trusted ${trusted}` : ''}`;
     const P = believedProd(s).mid;
     for (const slot of SLOTS) {

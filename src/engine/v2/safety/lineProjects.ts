@@ -30,7 +30,7 @@ import { trainNow } from '../models/stacks';
 import type { AgendaId, GameStateV2, SafReNeed } from '../types';
 import type { SciTaste } from '../models/research';
 import { spotCheckFte } from './workPackage';
-import { labReviewOn, reviewStaff } from './safeguards';
+import { labReviewOn, reviewStaff } from '../core/safeguards';
 import { aiRdShare } from './acts';
 import { aarAuto, aarFindingOom } from './ideas';
 

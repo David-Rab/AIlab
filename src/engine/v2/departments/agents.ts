@@ -23,8 +23,8 @@ import {
 } from '../../../data/v2/agents';
 import { versionById } from '../models/labs';
 import { researchAgents } from './split';
-import { controlComputeShare, labControlSetting, staffControlOn } from '../safety/safeguards';
-import { staffItems, staffWatcher, watchTerms } from '../safety/restraint';
+import { controlComputeShare, labControlSetting, staffControlOn } from '../core/safeguards';
+import { staffItems, staffWatcher, watchTerms } from '../core/restraint';
 import type { AgentPackage, AgentUse, ComputeSplit, GameStateV2, ModelVersion } from '../types';
 
 export function initialAgents(versionId = 'V0'): Record<AgentUse, AgentPackage> {

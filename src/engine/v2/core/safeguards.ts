@@ -137,6 +137,9 @@ export function controlTerms(setting: ControlSetting, gapOom: number | undefined
   return { usefulness, slowdown: 1 - usefulness, deferShare: c.deferShare };
 }
 
+/** The control protocol's miss multiplier at a setting: (1 − safety) ÷ (1 − safety without it) (Greenblatt's table,
+ *  Ctrl-Z) [S]; 1 with no protocol. */
+export const controlMissMult = (setting: ControlSetting | undefined) => (setting ? (1 - CONTROL_SETTINGS[setting].safety) / (1 - CONTROL_SETTINGS[setting].safety0) : 1);
 export interface SafeguardLine {
   kind: SafeguardKind;
   label: string;
