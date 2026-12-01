@@ -154,11 +154,11 @@ function postRun(s: GameStateV2, design: PostDesign, from?: ModelVersion): Model
   // CP3 rewrite (SR-13): the comms lockdown is a safeguard item on the internal deployment (replaces owning T-LOCK).
   const dep = s.player.deployments.find((d) => d.channel === 'internal' && d.status === 'live');
   if (dep) {
-    const was = { owned: !unlockItem(s, 'T-LOCK'), g: [...(dep.guards ?? [])] };
+    const was = { owned: !unlockItem(s, 'T-LOCK'), edits: { ...s.player.safety.staff.edits } };
     const why = addSafeguard(s, dep, 'lockdown');
     check(!why && near(aiOversight(s).Aeff, A * (1 - COPY_COLLUSION * 0.5), 1e-12), 'P15 collusion: a comms lockdown (safeguard item) halves the penalty (as for monitors)', why ?? '');
     if (!was.owned) delete s.player.safety.items['T-LOCK'];
-    dep.guards = was.g;
+    s.player.safety.staff.edits = was.edits;
   }
   // A critic from another lineage: full credit.
   const other: ModelVersion = { ...clone(sv), id: 'V-other', baseId: 'B-other' };

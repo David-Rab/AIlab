@@ -172,7 +172,7 @@ const uncaught = (s: GameStateV2, act: 'BACKDOOR' | 'HIDCOMP', v: ModelVersion, 
   const s = scheming(12);
   const v = internalVersion(s)!;
   const internal = s.player.deployments.find((d) => d.channel === 'internal')!;
-  const product = (ch: 'consumer' | 'api') => ({ ...internal, id: `T-${ch}`, channel: ch, monitorId: undefined }) as typeof internal;
+  const product = (ch: 'consumer' | 'api') => ({ ...internal, id: `T-${ch}`, channel: ch }) as typeof internal;
   const land = (st: GameStateV2, kind: 'misbehaviour' | 'misuse', outcome: 'caught' | 'uncaught', d: typeof internal, sev = 3) => {
     const ctx = makeCtx(st);
     return landOutcome(st, ctx, { kind, outcome, v, d, apparent: kind === 'misuse' ? 'misuse' : 'SCHEME', source: kind === 'misuse' ? 'misuse' : 'SCHEME', sev, uSev: 0, domain: 'BIO', rng: ctx.rng('incidents') });
@@ -275,7 +275,7 @@ function suspicionTrial(s: GameStateV2, f: Foothold, K: number, days: number) {
   const b = uncaught(s2, 'BACKDOOR', v2)!;
   const tb = suspicionRate(s2, b);
   const noMon = clone(s2);
-  for (const u of Object.values(noMon.player.agents)) delete (u as { monitorId?: string }).monitorId;
+  noMon.player.safety.staff.edits.watchers = {};
   noMon.player.safety.items = {};
   resetWorkContext(noMon);
   const tbn = suspicionRate(noMon, footholdsOf(noMon).find((x) => x.id === b.id)!);

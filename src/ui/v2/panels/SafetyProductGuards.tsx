@@ -10,8 +10,10 @@ import { PRODUCT_DEFS } from '../../../data/v2/features';
 import { actTable } from '../../../engine/v2/safety/actTable';
 import { BELIEF } from '../../../engine/v2/safety/safetyView';
 import { monitorRead, editBlock, editedProduct, kycDemandFactor, KYC_REFUSE, previewEdit, stopSpread, versionById } from '../../../engine/v2';
-import type { Deployment, GameStateV2, ProductChanges, StopSpread } from '../../../engine/v2';
+import type { Deployment, GameStateV2, ProductChanges, RestraintLevel, StopSpread } from '../../../engine/v2';
 import { productMonitorVersion } from '../../../engine/v2/models/products';
+import { productWatcher } from '../../../engine/v2/safety/restraint';
+import { LEVEL_LABEL } from '../../../data/v2/restraint';
 import { autoWatcher } from '../../../engine/v2/safety/trusted';
 import { packageBlock } from '../../../engine/v2/safety/packages';
 import { ActBtn, Seg, Term, Tip, TipCard, type Params } from '../ui';
@@ -19,9 +21,10 @@ import { store } from '../store';
 import * as F from '../fmt';
 import { PackageRow } from './SafetyControl';
 
-const LEVELS: Deployment['safeguards'][] = ['minimal', 'standard', 'classifiers', 'hardened'];
-const LEVEL_WORD: Record<Deployment['safeguards'], string> = { minimal: 'Minimal', standard: 'Standard', classifiers: 'Classifiers', hardened: 'Hardened' };
-const LEVEL_SUB: Record<Deployment['safeguards'], string> = { minimal: 'no misuse filter', standard: 'usage policy only', classifiers: 'stop bio, cyber help', hardened: 'stop bio, cyber help, hardened' };
+const LEVELS: RestraintLevel[] = ['light', 'standard', 'strict', 'locked'];
+const LEVEL_SUB: Record<RestraintLevel, string> = { light: 'usage policy only', standard: 'stop bio, cyber help', strict: 'stop bio, cyber help, hardened', locked: 'hardened, restricted, control protocol' };
+/** The value a product edit changes, for "did anything change" (the level and the watcher live in the restraint). */
+const valueOf = (x: Deployment, k: string): unknown => (k === 'level' ? x.restraint?.level : k === 'monitorId' ? productWatcher(x) : (x as unknown as Record<string, unknown>)[k]);
 const usable = (s: GameStateV2) => s.player.models.versions.filter((x) => x.status === 'ready' || x.status === 'deployed');
 const monName = (s: GameStateV2, id?: string) => (id === MONITOR_AUTO ? 'auto (most capable trusted)' : id ? versionById(s, id)?.name ?? id : 'none');
 const spread = (x?: StopSpread) => { const p = (v: number) => `${Math.round(v * 100)}%`; return !x ? '0%' : p(x.lo) === p(x.hi) ? p(x.lo) : `${p(x.lo)}–${p(x.hi)}`; };
@@ -37,7 +40,7 @@ function ProductGuards({ s, d }: { s: GameStateV2; d: Deployment }) {
   const [c, setC] = useState<ProductChanges>({});
   const v = versionById(s, d.versionId);
   const mon = productMonitorVersion(s, d);
-  const autoWhy = d.monitorId === MONITOR_AUTO ? autoWatcher(s, v).reason : undefined;
+  const autoWhy = productWatcher(d) === MONITOR_AUTO ? autoWatcher(s, v).reason : undefined;
   const set = (x: ProductChanges) => setC((o) => ({ ...o, ...x }));
   const n = editedProduct(d, c);
   const kyc = d.channel === 'api';
@@ -46,24 +49,24 @@ function ProductGuards({ s, d }: { s: GameStateV2; d: Deployment }) {
     <div className="card2 sfs-dsec" data-test={`pg.${d.id}`}>
       <div className="sfs-dcap">{name} · {v?.name ?? 'a model'}</div>
       <div className="sfs-pgrid">
-        <Tip content={() => <TipCard title={<Term id="monitor">Monitor</Term>} value={monName(s, d.monitorId)}>Reads the product&apos;s outputs and reasoning and stops harmful acts before customers see them.{autoWhy ? ` Auto: ${mon ? `${mon.name}, the most capable model you trust` : 'no trusted model yet'}.` : ''}</TipCard>}><span className="k"><Term id="monitor">Monitor</Term></span></Tip>
-        <select className="sfs-sel" data-test={`pg-monitor.${d.id}`} value={n.monitorId ?? ''} onChange={(e) => set({ monitorId: e.target.value || null })}>
-          <option value={MONITOR_AUTO}>auto · most capable trusted{d.monitorId === MONITOR_AUTO && mon ? ` (${mon.name})` : ''}</option>
+        <Tip content={() => <TipCard title={<Term id="monitor">Monitor</Term>} value={monName(s, productWatcher(d))}>Reads the product&apos;s outputs and reasoning and stops harmful acts before customers see them.{autoWhy ? ` Auto: ${mon ? `${mon.name}, the most capable model you trust` : 'no trusted model yet'}.` : ''}</TipCard>}><span className="k"><Term id="monitor">Monitor</Term></span></Tip>
+        <select className="sfs-sel" data-test={`pg-monitor.${d.id}`} value={productWatcher(n) ?? ''} onChange={(e) => set({ monitorId: e.target.value || null })}>
+          <option value={MONITOR_AUTO}>auto · most capable trusted{productWatcher(d) === MONITOR_AUTO && mon ? ` (${mon.name})` : ''}</option>
           <option value="">no monitor</option>
           {usable(s).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
         </select>
         <Tip content={() => <TipCard title={<Term id="safeguards">Product safeguards</Term>} rows={[
-          { label: 'Misuse risk', value: 'minimal ×1 · standard ×0.7 · classifiers ×0.4 · hardened ×0.15' },
+          { label: 'Misuse risk', value: 'usage policy ×0.7 · classifiers ×0.4 · hardened ×0.15' },
           { label: 'Skill cost', value: `classifiers ×${(10 ** SAFEGUARD_DG.classifiers).toFixed(2)} · hardened ×${(10 ** SAFEGUARD_DG.hardened).toFixed(2)} effective compute` },
         ]}>Misuse protection: higher levels block more bio and cyber misuse and cost some skill.</TipCard>}><span className="k"><Term id="safeguards">Level</Term></span></Tip>
-        <Seg testId={`pg-level.${d.id}`} value={n.safeguards} options={LEVELS.map((g) => ({ v: g, label: LEVEL_WORD[g], tip: LEVEL_SUB[g] }))} onChange={(g) => set({ safeguards: g })} />
+        <Seg testId={`pg-level.${d.id}`} value={n.restraint?.level ?? 'standard'} options={LEVELS.map((g) => ({ v: g, label: LEVEL_LABEL[g], tip: LEVEL_SUB[g] }))} onChange={(g) => set({ level: g })} />
         {kyc && <>
           <Tip content={() => <TipCard title={<Term id="kyc">KYC</Term>}>Each level leaves ten times fewer of the anonymous buyers distillers hide among: the leak through this product falls tenfold; {F.pct(KYC_REFUSE, 0)} of those asked leave rather than verify (demand ×{F.num(kycDemandFactor(n), 3)}).</TipCard>}><span className="k"><Term id="kyc">KYC</Term></span></Tip>
           <Seg testId={`pg-kyc.${d.id}`} value={n.kyc} options={[0, 1, 2, 3].map((k) => ({ v: k as Deployment['kyc'], label: String(k) }))} onChange={(k) => set({ kyc: k })} />
         </>}
       </div>
       {!packageBlock(s, d) && <div className="row-i"><PackageRow s={s} depId={d.id} testId={`pg-package.${d.id}`} /></div>}
-      {Object.keys(c).some((k) => (c as Record<string, unknown>)[k] !== undefined && (n as unknown as Record<string, unknown>)[k] !== (d as unknown as Record<string, unknown>)[k])
+      {Object.keys(c).some((k) => (c as Record<string, unknown>)[k] !== undefined && valueOf(n, k) !== valueOf(d, k))
         ? <GuardPreview s={s} d={d} c={c} reset={() => setC({})} />
         : <div className="t3 sfs-note">Change a setting to see what it does before you apply it.</div>}
     </div>
@@ -83,14 +86,14 @@ function GuardPreview({ s, d, c, reset }: { s: GameStateV2; d: Deployment; c: Pr
     return {
       misuse: [stopSpread(a, 'misuse'), stopSpread(b, 'misuse')] as const,
       misb: [stopSpread(a, 'misbehaviour'), stopSpread(b, 'misbehaviour')] as const,
-      catch: [d.monitorId ? monitorRead(s, { deploymentId: d.id }).flag : 0, n.monitorId ? monitorRead(s2, { deploymentId: d.id }).flag : 0] as const,
+      catch: [productWatcher(d) ? monitorRead(s, { deploymentId: d.id }).flag : 0, productWatcher(n) ? monitorRead(s2, { deploymentId: d.id }).flag : 0] as const,
       rev: [pv.before?.revenue, pv.after?.revenue] as const,
       tgt: [today.before?.cust.target, today.after?.cust.target] as const,
     };
   }, [s, store.version, d, JSON.stringify(c)]);
   const params: Params = { id: d.id };
   if (c.monitorId !== undefined) params.monitorId = c.monitorId ?? '';
-  if (c.safeguards) params.safeguards = c.safeguards;
+  if (c.level) params.level = c.level;
   if (c.kyc !== undefined) params.kyc = c.kyc;
   const row = (k: ReactNode, a: string, b: string, better?: boolean, test?: string) => (
     <><span className="k">{k}</span><span className="sfs-prev" data-test={test}>{a} → <b className={better === undefined || a === b ? '' : better ? 'good' : 'bad'}>{b}</b></span></>
@@ -101,7 +104,7 @@ function GuardPreview({ s, d, c, reset }: { s: GameStateV2; d: Deployment; c: Pr
         <div className="sfs-pgrid">
           {row(<Term id="actOversight">Stop rate, misuse</Term>, spread(view.misuse[0]), spread(view.misuse[1]), (view.misuse[1]?.hi ?? 0) >= (view.misuse[0]?.hi ?? 0), `pg-stop.${d.id}`)}
           {row(<Term id="actOversight">Stop rate, misbehaviour</Term>, spread(view.misb[0]), spread(view.misb[1]), (view.misb[1]?.hi ?? 0) >= (view.misb[0]?.hi ?? 0))}
-          {(d.monitorId || n.monitorId) && row(<Term id="catchRate">Monitor catch</Term>, F.pct(view.catch[0]), F.pct(view.catch[1]), view.catch[1] >= view.catch[0])}
+          {(productWatcher(d) || productWatcher(n)) && row(<Term id="catchRate">Monitor catch</Term>, F.pct(view.catch[0]), F.pct(view.catch[1]), view.catch[1] >= view.catch[0])}
           {view.rev[0] !== undefined && view.rev[1] !== undefined && row(<Term id="revenueNow">Revenue, coming year</Term>, F.money(view.rev[0]), F.money(view.rev[1]), view.rev[1] >= view.rev[0])}
           {view.tgt[0] !== undefined && view.tgt[1] !== undefined && row(<Term id="targetShare">Target share</Term>, F.pct(view.tgt[0], 1), F.pct(view.tgt[1], 1), view.tgt[1] >= view.tgt[0])}
         </div>

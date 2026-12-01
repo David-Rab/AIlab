@@ -125,14 +125,6 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
     evidence: 'danger.ts "SR-14 (SAF-06): distill-after-unlearn\'s cut of hazardous bio / cyber capability for misuse [D]."',
     notes: 'The comment cites Lee et al. 2025 for the method, not for the 0.5.',
   },
-  {
-    id: 'sfe.incidents.SAFEGUARD',
-    ref: { kind: 'inline', file: 'src/engine/v2/safety/stop.ts', anchor: "const SAFEGUARD: Record<Deployment['safeguards'], number> = { minimal: 0, standard: 0.3, classifiers: 0.6, hardened: 0.85 };" },
-    value: [0, 0.3, 0.6, 0.85], unit: 'misuse block share',
-    area: 'safety', layer: 'world', kind: 'untagged',
-    evidence: 'no tag; incidents.ts:141 (the share of misuse blocked at each deployment safeguard level)',
-    notes: 'Array order = minimal, standard, classifiers, hardened.',
-  },
   // ───────────────────────── investigations.ts, readoutsIncidents.ts ─────────────────────────
   {
     id: 'sfe.INV_FTE',

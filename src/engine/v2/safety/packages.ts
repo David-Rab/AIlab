@@ -17,20 +17,22 @@
 import { AGENT_USES } from '../../../data/v2/agents';
 import { PRODUCT_DEFS } from '../../../data/v2/features';
 import { SAFEGUARD_NEED_LABEL } from '../../../data/v2/framework';
-import { agentCompute, agentVersion, monitorBudget, monitorVersion, syncInternalControl } from '../departments/agents';
+import { agentCompute, agentVersion, monitorBudget, monitorVersion } from '../departments/agents';
 import { hypothetical, previewDeployments } from '../worldfx/productView';
 import { actTable, type ActTarget } from './actTable';
 import { BELIEF } from './safetyView';
 import { requiredSafeguards, type FrameworkCandidate } from './framework';
 import { safeguardFte } from './investigations';
 import { useControl } from './oversight';
-import { CONTROL_SETTINGS, addSafeguard, controlOn, reviewOn, setControl } from './safeguards';
-import type { Channel, Deployment, FrameworkRule, GameStateV2, ModelVersion, SystemCtx } from '../types';
+import { CONTROL_SETTINGS, addSafeguard, controlOn, reviewOn, setControl, staffControlOn } from './safeguards';
+import { ITEM_ORDER } from '../../../data/v2/restraint';
+import { newProductRestraint, productItems, productRestraintOf, setMisuse } from './restraint';
+import type { Channel, Deployment, FrameworkRule, GameStateV2, MisuseFilter, ModelVersion, SystemCtx } from '../types';
 
 export const PACKAGE_LABEL = 'Framework safeguards';
 
 const isInternal = (d: Deployment) => d.channel === 'internal';
-const MISUSE_RANK: Record<Deployment['safeguards'], number> = { minimal: 0, standard: 1, classifiers: 2, hardened: 3 };
+const MISUSE_RANK = (m: MisuseFilter) => ITEM_ORDER.misuse.indexOf(m);
 
 type Need = FrameworkRule['safeguards'][number];
 type Step = { label: string; need: Need; run: (s: GameStateV2, d: Deployment) => void };
@@ -40,19 +42,14 @@ function steps(s: GameStateV2, d: Deployment): Step[] {
   const out: Step[] = [];
   if (!isInternal(d)) {
     const want: 'classifiers' | 'hardened' | undefined = need.has('hardened') ? 'hardened' : need.has('classifiers') ? 'classifiers' : undefined;
-    if (want && MISUSE_RANK[want] > MISUSE_RANK[d.safeguards]) out.push({ label: `Misuse safeguards: ${want}`, need: want, run: (_s, x) => { x.safeguards = want; } });
+    const now = productItems(s, d.restraint ?? newProductRestraint()).misuse;
+    if (want && MISUSE_RANK(want) > MISUSE_RANK(now)) out.push({ label: `Misuse safeguards: ${want}`, need: want, run: (_s, x) => { setMisuse(x, want); } });
   }
-  if (need.has('review') && !reviewOn(d)) out.push({ label: 'Human review', need: 'review', run: (st, x) => { addSafeguard(st, x, 'review'); } });
-  if (need.has('control') && !controlOn(d)) out.push({
+  if (need.has('review') && !reviewOn(s, d)) out.push({ label: 'Human review', need: 'review', run: (st, x) => { addSafeguard(st, x, 'review'); } });
+  if (need.has('control') && !controlOn(s, d)) out.push({
     label: `Control protocol: ${CONTROL_SETTINGS.defer10.label}`,
     need: 'control',
-    run: (st, x) => {
-      setControl(x, true, 'defer10', st.time.day);
-      if (!isInternal(x)) return;
-      // The internal control item follows the packages running its model (RD-A06): set them, then sync.
-      for (const u of AGENT_USES) if (agentVersion(st, u)?.id === x.versionId) st.player.agents[u].control = true;
-      syncInternalControl(st);
-    },
+    run: (st, x) => { setControl(st, x, true, 'defer10'); },
   });
   return out;
 }
@@ -88,7 +85,7 @@ function internalCharges(s: GameStateV2) {
   for (const u of AGENT_USES) {
     const h = agentCompute(s, u);
     c += h;
-    lost += h * (1 - useControl(s, agentVersion(s, u), monitorVersion(s, u), !!s.player.agents[u].control, true).usefulness);
+    lost += h * (1 - useControl(s, agentVersion(s, u), monitorVersion(s, u), staffControlOn(s), true).usefulness);
   }
   return { computeH100e: monitorBudget(s).control * s.player.computeOnline, people: safeguardFte(s), slowdown: c > 0 ? lost / c : 0 };
 }
@@ -198,7 +195,8 @@ export function applyFrameworkParts(s: GameStateV2, d: Deployment, ctx?: SystemC
  *  returns the parts' labels. The edit's gate and preview read this copy. */
 export function withFrameworkParts(s: GameStateV2, n: Deployment): string[] {
   if (n.channel === 'open' || n.channel === 'internal') return [];
-  n.guards = (n.guards ?? []).map((g) => ({ ...g }));
+  const r = productRestraintOf(n);
+  if (r) n.restraint = { level: r.level, edits: { ...r.edits } };
   const todo = pendingParts(s, n);
   for (const st of todo) st.run(s, n);
   return todo.map((st) => st.label);
@@ -210,8 +208,9 @@ export function withFrameworkParts(s: GameStateV2, n: Deployment): string[] {
  *  the launch preview prices it. */
 export function frameworkCandidate(s: GameStateV2, v: ModelVersion, channel: Channel, cand: FrameworkCandidate, record?: string[]): FrameworkCandidate & { parts: string[] } {
   if (channel === 'open' || channel === 'internal') return { ...cand, parts: [] };
-  const d = { id: '__candidate', channel, versionId: v.id, status: 'live', safeguards: cand.safeguards, guards: (cand.guards ?? []).map((g) => ({ ...g })), frameworkApplied: record } as unknown as Deployment;
+  const r = cand.restraint ?? newProductRestraint();
+  const d = { id: '__candidate', channel, versionId: v.id, status: 'live', restraint: { level: r.level, edits: { ...r.edits } }, frameworkApplied: record } as unknown as Deployment;
   const todo = pendingParts(s, d);
   for (const st of todo) st.run(s, d);
-  return { safeguards: d.safeguards, guards: d.guards, parts: todo.map((st) => st.label) };
+  return { restraint: d.restraint, parts: todo.map((st) => st.label) };
 }

@@ -44,6 +44,7 @@ import { startPortfolio, startStockCtx, stockOf } from '../production/data';
 import { startSuites } from './traitInputs';
 import { emptyStaffLanes } from '../departments/staffLanes';
 import { initialSafetyDept } from '../safety/agendas';
+import { newProductRestraint } from '../safety/restraint';
 import { lossThreshold } from '../safety/control';
 import { frameworkHighL } from '../../../data/v2/framework';
 import { initialSecurity } from '../security/security';
@@ -196,7 +197,7 @@ function buildPlayer(rng: Rng, s: Pick<GameStateV2, 'setup' | 'hidden'>, startDa
   const dep = (id: string, channel: Deployment['channel'], servingShare: number, kyc: Deployment['kyc']): Deployment => ({
     id, kind: channel === 'internal' ? 'internal' : 'product', versionId: 'V0', channel, startDay: -20, stance: 'profit', servingShare,
     ...(channel === 'internal' || channel === 'open' || !minis.length ? {} : { lineup: minis.filter((x) => channel !== 'consumer' || (x.params ?? 0) >= chatFloor).map((x) => x.id) }),
-    safeguards: channel === 'internal' ? 'standard' : 'classifiers', guards: channel === 'internal' ? [{ kind: 'review', since: -20 }] : [], certs: [], features: [],
+    ...(channel === 'internal' || channel === 'open' ? {} : { restraint: newProductRestraint() }), certs: [], features: [],
     usagePolicy: { noDropInReplacement: false, noSurveillance: false, noAutonomousWeapons: false, minorsProtections: channel === 'consumer' },
     kyc, status: 'live',
   });
