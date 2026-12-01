@@ -419,8 +419,8 @@ await nav('compute');
 ok('Compute: no allocation controls (link chip to LAB)', !(await page.$('[data-tabs=compute] [data-tab=split]')) && !(await page.$('[data-panel=compute] [data-act=setSplit]')) && !!(await page.$('[data-panel=compute] [data-ref=split]')));
 await nav('lab');
 await tabTo('board');
-ok('LAB: allocation bar with idle chip, workforce rows and Best moves', !!(await page.$('[data-test=alloc-bar] [data-seg=training]')) && !!(await page.$('[data-test=alloc-idle]')) && (await page.$$('[data-panel=lab] [data-row]')).length === 5 && !!(await page.$('[data-home=bestMoves]')));
-await check('LAB: a bar segment opens the allocation editor', '!!document.querySelector("[data-test=alloc-editor]")', () => page.click('[data-test=alloc-bar] [data-seg=training]'));
+ok('LAB: allocation bar with idle chip, workforce rows and Best moves', !!(await page.$('[data-test=alloc-bar] [data-seg=experiments]')) && !!(await page.$('[data-test=alloc-idle]')) && (await page.$$('[data-panel=lab] [data-row]')).length === 5 && !!(await page.$('[data-home=bestMoves]')));
+await check('LAB: a bar segment opens the allocation editor', '!!document.querySelector("[data-test=alloc-editor]")', () => page.click('[data-test=alloc-bar] [data-seg=experiments]'));
 await check('LAB editor: slider moves the draft', `document.querySelector('[data-test=alloc-editor]').innerText`, () => setSlider(page.locator('#ctl-split-training input[type=range]').first(), 0.6));
 await check('LAB editor: Apply sets the allocation', 'JSON.stringify(s.player.split)', () => page.click('[data-panel=lab] [data-act=setSplit]'));
 // Locks: lock Products, move Training; Products stays. The group is one row with its six lines; Safeguards' lock is disabled.
@@ -567,7 +567,7 @@ await tabTo('runs');
 ok('Runs (UB-B): training compute (runs, unused) links to LAB', !!(await page.$('[data-home=runShares] .dv-chip')));
 await nav('lab');
 await tabTo('board');
-ok('LAB: idle training compute shows inside the training segment (RD-A05b)', !!(await page.$('[data-test=alloc-bar] [data-seg=training] .idle')));
+ok('LAB: idle training compute shows inside the training segment (RD-A05b)', !!(await page.$('[data-test=alloc-bar] [data-seg=experiments] .idle')));
 await page.click('[data-test=alloc-idle]'); await wait(60);
 await check('Split: Auto-split switches on', 's.player.policies.autoSplit.on', () => page.click('[data-home=autoSplit] [data-act="autoSplit.toggle"]'));
 await check('Split: Auto-split switches off', 's.player.policies.autoSplit.on', () => page.click('[data-home=autoSplit] [data-act="autoSplit.toggle"]'));
@@ -588,7 +588,7 @@ await closeModals();
 // Split floors are gone: a zero training share applies (with a warning first) and running runs show as paused.
 await nav('lab');
 await tabTo('board');
-if (!(await page.$('[data-test=alloc-editor]'))) { await page.click('[data-test=alloc-bar] [data-seg=training]'); await wait(60); }
+if (!(await page.$('[data-test=alloc-editor]'))) { await page.click('[data-test=alloc-bar] [data-seg=experiments]'); await wait(60); }
 await setSlider(page.locator('#ctl-split-training input[type=range]').first(), 0);
 await wait(60);
 ok('Split: zero training warns before apply', !!(await page.$('[data-test=split-warn]')));
@@ -599,7 +599,7 @@ ok('Run queue: paused, no training compute', ((await page.$eval('[data-test=run-
 // Presets are dropped (DECISIONS mockups round 1); restore the training share by hand.
 await nav('lab');
 await tabTo('board');
-if (!(await page.$('[data-test=alloc-editor]'))) { await page.click('[data-test=alloc-bar] [data-seg=training]'); await wait(60); }
+if (!(await page.$('[data-test=alloc-editor]'))) { await page.click('[data-test=alloc-bar] [data-seg=experiments]'); await wait(60); }
 await setSlider(page.locator('#ctl-split-training input[type=range]').first(), 0.3);
 await page.click('[data-panel=lab] [data-act=setSplit]');
 await closeModals();
@@ -1153,7 +1153,7 @@ async function b4Check(where) {
   await page.click('[data-test=card-trained]');
   await wait(100);
   const trained = await page.$eval('[data-test=card-trained-list]', (e) => e.innerText).catch(() => '');
-  ok(`D3 ${where}: model card › Trained with shows the data specialisation (no "Research boost")`, /Data/.test(trained) && !/Research boost/i.test(mText + trained), trained.replace(/\n/g, ' ').slice(0, 160));
+  ok(`D3 ${where}: model card › Trained with lists the training (no "Research boost"; data specialisation is gone, DATA-TRAINING §4)`, trained.trim().length > 0 && !/Research boost/i.test(mText + trained), trained.replace(/\n/g, ' ').slice(0, 160));
   // Products (MK-13): the four cards (live or launch) share one row; the totals strip sits above them.
   await nav('products');
   const pr = await page.evaluate(() => {
@@ -1440,6 +1440,7 @@ const d4Tip = async (sel) => {
   return t.text;
 };
 const dv = (sel) => `[data-panel=blueprint] [data-test=data-view] ${sel}`;
+const attr = (sel, a) => page.$eval(sel, (e, k) => e.getAttribute(k), a).catch(() => null);
 async function d4Check(where, act, stepOk = true) {
   const tag = where.replace(/ /g, '');
   await nav('blueprint');
