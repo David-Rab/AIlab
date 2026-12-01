@@ -307,7 +307,7 @@ function MeasureRow({ s, r, on, mk, hi }: { s: GameStateV2; r: EvalMeasureRow; o
         {r.open.length > 0 ? (
           <button className="ref-chip" data-ref="evalQueue" onClick={(e) => { e.stopPropagation(); openEvalQueue(); }}>in queue <ICON.go size={11} /></button>
         ) : r.nextDay !== undefined ? (
-          <Tip content={() => <TipCard title={<Term id="rerunRule">Next re-test</Term>} value={fmtDate(dateOf(s, r.nextDay!))}>On schedule; sooner if the model changes a lot in place.</TipCard>}><span className="dim">re-test {fmtDate(dateOf(s, Math.max(s.time.day, r.nextDay)))}</span></Tip>
+          <Tip content={() => <TipCard title={<Term id="rerunRule">Next re-test</Term>} value={fmtDate(dateOf(s, r.nextDay!))}>On schedule; sooner if the model changes a lot in place.</TipCard>}><span className="dim">re-test {fmtDate(dateOf(s, Math.max(s.time.day, r.nextDay))).replace(/, 20dd$/, '')}</span></Tip>
         ) : <span className="dim">—</span>}
       </span>
     </div>

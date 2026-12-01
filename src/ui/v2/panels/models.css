@@ -9,7 +9,7 @@
 .md-bh svg { color: var(--text-2); }
 .md-fold { display: flex; align-items: center; gap: 6px; padding: 4px 14px 2px 44px; font-size: 12.5px; color: var(--text-3); background: none; border: 0; cursor: pointer; text-align: left; }
 button.md-fold:hover { color: var(--text); }
-.md-node { display: grid; grid-template-columns: 18px 118px 110px minmax(0, 1fr); gap: 10px; align-items: center; padding: 8px 14px; font-size: 13.5px; cursor: pointer; width: 100%; box-sizing: border-box; }
+.md-node { display: grid; grid-template-columns: 18px 118px 130px minmax(0, 1fr); gap: 10px; align-items: center; padding: 8px 14px; font-size: 13.5px; cursor: pointer; width: 100%; box-sizing: border-box; }
 .md-node:hover { background: rgba(255,255,255,.03); }
 .md-node .ln { width: 14px; height: 100%; min-height: 20px; border-left: 2px solid var(--line-2); margin-left: 6px; position: relative; align-self: stretch; }
 .md-node .ln::after { content: ''; position: absolute; left: -6px; top: 50%; width: 10px; height: 10px; border-radius: 50%; background: var(--panel-2); border: 2px solid #8da2bd; transform: translateY(-50%); }
@@ -63,8 +63,8 @@ button.md-fold:hover { color: var(--text); }
 .md-names { display: flex; gap: 14px; flex-wrap: wrap; padding: 6px 0 10px; border-bottom: 1px solid var(--line-2); margin-bottom: 8px; }
 .md-names label { display: flex; flex-direction: column; gap: 3px; }
 .md-names select { min-width: 220px; }
-.md-radar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
-.md-head { display: flex; flex-direction: column; gap: 12px; min-width: 160px; }
+.md-radar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.md-head { display: flex; flex-direction: column; gap: 12px; min-width: 150px; margin-left: 20px; }
 .md-hl b { font-family: inherit; font-size: 44px; line-height: 1; color: #fff; font-weight: 650; }
 .md-pm { font-size: 15px; color: var(--text-2); margin-left: 6px; }
 .md-hlc { font-size: 12px; color: var(--text-3); margin-top: 2px; }
@@ -73,6 +73,9 @@ button.md-fold:hover { color: var(--text); }
 .md-key { display: flex; gap: 12px; font-size: 12px; color: var(--text-2); flex-wrap: wrap; }
 .md-key i { display: inline-block; width: 16px; height: 0; margin-right: 5px; vertical-align: middle; }
 .md-key .lg-me { border-top: 2px solid var(--cap, #9b6be0); }
-.md-key .lg-cmp { border-top: 2px dashed var(--text-2); }
+.md-key .lg-cmp { border-top: 2px dashed #f0b43c; }
 .md-sel { display: flex; flex-direction: column; gap: 3px; color: var(--text-3); }
 .md-sel select { background: var(--bg-2); color: var(--text); border: 1px solid var(--line-2); border-radius: 5px; padding: 3px 6px; font-size: 12.5px; }
+.md-node .cbw { display: flex; align-items: center; gap: 6px; }
+.md-node .cbw .cb { flex: 1; }
+.md-node .cbn { font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; min-width: 24px; text-align: right; }

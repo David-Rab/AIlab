@@ -189,7 +189,7 @@ function Node({ s, v, sel, tick }: { s: GameStateV2; v: ModelVersion; sel?: stri
       <span className="ln" />
       <span className="nm">{v.name}</span>
       <Tip content={() => <LevelTip s={s} v={v} />}>
-        {L === undefined ? <span className="dim small">being measured</span> : <span className="cb"><i style={{ width: `${Math.min(100, (L / CAP_HI) * 100)}%` }} /><b style={{ left: `${(tick / CAP_HI) * 100}%` }} /></span>}
+        {L === undefined ? <span className="dim small">being measured</span> : <span className="cbw"><span className="cb"><i style={{ width: `${Math.min(100, (L / CAP_HI) * 100)}%` }} /><b style={{ left: `${(tick / CAP_HI) * 100}%` }} /></span><span className="cbn">{F.num(L, 1)}</span></span>}
       </Tip>
       <span className="roles"><span className={`md-st ${STATE_CLS[v.status] ?? ''}`} data-state={v.status}>{STATUS_WORD[v.status] ?? v.status}</span><RoleChips s={s} v={v} /></span>
     </div>
