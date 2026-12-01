@@ -66,7 +66,7 @@ export function FootholdsTab({ s }: { s: GameStateV2 }) {
       <div className="sf-fh-list">
       <Card title={<span className="row-i"><ICON.foothold size={14} /><Term id="foothold">Footholds</Term></span>} home="footholds" id="ctl-footholds"
         sub={<Tip content={() => <TipCard title={<Term id="foothold">Footholds you know of</Term>} rows={[{ label: <Term id="footholdSuspected">Suspected</Term>, value: String(fv.suspected) }, { label: <Term id="footholdLocated">Located</Term>, value: String(fv.located) }, { label: 'Removed', value: String(fv.removed) }]}>Only what your monitors, accounting, evals, cases and security have turned up. Others may exist.</TipCard>}><span>{fv.suspected} suspected · {fv.located} located · {fv.removed} removed</span></Tip>}
-        right={<Ref id="effectiveControl" to={{ panel: 'safety', tab: 'risks' }}>Loss-of-control risk</Ref>}>
+        right={<Ref id="lossRisk" to={{ panel: 'safety', tab: 'risks' }}>Loss-of-control risk</Ref>}>
         <div className="tip-cap"><Term id="symptom">Symptoms</Term> · suspected</div>
         {sus.map((r) => (
           <div className="sf-fh-row sus" key={r.id} data-foothold={r.id} data-status="suspected">
