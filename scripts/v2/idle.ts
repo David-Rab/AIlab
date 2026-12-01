@@ -6,7 +6,7 @@
 // to flow there: spare training compute stays idle unless the lend policy is on, then it goes to experiments; safety
 // research engineers are never silently lost (on a need, on line experiments, or listed idle).
 // Constructed cases from the day-400 fixture, one clone per case: set the state, read the selectors. 30 days are ticked
-// with no bot only to see that an idle stock stays idle and keeps its alert. No bot games.
+// with no bot only to see that idle chips and serving compute stay idle with their alert, and that the planners take idle science teams. No bot games.
 // The continual-learning stream (DATA-TRAINING §3), constructed on clones with no tick: it takes min(its share, what its
 // fresh tokens can use) of the pool, the cap scales with active parameters, no fresh tokens take nothing, and it shares an
 // over-asked pool with the runs alike.
@@ -25,7 +25,7 @@ import { expPoolH100e } from '../../src/engine/v2/models/research';
 import { safReAllocView } from '../../src/engine/v2/models/researchView';
 import { internalVersion } from '../../src/engine/v2/models/labs';
 import { freshTokensPerDay, goodputOf, idleTrainingShare, lentTrainingH100e, poolAllocation, runOpsServed, streamCapFlopPerDay, streamFlopPerDay, streamShare, trainingFlopPerDay } from '../../src/engine/v2/models/runs';
-import { projectTeams } from '../../src/engine/v2/models/tree';
+import { idleTeams, projectTeams } from '../../src/engine/v2/models/tree';
 import { resetSafAllocation } from '../../src/engine/v2/safety/lineProjects';
 import { revenueReadout } from '../../src/engine/v2/worldfx/revenue';
 import { needItems } from '../../src/ui/v2/shell/tags';
@@ -96,13 +96,18 @@ for (const id of IDLE_STOCK_IDS) {
 {
   const s = fresh();
   for (const id of IDLE_STOCK_IDS) cases[id].idle(s);
-  const at = (d: number) => IDLE_STOCK_IDS.filter((id) => !listed(s, id) || !flagged(s, id)).map((id) => `${id} day ${d}`);
+  // Science teams are not held idle: the planners give every idle team a project within a day (capability priorities; safety
+  // programmes, unranked ones automatically by value, CHOICES A6 / R4), so only chips and serving compute can sit quiet.
+  const quiet = IDLE_STOCK_IDS.filter((id) => id !== 'scienceTeams');
+  const at = (d: number) => quiet.filter((id) => !listed(s, id) || !flagged(s, id)).map((id) => `${id} day ${d}`);
   const lost = at(0);
+  check(listed(s, 'scienceTeams') && flagged(s, 'scienceTeams'), 'science teams: idle with their alert on day 0');
   for (let d = 1; d <= IDLE_DAYS; d++) {
     tick(s, { skip: ['endings'] });
+    if (d === 1) check(!listed(s, 'scienceTeams') && !alerting(s, 'scienceTeams'), 'science teams: the planners give every idle team a project within a day (no alert left)', `${idleTeams(s).length} idle`);
     if (d === 15 || d === IDLE_DAYS) lost.push(...at(d));
   }
-  check(lost.length === 0, `all three stocks stay idle with their alert across ${IDLE_DAYS} quiet days (checked on day 0, 15, ${IDLE_DAYS})`, lost.join(', '));
+  check(lost.length === 0, `chips and serving compute stay idle with their alert across ${IDLE_DAYS} quiet days (checked on day 0, 15, ${IDLE_DAYS})`, lost.join(', '));
 }
 
 // Default use of spare training compute (RD-A05b, UB-5c): idle unless the lend policy is on; then it is experiments.
