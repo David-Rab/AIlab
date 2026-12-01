@@ -31,6 +31,7 @@ session. Presented as one page (with screenshots for UI) before `saf` merges to 
 - 2026-12-01: CPU time over budget deferred (not part of this rework).
 
 ## For the calibration session (after the merge)
+- Monitor upkeep: every watched AI staff job now carries a flat engineer upkeep line (0.4 team-weeks/week), which leaves the small breakaway start short of engineers in its first quarter (decided in L14; see SAFETY-TASKS).
 - RefBot staffs 1 safety science team against 26 capability teams at day 900 (research-day900.png) — bot behaviour to fix in L14 before judging safety research pace.
 - Beliefs (H9): at day 400 your ranges are narrower and centred on the truth (the old code fed near-useless monitor readings back into evaluations). RefBot's 7.7% monitor coverage makes live monitoring nearly uninformative.
 - Sabotage (R6): rates and visibility changed; give-ups no longer lower your believed programme odds.
