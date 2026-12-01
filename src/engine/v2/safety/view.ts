@@ -1,6 +1,6 @@
 // Safety selectors for the UI (Safety panel, Trait Graph, Incidents). Owner: WS2.
 // Everything here is what the PLAYER knows: posteriors, believed strengths, beliefs, apparent incidents, discovered
-// blind spots, revealed edge weights. `safetyTruth` is the only truth selector and is for the END SCREEN only.
+// blind spots, revealed edge weights.
 import { AGENDAS, PROGRAMMES } from '../../../data/v2/agendas';
 import { lineExpectedObserved } from './workPackage';
 import { SAFETY_ITEM_BY_ID } from '../../../data/v2/safetyItems';
@@ -10,17 +10,14 @@ import type { AgendaId, BlindSpotId, GameStateV2, IdeaSources, CandidateSource, 
 import { versionById } from './common';
 import { instrumentName } from './instruments';
 import { lineCapacity, lineMult, lineResultsPerYear, lineTeams, posteriorBand, safetyRe, type LineHealth } from './agendas';
-import { labMisalignment } from './traits';
-import { misalignment } from '../core/traitGraph';
 import { sightLimit } from './sightLimit';
-import { exfiltrationHazard } from './acts';
 import { lineLabour } from './lineProjects';
 import { validationView } from './validation';
 import { RISK_FAMILIES, RISK_UNSEEN_CLARITY } from '../../../data/v2/agents';
 import { CRITICAL_TRAITS } from '../../../data/v2/traits';
 import { PROJECT_BY_ID, TREE, isLineNode, lineNodeId } from '../../../data/v2/tree';
 import { nextLineProject, nodeKnown, projectEta, projectReady } from '../models/tree';
-import { alignOf, alignOfMaybe } from './align';
+import { alignOfMaybe } from './align';
 
 /** A research line as the Safety screen shows it (R8): health from the Beta posterior, teams, projects, results. */
 export interface LineRow {
@@ -153,19 +150,5 @@ export function safetyView(s: GameStateV2) {
     results: resultRows(s),
     validation: validationPanel(s),
     framework: s.player.safety.framework,
-  };
-}
-
-/** END SCREEN ONLY: the hidden truth of the safety model (efficacy vs posterior, true traits and Mis per lab). */
-export function safetyTruth(s: GameStateV2) {
-  const v = internalVersion(s);
-  return {
-    links: s.hidden.links,
-    efficacy: AGENDAS.map((a) => ({ id: a.id, e: s.hidden.agendaEfficacy[a.id], posterior: posteriorBand(s.player.safety.agendas[a.id]).mean })),
-    internalTraits: alignOfMaybe(s, v?.id)?.traitsTrue,
-    internalBlindSpots: alignOfMaybe(s, v?.id)?.blindSpots,
-    misInternal: v ? misalignment(alignOf(s, v.id).traitsTrue) : 0,
-    misByLab: Object.fromEntries(['player', ...s.rivals.map((r) => r.core.id), 'china'].map((id) => [id, labMisalignment(s, id)])),
-    exfiltrationPerDay: exfiltrationHazard(s),
   };
 }
