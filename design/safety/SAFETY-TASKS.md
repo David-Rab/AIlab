@@ -43,7 +43,7 @@ uneven between waves.
 
 | Wave | Tasks (parallel within a wave) | Notes |
 |---|---|---|
-| W1 | DL1 fold U-modes out · DL2 edge grades out · R1 research data and types · R7 split safety AI staff | deletions and additive data; DL1 moves calibration (player Mis falls) |
+| W1 | DL1 fold U-modes out · DL2 edge grades out · R1 research data and types · R7 split safety AI staff | **done 2026-12-01** (schema 135) |
 | W2 | H1 alignment state into safety · H13 pure moves · R2 unlock projects on the lifecycle | R2 moves capability milestone timing |
 | W3 | H2 inputs snapshot · H3 truth/belief views · R3 safety projects on the lifecycle (Opus) | |
 | W4 | H4 one stop function (Opus) · H5 act table · R4 programmes and planner · R5a instruments as items (Opus) | **CP1** after W4: test:quick + fixtures; designer OK for heavier |
@@ -66,3 +66,8 @@ uneven between waves.
 - 2026-12-01: designer approved CHOICES.md (all ★). Specs carry an amendment note. Build order W1–W13 written. W1 started.
 - 2026-12-01: W1 DL2 merged (bc7826e9; schema 133; traitGraph arch-mechanism id renamed traitPressure). Note: `npm run metrics` escapes FAIL nonNull 254/251 comes from the master merge (eb2167fd), not from safety; treat as pre-existing on saf.
 - 2026-12-01: W1 R1 merged (32 items: 19 instruments, 8 methods, 5 safeguards; 2 unlocks; T-MO, T-HARDEN dropped). Lead rulings: programme line-law r = 0.25 is a [D] stand-in, **R4 must replace it** (and store n0); safetyPretrain / aar / P27 as unlock outputs OK; safeguard coverage tables of T-TMON, T-RESAMPLE, T-LOCK, T-GATE stay in the old techniques data until **L1** carries them into restraint items; the finished-results outbox shape is **R3's**. R1 saw ~1e-10 float noise in fixture beliefs on regenerate (pre-existing; check at CP1).
+- 2026-12-01: W1 done. DL1 merged (kept U03/U05/U06/U08/U22 at fixed odds 0.5 / 0.175 until DL4; F09, F24, F41 findings deleted; programme reveals cut to AG01 U06). R7 merged (agents.safetyRe / safetySci, 81/19; `lineLabour` stage-weighted AI share kept inline until R5/R6; AG17 gate uses the better job's model). Schema 135.
+  - **KNOWN, calibration (not loosened):** `npcMisalignment` 12-seed "median M at ASI within 0.02" fails for medium (0.449 vs 0.42) and central-hard (0.514 vs 0.492) since DL1 (22 fewer world draws shift every later draw; mode fold). For the calibration session; this check is calibration in a test (TESTING.md §0) — move it to the calibration report in R10/H15 test cleanup.
+  - Pre-existing on saf: registry lint `mod.capability.LEVEL_AT` (S0a moved LEVEL_AT to core/capScale) — fix in W2 (H13 pure moves).
+  - Unrun by R7 (renamed fields only): safety, sabotage, footholds, products scripts (20–60 CPU-s each) → CP1.
+  - Stray temp folders outside the repo left by agents (rm denied): C:/tmp/dials, C:/tmp/r7; node_modules/.d1render.mjs (shared junction).
