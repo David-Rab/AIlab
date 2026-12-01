@@ -110,7 +110,6 @@ The **safety session started 2026-12-01**: plan design/safety/MECHANICS.md (appr
 | Over-confident beliefs | Safety session | archive/RD-AUDIT/REVIEW-FIXES.md |
 | S5 option (a): instruments get harder with capability (sourced) | Safety session | archive/RD-AUDIT/REVIEW-FIXES.md |
 | S4 re-judge; the S4 band 0.55–0.85 has no source | Safety session | archive/RD-AUDIT/REVIEW-FIXES.md; archive/PROGRESS.md |
-| Safety programmes stop after a finished project; teams idle for the rest of the game (day 900: 0 of 18 staffed) | Bug → safety session | archive/RD-AUDIT/REVIEW-FIXES.md |
 | Monitor stop rate vs SR-12 (a93a01ec may have fixed it) | Safety session | archive/RD-AUDIT/REVIEW-FIXES.md |
 | Sandbagged discoveries should read "nothing found" (SABREAD) | Safety session | archive/V3-TASKS.md |
 | F6 persistence of SCHEME through a standard safety run stays below the sourced 0.8 (64-66% vs 80-100%); closing it means a HEAL_K or detection weight below the sourced ratio, a design bet | Safety session (KNOWN in safetyrates F6) | scripts/v2/safetyrates.ts |

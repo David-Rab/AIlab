@@ -66,6 +66,7 @@ export const GLOSSARY: Record<string, Meaning> = {
   "player.research.pubLast": { meaning: "Yesterday's reading of how much outside know-how lifts your recipe (helper for its rate).", changedBy: "the daily research step" },
   "player.research.pubRate": { meaning: "Daily change in how much outside know-how lifts you (14-day average).", changedBy: "the daily research step" },
   "player.research.queue": { meaning: "Your research projects in priority order. \"Research queue\".", changedBy: "player actions: queue, dequeue, start a project" },
+  "player.research.programmeOrder": { meaning: "The safety programmes you ranked, in priority order; each programme works its own current project, and programmes you did not rank take spare teams on their own. \"Safety priorities\".", changedBy: "player actions: queue, dequeue, reorder a safety programme" },
   "player.research.risk": { meaning: "Research risk policy: safe, balanced or speculative bets.", changedBy: "player action: set research risk" },
   "player.safety.disagreements": { meaning: "Cases where two independent safety tests read the same model trait differently.", changedBy: "safety research and validation" },
   "player.safety.framework": { meaning: "Your Safety framework: capability thresholds, required safeguards and evidence, and the holds it currently applies. \"Safety framework\".", changedBy: "player edits; the daily framework check" },

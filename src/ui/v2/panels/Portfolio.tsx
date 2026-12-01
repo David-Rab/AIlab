@@ -369,9 +369,9 @@ function CapColumn({ s }: { s: GameStateV2 }) {
 
 const SAF_SHOWN = 4;
 function SafColumn({ s }: { s: GameStateV2 }) {
-  const cards = useMemo(() => safCards(s), [s, s.time.day, s.player.research.queue.join(','), s.player.teams.length]);
+  const cards = useMemo(() => safCards(s), [s, s.time.day, s.player.research.programmeOrder.join(','), s.player.teams.length]);
   const [open, setOpen] = useState(false);
-  const q = s.player.research.queue;
+  const q = s.player.research.programmeOrder.map(lineNodeId);
   const nTeams = teamsOfKey(s.player, 'sci.saf').length;
   const staffed = cards.filter((c) => c.p.staffed).length;
   const shownN = Math.max(SAF_SHOWN, staffed);

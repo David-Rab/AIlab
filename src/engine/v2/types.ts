@@ -991,7 +991,11 @@ export interface Allocation<K extends string> { order: K[]; max: Partial<Record<
 export interface ResearchState {
   /** Projects in priority order (node ids). Teams work on the ones that are ready; the rest wait. */
   queue: string[];
-  /** Teams wanted per project, both departments (RD-R03) (default 1; PROJECT_MAX_TEAMS = "max"). */
+  /** Safety programmes the player ranked, in priority order (SPEC-RESEARCH §2.4). Each programme's current project is
+   *  derived (models/tree.ts safReady); programmes not listed are "auto": they take spare teams by value. */
+  programmeOrder: ProgrammeId[];
+  /** Teams wanted per project, both departments (RD-R03) (default 1; PROJECT_MAX_TEAMS = "max"). A safety programme's is
+   *  kept under its follow-up node id (`line:AGxx`). */
   want: Record<string, number>;
   /** B4: capability projects on "auto" teams wanted (the game picks the number by priority and fit): one team first,
    *  then spare teams where they add the most progress. A project here ignores its `want` number. */

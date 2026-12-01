@@ -107,8 +107,8 @@ export const SERIOUS_CAP = 4;
 export const SAF_STAGES = { idea: 0.2, small: 0.35, val: 0.45 } as const;
 /** RD-R02a: a serious programme's line experiments ask this many experiment-labour units (RE_LABOUR_UNIT research-engineer
  *  team-equivalents each, the capability unit): 0.25 = 50 heads (the pre-RD-R02a SAF_RE_UNIT) [D, calibration];
- *  a project asks in proportion to its science staffing (× capacity ÷ SERIOUS_CAP, at most LINE_MULT_MAX). A staffing
- *  need, as capability's RE_FULL_PROJECT, not a unit. */
+ *  every project in its tests asks this much (R4: not scaled by its science staffing: its scientists leave during the tests).
+ *  A staffing need, as capability's RE_FULL_PROJECT, not a unit. */
 export const SAF_RE_ASK = 0.25;
 
 /** Cap on the line multiplier (capacity ÷ SERIOUS_CAP) where the pre-R8 code read funding (AG18 healing): the old Major
@@ -209,17 +209,26 @@ export interface ProgrammeDef {
   T1: number;
   computeNeed: number;
   auto: number;
-  /** The line law's r_p (§2.4): prior mean per idea of a version project = r·log₁₀((M + q)/M). */
+  /** The line law of the programme's version projects (§2.4): prior mean per idea of a version = r·log₁₀((M + q)/M) in logit
+   *  units, M = n0 + the programme's pool (research input so far). n0 is stored per programme (derived from r and the first
+   *  version's mean, as models/research.ts freshN0 derives a capability line's). */
   r: number;
+  n0: number;
   column: Column;
   /** Blind spots a finished frontier test of this programme can reveal (§2.6; from the DISC findings F04 F09 F24 F41). */
   reveals: BlindSpotId[];
   /** Shown when the programme gives up a project (from the DEAD findings F15 F33 F36). */
   giveUpText?: string;
 }
-/** [D stand-in: no source or fit gives r_p; one value for every programme until the version projects are built (R4) and
- *  calibrated]. */
+/** [D stand-in, a known gap: no source or fit gives a safety line's returns r_p or its first version's gain. Capability lines
+ *  take r from the world's returns preset (rShare × r) and the first idea's mean from the lines' fitted start rates (Ho et
+ *  al.; LINE_FIT, LINE_START_INPUT); nothing measures how much a second version of a probe or a monitor improves on the
+ *  first. One value for every programme, stored per programme (`r`, `n0`) so the calibration session can set them one by
+ *  one.] In logit units: r, and the first version's expected gain per idea at one idea's research input. */
 const LINE_R_STANDIN = 0.25;
+const FIRST_VERSION_MU = 0.15;
+/** A fresh pool's n₀ from the first idea's mean μ₁ = r·log₁₀(1 + 1/n₀) (models/research.ts freshN0). */
+const startPool = (r: number, mu1: number) => 1 / (Math.pow(10, mu1 / r) - 1);
 /** Blind spots a programme's frontier tests can name (SPEC-DIALS R-2 replaces this list in DL5; U02 and U07 were folded by DL1). */
 const REVEALS: Partial<Record<ProgrammeId, BlindSpotId[]>> = { AG01: ['U06'] };
 const GIVE_UP: Partial<Record<ProgrammeId, string>> = {
@@ -229,5 +238,5 @@ const GIVE_UP: Partial<Record<ProgrammeId, string>> = {
 };
 export const PROGRAMMES: ProgrammeDef[] = AGENDAS.map((a) => ({
   id: a.id, name: a.name, odds: a.prior[0] / (a.prior[0] + a.prior[1]), T1: a.T1, computeNeed: a.computeNeed, auto: a.auto,
-  r: LINE_R_STANDIN, column: a.column, reveals: REVEALS[a.id] ?? [], ...(GIVE_UP[a.id] ? { giveUpText: GIVE_UP[a.id] } : {}),
+  r: LINE_R_STANDIN, n0: startPool(LINE_R_STANDIN, FIRST_VERSION_MU), column: a.column, reveals: REVEALS[a.id] ?? [], ...(GIVE_UP[a.id] ? { giveUpText: GIVE_UP[a.id] } : {}),
 }));
