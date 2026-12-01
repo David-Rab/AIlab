@@ -344,7 +344,7 @@ export const MECHANISMS: Mechanism[] = [
     id: 'experiments', label: 'Experiments test ideas at scale', cadence: 'daily',
     what: 'Experiment FLOP and research-engineer labour (a CES) run small tests, then a scale test revealing hold, grow or fade; a weak candidate drops if a better one waits.',
     inputs: ['candidates', 'reOnNeeds', 'poolExperiments', 'idleCompute', 'chSiloing'], outputs: ['projectResults', 'expWork', 'candidates'],
-    spec: 'design/MODEL-V3.md §5.3 (2-4)', code: `${E}models/research.ts:stepTrial / resolveStage / experimentRate / dropRule`,
+    spec: 'design/MODEL-V3.md §5.3 (2-4)', code: `${E}models/research.ts:stepProject / resolveStage / experimentRate / dropRule`,
     note: 'Lent idle training compute adds to the experiment FLOP (compute.lendTraining); siloing slows research (security).',
   },
   {

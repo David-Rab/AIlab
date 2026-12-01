@@ -142,9 +142,8 @@ function SciSplit({ s }: { s: GameStateV2 }) {
 function capSteps(v: CapProjectView): Step[] {
   return stagesOfView(v).map((st) => ({
     id: st, label: STAGE_LABEL[st], term: STAGE_TERM[st],
-    tip: st === 'test' ? `One test: when its work is done it works or it does not (chance ${F.pct(v.odds)}).`
-      : st === 'ideation' ? `Scientists find ideas; the team tests one once it has ${v.pickAt} (found ${v.cands}).`
-      : st === 'small' ? 'Research engineers test the idea at small scale with experiment compute.'
+    tip: st === 'ideation' ? `Scientists find ${v.unlock ? 'approaches' : 'ideas'}; the team tests one once it has ${v.pickAt} (found ${v.cands}).`
+      : st === 'small' ? (v.unlock ? `Research engineers test the approach with experiment compute: it works or it does not (chance ${F.pct(v.odds)}).` : 'Research engineers test the idea at small scale with experiment compute.')
       : st === 'scale' ? 'The idea is tested at scale: effects can grow, hold or shrink.'
       : v.adoption ? `Engineers build it into your recipe: ${F.num(v.adoption.tw, 1)} team-weeks left.` : 'Engineers build the result into your recipe.',
   }));
@@ -159,9 +158,8 @@ function NextResult({ v, rate }: { v: CapProjectView; rate?: ProgrammeRate }) {
     : <>{v.kind === 'line' ? 'next result' : 'result'} <b className="num">{dd(v.eta)} d</b></>;
   return (
     <Tip content={() => <TipCard title={v.kind === 'line' ? 'Next result' : 'Result'} value={Number.isFinite(v.eta) ? F.days(v.eta) : '—'} rows={[
-      ...(v.unlock ? [{ label: <Term id="stageTest">Test</Term>, value: F.days(v.etaParts.experiments) }] : [
-        { label: <Term id="stageIdeation">Ideas</Term>, value: Number.isFinite(v.etaParts.ideation) ? F.days(v.etaParts.ideation) : '—' },
-        { label: <Term id="stageSmall">Small and big tests</Term>, value: Number.isFinite(v.etaParts.experiments) ? F.days(v.etaParts.experiments) : '—' }]),
+      { label: <Term id="stageIdeation">Ideas</Term>, value: Number.isFinite(v.etaParts.ideation) ? F.days(v.etaParts.ideation) : '—' },
+      { label: v.unlock ? <Term id="stageSmall">Test</Term> : <Term id="stageSmall">Small and big tests</Term>, value: Number.isFinite(v.etaParts.experiments) ? F.days(v.etaParts.experiments) : '—' },
       ...(rate ? [{ label: 'Next result, best guess', value: <span>{xf(rate.next.x)} {rate.area?.toLowerCase()} <span className="dim">({xf(rate.next.range[0])}–{xf(rate.next.range[1])}, {rate.next.certainty.word})</span></span> }] : []),
     ]}>At today&apos;s teams, research engineers and compute (your estimate). A dropped idea restarts the ideas step.</TipCard>}>
       <span className="pf-eta" data-test={`next.${v.id}`}>{text}</span>
@@ -258,7 +256,7 @@ function CapCard({ v, rate, rank, q, capQ }: { v: CapProjectView; rate?: Program
             <span className="pf-fail"><ICON.alert size={12} /> Failed</span>
           </Tip>
           <Tip content={() => <TipCard title={<Term id="odds">Chance it works on retry</Term>} value={F.pct(v.odds)}>Weak results can be bad luck.</TipCard>}>
-            <span className="small">{v.unlock ? 'Failed in test' : `${v.maxDrops} ideas dropped`} · retry at lower odds: <Term id="odds">chance it works</Term> <b className="num">{F.pct(v.odds)}</b></span>
+            <span className="small">{`${v.maxDrops} ${v.unlock ? 'approaches' : 'ideas'} dropped`} · retry at lower odds: <Term id="odds">chance it works</Term> <b className="num">{F.pct(v.odds)}</b></span>
           </Tip>
           <span className="sp" />
           <span onClick={(e) => e.stopPropagation()}><ActBtn id="research.reopen" params={{ id: v.id }} label="Retry" testId={`reopen.${v.id}`} /></span>
@@ -455,7 +453,7 @@ function CapDrawer({ s, v }: { s: GameStateV2; v: CapProjectView }) {
         <span className="dim">{v.area}{v.rank ? ` · priority ${v.rank}` : ''}</span>
       </div>
       {v.state === 'failed' ? (
-        <div className="pf-sec"><span className="tone-neg">{v.unlock ? 'The test showed it does not work on this attempt.' : `The team gave up after ${v.maxDrops} weak ideas; weak results can be bad luck.`}</span>
+        <div className="pf-sec"><span className="tone-neg">{`The team gave up after ${v.maxDrops} weak ${v.unlock ? 'approaches' : 'ideas'}; weak results can be bad luck.`}</span>
           <Tip content={() => <TipCard title={<Term id="odds">Chance it works on retry</Term>} value={F.pct(v.odds)} />}><span>Retry works with chance <b className="num">{F.pct(v.odds)}</b></span></Tip>
           <ActBtn id="research.reopen" params={{ id: v.id }} label="Retry (lower odds)" testId={`drawer-reopen.${v.id}`} />
         </div>
@@ -468,7 +466,7 @@ function CapDrawer({ s, v }: { s: GameStateV2; v: CapProjectView }) {
       {v.kind !== 'line' || v.stack ? (
         <div className="pf-sec">
           <div className="cap">The idea under test</div>
-          <div className="pf-lead">{v.unlock ? 'A one-off test: it works or it does not.' : ideaWords(v, g)}</div>
+          <div className="pf-lead">{v.unlock ? 'A one-off project: the team tries approaches until one works or it gives up.' : ideaWords(v, g)}</div>
           <div className="pf-kv">
             {g?.idea && (
               <>

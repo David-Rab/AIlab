@@ -9,8 +9,8 @@
 // priority assignment of models/research.ts (planAssignment); safety science teams by the same planner (RD-R03).
 // Capacity = Σ heads/40 × 1.5 in the team's specialty column. RD-R04: there is no rolled path; every safety
 // node has a research line (P27 is a project of line AG17).
-//  - Safety nodes (a node with an agenda; RD-R02b): the shared project stepper (models/research.ts stepProject, dept
-//    'saf'; rates in safety/lineProjects.ts lineRates): one "does it work" test that the safety scientists and the
+//  - Safety nodes (a node with an agenda; RD-R02b): its own one-test stepper (safety/lineProjects.ts stepSafetyTest, until R3;
+//    rates in safety/lineProjects.ts lineRates): one "does it work" test that the safety scientists and the
 //    research engineers with compute work through. Then the hidden works draw: works → the node's own technique or
 //    finding (findings.ts nodeTestResult) and the node is known; doesn't → a dead end for this attempt (posterior toward
 //    failure, the attempt's team-months to the line's dead-end count) and the project retries at the posterior odds. A
@@ -28,11 +28,11 @@ import { COLUMN_DEPT } from '../../../data/v2/teams';
 import { teamCapacity } from '../departments/capacity';
 import type { AgendaId, Column, EngineSystem, GameStateV2, ResearchState, SetupV2, SystemCtx, Team, TeamDept, TreeNodeState } from '../types';
 import { PARADIGM_BY_ID } from './paradigms';
-import { freshSaf, lineLabourMult, lineCycleDays, lineEtaDays, lineRates, resetSafAllocation, safAllocation, safProgress, safState } from '../safety/lineProjects';
+import { freshSaf, lineLabourMult, lineCycleDays, lineEtaDays, lineRates, resetSafAllocation, safAllocation, safProgress, safState, stepSafetyTest } from '../safety/lineProjects';
 import { queueBuild } from '../departments/build';
 import { researchMods } from '../departments/workfit';
 import {
-  assignCapTeams, attemptOdds, capEta, capResearchDay, isCapProject, openMidGameLines, planAssignment, believedSciOn, sciWorkRate, stepProject, takesTeams,
+  assignCapTeams, attemptOdds, capEta, capResearchDay, isCapProject, openMidGameLines, planAssignment, believedSciOn, sciWorkRate, takesTeams,
   type ProjectValueFn,
 } from './research';
 import { safetyAgentL } from '../safety/agents';
@@ -433,8 +433,8 @@ export function researchDay(s: GameStateV2, ctx: SystemCtx) {
     const ts = st;
     let done = false;
     const r = lineRates(s, id, salloc);
-    stepProject(s, ctx, n, {
-      dept: 'saf', trial: safState(s, ts, n), sciRate: r.sci, expRate: r.exp, flopDay: r.flop,
+    stepSafetyTest(s, n, safState(s, ts, n), {
+      sciRate: r.sci, expRate: r.exp, flopDay: r.flop,
       onResult: (works) => { done = resolveLine(s, ctx, n, ts, works); },
     });
     const live = p.tree[id];
