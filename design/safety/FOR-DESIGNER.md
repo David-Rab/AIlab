@@ -31,6 +31,7 @@ session. Presented as one page (with screenshots for UI) before `saf` merges to 
 - 2026-12-01: CPU time over budget deferred (not part of this rework).
 
 ## For the calibration session (after the merge)
+- RefBot staffs 1 safety science team against 26 capability teams at day 900 (research-day900.png) — bot behaviour to fix in L14 before judging safety research pace.
 - Beliefs (H9): at day 400 your ranges are narrower and centred on the truth (the old code fed near-useless monitor readings back into evaluations). RefBot's 7.7% monitor coverage makes live monitoring nearly uninformative.
 - Sabotage (R6): rates and visibility changed; give-ups no longer lower your believed programme odds.
 - Hidden world (DL3): one link factor k replaces six latents; world draw order changed; E19 (successor/AF chain) 5–15% weaker in hard worlds; rival healing no longer varies with the alignment level. Rival misalignment at ASI: 0.31 / 0.45 / 0.53 / 0.57 (easy / medium / central-hard / hard).
