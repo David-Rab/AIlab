@@ -9,9 +9,8 @@ import { TOOL_LAG_DAYS, enablerNeed, type WorkScope } from '../../../data/v2/fea
 import { PRODUCT_TOOL_BY_ID, type ProductToolDef, type ProductToolId } from '../../../data/v2/tools';
 import { REGIONS, SECTORS } from '../../../data/v2/sectors';
 import { WORK_TYPES, type WorkTypeId } from '../../../data/v2/workTypes';
-import { monitorOverhead } from '../models/products';
+import { monitorOverhead, productMonitor } from '../models/products';
 import { monitorRead } from '../safety/actTable';
-import { productWatcher } from '../safety/restraint';
 import { featureUpkeepTW } from '../departments/build';
 import { versionById } from '../models/labs';
 import { lineupVersions } from './serving';
@@ -377,7 +376,7 @@ export function productReadouts(s: GameStateV2, mix: WorldMix = worldMix(s), rd:
       margin: (d.channel === 'consumer' ? x.subPrice ?? 0 : x.pricePerHour) > 0 ? 1 - (d.channel === 'consumer' ? (x.subCost ?? 0) / (x.subPrice ?? 1) : x.costPerHour / x.pricePerHour) : 0,
       valueCapped: x.valueCapped, hours: x.hours, served: x.served, ...(x.users !== undefined ? { users: x.users, subs: x.subs } : {}),
       monitorOverhead: monitorOverhead(s, d),
-      catchRate: productWatcher(d) ? monitorRead(s, { deploymentId: d.id }).flag : 0,
+      catchRate: productMonitor(s, d).coverage > 0 ? monitorRead(s, { deploymentId: d.id }).flag : 0,
       markup: x.costPerHour > 0 ? x.pricePerHour / x.costPerHour : 1, econ: econOf(x, going, playerGap(mix, pi)),
       cust: d.channel === 'consumer' && pi >= 0 ? { ...seg.cust, users: x.users ?? 0, usersTarget: usersAtTarget(s, mix, pi, x.users ?? 0) } : seg.cust,
       ...(d.channel !== 'consumer' ? { lineup: lineupRows(s, d, x) } : {}),

@@ -139,7 +139,7 @@ function respondPreview(s: GameStateV2, kind: ResponseKind, versionId: string | 
       return {
         costs: [
           { currency: 'progress', amount: -Math.round(c.tax * 100), unit: '%', target: 'of AI staff work at most (slowdown)' },
-          // SR-13b: the trusted model's compute, from the monitors' line (internal) or the product's serving.
+          // SR-13b: the trusted model's compute, out of the jobs' own (internal) or the product's serving.
           { currency: 'compute', amount: -Math.round(controlComputeShare('defer10') * 1000) / 10, unit: '%', target: "of the deployment's compute: from the safeguards allocation (AI staff) or the product's serving" },
         ],
         gains: [{ currency: 'security', amount: r2(1 - c.missMult), target: `unstopped harm ×${c.missMult.toFixed(2)}; risky actions blocked` }],
@@ -458,7 +458,7 @@ const SAFEGUARD_PACKAGE: ActionDef = {
     const gains: CostLine[] = [];
     const r1 = (x: number) => Math.round(x * 10) / 10;
     for (const l of pv.parts) {
-      if (Math.abs(l.computeH100e) > 1e-6) (l.computeH100e > 0 ? costs : gains).push({ currency: 'compute', amount: -r1(l.computeH100e), unit: 'H100e', target: `${l.label}: control compute (monitors' line)` });
+      if (Math.abs(l.computeH100e) > 1e-6) (l.computeH100e > 0 ? costs : gains).push({ currency: 'compute', amount: -r1(l.computeH100e), unit: 'H100e', target: `${l.label}: control compute (out of the jobs' own)` });
       if (Math.abs(l.people) > 1e-6) (l.people > 0 ? costs : gains).push({ currency: 'staffTime', amount: -Math.round(l.people), unit: 'safety engineers', target: `${l.label}: reviewers` });
       if (Math.abs(l.slowdown) > 1e-6) (l.slowdown > 0 ? costs : gains).push({ currency: 'progress', amount: -Math.round(l.slowdown * 1000) / 10, unit: '% of agent work', target: `${l.label}: Slowdown` });
       if (Math.abs(l.revenue) > 1e-4) (l.revenue < 0 ? costs : gains).push({ currency: 'revenue', amount: Math.round(l.revenue * 100) / 100, target: `${l.label}` });
@@ -496,7 +496,7 @@ const CONTROL_SETTING: ActionDef = {
     const dS = Math.round((o.slowdown.after - o.slowdown.before) * 1000) / 10;
     if (dS) (dS > 0 ? costs : gains).push({ currency: 'progress', amount: -dS, unit: '%', target: `of AI staff work (slowdown ${Math.round(o.slowdown.before * 100)}% → ${Math.round(o.slowdown.after * 100)}%)` });
     const dH = Math.round(o.computeH100e.after - o.computeH100e.before);
-    if (dH) (dH > 0 ? costs : gains).push({ currency: 'compute', amount: -dH, unit: 'H100e', target: "trusted-model compute (monitors' line)" });
+    if (dH) (dH > 0 ? costs : gains).push({ currency: 'compute', amount: -dH, unit: 'H100e', target: "trusted-model compute (out of the jobs' own)" });
     const fmt = (x: number) => (x < 0.0005 ? '~0' : x < 0.1 ? x.toFixed(3) : x < 1 ? x.toFixed(2) : x < 10 ? x.toFixed(1) : x.toFixed(0)); // as SAFETY's header
     const dHarm = o.harm.after - o.harm.before;
     if (Math.abs(dHarm) > 1e-6) (dHarm < 0 ? gains : costs).push({ currency: 'alignment', amount: r2(-dHarm), unit: 'acts/yr', target: `believed unstopped harmful acts ${fmt(o.harm.before)} → ${fmt(o.harm.after)} / yr on AI staff work` });

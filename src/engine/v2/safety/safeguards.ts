@@ -172,8 +172,8 @@ export const labReviewOn = (s: GameStateV2) => staffItems(s).review;
 // ───────── SR-13b: the costs each line shows are charged ─────────
 
 /** Control protocol compute as a share of the watched deployment's compute: the deferred / resampled share × the trusted
- *  model's cost ratio (safeguardLines' `compute`). Internal: billed to the monitors' line of the flat allocation
- *  (departments/agents.ts monitorBudget); products: to the product's serving (worldfx/revenue.ts). */
+ *  model's cost ratio (safeguardLines' `compute`). Internal: out of each AI staff job's own compute
+ *  (departments/agents.ts jobControlShare); products: to the product's serving (worldfx/revenue.ts). */
 export const controlComputeShare = (setting: ControlSetting = 'defer10') => CONTROL_SETTINGS[setting].deferShare * CONTROL_TRUSTED_COST;
 /** A product's serving overhead from its safeguards (share of its serving need): the control protocol's compute. */
 export function productSafeguardOverhead(s: GameStateV2, d: Deployment): number {

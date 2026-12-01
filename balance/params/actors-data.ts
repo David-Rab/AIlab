@@ -177,12 +177,6 @@ export const PARAMS_ACTORS_DATA = defineParams([
     source: 'SR-20; data/v2/framework.ts (default misalignment line)',
   },
   {
-    id: 'acd.MONITOR_STD_POOL_SHARE', ref: { kind: 'export', module: AGENTS, symbol: 'MONITOR_STD_POOL_SHARE' }, value: 0.2, unit: 'fraction of the safety pool',
-    area: 'safety', layer: 'policy', actor: 'player', kind: 'designer',
-    evidence: 'agents.ts:58-59 "Default monitoring budget, as a share of the old safety pool ... the pre-R7 runtime-monitoring reserve (`monitoringShare`) [D]."',
-    source: 'pre-R7 monitoringShare; RD-A05a',
-  },
-  {
     id: 'acd.SAFETY_AGENT_DEFAULT_SHARE', ref: { kind: 'export', module: AGENTS, symbol: 'SAFETY_AGENT_DEFAULT_SHARE' }, value: 0.2, unit: 'fraction of the safety pool',
     area: 'safety', layer: 'policy', actor: 'player', kind: 'designer',
     evidence: 'agents.ts:66 "Share of the safety pool the safety agents get when Trusted to AI is turned on with none running [D]."',

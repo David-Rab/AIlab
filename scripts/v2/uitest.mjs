@@ -424,7 +424,7 @@ await check('LAB: a bar segment opens the allocation editor', '!!document.queryS
 await check('LAB editor: slider moves the draft', `document.querySelector('[data-test=alloc-editor]').innerText`, () => setSlider(page.locator('#ctl-split-training input[type=range]').first(), 0.6));
 await check('LAB editor: Apply sets the allocation', 'JSON.stringify(s.player.split)', () => page.click('[data-panel=lab] [data-act=setSplit]'));
 // Locks: lock Products, move Training; Products stays. The group is one row with its six lines; Safeguards' lock is disabled.
-ok('LAB editor: AI staff & safety is one row with its six lines inside, Safeguards locked', !!(await page.$('[data-test=alloc-group]')) && (await page.$$('[data-test=alloc-editor] .lab-ed-sub [data-lock]')).length === 6 && !!(await page.$('[data-lock=monitors][disabled]')));
+ok('LAB editor: AI staff & safety is one row with its six lines inside (no Safeguards line: watchers are paid by the jobs)', !!(await page.$('[data-test=alloc-group]')) && (await page.$$('[data-test=alloc-editor] .lab-ed-sub [data-lock]')).length === 6 && !(await page.$('[data-lock=monitors]')));
 {
   const val = (k) => page.locator(`#ctl-split-${k} .alloc-val`).innerText();
   await page.click('[data-lock=serving]'); await wait(60);
@@ -465,15 +465,15 @@ await tabTo('work');
 ok('AI staff: four job cards with a model chip, watcher chips on the capability jobs', JSON.parse(await get(`['eng', 'capRoutine', 'capFrontier', 'safety'].every((u) => !!document.querySelector('[data-home=agents] [data-lane=' + u + '] [data-chip=model]')) && ['eng', 'capRoutine', 'capFrontier'].every((u) => !!document.querySelector('[data-home=agents] [data-lane=' + u + '] [data-chip=monitor]'))`)));
 ok('AI staff: AI share on every job', JSON.parse(await get(`['eng', 'capRoutine', 'capFrontier', 'safety'].every((u) => !!document.querySelector('[data-test="ai-share.' + u + '"]'))`)));
 ok('AI staff: three needs lists', (await page.$$('[data-panel=lab] .la-ncard')).length === 3);
-await page.selectOption('[data-test="agent-monitor.eng"]', 'same');
+await page.selectOption('[data-test="agent-monitor.eng"]', { index: 1 }); // a named model (option 0 is the watcher rule)
 await wait(80);
 ok('Agents: a watcher pick opens the before → after preview', !!(await page.$('[data-test="agent-edit.eng"] .pv')));
 await page.click('[data-test="agent-cancel.eng"]');
 await wait(60);
 ok('Agents: Cancel closes the preview and keeps the package', JSON.parse(await get('s.player.safety.staff.edits.watchers?.eng === undefined && !document.querySelector(\'[data-test="agent-edit.eng"]\')')));
-await page.selectOption('[data-test="agent-monitor.capFrontier"]', '');
+await page.selectOption('[data-test="agent-monitor.capFrontier"]', { index: 1 });
 await wait(80);
-await check('Agents: Apply removes the frontier monitor', 'JSON.stringify(s.player.safety.staff.edits.watchers?.capFrontier || null)', () => page.click('[data-act="agents.set.capFrontier"]'));
+await check('Agents: Apply sets a watcher pick on frontier research', 'JSON.stringify(s.player.safety.staff.edits.watchers?.capFrontier || null)', () => page.click('[data-act="agents.set.capFrontier"]'));
 await check('AI share allowed: + raises it', 's.player.policies.trustedToAI', () => page.click('[data-act="agents.trusted.up"]'));
 ok('AI share allowed: home on the Safety job card', !!(await page.$('[data-lane=safety] [data-home=trustedToAI]')));
 await check('Needs: Change order opens the editor', '!!document.querySelector(".la-needs.editing")', () => page.click('[data-test="order.research.reAlloc"]'));

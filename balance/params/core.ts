@@ -180,38 +180,6 @@ export const PARAMS_CORE = defineParams([
     evidence: 'no tag; ref.ts:198; docstring :187 "Weekly, when the share moves by more than a tenth"',
   },
   {
-    id: 'bots.ref.REF_MONITOR_SPEND',
-    ref: { kind: 'export', module: 'src/engine/v2/bots/settings.ts', symbol: 'DEFAULT_REF', path: ['monitorSpend'] },
-    value: 0.05, unit: 'fraction of watched fleets\' compute', ...BOT, kind: 'sourced',
-    evidence: 'ref.ts:200-203 "SAFMECH: AI 2027\'s monitoring of the internal fleet [S]. The compute forecast derives its monitoring row ... (\\"divide by 20 to get our estimate for the share of compute on monitoring\\")"',
-    source: "AI 2027's compute forecast (monitoring row, \"divide by 20\"), as quoted at ref.ts:200-203",
-  },
-  {
-    id: 'bots.ref.REF_MONITOR_COST',
-    ref: { kind: 'export', module: 'src/engine/v2/bots/settings.ts', symbol: 'DEFAULT_REF', path: ['monitorCost'] },
-    value: 0.1, unit: 'monitor FLOP/token as fraction of watched model', ...BOT, kind: 'sourced',
-    evidence: 'ref.ts:200-205 "a model with an average inference cost around 10x lower"; "fn 51: a distilled system that has 10% of the cost as Agent-4"',
-    source: 'AI 2027 compute forecast and main text fn 51, as quoted at ref.ts:200-205',
-  },
-  {
-    id: 'bots.ref.REF_MONITORED',
-    ref: { kind: 'export', module: 'src/engine/v2/bots/settings.ts', symbol: 'DEFAULT_REF', path: ['monitored', '*'] },
-    ...BOT, kind: 'untagged',
-    evidence: 'no tag; ref.ts:212 the agent uses RefBot watches with monitors',
-  },
-  {
-    id: 'bots.ref.refMonitors.shareCap',
-    ref: { kind: 'export', module: 'src/engine/v2/bots/settings.ts', symbol: 'DEFAULT_REF', path: ['monitorShareCap'] },
-    value: 0.8, unit: 'fraction of the safety compute', ...BOT, kind: 'untagged',
-    evidence: 'no tag; ref.ts:239 monitors take at most this share of the safety pool',
-  },
-  {
-    id: 'bots.ref.refMonitors.tolerance',
-    ref: { kind: 'export', module: 'src/engine/v2/bots/settings.ts', symbol: 'DEFAULT_REF', path: ['monitorTolerance'] },
-    value: 0.1, unit: 'fraction', ...BOT, kind: 'untagged',
-    evidence: 'no tag; ref.ts:241; docstring :215 "the budget when it moves by more than a tenth"',
-  },
-  {
     id: 'bots.ref.refPlay.splitCadence',
     ref: { kind: 'export', module: 'src/engine/v2/bots/settings.ts', symbol: 'DEFAULT_REF', path: ['splitCadence'] },
     value: 30, unit: 'days', ...BOT, kind: 'untagged',

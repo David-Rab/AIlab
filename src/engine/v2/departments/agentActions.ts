@@ -1,13 +1,12 @@
 // Internal agent packages: readouts, before → after preview and actions (STRUCTURE §4.9, BUILD-PLAN R7). Owner: WS1.
 //
 // Home of every internal package and of Trusted to AI: Lab › AI staff & needs (D4). Actions:
-//   agents.set      {use, versionId?, monitorId? ('' none | 'auto' most capable trusted (SR-20 default) | 'same' | id), compute?}  — next tick (D7), with preview
+//   agents.set      {use, versionId?, monitorId? ('' the watcher rule | a model id: the player's pick), compute?}  — next tick (D7), with preview
 //   agents.trusted  {share}                                                          — Trusted to AI (0–100%)
-//   agents.monitorBudget {share}                                                     — SAFMECH: monitoring budget (share of the safety pool)
 //   agents.set {use, control: true | false}                                          — RD-A06: the control layer per package
 //   tooling.build {id}                                                               — RD-A06: queue an internal tool (Coding harness …)
 import {
-  AGENT_USES, AGENT_USE_DEF, MONITOR_AUTO, MONITOR_SAME, SAFETY_AGENT_DEFAULT_SHARE, SAFETY_JOB_SHARES, SAFETY_USES, isSafetyUse, type CapUse, type SafetyUse,
+  AGENT_USES, AGENT_USE_DEF, SAFETY_AGENT_DEFAULT_SHARE, SAFETY_JOB_SHARES, SAFETY_USES, isSafetyUse, type CapUse, type SafetyUse,
 } from '../../../data/v2/agents';
 import { decimalYear } from '../core/time';
 import { measuredLOf, versionById } from '../models/labs';
@@ -26,12 +25,10 @@ import { resultsPerYearAt } from '../safety/agendas';
 import { useControl, type ControlReadout } from '../safety/oversight';
 import { setStaffRestraint, staffWatcher } from '../safety/restraint';
 import { staffControlOn } from '../safety/safeguards';
-import { autoWatcher } from '../safety/trusted';
 import { locksOf, safetyAgents } from './split';
 import type { ComputeSplit, ActionDef, AgentPackage, AgentUse, CostLine, GameStateV2, SystemCtx, ModelVersion, ProductionReadout, Restraint, StaffItems } from '../types';
 import {
-  agentSplitShare, agentVersion, capShare, monitorBudget, monitorH100e, monitorVersion, riskBadges, type MonitorBudget,
-  type RiskBadge,
+  agentSplitShare, agentVersion, capShare, jobMonitor, monitorH100e, monitorVersion, riskBadges, type RiskBadge,
 } from './agents';
 import { buildCapacity } from './teams';
 import { agentFpt, copiesOf, labourMargins, safetyLabour, workContext, type LabourMargins, type LabourSlot } from './workfit';
@@ -44,7 +41,8 @@ const r3 = (x: number) => Math.round(x * 1000) / 1000;
 const isUse = (x: string | undefined): x is AgentUse => !!x && (AGENT_USES as string[]).includes(x);
 const live = (v: ModelVersion | undefined): v is ModelVersion => !!v && v.status !== 'retired' && v.status !== 'rolledBack';
 
-/** A change to one package: model (null = follow routine research), monitor (null = none, 'same', id), compute (RD-A05a:
+/** A change to one package: model (null = follow routine research), watcher (a model id: the player's pick; null = the
+ *  watcher rule, SPEC-LEVERS §3.3), compute (RD-A05a:
  *  written to the flat allocation, splitWithChange: routine / frontier = the routine share of the research agents'
  *  compute; safety = its line as a share of total compute, taken from / given back to the safety research line). */
 export interface AgentChange { versionId?: string | null; monitorId?: string | null; compute?: number }
@@ -99,7 +97,7 @@ export function agentChangeBlock(s: GameStateV2, use: AgentUse, c: AgentChange):
     const v = versionById(s, c.versionId);
     if (!live(v)) return 'Pick a live model';
   }
-  if (c.monitorId && c.monitorId !== MONITOR_SAME && c.monitorId !== MONITOR_AUTO && !live(versionById(s, c.monitorId))) return 'Pick a live monitor model';
+  if (c.monitorId && !live(versionById(s, c.monitorId))) return 'Pick a live watcher model';
   return undefined;
 }
 
@@ -121,11 +119,13 @@ export interface AgentLane {
   /** RD-A06: true when the use runs the newest internal model (no own pick; departments/agents.ts newestInternal). */
   newest: boolean;
   monitor?: ModelVersion;
-  /** 'same' = a copy of the watched model. */
+  /** The watcher is the watched model itself. */
   monitorSame: boolean;
-  /** SR-20: the watcher is chosen automatically (monitorId 'auto'), with the reason (trust line, skipped models). */
+  /** The watcher is the watcher rule's pick (no player pick); the reason when the rule finds none. */
   monitorAuto: boolean;
   monitorReason?: string;
+  /** Watched share of the job's actions (the AI staff level's monitor budget ÷ the watcher's cost ratio, ≤ 1). */
+  coverage: number;
   /** Catch rate (× coverage), monitor strength (1 = standard), oversight gap (model v3 E6: OOM of effective compute). */
   catch: number;
   /** J2 AG1: the monitor is of the watched model's lineage; its catch on collusion-relevant incidents. */
@@ -143,7 +143,7 @@ export interface AgentLane {
   /** AI share of the role's work (engineers A_eng; research engineers 1 − wH; scientists Φ(sdAI); safety: the share AI does,
    *  Trusted to AI × SAF_* coverage, model v3 E2). */
   aiShare: number;
-  /** $B/yr at the rental-equivalent price of an H100e: the agents and their monitor. */
+  /** $B/yr at the rental-equivalent price of an H100e: the job's compute (its watcher's included) and its watcher's part. */
   cost: number;
   monitorCost: number;
   monitorH100e: number;
@@ -163,11 +163,9 @@ export interface AgentsView {
   safetyAiFte: number;
   /** AI research taste (SD) of the safety scientists' model. */
   safetySdAI: number;
-  /** Total agent compute and cost (all four uses and their monitors). */
+  /** Total agent compute and cost (all jobs, their watchers included). */
   total: number;
   totalCost: number;
-  /** Monitors: need as a share of total compute, share of the safety pool and coverage. */
-  monitors: MonitorBudget;
   /** Trusted to AI: the policy, the share in effect (0 while no safety agents run) and the share of safety work AI does. */
   trusted: { policy: number; effective: number; aiShare: number };
 }
@@ -176,7 +174,7 @@ export interface AgentsView {
 const viewMemo = new WeakMap<object, Map<string, AgentsView>>();
 const viewKey = (s: GameStateV2) => {
   const p = s.player;
-  return `${s.time.day}|${p.computeOnline}|${(p.split.routine + p.split.frontier)}|${p.split.safety}|${p.split.experiments}|${p.split.engineering}|${p.policies.trustedToAI}|${p.split.monitors}|${p.split.safetyRe}|${p.split.safetySci}|${p.models.versions.length}|${p.teams.length}|${adopted(s, 'P27') ? 1 : 0}|${p.research.last?.x?.mExp ?? 0}|${JSON.stringify(p.agents)}|${JSON.stringify(s.player.safety.staff)}|${(p.tooling ?? []).join(',')}`;
+  return `${s.time.day}|${p.computeOnline}|${(p.split.routine + p.split.frontier)}|${p.split.safety}|${p.split.experiments}|${p.split.engineering}|${p.policies.trustedToAI}|${JSON.stringify(s.player.safety.watch.jobs)}|${p.split.safetyRe}|${p.split.safetySci}|${p.models.versions.length}|${p.teams.length}|${adopted(s, 'P27') ? 1 : 0}|${p.research.last?.x?.mExp ?? 0}|${JSON.stringify(p.agents)}|${JSON.stringify(s.player.safety.staff)}|${(p.tooling ?? []).join(',')}`;
 };
 
 /** Everything the Agents-at-work panel shows, for the current packages (or a hypothetical state). */
@@ -200,7 +198,6 @@ function computeAgentsView(s: GameStateV2): AgentsView {
   const pr = productionNow(s);
   const yr = decimalYear(s);
   const tco = tcoPerH100eYear(s, yr);
-  const budget = monitorBudget(s);
   const speed = pr?.labor.speed ?? 0;
   const fleets = { safetyRe: safetyFleet(s, 'safetyRe'), safetySci: safetyFleet(s, 'safetySci') };
   const lanes = {} as Record<AgentUse, AgentLane>;
@@ -211,25 +208,25 @@ function computeAgentsView(s: GameStateV2): AgentsView {
     const mon = monitorVersion(s, u);
     const ms = monitorRead(s, { use: u });
     const compute = s.player.computeOnline * agentSplitShare(s, u);
-    const monH = monitorH100e(s, u, budget);
+    const monH = monitorH100e(s, u);
+    const rule = !s.player.safety.staff.edits.watchers?.[u];
     // Model v3 V2b: engineers' AI share is the AI part of the labour margin (1 − humans' share), as for research engineers;
     // coverage has its home on Lab › AI staff & needs.
     const aiShare = u === 'eng' ? 1 - workContext(s).slots.SWE.wH : u === 'capRoutine' ? 1 - 1 / Math.max(1, workContext(s).slots.EXP.m) : u === 'capFrontier' ? Phi(pr?.sdAI ?? -3) : fleets[u as SafetyUse].aiShare;
     lanes[u] = {
       use: u, version: v, L: measuredLOf(s, v).L, newest: u !== 'capRoutine' && !live(versionById(s, s.player.agents[u].versionId)),
-      monitor: mon, monitorSame: staffWatcher(s, u) === MONITOR_SAME || (staffWatcher(s, u) === MONITOR_AUTO && !!mon && mon.id === v?.id),
-      monitorAuto: staffWatcher(s, u) === MONITOR_AUTO, monitorReason: staffWatcher(s, u) === MONITOR_AUTO ? autoWatcher(s, v).reason : undefined,
+      monitor: mon, monitorSame: !!mon && mon.id === v?.id, monitorAuto: rule, monitorReason: rule && !mon ? 'No model you trust to watch: the level’s monitor budget buys nothing.' : undefined,
+      coverage: jobMonitor(s, u).coverage,
       catch: ms.stop, strength: ms.strength, gap: ms.gap, copy: ms.copy, catchColl: ms.stopColl, control: useControl(s, v, mon, staffControlOn(s), true),
       compute, share: isSafetyUse(u) ? s.player.split[u] : capShare(s, u as CapUse),
       copies: v ? copiesOf(compute, agentFpt(s, v)) : 0, speed,
       aiShare, margins: marginsOf(s, u), cost: compute * tco, monitorCost: monH * tco, monitorH100e: monH, risk: riskBadges(s, v),
     };
-    total += compute + monH;
-    totalCost += (compute + monH) * tco;
+    total += compute;
+    totalCost += compute * tco;
   }
   return {
     lanes, mExp: workContext(s).slots.EXP.m, mIdeas: workContext(s).slots.IDEAS.m, build: buildCapacity(s).capacity, sdAI: pr?.sdAI ?? 0, safetyAiFte: fleets.safetyRe.aiFte + fleets.safetySci.aiFte, safetySdAI: safetyLabour(s).sdAI, total, totalCost,
-    monitors: budget,
     trusted: { policy: s.player.policies.trustedToAI, effective: safetyLabour(s).t, aiShare: fleets.safetyRe.aiShare },
   };
 }
@@ -262,7 +259,8 @@ function startAgents(s: GameStateV2, t: number): ComputeSplit {
   return out;
 }
 
-/** Change from action params (absent keys = no change; versionId '' = follow routine research; monitorId '' = none). */
+/** Change from action params (absent keys = no change; versionId '' = follow routine research; monitorId '' = the
+ *  watcher rule). */
 function changeOf(p: Params): AgentChange {
   const c: AgentChange = {};
   const v = str(p, 'versionId');
@@ -288,15 +286,13 @@ function applyComputeChange(s: GameStateV2, ctx: SystemCtx, use: AgentUse, c: Ag
   s.player.split = splitWithChange(s, use, c);
 }
 
-/** The log line after an agent or monitor change: who runs the use and who monitors it. */
+/** The log line after an agent or watcher change: who runs the job and who watches it (the player's pick, or the
+ *  watcher rule's from the next day). */
 function agentLineText(s: GameStateV2, use: AgentUse): string {
   const v = agentVersion(s, use);
-  const mon = monitorVersion(s, use);
-  let monText = ', no monitor';
-  if (mon) {
-    const auto = staffWatcher(s, use) === MONITOR_AUTO ? ' (auto: most capable trusted model)' : '';
-    monText = `, monitored by ${mon.id === v?.id ? 'a copy of itself' : mon.name}${auto}`;
-  }
+  const pick = staffWatcher(s, use);
+  const mon = pick ? monitorVersion(s, use) : undefined;
+  const monText = mon ? `, watched by ${mon.id === v?.id ? 'a copy of itself' : mon.name} (your pick)` : ', watcher chosen by the watcher rule';
   return `${AGENT_USE_DEF[use].name} agents: ${v?.name ?? 'none'}${monText}.`;
 }
 
@@ -319,8 +315,8 @@ const AGENTS_SET: ActionDef = {
     const dCatch = r3(a.lanes[use].catch - b.lanes[use].catch);
     if (dCatch > 0) gains.push({ currency: 'alignment', amount: dCatch, target: `${AGENT_USE_DEF[use].name}: monitor catch` });
     else if (dCatch < 0) costs.push({ currency: 'alignment', amount: dCatch, target: `${AGENT_USE_DEF[use].name}: monitor catch` });
-    const dMon = a.monitors.used - b.monitors.used;
-    if (Math.abs(dMon) > 1e-6) (dMon > 0 ? costs : gains).push({ currency: 'compute', amount: r3(Math.abs(dMon) * 100), target: dMon > 0 ? '% of compute: the monitors use more of their line' : '% of compute: the monitors use less of their line (unused, shown)' });
+    const dMon = a.lanes[use].monitorH100e - b.lanes[use].monitorH100e;
+    if (Math.abs(dMon) > 1e-6) (dMon > 0 ? costs : gains).push({ currency: 'compute', amount: Math.round(Math.abs(dMon)), unit: 'H100e', target: dMon > 0 ? "of the job's compute to its watcher" : "of the job's compute back from its watcher" });
     const dAg = a.lanes[use].compute - b.lanes[use].compute;
     if (Math.abs(dAg) > 1e-6) (dAg > 0 ? costs : gains).push({ currency: 'compute', amount: Math.round(Math.abs(dAg)), unit: 'H100e', target: isSafetyUse(use) ? (dAg > 0 ? 'from the safety research lines' : 'back to the safety research lines') : (dAg > 0 ? 'from the other research agents' : 'to the other research agents') });
     // RD-B18 (B33): build capacity before → after, also when a routine / frontier compute change re-normalises the
@@ -374,54 +370,6 @@ const AGENTS_TRUSTED: ActionDef = {
     }
     s.player.policies.trustedToAI = t;
     ctx.log('company', `Trusted to AI: ${Math.round(t * 100)}% of safety work.`, 1);
-  },
-};
-
-/** SAFMECH: the monitoring budget's step in the UI (RD-A05a: the monitors' line, a share of total compute). */
-export const MONITOR_BUDGET_STEP = 0.001;
-
-/** The allocation with the monitors' line at `share` of total compute, the difference taken from / given back to the
- *  safety research line (capped by it). */
-function withMonitors(s: GameStateV2, share: number): ComputeSplit {
-  const sp = { ...s.player.split };
-  const v = Math.max(0, Math.min(sp.monitors + sp.safety, share));
-  sp.safety -= v - sp.monitors;
-  sp.monitors = v;
-  return sp;
-}
-
-/** Monitoring readout at a budget (share of total compute): coverage and H100e used (previews; no mutation). */
-export function monitorAt(s: GameStateV2, share: number): MonitorBudget & { h100e: number } {
-  const b = monitorBudget({ ...s, player: { ...s.player, split: withMonitors(s, share) } });
-  return { ...b, h100e: s.player.computeOnline * b.used };
-}
-
-const AGENTS_MONITOR_BUDGET: ActionDef = {
-  id: 'agents.monitorBudget', verb: 'policy', system: 'safety', sphere: 'safety', owner: 'WS2', title: 'Monitoring budget',
-  available: () => true,
-  preview(s, p) {
-    const cur = s.player.split.monitors;
-    const share = Math.max(0, Math.min(1, num(p, 'share') ?? cur + MONITOR_BUDGET_STEP));
-    const a = monitorAt(s, cur);
-    const b = monitorAt(s, share);
-    const dH = b.h100e - a.h100e;
-    const dCov = b.coverage - a.coverage;
-    // Coverage = budget ÷ (watched compute × the monitor's cost ratio), capped at 1 (AI 2027 fn 51). The H100e come out
-    // of (or go back to) the safety research lines.
-    return {
-      costs: dH > 0 ? [{ currency: 'compute', amount: Math.round(dH), unit: 'H100e', target: 'from the safety research lines to the monitors' }] : [],
-      gains: [
-        ...(dCov !== 0 ? [{ currency: 'alignment' as const, amount: r3(dCov), unit: 'coverage', target: `of the watched fleets' forward passes monitored (${Math.round(a.coverage * 100)}% → ${Math.round(b.coverage * 100)}%)` }] : []),
-        ...(dH < 0 ? [{ currency: 'compute' as const, amount: Math.round(-dH), unit: 'H100e', target: 'back to the safety research lines' }] : []),
-      ],
-      exposure: [],
-    };
-  },
-  apply(s, ctx, p) {
-    const share = num(p, 'share');
-    if (share === undefined) throw new Error('Monitoring budget: give a share of total compute');
-    s.player.split = withMonitors(s, share);
-    ctx.log('company', `Monitoring budget: ${(s.player.split.monitors * 100).toFixed(1)}% of compute (coverage ${Math.round(monitorBudget(s).coverage * 100)}%).`, 1);
   },
 };
 
@@ -479,4 +427,4 @@ const TOOLING_BUILD: ActionDef = {
   },
 };
 
-export const AGENT_ACTIONS: ActionDef[] = [AGENTS_SET, AGENTS_TRUSTED, AGENTS_MONITOR_BUDGET, TOOLING_BUILD];
+export const AGENT_ACTIONS: ActionDef[] = [AGENTS_SET, AGENTS_TRUSTED, TOOLING_BUILD];

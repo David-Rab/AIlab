@@ -47,7 +47,9 @@ import type { GameStateV2 } from '../types';
 // 155: safety rework L1: Deployment.restraint and SafetyDept.staff replace guards, safeguards, monitorId, AgentPackage.control / monitorId / spotCheck.
 // 156: safety rework DL7: SafetyDept.realism (r-hat: weights on a grid of organism realism) and BeliefEvidence.r0 / usedR (the r-hat a reading was stored with; counted once).
 // 157: safety rework L6: SafetyDept.investigations becomes looks (DeepLook), deepLooks becomes lookAsks (LookTrigger), plus triggers and lookScan; Incident gains act and loses the 'investigating' status; Disagreement gains look.
-export const SCHEMA_REV = 157;
+// 158: safety rework L2: SafetyDept.watch (the watcher rule's picks); ComputeSplit loses monitors (monitors are paid by the jobs
+//      and products they watch); the AI staff restraint's default edits lose the 'auto' watchers.
+export const SCHEMA_REV = 158;
 /** The oldest save that loads: a save below it is refused. */
 export const MIN_SCHEMA_REV = SCHEMA_REV;
 /** What the player is told when a save is older than MIN_SCHEMA_REV. */

@@ -476,15 +476,6 @@ export const PARAMS_SAFETY_DATA = defineParams([
     evidence: 'oversight.ts:37-38 "Acted-on rate: the share of a monitor\'s flags acted on in time (blocked, deferred or audited) [D]"',
   },
   {
-    id: 'saf.PRODUCT_MONITOR_WATCH',
-    ref: { kind: 'export', module: 'src/data/v2/oversight.ts', symbol: 'PRODUCT_MONITOR_WATCH' },
-    value: 1,
-    unit: 'fraction of served tokens',
-    area: 'safety', layer: 'world',
-    kind: 'designer',
-    evidence: 'oversight.ts:41 "SR-12: share of a product\'s served tokens its monitor reads [D]: 1 = every forward pass"',
-  },
-  {
     id: 'saf.AG05_OVERSIGHT.base',
     ref: { kind: 'export', module: 'src/data/v2/oversight.ts', symbol: 'AG05_OVERSIGHT', path: ['base'] },
     value: 0.517,

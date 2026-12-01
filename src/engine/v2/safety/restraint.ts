@@ -120,23 +120,32 @@ export function restraintOf(d: Deployment, s: GameStateV2): Restraint | undefine
 }
 
 /** The AI staff restraint at game start: today's default deployment (review on, no control protocol, no lockdown, no
- *  spot-checks, routine and frontier research watched by the automatic watcher) is the Light level with human review
- *  raised and those two watchers (SPEC-LEVERS' own default, Standard, is the lead's call at L14: it would add 2%
- *  spot-checks and a 5% monitor budget and drop the review). */
-export const initialStaffRestraint = (): Restraint<StaffItems> => ({ level: 'light', edits: { review: true, watchers: { capRoutine: 'auto', capFrontier: 'auto' } } });
+ *  spot-checks) is the Light level with human review raised (SPEC-LEVERS' own default, Standard, is the lead's call at
+ *  L14: it would add 2% spot-checks and a 5% monitor budget and drop the review). Every job is watched at the level's
+ *  monitor budget by the watcher rule's pick (safety/watchers.ts). */
+export const initialStaffRestraint = (): Restraint<StaffItems> => ({ level: 'light', edits: { review: true } });
 
-/** The monitor model of a product (an edit: a model id, 'auto' for the automatic watcher; absent = none). */
+/** SPEC-LEVERS §3.3, AI 2027 fn 51: a watcher whose FLOP per token is `ratio` of the watched model's, on a monitor budget
+ *  `budget` (share of the watched job's compute or the product's serving need), watches min(1, budget ÷ ratio) of the
+ *  actions and uses min(budget, ratio) of the watched compute (a budget beyond full watch is not spent). No watcher
+ *  (ratio 0): nothing watched, nothing spent. watchTerms(0.05, 0.1) = {coverage 0.5, spend 0.05}. */
+export function watchTerms(budget: number, ratio: number): { coverage: number; spend: number } {
+  if (!(ratio > 0) || !(budget > 0)) return { coverage: 0, spend: 0 };
+  return { coverage: Math.min(1, budget / ratio), spend: Math.min(budget, ratio) };
+}
+
+/** The player's pick of a product's watcher (an edit: a model id; absent = the watcher rule). */
 export const productWatcher = (d: Pick<Deployment, 'restraint'>): string | undefined => d.restraint?.edits.watcher;
-/** The monitor model of an AI staff use (an edit: a model id, 'same', 'auto'; absent = none). */
+/** The player's pick of an AI staff job's watcher (an edit: a model id; absent = the watcher rule). */
 export const staffWatcher = (s: GameStateV2, use: AgentUse): string | undefined => s.player.safety.staff.edits.watchers?.[use];
-/** Set (or clear, with undefined) a product's watcher. */
+/** Set (or clear, with undefined: back to the rule) a product's watcher edit. */
 export function setProductWatcher(d: Deployment, id: string | undefined) {
   if (d.channel === 'internal' || d.channel === 'open') return;
   const r = (d.restraint ??= newProductRestraint());
   if (id) r.edits.watcher = id;
   else delete r.edits.watcher;
 }
-/** Set (or clear) the watcher of an AI staff use. */
+/** Set (or clear: back to the rule) the watcher edit of an AI staff job. */
 export function setStaffWatcher(s: GameStateV2, use: AgentUse, id: string | undefined) {
   const w = (s.player.safety.staff.edits.watchers ??= {});
   if (id) w[use] = id;

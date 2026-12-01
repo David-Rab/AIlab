@@ -24,6 +24,7 @@ import { disclosureStep } from './responses';
 import { learnRealism } from './realism';
 import { readFinishedRuns, traitsDay } from './traits';
 import { validationStep } from './validation';
+import { pickWatchers } from './watchers';
 
 /** 1. Read inputs: the snapshot (safety/inputs.ts) is built per read from state; here the lines' compute shares and
  *  status are refreshed from today's staffing (the lines move to research in D1). */
@@ -88,11 +89,13 @@ export function footholds(s: GameStateV2, ctx: SystemCtx): void {
 }
 
 /** 7. Your rules and restraint: the framework adds its package where a rule asks (RF-S13), then its holds are refreshed
- *  for tomorrow (runs, releases and products read them as state). */
+ *  for tomorrow (runs, releases and products read them as state); the watcher rule picks tomorrow's watchers
+ *  (watchers.ts, SPEC-LEVERS §3.3). */
 export function rulesAndRestraint(s: GameStateV2, ctx: SystemCtx): void {
   if (s.player.status !== 'active') return;
   autoApplyPackages(s, ctx);
   refreshFramework(s, ctx);
+  pickWatchers(s);
 }
 
 /** 8. Tell the world: the disclosure policy on new incidents, then the public timers. */

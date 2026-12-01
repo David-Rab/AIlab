@@ -8,7 +8,7 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { Bot, Boxes, Check, Filter, Megaphone, OctagonPause, Pencil, ScrollText, Shield } from 'lucide-react';
 import {
-  controlReadout, controlSettingPreviews, footholdView, frameworkRuleRows, lockdownPreview, monitorFundPreview, productGuardRows, safetyView, staffGuards,
+  controlReadout, controlSettingPreviews, footholdView, frameworkRuleRows, lockdownPreview, productGuardRows, safetyView, staffGuards,
   staffJobRows, stopSteps, stopStoryAct, versionById,
 } from '../../../engine/v2';
 import type { FrameworkRuleRow, GameStateV2, ProductGuardRow, SafeguardPreview, StaffGuards, StaffJobRow, StopSpread } from '../../../engine/v2';
@@ -104,7 +104,7 @@ function MonitorCell({ j }: { j: StaffJobRow }) {
       { label: 'Trusted', value: j.watcherTrusted ? 'yes' : 'no' },
       { label: 'Stop of what it watches', value: F.pct(j.monitorStop, 1) },
       ...(j.sameFamily ? [{ label: <Term id="collusion">Same family</Term>, value: <span data-test={`agent-catch.${j.use}.coll`}>{F.pct(j.monitorStopColl, 1)} on scheming-type acts</span> }] : []),
-    ]} footer={<>{j.watcherAuto ? 'Auto: the most capable model you trust. ' : ''}Pick the monitor and fund it on <Ref id="reNeeds" to={{ panel: 'lab', tab: 'work' }}>AI staff & needs</Ref>.</>}>{j.watcherWhy}</TipCard>}>
+    ]} footer={<>{j.watcherAuto ? 'Chosen by the watcher rule: the model you trust that leaves the least harm. ' : 'Your pick. '}Its budget is your AI staff restraint level&apos;s; pick another watcher on <Ref id="reNeeds" to={{ panel: 'lab', tab: 'work' }}>AI staff & needs</Ref>.</>}>{j.watcherWhy}</TipCard>}>
       <Cell on sub={<>{j.selfWatch ? <span className="warn" data-test={`same-monitor.${j.use}`}>watching itself</span> : j.sameFamily ? <span className="warn" data-test={`same-monitor.${j.use}`}>same family</span> : j.watcherTrusted ? 'trusted' : <span className="warn">not trusted</span>} · watched {w}</>}>{j.watcher}</Cell>
     </Tip>
   );
@@ -231,12 +231,6 @@ function StepsCard({ s, id, sg, name, onControl }: { s: GameStateV2; id?: string
     if (!sg.control) {
       const p = cs.find((x) => x.setting === 'defer10');
       if (p) out.push({ key: 'control', label: <>Add <Term id="controlLayer">control protocol</Term> (defer 10% to trusted)</>, p, cost: `slowdown ${F.pct(p.slowdown.before)} → ${F.pct(p.slowdown.after)} · +${F.h100e(p.computeH100e.after)} H100e`, btn: <ActBtn id="safety.respond" testId="lever-control-add" params={{ kind: 'addControl', versionId: sg.depVersionId ?? '' }} label="Apply" /> });
-    }
-    const m = monitorFundPreview(s, id, act);
-    if (m) {
-      const dH = m.computeH100e.after - m.computeH100e.before;
-      const watchTxt = `${F.pct(m.watchedBefore, 1)} → ${F.pct(m.watchedAfter, m.watchedAfter < 0.1 ? 1 : 0)}`;
-      out.push({ key: 'monitors', label: <Tip content={() => <TipCard title={<Term id="monitorCoverage">Watched share</Term>} value={watchTxt}>The monitors' line of compute, raised as far as the safety research line can pay{m.capped ? ' (not all the way to every action)' : ''}.</TipCard>}><span>Fund <Term id="agentMonitor">monitors</Term>{m.capped ? ' from the safety research line' : ' fully'} (watched {watchTxt})</span></Tip>, p: m, cost: `+${F.h100e(dH)} H100e (${F.pct(dH / Math.max(1, s.player.computeOnline), 1)} of compute)`, btn: <ActBtn id="agents.monitorBudget" testId="lever-monitors" params={{ share: m.share }} label="Apply" /> });
     }
     const l = lockdownPreview(s, id, act);
     if (l) out.push({ key: 'lockdown', label: <>Add <Term id="commsLockdown">comms lockdown</Term></>, p: l, cost: `slowdown ${F.pct(l.slowdown.before)} → ${F.pct(l.slowdown.after)}`, btn: <ActBtn id="safety.respond" testId="lever-lockdown" params={{ kind: 'addLockdown', versionId: controlReadout(s).versionId ?? '' }} label="Apply" /> });

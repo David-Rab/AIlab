@@ -2,10 +2,11 @@
 // items marked NEW). Pure view functions on beliefs, measurements and facts only, never hidden truth: every stop rate is
 // the believed act table's (actTable believed, the same rows SAFETY › Risks shows), and every preview runs that same
 // table on a hypothetical copy of the state with one safeguard changed (no state is mutated, no RNG).
-import { AGENT_USES, MONITOR_AUTO, MONITOR_SAME } from '../../../data/v2/agents';
+import { AGENT_USES } from '../../../data/v2/agents';
 import { ACTS, type ActId } from '../../../data/v2/danger';
 import { PRODUCT_DEFS } from '../../../data/v2/features';
-import { agentSplitShare, agentVersion, monitorBudget, monitorVersion } from '../departments/agents';
+import { agentSplitShare, agentVersion, monitorVersion } from '../departments/agents';
+import { productMonitorVersion } from '../models/products';
 import { measuredDomainOf } from '../models/labs';
 import type { AgentUse, ControlSetting, GameStateV2, MisuseFilter, ModelVersion, StaffItems, TraitId } from '../types';
 import { actTable, monitorRead, type ActRow, type ActTable } from './actTable';
@@ -16,7 +17,7 @@ import { beliefHi } from './beliefs';
 import { frameworkOf, worldHighL } from './framework';
 import { modelLossRisk } from './lossRisk';
 import { CONTROL_SETTINGS, controlComputeShare, controlOf, controlOn, isRestricted, labControlSetting, lockdownOnDep, reviewOn, totalSlowdown } from './safeguards';
-import { newProductRestraint, productItems, productWatcher, staffWatcher } from './restraint';
+import { newProductRestraint, productItems, staffWatcher } from './restraint';
 import { riskTableOf, unstoppedBySeverity } from './safetyReadouts';
 import { schemingReading, trustOf } from './trusted';
 import { alignOf } from './align';
@@ -34,9 +35,10 @@ export function stopSpread(t: ActTable | undefined, group?: ActRow['group']): St
 
 // ───────────────────────────── the deployment grid ─────────────────────────────
 
-/** One AI staff job on the internal deployment: its model and monitor. Home: SAFETY › Safeguards grid, AI staff rows ·
- *  L1. Units: names, % watched. Basis: F (models, monitors, compute shares), M (watched share from the monitors' budget,
- *  measured levels). `sameFamily` = the monitor is of the watched model's family (copies cover for each other). */
+/** One AI staff job on the internal deployment: its model and watcher. Home: SAFETY › Safeguards grid, AI staff rows ·
+ *  L1. Units: names, % watched. Basis: F (models, watchers, compute shares), M (watched share from the level's monitor
+ *  budget, measured levels). `watcherAuto` = the watcher rule's pick (no player pick); `sameFamily` = the watcher is of
+ *  the watched model's family (copies cover for each other). */
 export interface StaffJobRow {
   use: AgentUse; job: string; running: boolean; model?: string; modelId?: string;
   watcher?: string; watcherAuto: boolean; selfWatch: boolean; sameFamily: boolean; watcherTrusted?: boolean; watcherWhy?: string;
@@ -51,11 +53,10 @@ export function staffJobRows(s: GameStateV2): StaffJobRow[] {
     const mon = running ? monitorVersion(s, u) : undefined;
     const m = mon ? monitorRead(s, { use: u }) : undefined;
     const tr = mon ? trustOf(s, mon) : undefined;
-    const id = staffWatcher(s, u);
     return {
       use: u, job: USE_JOB[u], running, ...(running ? { model: v!.name, modelId: v!.id } : {}),
       ...(mon ? { watcher: mon.name, watcherTrusted: tr!.trusted, watcherWhy: tr!.why } : {}),
-      watcherAuto: id === MONITOR_AUTO, selfWatch: id === MONITOR_SAME || (!!mon && mon.id === v?.id), sameFamily: !!m?.copy,
+      watcherAuto: !staffWatcher(s, u), selfWatch: !!mon && mon.id === v?.id, sameFamily: !!m?.copy,
       watched: m?.watched ?? 0, flag: m?.flag ?? 0, monitorStop: m?.stop ?? 0, monitorStopColl: m?.stopColl ?? 0,
     };
   });
@@ -112,16 +113,15 @@ export function productGuardRows(s: GameStateV2): ProductGuardRow[] {
     if (!v) continue;
     const lineup = ((d as { lineup?: unknown[] }).lineup ?? []).length;
     const items = productItems(s, d.restraint ?? newProductRestraint());
-    const key = JSON.stringify([d.versionId, items.misuse, items.control, items.restrict, productWatcher(d) ?? '', lineup, !!d.held]);
+    const mon = productMonitorVersion(s, d);
+    const key = JSON.stringify([d.versionId, items.misuse, items.monitorBudget, items.control, items.restrict, mon?.id ?? '', lineup, !!d.held]);
     const name = PRODUCT_DEFS[d.channel]?.name ?? d.channel;
     const prev = out.find((r) => r.key === key);
     if (prev) { prev.ids.push(d.id); prev.names.push(name); continue; }
     const t = actTable(s, { deploymentId: d.id }, BELIEF);
-
-    const wid = productWatcher(d);
     out.push({
       key, ids: [d.id], names: [name], model: v.name, modelId: v.id, lineup, filter: items.misuse,
-      ...(wid ? { monitor: versionById(s, wid)?.name ?? 'a monitor' } : {}), watched: t?.site.watched ?? 0,
+      ...(mon ? { monitor: mon.name } : {}), watched: t?.site.watched ?? 0,
       ...(items.control !== 'off' ? { control: CONTROL_SETTINGS[items.control].label } : {}), restricted: items.restrict,
       misbehaviour: stopSpread(t, 'misbehaviour'), misuse: stopSpread(t, 'misuse'), slowdown: totalSlowdown(t?.guards ?? []), held: !!d.held,
     });
@@ -195,15 +195,6 @@ function withStaffEdit(s: GameStateV2, edit: Partial<StaffItems>): GameStateV2 {
   return { ...s, player: { ...s.player, safety: { ...s.player.safety, staff } } };
 }
 const withStaffControl = (s: GameStateV2, setting: ControlSetting | 'off'): GameStateV2 => withStaffEdit(s, { control: setting });
-/** A state copy with the monitors' allocation line at `share` of total compute (taken from the safety research line). */
-function withMonitorLine(s: GameStateV2, share: number): GameStateV2 {
-  const sp = { ...s.player.split };
-  const v = Math.max(0, Math.min(sp.monitors + sp.safety, share));
-  sp.safety -= v - sp.monitors;
-  sp.monitors = v;
-  return { ...s, player: { ...s.player, split: sp } };
-}
-
 /** Before → after of one safeguard edit on the picked model's AI staff work. Home: SAFETY › Safeguards levers · L1 and
  *  the control protocol drawer · L2. Units: % stop rate (on the story's act; per act; range by group), acts / yr
  *  (Unstopped harm), % (Loss-of-control risk, Slowdown), H100e. Basis: B·fc (the believed act table and
@@ -247,20 +238,6 @@ export function controlSettingPreviews(s: GameStateV2, versionId: string | undef
     if (p) out.push({ ...p, setting: k, ...(k === 'resample' && !s.player.safety.items['T-RESAMPLE'] ? { locked: 'Needs Resample protocols (AI control research)' } : {}) });
   }
   return out;
-}
-
-/** Funding the monitors to watch every action of the monitored jobs: the monitors' line at control + full need.
- *  `share` = the line's share of total compute to set (agents.monitorBudget); `capped` when the safety research line
- *  cannot pay all of it. */
-export function monitorFundPreview(s: GameStateV2, versionId: string | undefined, actId?: string): (SafeguardPreview & { share: number; watchedBefore: number; watchedAfter: number; capped: boolean }) | undefined {
-  const mb = monitorBudget(s);
-  if (mb.need <= 0 || mb.coverage >= 0.999) return undefined;
-  const want = mb.control + mb.need;
-  const share = Math.min(want, s.player.split.monitors + s.player.split.safety);
-  const s2 = withMonitorLine(s, share);
-  const mb2 = monitorBudget(s2);
-  const p = previewOn(s, s2, versionId, actId, 'monitors', 'Fund monitors fully', false, { before: mb.used * s.player.computeOnline, after: mb2.used * s.player.computeOnline });
-  return p ? { ...p, share: Math.round(share * 1e4) / 1e4, watchedBefore: mb.coverage, watchedAfter: mb2.coverage, capped: share < want - 1e-9 } : undefined;
 }
 
 /** Adding the comms lockdown on AI staff work (undefined when it is on, locked by research, or there is no AI staff

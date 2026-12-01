@@ -1,5 +1,5 @@
-// Internal agent packages (STRUCTURE §4.9, BUILD-PLAN R7). Each internal use of a model is a package: a model, an
-// optional monitor model and compute. Routine research and frontier research share the research agent pool
+// Internal agent packages (STRUCTURE §4.9, BUILD-PLAN R7). Each internal use of a model is a package: a model and its
+// compute (its watcher and monitor budget are the AI staff restraint's, safety/watchers.ts). Routine research and frontier research share the research agent pool
 // (RD-A05a: `split.routine` / `split.frontier`); engineering has its own line (`split.engineering`, RD-A02); safety research runs on a share of the
 // safety pool. Values marked [D] are design.
 import type { AgentUse, TeamRole, TraitId } from '../../engine/v2/types';
@@ -12,7 +12,7 @@ export type SafetyUse = (typeof SAFETY_USES)[number];
 /** Is this internal use one of the two safety jobs? */
 export const isSafetyUse = (u: string): u is SafetyUse => (SAFETY_USES as readonly string[]).includes(u);
 export const SAFETY_USE_WT = { safetyRe: 'SAF_EXP', safetySci: 'SAF_IDEAS' } as const;
-/** Capabilities uses (watched by the capabilities monitors). */
+/** Capabilities uses. */
 export const CAP_USES = ['eng', 'capRoutine', 'capFrontier'] as const;
 export type CapUse = (typeof CAP_USES)[number];
 /** Uses funded from the research agent pool (RD-A05a: each on its own line of the flat allocation, split.routine / split.frontier). Engineering
@@ -53,21 +53,9 @@ export const DEFAULT_CAP_SHARES: Record<CapUse, number> = {
   eng: 1, capRoutine: REF_AGENT_SHARES.capRoutine / (1 - ENG_REF_SHARE), capFrontier: REF_AGENT_SHARES.capFrontier / (1 - ENG_REF_SHARE),
 };
 
-/** Monitor id meaning "the model it watches" (a copy of the same model: as capable as the watched one, so no
- *  oversight gap; it follows model swaps). An override since SR-20. */
-export const MONITOR_SAME = 'same';
-/** SR-20 (OD-6): monitor id meaning "chosen automatically": the most capable live model the lab TRUSTS (believed
- *  aligned or below the scheming-capable level; safety/trusted.ts), never the watched model (none when no other model
- *  is trusted). The default watcher on routine and frontier research; a model id or 'same' overrides it. */
-export const MONITOR_AUTO = 'auto';
 /** SR-20: the trust line when the framework has no Misalignment-signs rule: upper end of believed SCHEME / AF / SAND ≤ 30% (the
  *  framework's default misalignment line, data/v2/framework.ts) [D]. */
 export const TRUST_EST_DEFAULT = 0.3;
-/** Default monitoring budget, as a share of the old safety pool (RD-A05a: the reference allocation puts it on split.monitors): the pre-R7 runtime-monitoring reserve
- *  (`monitoringShare`) [D]. SAFMECH: a budget, not a price: what it watches is budget ÷ (watched compute × the monitor's
- *  cost ratio) (AI 2027 fn 51; departments/agents.ts monitorBudget). */
-export const MONITOR_STD_POOL_SHARE = 0.2;
-
 /** Trusted to AI (one policy for all safety work, replacing per-agenda automation): the share of safety research and
  *  deep-look work handed to the safety agents, 0–100% (model v3 E2 removed v2's 50% cap before P27: how much the
  *  agents can do comes from their SAF_* coverage). */

@@ -17,7 +17,7 @@
 //   safety     SAF_EXP / SAF_IDEAS on the safety package through the same functions; Trusted to AI t is the share of
 //              the work handed to AI (handedLabour: A = t·a; t = 1 is the capabilities case exactly; model v3 E2)
 // Nothing here reads pm, the level bridge, the knot tables or a reference path.
-import { LOCKDOWN_SLOWDOWN, controlComputeShare, labControlSetting, lockdownOn, staffControlOn } from '../safety/safeguards';
+import { LOCKDOWN_SLOWDOWN, lockdownOn, staffControlOn } from '../safety/safeguards';
 import {
   ASSIST, CHIP_HOURS_PER_YEAR, COGNITIVE_WORK, COPY_TOKENS_PER_S, COVER, FTE_HOURS_PER_YEAR, H80_OVER_H50, HORIZON_BETA,
   MILESTONE_COVER, PEAK_FLOPS, refDelta, SPEED_CAP, S_WIN, TASTE_LIMIT_MEDIAN, INTERNAL_TOKENS_PER_WORK_HOUR, TOP_SD,
@@ -39,7 +39,7 @@ import { REF_RL_PROFILE } from '../models/effective';
 import { decimalYear } from '../core/time';
 import { internalFx, tokEff } from '../worldfx/serving';
 import { decodeUtilNow } from '../models/stacks';
-import { agentSplitShare, agentVersion, monitorBudget, monitorVersion } from './agents';
+import { agentSplitShare, agentVersion, jobWorkShare, monitorVersion } from './agents';
 import { useControl } from '../safety/oversight';
 import type { DomainId, GameStateV2, ModelVersion, ProdParams, TimelineWorld, VersionBuild } from '../types';
 
@@ -309,10 +309,8 @@ function useLabour(s: GameStateV2, slot: LabourSlot): { v?: ModelVersion; h100e:
   const v = agentVersion(s, use);
   let h100e = 0;
   if (!off) {
-    h100e = p.computeOnline * agentSplitShare(s, use);
-    // SR-13b: the control protocol's trusted-model compute the monitors' line cannot pay runs on the agents' own.
-    const b = monitorBudget(s);
-    if (b.controlShort > 1e-12 && b.control > 0) h100e *= 1 - (b.controlShort / b.control) * controlComputeShare(labControlSetting(s));
+    // SPEC-LEVERS §3.3, SR-13b: the job's watcher and the control protocol's trusted model run on the job's own compute.
+    h100e = p.computeOnline * agentSplitShare(s, use) * jobWorkShare(s, use);
   }
   let mult = useControl(s, v, monitorVersion(s, use), staffControlOn(s), false).usefulness;
   // SR-13: the comms-lockdown safeguard's Slowdown on internal work.

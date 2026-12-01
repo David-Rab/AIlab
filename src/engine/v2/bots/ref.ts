@@ -30,8 +30,7 @@ import { licenceTerms } from '../production/dataActions';
 import { LICENCE_SIZE_T } from '../../../data/v2/dataAssets';
 import { sectorFit, studentParamsFor } from '../worldfx/serving';
 import { flopPerToken, workFit } from '../departments/workfit';
-import { agentCompute, agentVersion, monitorBudget } from '../departments/agents';
-import { MONITOR_SAME, SAFETY_JOB_SHARES, SAFETY_USES } from '../../../data/v2/agents';
+import { SAFETY_JOB_SHARES, SAFETY_USES } from '../../../data/v2/agents';
 import { FREE_TIER, LINEUP } from '../../../data/v2/serving';
 import { positionOf } from '../../../data/v2/starts';
 import { PRODUCT_TOOLS, toolOffered } from '../../../data/v2/tools';
@@ -61,7 +60,6 @@ import { COLUMN_DEPT } from '../../../data/v2/teams';
 import { answerFramework, sizedTarget, staffLines, type LinePlan } from './common';
 import { adopted } from '../models/paradigms';
 import { DEFAULT_REF, type AskShares, type GateKey, type RefBotSettings } from './settings';
-import { staffWatcher } from '../safety/restraint';
 
 // Every tunable choice below lives in RefBotSettings (bots/settings.ts; DEFAULT_REF holds the values the comments quote).
 // `refPlay` and the functions it calls read them from `o.settings`; a bot built with other settings (makeRefBot) passes
@@ -152,26 +150,26 @@ export function refAlignShare(year: number, c: RefBotSettings = DEFAULT_REF): nu
   return t[t.length - 1].share;
 }
 
-/** RD-A05a: the lab's safety compute = its three allocation lines (safety research, monitors, safety agents). */
-const safetyTotal = (sp: ComputeSplit) => sp.safety + sp.monitors + safetyAgents(sp);
+/** RD-A05a: the lab's safety compute = its safety allocation lines (safety research, safety agents). Monitors are paid
+ *  by the jobs they watch (SPEC-LEVERS §3.3): RefBot's come from its AI staff restraint level. */
+const safetyTotal = (sp: ComputeSplit) => sp.safety + safetyAgents(sp);
 
-/** Share of the safety compute that is not safety research: the monitors' used compute and the open deep looks'. */
+/** Share of the safety compute that is not safety research: the open deep looks'. */
 function safetyReserved(s: GameStateV2): number {
   const sp = s.player.split;
   const tot = safetyTotal(sp);
   if (tot <= 0) return 0;
   const inv = s.player.safety.looks.reduce((a, l) => a + (l.end ? 0 : DEEP_LOOK.compute), 0);
-  return (monitorBudget(s).used + Math.min(1, inv) * sp.safety) / tot;
+  return (Math.min(1, inv) * sp.safety) / tot;
 }
 
 /**
  * S5R: RefBot's safety compute share. Its safety research (line experiments + safety agents) takes the alignment share
  * of the research the reference lab runs, a/(1 − a) × (experiments + agents of shareRef), the table's experiments and
  * automation rows (alignment's share of the synthetic-data row is training data: the post-training design, not the
- * safety pool); the pool adds the monitors' and deep looks' share on top. 2026: 0.03/0.97 × 10% ≈ 0.31% of compute
- * on safety research (before S5R: ≈ 1.7%, five times the source), Q4 2027 ≈ 1.3%. SAFMECH: the monitors take the
- * source's monitoring spend (refMonitors: 1/20 of the watched fleets' compute, AI 2027's compute forecast) out of
- * the pool, which grows by it.
+ * safety pool); the pool adds the deep looks' share on top. 2026: 0.03/0.97 × 10% ≈ 0.31% of compute
+ * on safety research (before S5R: ≈ 1.7%, five times the source), Q4 2027 ≈ 1.3%. Monitors are not in the pool: they
+ * are paid by the jobs they watch at the AI staff level's monitor budget (SPEC-LEVERS §3.3).
  */
 export function refSafetyShare(s: GameStateV2, c: RefBotSettings = DEFAULT_REF): number {
   const yr = decimalYear(s);
@@ -197,49 +195,6 @@ export function refSafetyAgents(s: GameStateV2, api: EngineApi, c: RefBotSetting
   const want = safetyTotal(sp) * Math.max(1e-3, res > 0 ? Math.max(0, 1 - safetyReserved(s)) * (ag / res) : 0);
   const cur = safetyAgents(sp);
   if (Math.abs(want - cur) > c.safetyAgentsTolerance * Math.max(want, cur) + 1e-6) for (const use of SAFETY_USES) tryAct(s, api, 'agents.set', { use, compute: want * SAFETY_JOB_SHARES[use] });
-}
-
-/** SAFMECH: AI 2027's monitoring of the internal fleet [S]. The compute forecast derives its monitoring row from "a model
- *  with an average inference cost around 10x lower … checking roughly half of all input/output tokens" ("divide by 20 to
- *  get our estimate for the share of compute on monitoring"), and the main text monitors with weaker, cheaper models
- *  (Apr 2027: "monitoring Agent-3's outputs using a series of weaker AI systems including Agent-2"; fn 51: "a distilled
- *  system that has 10% of the cost as Agent-4"). RefBot spends REF_MONITOR_SPEND of the watched fleets' compute and picks
- *  as each monitor the live model whose cost (FLOP per token) is nearest REF_MONITOR_COST of the watched model's (a copy of
- *  it while it has nothing cheaper); the coverage follows (departments/agents.ts monitorBudget): ½ at the source's cost
- *  ratio, less with a dearer monitor. RF-S2 (review safety #14): restored after SR-20b had replaced it with the player's
- *  trusted-watcher picker without a source; RefBot's own choice (a bot override of monitorId 'auto'). */
-export const REF_MONITOR_SPEND = DEFAULT_REF.monitorSpend;
-export const REF_MONITOR_COST = DEFAULT_REF.monitorCost;
-// The agent uses it watches: settings.monitored (capRoutine, capFrontier).
-
-/** SAFMECH: RefBot's monitors (weekly; the budget when it moves by more than a tenth). Reads only what the lab knows
- *  (its models' sizes and its compute). */
-export function refMonitors(s: GameStateV2, api: EngineApi, c: RefBotSettings = DEFAULT_REF): void {
-  if (s.time.day % 7 !== 5) return;
-  const live = s.player.models.versions.filter((v) => v.status === 'ready' || v.status === 'deployed');
-  let watched = 0;
-  for (const use of c.monitored) {
-    const v = agentVersion(s, use);
-    if (!v) continue;
-    watched += agentCompute(s, use);
-    const fv = flopPerToken(s, v);
-    let best: ModelVersion = v;
-    let gap = Math.abs(Math.log(c.monitorCost));
-    for (const m of live) {
-      const r = flopPerToken(s, m) / Math.max(1e-9, fv);
-      if (!(r <= 1)) continue;
-      const g = Math.abs(Math.log(r / c.monitorCost));
-      if (g < gap - 1e-9) { gap = g; best = m; }
-    }
-    const want = best.id === v.id ? MONITOR_SAME : best.id;
-    if (staffWatcher(s, use) !== want) tryAct(s, api, 'agents.set', { use, monitorId: want });
-  }
-  const online = s.player.computeOnline;
-  const tot = safetyTotal(s.player.split);
-  if (online <= 0 || tot <= 0) return;
-  const share = Math.min(c.monitorShareCap * tot, (c.monitorSpend * watched) / online); // RD-A05a: share of total compute
-  const cur = s.player.split.monitors;
-  if (Math.abs(share - cur) > c.monitorTolerance * Math.max(share, cur) + 1e-6) tryAct(s, api, 'agents.monitorBudget', { share });
 }
 
 /** Options of the reference play (all optional; RefBot's are REF_PLAY). */
@@ -333,13 +288,13 @@ export function refPlay(s: GameStateV2, api: EngineApi, o: RefPlayOpts = {}): vo
     // RD-A02: the table's split set explicitly, the research mix included (AI 2027's experiments : automation rows; no
     // Auto mix re-splits it), with the reference lab's engineering share of its agent compute on the engineering line
     // (playerShareRef).
-    // RD-A05a: the safety share is the total of the three safety lines, split as the lab's lines are now.
+    // RD-A05a: the safety share is the total of the safety lines, split as the lab's lines are now.
     let ref: ComputeSplit = playerShareRef(yr);
     if (safShare !== undefined) {
       const tot = safetyTotal(p.split);
       const src = tot > 0 ? p.split : ref;
       const st = safetyTotal(src) || 1;
-      ref = withFixed(ref, { safety: (safShare * src.safety) / st, monitors: (safShare * src.monitors) / st, safetyRe: (safShare * src.safetyRe) / st, safetySci: (safShare * src.safetySci) / st });
+      ref = withFixed(ref, { safety: (safShare * src.safety) / st, safetyRe: (safShare * src.safetyRe) / st, safetySci: (safShare * src.safetySci) / st });
     }
     const diff = SPLIT_KEYS.some((k) => Math.abs(ref[k] - p.split[k]) > 1e-3);
     if (diff) tryAct(s, api, 'setSplit', { ...ref });
@@ -446,8 +401,8 @@ export function refPlay(s: GameStateV2, api: EngineApi, o: RefPlayOpts = {}): vo
   }
 
   // Internal agents: the newest full version on routine research; engineering, frontier and safety research follow it
-  // (monitors: refMonitors' cheap-monitor picker on routine and frontier research), so the reference lab uses its newest model
-  // everywhere with a standard monitor (R7, calibration neutral). With continual learning (P08) the stream runs on it and moves to the
+  // (watchers: the AI staff level's, picked by the watcher rule), so the reference lab uses its newest model everywhere
+  // (R7, calibration neutral). With continual learning (P08) the stream runs on it and moves to the
   // first version on each newer base (carrying its know-how); other versions on the stream's base are ignored.
   const nv = newestFull(s);
   const sv = m.stream ? m.versions.find((v) => v.id === m.stream?.versionId) : undefined;
@@ -837,7 +792,6 @@ export function refAct(
   refFootholds(s, api);
   refPlay(s, api, o);
   refSafetyAgents(s, api, c);
-  refMonitors(s, api, c);
   financeAutopilot(s, c.autopilot);
 }
 

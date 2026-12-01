@@ -62,9 +62,9 @@ export { DEEP_LOOK } from '../../../data/v2/agendas';
 export { safetyAgentVersion, safetyFleet, trustedShare } from '../safety/agents';
 export { lineLabour } from '../safety/lineProjects';
 // R7 internal agent packages (Lab › AI staff & needs).
-export { agentVersion, newestInternal, monitorBudget, monitoredUses, monitorVersion, riskBadges, usesOf } from '../departments/agents';
+export { agentVersion, jobMonitor, monitorH100e, newestInternal, monitoredUses, monitorVersion, riskBadges, usesOf } from '../departments/agents';
 export type { RiskBadge } from '../departments/agents';
-export { agentChangeBlock, agentsView, toolingView, MONITOR_BUDGET_STEP, monitorAt, previewAgentChange, previewTrusted, withAgentChange } from '../departments/agentActions';
+export { agentChangeBlock, agentsView, toolingView, previewAgentChange, previewTrusted, withAgentChange } from '../departments/agentActions';
 export type { AgentChange, AgentLane, AgentPreview, AgentsView } from '../departments/agentActions';
 // WS5 world readouts (observables only).
 export { automationShare, firmAdoption, remoteWorkAutomation, unemploymentChange12m, workUse, youthExposedEmployment } from '../worldfx/readouts';
