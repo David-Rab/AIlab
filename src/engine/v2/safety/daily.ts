@@ -21,6 +21,7 @@ import { markRead, safetyInputs } from './inputs';
 import { investigationsStep } from './investigations';
 import { autoApplyPackages } from './packages';
 import { disclosureStep } from './responses';
+import { learnRealism } from './realism';
 import { readFinishedRuns, traitsDay } from './traits';
 import { validationStep } from './validation';
 import { pickWatchers } from './watchers';
@@ -64,11 +65,13 @@ function readFinishedEvals(s: GameStateV2, ctx: SystemCtx): void {
 }
 
 /** 4. Readings (§2.8, in occasion order): finished evaluations, the weekly live monitors, concluding deep looks; each
- *  reading updates its model's beliefs (beliefs.ts withReading). */
+ *  reading updates its model's beliefs (beliefs.ts withReading). Weekly, after them, the lab learns organism realism r̂ from
+ *  the new readings' scatter (realism.ts). */
 export function readings(s: GameStateV2, ctx: SystemCtx): void {
   readFinishedEvals(s, ctx);
   if (ctx.day % 7 === 0) runtimeMonitoring(s, ctx);
   investigationsStep(s, ctx);
+  if (ctx.day % 7 === 0) learnRealism(s);
 }
 
 /** 5. Harm: every site's acts (products, open releases, internal fleets; the 'incidents' stream), the internal fleets'

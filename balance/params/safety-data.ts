@@ -246,16 +246,6 @@ export const PARAMS_SAFETY_DATA = defineParams([
     evidence: 'agendas.ts:173 "(METHOD_SCALE.lo + METHOD_SCALE.hi) / 2"',
   },
   {
-    id: 'saf.ORGANISM_REALISM_BELIEVED',
-    ref: { kind: 'export', module: 'src/data/v2/agendas.ts', symbol: 'ORGANISM_REALISM_BELIEVED' },
-    value: 0.7,
-    unit: 'ratio',
-    area: 'safety', layer: 'world',
-    actor: 'player',
-    kind: 'derived',
-    evidence: 'agendas.ts:175 "(ORGANISM_REALISM.lo + ORGANISM_REALISM.hi) / 2"',
-  },
-  {
     id: 'saf.VAL_WIDEN_PER_OOM',
     ref: { kind: 'export', module: 'src/data/v2/agendas.ts', symbol: 'VAL_WIDEN_PER_OOM' },
     value: 0.06,

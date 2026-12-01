@@ -23,6 +23,7 @@ import { takesEaPenalty } from '../core/traitInputs';
 import { productMonitor } from '../models/products';
 import { P_HAT_MIN, SD_MAX, priorBelief, withReading } from './beliefs';
 import { learnWorldK } from './worldK';
+import { realismMean } from './realism';
 
 /** CoT controllability at x OOM of effective compute above V0: ctl(x) = 0.8·σ((x − 1.0)/0.3) (anchors 1.7% → 16% →
  *  61%, R14 §1.6A). RD-L05: was 0.8·σ((L − 7)/0.6) in display levels; L 7 = 1.0 OOM above V0 on ai2027 and 0.6 levels
@@ -226,13 +227,20 @@ export function storeReading(s: GameStateV2, v: ModelVersion, trait: TraitId, e:
   al.beliefs[trait] = withReading(b, e);
 }
 
+/** True when every owned instrument of `family` that reads `trait` is validated on the model: its stored noise is then in
+ *  r̂'s terms (a kind with an unvalidated instrument has a noise that is its estimate's, not the validation's). */
+export function validatedKind(s: GameStateV2, v: ModelVersion, trait: TraitId, family: ToolFamily): boolean {
+  const reading = instruments(s).filter((t) => familyOf(t) === family && coverageOf(t, trait) > 0);
+  return reading.length > 0 && reading.every((t) => t.trust?.byModel[v.id] !== undefined);
+}
+
 /** One reading, stored: `read` at the true reliability, kept with what the player believes about it (σ at the believed
  *  reliability, the believed penalty and its sd: penaltyBelief at the measured capability). The evidence source is
  *  "<occasion>/<family>". Returns the observed value. */
 export function takeReading(s: GameStateV2, rng: RngLike, day: number, v: ModelVersion, trait: TraitId, family: ToolFamily, base: KindBase, depth: number, occasion: ReadOccasion): number {
   const { o } = read(s, rng, v, trait, family, base.truth, depth, occasion);
   const pen = penaltyBelief(s, aligned(s, v), trait, family, measuredOom(s, v));
-  storeReading(s, v, trait, { day, source: `${occasion}/${family}`, reading: o, noise: readingSigma(base.believed, depth, occasion), pHat: pen.p, sdP: pen.sd });
+  storeReading(s, v, trait, { day, source: `${occasion}/${family}`, reading: o, noise: readingSigma(base.believed, depth, occasion), pHat: pen.p, sdP: pen.sd, ...(validatedKind(s, v, trait, family) ? { r0: realismMean(s) } : {}) });
   return o;
 }
 

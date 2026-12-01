@@ -45,9 +45,10 @@ import type { GameStateV2 } from '../types';
 // 153: safety rework DL6: SafetyDept.worldK (k̂: mean, variance, models learned from) and ModelAlign.kProbe (the run's prediction a release evaluation is compared with).
 // 154: safety rework R9: SafetyDept.findings becomes results (ResultRecord: one per finished safety project, side finds as their own entries); FindingRecord, FindingType and the findings catalog are gone; knowledge.publishedFindings becomes publishedResults and gains namedBlindSpots.
 // 155: safety rework L1: Deployment.restraint and SafetyDept.staff replace guards, safeguards, monitorId, AgentPackage.control / monitorId / spotCheck.
-// 156: safety rework L2: SafetyDept.watch (the watcher rule's picks); ComputeSplit loses monitors (monitors are paid by the jobs
+// 156: safety rework DL7: SafetyDept.realism (r-hat: weights on a grid of organism realism) and BeliefEvidence.r0 / usedR (the r-hat a reading was stored with; counted once).
+// 157: safety rework L2: SafetyDept.watch (the watcher rule's picks); ComputeSplit loses monitors (monitors are paid by the jobs
 //      and products they watch); the AI staff restraint's default edits lose the 'auto' watchers.
-export const SCHEMA_REV = 156;
+export const SCHEMA_REV = 157;
 /** The oldest save that loads: a save below it is refused. */
 export const MIN_SCHEMA_REV = SCHEMA_REV;
 /** What the player is told when a save is older than MIN_SCHEMA_REV. */

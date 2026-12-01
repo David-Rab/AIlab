@@ -32,7 +32,7 @@ export interface ReliabilityReason { key: 'tests' | 'legible' | 'fades' | 'train
  * Basis: M / B.
  * - Best guess: the believed reliability at the model's measured capability, mean over the traits it reads
  *   (instrumentReliability). It already carries each validation: a validation sets the trust factor to measured ÷
- *   believed, so on the validated model the best guess IS the measured share found × the believed realism (0.7).
+ *   believed, so on the validated model the best guess IS the measured share found × the believed realism r̂ (0.7 at the start; safety/realism.ts).
  * - Range: the instrument's estimate at the ends of its 90% range (instrumentReliability's range). Picked over
  *   validationRange's sample range because (1) the sample's k of 20 is already in the best guess through the trust
  *   factor, so adding the binomial range on top would count that evidence twice, and (2) validationRange reads the

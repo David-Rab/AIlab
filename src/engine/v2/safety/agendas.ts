@@ -20,6 +20,7 @@ import { initialValidation } from './validation';
 import { linkKPrior } from '../world/hidden';
 import { noSabotageOdds } from './covert';
 import { initialStaffRestraint } from './restraint';
+import { initialRealism } from './realism';
 
 /** Player safety department at game start (lines are idle until teams work their projects; models/tree.ts puts the
  *  start teams on their lines). `seed` draws the start instruments' hidden truth; `known`: the start position's known
@@ -33,6 +34,7 @@ export function initialSafetyDept(highL?: number, models: Record<string, ModelAl
     watch: { jobs: {}, products: {} },
     sabotageOdds: noSabotageOdds(),
     worldK: linkKPrior(alignment),
+    realism: initialRealism(),
     models,
     agendas,
     items: initialItems(seed, known),
