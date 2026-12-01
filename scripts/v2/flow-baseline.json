@@ -117,7 +117,6 @@
   "action:data.usagePolicy": 0,
   "action:F3": 1,
   "action:feature.build": 0,
-  "action:feature.toggle": 1,
   "action:fin.acceptRepriced": 0,
   "action:fin.cancelContract": 0,
   "action:fin.critics": 0,

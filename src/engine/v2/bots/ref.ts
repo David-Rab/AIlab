@@ -284,7 +284,7 @@ function refGeneralTools(s: GameStateV2, api: EngineApi) {
       if (!p.build.queue.some((it) => it.kind === 'feature' && it.ref === t.id)) tryAct(s, api, 'feature.build', { id: t.id });
       continue;
     }
-    for (const d of offering) if (!d.features.includes(t.id)) tryAct(s, api, 'feature.toggle', { product: d.id, feature: t.id, on: true });
+    for (const d of offering) if (!d.features.includes(t.id)) tryAct(s, api, 'product.update', { id: d.id, features: [...d.features, t.id].join(',') });
   }
 }
 function known(s: GameStateV2, p: Params): Params {

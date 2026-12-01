@@ -513,7 +513,7 @@ export const MECHANISMS: Mechanism[] = [
     id: 'tools', label: 'Tools extend what products do', cadence: 'on action',
     what: 'A tool unlocked by research is built by engineers for cash, then needs upkeep; it opens work types or sectors, extends horizon or adds a scaffold gain on its product.',
     inputs: ['chTools', 'knownIdeas', 'buildQueue', 'cash'], outputs: ['deployments', 'buildQueue', 'cash'],
-    spec: 'design/MODEL-V3.md §7.2; design/archive/MARKET.md M9, M14', code: `${E}models/productOps.ts:feature.build / feature.toggle`,
+    spec: 'design/MODEL-V3.md §7.2; design/archive/MARKET.md M9, M14', code: `${E}models/productOps.ts:feature.build / product.update`,
     note: 'MODEL-V3 §7.2 has a thinking-effort feature; MARKET M8 removed it (effort fixed at max).',
   },
   {
