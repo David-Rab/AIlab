@@ -22,7 +22,7 @@ import { bestPlayerVersion } from '../../src/engine/v2/models/labs';
 import type { GameStateV2, ModelVersion } from '../../src/engine/v2/types';
 import { buildCapacity } from '../../src/engine/v2/departments/teams';
 import { engScale, runSetupTW, upkeepSplit } from '../../src/engine/v2/departments/build';
-import { FIXTURE_DIR, HERE, KNOWN, SMOKE, check, finish } from './lib';
+import { FIXTURE_DIR, HERE, SMOKE, check, finish } from './lib';
 import { deserialize, serialize } from '../../src/engine/v2/core/save';
 import { ACTION_BY_ID } from '../../src/engine/v2/core/registry';
 import { effectLine, readState, type DayRead } from '../../src/engine/v2/departments/teamActions';

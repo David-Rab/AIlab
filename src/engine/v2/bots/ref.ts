@@ -43,7 +43,7 @@ import { runwayOf } from '../finance/runway';
 import { hRef } from '../production/ces';
 import { DEFAULT_LINES, DEFAULT_TEAMS_WANTED } from '../../../data/v2/research';
 import { REF_ROLE_SHARE, SAF_ROLE_SHARE, TEAM_SIZE } from '../../../data/v2/teams';
-import type { BotPolicy, ComputeSplit, EngineApi, GameStateV2, ModelVersion, PendingDecision, TeamKey, TeamRole, TrainingRun } from '../types';
+import type { BotPolicy, ComputeSplit, Deployment, EngineApi, GameStateV2, ModelVersion, PendingDecision, TeamKey, TeamRole, TrainingRun } from '../types';
 import { roleOfKey } from '../departments/teams';
 import { bestMeasuredL, internalVersion, versionById } from '../models/labs';
 import { BELIEF } from '../safety/safetyView';
@@ -272,6 +272,10 @@ function newestFull(s: GameStateV2): ModelVersion | undefined {
   return best;
 }
 
+/** A version `want` that a live product `d` can be updated to: another version, measured above its served one's `servedL`, and cleared to launch. */
+const isUpgrade = (s: GameStateV2, d: Deployment, want: ModelVersion | undefined, servedL: number): want is ModelVersion =>
+  !!want && want.id !== d.versionId && (want.evals.measuredL ?? 0) > servedL && deployGate(s, want, d.channel, { usagePolicy: d.usagePolicy }) === true;
+
 /** The reference model/department policy (§7.1), parameterised by `o` (see RefPlayOpts). */
 export function refPlay(s: GameStateV2, api: EngineApi, o: RefPlayOpts = {}): void {
   const p = s.player;
@@ -492,7 +496,7 @@ export function refPlay(s: GameStateV2, api: EngineApi, o: RefPlayOpts = {}): vo
     for (const d of p.deployments) {
       if (!c.productChannels.includes(d.channel) || d.status !== 'live') continue;
       const want = d.channel === 'enterprise' ? (o.release === 'frontier' ? pub : ent ?? pub) : pub;
-      if (want && want.id !== d.versionId && (want.evals.measuredL ?? 0) > mL(d.versionId) && deployGate(s, want, d.channel, { usagePolicy: d.usagePolicy }) === true) tryAct(s, api, 'product.update', { id: d.id, versionId: want.id });
+      if (isUpgrade(s, d, want, mL(d.versionId))) tryAct(s, api, 'product.update', { id: d.id, versionId: want.id });
     }
   }
 

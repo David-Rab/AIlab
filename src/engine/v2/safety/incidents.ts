@@ -92,12 +92,12 @@ export function tickTimers(s: GameStateV2, ctx: SystemCtx): void {
       if (rng.chance(coverUpDiscovery(s))) {
         inc.status = 'leaked';
         inc.public = { day: ctx.day, how: 'exposed' };
-        ctx.log('alert', `Cover-up exposed: the incident on ${versionById(s, inc.versionId)?.name ?? 'a model'} leaks.`, 4, inc.id);
+        ctx.log('incident', `Cover-up exposed: the incident on ${versionById(s, inc.versionId)?.name ?? 'a model'} leaks.`, 4, inc.id);
       } else inc.status = 'resolved';
     } else {
       inc.status = 'leaked';
       inc.public = { day: ctx.day, how: 'leaked' };
-      ctx.log('alert', `The incident on ${versionById(s, inc.versionId)?.name ?? 'a model'} goes public.`, Math.min(5, inc.severity + 1) as 1 | 2 | 3 | 4 | 5, inc.id);
+      ctx.log('incident', `The incident on ${versionById(s, inc.versionId)?.name ?? 'a model'} goes public.`, Math.min(5, inc.severity + 1) as 1 | 2 | 3 | 4 | 5, inc.id);
     }
   }
 }
