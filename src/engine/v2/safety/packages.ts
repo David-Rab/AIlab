@@ -14,6 +14,7 @@
 // safeguardFte; the Slowdown on the agents' work, safety/oversight.ts useControl). Part lines are increments, applied
 // in order, so they sum to the package's total. Stop rates are the act table's (believed), before → after.
 // Parts stay editable after (product.update safeguards, the control / review / lockdown verbs).
+import { readAdoptedResults } from './covert';
 import { AGENT_USES } from '../../../data/v2/agents';
 import { PRODUCT_DEFS } from '../../../data/v2/features';
 import { SAFEGUARD_NEED_LABEL } from '../../../data/v2/framework';
@@ -221,6 +222,7 @@ export function frameworkCandidate(s: GameStateV2, v: ModelVersion, channel: Cha
 export const frameworkSystem: EngineSystem = {
   id: 'safetyFramework', owner: 'WS2', cadence: 'daily', order: 39, system: 'safety',
   run(s: GameStateV2, ctx: SystemCtx) {
+    readAdoptedResults(s, ctx);
     if (s.player.status !== 'active') return;
     autoApplyPackages(s, ctx);
     refreshFramework(s, ctx);

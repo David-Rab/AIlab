@@ -13,7 +13,8 @@ import { teamCapacity } from '../departments/capacity';
 import type { AgendaId, AgendaState, EngineSystem, GameStateV2, ModelAlign, SafetyDept, SystemCtx, Team } from '../types';
 import { defaultFramework } from '../../../data/v2/framework';
 import { frameworkOf } from './framework';
-import { clamp01, flagNum, setFlag, versionById } from './common';
+import { markRead, safetyInputs } from './inputs';
+import { clamp01, versionById } from './common';
 import { versionOom } from './oversight';
 import { lineCycleDays, lineProjectsOf, safAllocation } from './lineProjects';
 import { combineTools, observeVersion, runtimeMonitoring, safetyEvalSuite } from './detection';
@@ -28,6 +29,7 @@ export function initialSafetyDept(highL?: number, models: Record<string, ModelAl
   const agendas = {} as Record<AgendaId, AgendaState>;
   for (const a of AGENDAS) agendas[a.id] = { computeShare: 0, posterior: { a: a.prior[0], b: a.prior[1] }, status: 'idle', deadEndTM: 0 };
   return {
+    cursors: { runs: 0, evals: 0, adopted: 0 },
     models,
     agendas,
     techniques: initialTechniques(),
@@ -160,14 +162,17 @@ function auditStep(s: GameStateV2, ctx: SystemCtx) {
   }
 }
 
-/** Run the behavioural safety suite whenever WS1 refreshes a version's eval suite (evals.suiteDay advances). */
+/** Run the behavioural safety suite for every evaluation suite finished since the cursor (once per version: its latest). */
 function suiteHook(s: GameStateV2, ctx: SystemCtx) {
+  const inp = safetyInputs(s);
+  if (!inp.newEvals.length) return;
+  const latest = new Map<string, number>();
+  for (const e of inp.newEvals) latest.set(e.versionId, e.day);
+  markRead(s, inp, 'evals');
   for (const v of s.player.models.versions) {
-    if (v.status === 'retired' || v.evals.suiteDay === undefined) continue;
-    const key = `suite.${v.id}`;
-    if (flagNum(s, key, -1e9) >= v.evals.suiteDay) continue;
-    setFlag(s, key, v.evals.suiteDay);
-    if (frameworkOf(s).evalDepth === 'none' && v.evals.suiteDay > 0) continue;
+    const day = latest.get(v.id);
+    if (day === undefined || v.status === 'retired') continue;
+    if (frameworkOf(s).evalDepth === 'none' && day > 0) continue;
     safetyEvalSuite(s, ctx.rng('safety'), ctx.day, v);
   }
 }
