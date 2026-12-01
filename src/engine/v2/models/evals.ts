@@ -2,12 +2,13 @@
 //
 // An eval suite is a task (EvalTask on s.player.models.evals) with three parts:
 //   research engineers  `reTW` team-weeks of effective work, on the 'evals' need of the SAFETY research engineers' needs
-//                       list (SR-21; the player's order and caps apply, set in LAB). A suite advances
-//                       at most at its depth's staff (effective team-equivalents: the analysis lag of a small team's 1–3
-//                       weeks, research/20 §G (c)); AI labour in safety experiments (m) does part of the work, so it needs
-//                       fewer people (÷ m, as run operations) but is not shorter. External evaluators work with their own
-//                       staff (EXT_EVAL_STAFF).
-//   inference compute   tokens on every benchmark's rollouts at the evaluated model's FLOP per token, as H100e-days at
+//                       list (SR-21; the player's order and caps apply, set in LAB). An ordinary job: no per-suite staff
+//                       cap. A suite asks the need for its remaining work done today (÷ m: AI labour in safety experiments
+//                       does part of it) and advances at the humans it gets × m; several suites share the need in queue
+//                       order. External evaluators work with their own fixed human team (EXT_EVAL_STAFF, outside review
+//                       as policy friction).
+//   inference compute   tokens on every benchmark's rollouts (each as long as the model's believed time horizon, at least an
+//                       hour) at the evaluated model's FLOP per token, as H100e-days at
 //                       serving utilisation (prefill 0.35, decode 0.07), a sub-use of the SAFETY compute line (SR-21:
 //                       filled in the needs list's order, safety/lineProjects.ts safAllocation), in step with the engineers' progress; a suite whose
 //                       compute is short advances only as far as the compute goes.
@@ -23,11 +24,13 @@
 //                       ≥ REEVAL_DG OOM (the recipe the stream applied) or REEVAL_DAYS after their last suite, at the policy depth (the gate's, basic if none).
 import { BENCHMARKS, BENCH_NOISE_SD, SAFETY_EVALS } from '../../../data/v2/benchmarks';
 import { jobAiShare } from '../safety/workPackage';
-import { EVAL_DEPTHS, EVAL_DEPTH_IDS, EVAL_TOKENS, EXT_EVAL_STAFF, FULL_ROLLOUTS, REEVAL_DAYS, REEVAL_DG } from '../../../data/v2/evals';
+import { EVAL_DEPTHS, EVAL_DEPTH_IDS, EVAL_SPAN, EVAL_TOKENS_PER_HOUR, EXT_EVAL_STAFF, FULL_ROLLOUTS, REEVAL_DAYS, REEVAL_DG } from '../../../data/v2/evals';
 import { PEAK_FLOPS, RE_UNIT_HEADS, U_DECODE, U_PREFILL } from '../../../data/v2/workTypes';
 import { AGENT_USES } from '../../../data/v2/agents';
 import type { EvalDepth, EvalTask, GameStateV2, ModelVersion, SafetyFramework, SystemCtx } from '../types';
 import { frameworkOf } from '../safety/framework';
+import { policyOf } from '../safety/traits';
+import { measuredHorizonH } from './products';
 import { flopPerToken, safetyLabour } from '../departments/workfit';
 import { buildEtas, queueBuild } from '../departments/build';
 import { agentVersion } from '../departments/agents';
@@ -56,21 +59,30 @@ export const policyDepth = (s: GameStateV2): EvalDepth => gateDepth(fwDepth(s)) 
 export const SUITE_BENCHMARKS = BENCHMARKS.length + SAFETY_EVALS.length;
 
 export interface EvalCost {
-  /** Research-engineer team-weeks (effective), the most team-equivalents that can work it at once (human), engineer
-   *  team-weeks, inference compute (H100e-days), tokens and rollouts. */
+  /** Research-engineer team-weeks (effective), the human team-equivalents an external evaluator puts on it (0 for the
+   *  lab's own: they come from the 'evals' need), engineer team-weeks, inference compute (H100e-days), tokens and rollouts. */
   reTW: number; maxTeams: number; engTW: number; h100eDays: number; tokens: number; rollouts: number;
 }
 
-/** Work of one suite of `depth` on version `v` (its FLOP per token sets the compute). */
-export function evalCost(s: GameStateV2, v: Pick<ModelVersion, 'fpt'>, depth: EvalDepth, by: Evaluator = 'self'): EvalCost {
+/** The model's 50% time horizon in hours as the lab believes it: the last suite's measured horizon, else the horizon of
+ *  its believed level (the one the run forecast shows; never the hidden true h50Of). */
+export const believedH50Hours = (s: GameStateV2, v: ModelVersion): number => measuredHorizonH(v) ?? policyOf(s, v, true).h50Min / 60;
+/** Rollout length in task-hours: the believed horizon × EVAL_SPAN, at least an hour. */
+const evalTaskHours = (s: GameStateV2, v: ModelVersion) => Math.max(1, believedH50Hours(s, v) * EVAL_SPAN);
+
+/** Research-engineer team-weeks of one suite of `depth` (the work; evaluators' own staff included). */
+const evalReTW = (depth: EvalDepth) => EVAL_DEPTHS[depth].staffWeeks / RE_UNIT_HEADS;
+
+/** Work of one suite of `depth` on version `v` (its FLOP per token and believed horizon set the compute). */
+export function evalCost(s: GameStateV2, v: ModelVersion, depth: EvalDepth, by: Evaluator = 'self'): EvalCost {
   const D = EVAL_DEPTHS[depth];
   const rollouts = SUITE_BENCHMARKS * D.rollouts;
-  const tin = EVAL_TOKENS.input * D.tokMult;
-  const tout = EVAL_TOKENS.output * D.tokMult;
+  const hours = evalTaskHours(s, v);
+  const tin = EVAL_TOKENS_PER_HOUR.input * hours * D.tokMult;
+  const tout = EVAL_TOKENS_PER_HOUR.output * hours * D.tokMult;
   const fpt = flopPerToken(s, v);
   const h100eDays = (rollouts * fpt * (tin / U_PREFILL + tout / U_DECODE)) / PEAK_FLOPS / 86400;
-  const staff = by === 'self' ? D.staff : EXT_EVAL_STAFF;
-  return { reTW: D.staffWeeks / RE_UNIT_HEADS, maxTeams: staff / RE_UNIT_HEADS, engTW: D.engTW, h100eDays, tokens: rollouts * (tin + tout), rollouts };
+  return { reTW: evalReTW(depth), maxTeams: by === 'self' ? 0 : EXT_EVAL_STAFF / RE_UNIT_HEADS, engTW: D.engTW, h100eDays, tokens: rollouts * (tin + tout), rollouts };
 }
 
 const evalsOf = (s: GameStateV2) => (s.player.models.evals ??= []);
@@ -113,13 +125,12 @@ function dropEval(s: GameStateV2, t: EvalTask) {
   }
 }
 
-/** Human research-engineer team-equivalents one of the lab's suites can use today: its depth's staff in effective
- *  team-equivalents (the analysis lag, research/20 §G (c): a pass is a small team's 1–3 weeks, so AI labour frees
- *  people but does not shorten it), no more than its remaining work, ÷ the AI labour multiplier `m` on experiments. */
-const suiteWant = (t: EvalTask, m: number) => Math.min(EVAL_DEPTHS[t.depth].staff / RE_UNIT_HEADS, (1 - t.progress) * t.reTW * 7) / m;
+/** Human research-engineer team-equivalents one of the lab's suites asks the 'evals' need for today: its remaining work
+ *  done today (team-weeks × 7), ÷ the AI labour multiplier `m` on experiments (AI labour does part of it). */
+const suiteWant = (t: EvalTask, m: number) => ((1 - t.progress) * t.reTW * 7) / m;
 
-/** Human research-engineer team-equivalents the lab's own suites can use today (each up to its depth's staff, no more
- *  than its remaining work), given the AI labour multiplier `m` on experiments. */
+/** Human research-engineer team-equivalents the lab's own suites ask for today (each its remaining work done today),
+ *  given the AI labour multiplier `m` on experiments. */
 export function evalReDemand(s: GameStateV2, m: number): number {
   let d = 0;
   for (const t of evalsOf(s)) {
@@ -137,13 +148,12 @@ export function evalH100eAsk(s: GameStateV2, m: number, reHuman = Infinity): num
   let left = reHuman;
   for (const t of ordered(s)) {
     if (t.progress >= 1 || t.h100eDays <= 0) continue;
-    const v = versionById(s, t.versionId);
     let dp: number;
     if (t.by === 'self') {
       const x = Math.min(left, suiteWant(t, m));
       left -= x;
       dp = t.reTW > 0 ? (x * m) / 7 / t.reTW : 1;
-    } else dp = EXT_EVAL_STAFF / RE_UNIT_HEADS / 7 / Math.max(1e-9, evalCost(s, v ?? { fpt: 0 }, t.depth).reTW);
+    } else dp = EXT_EVAL_STAFF / RE_UNIT_HEADS / 7 / Math.max(1e-9, evalReTW(t.depth));
     h += Math.min(dp, 1 - t.progress) * t.h100eDays;
   }
   return h;
@@ -176,7 +186,7 @@ export function evalsDay(s: GameStateV2, ctx: SystemCtx, reHuman: number, m: num
         left -= h;
         dp = t.reTW > 0 ? (h * m) / 7 / t.reTW : 1;
       } else {
-        dp = EXT_EVAL_STAFF / RE_UNIT_HEADS / 7 / Math.max(1e-9, evalCost(s, v, t.depth).reTW);
+        dp = EXT_EVAL_STAFF / RE_UNIT_HEADS / 7 / Math.max(1e-9, evalReTW(t.depth));
       }
       dp = Math.min(dp, 1 - t.progress);
       if (t.h100eDays > 0) dp = Math.min(dp, pool / t.h100eDays);
@@ -250,15 +260,14 @@ export function autoEvaluate(s: GameStateV2) {
 }
 
 /** Days a new suite of `depth` would take at today's rates (readout: the Blueprint's ready date, the gate's preview):
- *  its research-engineer work at what the 'evals' need could give it (up to the depth's staff in effective
- *  team-equivalents: at full staffing basic 7, full 14, deep ≈ 21 days). */
+ *  its research-engineer work at what the 'evals' need could give it (up to its whole remaining work done today). */
 export function evalDaysEstimate(s: GameStateV2, depth: EvalDepth): number {
-  const D = EVAL_DEPTHS[depth];
+  const reTW = evalReTW(depth);
   const m = evalM(s);
-  const max = D.staff / RE_UNIT_HEADS / m;
+  const want = (reTW * 7) / m;
   // SR-21: what the safety needs list would give one more suite at its place in the order (heads → team-equivalents).
-  const h = Math.min(max, needRoom(s, 'evals', max * RE_UNIT_HEADS) / RE_UNIT_HEADS);
-  return h > 0 ? Math.max(1, Math.ceil((D.staffWeeks / RE_UNIT_HEADS) / ((h * m) / 7) - 1e-9)) : Infinity;
+  const h = Math.min(want, needRoom(s, 'evals', want * RE_UNIT_HEADS) / RE_UNIT_HEADS);
+  return h > 0 ? Math.max(1, Math.ceil(reTW / ((h * m) / 7) - 1e-9)) : Infinity;
 }
 /** Days the framework's capability assessment adds to a release today (0 when it asks for none; readout, at most a year
  *  when no research engineer is free for evals). */
@@ -278,7 +287,7 @@ export interface EvalTaskView {
   binds: 'engineers' | 'researchEngineers' | 'compute';
   /** Days to finish each part at today's rates (Infinity = not advancing). */
   reDays: number; engDays: number; computeDays: number;
-  /** Research-engineer team-equivalents on it today (human; the lab's own suites) and the most it can use. */
+  /** Research-engineer team-equivalents on it today (human; the lab's own suites) and what it asks for (its remaining work done today). */
   reNow: number; reMax: number;
   etaDays: number;
 }
@@ -297,7 +306,7 @@ export function evalQueueView(s: GameStateV2): EvalTaskView[] {
     const want = t.by === 'self' ? suiteWant(t, m) : 0;
     const h = t.by === 'self' ? Math.min(share, want) : 0;
     share -= h;
-    const reTW = t.by === 'self' ? t.reTW : evalCost(s, v ?? { fpt: 0 }, t.depth).reTW;
+    const reTW = t.by === 'self' ? t.reTW : evalReTW(t.depth);
     const rate = t.by === 'self' ? (h * m) / 7 : EXT_EVAL_STAFF / RE_UNIT_HEADS / 7;
     const left = 1 - t.progress;
     const rem = left * reTW;
@@ -314,7 +323,7 @@ export function evalQueueView(s: GameStateV2): EvalTaskView[] {
     return {
       id: t.id, versionId: t.versionId, name: v?.name ?? t.versionId, depth: t.depth, by: t.by, why: t.why, progress: t.progress,
       reTW: t.reTW, engTW: t.engTW, h100eDays: t.h100eDays, aiShare: t.by === 'self' ? jobAiShare(s, 'suite') : 0, ...(waiting ? { waiting } : {}), binds, reDays, engDays, computeDays,
-      reNow: h, reMax: t.by === 'self' ? EVAL_DEPTHS[t.depth].staff / RE_UNIT_HEADS / m : 0, etaDays: Math.max(reDays, computeDays, engDays),
+      reNow: h, reMax: want, etaDays: Math.max(reDays, computeDays, engDays),
     };
   });
 }
