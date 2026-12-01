@@ -11,7 +11,7 @@
 //   model starts from its parent's estimate moved and widened (no reading), and a stream day moves the prior and the
 //   readings by the predicted change, keeping the floor; (6) the tests-vs-real-use gap is computed from the channels
 //   (release tests as read vs live monitors de-biased); (7) MASK_SD is the closed form of the published retrain ranges;
-//   (8) the DL5 hook widens a kind's floor.
+//   (8) the C3 risk (DL5) widens a kind's floor.
 // Cost: four newGames, 10 game days, the day-400 fixture read once, closed forms; ~5–8 CPU-s. Tier: quick and full.
 import { readFileSync } from 'node:fs';
 import { Rng } from '../../src/engine/rng';
@@ -24,6 +24,7 @@ import { deserialize } from '../../src/engine/v2/core/save';
 import { alignOf, aligned } from '../../src/engine/v2/safety/align';
 import { testGapView } from '../../src/engine/v2/safety/alignmentEvals';
 import { BELIEF_CHANNEL_CAP, beliefFromEvidence, channelSums, deBiased, priorBelief, settled, streamed, withReading } from '../../src/engine/v2/safety/beliefs';
+import { lineRisk } from '../../src/engine/v2/safety/blindSpots';
 import { familyPenalty, penaltyBelief, takeReading } from '../../src/engine/v2/safety/detection';
 import { MASK_SD } from '../../src/engine/v2/safety/instruments';
 import { measuredOom } from '../../src/engine/v2/safety/oversight';
@@ -125,10 +126,11 @@ const item = (o: number, noise: number, pHat: number, sdP: number, source = 'sui
 {
   const s = deserialize(readFileSync(join(FIXTURE_DIR, 'day400.json'), 'utf8'));
   let n = 0, worst = 0, items = 0;
-  for (const m of Object.values(s.player.safety.models)) for (const t of TRAIT_IDS) {
+  for (const [id, m] of Object.entries(s.player.safety.models)) for (const t of TRAIT_IDS) {
     const b = m.beliefs[t];
-    const r = settled(b);
-    const rr = settled(r);
+    const risk = lineRisk(s, s.player.models.versions.find((v) => v.id === id)!); // named-unchecked blind spots (DL5, C3)
+    const r = settled(b, risk);
+    const rr = settled(r, risk);
     worst = Math.max(worst, Math.abs(r.est - b.est), Math.abs(r.sd - b.sd), Math.abs(rr.est - r.est), Math.abs(rr.sd - r.sd));
     n++;
     items += b.evidence.length;
@@ -165,7 +167,7 @@ const item = (o: number, noise: number, pHat: number, sdP: number, source = 'sui
   check(!!row && Math.abs(row.test - 0.11) < 1e-3 && Math.abs(row.real - 0.6) < 1e-3 && row.ratio > 5 && g.gHi >= row.ratio, 'H9 (6) the gap compares the release tests as read with the live monitors de-biased, and widens the band', JSON.stringify(row));
 }
 
-// ───────────────────────────── (7) MASK_SD; (8) the DL5 hook ─────────────────────────────
+// ───────────────────────────── (7) MASK_SD; (8) the C3 risk ─────────────────────────────
 {
   const [v0, v1] = RETRAIN_VISIBLE, [d0, d1] = RETRAIN_TRUE;
   const ea = 1 - (v0 + v1) / 2, ea2 = ((1 - v0) ** 3 - (1 - v1) ** 3) / (3 * (v1 - v0));
@@ -175,7 +177,7 @@ const item = (o: number, noise: number, pHat: number, sdP: number, source = 'sui
   const ev = Array.from({ length: 10 }, (_, i) => item(0.2, 0.05, 0.8, 0.05, 'suite/WB', i));
   const plain = beliefFromEvidence({ est: 0.2, sd: 0.3 }, ev);
   const named = beliefFromEvidence({ est: 0.2, sd: 0.3 }, ev, (c) => (c === 'WB' ? { f: 0.75, relSd: 0.3 } : undefined));
-  check(named.sd > plain.sd * 1.5 && named.est > plain.est && deBiased(ev[0]).y === 0.25, 'H9 (8) the DL5 hook: a named, unchecked blind spot on a kind lowers its p̂ and widens its floor', `${plain.est.toFixed(3)} ± ${plain.sd.toFixed(3)} → ${named.est.toFixed(3)} ± ${named.sd.toFixed(3)}`);
+  check(named.sd > plain.sd * 1.5 && named.est > plain.est && deBiased(ev[0]).y === 0.25, 'H9 (8) the C3 risk: a named, unchecked blind spot on a kind lowers its p̂ and widens its floor', `${plain.est.toFixed(3)} ± ${plain.sd.toFixed(3)} → ${named.est.toFixed(3)} ± ${named.sd.toFixed(3)}`);
 }
 
 // ───────────────────────────── (9) clamped readings are censored ─────────────────────────────
