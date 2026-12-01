@@ -192,6 +192,8 @@ Primary sources only (memory: primary sources). One Sonnet-high agent, ~60 min, 
 
 - **E1 yes**: external evaluators stay a fixed human team (outside review as policy friction).
 - **D3 yes**: remove the three research nodes that only unlock data mix presets (codeMath, scienceData, multimodal).
+- **D3 amended (designer, 2026-12-01)**: the multimodal node stays (it also gates product tools, P06 and P22); only its preset unlock goes. codeMath and scienceData are removed.
+- **U01 (designer, 2026-12-01)**: subliminal trait transfer's presence is again raised by synthetic data, now ×(1 + 0.5 × the base's synthetic share relative to the old preset's), up to ×1.5 (built in T5).
 - **D4 yes**: the lab's own AI staff work counts as fresh experience for continual learning (§3).
 
 - **R1 decisions (designer, 2026-12-01, from design/data/R1-sources.md)**:
@@ -216,6 +218,6 @@ Primary sources only (memory: primary sources). One Sonnet-high agent, ~60 min, 
 | T3 stream | dt-stream | Sonnet high | merged 4c89cd9b; AI staff work = all AI staff FTE × 2000 h/yr (D4); a version without a base uses fpt/2 as N; start cap ≈ 9% of pool |
 | T4 data removal | dt-data | Opus high (c) | merged; one stock, fQ / domain mix / quality toggle gone, S5 per source, hazard −0.2433 OOM BIO/CYBER, expert data on suites, one licence ($2B/T placeholder); reference base G unchanged, RefBot bases +0.08–0.11 OOM from 2026 (fQ drag gone); note C:/tmp/dataspec/T4-data.md |
 | T5 stock | dt-stock | Opus high (b) | running (web 100T +7%/yr, capped rephrasing, usage split, licence [D], wall readout) |
-| T6–T8 | | | waiting (T6 after T5; T7 after T3 + T5; T8 last). Open designer questions: multimodal node (gates products, P06, P22), U01 synthetic presence ×1.5 |
+| T6–T8 | | | waiting (T6 after T5; T7 after T3 + T5; T8 last). |
 
 Merge plan: each task branch merges into `dataspec`; one checkpoint run (asked first) before `dataspec` → master.
