@@ -39,7 +39,8 @@ import { internalFleets } from '../departments/agents';
 import { workContext, type CapSlot } from '../departments/workfit';
 import type { GameStateV2, ModelVersion, SystemCtx, TraitId } from '../types';
 import { clamp01, flagNum, setFlag, versionById } from './common';
-import { actCapability, autonomyOf, dispositionOf, internalOversight, recordInternalIncident, siteOf } from './incidents';
+import { actCapability, autonomyOf, dispositionOf, recordInternalIncident, siteOf } from './incidents';
+import { internalOversight, TRUTH } from './safetyView';
 import { containment } from './techniques';
 import { versionOom } from './oversight';
 import { safetyAgentVersion, safetyFleet } from './agents';
@@ -109,7 +110,7 @@ export function itemTerms(s: GameStateV2, v: ModelVersion, act: CovertActId, sha
 
 /** Fill a per-item act's oversight terms (block, catch at AI share `share` of the work, oversight, rate). */
 export function withOversight(s: GameStateV2, v: ModelVersion, t: CovertTerms, share: number): CovertTerms {
-  const o = internalOversight(s, v, t.apparent, clamp01(share));
+  const o = internalOversight(s, TRUTH, v, t.apparent, clamp01(share));
   const open = oversightOpen(s, v);
   const block = o.block * open;
   const c = o.catch * open;
@@ -140,7 +141,7 @@ export function dayTerms(s: GameStateV2, v: ModelVersion, act: CovertActId, usag
   const attempts = Math.min(0.5, def.kappa * disposition * capability * opportunity);
   const sev = def.floor + def.span * capability * af;
   if (attempts <= 0 || !withCatch) return { ...zero, opportunity, attempts, block, sev };
-  const c = internalOversight(s, v, apparent).catch * open;
+  const c = internalOversight(s, TRUTH, v, apparent).catch * open;
   const oversight = 1 - (1 - block) * (1 - c);
   return { act, versionId: v.id, apparent, disposition, capability, opportunity, attempts, block, catch: c, oversight, rate: attempts * (1 - oversight), sev };
 }
@@ -400,7 +401,7 @@ export function rollFleetCovert(s: GameStateV2, ctx: SystemCtx): void {
     if (!(u < t0.attempts)) continue;
     const v = versionById(s, t0.versionId);
     if (!v) continue;
-    const t = { ...t0, catch: internalOversight(s, v, t0.apparent).catch * oversightOpen(s, v) };
+    const t = { ...t0, catch: internalOversight(s, TRUTH, v, t0.apparent).catch * oversightOpen(s, v) };
     noteCovert(s, ctx, v, t, covertOutcome(t, u), covertDraw(s, `${k}:sev`));
   }
 }

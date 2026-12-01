@@ -488,22 +488,3 @@ export function containAtAsi(s: GameStateV2): number {
   return containment(s, oomOfLevel(s.hidden.timeline, LEVEL_KNOTS[6]), !!controlOn(dep), false);
 }
 
-/**
- * Model v3 E6 hook for internal oversight (E4 successor pull, E7 covert acts in R&D): how well the lab oversees model
- * v's internal work on acts of `trait`, as MODEL-V3 §11.3's oversight_k = 1 − (1 − block)(1 − catch). block = AG07
- * containment on the internal fleet (at v's capability); catch = the internal catch roll's probability (monitors and
- * tools, human review falling with v's gap above expert humans, control-layer deferral). Every term reads capability
- * gaps in OOM (safety/oversight.ts), none the research multiplier. `aiShare` = the AI share of the work overseen (human
- * review covers the rest): the lab's R&D by default; E7's sabotage of safety work passes the AI share of safety work.
- * Engine only (true traits and levels).
- */
-export function internalOversight(s: GameStateV2, v: ModelVersion, trait: TraitId = 'SCHEME', aiShare = aiRdShare(s)): { oversight: number; block: number; catch: number; monitor: number; human: number; controlMiss: number } {
-  const dep = s.player.deployments.find((d) => d.channel === 'internal' && d.versionId === v.id && d.status !== 'withdrawn')
-    ?? s.player.deployments.find((d) => d.channel === 'internal' && d.status !== 'withdrawn');
-  const block = dep ? deploymentContain(s, v, dep) : 0;
-  const monitor = monitoringCatch(s, aligned(s, v), trait);
-  const human = reviewOn(dep) ? reviewCatch(s) * (1 - aiShare) * humanReviewFactor(s, v) : 0; // RF-S11: at its staffing
-  const controlMiss = underControl(s) ? controlProtocol(undefined, labControlSetting(s)).missMult : 1;
-  const c = 1 - (1 - monitor) * (1 - human) * controlMiss;
-  return { oversight: 1 - (1 - block) * (1 - c), block, catch: c, monitor, human, controlMiss };
-}

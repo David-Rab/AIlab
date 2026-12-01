@@ -9,7 +9,7 @@ import { agentSplitShare, agentVersion, fleetMonitor, monitorBudget, monitorVers
 import { measuredDomainOf } from '../models/labs';
 import type { AgentUse, ControlSetting, Deployment, GameStateV2, ModelVersion, TraitId } from '../types';
 import { actTable, type ActRow, type ActTable } from './actTable';
-import { believedMonitorCatch } from './believedOversight';
+import { BELIEF } from './safetyView';
 import { RED_FLAG_TRAITS, versionById } from './common';
 import { beliefHi } from './detection';
 import { frameworkOf, worldHighL } from './framework';
@@ -113,7 +113,7 @@ export function productGuardRows(s: GameStateV2): ProductGuardRow[] {
     const name = PRODUCT_DEFS[d.channel]?.name ?? d.channel;
     const prev = out.find((r) => r.key === key);
     if (prev) { prev.ids.push(d.id); prev.names.push(name); continue; }
-    const t = actTable(s, { deploymentId: d.id }, true);
+    const t = actTable(s, { deploymentId: d.id }, BELIEF);
     const mon = t?.site.monitorParts;
     const cg = guardOf(d, 'control');
     out.push({
@@ -164,7 +164,7 @@ export function stopSteps(s: GameStateV2, t: ActTable, actId: string): StopSteps
   const deferred = Math.max(0, 1 - b - monitor - human - through);
   const trait = actTrait(s, v, actId);
   const strength = fleetMonitor(s, v, trait, true);
-  const det = site.internal ? believedMonitorCatch(s, v, trait) / Math.max(1e-9, 0.5 + 0.5 * strength) : 0;
+  const det = site.internal ? BELIEF.monitorCatch(s, v, trait) / Math.max(1e-9, 0.5 + 0.5 * strength) : 0;
   const jobs = staffJobRows(s).filter((j) => j.running && j.modelId === v.id && j.watcher);
   return {
     actId, act: r.name, stopRate: r.stopRate, blocked: b, monitor, human, deferred, through,

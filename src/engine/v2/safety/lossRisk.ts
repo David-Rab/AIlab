@@ -27,12 +27,10 @@ import { COVERT_ACTS, CONTROL, DANGER_ACTS, FOOTHOLD, MISUSE } from '../../../da
 import { computeOnlineOf } from '../compute/power';
 import { internalFleets } from '../departments/agents';
 import { bestMeasuredVersion } from '../models/labs';
-import { believedRdShare } from '../departments/workfit';
 import type { Foothold, GameStateV2, ModelVersion, TraitId } from '../types';
 import { clamp01, sigmoid, versionById } from './common';
 import { actTable, type ActTable } from './actTable';
-import { believedInternalOversight } from './believedOversight';
-import { copyF } from './control';
+import { BELIEF, copyF, internalOversight } from './safetyView';
 import { footholdsOf, isActive, lineageOf } from './footholds';
 import { misalignmentEstimate, misalignmentSd } from './traits';
 import { alignOf } from './align';
@@ -75,7 +73,7 @@ export function thetaCdf(s: GameStateV2, x: number): number {
 function fleetTable(s: GameStateV2, v: ModelVersion): ActTable | undefined {
   const d = s.player.deployments.find((x) => x.channel === 'internal' && x.status !== 'withdrawn');
   const fl = internalFleets(s).find((f) => f.v.id === v.id);
-  return d && fl ? actTable(s, { deploymentId: d.id, versionId: v.id, usage: fl.usage }, true) : undefined;
+  return d && fl ? actTable(s, { deploymentId: d.id, versionId: v.id, usage: fl.usage }, BELIEF) : undefined;
 }
 
 /** Agent pool share of the installed fleet (hidden compute grows inside it; control.ts controlStep). */
@@ -134,7 +132,7 @@ function pLoss(s: GameStateV2, m: number, sd: number, k: number): number {
 /** Loss-of-control risk of model v (believed only: beliefs, measured levels, believed safeguards, known footholds,
  *  the table's expected unfound ones, the published prior on θ). Never reads s.hidden or true traits. */
 export function modelLossRisk(s: GameStateV2, v: ModelVersion, m: LossMods = {}): LossRisk {
-  const o = believedInternalOversight(s, v, CONTROL.trait, believedRdShare(s)); // UB-2: the measured AI share of R&D work
+  const o = internalOversight(s, BELIEF, v, CONTROL.trait); // UB-2: BELIEF reads the measured AI share of R&D work
   const known = m.noFootholds ? { F: 0, reach: 0 } : knownFootholds(s, v);
   const unfound = m.noFootholds ? { F: 0, reach: 0 } : unfoundFootholds(s, v);
   const reach = Math.min(FOOTHOLD.reachMax, 1 - (1 - known.reach) * (1 - unfound.reach));
@@ -204,8 +202,8 @@ export function unstoppedHarmPerYear(s: GameStateV2): { harm: number; acts: numb
   };
   for (const d of s.player.deployments) {
     if (d.status === 'withdrawn') continue;
-    if (d.channel !== 'internal') { visit(actTable(s, { deploymentId: d.id }, true)); continue; }
-    for (const fl of internalFleets(s)) if (fl.v.status !== 'retired') visit(actTable(s, { deploymentId: d.id, versionId: fl.v.id, usage: fl.usage }, true));
+    if (d.channel !== 'internal') { visit(actTable(s, { deploymentId: d.id }, BELIEF)); continue; }
+    for (const fl of internalFleets(s)) if (fl.v.status !== 'retired') visit(actTable(s, { deploymentId: d.id, versionId: fl.v.id, usage: fl.usage }, BELIEF));
   }
   return { harm, acts };
 }

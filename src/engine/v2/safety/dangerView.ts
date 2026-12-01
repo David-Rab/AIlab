@@ -18,7 +18,6 @@
 // model that sets it, the footholds the lab knows of, and the control layer's tax (E6).
 // SR-03: both danger readouts are the believed act table's trait rows (actTable.ts actSite + siteActs), so this view and
 // the SAFETY act table cannot drift.
-import { believedRdShare } from '../departments/workfit';
 import { controlOn, labControlSetting } from './safeguards';
 import { AGENT_USES } from '../../../data/v2/agents';
 import { DANGER_ACTS } from '../../../data/v2/danger';
@@ -29,7 +28,8 @@ import type { AgentUse, Deployment, DomainId, GameStateV2, TraitId } from '../ty
 import { TRAIT_BY_ID } from '../../../data/v2/traits';
 import { versionById } from './common';
 import { actSite, siteActs, type ActOpts, type ActRow, type ActSite } from './actTable';
-import { believedLowest, believedTerms, controlView } from './control';
+import { believedLowest, controlView, exposureTerms } from './control';
+import { BELIEF } from './safetyView';
 import { footholdView } from './footholdDetection';
 import { lossOfControlRisk, unstoppedHarmPerYear, type LossRisk } from './lossRisk';
 import { controlProtocol, oversightGap, underControl, type ControlReadout } from './oversight';
@@ -75,7 +75,7 @@ type Opts = Pick<ActOpts, 'control' | 'restrict'>;
 
 /** One site's believed acts: the believed act table's trait rows (SR-03), largest harmful rate first. */
 function readActs(s: GameStateV2, a: ActSite): DangerActRead[] {
-  return siteActs(s, a, true).map((r: ActRow) => ({
+  return siteActs(s, a, BELIEF).map((r: ActRow) => ({
     trait: r.id as TraitId, act: DANGER_ACTS[r.id as TraitId]!.act, est: r.x, disposition: r.wouldTry, domain: r.domain as DomainId, level: r.level, theta: r.theta,
     capability: r.ableTo, opportunity: r.chances, alpha: r.alpha, block: r.block, catch: r.catch, oversight: r.stopRate, attempts: r.attempts, harmful: r.unstopped,
   })).sort((a, b) => b.harmful - a.harmful);
@@ -95,7 +95,7 @@ function summed(acts: DangerActRead[]) {
 
 /** Believed danger of a product (a live external deployment). */
 function productDanger(s: GameStateV2, d: Deployment, o: Opts = {}): DangerRead | undefined {
-  const a = d.channel === 'internal' ? undefined : actSite(s, { deploymentId: d.id }, true, o);
+  const a = d.channel === 'internal' ? undefined : actSite(s, { deploymentId: d.id }, BELIEF, o);
   if (!a) return undefined;
   const { site } = a;
   const acts = readActs(s, a);
@@ -108,7 +108,7 @@ function productDanger(s: GameStateV2, d: Deployment, o: Opts = {}): DangerRead 
 
 /** Believed danger of one internal agent lane (its model at its use's horizon and compute share). */
 function laneDanger(s: GameStateV2, use: AgentUse, o: Opts = {}): DangerRead | undefined {
-  const a = actSite(s, { use }, true, o);
+  const a = actSite(s, { use }, BELIEF, o);
   if (!a) return undefined;
   const { site, d } = a;
   const acts = readActs(s, a);
@@ -229,7 +229,7 @@ export function controlReadout(s: GameStateV2): ControlRead {
     if (b) cv = { believed: Math.round(b.control * 1e4) / 1e4, versionId: b.versionId };
   }
   const v = versionById(s, cv.versionId);
-  const t = v ? believedTerms(s, v, believedRdShare(s)) : { mis: 0, oversight: 0, F: 0, exposure: 0, control: 1 };
+  const t = v ? exposureTerms(s, v, BELIEF) : { mis: 0, oEff: 0, F: 0, exposure: 0, control: 1 };
   const fv = footholdView(s);
   const w = s.hidden.timeline;
   const L = v ? measuredLOf(s, v).L : 0;
@@ -251,7 +251,7 @@ export function controlReadout(s: GameStateV2): ControlRead {
   const h = unstoppedHarmPerYear(s);
   return {
     believed: cv.believed, band: controlBand(cv.believed), versionId: v?.id, name: v?.name,
-    mis: t.mis, oversight: t.oversight, F: t.F, exposure: t.exposure,
+    mis: t.mis, oversight: t.oEff, F: t.F, exposure: t.exposure,
     monitorGapOom: g?.oom, monitorGapL: g?.levels, monitorName: mon ? (mon.id === v?.id ? `copy of ${mon.name}` : mon.name) : undefined,
     humanGapOom: oversightGap(w, L, HUMAN_REVIEW_L).oom,
     suspected: fv.suspected, located: fv.located, removed: fv.removed,

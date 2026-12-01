@@ -20,6 +20,7 @@ import { SAFEGUARD_NEED_LABEL } from '../../../data/v2/framework';
 import { agentCompute, agentVersion, monitorBudget, monitorVersion, syncInternalControl } from '../departments/agents';
 import { hypothetical, previewDeployments } from '../worldfx/productView';
 import { actTable, type ActTarget } from './actTable';
+import { BELIEF } from './safetyView';
 import { refreshFramework, requiredSafeguards, type FrameworkCandidate } from './framework';
 import { safeguardFte } from './investigations';
 import { useControl } from './oversight';
@@ -145,8 +146,8 @@ export function previewPackage(s: GameStateV2, d: Deployment): PackagePreview {
   const stops: PackagePreview['stops'] = [];
   const site = siteOf(s, d);
   if (site) {
-    const t0 = actTable(s, site, true);
-    const t1 = actTable(cur, site, true);
+    const t0 = actTable(s, site, BELIEF);
+    const t1 = actTable(cur, site, BELIEF);
     for (const r of t0?.rows ?? []) {
       const r1 = t1?.rows.find((x) => x.id === r.id);
       if (r1) stops.push({ act: r.name, before: r.stopRate, after: r1.stopRate });
