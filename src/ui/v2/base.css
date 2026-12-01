@@ -84,6 +84,7 @@ button { font: inherit; color: inherit; }
 .tipcard-rows { margin-top: 6px; border-top: 1px solid var(--line); padding-top: 6px; display: grid; gap: 2px; }
 .tipcard-row { display: flex; justify-content: space-between; gap: 16px; }
 .tipcard-row > span:last-child { font-family: var(--mono); }
+.tipcard-row > span:last-child.tipcard-text { font-family: inherit; text-align: right; }
 .tipcard-foot { margin-top: 8px; color: var(--text-3); font-size: 11.5px; font-style: italic; }
 .term { border-bottom: 1px dotted var(--accent); color: #bcd8ff; cursor: help; }
 .has-tip { cursor: help; }

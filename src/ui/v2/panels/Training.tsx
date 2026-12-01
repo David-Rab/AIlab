@@ -284,7 +284,7 @@ function Prediction({ s, kind, card, err, gains }: { s: GameStateV2; kind: Kind;
           { label: `${refName} today`, value: standing(g.now, mk) },
           { label: 'This run (best guess)', value: standing(g.mid, mk) },
           { label: 'This run, 90% range', value: `${F.dLevel(g.next[0] - g.now)} to ${F.dLevel(g.next[1] - g.now)} levels` },
-          { label: 'Measured on', value: `${mk.test}${mk.standIn ? ' (stand-in)' : ''}` },
+          { label: 'Measured on', value: mk.test },
         ] : []} footer={<>{mk.fact}. Bars sit on the job scale: the median expert and the best human doing this job.{g && !g.measured ? ` ${refName} has no own fit in this skill yet: its nearest measured relative's.` : ''}</>}>
           What this run should give in {DOMAIN_WORD[d]}, from what you believe about your know-how and what your evals measured.
         </TipCard>
@@ -346,10 +346,10 @@ function startOptions(s: GameStateV2): StartOpt[] {
   const m = s.player.models;
   const canBase = unlocked(s, 'baseRuns');
   const bases = [...m.bases].reverse().slice(0, 2);
-  const out: StartOpt[] = [{ id: 'new', label: 'New base', kind: 'base', patch: {}, ...(canBase ? {} : { locked: 'New base models unlock later in the game (Act 2)' }) }];
+  const out: StartOpt[] = [{ id: 'new', label: 'New base', kind: 'base', patch: {}, ...(canBase ? {} : { locked: 'New base models unlock later in the game' }) }];
   for (const b of bases) out.push({ id: `post:${b.id}`, label: `Use ${b.name} (pretrained ${shortDate(s, b.day)})`, kind: 'post', patch: { baseId: b.id } });
   const lb = m.bases[m.bases.length - 1];
-  out.push({ id: 'continue', label: 'Continue', kind: 'continue', patch: { baseId: lb?.id ?? '' }, ...(canBase && lb ? {} : { locked: canBase ? 'No base model to continue' : 'Continued pretraining unlocks with new base models (Act 2)' }) });
+  out.push({ id: 'continue', label: 'Continue', kind: 'continue', patch: { baseId: lb?.id ?? '' }, ...(canBase && lb ? {} : { locked: canBase ? 'No base model to continue' : 'Continued pretraining unlocks with new base models' }) });
   out.push({ id: 'distill', label: 'Distil', kind: 'distill', patch: {}, ...(bestTeacher(s) ? {} : { locked: 'No model to distil from' }) });
   return out;
 }

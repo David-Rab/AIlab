@@ -6,6 +6,7 @@
 import { ECON, REGIONS, SECTORS, SECTOR_BY_ID, USE_ANCHORS, type UseAnchor } from '../../../data/v2/sectors';
 import { SECTOR_WORK } from '../../../data/v2/serving';
 import type { DomainId, GameStateV2, RegionId, SectorId, SectorState } from '../types';
+import { levelOfG } from '../models/capability';
 import { worldMix, type WorldMix } from './mix';
 import { sectorSpendParts } from './revenue';
 import { SECTOR_COG, billedTokensPerWorkHour, sectorTheta, tokenGrowth, wagePerHour } from './serving';
@@ -124,7 +125,7 @@ function readSector(s: GameStateV2, mix: WorldMix, r: RegionId, sid: SectorId): 
     spend: sp.spend,
     price: m.price, buyerCost: m.pCost,
     work: {
-      weights: SECTOR_COG[sid].w, physW, H: work.H, v: work.v, horizon: work.horizon, theta: sectorTheta(s.hidden.timeline, sid), bestFit: bestFit === -Infinity ? 0 : bestFit,
+      weights: SECTOR_COG[sid].w, physW, H: work.H, v: work.v, horizon: work.horizon, theta: levelOfG(s.hidden.timeline, sectorTheta(s.hidden.timeline, sid)), bestFit: bestFit === -Infinity ? 0 : levelOfG(s.hidden.timeline, bestFit),
       tokWork: billedTokensPerWorkHour(tokenGrowth(s)),
     },
     providers,

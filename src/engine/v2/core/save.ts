@@ -24,7 +24,7 @@ export const SCHEMA_REV = 132;
 /** The oldest save that loads: a save below it is refused. */
 export const MIN_SCHEMA_REV = SCHEMA_REV;
 /** What the player is told when a save is older than MIN_SCHEMA_REV. */
-export const OLD_SAVE_MESSAGE = 'This save is from an older version of the game and can no longer be loaded.';
+export const OLD_SAVE_MESSAGE = 'This save is from an older version of the game and cannot be loaded.';
 export const AUTOSAVE_KEY = 'ai27.v2.autosave';
 export const SLOT_KEYS = ['ai27.v2.slot1', 'ai27.v2.slot2', 'ai27.v2.slot3'] as const;
 /** v1 save key: the start screen offers "v1 save found: start new" (no migration). */
@@ -37,7 +37,7 @@ export function serialize(s: GameStateV2): string {
 
 export function deserialize(json: string): GameStateV2 {
   const raw = JSON.parse(json) as Record<string, unknown>;
-  if (raw.version !== 2) throw new Error(`not a v2 save (version ${String(raw.version)})`);
+  if (raw.version !== 2) throw new Error(`unsupported save file (version ${String(raw.version)})`);
   const rev = Number(raw.schemaRev ?? 0);
   if (!(rev >= MIN_SCHEMA_REV)) throw new Error(OLD_SAVE_MESSAGE);
   if (rev > SCHEMA_REV) throw new Error(`save is from a newer build (schemaRev ${rev} > ${SCHEMA_REV})`);

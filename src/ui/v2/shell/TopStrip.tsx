@@ -143,7 +143,7 @@ function DivisionCashChip({ s }: { s: GameStateV2 }) {
           { label: 'At the review (projected)', value: F.money(v.projectedEnd, { signed: true }), tone: v.projectedEnd < 0 ? 'neg' : 'pos' },
           { label: st.tone === 'good' ? 'Within budget' : 'Over budget', value: st.short, tone: st.tone === 'good' ? 'pos' : 'neg' },
         ]}
-        body="A division of the parent: cash is what is left of the budget. Below zero the parent pays the bills (a division cannot go broke) and its later payments repay it first; at each yearly review it minds any overspend it is still covering (parent confidence, which sets the next budget)."
+        body="Cash is what is left of your budget. Below zero the parent pays the bills and repays itself from later payments; overspending lowers its confidence in you at the yearly review."
         levers={<GoBtn to={{ panel: 'finance', tab: 'owners', anchor: 'board' }} label="Budget" testId="cash.parent" />}
       />
     )}>

@@ -60,9 +60,9 @@ export const medianExpertLevel = (w: TimelineWorld): number => levelOfG(w, w.v3.
  *  sit beyond their test references, so their marks sit above 10. G_SC, Δ_bm, sd_SC are per-preset constants (sampled
  *  uses ai2027's), public reference values, not draws. The tooltip facts are the test standing that sources the score's
  *  reference: test, fact, model and the 2025 frontier's z (SKILL_TESTS; a skill without a test: the standing its
- *  reference implies, z_CODE − δ_d·TOP_SD, SKILL_MARK_STANDINS, standIn). The engine keeps both: tests for the measured
+ *  reference implies, z_CODE − δ_d·TOP_SD, SKILL_MARK_STANDINS). The engine keeps both: tests for the measured
  *  score, jobs for the work fit and the bar marks. */
-export interface SkillMarks { median: number; best: number; z: number; test: string; fact: string; model: string; standIn: boolean }
+export interface SkillMarks { median: number; best: number; z: number; test: string; fact: string; model: string }
 const jobMemo = new WeakMap<TimelineWorld['v3'], Record<DomainId, number>>();
 export function skillMarks(w: TimelineWorld, d: DomainId): SkillMarks {
   let rd = jobMemo.get(w.v3);
@@ -73,7 +73,7 @@ export function skillMarks(w: TimelineWorld, d: DomainId): SkillMarks {
   const z = sourced ? sourced.z : SKILL_TEST_CODE.z - (shift / w.v3.dBM) * TOP_SD;
   const best = w.v3.gSC + rd[d] * w.v3.dBM - shift;
   const at = (g: number) => clamp(levelOfG(w, g), 0, 15);
-  return { median: at(best - w.v3.dBM), best: at(best), z, test: t.test, fact: t.fact, model: t.model, standIn: !sourced || d === 'SOCIAL' || d === 'MEDIA' };
+  return { median: at(best - w.v3.dBM), best: at(best), z, test: t.test, fact: t.fact, model: t.model };
 }
 /** Inverse of λ on [0, 15): the effective compute at display level L (the smallest G with λ(G) ≥ L; λ is increasing
  *  there). L ≥ 15 returns the ASI point, L ≤ 0 the G where the first slope reaches 0. */

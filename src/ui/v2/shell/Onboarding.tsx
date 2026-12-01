@@ -70,9 +70,9 @@ const STEPS: Step[] = [
   { id: 'runs', act: 1, target: '[data-nav=blueprint]', title: 'Train your first model', body: <>A starter run is ready. Every option shows what it pushes, so try one change and watch the arrows.</>, when: (s) => !s.player.models.runs.some((r) => r.kind === 'post' && r.startDay >= 0), action: { label: 'Open Next run', go: { panel: 'blueprint' }, test: 'firstRun' } },
   { id: 'why', act: 1, target: '[data-test=cash]', title: 'Hover for why, click to go', body: <>Hover any number to see what moved it. Click it to open the panel that changes it. Dotted words explain themselves.</> },
   { id: 'watch', act: 1, target: '#watch', title: 'Watch: what needs you', body: <>When something goes wrong, it shows up here as cause → fix, with a button to the control.</>, when: () => store.panel === 'overview' },
-  { id: 'act2', act: 2, target: '[data-nav=compute]', title: 'Act 2: the frontier race', body: <>Chips, sites and pretraining runs are open. Money starts to bind: watch the runway gauge.</> },
-  { id: 'act3', act: 3, target: '[data-nav=world]', title: 'Act 3: automation', body: <>Your AI staff now do research. The World panel shows jobs and who controls the economy.</> },
-  { id: 'act4', act: 4, target: '[data-nav=risk]', title: 'Act 4: takeoff', body: <>Progress is fast now. The Risk panel shows where catastrophe could come from.</> },
+  { id: 'act2', act: 2, target: '[data-nav=compute]', title: 'The frontier race', body: <>Chips, sites and pretraining runs are open. Money starts to bind: watch the runway gauge.</> },
+  { id: 'act3', act: 3, target: '[data-nav=world]', title: 'Automation', body: <>Your AI staff now do research. The World panel shows jobs and who controls the economy.</> },
+  { id: 'act4', act: 4, target: '[data-nav=risk]', title: 'Takeoff', body: <>Progress is fast now. The Risk panel shows where catastrophe could come from.</> },
 ];
 function currentStep(s: GameStateV2): Step | undefined {
   if ((!s.setup.tutorial && !seen(s, 'coach:replay')) || seen(s, 'coach:skip') || store.modal || store.recap || store.help) return undefined;

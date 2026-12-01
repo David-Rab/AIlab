@@ -2,7 +2,7 @@
 // built (with the economic-zones law chip, link to Powers), all 29 world technologies as compact tiles grouped in use ·
 // ramping · locked, and the moonshot control.
 import { useState } from 'react';
-import { WORLD_TECHS } from '../../../data/v2/techs';
+import { TECH_BY_ID, WORLD_TECHS } from '../../../data/v2/techs';
 import type { WorldTechDef } from '../../../data/v2/techs';
 import {
   CONTROL_DOMAINS, dateOf, fmtDate, internalVersion, LEVERAGE_THRESHOLDS, lawStatus, leverageAll, measuredDomains, techBlockerAtLevels, techGateLevels,
@@ -100,9 +100,9 @@ function TechTile({ s, t, levels, selected, onPick }: { s: GameStateV2; t: World
   const value = disc ? st.ramp : st.prog;
   const status = group === 'done' ? `in use since ${fmtDate(dateOf(s, st.discoveredDay!))}` : group === 'locked' ? `locked · ${needs}` : disc ? `ramping · ${pct(st.ramp)}` : `ramping · ${pct(st.prog)}`;
   return (
-    <Tip as="div" content={() => <TipCard title={`${t.id} ${t.name}`} value={disc ? `found ${fmtDate(dateOf(s, st.discoveredDay!))}` : pct(st.prog)} rows={[
-      { label: 'Gates', value: techGateLevels(s, t) || '—' },
-      { label: 'Prereqs', value: t.prereqs.join(', ') || '—' }, { label: 'Blocker', value: block ?? 'none', tone: block ? 'neg' : 'pos' },
+    <Tip as="div" content={() => <TipCard title={t.name} value={disc ? `found ${fmtDate(dateOf(s, st.discoveredDay!))}` : pct(st.prog)} rows={[
+      { label: 'Skill needed', value: techGateLevels(s, t) || '—' },
+      { label: 'Needs first', value: t.prereqs.map((p) => TECH_BY_ID[p]?.name ?? p).join(', ') || '—' }, { label: 'Blocker', value: block ?? 'none', tone: block ? 'neg' : 'pos' },
       { label: 'Ramp', value: pct(st.ramp) }, ...(t.risk ? [{ label: 'Risk', value: t.risk, tone: 'neg' as const }] : []),
       ...(st.playerProject ? [{ label: 'Your moonshot', value: pct(st.playerProject.computeShare) }] : []),
     ]} footer="Click to aim your moonshot at it." />}>

@@ -233,7 +233,7 @@ export function ModelCard({ s, v }: { s: GameStateV2; v: ModelVersion }) {
         <TipCard title={<Term id="domains">{DOMAIN_WORD[d]}</Term>} value={x !== undefined ? `${F.num(x, 1)} ± ${F.num(sd, 1)}` : 'not measured yet'} rows={[
           ...(x !== undefined ? [{ label: 'Against the job', value: standing(x, mk) }] : []),
           ...(cmp && cmpDom[d] !== undefined && x !== undefined ? [{ label: cmp.name, value: `${F.num(cmpDom[d]!, 1)} (${F.num(x - cmpDom[d]!, 1, true)})` }] : []),
-          { label: 'Measured on', value: `${mk.test}${mk.standIn ? ' (stand-in)' : ''}` },
+          { label: 'Measured on', value: mk.test },
         ]} footer={mk.fact}>
           {DOMAIN_LINE[d]}
         </TipCard>

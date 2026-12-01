@@ -98,8 +98,8 @@ function SectorCard({ x, names }: { x: SectorRead; names: (id: string) => string
           { label: 'Typical task length', value: `${wk.H} h` },
           { label: <Term id="verifiability">Verifiability</Term>, value: wk.v.toFixed(1) },
           { label: <><Term id="timeHorizon">Horizon</Term> read on</>, value: DOM_LABEL[wk.horizon] ?? wk.horizon },
-          { label: <Term id="medianExpert">Median professional θ</Term>, value: `${wk.theta.toFixed(1)} OOM` },
-          { label: <>Best offer's <Term id="fit">fit</Term></>, value: `${wk.bestFit.toFixed(1)} OOM (${gap >= 0 ? '+' : '−'}${Math.abs(gap).toFixed(1)})`, tone: gap >= 0 ? 'pos' : 'neutral' },
+          { label: 'Skill for AI to do half of it alone', value: `${wk.theta.toFixed(1)} levels` },
+          { label: <>Best offer's <Term id="fit">fit</Term></>, value: `${wk.bestFit.toFixed(1)} levels (${gap >= 0 ? '+' : '−'}${Math.abs(gap).toFixed(1)})`, tone: gap >= 0 ? 'pos' : 'neutral' },
           { label: 'Tokens per work-hour', value: tokK(wk.tokWork) },
         ]} footer="Domain weights of the cognitive work (physical part apart). Reasoning models need fewer tokens for the same work." />}>
           <span className="ws-wt" data-test="ws-worktype">
@@ -110,7 +110,7 @@ function SectorCard({ x, names }: { x: SectorRead; names: (id: string) => string
         <span className="sp" />
         <Tip content={() => <TipCard title={<Term id="binding">Binding limit</Term>} value={BIND_WORD[bind]}>{bind === 'diffusion'
           ? `Buyers are still catching up: work done by AI ${F.pct(x.A, 1)} is below 80% of its target ${F.pct(x.Astar, 1)}. Adoption grows on its own, faster with agency.`
-          : `The models' reach holds the target down, the smallest of F, K and 1 − R most: ${bind === 'capability' ? 'better coverage of this work type' : bind === 'cost' ? 'a cheaper AI work-hour (price or the person-hours it takes)' : 'lower friction (certification, policy)'} raises it.`}</TipCard>}>
+          : `The models' reach holds the target down, the smallest of feasibility, cost and 1 − friction: ${bind === 'capability' ? 'better coverage of this work type' : bind === 'cost' ? 'a cheaper AI work-hour (price or the person-hours it takes)' : 'lower friction (certification, policy)'} raises it.`}</TipCard>}>
           <span className={`ws-bind b-${bind}`} data-test="ws-binding"><Term id="binding">binding</Term> <span className="ws-bind-v">{BIND_WORD[bind]}</span></span>
         </Tip>
       </div>
@@ -130,7 +130,7 @@ function SectorCard({ x, names }: { x: SectorRead; names: (id: string) => string
         { label: <Term id="firmAdoption">Firms using AI</Term>, value: F.pct(x.firms) },
       ]}>{'Share of the sector\'s work-hours AI does. It diffuses toward the target (white tick).'}</TipCard>} />
       <div className="ws-limrow">
-        <Tip content={() => <TipCard title={<Term id="binding">Limits</Term>}>{'The target is what the models in use can do where it pays: coverage F × cost gate K × (1 − friction R) of the work, by provider share (half of it where a person must attend every hour of AI work). The tightest limit binds.'}</TipCard>}><span className="ws-limk">Limits</span></Tip>
+        <Tip content={() => <TipCard title={<Term id="binding">Limits</Term>}>{'The target is what the models in use can do (feasibility), where it pays (cost) and where rules allow (friction), weighted by provider share. The tightest limit binds.'}</TipCard>}><span className="ws-limk">Limits</span></Tip>
         {lim.map((l) => (
           <Tip key={l.k} content={() => <LimitTip x={x} k={l.k} names={names} />}>
             <span className={`ws-chip ${bind === l.k ? 'bind' : ''}`} data-test={`ws-lim-${l.k}`}><Term id={l.term}>{l.k}</Term> <span className="num">{F.pct(l.v)}</span></span>
@@ -162,22 +162,22 @@ function AdoptRow({ test, label, v, mark, anchor, text, tip }: { test: string; l
 function LimitTip({ x, k, names }: { x: SectorRead; k: 'capability' | 'cost' | 'friction'; names: (id: string) => string }) {
   const top = x.providers.slice(0, 4);
   if (k === 'capability') return (
-    <TipCard title={<Term id="feasibility">Feasibility F</Term>} value={F.pct(x.F)} rows={[
+    <TipCard title={<Term id="feasibility">Feasibility</Term>} value={F.pct(x.F)} rows={[
       { label: <>Cognitive work: share-weighted <Term id="coverage">coverage</Term></>, value: F.pct(x.Fcog) },
       ...(x.work.physW > 0 ? [{ label: `Physical work (${F.pct(x.work.physW)}), robot-bound`, value: F.pct(x.Fphys) }] : []),
       ...top.map((p) => ({ label: `${names(p.key)} (share ${F.pct(p.share)})`, value: F.pct(p.cover) })),
     ]}>{'What the models this sector uses can do on its own, by their customer share.'}</TipCard>
   );
   if (k === 'cost') return (
-    <TipCard title={<Term id="costGate">Cost gate K</Term>} value={F.pct(x.K)} rows={[
+    <TipCard title={<Term id="costGate">Cost gate</Term>} value={F.pct(x.K)} rows={[
       { label: <Term id="aiWorkHourCost">Cost of an AI work-hour (mix)</Term>, value: usd(x.buyerCost) },
       { label: 'Price per work-hour (mix)', value: usd(x.price) },
       { label: 'Wage', value: usd(x.wage) },
       ...top.map((p) => ({ label: `${names(p.key)}: ${usd(p.buyerCost)}`, value: F.pct(p.gate) })),
-    ]}>{'σ(ln(wage ÷ cost of an AI work-hour) / 0.7), by provider share: 50% at cost = wage.'}</TipCard>
+    ]}>{'How much cheaper an AI work-hour is than the wage, by provider share: half the work pays at equal cost.'}</TipCard>
   );
   return (
-    <TipCard title={<Term id="friction">Friction R</Term>} value={F.pct(x.R)} rows={[{ label: '1 − R', value: F.pct(1 - x.R) }]}>
+    <TipCard title={<Term id="friction">Friction</Term>} value={F.pct(x.R)} rows={[{ label: 'Left after friction', value: F.pct(1 - x.R) }]}>
       {'Licensing, bans, unions and incidents in this sector and region. (A product certified here, through a harness, lowers friction for its own buyers only.)'}
     </TipCard>
   );
