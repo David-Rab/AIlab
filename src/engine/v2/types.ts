@@ -67,6 +67,15 @@ export type AgendaId =
 export type FindingId = string;
 /** Technique ids are defined in data/v2/techniques.ts; each belongs to one agenda and one tool family. */
 export type TechniqueId = string;
+/** Safety rework (SPEC-RESEARCH §2.10): a programme is an agenda as the player sees it; an item is an owned instrument,
+ *  method or safeguard (data/v2/safetyItems.ts; ids are the old technique ids). A blind spot is a failure mode a
+ *  discovery names (the U-modes until SPEC-DIALS decides which survive). */
+export type ProgrammeId = AgendaId;
+export type ItemId = string;
+export type BlindSpotId = UModeId;
+/** Instrument kinds (concept 3). Real-use logs are what safeguards' monitors see in deployment: the reasoning-reading
+ *  and internals instruments read through a monitor (detection.ts runtimeMonitoring). */
+export type InstrumentKind = 'tests' | 'reasoning' | 'internals' | 'logs' | 'formal';
 /** Tool families for detection (§3.5.6): behavioural evals, CoT monitors, white-box, oracle/formal. */
 export type ToolFamily = 'BB' | 'COT' | 'WB' | 'OR';
 
@@ -830,6 +839,7 @@ export interface SafProjectState {
 export type CapStage = 'ideation' | 'small' | 'scale' | 'test' | 'adopting' | 'failed';
 /** A candidate idea found by ideation. Its true effect is never stored: it is recomputed from the world seed, the
  *  project, the generation and the candidate number (models/research.ts candidateTruth), so nothing hidden is saved. */
+export type CandidateSource = 'human' | 'ai';
 export interface Candidate {
   /** Candidate number within the project (the hash key of its hidden draw). */
   k: number;
@@ -843,6 +853,9 @@ export interface Candidate {
   /** Taste of the scientists who found it (model v3 V3: the team's E[max(human, AI)] taste, a Strong team without AI = 1);
    *  for lines its research input per idea. */
   q: number;
+  /** Safety rework (SPEC-RESEARCH §2.10): who proposed it and the AI share of its test work (visible). Not read yet. */
+  src?: CandidateSource;
+  ai?: number;
   /** Belief about its small-scale effect (project unit; OOM for stack effects): mean and sd. */
   mu: number;
   sd: number;
@@ -1112,7 +1125,7 @@ export interface SafetyDept {
   requiredMethods?: TechniqueId[];
 }
 
-/** SR-10: one reading in a disagreement: instrument kind (instruments.ts InstrumentKind), family, reading, its noise. */
+/** SR-10: one reading in a disagreement: instrument kind (InstrumentKind), family, reading, its noise. */
 export interface DisagreementSide { kind: string; family: ToolFamily; reading: number; noise: number; day: number }
 /** SR-10: two independent instruments read the same trait of the same model outside each other's ranges. */
 export interface Disagreement { day: number; model: string; trait: TraitId; a: DisagreementSide; b: DisagreementSide }
@@ -1235,6 +1248,43 @@ export type FindingType = 'TECH' | 'EVAL' | 'DISC' | 'DEAD' | 'NEG' | 'SPILL' | 
  *  measured misbehaviour rate; believed level of the trait / found it). A gap is evidence the player reads; it feeds
  *  beliefs only through the job's own result (nothing true is stored here). */
 export interface SafJobResult { aiShare: number; spot: number; expected: number; observed?: number }
+
+/** Safety rework (SPEC-RESEARCH §2.10): one owned instrument, method or safeguard (SafetyDept.items[id]). */
+export interface OwnedItem {
+  id: ItemId;
+  version: number;
+  day: Day;
+  /** The lab's estimate from its tests (believed): mean and sd. */
+  est: number;
+  estSd: number;
+  /** Engine-only, like the stacks' true effects. */
+  truth: number;
+  /** Engine-only: the item was adopted from a rigged test. */
+  rigged?: boolean;
+  /** The model it was built on / last ported on, and that model's OOM. */
+  built: { on: string | null; oom: number };
+  /** AI share, spot-checks, expected vs observed of the project that built it. */
+  tested: SafJobResult;
+  /** Instruments: cumulative training pressure against it and the version it was last trained against. */
+  trainedAgainst?: number;
+  trainedAgainstOn?: string | null;
+  /** Instruments and methods: last validation and the trust evidence. */
+  measured?: ValidationResult | null;
+  trust?: InstrumentTrust;
+}
+
+/** One finished safety project in the results log (SafetyDept.results). */
+export interface ResultRecord {
+  id: string;
+  programme: ProgrammeId;
+  node: string;
+  item?: ItemId;
+  version?: number;
+  outcome: 'adopted' | 'gaveUp' | 'discovery' | 'spill';
+  day: Day;
+  published: boolean;
+  job: SafJobResult;
+}
 
 export interface FindingRecord {
   id: FindingId;

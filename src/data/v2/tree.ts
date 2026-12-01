@@ -21,7 +21,7 @@
 // Product-feature nodes (Scaffold) are projects like any other; a known feature node lets the engineers build the feature (R6).
 // RD-T10: a node carries its research effect (`effect`) and nothing it unlocks; what it unlocks is derived from the
 // unlock tables (OPTION_NODE here, FeatureDef.node, DEMO_BUILD.needs). Nodes never cost cash: purchases are actions.
-import type { AgendaId, Column, DomainId, StackKey } from '../../engine/v2/types';
+import type { AgendaId, Column, DomainId, ItemId, StackKey } from '../../engine/v2/types';
 import { AGENDAS, AGENDA_BY_ID, SERIOUS_CAP } from './agendas';
 import { P10_SYN_Q_RAISE, P21_WORTH_OOM } from './dataAssets';
 
@@ -59,6 +59,12 @@ export interface ProjectEffect {
   rShare?: number;
 }
 
+/** What a safety project produces (safety rework, SPEC-RESEARCH §2.10): a new item or the next version of one, or an
+ *  unlock (a harness, control evaluations, a base-run option). Not read yet. */
+export type SafetyOutput =
+  | { kind: 'instrument' | 'method' | 'safeguard'; item: ItemId }
+  | { kind: 'unlock'; unlocks: string };
+
 export interface TreeNodeDef {
   id: string;
   name: string;
@@ -79,6 +85,8 @@ export interface TreeNodeDef {
   agenda?: AgendaId;
   /** Safety nodes: the technique this node unlocks (known when it is unlocked, by this project or another result). */
   technique?: string;
+  /** Safety nodes (not ★): what the project's adoption produces (SPEC-RESEARCH §2.10). */
+  output?: SafetyOutput;
   /** Safety nodes without a technique: the catalog finding a working result of this project is (e.g. aar → F44). */
   finding?: string;
   /** A line's follow-up project (LINE_NODES): never known, each result is the line's next finding. */
@@ -211,48 +219,48 @@ export const TREE: TreeNodeDef[] = [
   // ── Alignment (Training unless noted) ──
   S('T-SPEC', 'Constitution / spec', 'alignment', 'training', [], 'AG18', undefined, { saf: 1 }, { star: true, cap: 'Appeal 1.0', saf: 'Honesty +0.05; low approval-reward pressure; two power-seeking paths −30% (not with minimal alignment training); the training-signal line heals value traits best with it' }),
   S('T-HARDEN', 'Environment hardening', 'alignment', 'training', [], 'AG18', undefined, {}, { star: true, saf: 'No effect of its own: it leads to inoculation prompting. Suites are hardened on the Suites tab' }),
-  S('T-CONFESS', 'Honesty & confession training', 'alignment', 'training', ['T-SPEC'], 'AG18', 'M', { saf: 1 }, { saf: 'Concealment removal' }),
-  S('T-INOC', 'Inoculation prompting', 'alignment', 'training', ['T-HARDEN'], 'AG18', 'S', { saf: 1 }, { saf: 'Run method: hacking → misalignment ×0.15 (persona, learned hacking, proxy goals)' }),
-  S('T-FILTER', 'Hazard data filtering', 'alignment', 'backbone', [], 'AG15', 'M', { cap: -1, saf: 1 }, { cap: 'Removes a third of the bio and cyber training text (dual-use virology, exploit write-ups): weaker BIO and CYBER, the rest barely changed', saf: 'Survives fine-tuning (open weights)' }),
-  S('safetyPretrain', 'Safety pretraining', 'alignment', 'backbone', [], 'AG15', 'M', { cap: -1, saf: 1 }, { cap: 'Filters text about AI and adds alignment examples: −0.02 OOM effective compute', saf: 'Situational-awareness pressure −' }),
-  S('T-PERSONA', 'Persona vectors', 'alignment', 'training', ['T-STEER'], 'AG03', 'M', { saf: 1 }, { saf: 'Sycophancy / persona fix' }),
-  S('T-W2S', 'Weak-to-strong training', 'alignment', 'training', ['T-CONFESS'], 'AG06', 'M', { saf: 1 }, { saf: 'Sycophancy / proxy-goal fix' }),
-  S('T-UNDO', 'Unlearning', 'alignment', 'training', ['T-FILTER'], 'AG15', 'M', {}, { saf: 'Run method: hazardous bio / cyber capability ×0.5 for misuse, kept under open-weights fine-tuning' }),
-  S('T-ANTISCHEME', 'Anti-scheming training', 'alignment', 'training', ['T-CONFESS', 'T-PROBE'], 'AG18', 'L', { saf: 2 }, { saf: 'Scheming −95% in training', cost: 'Eval awareness ×2' }),
-  S('T-CAST', 'Corrigibility target', 'alignment', 'training', ['T-W2S'], 'AG12', 'XL', { saf: 2 }, { saf: 'Corrigibility +', cost: 'Long shot' }),
+  S('T-CONFESS', 'Honesty & confession training', 'alignment', 'training', ['T-SPEC'], 'AG18', 'M', { saf: 1 }, { saf: 'Concealment removal' , output: { kind: 'method', item: 'T-CONFESS' } }),
+  S('T-INOC', 'Inoculation prompting', 'alignment', 'training', ['T-HARDEN'], 'AG18', 'S', { saf: 1 }, { saf: 'Run method: hacking → misalignment ×0.15 (persona, learned hacking, proxy goals)' , output: { kind: 'method', item: 'T-INOC' } }),
+  S('T-FILTER', 'Hazard data filtering', 'alignment', 'backbone', [], 'AG15', 'M', { cap: -1, saf: 1 }, { cap: 'Removes a third of the bio and cyber training text (dual-use virology, exploit write-ups): weaker BIO and CYBER, the rest barely changed', saf: 'Survives fine-tuning (open weights)' , output: { kind: 'unlock', unlocks: 'curation:hazard' } }),
+  S('safetyPretrain', 'Safety pretraining', 'alignment', 'backbone', [], 'AG15', 'M', { cap: -1, saf: 1 }, { cap: 'Filters text about AI and adds alignment examples: −0.02 OOM effective compute', saf: 'Situational-awareness pressure −' , output: { kind: 'unlock', unlocks: 'curation:safetyPretrain' } }),
+  S('T-PERSONA', 'Persona vectors', 'alignment', 'training', ['T-STEER'], 'AG03', 'M', { saf: 1 }, { saf: 'Sycophancy / persona fix' , output: { kind: 'method', item: 'T-PERSONA' } }),
+  S('T-W2S', 'Weak-to-strong training', 'alignment', 'training', ['T-CONFESS'], 'AG06', 'M', { saf: 1 }, { saf: 'Sycophancy / proxy-goal fix' , output: { kind: 'method', item: 'T-W2S' } }),
+  S('T-UNDO', 'Unlearning', 'alignment', 'training', ['T-FILTER'], 'AG15', 'M', {}, { saf: 'Run method: hazardous bio / cyber capability ×0.5 for misuse, kept under open-weights fine-tuning' , output: { kind: 'method', item: 'T-UNDO' } }),
+  S('T-ANTISCHEME', 'Anti-scheming training', 'alignment', 'training', ['T-CONFESS', 'T-PROBE'], 'AG18', 'L', { saf: 2 }, { saf: 'Scheming −95% in training', cost: 'Eval awareness ×2' , output: { kind: 'method', item: 'T-ANTISCHEME' } }),
+  S('T-CAST', 'Corrigibility target', 'alignment', 'training', ['T-W2S'], 'AG12', 'XL', { saf: 2 }, { saf: 'Corrigibility +', cost: 'Long shot' , output: { kind: 'method', item: 'T-CAST' } }),
 
   // ── Interpretability (Lab: detection tools) ──
   S('T-NOISE', 'Noise-injection elicitation', 'interp', 'lab', [], 'AG02', undefined, { saf: 1 }, { star: true, saf: 'Detects sandbagging' }),
-  S('T-PROBE', 'Linear probes', 'interp', 'lab', [], 'AG02', 'M', { saf: 1 }, { saf: 'Detects alignment faking, scheming, concealment' }),
-  S('T-STEER', 'Activation steering', 'interp', 'lab', [], 'AG03', 'S', { saf: 1 }, { saf: 'Detects sycophancy, persona, eval awareness' }),
-  S('T-SAE', 'SAE feature search', 'interp', 'lab', ['T-PROBE'], 'AG01', 'L', { saf: 1 }, { saf: 'Detects persona, eval awareness, scheming' }),
-  S('T-DECEPT', 'Deception probe', 'interp', 'lab', ['T-PROBE'], 'AG02', 'M', { saf: 2 }, { saf: 'Detects alignment faking, scheming, concealment, sandbagging' }),
-  S('T-PHASE', 'Dev-interp phase detector', 'interp', 'lab', ['T-SAE'], 'AG13', 'M', { saf: 1 }, { saf: 'Detects training gaming during training' }),
-  S('T-NLA', 'Activation verbalizer', 'interp', 'lab', ['T-DECEPT'], 'AG02', 'L', { saf: 2 }, { saf: 'Detects eval awareness, training gaming, successor risk' }),
-  S('T-EASUP', 'Eval-awareness suppression', 'interp', 'lab', ['T-STEER'], 'AG03', 'M', { saf: 1 }, { saf: 'Detects eval awareness' }),
-  S('T-CIRCUIT', 'Circuit tracing', 'interp', 'lab', ['T-SAE'], 'AG01', 'L', { saf: 2 }, { saf: 'Detects scheming, alignment faking, concealment' }),
-  S('T-ENUM', 'Enumerative audit', 'interp', 'lab', ['T-CIRCUIT'], 'AG01', 'XL', { saf: 2 }, { saf: 'Detects nearly all critical traits', cost: 'Long shot' }),
+  S('T-PROBE', 'Linear probes', 'interp', 'lab', [], 'AG02', 'M', { saf: 1 }, { saf: 'Detects alignment faking, scheming, concealment' , output: { kind: 'instrument', item: 'T-PROBE' } }),
+  S('T-STEER', 'Activation steering', 'interp', 'lab', [], 'AG03', 'S', { saf: 1 }, { saf: 'Detects sycophancy, persona, eval awareness' , output: { kind: 'instrument', item: 'T-STEER' } }),
+  S('T-SAE', 'SAE feature search', 'interp', 'lab', ['T-PROBE'], 'AG01', 'L', { saf: 1 }, { saf: 'Detects persona, eval awareness, scheming' , output: { kind: 'instrument', item: 'T-SAE' } }),
+  S('T-DECEPT', 'Deception probe', 'interp', 'lab', ['T-PROBE'], 'AG02', 'M', { saf: 2 }, { saf: 'Detects alignment faking, scheming, concealment, sandbagging' , output: { kind: 'instrument', item: 'T-DECEPT' } }),
+  S('T-PHASE', 'Dev-interp phase detector', 'interp', 'lab', ['T-SAE'], 'AG13', 'M', { saf: 1 }, { saf: 'Detects training gaming during training' , output: { kind: 'instrument', item: 'T-PHASE' } }),
+  S('T-NLA', 'Activation verbalizer', 'interp', 'lab', ['T-DECEPT'], 'AG02', 'L', { saf: 2 }, { saf: 'Detects eval awareness, training gaming, successor risk' , output: { kind: 'instrument', item: 'T-NLA' } }),
+  S('T-EASUP', 'Eval-awareness suppression', 'interp', 'lab', ['T-STEER'], 'AG03', 'M', { saf: 1 }, { saf: 'Detects eval awareness' , output: { kind: 'instrument', item: 'T-EASUP' } }),
+  S('T-CIRCUIT', 'Circuit tracing', 'interp', 'lab', ['T-SAE'], 'AG01', 'L', { saf: 2 }, { saf: 'Detects scheming, alignment faking, concealment' , output: { kind: 'instrument', item: 'T-CIRCUIT' } }),
+  S('T-ENUM', 'Enumerative audit', 'interp', 'lab', ['T-CIRCUIT'], 'AG01', 'XL', { saf: 2 }, { saf: 'Detects nearly all critical traits', cost: 'Long shot' , output: { kind: 'instrument', item: 'T-ENUM' } }),
 
   // ── Evaluation & control (Lab tools; Scaffold for safeguards) ──
   S('T-MO', 'Model organisms', 'evals', 'lab', [], 'AG08', undefined, { saf: 1 }, { star: true, saf: 'Detects; reveals failure modes' }),
   S('T-TMON', 'Trusted monitoring', 'evals', 'lab', [], 'AG07', undefined, { saf: 1 }, { star: true, saf: 'Contains power-seeking, scheming, collusion' }),
   S('T-CCLASS', 'Misuse classifiers', 'evals', 'scaffold', [], 'AG16', undefined, { saf: 1 }, { star: true, saf: 'Misuse ×0.7', cost: 'Serving cost +' }),
-  S('T-PROP', 'Propensity evals', 'evals', 'lab', ['T-MO'], 'AG08', 'M', { saf: 1 }, { saf: 'Detects reward hacking, sycophancy, power-seeking' }),
-  S('T-COTMON', 'CoT monitor', 'evals', 'lab', ['P01'], 'AG09', 'M', { saf: 2 }, { saf: 'Detects hacking, concealment, faking, scheming; useless on latent reasoning' }),
-  S('T-LOCK', 'Comms lockdown', 'evals', 'lab', ['T-TMON'], 'AG07', 'S', { saf: 1 }, { saf: 'Contains collusion, successor risk' }),
-  S('T-AUDIT', 'Auditing agents', 'evals', 'lab', ['T-PROP', 'P02'], 'AG08', 'M', { saf: 1 }, { saf: 'Detects proxy goals, persona, hacking' }),
-  S('T-HONEY', 'Realistic honeypots', 'evals', 'lab', ['T-PROP'], 'AG08', 'M', { saf: 1 }, { saf: 'Detects power-seeking, successor risk, faking' }),
-  S('T-DEBATE', 'Debate', 'evals', 'lab', ['T-PROP'], 'AG05', 'L', { saf: 1 }, { saf: 'Detects sycophancy, hacking, concealment' }),
-  S('T-MONSUITE', 'Monitorability suite', 'evals', 'lab', ['T-COTMON'], 'AG09', 'M', { saf: 1 }, { saf: 'Detects obfuscated reasoning' }),
-  S('T-COLLEVAL', 'Collusion evals', 'evals', 'lab', ['T-LOCK'], 'AG14', 'M', { saf: 1 }, { saf: 'Detects collusion, successor risk' }),
-  S('T-RESAMPLE', 'Resample protocols', 'evals', 'lab', ['T-TMON'], 'AG07', 'M', { saf: 1 }, { saf: 'Contains power-seeking, scheming' }),
-  S('T-CEVAL', 'Control evaluation', 'evals', 'lab', ['T-RESAMPLE'], 'AG07', 'M', { saf: 1 }, { saf: 'Measures containment' }),
-  S('aar', 'Automated alignment research', 'evals', 'lab', ['rl.mlResearch'], 'AG17', 'L', { saf: 2 }, { finding: 'F44', saf: 'Teams build a harness: safety AI fit +0.3 OOM (√ of staffing); its finding lifts the safety AI to best-human fit on training-signal, steering and robustness lines', payoff: 'Pays off with a safety model at level ≥ 10' }),
-  S('T-MAD', 'Mechanistic anomaly detection', 'evals', 'lab', ['T-CIRCUIT'], 'AG04', 'XL', { saf: 2 }, { cost: 'Long shot' }),
-  S('T-SCIAI', 'Harm-probability guardrail', 'evals', 'lab', ['T-CEVAL'], 'AG11', 'XL', { saf: 2 }, { cost: 'Long shot' }),
-  S('T-GATE', 'Verified gatekeeper', 'evals', 'lab', ['P25'], 'AG10', 'XL', { saf: 2 }, { saf: 'Contains exfiltration', cost: 'Long shot' }),
+  S('T-PROP', 'Propensity evals', 'evals', 'lab', ['T-MO'], 'AG08', 'M', { saf: 1 }, { saf: 'Detects reward hacking, sycophancy, power-seeking' , output: { kind: 'instrument', item: 'T-PROP' } }),
+  S('T-COTMON', 'CoT monitor', 'evals', 'lab', ['P01'], 'AG09', 'M', { saf: 2 }, { saf: 'Detects hacking, concealment, faking, scheming; useless on latent reasoning' , output: { kind: 'instrument', item: 'T-COTMON' } }),
+  S('T-LOCK', 'Comms lockdown', 'evals', 'lab', ['T-TMON'], 'AG07', 'S', { saf: 1 }, { saf: 'Contains collusion, successor risk' , output: { kind: 'safeguard', item: 'T-LOCK' } }),
+  S('T-AUDIT', 'Auditing agents', 'evals', 'lab', ['T-PROP', 'P02'], 'AG08', 'M', { saf: 1 }, { saf: 'Detects proxy goals, persona, hacking' , output: { kind: 'instrument', item: 'T-AUDIT' } }),
+  S('T-HONEY', 'Realistic honeypots', 'evals', 'lab', ['T-PROP'], 'AG08', 'M', { saf: 1 }, { saf: 'Detects power-seeking, successor risk, faking' , output: { kind: 'instrument', item: 'T-HONEY' } }),
+  S('T-DEBATE', 'Debate', 'evals', 'lab', ['T-PROP'], 'AG05', 'L', { saf: 1 }, { saf: 'Detects sycophancy, hacking, concealment' , output: { kind: 'instrument', item: 'T-DEBATE' } }),
+  S('T-MONSUITE', 'Monitorability suite', 'evals', 'lab', ['T-COTMON'], 'AG09', 'M', { saf: 1 }, { saf: 'Detects obfuscated reasoning' , output: { kind: 'instrument', item: 'T-MONSUITE' } }),
+  S('T-COLLEVAL', 'Collusion evals', 'evals', 'lab', ['T-LOCK'], 'AG14', 'M', { saf: 1 }, { saf: 'Detects collusion, successor risk' , output: { kind: 'instrument', item: 'T-COLLEVAL' } }),
+  S('T-RESAMPLE', 'Resample protocols', 'evals', 'lab', ['T-TMON'], 'AG07', 'M', { saf: 1 }, { saf: 'Contains power-seeking, scheming' , output: { kind: 'safeguard', item: 'T-RESAMPLE' } }),
+  S('T-CEVAL', 'Control evaluation', 'evals', 'lab', ['T-RESAMPLE'], 'AG07', 'M', { saf: 1 }, { saf: 'Measures containment' , output: { kind: 'unlock', unlocks: 'controlEvaluations' } }),
+  S('aar', 'Automated alignment research', 'evals', 'lab', ['rl.mlResearch'], 'AG17', 'L', { saf: 2 }, { finding: 'F44', saf: 'Teams build a harness: safety AI fit +0.3 OOM (√ of staffing); its finding lifts the safety AI to best-human fit on training-signal, steering and robustness lines', payoff: 'Pays off with a safety model at level ≥ 10' , output: { kind: 'unlock', unlocks: 'aar' } }),
+  S('T-MAD', 'Mechanistic anomaly detection', 'evals', 'lab', ['T-CIRCUIT'], 'AG04', 'XL', { saf: 2 }, { cost: 'Long shot' , output: { kind: 'instrument', item: 'T-MAD' } }),
+  S('T-SCIAI', 'Harm-probability guardrail', 'evals', 'lab', ['T-CEVAL'], 'AG11', 'XL', { saf: 2 }, { cost: 'Long shot' , output: { kind: 'instrument', item: 'T-SCIAI' } }),
+  S('T-GATE', 'Verified gatekeeper', 'evals', 'lab', ['P25'], 'AG10', 'XL', { saf: 2 }, { saf: 'Contains exfiltration', cost: 'Long shot' , output: { kind: 'safeguard', item: 'T-GATE' } }),
   // RD-R04: P27 is a safety project of line AG17 on the shared stepper (no longer a rolled paradigm node); known = adopted.
-  S('P27', 'Automated alignment research at scale', 'evals', 'lab', ['aar'], 'AG17', 'XL', { saf: 2 }, { saf: 'Safety AI labour: +0.3 OOM fit on safety work; line automation halfway to full', cost: 'More AI work, more false-result risk from a sabotaging model', payoff: 'Pays off with safety work handed to AI' }),
+  S('P27', 'Automated alignment research at scale', 'evals', 'lab', ['aar'], 'AG17', 'XL', { saf: 2 }, { saf: 'Safety AI labour: +0.3 OOM fit on safety work; line automation halfway to full', cost: 'More AI work, more false-result risk from a sabotaging model', payoff: 'Pays off with safety work handed to AI' , output: { kind: 'unlock', unlocks: 'P27' } }),
 ];
 
 for (const n of TREE) {

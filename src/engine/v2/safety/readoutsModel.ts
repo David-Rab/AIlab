@@ -8,13 +8,13 @@ import { safetyLabour } from '../departments/workfit';
 import { alignmentEvalView } from './alignmentEvals';
 import { clamp01, RED_FLAG_TRAITS, versionById } from './common';
 import { believedPenalty, combineTools } from './detection';
-import { instrumentName, instrumentReads, instruments, type InstrumentKind } from './instruments';
+import { instrumentName, instrumentReads, instruments } from './instruments';
 import { CASE_WORK, INV_FTE, INV_MAX_DAYS, caseDailyWork, caseDays, caseH100e, defaultTools } from './investigations';
 import { caseComputeScale } from './lineProjects';
 import { oomOfLevel } from '../core/capScale';
 import { strengthBelieved } from './techniques';
 import { trustLine, trustOf } from './trusted';
-import type { GameStateV2, ModelVersion, TechniqueState, TraitId } from '../types';
+import type { GameStateV2, InstrumentKind, ModelVersion, TechniqueState, TraitId } from '../types';
 
 const Z90 = 1.64;
 const r3 = (x: number) => Math.round(x * 1000) / 1000;

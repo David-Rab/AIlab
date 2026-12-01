@@ -1,7 +1,7 @@
 // Safety research agendas AG01–AG18 (V2-SPEC §3.5.2, research/14 §1.2). Owner: WS2.
 // Every numeric parameter is a research/14 [D] value (R14 states there is no expert survey of per-agenda credences);
 // Compute ranges are R14's "serious programme at one frontier lab" column, `computeRef` is their midpoint.
-import type { AgendaId, Column, SafetyLatents, ToolFamily, TraitId } from '../../engine/v2/types';
+import type { AgendaId, Column, SafetyLatents, ToolFamily, TraitId, ProgrammeId, BlindSpotId } from '../../engine/v2/types';
 import { PHI_FLOP_PER_H100E_DAY } from './calibration';
 import { C_UNIT_FLOP_PER_DAY } from './workTypes';
 
@@ -197,3 +197,36 @@ export const DISAGREE_Z = 1.64;
 export const TRUST_MAX = 1.5;
 export const TRUST_EVIDENCE_CAP = 20;
 export const DISAGREE_CAP = 40;
+
+// ───────────────────── programmes (safety rework, SPEC-RESEARCH §2.13; additive until the agenda fields go) ─────────────────────
+/** A programme: an agenda as the research machine sees it. The efficacy prior becomes `odds = a/(a+b)` (the chance a
+ *  direction works, §2.2); loadings, mainLatent, oHalf / k / G / family / coverage move to the items' data
+ *  (data/v2/safetyItems.ts). */
+export interface ProgrammeDef {
+  id: ProgrammeId;
+  name: string;
+  odds: number;
+  T1: number;
+  computeNeed: number;
+  auto: number;
+  /** The line law's r_p (§2.4): prior mean per idea of a version project = r·log₁₀((M + q)/M). */
+  r: number;
+  column: Column;
+  /** Blind spots a finished frontier test of this programme can reveal (§2.6; from the DISC findings F04 F09 F24 F41). */
+  reveals: BlindSpotId[];
+  /** Shown when the programme gives up a project (from the DEAD findings F15 F33 F36). */
+  giveUpText?: string;
+}
+/** [D stand-in: no source or fit gives r_p; one value for every programme until the version projects are built (R4) and
+ *  calibrated]. */
+const LINE_R_STANDIN = 0.25;
+const REVEALS: Partial<Record<ProgrammeId, BlindSpotId[]>> = { AG01: ['U06'], AG02: ['U02'], AG08: ['U02'], AG15: ['U07'] };
+const GIVE_UP: Partial<Record<ProgrammeId, string>> = {
+  AG04: 'Explanations cannot be found efficiently (Matolcsi 2025, "Obstacles in ARC\'s agenda")',
+  AG10: 'World-model specifications are intractable for open-ended agents (ARIA pivot: TA2 dropped)',
+  AG12: 'Corrigibility is anti-natural to planning (Soares 2015; MIRI 2024)',
+};
+export const PROGRAMMES: ProgrammeDef[] = AGENDAS.map((a) => ({
+  id: a.id, name: a.name, odds: a.prior[0] / (a.prior[0] + a.prior[1]), T1: a.T1, computeNeed: a.computeNeed, auto: a.auto,
+  r: LINE_R_STANDIN, column: a.column, reveals: REVEALS[a.id] ?? [], ...(GIVE_UP[a.id] ? { giveUpText: GIVE_UP[a.id] } : {}),
+}));

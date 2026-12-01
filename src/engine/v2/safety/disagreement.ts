@@ -14,8 +14,8 @@
 //    reports what it is believed to find.
 // Readings, ranges and the trust factor are all player-visible numbers; nothing here reads hidden truth.
 import { DISAGREE_CAP, DISAGREE_Z, TRUST_EVIDENCE_CAP, TRUST_MAX } from '../../../data/v2/agendas';
-import type { BeliefEvidence, Disagreement, DisagreementSide, GameStateV2, ModelVersion, TechniqueState, ToolFamily, TraitId, TrustEvidence } from '../types';
-import { INSTRUMENT_KIND_LABEL, instrumentKind, type InstrumentKind } from './instruments';
+import type { BeliefEvidence, Disagreement, DisagreementSide, GameStateV2, InstrumentKind, ModelVersion, TechniqueState, ToolFamily, TraitId, TrustEvidence } from '../types';
+import { INSTRUMENT_KIND_LABEL, instrumentKind } from './instruments';
 import { trustOf } from './techniques';
 
 const FAMILIES: readonly ToolFamily[] = ['BB', 'COT', 'WB', 'OR'];
