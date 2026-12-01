@@ -46,12 +46,12 @@ export function endGame(s: GameStateV2, ctx: SystemCtx, id: EndingV2['id'], powe
 }
 
 /** The lab that folds yours into its own when the board removes you (CORPORATE.md §3.3): the controller is a partner
- *  with an in-house lab (finance/deals.ts affiliatedLab) that leads you (your estimate, actors/intel.ts leadDays < 0).
- *  Undefined: an ouster is just that. */
+ *  with an in-house lab (finance/deals.ts affiliatedLab) that leads you (your estimate, actors/intel.ts leadDays < 0; no
+ *  estimate is no lead). Undefined: an ouster is just that. */
 export function absorbingLab(s: GameStateV2): RivalLab | undefined {
   const c = controllerOf(s);
   const lab = c?.kind === 'partner' ? affiliatedLab(s, c.id) : undefined;
-  return lab && leadDays(s, lab.core.id).est < 0 ? lab : undefined;
+  return lab && (leadDays(s, lab.core.id)?.est ?? 0) < 0 ? lab : undefined;
 }
 
 /** Severity-5 misuse incident today (player or rival) with world-tech exposure > 0.6, then civilisation-scale with

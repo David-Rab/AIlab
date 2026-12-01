@@ -1,14 +1,14 @@
 // Pure UI selectors shared by the top strip and the Watch list (no store, no React): importable from node scripts
 // (scripts/v2/idle.ts reads the Watch list).
-import { activeRivals, dateOf, dayOfQuarter, engine, leadDays, OUSTER_BC, OUSTER_NOTICE_D, ousterPassesBelow, ousterVote, qOf, runwayOf } from '../../../engine/v2';
+import { dateOf, dayOfQuarter, engine, knownLeads, OUSTER_BC, OUSTER_NOTICE_D, ousterPassesBelow, ousterVote, qOf, runwayOf } from '../../../engine/v2';
 import type { DivisionView, GameStateV2, ProductRead, RiskSource } from '../../../engine/v2';
 import * as F from '../fmt';
 import { runwayState } from '../theme';
 import { ownerFunded } from '../../../engine/v2';
 
+/** The labs you have a lead estimate on, nearest (least ahead of them) first. */
 export function nearestRival(s: GameStateV2) {
-  const labs = [...activeRivals(s), ...(s.china.lab.core.status === 'active' ? [s.china.lab] : [])];
-  const rs = labs.map((r) => ({ id: r.core.id, name: r.core.name, ...leadDays(s, r.core.id) })).sort((a, b) => a.est - b.est);
+  const rs = knownLeads(s).map((l) => ({ id: l.lab.core.id, name: l.lab.core.name, est: l.est, sd: l.sd })).sort((a, b) => a.est - b.est);
   return { nearest: rs[0], all: rs };
 }
 /** Combined estimated P(catastrophe) and band from the risk sources (as the Risk panel combines them). */

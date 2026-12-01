@@ -85,8 +85,8 @@ export function govGoalCheck(s: GameStateV2, id: GovGoalId, since: Day): { label
     return { label: "Security level at or above the government's floor", met: s.player.security.wsl >= floor - 1e-9, detail: `level ${s.player.security.wsl.toFixed(1)} vs the floor ${floor.toFixed(1)}` };
   }
   if (id === 'lead') {
-    const est = leadDays(s, CHINA_ID).est;
-    return { label: "Still ahead of China's lab", met: est > 0, detail: `your estimated lead over China: ${Math.round(est)} days` };
+    const l = leadDays(s, CHINA_ID);
+    return { label: "Still ahead of China's lab", met: !!l && l.est > 0, detail: l ? `your estimated lead over China: ${Math.round(l.est)} days` : 'no public models to compare' };
   }
   const bad = s.player.safety.incidents.filter((i) => i.day >= since && i.severity >= 4).length;
   return { label: 'No incident of severity 4 or more this year', met: bad === 0, detail: bad === 0 ? 'none this year' : `${bad} this year` };

@@ -8,7 +8,7 @@ import { sightLimitPoint } from '../safety/sightLimit';
 import { levelOfOom, oomOfLevel } from '../safety/oversight';
 import { strengthBelieved } from '../safety/techniques';
 import { planRun, type LaunchRunParams } from '../models/runs';
-import { leadDays } from '../actors/intel';
+import { knownLeads, leadDays } from '../actors/intel';
 import type { DecisionSnapshot, GameStateV2, HiddenWorld, SignalId, TraitId } from '../types';
 
 export { production, responseCurves, RESPONSE_SCALES } from '../production/readout';
@@ -45,7 +45,8 @@ export { labHeads, marketWage, offerOf, openPositions, outsideHeads, weeklyHires
 export { RUN_PARAM_DEFAULTS, baseFromParams, postFromParams } from '../models/actions';
 export { AGAINST, FOLDED_METHODS, METHOD_BY_ID, METHODS, againstOptions, defaultMethods, methodPolicyOn, ownedMethods } from '../safety/methods';
 export { plannedSightLimit, sightGrid, sightLimit } from '../safety/sightLimit';
-export { leadDays, riskLevers, riskSources, RISK_LEVERS } from '../actors/intel';
+export { knownLeads, leadDays, riskLevers, riskSources, RISK_LEVERS } from '../actors/intel';
+export type { Lead } from '../actors/intel';
 export { raiseCeiling } from '../finance/equity';
 // WS2 safety-panel selectors (beliefs, posteriors, incidents as the player sees them). `safetyTruth` is END SCREEN ONLY.
 export { beliefView, findingRows, incidentRows, lineBadges, lineRows, riskFamilies, safetyTruth, safetyUtilisation, safetyView, techniqueRows, traitGraph, uModeCards, validationPanel } from '../safety/view';
@@ -72,7 +73,7 @@ export { automationShare, firmAdoption, remoteWorkAutomation, unemploymentChange
 export { sectorsView } from '../worldfx/sectorView';
 export type { RegionWorkRead, SectorProviderRead, SectorRead } from '../worldfx/sectorView';
 export { causeStrip } from './causes';
-export { activeRivals } from '../models/labs';
+export { activeRivals, hasPublicModel } from '../models/labs';
 export { dateOf, decimalYear, fmtDate, fmtMonth } from './time';
 
 /** Measured general level of the internal-agent version (what the player sees in the top strip). */
@@ -94,14 +95,14 @@ export function selectHidden(s: GameStateV2): HiddenWorld {
 /** Snapshot stored with each decision for the end-screen causal replay (§5.4). Mixes truth: engine use only. */
 export function decisionSnapshot(s: GameStateV2): DecisionSnapshot {
   const v = internalVersion(s);
-  const rivals = s.rivals.filter((r) => r.core.status === 'active' && r.publicModel); // F7: a lead is read on public models
-  const leadRival = rivals.length ? Math.min(...rivals.map((r) => leadDays(s, r.core.id).est)) : 0;
+  const rivals = knownLeads(s).filter((l) => l.lab.core.kind !== 'china');
+  const leadRival = rivals.length ? Math.min(...rivals.map((l) => l.est)) : 0;
   return {
     L: v?.evals.measuredL ?? bestLg(s, PLAYER_ID),
     U: sightLimitPoint(s),
     cash: s.player.finance.cash,
     leadRival,
-    leadChina: leadDays(s, 'china').est,
+    leadChina: leadDays(s, 'china')?.est ?? 0,
     misTrue: v ? misalignment(v.traitsTrue, v.uModes) : 0,
   };
 }

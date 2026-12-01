@@ -119,11 +119,12 @@ export function QuarterRecap({ s }: { s: GameStateV2 }) {
   const r = st.recap;
   if (!r) return null;
   const cashCause = causeStrip(s, 'cash', 91, 1)[0];
+  const lead0 = r.from.lead, lead1 = r.to.lead; // a lead needs a public model on both sides at both ends
   const rows: { label: ReactNode; icon: typeof ICON.L; from: string; to: string; d: number; good: boolean; note?: string }[] = [
     { label: <Term id="L">Capability</Term>, icon: ICON.L, from: F.level(r.from.L), to: F.level(r.to.L), d: r.to.L - r.from.L, good: true },
     { label: <Term id="sightLimit">Sight limit</Term>, icon: ICON.U, from: F.level(r.from.U), to: F.level(r.to.U), d: r.to.U - r.from.U, good: r.to.U >= r.from.U },
     { label: <Term id="cash">Cash</Term>, icon: ICON.cash, from: F.money(r.from.cash), to: F.money(r.to.cash), d: r.to.cash - r.from.cash, good: r.to.cash >= r.from.cash, note: cashCause ? `biggest cause: ${cashCause.source}` : undefined },
-    { label: <Term id="lead">Lead</Term>, icon: ICON.lead, from: F.lead(r.from.lead), to: F.lead(r.to.lead), d: r.to.lead - r.from.lead, good: r.to.lead >= r.from.lead },
+    ...(lead0 !== undefined && lead1 !== undefined ? [{ label: <Term id="lead">Lead</Term>, icon: ICON.lead, from: F.lead(lead0), to: F.lead(lead1), d: lead1 - lead0, good: lead1 >= lead0 }] : []),
   ];
   const gap0 = r.from.U - r.from.L;
   const gap1 = r.to.U - r.to.L;

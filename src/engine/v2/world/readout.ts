@@ -5,7 +5,7 @@
 // changes the state. A value that is not finite (a lab with no model yet, a runaway overflow) is null.
 import { lawIdsInForce, lawsInForce } from '../../../data/v2/laws';
 import { lagDays } from '../models/capability';
-import { CHINA_ID, labCore, PLAYER_ID, publicG } from '../models/labs';
+import { CHINA_ID, hasPublicModel, labCore, PLAYER_ID, publicG } from '../models/labs';
 import { decimalYear } from '../core/time';
 import { robotOutput } from '../worldfx/robots';
 import { automationShare } from '../worldfx/readouts';
@@ -65,7 +65,7 @@ export function worldReadout(s: GameStateV2): WorldReadout {
   }
   // Public values only (the public vs hidden principle): the top lab, its G and every lab's G are the latest PUBLIC models (publicG), the
   // same ones lagDays compares (F7), so the frontier lab is 0 months behind and no lab reads as ahead of it.
-  const behind = (id: LabId, leader: LabId | null) => (leader && Number.isFinite(publicG(s, id)) && Number.isFinite(topG) ? fin(lagDays(s, id, leader) / MONTH) : null);
+  const behind = (id: LabId, leader: LabId | null) => (leader && hasPublicModel(s, id) && Number.isFinite(topG) ? fin(lagDays(s, id, leader) / MONTH) : null);
   const pf = publicFrontier(s);
   const mix = worldMix(s);
   const labs: LabReadout[] = ids.map(({ id, kind }) => ({
@@ -77,7 +77,7 @@ export function worldReadout(s: GameStateV2): WorldReadout {
   let usTop: LabId | null = null;
   let usG = -Infinity;
   for (const { id, kind } of ids) if (kind !== 'china' && publicG(s, id) > usG) { usG = publicG(s, id); usTop = id; }
-  const chinaGap = ids.some((x) => x.kind === 'china') && usTop && Number.isFinite(publicG(s, CHINA_ID)) && Number.isFinite(usG) ? fin(lagDays(s, CHINA_ID, usTop) / MONTH) : null;
+  const chinaGap = ids.some((x) => x.kind === 'china') && usTop && hasPublicModel(s, CHINA_ID) && Number.isFinite(usG) ? fin(lagDays(s, CHINA_ID, usTop) / MONTH) : null;
   const L = lawsInForce(s);
   const w = s.world;
   return {
