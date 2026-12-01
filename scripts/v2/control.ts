@@ -21,7 +21,7 @@ import { resetWorkContext } from '../../src/engine/v2/departments/workfit';
 import { resolveAsi } from '../../src/engine/v2/endings/epilogue';
 import { bestPlayerVersion, internalVersion } from '../../src/engine/v2/models/labs';
 import {
-  controlStep, controlTerms, controlThreshold, controlView, copyGrowthRate, lossThreshold, storeEndCheck,
+  controlTerms, footholdGrowth, storeControl, controlThreshold, controlView, copyGrowthRate, lossThreshold, storeEndCheck,
 } from '../../src/engine/v2/safety/control';
 import { footholdFromEscape, footholdsOf, lineageOf } from '../../src/engine/v2/safety/footholds';
 import { controlDangerDelta, controlReadout } from '../../src/engine/v2/safety/dangerView';
@@ -37,6 +37,8 @@ import { alignOf } from '../../src/engine/v2/safety/align';
 
 const DOMS: DomainId[] = ['CODE', 'RSCH', 'REASON', 'AGENCY', 'SOCIAL', 'MEDIA', 'CYBER', 'BIO', 'PHYS'];
 const f3 = (x: number) => x.toFixed(3);
+/** Safety's daily footholds and outputs parts as they touch control: growth (step 6), then today's control (step 9). */
+const controlDay = (g: GameStateV2) => { footholdGrowth(g); storeControl(g); };
 const fixture = (n: string) => deserialize(readFileSync(join(FIXTURE_DIR, n), 'utf8'));
 const routine = (s: GameStateV2) => s.player.models.versions.find((x) => x.id === s.player.agents.capRoutine.versionId)!;
 const setLevel = (v: ModelVersion, L: number) => { v.Lg = L; for (const d of DOMS) v.domains[d] = L; };
@@ -124,7 +126,7 @@ function strongOversight(s: GameStateV2) {
   const n = newGame(defaultSetupV2({ seed: 4, alignment: 'medium', tutorial: false }));
   check(n.player.safety.effectiveControl.level === 1 && footholdsOf(n).length === 0, 'state: a new game starts at full control with no footholds');
   const sv = clone(s);
-  controlStep(sv, makeCtx(sv));
+  controlDay(sv);
   const lc = storeEndCheck(sv).reduce((w, x) => (x.exposure > w.exposure ? x : w));
   const view = controlView(sv);
   check(sv.player.safety.effectiveControl.level === Math.round(lc.control * 1e4) / 1e4 && view.believed === sv.player.safety.effectiveControl.believed && !('level' in view) && !('exposure' in view),
@@ -137,11 +139,11 @@ for (const fx of ['day400.json', 'day900.json']) {
   const s = fixture(fx);
   strongOversight(s); // the control layer on, so containment counts
   resetWorkContext(s);
-  // Both arms take one more daily step from the same state: footholds grow once control is low (control.ts controlStep),
+  // Both arms take one more daily step from the same state: footholds grow once control is low (safety/control.ts footholdGrowth),
   // so comparing a stepped perturbed copy with the unstepped original differs at the 1e-9 level (that was the old
   // FAIL: a TEST-BUG, not a leak; the per-perturbation readouts are identical to the last bit).
   const p = clone(s);
-  controlStep(s, makeCtx(s));
+  controlDay(s);
   const before = controlView(s);
   const r0 = controlReadout(s);
   // Hidden truth only: true tool strengths (efficacy, false validation), true masks, blind spots, true traits
@@ -156,7 +158,7 @@ for (const fx of ['day400.json', 'day900.json']) {
     v.Lg += 2;
   }
   resetWorkContext(p);
-  controlStep(p, makeCtx(p));
+  controlDay(p);
   const after = controlView(p);
   const r1 = controlReadout(p);
   check(after.believed === before.believed && after.versionId === before.versionId && r1.oversight === r0.oversight && r1.mis === r0.mis && p.player.safety.effectiveControl.level !== s.player.safety.effectiveControl.level,
@@ -173,15 +175,14 @@ for (const fx of ['day400.json', 'day900.json']) {
   const h0 = 0.1 * s.player.computeOnline * (s.player.split.routine + s.player.split.frontier); // inside the agent pool it hides in
   const hc = plant(s, 'hiddenCompute', v, h0);
   const e = storeEndCheck(s).find((x) => x.versionId === v.id)!.exposure; // growth reads the stored exposure
-  const ctx = makeCtx(s);
-  for (let d = 0; d < 30; d++) controlStep(s, ctx);
+  for (let d = 0; d < 30; d++) controlDay(s);
   const want = h0 * Math.pow(1 + CONTROL.hidCompGrowth * e * s.hidden.links.k, 30);
   const a = lab(12);
   const av = routine(a);
   for (const x of a.player.models.versions) alignOf(a, x.id).traitsTrue = { ...TRAIT_START, SCHEME: 0, POWER: 0, AF: 0, SUCC: 0, HONEST: 1, CORRIG: 1 };
   const ah = plant(a, 'hiddenCompute', av, h0);
   storeEndCheck(a);
-  for (let d = 0; d < 30; d++) controlStep(a, makeCtx(a));
+  for (let d = 0; d < 30; d++) controlDay(a);
   check(hc.size > h0 * 1.05 && Math.abs(hc.size / want - 1) < 0.05 && Math.abs(ah.size - h0) < 1e-6 * h0,
     'growth: hidden compute launches more jobs the less the lab sees (1/120 per day × E × k); an aligned fleet (E = 0) adds none',
     `30 d at E ${f3(e)}: ×${f3(hc.size / h0)} (rule ×${f3(want / h0)}); aligned ×${f3(ah.size / h0)}`);
@@ -190,7 +191,7 @@ for (const fx of ['day400.json', 'day900.json']) {
   const cv = routine(c);
   const cp = footholdFromEscape(c, c.time.day, cv, 0.4);
   const rate = copyGrowthRate(c, cp);
-  for (let d = 0; d < 30; d++) controlStep(c, makeCtx(c));
+  for (let d = 0; d < 30; d++) controlDay(c);
   check(Math.abs(cp.size - Math.pow(2, 30 * rate)) < 1e-9 && cp.size > 1.3, 'growth: an escaped copy acquires compute (×2 per 30 d at Mis 0.4, k 1, no cyber defence)',
     `30 d: ${f3(cp.size)} copies (k ${f3(c.hidden.links.k)})`);
   // Backdoor: raises exfiltration odds (its reach bypasses weight security and containment).

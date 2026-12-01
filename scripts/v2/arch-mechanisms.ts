@@ -567,7 +567,7 @@ export const MECHANISMS: Mechanism[] = [
     id: 'traitDrift', label: 'Deployment drifts traits daily', cadence: 'daily',
     what: 'The learning stream and shared memory on the internal fleet drift goals (copies and memory signal); masks decay each day.',
     inputs: ['chStream', 'chAgents', 'traits', 'masks'], outputs: ['traits', 'masks'],
-    spec: 'design/MODEL-V3.md §11.2 (S8); design/V2-SPEC.md §3.5.4', code: `${E}safety/traits.ts:traitsDailySystem`,
+    spec: 'design/MODEL-V3.md §11.2 (S8); design/V2-SPEC.md §3.5.4', code: `${E}safety/traits.ts:traitsDay; ${E}safety/daily.ts:trainingResults`,
   },
   {
     id: 'safAlloc', label: 'Safety engineers and compute by need', cadence: 'daily',
@@ -585,7 +585,7 @@ export const MECHANISMS: Mechanism[] = [
     id: 'detection', label: 'Evals and monitors update beliefs', cadence: 'daily',
     what: 'Behavioural evals (fooled by eval awareness), white-box audits, CoT reads and weekly runtime monitoring give noisy readings of traits into beliefs with ranges.',
     inputs: ['traits', 'masks', 'techniques', 'evalTasks', 'oversight'], outputs: ['beliefs'],
-    spec: 'design/MODEL-V3.md §11.5', code: `${E}safety/detection.ts:releaseReadings / runtimeMonitoring / takeReading; ${E}safety/agendas.ts:safetyResearchSystem`,
+    spec: 'design/MODEL-V3.md §11.5', code: `${E}safety/detection.ts:releaseReadings / runtimeMonitoring / takeReading; ${E}safety/daily.ts:readings`,
   },
   {
     id: 'validation', label: 'Validation measures instrument reliability', cadence: 'daily',
@@ -609,7 +609,7 @@ export const MECHANISMS: Mechanism[] = [
     id: 'incidents', label: 'Danger formula makes incidents', cadence: 'daily',
     what: 'Per product and internal fleet, each act\'s rate = disposition × capability × opportunity × (1 − oversight); caught acts are internal incidents, the rest reach customers or stay silent.',
     inputs: ['traits', 'domainLevels', 'deployments', 'servedTokens', 'oversight', 'aiLabour'], outputs: ['incidents'],
-    spec: 'design/MODEL-V3.md §11.3', code: `${E}safety/incidents.ts:incidentsSystem / deploymentRows / fireIncident`,
+    spec: 'design/MODEL-V3.md §11.3', code: `${E}safety/incidents.ts:rollSiteActs / deploymentRows / fireIncident; ${E}safety/daily.ts:harm`,
     note: 'Replaces V2-SPEC §3.5.10\'s κ·x^1.5 hazard (MODEL-V3 §15).',
   },
   {
@@ -622,7 +622,7 @@ export const MECHANISMS: Mechanism[] = [
     id: 'footholds', label: 'Footholds grow when control slips', cadence: 'daily',
     what: 'Symptoms of hidden footholds can be seen and cases remove them; once effective control is low, footholds grow toward loss of control.',
     inputs: ['footholds', 'covertActs', 'oversight', 'cases', 'wsl'], outputs: ['footholds', 'effectiveControl', 'hiddenCompute'],
-    spec: 'design/MODEL-V3.md §11.4', code: `${E}safety/footholdDetection.ts:footholdsStep; ${E}safety/control.ts:controlStep`,
+    spec: 'design/MODEL-V3.md §11.4', code: `${E}safety/footholdDetection.ts:footholdsStep; ${E}safety/control.ts:footholdGrowth / storeControl`,
   },
   {
     id: 'exfil', label: 'Capable schemers can escape', cadence: 'daily',
@@ -646,7 +646,7 @@ export const MECHANISMS: Mechanism[] = [
     id: 'framework', label: 'Framework rules hold releases, runs', cadence: 'daily',
     what: 'Rules triggered by measured levels or believed traits require safeguards and evidence; the framework applies its package; what stays unmet holds deploys or frontier runs. Overrides cost safety morale.',
     inputs: ['chFramework', 'measuredLevels', 'beliefs', 'deployments'], outputs: ['frameworkHolds', 'deployments', 'morale'],
-    spec: 'design/archive/RD-AUDIT/SAFETY-REDESIGN.md §3.8 (SR-19)', code: `${E}safety/packages.ts:frameworkSystem; ${E}safety/framework.ts:refreshFramework`,
+    spec: 'design/archive/RD-AUDIT/SAFETY-REDESIGN.md §3.8 (SR-19)', code: `${E}safety/daily.ts:rulesAndRestraint; ${E}safety/framework.ts:refreshFramework`,
     note: 'Not in MODEL-V3 (whose §10 has an eval policy only); specified in the archived safety redesign.',
   },
   {

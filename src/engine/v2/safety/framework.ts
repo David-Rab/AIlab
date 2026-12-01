@@ -8,9 +8,9 @@
 //              external deployment serves nobody while held (productUsageMult 0). Training holds: frontier (base / post)
 //              runs cannot start and running ones pause (models/runs.frontierPaused); research experiments keep their
 //              compute (HOLD, designer decision 2026-11-23).
-//   package    RF-S13: before the holds are refreshed each day, the framework applies its "Meet my framework" package
-//              to live deployments a triggered rule asks safeguards of (safety/packages.ts autoApplyPackages, which also
-//              holds the daily frameworkSystem); a hold remains for what the package cannot meet (evidence: an eval suite,
+//   package    RF-S13: before the holds are refreshed each day (safety's daily step, safety/daily.ts rulesAndRestraint),
+//              the framework applies its "Meet my framework" package to live deployments a triggered rule asks safeguards
+//              of (safety/packages.ts autoApplyPackages); a hold remains for what the package cannot meet (evidence: an eval suite,
 //              an external evaluation) or a part the player removed afterwards.
 //   override   explicit, per rule and version; its consequences are stated in the preview and applied as stated
 //              (safety morale, one red flag).
@@ -179,7 +179,7 @@ export function requiredSafeguards(s: GameStateV2, d: Deployment): Set<Framework
   return out;
 }
 
-/** Frontier training is held by the framework today (the stored holds, refreshed daily by frameworkSystem). */
+/** Frontier training is held by the framework today (the stored holds, refreshed by safety's daily step and read by runs the next day). */
 export const trainingHeld = (s: GameStateV2) => (s.player.safety.framework?.holds ?? []).some((h) => h.target === 'training');
 
 const holdKey = (h: Pick<FrameworkHold, 'ruleId' | 'versionId' | 'target' | 'depId'>) => `${h.ruleId}|${h.versionId}|${h.target}|${h.depId ?? ''}`;

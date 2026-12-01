@@ -14,9 +14,9 @@ import { AGENDA_IDS } from '../../src/data/v2/agendas';
 import { defaultSetupV2, newGame } from '../../src/engine/v2/core/init';
 import { act, makeCtx } from '../../src/engine/v2/core/loop';
 import { expectedObservation, familyPenalty, kindBase, read, readingSigma, runtimeMonitoring, takeReading } from '../../src/engine/v2/safety/detection';
-import { safetyResearchSystem } from '../../src/engine/v2/safety/agendas';
+import { readings } from '../../src/engine/v2/safety/daily';
 import { watchStrength } from '../../src/engine/v2/safety/acts';
-import { applyRunToTraits } from '../../src/engine/v2/safety/traits';
+import { applyRunToTraits, readFinishedRuns } from '../../src/engine/v2/safety/traits';
 import { TRAIT_BY_ID, TRAIT_IDS } from '../../src/data/v2/traits';
 import { fireFinding } from '../../src/engine/v2/safety/findings';
 import { goodhartTrain } from '../../src/engine/v2/safety/traits';
@@ -305,7 +305,7 @@ const day900 = () => deserialize(readFileSync(join(FIXTURE_DIR, 'day900.json'), 
 
 // ───────────────────────────── H10: training results → traits on safety's step ─────────────────────────────
 // Constructed on a new game with no release gate (the case where a version could be used the day it is made): a post
-// run finished by the runs system (40) is logged with no traits; safety's step (safetyResearch, 70) sets the version's
+// run finished by the runs system (40) is logged with no traits; safety's step (order 75; its step 2 reads the log) sets the version's
 // alignment from the log entry, the same as applying the run itself, exactly once. Then one day ticked with probes at
 // every system boundary: no released version lacks its alignment entry at any point, and after safety's step every
 // version has one; the version made today is released the next day.
@@ -330,14 +330,14 @@ const day900 = () => deserialize(readFileSync(join(FIXTURE_DIR, 'day900.json'), 
   check(nv?.status === 'evaluating', 'H10 with no release gate a version made today stays in evaluation until safety has set its traits', nv?.status);
   const twin = deserialize(serialize(s));
   applyRunToTraits(twin, makeCtx(twin), r, versionById(twin, r.resultId)!);
-  safetyResearchSystem.run(s, ctx);
+  readFinishedRuns(s, ctx); // safety's step 2 reads the log (the traits' own day, mask decay, would move the twin comparison)
   const al = s.player.safety.models[nv!.id];
   const want = twin.player.safety.models[nv!.id];
   check(!!al && JSON.stringify(al.traitsTrue) === JSON.stringify(want.traitsTrue) && JSON.stringify(al.masks) === JSON.stringify(want.masks)
     && al.blindSpots.join() === want.blindSpots.join() && s.player.safety.cursors.runs === n0 + 1,
     'H10 safety\'s step sets the version\'s alignment from the log entry, as applying the run itself does (traits, masks, U-modes; cursor moved)');
   const once = JSON.stringify([al.traitsTrue, al.masks, al.blindSpots]);
-  safetyResearchSystem.run(s, ctx);
+  readFinishedRuns(s, ctx);
   check(JSON.stringify([al.traitsTrue, al.masks, al.blindSpots]) === once, 'H10 a log entry is applied once (a second step leaves the version as it was)');
   // One played day on the built state: probes between the systems.
   const r2 = launch();
@@ -349,7 +349,7 @@ const day900 = () => deserialize(readFileSync(join(FIXTURE_DIR, 'day900.json'), 
     },
   });
   const day0 = s.time.day;
-  tick(s, { extraSystems: [41, 46, 51, 61, 63].map((o) => probe(o, false)).concat([71, 76, 200].map((o) => probe(o, true))), skip: ['endings'] });
+  tick(s, { extraSystems: [41, 46, 51, 61, 63, 71].map((o) => probe(o, false)).concat([76, 200].map((o) => probe(o, true))), skip: ['endings'] });
   const v2 = versionById(s, r2.resultId);
   check(!!v2 && v2.day === day0 + 1 && gaps.length === 0, 'H10 a version made today: no released version without traits at any system boundary, and every version has its entry after safety\'s step', gaps.join('; '));
   check(v2?.status === 'evaluating', 'H10 the new version is still in evaluation at the end of its day', v2?.status);
@@ -382,12 +382,12 @@ const day900 = () => deserialize(readFileSync(join(FIXTURE_DIR, 'day900.json'), 
   markRead(s, safetyInputs(s), 'evals');
   runEvalSuite(s, ctx, v.id, 'self', 'full');
   const a0 = n('suite/BB');
-  safetyResearchSystem.run(s, ctx);
+  readings(s, ctx);
   const a1 = n('suite/BB');
-  safetyResearchSystem.run(s, ctx);
+  readings(s, ctx);
   check(a1 === a0 + 1 && n('suite/BB') === a1, 'H8 a finished evaluation gives one release reading, then none until the next', `${a0} -> ${a1} -> ${n('suite/BB')}`);
   runEvalSuite(s, ctx, v.id, 'evalIndep', 'full');
-  safetyResearchSystem.run(s, ctx);
+  readings(s, ctx);
   check(n('external/BB') === 1 && n('suite/BB') === a1, 'H8 an outside evaluator\'s evaluation is its own reading (external)');
   // Live monitor: depth = coverage.
   const iv = internalVersion(s)!;

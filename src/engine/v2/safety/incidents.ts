@@ -10,16 +10,13 @@
 // customer or public incidents on products, silent ones inside the lab (`uncaughtInternal`). Severity rises with
 // capability × opportunity per copy. Incidents are the main visible proxy of hidden traits: the player sees `apparent`
 // and severity; `trueSource` stays hidden.
-import { disclosureStep } from './responses';
 import { ACTS, type ActId } from '../../../data/v2/danger';
 import { internalVersion } from '../models/labs';
-import type { Deployment, EngineSystem, GameStateV2, Incident, ModelVersion, RngLike, SystemCtx, TraitId } from '../types';
+import type { Deployment, GameStateV2, Incident, ModelVersion, RngLike, SystemCtx, TraitId } from '../types';
 import { versionById } from './common';
 import { internalFleets } from '../departments/agents';
-import { covertOutcome, rollFleetCovert } from './covert';
+import { covertOutcome } from './covert';
 import { covertDraw, landOutcome } from './outcomes';
-import { footholdsStep } from './footholdDetection';
-import { controlStep } from './control';
 import { escapeTerms, misuseActs, siteOf, siteStop, stopActOf, traitActs, usageOf, type ActTerms } from './acts';
 import { TRUTH } from './safetyView';
 import { stopAt } from './stop';
@@ -78,7 +75,10 @@ export function coverUpDiscovery(s: GameStateV2): number {
   return s.player.policies.whistleblowerChannel ? 0.05 : 0.1;
 }
 
-function tickTimers(s: GameStateV2, ctx: SystemCtx, rng: RngLike) {
+/** Public timers of undecided incidents (SPEC-HARM §2.12 step 8): a timer that runs out leaks the incident; a covered-up
+ *  one is found by insiders with coverUpDiscovery (one draw on the 'incidents' stream) or else resolves. */
+export function tickTimers(s: GameStateV2, ctx: SystemCtx): void {
+  const rng = ctx.rng('incidents');
   for (const inc of s.player.safety.incidents) {
     if (inc.publicTimerDays === undefined) continue;
     if (inc.status !== 'open' && inc.status !== 'investigating' && inc.status !== 'covered') {
@@ -159,31 +159,18 @@ export function forEachIncidentSite(s: GameStateV2, visit: (d: Deployment, v: Mo
   }
 }
 
-/** incidents (80, daily): hazard per deployment × trait; detection and exposure timers; misuse. */
-export const incidentsSystem: EngineSystem = {
-  id: 'incidents', owner: 'WS2', cadence: 'daily', order: 80, system: 'safety',
-  run(s, ctx) {
-    const rng = ctx.rng('incidents');
-    forEachIncidentSite(s, (d, v, usage) => {
-      const rows = deploymentRows(s, d, v, usage);
-      let H = 0;
-      for (const r of rows) H += r.h;
-      if (H <= 0 || !rng.chance(Math.min(0.5, H))) return;
-      const row = rng.weighted(rows.map((r) => ({ item: r, weight: r.h })));
-      fireIncident(s, ctx, rng, v, d, row);
-    });
-    // E7: covert acts of the internal fleets against the lab (backdoors, hidden compute); hash draws, so the incident
-    // stream above is unchanged.
-    rollFleetCovert(s, ctx);
-    // SR-03: the internal fleet's escape attempt (moved from security: no named stream).
-    rollEscape(s, ctx);
-    // E8: symptoms of hidden footholds (monitors, compute accounting, eval drift, model organisms); hash draws.
-    footholdsStep(s, ctx);
-    // E9: footholds grow once control is low; today's effective control (safety/control.ts).
-    controlStep(s, ctx);
-    // SR-18: the disclosure policy (or the incident's override) applies to new incidents the day they appear.
-    disclosureStep(s, ctx);
-    tickTimers(s, ctx, rng);
-  },
-};
+/** The site acts of the day (SPEC-HARM §2.12 step 5): at every site (products, open releases, the internal fleets) one
+ *  draw on the 'incidents' stream decides whether an act fires (the unblocked attempts summed, at most ½ a day), a second
+ *  which act; fireIncident lands it. */
+export function rollSiteActs(s: GameStateV2, ctx: SystemCtx): void {
+  const rng = ctx.rng('incidents');
+  forEachIncidentSite(s, (d, v, usage) => {
+    const rows = deploymentRows(s, d, v, usage);
+    let H = 0;
+    for (const r of rows) H += r.h;
+    if (H <= 0 || !rng.chance(Math.min(0.5, H))) return;
+    const row = rng.weighted(rows.map((r) => ({ item: r, weight: r.h })));
+    fireIncident(s, ctx, rng, v, d, row);
+  });
+}
 
