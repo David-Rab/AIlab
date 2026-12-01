@@ -6,7 +6,7 @@ import { frameworkDeployBlock } from '../safety/framework';
 import { clearMasks } from '../safety/align';
 import { applyFrameworkParts, frameworkCandidate } from '../safety/packages';
 import { inheritGoing } from '../worldfx/mix';
-import type { Channel, Deployment, GameStateV2, LabId, ModelVersion, SystemCtx, Variant } from '../types';
+import type { Channel, Deployment, GameStateV2, LabId, ModelVersion, SystemCtx } from '../types';
 import { CHINA_ID, bestG, rivalLab, versionById } from './labs';
 import { kindOfChannel } from './products';
 import { relaunchCerts } from './certs';
@@ -14,13 +14,6 @@ import { distillLift } from '../production/diffusion';
 import { B0_PARAMS } from '../../../data/v2/runDesign';
 import { oversightBlock } from '../world/usgov';
 
-/** Which version variants a channel accepts (§3.3.5). RD-P05 (DD-02 a): Government and Trusted are who a product is
- *  offered to (its channel, usage policy and safeguards), so any full or mini version can go on them; open weights are
- *  a release act on a version (releaseOpen), not a copy. */
-export const CHANNEL_VARIANTS: Record<Channel, Variant[]> = {
-  consumer: ['full', 'mini'], api: ['full', 'mini'], enterprise: ['full'],
-  vetted: ['full', 'mini'], internal: ['full', 'mini', 'imported'], open: ['full', 'mini'],
-};
 /** RD-P09 (PRD-18): share of a channel's usage bought by unverified buyers (self-serve accounts with no identity check),
  *  the only usage a distiller can hide in [stand-in]: Chat's free and paid accounts are anonymous but rate-limited per
  *  account; API keys are mostly self-serve; Enterprise and Vetted buyers are named under contract (Vetted's are vetted
@@ -63,13 +56,11 @@ export { externallyEvaluated } from '../safety/framework';
 export interface GateOpts { safeguards?: Deployment['safeguards']; guards?: Deployment['guards']; usagePolicy?: Deployment['usagePolicy']; frameworkApplied?: string[] }
 
 /** Pre-deployment gate (§3.3.5): external channels need an eval suite (R6: no expiry; the auto-evaluate policy keeps
- *  suites current instead of a 30-day expiry that blocked launches) at the eval-gate depth; the Agents product needs a
- *  measured time horizon covering its tasks; commitments block only launches inside their own scope, judged on this
+ *  suites current instead of a 30-day expiry that blocked launches) at the eval-gate depth; commitments block only launches inside their own scope, judged on this
  *  candidate (B1/B2), and the reason names the clause; the charter's release block (FIN3b) comes before the eval gate. */
 export function deployGate(s: GameStateV2, v: ModelVersion, channel: Channel, opts: GateOpts = {}): true | string {
-  if (!CHANNEL_VARIANTS[channel].includes(v.variant)) return `${channel} needs a ${CHANNEL_VARIANTS[channel].join('/')} model`;
   if (v.status === 'retired' || v.status === 'rolledBack') return 'Version is retired';
-  if (channel === 'open' && v.openDay !== undefined) return 'Its weights are already open';
+  if (channel === 'open' && (v.openDay !== undefined || v.variant === 'imported')) return 'Its weights are already open';
   if (!external(channel)) return true;
   if (v.status === 'evaluating') return 'Still in evaluation';
   const review = oversightBlock(s, v); // W5: the oversight committee reviews a superhuman AI researcher before launch

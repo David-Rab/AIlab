@@ -20,7 +20,7 @@ const EDGE: Record<EdgeKind, { color: string; label: string; term: string; dash?
   talent: { color: C.cap, label: 'talent poaching', term: 'talentPull' },
   chips: { color: '#7fb2ff', label: 'chip exports', term: 'exportPolicy' },
   open: { color: '#9fb0c3', label: 'open weights', term: 'distill', dash: '2 3' },
-  serve: { color: SPHERE.prod, label: 'serving', term: 'channel' },
+  serve: { color: SPHERE.prod, label: 'serving', term: 'product' },
 };
 
 export function RiskFlows({ s }: { s: GameStateV2 }) {
@@ -44,10 +44,10 @@ export function RiskFlows({ s }: { s: GameStateV2 }) {
     const l = leadDays(s, r.core.id);
     const id = r.core.id;
     nodes.push({
-      id, label: r.core.name, sub: l.est >= 0 ? `you ${F.lead(l.est)} ahead` : `you ${F.lead(-l.est).replace('+', '')} behind`, x: W / 2 + Math.cos(a) * 520, y: H / 2 - 20 + Math.sin(a) * 240, r: 20,
+      id, label: r.core.name, sub: !l ? (r.publicModel ? 'no lead estimate' : 'no public model') : l.est >= 0 ? `you ${F.lead(l.est)} ahead` : `you ${F.lead(-l.est).replace('+', '')} behind`, x: W / 2 + Math.cos(a) * 520, y: H / 2 - 20 + Math.sin(a) * 240, r: 20,
       color: isCN ? C.china : C.rival, halo: lev[id] ?? 0, pulse: s.rivalIncidents.some((x) => x.lab === id && s.time.day - x.day < 14),
       panel: 'powers',
-      tip: () => <TipCard title={r.core.name} rows={[{ label: <Term id="lead">Lead</Term>, value: `${F.lead(l.est)} ± ${Math.round(l.sd)}d` }, { label: <Term id="leverage">Leverage</Term>, value: F.pct(lev[id] ?? 0, 1) }, { label: <Term id="distill">Distillation access</Term>, value: F.pct(distillationAccess(s, id)) }]}>Edges show what flows between this lab and you. Positive lead = you are ahead.</TipCard>,
+      tip: () => <TipCard title={r.core.name} rows={[...(l ? [{ label: <Term id="lead">Lead</Term>, value: `${F.lead(l.est)} ± ${Math.round(l.sd)}d` }] : []), { label: <Term id="leverage">Leverage</Term>, value: F.pct(lev[id] ?? 0, 1) }, { label: <Term id="distill">Distillation access</Term>, value: F.pct(distillationAccess(s, id)) }]}>Edges show what flows between this lab and you. Positive lead = you are ahead.</TipCard>,
     });
     edges.push({ from: 'player', to: id, kind: 'distill', w: distillationAccess(s, id), label: `distillation ${F.pct(distillationAccess(s, id))}` });
     if (raceResponseOf(r) > 0.5) edges.push({ from: id, to: 'player', kind: 'talent', w: raceResponseOf(r), label: 'talent poaching' });

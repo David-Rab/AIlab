@@ -7,7 +7,6 @@ import { predictBeliefs, runHack, runOmega } from '../safety/traits';
 import { misalignment, type Signals } from './traitGraph';
 import { sightLimitPoint } from '../safety/sightLimit';
 import { planRun, type LaunchRunParams } from '../models/runs';
-import { leadDays } from '../actors/intel';
 import type { DecisionSnapshot, GameStateV2, HiddenWorld, SignalId, TraitId } from '../types';
 import { aligned } from '../safety/align';
 
@@ -16,13 +15,13 @@ export type { ResponseCurves } from '../production/readout';
 export { allocOf, SPLIT_LABEL } from '../departments/split';
 export { alignmentEvalView, testGapView, type AlignmentEvalRow, type TestGapView } from '../safety/alignmentEvals';
 // WS1 model / department selectors and helpers for the UI (visible data only).
-export { adoptedDuring, idleTrainingShare, lentTrainingH100e, planRun, poolAllocation, POOL_SHARE_RANGE, RUN_POOL_DEFAULT, runEtaDays, runStall, serveTechMult, shareIfLaunched, streamShare, trainingFlopPerDay } from '../models/runs';
+export { adoptedDuring, idleTrainingShare, lentTrainingH100e, planRun, poolAllocation, POOL_SHARE_RANGE, RUN_POOL_DEFAULT, runEtaDays, runStall, serveTechMult, shareIfLaunched, streamAskShare, streamCapFlopPerDay, streamPeriodGain, streamSetShare, streamShare, streamUsefulShare, trainingFlopPerDay } from '../models/runs';
 export type { BaseLimits } from '../models/runs';
 export { buildEtas, buildPerDay, buildRates, buildWaitNew, featureInUse, featureUpkeepTW, LAUNCH_TW, pendingLaunch, productUpkeepTW, runSetupTW, runWaiting, upkeepLines, upkeepSplit, UPKEEP } from '../departments/build';
 export type { UpkeepLine } from '../departments/build';
 export { CERT_CASH, CERT_DAYS, CERT_FRICTION_CUT, CERT_SECTORS, needsCert } from '../../../data/v2/tools';
 export { certHarnesses, certifiedHere, harnessesCertifying } from '../models/certs';
-export { PARAM_RANGE, PARAM_SNAPS, REF_TPP, RL_BUDGET, STREAM_POOL_SHARE, STUDENT_DEFAULT, TPP_RANGE, TPP_SNAPS } from '../../../data/v2/runDesign';
+export { PARAM_RANGE, PARAM_SNAPS, REF_TPP, RL_BUDGET, STREAM_PERIOD_DAYS, STREAM_SHARE_DEFAULT, STUDENT_DEFAULT, TPP_RANGE, TPP_SNAPS } from '../../../data/v2/runDesign';
 export { fOver, flopOfDesign, paramsForFlop, servingFlop, tppLabel } from '../models/effective';
 export { goodputOf, paramsOfVersion, runFlopPerShareDay } from '../models/runs';
 export type { LaunchRunParams, RunPlan } from '../models/runs';
@@ -33,7 +32,7 @@ export type { NodeStatus } from '../models/tree';
 export { benchName, benchGen, measuredSd } from '../models/benchmarks';
 export { evalDaysFor, evalDaysEstimate, evalCost, evalDepthView, evalMeasureView, evalPolicyView, evalQueueView, gateDepth, policyDepth } from '../models/evals';
 export type { EvalCost, EvalDepthRow, EvalMeasureRow, EvalTaskView } from '../models/evals';
-export { deployGate, CHANNEL_VARIANTS, distillationAccess, kycDemandFactor, KYC_REFUSE } from '../models/deployments';
+export { deployGate, distillationAccess, kycDemandFactor, KYC_REFUSE } from '../models/deployments';
 export { bestMeasuredL, bestMeasuredVersion, internalVersion, measuredDomainOf, measuredLOf, versionById } from '../models/labs';
 export { MILESTONE_NAMES } from '../models/capability';
 export { baseLabel, namingChoice } from '../models/naming';
@@ -46,7 +45,8 @@ export { RUN_PARAM_DEFAULTS, baseFromParams, postFromParams } from '../models/ac
 export { AGAINST, monitorCatchAt } from './traitInputs';
 export { FOLDED_METHODS, METHOD_BY_ID, METHODS, againstOptions, defaultMethods, methodPolicyOn, ownedMethods } from '../safety/methods';
 export { plannedSightLimit, sightGrid, sightLimit } from '../safety/sightLimit';
-export { leadDays, riskLevers, riskSources, RISK_LEVERS } from '../actors/intel';
+export { knownLeads, leadDays, riskLevers, riskSources, RISK_LEVERS } from '../actors/intel';
+export type { Lead } from '../actors/intel';
 export { raiseCeiling } from '../finance/equity';
 // WS2 safety-panel selectors (beliefs, posteriors, incidents as the player sees them). `safetyTruth` is END SCREEN ONLY.
 export { beliefView, findingRows, incidentRows, lineBadges, lineRows, riskFamilies, safetyTruth, safetyUtilisation, safetyView, uModeCards, validationPanel } from '../safety/view';
@@ -72,7 +72,7 @@ export { automationShare, firmAdoption, remoteWorkAutomation, unemploymentChange
 export { sectorsView } from '../worldfx/sectorView';
 export type { RegionWorkRead, SectorProviderRead, SectorRead } from '../worldfx/sectorView';
 export { causeStrip } from './causes';
-export { activeRivals } from '../models/labs';
+export { activeRivals, hasPublicModel } from '../models/labs';
 export { dateOf, decimalYear, fmtDate, fmtMonth } from './time';
 
 /** Measured general level of the internal-agent version (what the player sees in the top strip). */
@@ -94,14 +94,10 @@ export function selectHidden(s: GameStateV2): HiddenWorld {
 /** Snapshot stored with each decision for the end-screen causal replay (§5.4). Mixes truth: engine use only. */
 export function decisionSnapshot(s: GameStateV2): DecisionSnapshot {
   const v = internalVersion(s);
-  const rivals = s.rivals.filter((r) => r.core.status === 'active' && r.publicModel); // F7: a lead is read on public models
-  const leadRival = rivals.length ? Math.min(...rivals.map((r) => leadDays(s, r.core.id).est)) : 0;
   return {
     L: v?.evals.measuredL ?? bestLg(s, PLAYER_ID),
     U: sightLimitPoint(s),
     cash: s.player.finance.cash,
-    leadRival,
-    leadChina: leadDays(s, 'china').est,
     misTrue: v ? misalignment(s.player.safety.models[v.id].traitsTrue) : 0,
   };
 }
@@ -135,10 +131,10 @@ export { WSL_TARGET_RANGE } from '../security/security';
 // R6 products: readouts, live-edit previews and package helpers (visible data: measured levels, revenue).
 export { productReadouts, previewDeployments, featureView, toolRivalsView, CONVERGED, marketBase } from '../worldfx/productView';
 // MK-12: the Products screen's cards, totals strip and edit previews (market redesign).
-export { productCardView, productCards, productsStrip, editDelta, lineupSwapOptions, lineupAddOptions, lineupRemovePreview, stancePreview, addableModels, toolsOn, moneyOf, workDoneOf, BUYER_GROUPS, SELLS_NOTHING } from '../worldfx/marketView';
-export type { ProductCard, ProductsStrip, EditDelta, LineupOption, LineupCardRow, MarketNumbers, MoneyLine, TurnedAwayView, TurnedAwayTo, ToolsView, ToolOnProduct, CertView, BuyerGroupsView } from '../worldfx/marketView';
-export { revenueTrend, customerDrift, limitReason, launchReady, winBack } from '../worldfx/productBoard';
-export type { RevenueTrend, DriftDir, LaunchReady, WinBack } from '../worldfx/productBoard';
+export { productCardView, productCards, productsStrip, editDelta, lineupSwapOptions, lineupAddOptions, lineupRemovePreview, toolAddOptions, toolRemovePreview, stancePreview, addableModels, toolsOn, moneyOf, workDoneOf, BUYER_GROUPS, SELLS_NOTHING } from '../worldfx/marketView';
+export type { ProductCard, ProductsStrip, EditDelta, LineupOption, ToolOption, LineupCardRow, MarketNumbers, MoneyLine, TurnedAwayView, TurnedAwayTo, ToolsView, ToolOnProduct, CertView, BuyerGroupsView } from '../worldfx/marketView';
+export { customerDrift, limitReason, launchReady, winBack } from '../worldfx/productBoard';
+export type { DriftDir, LaunchReady, WinBack } from '../worldfx/productBoard';
 export { hubVerdicts, leadLanes, LIKELY_Z } from './hubView';
 export type { HubBox, HubId, HubTone, LeadLane } from './hubView';
 export { freeTierVersion, lineupVersions, studentToHold, tokEff, useHourCost } from '../worldfx/serving';

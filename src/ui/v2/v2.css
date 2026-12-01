@@ -152,11 +152,6 @@
 .lin-ver:hover { background: var(--panel-2); }
 .lin-ver.active { border-color: var(--accent); background: #1b2d45; }
 .card-grid { display: grid; grid-template-columns: 200px 1fr; gap: 12px; }
-.radar-grid { fill: none; stroke: var(--line); }
-.radar-val { fill: rgba(90,169,255,.25); stroke: var(--accent); stroke-width: 1.5; }
-.radar-cmp { fill: none; stroke: var(--rival); stroke-dasharray: 3 3; }
-.radar-err { stroke: #fff; stroke-width: 2; opacity: .5; }
-.radar-lbl { fill: var(--text-2); font-size: 9px; font-family: var(--mono); }
 .beliefs { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 14px; margin-top: 8px; }
 .belief-row { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
 .run-row { display: grid; grid-template-columns: minmax(0, 1fr) 80px 72px 54px 52px 170px 64px; gap: 8px; align-items: center; padding: 3px 0; font-size: 12px; }

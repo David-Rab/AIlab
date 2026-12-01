@@ -7,11 +7,10 @@ import { idleChips } from '../compute/forecast';
 import { idleShares } from '../departments/autoSplit';
 import { divisionView } from '../finance/parent';
 import { runwayOf } from '../finance/runway';
-import { activeRivals } from '../models/labs';
 import { knowHowAreas } from '../models/rdReadouts';
 import { capPriorityList, safReAllocView } from '../models/researchView';
 import { production } from '../production/readout';
-import { leadDays, riskSources } from '../actors/intel';
+import { knownLeads, riskSources } from '../actors/intel';
 import { customerDrift } from '../worldfx/productBoard';
 import { productReadouts } from '../worldfx/productView';
 import { PRODUCT_DEFS } from '../../../data/v2/features';
@@ -174,14 +173,12 @@ export interface LeadLane {
 }
 /** The lead lanes (B·intel): leadDays' estimate (positive = you lead) flipped to "days they are ahead of you". */
 export function leadLanes(s: GameStateV2): LeadLane[] {
-  // A lab with no public model yet has no lane: there is nothing to compare (F7).
-  const labs = [...activeRivals(s), ...(s.china.lab.core.status === 'active' ? [s.china.lab] : [])].filter((r) => r.publicModel);
-  return labs.map((r) => {
-    const l = leadDays(s, r.core.id);
-    const ahead = -l.est;
+  // A lab with no estimate (no public model on either side) has no lane: there is nothing to compare (F7).
+  return knownLeads(s).map(({ lab: r, est, sd }) => {
+    const ahead = -est;
     return {
-      id: r.core.id, name: r.core.name, china: r.core.kind === 'china', ahead, sd: l.sd,
-      lo: Math.round(ahead - LIKELY_Z * l.sd), hi: Math.round(ahead + LIKELY_Z * l.sd),
+      id: r.core.id, name: r.core.name, china: r.core.kind === 'china', ahead, sd,
+      lo: Math.round(ahead - LIKELY_Z * sd), hi: Math.round(ahead + LIKELY_Z * sd),
       reportDay: r.npc?.pub?.capDay, publicModel: r.publicModel?.name,
     };
   }).sort((a, b) => b.ahead - a.ahead);

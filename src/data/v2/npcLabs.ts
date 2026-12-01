@@ -55,8 +55,8 @@ export interface NpcStart {
   startDate: string;
   /** Public capability lag behind the public frontier, months (Epoch ECI first-crossing). null: no public model (upstart). */
   publicLagMonths: number | null;
-  /** Half-width (months) of the public band when the lag itself is a [D] guess. */
-  publicLagBandMonths?: number;
+  /** The start lag (months) a player gave a lab that has no public model; absent: its compute sets the lag (npc/lab.ts startLagDays). */
+  startLagMonths?: number;
   internalModel: InternalModelRule;
   /** H100e online at the start. */
   computeH100e: number;
@@ -274,7 +274,7 @@ export const REALISTIC_CAST: NpcCastEntry[] = [
     start: {
       startDate: START,
       publicLagMonths: null, // no public model and no product at the start (CAST §1)
-      publicLagBandMonths: 3, // [D] wide band: capability unknown
+      // its start lag is not measured: it follows from its compute against the leader's (npc/lab.ts startLagDays)
       internalModel: { rule: 'advanceByReleaseLag' },
       computeH100e: 0.03e6, // [D] repo design placeholder for a spinout: 10-50K H100e rented (research/18:61)
       revenueRunB: 0, // none (CAST §3)

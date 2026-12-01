@@ -129,9 +129,10 @@ export function capabilityThresholds(v: ModelVersion): string[] {
 /** Copyright litigation exposure from unlicensed training data (§3.9.1; R17 D3): a suit settles automatically at $1.5B
  *  per 270T unlicensed tokens (Bartz v. Anthropic scale, ×0.2–3), odds 0.02 × T/100 a quarter (≤ 50%), at most once a
  *  year. Licensing the crawl (data.license, domain 'web') clears it. The actors' quarterly system rolls it; "What we
- *  owe" shows it (FIN2). FINM: the tokens are model v3 D1's public crawl without a licence (unlicensedPublicT). */
+ *  owe" shows it (FIN2). FINM: the tokens are the public web stock while unlicensed (unlicensedPublicT; 107T in mid-2025, growing,
+ *  where the constants above were written for v2's 270T crawl). */
 export function copyrightExposure(s: GameStateV2): { tokensT: number; settlement: Money; pQ: number } {
-  const T = unlicensedPublicT(s.player.dataPortfolio);
+  const T = unlicensedPublicT(s);
   return { tokensT: T, settlement: T > 0 ? 1.5 * Math.max(0.2, Math.min(3, T / 270)) : 0, pQ: Math.min(0.5, (0.02 * T) / 100) };
 }
 
@@ -155,8 +156,9 @@ export function licensedGap(s: GameStateV2, lab: LabId, noThreshold = false): nu
   return Math.max(0, v.G - Math.max(r.internal.G, r.publicModel?.G ?? -Infinity));
 }
 
-/** The player's estimate of its lead over a rival lab (days; > 0 = ahead), from intel: what the UI may show. */
-export const leadEstimate = (s: GameStateV2, lab: LabId): number => leadDays(s, lab).est;
+/** The player's estimate of its lead over a rival lab (days; > 0 = ahead), from intel: what the UI may show. No estimate
+ *  (no public model on either side) is no lead: 0. Its readers count only a lead (IP access, partner interest). */
+export const leadEstimate = (s: GameStateV2, lab: LabId): number => leadDays(s, lab)?.est ?? 0;
 
 /** copyrightQ (442, quarterly): the copyright-suit roll (exposure above). */
 export const copyrightQSystem: EngineSystem = {

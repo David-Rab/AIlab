@@ -1,6 +1,5 @@
 // PRODUCTS board readouts (UB-A; mockups rd/products.png, products-drawer.png; DATA-a.md PRODUCTS). Pure views on facts,
 // measured values and the lab's beliefs (the market readouts of productView.ts); no hidden truth.
-//   revenueTrend   all revenue, weekly (s.series.revenue), its peak and the change since (F)
 //   customerDrift  where a product's buyers are heading: share now vs the target share, in words (B·fc)
 //   limitReason    "Limited by" as a sentence: what binds and why, from the bound word and served demand (B)
 //   launchReady    a launch's engineering: spare capacity and the weeks a launch takes at it (M / F)
@@ -10,27 +9,12 @@ import { CERT_SECTORS } from '../../../data/v2/tools';
 import { SECTOR_BY_ID } from '../../../data/v2/sectors';
 import { LAUNCH_TW } from '../departments/build';
 import { harnessesCertifying } from '../models/certs';
-import { CHANNEL_VARIANTS } from '../models/deployments';
 import { sectorHoursOf } from './use';
 import { engAllocView } from '../models/researchView';
 import { knowHowAreas } from '../models/rdReadouts';
 import { measuredLOf } from '../models/labs';
 import type { Deployment, GameStateV2, ModelVersion, SectorId } from '../types';
 import type { ProductRead } from './productView';
-
-export interface RevenueTrend { series: number[]; days: number[]; now: number; peak: number; peakDay: number; change: number }
-/** All revenue ($B/yr, weekly) and the change from its peak to now (0 when now is the peak). */
-export function revenueTrend(s: GameStateV2): RevenueTrend {
-  const r = s.series.revenue;
-  const n = Math.min(r.length, s.series.day.length);
-  const series = r.slice(r.length - n);
-  const days = s.series.day.slice(s.series.day.length - n);
-  let pk = 0;
-  for (let i = 1; i < n; i++) if (series[i] >= series[pk]) pk = i;
-  const now = series[n - 1] ?? 0;
-  const peak = series[pk] ?? 0;
-  return { series, days, now, peak, peakDay: days[pk] ?? s.time.day, change: peak > 0 ? now / peak - 1 : 0 };
-}
 
 export type DriftDir = 'lose' | 'gain' | 'hold';
 /** Where buyers are heading: the target share vs today's, with a dead band of two points (the card's arrow). */
@@ -47,9 +31,9 @@ export function limitReason(r: ProductRead): string {
   const tail = served ? ' Price and serving compute are not the limit: all demand is served.' : '';
   switch (r.bound) {
     case 'quality': return r.channel === 'consumer'
-      ? `Users pick the chat app whose model does more of what they ask, for the price. ${customerDrift(r).dir === 'lose' ? 'Rivals\' newest models now do more, so users drift to them.' : 'Your model holds its users for now.'}${tail}`
-      : `Buyers pick a model task by task, for value for money. ${customerDrift(r).dir === 'lose' ? 'Rivals\' newest models now do more of these tasks at the price, so buyers drift to them.' : 'Your models win these tasks for now; a stronger rival release would move buyers.'}${tail}`;
-    case 'capacity': return 'Buyers want more than your serving compute serves: the product keeps its price and turns the rest away to their next choice (your other products with spare compute, rivals, or no AI). More serving compute (LAB) or a cheaper model in the lineup serves more of them.';
+      ? `Users pick the chat app whose model does more of what they ask, for the price. ${customerDrift(r).dir === 'lose' ? 'Rivals\' newest models do more, so users drift to them.' : 'Your model holds its users.'}${tail}`
+      : `Buyers pick a model task by task, for value for money. ${customerDrift(r).dir === 'lose' ? 'Rivals\' newest models do more of these tasks at the price, so buyers drift to them.' : 'Your models win these tasks; a stronger rival release would move buyers.'}${tail}`;
+    case 'capacity': return 'Buyers want more than your serving compute serves: the product keeps its price and turns the rest away to their next choice (your other products with spare compute, rivals, or no AI). More serving compute or a cheaper model in the lineup serves more of them.';
     case 'price': return 'Your price turns buyers away on work cheaper offers also do. Win share sells more hours at a thinner margin.';
     default: return 'Few buyers in this segment use AI yet: demand grows as adoption grows.';
   }
@@ -78,8 +62,7 @@ export function winBack(s: GameStateV2, d: Deployment): WinBack[] {
   const cur = s.player.models.versions.find((v) => v.id === d.versionId);
   const inProduct = new Set([d.versionId, ...(d.lineup ?? [])]);
   const curL = measuredLOf(s, cur).L;
-  const ok = CHANNEL_VARIANTS[d.channel] ?? [];
-  const cand = s.player.models.versions.filter((v) => !inProduct.has(v.id) && ok.includes(v.variant) && (v.status === 'evaluating' || ((v.status === 'ready' || v.status === 'deployed') && measuredLOf(s, v).L > curL + 0.05)))
+  const cand = s.player.models.versions.filter((v) => !inProduct.has(v.id) && (v.status === 'evaluating' || ((v.status === 'ready' || v.status === 'deployed') && measuredLOf(s, v).L > curL + 0.05)))
     .sort((a, b) => b.day - a.day)[0];
   if (cand) out.push({ kind: 'model', version: cand, testing: cand.status === 'evaluating' });
   const pre = knowHowAreas(s).filter((a) => a.waiting && a.waiting.x >= 1.05).sort((a, b) => b.waiting!.x - a.waiting!.x)[0];

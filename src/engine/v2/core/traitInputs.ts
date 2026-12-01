@@ -3,7 +3,7 @@
 import { FAITHFUL_COT } from '../../../data/v2/safetyIdeas';
 import { MONITOR_ANCHOR, MONITOR_CATCH_BASE, OOM_PER_400_ELO } from '../../../data/v2/oversight';
 import { RL_FAMILY_IDS, RL_FAMILY_NEEDS, RL_FOCUS_SHARE } from '../../../data/v2/runDesign';
-import { EXPLOIT_START, S2_PER_EXPLOIT, START_TASKS } from '../../../data/v2/suites';
+import { EXPERT_START_T, EXPLOIT_START, S2_PER_EXPLOIT, START_TASKS } from '../../../data/v2/suites';
 import { POSITION_BY_ID, type PositionDef } from '../../../data/v2/starts';
 import { TRAIT_BY_ID } from '../../../data/v2/traits';
 import type { EnvSuite, PostDesign, RLFamily, TechniqueId, TraitId } from '../types';
@@ -62,7 +62,8 @@ export const START_SUITE_FAMILIES: RLFamily[] = RL_FAMILY_IDS.filter((f) => !RL_
 
 export const startExploit = (f: RLFamily, mult: number) => Math.min(1, EXPLOIT_START[f] * mult);
 
-export const startSuite = (f: RLFamily, mult: number, tasks = START_TASKS): EnvSuite => ({ exploit: startExploit(f, mult), tasks, builds: 0, hardenings: 0 });
+/** A start suite holds EXPERT_START_T of expert data (START_TASKS tasks); a family's first suite starts empty (RD-B03). */
+export const startSuite = (f: RLFamily, mult: number, empty = false): EnvSuite => ({ exploit: startExploit(f, mult), expertT: empty ? 0 : EXPERT_START_T, tasks: empty ? 0 : START_TASKS, builds: 0, hardenings: 0 });
 
 /** Start suites of a start position: the six start families, start exploitability × the position's multiplier. */
 export function startSuites(position: Pick<PositionDef, 'exploitMult'> = POSITION_BY_ID.frontier): Partial<Record<RLFamily, EnvSuite>> {

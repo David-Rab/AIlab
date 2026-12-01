@@ -21,17 +21,21 @@ import type { GameStateV2 } from '../types';
 // 131: hours, each market's AI work by level (design/MARKET-V4.md "Demand"): SectorState.cohorts replaces SectorState.Am.
 // 132: hours, one store of business AI work per market × seller × tier (design/MARKET-V4.md "Demand", task S):
 // SectorState.work replaces SectorState.cohorts and the business customer stocks; fx.chatShare replaces fx.cust.
+// 133: pt-t10, weekly history of the money: series.profit, series.net and each product's hist (revenue, profit, volume).
+// 134: DATA-TRAINING, data/evals/amplify/continual rebuilt (one text stock, stream share, evals as work).
+// Safety rework branch (its own numbering from 133, parallel to master's 133–134):
 // 133: safety rework DL2: edge grades and reveals removed from the safety department.
 // 134: safety rework DL1: the folded unknown failure modes are gone (the per-world mode odds and the revealed-to-world list are removed).
 // 135: safety rework R7, two safety AI staff jobs: agents.safety becomes agents.safetyRe + agents.safetySci; split.safetyAgents becomes split.safetyRe + split.safetySci.
 // 136: safety rework R2, capability unlock projects run the candidate lifecycle: CapProjectState.trial and the 'test' stage are gone.
 // 137: safety rework H1: per-version alignment state (true traits, masks, U-modes, beliefs) moves from ModelVersion to player.safety.models[versionId].
 // 141: safety rework R5a: instruments are owned items (SafetyDept.items); TechniqueState keeps methods and safeguards only.
-export const SCHEMA_REV = 141;
+// 142: master (DATA-TRAINING rebuild, playtest fixes) merged into the safety rework.
+export const SCHEMA_REV = 142;
 /** The oldest save that loads: a save below it is refused. */
 export const MIN_SCHEMA_REV = SCHEMA_REV;
 /** What the player is told when a save is older than MIN_SCHEMA_REV. */
-export const OLD_SAVE_MESSAGE = 'This save is from an older version of the game and can no longer be loaded.';
+export const OLD_SAVE_MESSAGE = 'This save is from an older version of the game and cannot be loaded.';
 export const AUTOSAVE_KEY = 'ai27.v2.autosave';
 export const SLOT_KEYS = ['ai27.v2.slot1', 'ai27.v2.slot2', 'ai27.v2.slot3'] as const;
 /** v1 save key: the start screen offers "v1 save found: start new" (no migration). */
@@ -44,7 +48,7 @@ export function serialize(s: GameStateV2): string {
 
 export function deserialize(json: string): GameStateV2 {
   const raw = JSON.parse(json) as Record<string, unknown>;
-  if (raw.version !== 2) throw new Error(`not a v2 save (version ${String(raw.version)})`);
+  if (raw.version !== 2) throw new Error(`unsupported save file (version ${String(raw.version)})`);
   const rev = Number(raw.schemaRev ?? 0);
   if (!(rev >= MIN_SCHEMA_REV)) throw new Error(OLD_SAVE_MESSAGE);
   if (rev > SCHEMA_REV) throw new Error(`save is from a newer build (schemaRev ${rev} > ${SCHEMA_REV})`);

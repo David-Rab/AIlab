@@ -35,7 +35,7 @@ export interface DiscoveryNodeView {
 /** In the Discoveries grid: one-off discoveries and the programmes a discovery opens (Recurrent architectures); not the
  *  ongoing programmes (Portfolio is their home), follow-ups or product tools. */
 export function inDiscoveries(n: TreeNodeDef): boolean {
-  if (n.followUp || n.soon) return false;
+  if (n.followUp) return false;
   if (n.kind === 'line') return n.needs.length > 0;
   return true;
 }

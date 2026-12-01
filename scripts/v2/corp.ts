@@ -143,7 +143,7 @@ check(rs.length > 0 && rs.every((x) => x.path === 'grid' && x.capexPaid === x.ca
 // C3: what happens when control changes, and how the player loses it.
 const bigLab = (s: GameStateV2) => s.rivals.find((r) => r.core.status === 'active' && r.npc.kind === 'bigtech')!;
 /** Move the in-house (big-tech) lab so that the player's estimated lead over it is `days`. */
-const setLead = (s: GameStateV2, days: number) => { const lab = bigLab(s); lab.npc.d -= days - leadDays(s, lab.core.id).est; return lab; };
+const setLead = (s: GameStateV2, days: number) => { const lab = bigLab(s); lab.npc.d -= days - leadDays(s, lab.core.id)!.est; return lab; };
 /** Azimuth owns the company outright (voting): an owner-funded division; confidence 15 and a warning 61 days old. */
 function lowDivision(): GameStateV2 {
   const s = mk({}, { strat: { Azimuth: 1 } }, { voting: ['Azimuth'] });
@@ -158,7 +158,7 @@ function lowDivision(): GameStateV2 {
   const ov = ousterVote(s);
   boardQSystem.run(s, makeCtx(s));
   endingsSystem.run(s, makeCtx(s));
-  check(ownerFunded(s) && ov.live && ov.passes && ov.seats.filter((x) => x.holder === 'Azimuth').every((x) => x.yes) && s.flags['ws3.ousterDay'] !== undefined && s.ending?.id === 'ousted', 'C3a an owner-funded division below 25 with a 60-day warning is ousted: the vote passes on the parent\'s seats', `vote ${ov.yes}/${ov.total} · lead over ${bigLab(s).core.name} ${leadDays(s, bigLab(s).core.id).est} d · ending ${s.ending?.id}`);
+  check(ownerFunded(s) && ov.live && ov.passes && ov.seats.filter((x) => x.holder === 'Azimuth').every((x) => x.yes) && s.flags['ws3.ousterDay'] !== undefined && s.ending?.id === 'ousted', 'C3a an owner-funded division below 25 with a 60-day warning is ousted: the vote passes on the parent\'s seats', `vote ${ov.yes}/${ov.total} · lead over ${bigLab(s).core.name} ${leadDays(s, bigLab(s).core.id)!.est} d · ending ${s.ending?.id}`);
 }
 
 // (b) The same with the controller's in-house lab ahead: absorbed, the lab named.

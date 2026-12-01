@@ -345,7 +345,7 @@ export function otherEffectViews(s: GameStateV2): OtherEffectView[] {
     const row = (label: string, unit: string, k: number): EffectRowView => ({ label, unit, est: a.est * k, estSd: a.estSd * k });
     const rows: EffectRowView[] = [];
     for (const [d, w] of Object.entries(eff.domains ?? {})) rows.push(row(DOMAIN_NAME[d] ?? d, 'OOM for new versions', w ?? 0));
-    if (eff.data?.synQMax) rows.push(row('Synthetic data quality ceiling', 'web text = 1', eff.data.synQMax));
+    if (eff.data?.synKappa) rows.push(row('Cap on generated data', '× your real text', eff.data.synKappa));
     if (eff.data?.worthOom) rows.push(row('Worth of each training token', 'OOM', eff.data.worthOom));
     out.push({ ...av, kind, rows });
   }

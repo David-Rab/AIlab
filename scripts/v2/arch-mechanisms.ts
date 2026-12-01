@@ -65,10 +65,9 @@ export const QUANTITIES: Quantity[] = [
   { id: 'chReAlloc', label: 'Research engineers by need', unit: 'order, caps', kind: 'choice', statePaths: ['player.research.re'], targets: [] },
   { id: 'chSafReAlloc', label: 'Safety engineers by need', unit: 'order, caps', kind: 'choice', statePaths: ['player.research.safRe'], targets: [] },
   { id: 'chEngAlloc', label: 'Engineers by need', unit: 'order, caps', kind: 'choice', statePaths: ['player.build.alloc'], targets: [] },
-  { id: 'chLicense', label: 'Data licences', unit: 'domain, quality tier', kind: 'choice', statePaths: ['player.dataPortfolio.pending'], targets: [] },
-  { id: 'chSynth', label: 'Synthetic data job', unit: 'pool share, teacher, days', kind: 'choice', statePaths: ['player.dataPortfolio.synJob'], targets: [] },
+  { id: 'chLicense', label: 'Data licences', unit: 'licensed text tokens, or the web crawl', kind: 'choice', statePaths: ['player.dataPortfolio.pending'], targets: [] },
   { id: 'chUsagePolicy', label: 'Usage-data policy', unit: 'none / standard / broad', kind: 'choice', statePaths: ['player.dataPortfolio.usageShare'], targets: [] },
-  { id: 'chBaseDesign', label: 'Base model blueprint', unit: 'params, tokens/param, data mix, architecture', kind: 'choice', statePaths: ['player.models.runs'], targets: [] },
+  { id: 'chBaseDesign', label: 'Base model blueprint', unit: 'params, tokens/param, architecture, hazard filter', kind: 'choice', statePaths: ['player.models.runs'], targets: [] },
   { id: 'chPostDesign', label: 'Post-training design', unit: 'RL budget, family mix, CoT policy', kind: 'choice', statePaths: ['player.models.runs'], targets: [] },
   { id: 'chDerive', label: 'Distil or continue', unit: 'student size, tokens; added FLOP', kind: 'choice', statePaths: ['player.models.runs'], targets: [] },
   { id: 'chRunShare', label: 'Run pool shares', unit: 'share of training pool', kind: 'choice', statePaths: ['player.models.runs'], targets: [] },
@@ -124,7 +123,6 @@ export const QUANTITIES: Quantity[] = [
   { id: 'poolMonitors', label: 'Monitoring compute', unit: 'H100e', kind: 'level', statePaths: ['player.split', 'player.computeOnline'], targets: [] },
   { id: 'poolSafety', label: 'Safety compute', unit: 'H100e', kind: 'level', statePaths: ['player.split', 'player.computeOnline'], targets: [] },
   { id: 'poolServing', label: 'Serving compute', unit: 'H100e', kind: 'level', statePaths: ['player.split', 'player.computeOnline'], targets: [] },
-  { id: 'poolSynthetic', label: 'Synthetic-data compute', unit: 'H100e', kind: 'level', statePaths: ['player.split', 'player.computeOnline'], targets: [] },
   { id: 'idleCompute', label: 'Idle compute', unit: 'H100e', kind: 'level', statePaths: ['player.split'], targets: [] },
 
   // ── research ──
@@ -141,7 +139,7 @@ export const QUANTITIES: Quantity[] = [
   { id: 'diffused', label: 'Diffused know-how', unit: 'OOM (recipe G)', kind: 'level', statePaths: ['player.research.diffused'], targets: [] },
 
   // ── data ──
-  { id: 'dataPortfolio', label: 'Data portfolio', unit: 'tokens by kind, domain, quality', kind: 'stock', statePaths: ['player.dataPortfolio.pending', 'player.dataPortfolio.synJob', 'player.dataPortfolio.usageShare'], targets: [] },
+  { id: 'dataPortfolio', label: 'Data stock', unit: 'tokens × worth by source', kind: 'stock', statePaths: ['player.dataPortfolio.pending', 'player.dataPortfolio.usageShare'], targets: [] },
   { id: 'unlicensedTokens', label: 'Unlicensed web tokens', unit: 'T tokens', kind: 'stock', statePaths: ['player.dataPortfolio'], targets: [] },
 
   // ── models ──
@@ -300,8 +298,8 @@ export const MECHANISMS: Mechanism[] = [
   },
   {
     id: 'computeSplit', label: 'Compute split fills every pool', cadence: 'daily',
-    what: 'Each use gets compute online × its share: training, synthetic data, experiments, agents, monitors, safety, serving; the rest is idle. A verified treaty caps AI R&D compute.',
-    inputs: ['computeOnline', 'chSplit', 'treaty'], outputs: ['poolTraining', 'poolExperiments', 'poolAgents', 'poolMonitors', 'poolSafety', 'poolServing', 'poolSynthetic', 'idleCompute'],
+    what: 'Each use gets compute online × its share: training, experiments, agents, monitors, safety, serving; the rest is idle. A verified treaty caps AI R&D compute.',
+    inputs: ['computeOnline', 'chSplit', 'treaty'], outputs: ['poolTraining', 'poolExperiments', 'poolAgents', 'poolMonitors', 'poolSafety', 'poolServing', 'idleCompute'],
     spec: 'design/V2-SPEC.md §3.4.2; design/MODEL-V3.md §14 (compute row)', code: `${E}departments/split.ts:allocOf / setSplit; ${E}compute/power.ts:poolsOf`,
     note: 'V2-SPEC §3.4.2 has four top-level shares, an Auto research mix and minimum shares; code has one flat split of 11 lines and no Auto mix (RD-A02, RD-A05a).',
   },
@@ -363,16 +361,10 @@ export const MECHANISMS: Mechanism[] = [
 
   // ── data ──
   {
-    id: 'licenseData', label: 'Licences buy quality tokens', cadence: 'on action',
-    what: 'Cash buys a licensed corpus in one domain at a quality tier, delivered later; licensing the web crawl adds no tokens but ends the copyright hazard.',
+    id: 'licenseData', label: 'Licences buy text', cadence: 'on action',
+    what: 'Cash buys licensed text at one price per token, delivered later; licensing the web crawl adds no tokens but ends the copyright hazard.',
     inputs: ['chLicense', 'cash'], outputs: ['dataPortfolio', 'unlicensedTokens', 'cash'],
-    spec: 'design/MODEL-V3.md §9', code: `${E}production/dataActions.ts:data.license; ${E}production/data.ts:licenceAsset / deliverData`,
-  },
-  {
-    id: 'synthData', label: 'Compute and a teacher make data', cadence: 'daily',
-    what: 'The synthetic pool generates tokens at the teacher\'s FLOP per token; quality grows with the teacher\'s G up to a ceiling; the asset inherits the teacher\'s traits.',
-    inputs: ['poolSynthetic', 'chSynth', 'versions'], outputs: ['dataPortfolio'],
-    spec: 'design/MODEL-V3.md §9', code: `${E}production/data.ts:syntheticAccrual`,
+    spec: 'design/DATA-TRAINING.md §4', code: `${E}production/dataActions.ts:data.license; ${E}production/data.ts:licenceAsset / deliverData`,
   },
   {
     id: 'usageData', label: 'Products yield usage data', cadence: 'daily',
@@ -391,8 +383,8 @@ export const MECHANISMS: Mechanism[] = [
 
   // ── models ──
   {
-    id: 'baseDesign', label: 'Blueprint sets base compute, quality', cadence: 'on action',
-    what: 'A base run needs FLOP = 6·N·D; its G = log FLOP + today\'s pretraining recipe + data quality and repetition − overtraining penalty; the data mix sets domain specialisation.',
+    id: 'baseDesign', label: 'Blueprint sets base compute', cadence: 'on action',
+    what: 'A base run needs FLOP = 6·N·D; its G = log FLOP + today\'s pretraining recipe + repetition against the data stock − overtraining penalty; the hazard filter lowers BIO and CYBER.',
     inputs: ['chBaseDesign', 'stacks', 'diffused', 'dataPortfolio', 'cash'], outputs: ['runs', 'cash'],
     spec: 'design/MODEL-V3.md §3.1-3.2', code: `${E}models/actions.ts:launchBase; ${E}models/effective.ts:gPreOf; ${E}production/data.ts:playerDraw`,
   },
@@ -400,7 +392,7 @@ export const MECHANISMS: Mechanism[] = [
     id: 'postDesign', label: 'Post-training sets the RL budget', cadence: 'on action',
     what: 'A post run\'s RL FLOP is a share of the base\'s FLOP, split over RL families; it embodies today\'s RL recipe, suites and alignment methods, even on an old base.',
     inputs: ['chPostDesign', 'bases', 'suites', 'stacks', 'chMethods', 'cash'], outputs: ['runs', 'cash'],
-    spec: 'design/MODEL-V3.md §4.1, §4.4', code: `${E}models/actions.ts:launchPost / idaCycle`,
+    spec: 'design/MODEL-V3.md §4.1, §4.4', code: `${E}models/actions.ts:launchPost`,
   },
   {
     id: 'derive', label: 'Distil or continue a model', cadence: 'on action',
@@ -429,7 +421,7 @@ export const MECHANISMS: Mechanism[] = [
   },
   {
     id: 'stream', label: 'Continual learning refreshes a model', cadence: 'daily',
-    what: 'A stream takes a fixed share of the training pool; each period that FLOP becomes continued pretraining plus an RL refresh of the version, at today\'s recipe.',
+    what: 'A stream takes the training-pool share the player sets, at most 6 x active parameters x fresh tokens a day (usage plus AI staff work); each period that FLOP becomes continued pretraining plus an RL refresh of the version, at today\'s recipe.',
     inputs: ['chStream', 'poolTraining', 'runOpsServed', 'dataPortfolio', 'stacks', 'suites'], outputs: ['versions'],
     spec: 'design/MODEL-V3.md §4.6', code: `${E}models/runs.ts:continualSystem / applyStreamPeriod`,
   },
@@ -513,7 +505,7 @@ export const MECHANISMS: Mechanism[] = [
     id: 'tools', label: 'Tools extend what products do', cadence: 'on action',
     what: 'A tool unlocked by research is built by engineers for cash, then needs upkeep; it opens work types or sectors, extends horizon or adds a scaffold gain on its product.',
     inputs: ['chTools', 'knownIdeas', 'buildQueue', 'cash'], outputs: ['deployments', 'buildQueue', 'cash'],
-    spec: 'design/MODEL-V3.md §7.2; design/archive/MARKET.md M9, M14', code: `${E}models/productOps.ts:feature.build / feature.toggle`,
+    spec: 'design/MODEL-V3.md §7.2; design/archive/MARKET.md M9, M14', code: `${E}models/productOps.ts:feature.build / product.update`,
     note: 'MODEL-V3 §7.2 has a thinking-effort feature; MARKET M8 removed it (effort fixed at max).',
   },
   {

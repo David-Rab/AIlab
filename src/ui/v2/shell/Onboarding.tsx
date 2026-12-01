@@ -70,9 +70,9 @@ const STEPS: Step[] = [
   { id: 'runs', act: 1, target: '[data-nav=blueprint]', title: 'Train your first model', body: <>A starter run is ready. Every option shows what it pushes, so try one change and watch the arrows.</>, when: (s) => !s.player.models.runs.some((r) => r.kind === 'post' && r.startDay >= 0), action: { label: 'Open Next run', go: { panel: 'blueprint' }, test: 'firstRun' } },
   { id: 'why', act: 1, target: '[data-test=cash]', title: 'Hover for why, click to go', body: <>Hover any number to see what moved it. Click it to open the panel that changes it. Dotted words explain themselves.</> },
   { id: 'watch', act: 1, target: '#watch', title: 'Watch: what needs you', body: <>When something goes wrong, it shows up here as cause → fix, with a button to the control.</>, when: () => store.panel === 'overview' },
-  { id: 'act2', act: 2, target: '[data-nav=compute]', title: 'Act 2: the frontier race', body: <>Chips, sites and pretraining runs are open. Money starts to bind: watch the runway gauge.</> },
-  { id: 'act3', act: 3, target: '[data-nav=world]', title: 'Act 3: automation', body: <>Your AI staff now do research. The World panel shows jobs and who controls the economy.</> },
-  { id: 'act4', act: 4, target: '[data-nav=risk]', title: 'Act 4: takeoff', body: <>Progress is fast now. The Risk panel shows where catastrophe could come from.</> },
+  { id: 'act2', act: 2, target: '[data-nav=compute]', title: 'The frontier race', body: <>Chips, sites and pretraining runs are open. Money starts to bind: watch the runway gauge.</> },
+  { id: 'act3', act: 3, target: '[data-nav=world]', title: 'Automation', body: <>Your AI staff now do research. The World panel shows jobs and who controls the economy.</> },
+  { id: 'act4', act: 4, target: '[data-nav=risk]', title: 'Takeoff', body: <>Progress is fast now. The Risk panel shows where catastrophe could come from.</> },
 ];
 function currentStep(s: GameStateV2): Step | undefined {
   if ((!s.setup.tutorial && !seen(s, 'coach:replay')) || seen(s, 'coach:skip') || store.modal || store.recap || store.help) return undefined;
@@ -119,11 +119,12 @@ export function QuarterRecap({ s }: { s: GameStateV2 }) {
   const r = st.recap;
   if (!r) return null;
   const cashCause = causeStrip(s, 'cash', 91, 1)[0];
+  const lead0 = r.from.lead, lead1 = r.to.lead; // a lead needs a public model on both sides at both ends
   const rows: { label: ReactNode; icon: typeof ICON.L; from: string; to: string; d: number; good: boolean; note?: string }[] = [
     { label: <Term id="L">Capability</Term>, icon: ICON.L, from: F.level(r.from.L), to: F.level(r.to.L), d: r.to.L - r.from.L, good: true },
     { label: <Term id="sightLimit">Sight limit</Term>, icon: ICON.U, from: F.level(r.from.U), to: F.level(r.to.U), d: r.to.U - r.from.U, good: r.to.U >= r.from.U },
     { label: <Term id="cash">Cash</Term>, icon: ICON.cash, from: F.money(r.from.cash), to: F.money(r.to.cash), d: r.to.cash - r.from.cash, good: r.to.cash >= r.from.cash, note: cashCause ? `biggest cause: ${cashCause.source}` : undefined },
-    { label: <Term id="lead">Lead</Term>, icon: ICON.lead, from: F.lead(r.from.lead), to: F.lead(r.to.lead), d: r.to.lead - r.from.lead, good: r.to.lead >= r.from.lead },
+    ...(lead0 !== undefined && lead1 !== undefined ? [{ label: <Term id="lead">Lead</Term>, icon: ICON.lead, from: F.lead(lead0), to: F.lead(lead1), d: lead1 - lead0, good: lead1 >= lead0 }] : []),
   ];
   const gap0 = r.from.U - r.from.L;
   const gap1 = r.to.U - r.to.L;

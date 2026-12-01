@@ -57,7 +57,7 @@ import { engine } from '../../src/engine/v2/index';
 import { refBot } from '../../src/engine/v2/bots/ref';
 import { flopPerToken, labourOf, workFit } from '../../src/engine/v2/departments/workfit';
 import { versionById } from '../../src/engine/v2/models/labs';
-import { OPEN_MARKUP, appealOf, levelPaid, marketSeg, worldMix, type ServedTargets, type TierKind, type WorldMix } from '../../src/engine/v2/worldfx/mix';
+import { BUYER_GROUP_IDS, OPEN_MARKUP, appealOf, levelPaid, marketSeg, worldMix, type ServedTargets, type TierKind, type WorldMix } from '../../src/engine/v2/worldfx/mix';
 import { offerGain, ratioChoice, type MarketWork, type Tier } from '../../src/engine/v2/worldfx/choice';
 import { levelOfCover } from '../../src/engine/v2/worldfx/levels';
 import { levelValueG } from '../../src/data/v2/market';
@@ -173,21 +173,23 @@ for (const d of [400, 900]) {
     const capOf = (a: number) => wage * Math.pow(levelValueG(sid), levelOfCover(a));
     mix.providers.forEach((p, i) => {
       if (!p.model || !m.prices[i]) return;
-      const o = offerOf(s, [{ v: p.model, fpt: p.fpt ?? 2e12, w: 1 }], sid, { markup: p.markup, rate, ud: p.ud, tools: p.tools, ...labToolOpts(p.tools, sid) }); // D10: the provider's decode utilisation (M5); MK-CP: its tools as mix.ts builds it (MK-11 labToolOpts: harness ΔG, tokens, horizon)
+      const o = offerOf(s, [{ v: p.model, fpt: p.fpt ?? 2e12, w: 1 }], sid, { markup: p.markup, rate, ud: p.ud, tools: p.tools, ...labToolOpts(p.tools, sid, 'enterprise') }); // D10: the provider's decode utilisation (M5); MK-CP: its tools as mix.ts builds it (MK-11 labToolOpts: harness ΔG, tokens, horizon)
       n++;
-      // The provider sells a lineup (its model and its cheap tiers); every tier's price is in [cost, max(cost × the floor,
-      // the value of an hour at its level)] and the provider's price is its customers' tier mix of them (≥ the mix's cost).
+      // The provider sells a lineup (its model and its cheap tiers) in each market (a rival's tools can make its lines
+      // differ between markets); every tier's price is in [cost, max(cost × the floor, the value of an hour at its level)]
+      // and the provider's price is its customers' tier mix of the sector's tier prices (≥ the mix's cost).
       const T = m.tiers;
       let mixP = 0;
       let mixC = 0;
       let capMax = 0;
       T.offers[i].forEach((t, k) => {
-        tiers++;
-        const pr = T.price[i][k];
-        const cap = Math.max(capOf(t.a), t.cost * (p.open ? OPEN_MARKUP : PRICE_FLOOR));
-        if (pr < t.cost * (1 - 1e-9) || pr > cap * (1 + 1e-9)) bad++;
-        mixP += T.weight[i][k] * pr;
+        mixP += T.weight[i][k] * T.price[i][k];
         mixC += T.weight[i][k] * t.cost;
+      });
+      for (const g of BUYER_GROUP_IDS) m.rerun.lineups[g][i].forEach((t, k) => {
+        tiers++;
+        const cap = Math.max(capOf(t.a), t.cost * (p.open ? OPEN_MARKUP : PRICE_FLOOR));
+        if (t.price < t.cost * (1 - 1e-9) || t.price > cap * (1 + 1e-9)) bad++;
         if (T.weight[i][k] > 0) capMax = Math.max(capMax, cap);
       });
       if (!near(T.offers[i][0].cost, o.cost, 1e-9) || !near(m.prices[i], mixP, 1e-9) || m.prices[i] < mixC * (1 - 1e-9) || m.prices[i] > capMax * (1 + 1e-9)) bad++;

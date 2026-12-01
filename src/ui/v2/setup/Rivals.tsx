@@ -2,9 +2,11 @@
 // Create rivals (advanced): how many US labs (0-6), per lab a kind, a start lag and, optionally, its seven values.
 import { useState, type ReactNode } from 'react';
 import { tiesLabel, type CompanyId } from '../../../data/v2/deals';
-import { KINDS, REALISTIC_CAST, type FocusChannel, type NpcKindId, type OpennessRule, type Personality } from '../../../data/v2/npcLabs';
+import { KINDS, REALISTIC_CAST, type FocusChannel, type NpcCastEntry, type NpcKindId, type OpennessRule, type Personality } from '../../../data/v2/npcLabs';
 import type { NpcSetupLab, SetupV2 } from '../../../engine/v2';
 import { kindOf } from '../../../data/v2/starts';
+import { PRE_GAME_G_PER_YEAR } from '../../../data/v2/runDesign';
+import { DAYS_PER_MONTH, startLagDays } from '../../../engine/v2/npc/lab';
 import { useV2 } from '../store';
 import { Term, Tip, TipCard } from '../ui';
 
@@ -20,8 +22,10 @@ const US_KINDS: { id: NpcKindId; label: string; term: string; line: string }[] =
 const MAX_LABS = 6;
 
 const entryOf = (kind: NpcKindId) => REALISTIC_CAST.find((e) => e.kind === kind)!;
+/** A cast entry's start lag in months: measured, or (no public model) from its compute against the leader's at the pre-game pace. */
+const lagMonthsOf = (e: NpcCastEntry) => Math.round((startLagDays(e, PRE_GAME_G_PER_YEAR / 365.25) / DAYS_PER_MONTH) * 2) / 2;
 /** A kind's typical start lag in months behind the frontier (the Realistic cast's). */
-const typicalLag = (kind: NpcKindId) => entryOf(kind).start.publicLagMonths ?? entryOf(kind).start.publicLagBandMonths ?? 0;
+const typicalLag = (kind: NpcKindId) => lagMonthsOf(entryOf(kind));
 /** A new lab of a kind: its typical lag and the kind's own ties (the Realistic cast's), written out so the pickers edit them. */
 const newLab = (kind: NpcKindId): NpcSetupLab => ({ kind, lagMonths: typicalLag(kind), ...(entryOf(kind).owner ? { owner: entryOf(kind).owner } : {}), backers: { ...entryOf(kind).backers } });
 const OWNER_OPTS: CompanyId[] = ['Azimuth', 'Northwind Cloud', 'Lattice'];
@@ -41,7 +45,7 @@ function CastList({ replaced }: { replaced?: NpcKindId }) {
     <div className="cast-list" data-test="cast-list">
       {rows.map((e) => {
         const k = kindDef(e.kind);
-        const lag = e.start.publicLagMonths ?? e.start.publicLagBandMonths ?? 0;
+        const lag = lagMonthsOf(e);
         return (
           <div className="cast-row" key={e.id} data-cast={e.id}>
             <b className="cast-name">{e.name}</b>

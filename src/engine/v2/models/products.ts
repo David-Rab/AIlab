@@ -6,7 +6,7 @@
 // overhead; its stop is safety/stop.ts's) and the product policies (upgrade to newest, auto-evaluate). Model v3
 // V4: the typed tool effects, cost, price and capacity live in worldfx/serving.ts; revenue and the Auto serving split in
 // worldfx/revenue.ts.
-import { PRODUCT_TOOL_BY_ID, type ProductToolDef, type ProductToolId } from '../../../data/v2/tools';
+import { PRODUCT_TOOL_BY_ID, toolOffered, type ProductToolDef, type ProductToolId } from '../../../data/v2/tools';
 import { PRODUCT_MONITOR_WATCH } from '../../../data/v2/oversight';
 import type { Deployment, GameStateV2, ModelVersion, TraitId } from '../types';
 import { versionById } from './labs';
@@ -23,8 +23,6 @@ export const kindOfChannel = (c: Deployment['channel']): Deployment['kind'] => (
 
 /** The product tool of an id (undefined for an unknown id). */
 export const toolDef = (id: string): ProductToolDef | undefined => PRODUCT_TOOL_BY_ID[id as ProductToolId];
-/** Whether product tool t can be switched on for a channel. */
-export const toolOffered = (t: ProductToolDef, ch: Deployment['channel']) => (t.products as string[]).includes(ch);
 
 /** RD-B12 (B20): the tools a new product starts with: every lab-built tool its channel offers (as the start products
  *  have theirs on). */

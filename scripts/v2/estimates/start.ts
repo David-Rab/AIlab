@@ -2,9 +2,10 @@
 // The start state as built: the cast's start gaps from the cast table, and the reads of one newGame (never stepped).
 import { actIdsOf } from '../../../src/data/v2/danger';
 import { defaultSetupV2, newGame } from '../../../src/engine/v2/core/init';
+import { decimalYear } from '../../../src/engine/v2/core/time';
 import { workContext } from '../../../src/engine/v2/departments/workfit';
 import { internalVersion } from '../../../src/engine/v2/models/labs';
-import { DAYS_PER_MONTH, chinaCast, startLagDays, usCast } from '../../../src/engine/v2/npc/lab';
+import { DAYS_PER_MONTH, chinaCast, refSlopePerDay, startLagDays, usCast } from '../../../src/engine/v2/npc/lab';
 import { dangerOf, forEachIncidentSite } from '../../../src/engine/v2/safety/incidents';
 import { multiplierRef } from '../../../src/engine/v2/world/calibration';
 import { estOf, type Estimate } from './types';
@@ -16,15 +17,16 @@ const YEAR = 365.25;
 export function estimates(): Estimate[] {
   const out: Estimate[] = [];
 
-  // CAST: the start lags of the cast table (no game): startLagDays of each US lab entry, and of China's.
-  const rivals = usCast(undefined).map((e) => ({ name: e.name, months: startLagDays(e) / DAYS_PER_MONTH }));
-  out.push(estOf('CAST.rivalGaps.start', rivals.map((r) => `${r.name} ${r.months.toFixed(1)}`).join(', ') + ' months', rivals.map((r) => r.months),
-    'usCast(undefined) → startLagDays(entry) / DAYS_PER_MONTH'));
-  const cn = startLagDays(chinaCast()) / DAYS_PER_MONTH;
-  out.push(estOf('CAST.china.startLead', `${cn.toFixed(2)} months (the start lag; the report reads one tick in)`, cn, 'chinaCast() → startLagDays / DAYS_PER_MONTH'));
-
   // One game state, built and never stepped.
   const s = newGame(defaultSetupV2({ seed: 1, world: 'tl-central', alignment: 'medium', tutorial: false }));
+
+  // CAST: the start lags of the cast table (no game): startLagDays of each US lab entry, and of China's.
+  const slope = refSlopePerDay(s, decimalYear(s));
+  const rivals = usCast(undefined).map((e) => ({ name: e.name, months: startLagDays(e, slope) / DAYS_PER_MONTH }));
+  out.push(estOf('CAST.rivalGaps.start', rivals.map((r) => `${r.name} ${r.months.toFixed(1)}`).join(', ') + ' months', rivals.map((r) => r.months),
+    'usCast(undefined) → startLagDays(entry) / DAYS_PER_MONTH'));
+  const cn = startLagDays(chinaCast(), slope) / DAYS_PER_MONTH;
+  out.push(estOf('CAST.china.startLead', `${cn.toFixed(2)} months (the start lag; the report reads one tick in)`, cn, 'chinaCast() → startLagDays / DAYS_PER_MONTH'));
 
   const iv = internalVersion(s);
   const ea = (iv ? alignOf(s, iv.id).traitsTrue.EA : undefined) ?? NaN;

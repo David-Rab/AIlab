@@ -27,9 +27,9 @@ export const MILESTONE_NAMES = ['Agent', 'Reliable agent', 'Research agent', 'Su
  *  sit beyond their test references, so their marks sit above 10. G_SC, Δ_bm, sd_SC are per-preset constants (sampled
  *  uses ai2027's), public reference values, not draws. The tooltip facts are the test standing that sources the score's
  *  reference: test, fact, model and the 2025 frontier's z (SKILL_TESTS; a skill without a test: the standing its
- *  reference implies, z_CODE − δ_d·TOP_SD, SKILL_MARK_STANDINS, standIn). The engine keeps both: tests for the measured
+ *  reference implies, z_CODE − δ_d·TOP_SD, SKILL_MARK_STANDINS). The engine keeps both: tests for the measured
  *  score, jobs for the work fit and the bar marks. */
-export interface SkillMarks { median: number; best: number; z: number; test: string; fact: string; model: string; standIn: boolean }
+export interface SkillMarks { median: number; best: number; z: number; test: string; fact: string; model: string }
 const jobMemo = new WeakMap<TimelineWorld['v3'], Record<DomainId, number>>();
 export function skillMarks(w: TimelineWorld, d: DomainId): SkillMarks {
   let rd = jobMemo.get(w.v3);
@@ -40,7 +40,7 @@ export function skillMarks(w: TimelineWorld, d: DomainId): SkillMarks {
   const z = sourced ? sourced.z : SKILL_TEST_CODE.z - (shift / w.v3.dBM) * TOP_SD;
   const best = w.v3.gSC + rd[d] * w.v3.dBM - shift;
   const at = (g: number) => clamp(levelOfG(w, g), 0, 15);
-  return { median: at(best - w.v3.dBM), best: at(best), z, test: t.test, fact: t.fact, model: t.model, standIn: !sourced || d === 'SOCIAL' || d === 'MEDIA' };
+  return { median: at(best - w.v3.dBM), best: at(best), z, test: t.test, fact: t.fact, model: t.model };
 }
 /** RD-P04: OOM of effective compute per display level at level L (the inverse slope of λ on the knot segment holding
  *  L). A v2 spread of s levels around a threshold L* is s × oomPerLevel(L*) OOM: exact while G stays on that segment. */
@@ -134,7 +134,7 @@ export function equilibriumLagRange(gLead: number, gOwn: number, tauYears: numbe
 
 /** A version's general effective compute: G = G_pre + ΔG_RL + Σ design ΔG. */
 export const gOfBuild = (b: VersionBuild) => b.gPre + b.dgRL + b.dg;
-/** A domain's effective compute: G_pre + s_d,data + (ΔG_RL,d − the reference RL profile) + design ΔG (general and the
+/** A domain's effective compute: G_pre + the domain offsets sD (hazard filter, adopted ideas) + (ΔG_RL,d − the reference RL profile) + design ΔG (general and the
  *  domain's, OOM; RD-U01: every design offset is a ΔG here, none in levels). Builds without per-domain RL gains use the
  *  general gain. */
 export function gOfDomain(b: VersionBuild, d: DomainId): number {
@@ -243,7 +243,7 @@ export function frontierGAt(s: GameStateV2, lab: LabId, day: Day): number | unde
  *  product, an NPC lab's public model), both stepped, so a lead or a gap compares like with like; the labs' unreleased
  *  internal models enter no readout. Read from the weekly series.GP (record.ts) along the line's corners (as above, in G),
  *  linearly interpolated; today's public G closes the line when it is newer than the last sample. LeadTrack, RiskMap,
- *  trueLeadDays, intel and China's readouts read it.
+ *  intel and China's readouts read it.
  *  `follower` is a lab (its public G) or a G value (e.g. a released model).
  *  - Follower ahead of the leader (a lab): the lag the other way, negated: lagDays(f, l) = −lagDays(l, f). Level: 0.
  *  - Follower a G value above the leader's public G: −(gap ÷ the leader's frontier-G slope), i.e. how long until the
@@ -251,19 +251,23 @@ export function frontierGAt(s: GameStateV2, lab: LabId, day: Day): number | unde
  *  - History too short (the follower is below the leader's first sample, the first weeks of a game): the days since that
  *    sample plus the gap to it at the stated pre-game pace PRE_GAME_G_PER_YEAR (OOM/yr), the rate the start gaps in
  *    months are converted at (rivals.ts initialRival, core/init.ts), i.e. the leader's pre-history slope.
- *  - No record at all for the leader: the gap at the pre-game rate. A lab with no public model yet: 0. */
-export function lagDays(s: GameStateV2, follower: LabId | number, leader: LabId): number {
+ *  - No record at all for the leader: the gap at the pre-game rate.
+ *  Undefined when either lab has no public model yet: it is out of the comparison, neither level nor ahead nor behind. */
+export function lagDays(s: GameStateV2, follower: LabId | number, leader: LabId): number | undefined {
   const gL = publicG(s, leader);
   if (typeof follower === 'string') {
     if (follower === leader) return 0;
     const gF = publicG(s, follower);
-    if (!Number.isFinite(gF) || !Number.isFinite(gL)) return 0;
+    if (!Number.isFinite(gF) || !Number.isFinite(gL)) return undefined;
     return gL >= gF ? daysSinceG(s, leader, gF, gL) : -daysSinceG(s, follower, gL, gF);
   }
-  if (!Number.isFinite(follower) || !Number.isFinite(gL)) return 0;
+  if (!Number.isFinite(follower) || !Number.isFinite(gL)) return undefined;
   if (follower <= gL) return daysSinceG(s, leader, follower, gL);
   return -((follower - gL) / Math.max(0.06, frontierGPerYear(s, leader))) * 365;
 }
+
+/** lagDays where a lab with no public model counts as level (0 days). */
+export const lagDaysOrLevel = (s: GameStateV2, follower: LabId | number, leader: LabId): number => lagDays(s, follower, leader) ?? 0;
 
 /** A lab's recorded frontier G samples (series.G, or series.GP for its public models) aligned to series.day (a lab first
  *  recorded after day 0 aligns at the end). */
@@ -317,11 +321,6 @@ export function frontierGPerYear(s: GameStateV2, lab: LabId, windowDays = Infini
   const rise = xs.length ? top - xs[0] : 0;
   if (xs.length >= 2 && span > 0 && rise > 0) return (rise / span) * 365;
   return PRE_GAME_G_PER_YEAR;
-}
-
-/** Days a lab's latest public model lags the player's (positive = player ahead): lagDays(other, player). */
-export function trueLeadDays(s: GameStateV2, other: LabId): number {
-  return lagDays(s, other, PLAYER_ID);
 }
 
 // ───────────────────────────── milestones (§3.1.6) ─────────────────────────────

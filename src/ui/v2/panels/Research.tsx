@@ -28,7 +28,7 @@ const LAYER_TERM: Record<Layer, string> = { backbone: 'layerBackbone', training:
 /** VOCAB: where an idea takes effect, in words. */
 const LAYER_NAME: Record<Layer, string> = { backbone: 'new base model', training: 'next post-training', scaffold: 'a build', lab: 'at once' };
 /** VOCAB node states in words. */
-const STATUS_WORD: Record<NodeStatus, string> = { known: 'known', open: 'can start now', locked: 'locked', queued: 'on your Priority list', active: 'researching', failed: 'failed', soon: 'needs a product' };
+const STATUS_WORD: Record<NodeStatus, string> = { known: 'known', open: 'can start now', locked: 'locked', queued: 'on your Priority list', active: 'researching', failed: 'failed' };
 const EFFORT_WORD: Record<string, string> = { S: 'small', M: 'medium', L: 'large', XL: 'very large' };
 /** Staff time in team-weeks (VOCAB §1: one spelling; the engine counts team-months). */
 const tw = (months: number) => `${F.num(months * 52 / 12, 0)} team-weeks`;

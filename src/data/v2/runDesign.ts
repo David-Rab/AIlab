@@ -2,7 +2,7 @@
 // Models are built from physical quantities: active parameters, tokens, FLOP, RL FLOP. Capability is effective compute
 // G = log₁₀(FLOP × recipe efficiency) (models/effective.ts). Tags: [R20 xx] research/20 section, [D] design value,
 // [fit] fitted (scripts/v2/calib.ts or the anchor named).
-import type { BaseDesign, DataKind, DomainId, PostDesign, RLFamily, SignalId } from '../../engine/v2/types';
+import type { BaseDesign, DomainId, PostDesign, RLFamily, SignalId } from '../../engine/v2/types';
 import { FAITHFUL_COT } from './safetyIdeas';
 
 type Off = Partial<Record<DomainId, number>>;
@@ -115,21 +115,20 @@ export const DISTILL_TOKEN_SLOPE = 0.2;
 export const STUDENT_DEFAULT = 1 / 8;
 /** Continued pretraining: default FLOP as a share of the parent base's FLOP (research/12 §0.3: 0.2–0.5) [D]. */
 export const CONTINUE_SHARE = 0.3;
-/** Amplification cycle (IDA, P18): extra RL FLOP as a share of the base's pretraining FLOP [D: one standard budget]. */
-export const IDA_RL_SHARE = 0.15;
 
-/** Continual-learning stream: share of the training pool used continuously (§3.3.1) and its period (RD-T03, DD-05): every
- *  STREAM_PERIOD_DAYS the FLOP that share delivered is spent on a continued-pretraining increment and an RL refresh of
- *  the streamed version (models/runs.ts) [D: weekly, the old tracking cadence]. */
-export const STREAM_POOL_SHARE = 0.15;
+/** Continual-learning stream: the share of the training pool a new stream asks for (the player sets it with the same slider
+ *  as a run; the stream never takes more than the fresh experience it can use, models/runs.ts streamCapFlopPerDay) and its
+ *  period (RD-T03, DD-05): every STREAM_PERIOD_DAYS the FLOP that share delivered is spent on a continued-pretraining
+ *  increment and an RL refresh of the streamed version [D: weekly, the old tracking cadence]. */
+export const STREAM_SHARE_DEFAULT = 0.15;
 export const STREAM_PERIOD_DAYS = 7;
 
 // ───────────────────────────── the reference recipe ─────────────────────────────
 
 /** The RefBot recipe. */
 export const REFERENCE_BASE: BaseDesign = {
-  params: B0_PARAMS, tpp: REF_TPP, shape: 'moe', data: 'balanced',
-  curation: { quality: true, hazard: false, safetyPretrain: false },
+  params: B0_PARAMS, tpp: REF_TPP, shape: 'moe',
+  curation: { hazard: false, safetyPretrain: false },
 };
 
 export const REFERENCE_POST: PostDesign = {
@@ -139,34 +138,12 @@ export const REFERENCE_POST: PostDesign = {
 
 // ── Base choices ──
 
-/** Data-mix presets (model v3 D3; RD-T08, TRN-20): named per-domain weight targets for the draw from the data portfolio
- *  (production/data.ts drawData). Each domain's share of the base's tokens = the portfolio's own quality-weighted mix ×
- *  the preset's domain weight × the kind weights' pull (absent = 1); each domain's tokens come from its assets in
- *  proportion to their quality-weighted unique tokens × kind weight. "Balanced" draws every domain in proportion to the
- *  data you hold. The base's domain specialisation, repetition and FLOP (6 × parameters × tokens, whatever the tokens
- *  are) follow from what it drew, not from the preset. Weights [D]: code & math = code ×3, math (REASON) ×2, research
- *  papers ×2, security ×1.5; science = bio ×3, math and research ×1.5; synthetic-heavy = synthetic assets ×4;
- *  multimodal = media and physical ×3, agency (screens, actions) ×2. RefBot draws its own fixed 2025 shares
- *  (bots/ref.ts REFBOT_DATA_SHARES, BaseDesign.mixShares) so a stock that drifts toward code does not move the golden
- *  dates. Training pressure (S5 AI-related data, S6 synthetic data) follows from what the base drew (safety/traits.ts). */
-export const BASE_DATA: Record<BaseDesign['data'], { weights: Off; kinds: Partial<Record<DataKind, number>> }> = {
-  balanced: { weights: {}, kinds: {} },
-  codeMath: { weights: { CODE: 3, REASON: 2, RSCH: 2, CYBER: 1.5 }, kinds: {} },
-  science: { weights: { BIO: 3, REASON: 1.5, RSCH: 1.5 }, kinds: {} },
-  synthetic: { weights: {}, kinds: { synthetic: 4 } },
-  multimodal: { weights: { MEDIA: 3, PHYS: 3, AGENCY: 2 }, kinds: {} },
-};
-/** RD-T08 (TRN-11): curation acts through the draw (production/data.ts drawWith), not as flat offsets.
- *  Quality filter [D]: drops the worst quarter of the raw tokens of the unfiltered kinds (the public crawl and product
- *  usage logs; licences and synthetic data arrive curated); the kept three quarters are 1.25× the quality (the dropped
- *  quarter was 0.25×, so the quality-weighted stock falls only 6%). The drawn tokens' mean quality rises and the unique
- *  tokens fall, so a big base repeats sooner. The reference recipe has it on. */
-export const QUALITY_FILTER: { kinds: readonly DataKind[]; cut: number; qMult: number } = { kinds: ['public', 'usage'], cut: 0.25, qMult: 1.25 };
-/** Hazard filter [D]: removes the hazardous share of the bio and cyber tokens (dual-use virology, exploit write-ups:
- *  a third of each domain's tokens, every asset) from the draw; the base draws correspondingly fewer tokens of those
- *  domains, so its BIO / CYBER specialisation falls (ALPHA_DATA × log₁₀(2/3) ≈ −0.26 OOM) and the other domains take the
- *  freed share. */
-export const HAZARD_FILTER: Partial<Record<DomainId, number>> = { BIO: 1 / 3, CYBER: 1 / 3 };
+/** Hazard filter (DATA-TRAINING §4.4, T4): removing the hazardous bio and cyber text (dual-use virology, exploit
+ *  write-ups) costs the base's BIO and CYBER effective compute this much (OOM; models/design.ts baseEffect). The value is
+ *  what the old domain-mix filter (a third of each domain's tokens out of the draw, s_d = 1.5·log₁₀ of the share ratio)
+ *  cost the reference base B0 on the start data: −0.2433 OOM on each [D, measured 2026-12-01 on 2223a145]. The other
+ *  domains' +0.02 from the freed share is gone with the domain mix. */
+export const HAZARD_FILTER_DG: Off = { BIO: -0.2433, CYBER: -0.2433 };
 /** Safety pretraining [D]: −0.02 OOM of effective compute (the AI-related text it filters and the alignment text it
  *  adds displace some capability data); its S5 cut is safety/traits.ts SAFETY_PRETRAIN_AI_CUT. */
 export const SAFETY_PRETRAIN_DG = -0.02;

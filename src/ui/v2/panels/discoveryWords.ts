@@ -37,8 +37,7 @@ const WORDS: Record<string, Partial<NodeWords>> = {
   // Known at the start (public practice in July 2025).
   moe: { line: 'the reference architecture', desc: 'Eight parameters held for every one at work on a token: more skill per chip of training, more memory to serve.' },
   dense: { line: 'every parameter on every token', desc: 'Simpler to serve (no extra memory), but less skill from the same training compute than a mixture of experts.' },
-  qualityFilter: { line: 'better tokens, fewer of them', desc: 'Drops the worst quarter of crawled and usage text: better data, but a big base repeats its data sooner.' },
-  codeMath: { line: '+ Code, Math, AI research', desc: 'Trains on more code, math and research papers: stronger Code, Math & reasoning and AI research, slightly weaker elsewhere.' },
+  qualityFilter: { line: 'part of every lab\'s recipe', desc: 'Dropping the worst crawled text: about +10% effective compute, already in the 2025 recipe every lab has.' },
   faultTolerant: { line: 'checkpoints and restarts' },
   P01: { line: 'reasoning in readable words' },
   P02: { line: 'models that act as agents' },
@@ -55,11 +54,10 @@ const WORDS: Record<string, Partial<NodeWords>> = {
   'T-CONFESS': { line: 'fixes concealment' },
   'T-TMON': { line: 'stops power seeking, scheming, collusion' },
   'T-CCLASS': { line: 'misuse ×0.7', risk: 'serving costs more', riskText: 'The classifiers run on every request.' },
-  scienceData: { line: '+ Bio, Math, AI research', risk: 'more bio misuse uplift', riskText: 'More bio skill also means more help to people who would misuse it.', desc: 'Trains on more biology (×3), math and research (×1.5): stronger Bio, Math & reasoning and AI research, slightly weaker elsewhere.' },
-  multimodal: { line: '+ Media, Physical', desc: 'Trains on more images, video and physical data (×3) and screens and actions (×2): stronger Media, Physical and Long tasks.' },
+  multimodal: { line: 'Voice & vision, Creative studio', desc: 'Native image, audio and video understanding: the Voice & vision and Creative studio product tools; leads to computer use and robotics.' },
   P17: { risk: 'Reasoning monitors go blind', riskText: 'On models built this way your Reasoning monitor reads almost nothing, and the Readable reasoning programme loses its use.', desc: 'Models think in their own internal vectors instead of in words. Much stronger reasoning per chip, but nobody can read the thinking any more.' },
   P23: { line: 'reasoning stays readable', risk: 'costs effective compute', riskText: 'Models built this way lose part of their effective compute and serve a little slower (×1.2 per word).', desc: 'A reasoning style that keeps the model\'s thinking in honest words, even under pressure: reasoning monitors keep working.' },
-  P10: { line: 'better generated data', risk: 'reward models get gamed', riskText: 'Models trained on generated data learn to please the reward model (×1.5) and inherit the teacher\'s traits.', desc: 'Generated data can beat web text: strong teachers, rephrasing and filtering raise the quality ceiling of synthetic data, and you can train on a synthetic-heavy mix.' },
+  P10: { line: 'better generated data', risk: 'reward models get gamed', riskText: 'Models trained on rephrased text learn to please the reward model (×1.5) and inherit the teacher\'s traits.', desc: 'More ways to rewrite each text: rephrased text keeps adding to your text stock up to 4× your real text instead of 2×.' },
   P12: { line: 'long-task environments', desc: 'Experts record days-long work for your Long tasks environments: their demos raise how far post-training can take long tasks. Each demonstrations build buys its own expert data.' },
   P24: { line: 'a new ongoing programme', desc: 'A research programme of AI-designed architectures and recipes: each result adds a little to pretraining efficiency, with diminishing returns.', risk: 'new lineage, traits unknown', riskText: 'An AI-designed architecture starts a new lineage: what you know about your models\' traits and your tools may not carry over.' },
   'rl.mlResearch': { line: '+ AI research', risk: 'reward hacking, eval awareness', riskText: 'Post-training on research tasks pushes reward hacking and eval awareness.' },
@@ -69,10 +67,10 @@ const WORDS: Record<string, Partial<NodeWords>> = {
   'rl.cyber': { line: '+ Cyber', risk: 'cyber-offence warning', riskText: 'More cyber skill counts toward your framework\'s cyber rules.' },
   'rl.bio': { line: '+ Bio', risk: 'bio-uplift warning', riskText: 'More bio skill counts toward your framework\'s bio rules.' },
   P06: { line: '+ Long tasks, Math & reasoning', risk: 'overreach', riskText: 'Models that act on computers sometimes do more than they were asked.' },
-  P08: { line: 'AI staff model stays current', risk: 'evals go stale', riskText: 'A model that keeps learning drifts away from what your evals measured.', desc: 'A stream run keeps your AI staff model learning on the job, so it stays current. It takes 15% of the training compute while it runs.' },
+  P08: { line: 'AI staff model stays current', risk: 'evals go stale', riskText: 'A model that keeps learning drifts away from what your evals measured.', desc: 'A stream run keeps your AI staff model learning on the job, so it stays current. It takes the share of training compute you set (15% to start), up to what its new tokens can use.' },
   P09: { risk: 'audits see less', riskText: 'Audit coverage falls by a tenth on models that train while they think.' },
   P11: { risk: 'verifier hacking', riskText: 'Self-made curricula reward fooling the checker.' },
-  P18: { line: 'more post-training per cycle', risk: 'traits grow each cycle', riskText: 'Each distil-and-amplify cycle grows the model\'s traits by a tenth.', desc: 'Each cycle adds one more post-training budget on the curve. It takes 30% of the training compute while it runs.' },
+  P18: { line: 'more post-training per cycle', risk: 'traits grow each cycle', riskText: 'Each distil-and-amplify cycle grows the model\'s traits by a tenth.', desc: 'A post-training run can be graded by your best model: each cycle adds its post-training budget on the curve. It takes its share of the training compute while it runs.' },
   P14: { line: 'probes steer what training builds', risk: 'steered traits hide from probes', riskText: 'Traits that training steers away from probes get harder to see with interpretability tools.' },
   P21: { risk: 'evals lag', riskText: 'A model that learns faster than your evals are rebuilt gets measured late.' },
   P05: { line: 'AI staff work in teams', risk: 'many-copies pressure', riskText: 'Many copies working together push collusion; a team of AI staff uses ×3.75 words.' },
@@ -116,7 +114,7 @@ function computed(n: TreeNodeDef): Partial<NodeWords> {
     const ds = Object.keys(e.domains).map((d) => DOMAIN_WORD[d] ?? d);
     return { line: `+ ${ds.join(', ')}` };
   }
-  if (e.data?.worthOom) { const x = x10(e.data.worthOom); return { line: `each token worth ${x}`, big: x, unit: 'learning per training token, most valuable where data is short' }; }
+  if (e.data?.worthOom) { const x = x10(e.data.worthOom); return { line: `each token worth ${x}`, big: x, unit: 'data stock per token: a big base re-reads its data later' }; }
   return {};
 }
 

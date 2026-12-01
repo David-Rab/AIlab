@@ -17,7 +17,7 @@
 //    owns an item), else a retry of a failed idea, else nothing (exhausted). Scientists leave a project in its tests and
 //    start the programme's next (pipelining); programmes the player has not ranked are auto and take spare teams by value.
 // Product-feature nodes wait for live products (R6).
-import { AG17_MIN_L, PROGRAMMES, SERIOUS_CAP } from '../../../data/v2/agendas';
+import { PROGRAMMES, SERIOUS_CAP } from '../../../data/v2/agendas';
 import { programmeMainItem } from '../../../data/v2/safetyItems';
 import { PICK_AT, SPECULATIVE } from '../../../data/v2/research';
 import { positionOf } from '../../../data/v2/starts';
@@ -36,11 +36,10 @@ import {
   assignCapTeams, attemptOdds, capEta, capResearchDay, ideaTaste, isCapProject, isSafetyProject, openMidGameLines, planAssignment, believedSciOn,
   priorMean, releasesTeams, reopenProject, safResearchDay, safetyPub, sciWorkRate, stagesOf, takesTeams, type ProjectValueFn,
 } from './research';
-import { safetyAgentL } from '../safety/agents';
 import { DEFAULT_LINES, DEFAULT_TEAMS_WANTED, DEFAULT_RE_ALLOC, DEFAULT_SAF_RE_ALLOC } from '../../../data/v2/research';
 import { initialStacks } from './stacks';
 
-export type NodeStatus = 'known' | 'active' | 'queued' | 'open' | 'locked' | 'failed' | 'soon';
+export type NodeStatus = 'known' | 'active' | 'queued' | 'open' | 'locked' | 'failed';
 
 const node = (id: string): TreeNodeDef | undefined => PROJECT_BY_ID[id];
 /** Department whose science teams work a node. */
@@ -103,7 +102,7 @@ export function initialCapResearch(): Pick<ResearchState, 'want' | 'wantAuto' | 
 }
 
 /** Whether the player can run a project on this node now (kind of node, not its prerequisites). */
-export const isProject = (n: TreeNodeDef) => !n.soon && !n.star;
+export const isProject = (n: TreeNodeDef) => !n.star;
 
 /** Whether a node is known: done on the tree, or (safety nodes) its technique or its catalog finding came from any
  *  result. A line's follow-up is never known. */
@@ -127,7 +126,6 @@ export function nodeStatus(s: GameStateV2, id: string): NodeStatus {
   const n = node(id);
   if (!n) return 'locked';
   if (nodeKnown(s, id)) return 'known';
-  if (n.soon) return 'soon';
   const st = s.player.tree[id];
   if (st?.cap?.stage === 'adopting') return 'active';
   if (st?.status === 'failed') return 'failed';
@@ -210,11 +208,9 @@ export function projectReady(s: GameStateV2, id: string): true | string {
   const n = node(id);
   if (!n) return 'Unknown idea';
   if (nodeKnown(s, id)) return 'Already known';
-  if (n.soon) return 'A product feature: opens with live products';
   if (n.star) return 'Known by every lab';
   const miss = missingNeeds(s, id);
   if (miss.length) return `Needs ${miss.map((m) => node(m)?.name ?? m).join(', ')}`;
-  if (n.agenda === 'AG17' && isLineNode(n) && Math.max(safetyAgentL(s, 'safetyRe'), safetyAgentL(s, 'safetySci')) < AG17_MIN_L) return `Needs a safety-research model at measured level ≥ ${AG17_MIN_L}`;
   const st = s.player.tree[id];
   if (isCapProject(n) && st?.status === 'failed') return 'Failed: reopen it as a speculative project';
   if (isCapProject(n) && !takesTeams(st?.cap)) return 'Finished: the engineers are building it in';
@@ -343,9 +339,16 @@ export function unrankProgramme(s: GameStateV2, ag: ProgrammeId): string | undef
 }
 
 const PROGRAMME_BY_ID = Object.fromEntries(PROGRAMMES.map((p) => [p.id, p]));
-/** Each programme's ideas in tree order (★ nodes are known to every lab). */
-const PROGRAMME_NODES: Record<string, TreeNodeDef[]> = {};
-for (const n of TREE) if (isSafetyProject(n)) (PROGRAMME_NODES[n.agenda as string] ??= []).push(n);
+let programmeNodes: Record<string, TreeNodeDef[]> | undefined;
+/** Each programme's ideas in tree order (★ nodes are known to every lab); built on first use, not at load (models/research.ts
+ *  may still be loading in an import cycle). */
+function programmeNodesOf(ag: ProgrammeId): TreeNodeDef[] {
+  if (!programmeNodes) {
+    programmeNodes = {};
+    for (const n of TREE) if (isSafetyProject(n)) (programmeNodes[n.agenda as string] ??= []).push(n);
+  }
+  return programmeNodes[ag] ?? [];
+}
 
 /** An item of the programme the lab owns (the one a version project improves), or undefined. */
 const mainItem = (s: GameStateV2, ag: ProgrammeId) => programmeMainItem(ag, (id) => !!s.player.safety.items[id] || !!s.player.safety.techniques[id]?.unlocked);
@@ -355,7 +358,7 @@ const mainItem = (s: GameStateV2, ag: ProgrammeId) => programmeMainItem(ag, (id)
 export function programmeProjects(s: GameStateV2, ag: ProgrammeId): string[] {
   const open: string[] = [];
   const retries: string[] = [];
-  for (const n of PROGRAMME_NODES[ag] ?? []) {
+  for (const n of programmeNodesOf(ag)) {
     if (nodeKnown(s, n.id) || projectReady(s, n.id) !== true) continue;
     (s.player.tree[n.id]?.status === 'failed' ? retries : open).push(n.id);
   }
@@ -386,7 +389,7 @@ export function safTargets(s: GameStateV2): { ready: string[]; auto: Set<string>
   return { ready, auto };
 }
 
-/** A research line's next project: its current project (undefined if exhausted, or AG17 without its model). */
+/** A research line's next project: its current project (undefined if exhausted). */
 export const nextLineProject = (s: GameStateV2, ag: AgendaId): string | undefined => programmeCurrent(s, ag);
 
 /** RD-R03: a safety project's term in the science-team planner, the value proxy [D] (SPEC-RESEARCH §2.5): results per day of
@@ -438,9 +441,11 @@ export function safIdleFlag(s: GameStateV2): string | undefined {
   return `${idle.length} safety team${idle.length === 1 ? '' : 's'} idle: ${(idle[0].why ?? 'Idle').replace(/^Idle: /, '')}`;
 }
 
+let safetyProjectIds: string[] | undefined;
+/** The safety projects' ids, built on first use (not at load: models/research.ts may still be loading in an import cycle). */
+const SAFETY_PROJECT_IDS = () => (safetyProjectIds ??= Object.values(PROJECT_BY_ID).filter((n) => isSafetyProject(n)).map((n) => n.id));
 /** Safety projects the lifecycle runs today: those with scientists on them or in progress (in tests without scientists). */
-const SAFETY_PROJECT_IDS = Object.values(PROJECT_BY_ID).filter((n) => isSafetyProject(n)).map((n) => n.id);
-const safRunning = (s: GameStateV2): string[] => SAFETY_PROJECT_IDS.filter((id) => {
+const safRunning = (s: GameStateV2): string[] => SAFETY_PROJECT_IDS().filter((id) => {
   const ts = s.player.tree[id];
   if (ts?.status === 'known' || ts?.status === 'failed' || ts?.cap?.stage === 'failed') return false;
   return !!ts?.cap?.test || projectCapacity(s, id) > 0;
@@ -457,7 +462,7 @@ function safetyDay(s: GameStateV2, ctx: SystemCtx) {
   resetSafAllocation(s);
   const salloc = safAllocation(s);
   const before = safTargets(s).ready.join(',');
-  const ids = SAFETY_PROJECT_IDS.filter((id) => projectCapacity(s, id) > 0 && projectReady(s, id) === true);
+  const ids = SAFETY_PROJECT_IDS().filter((id) => projectCapacity(s, id) > 0 && projectReady(s, id) === true);
   for (const id of ids) {
     const st = (p.tree[id] ??= { status: 'researching', progress: 0, attempts: 1 });
     let tm = 0;

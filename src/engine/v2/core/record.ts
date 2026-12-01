@@ -6,6 +6,10 @@ import { misalignment } from './traitGraph';
 import { sightLimitPoint, trueSightLimit } from '../safety/sightLimit';
 import { instruments } from '../safety/instruments';
 import { automationShare } from '../worldfx/readouts';
+import { isProduct } from '../worldfx/marketView';
+import { runwayOf } from '../finance/runway';
+import { ownerFunded } from '../finance/control';
+import { knownLeads } from '../actors/intel';
 import { recordCause, trimCauses } from './causes';
 import { aiStaffSpeedPart, labSpeedRel } from '../production/production';
 import type { EngineSystem, GameStateV2, SeriesV2 } from '../types';
@@ -14,7 +18,7 @@ import { alignOfMaybe } from '../safety/align';
 export function emptySeries(labIds: string[]): SeriesV2 {
   return {
     day: [], L: Object.fromEntries(labIds.map((id) => [id, [] as number[]])), G: Object.fromEntries(labIds.map((id) => [id, [] as number[]])), GP: Object.fromEntries(labIds.map((id) => [id, [] as number[]])), Lmeasured: [], U: [], M: [], cash: [], revenue: [],
-    valuation: [], compute: [], gdpG: [], unemp: [], misTrue: [], misEst: [],
+    valuation: [], compute: [], gdpG: [], unemp: [], misTrue: [], misEst: [], profit: [], net: [], leadNearest: [],
   };
 }
 
@@ -53,6 +57,13 @@ export function sampleSeries(s: GameStateV2) {
   (S.speedAI ??= []).push(r3(aiStaffSpeedPart(s).total)); // RD-R01: the engine's AI labour multiplier in experiments (was the aggregate M)
   S.cash.push(r3(s.player.finance.cash));
   S.revenue.push(r3(s.player.finance.revenueRun));
+  // Profit from products (the Products strip: every live product's revenue − serving cost) and the quarter's net cash flow
+  // (Finance's waterfall: a division's net is the parent's budget − spend).
+  S.profit.push(r3(s.player.deployments.filter(isProduct).reduce((a, d) => a + (d.hist?.profit[d.hist.profit.length - 1] ?? 0), 0)));
+  const rw = runwayOf(s);
+  S.net.push(r3(ownerFunded(s) ? Math.max(0, -rw.parts.funding) - rw.burnQ : -rw.burnQ));
+  // The top strip's LEAD chip: the nearest lab's estimated lead in days; null = no estimate (a gap, never 0).
+  S.leadNearest.push(knownLeads(s).reduce<number | null>((m, l) => (m === null || l.est < m ? l.est : m), null));
   S.valuation.push(r3(s.player.finance.valuation));
   S.compute.push(Math.round(s.player.computeOnline));
   S.gdpG.push(r3(s.world.macro.US.g));

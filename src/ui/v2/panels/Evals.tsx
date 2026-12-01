@@ -90,17 +90,17 @@ function PolicyCard({ s }: { s: GameStateV2 }) {
         <span className="ev-sep" />
         <ActBtn id="products.policy" testId="products.policy.autoEvaluate" params={{ autoEvaluate: !auto }}
           label={<span className="psw"><span className={`sw ${auto ? 'on' : ''}`}><i /></span><Term id="autoEvaluate">Auto-evaluate</Term></span>} />
-        <Tip content={() => <TipCard title={<Term id="rerunRule">Re-test when</Term>} value={auto ? 'on' : 'off'} rows={[
+        <Tip content={() => <TipCard title={<Term id="autoEvaluate">Re-test when</Term>} value={auto ? 'on' : 'off'} rows={[
           { label: 'Every', value: `${p.reevalDays} days after the last evals` },
           { label: 'Or after a change of', value: `${effX(p.reevalDG)} effective compute` },
           { label: 'Depth', value: D.label },
         ]}>Which models: every model your AI staff run on and continual learning.</TipCard>}>
-          <span className={`ev-pol-item ${auto ? '' : 'dim'}`} data-test="eval-rerun"><span className="tip-cap"><Term id="rerunRule">Re-test when</Term></span><span className="small">every {p.reevalDays} days or after a big change</span></span>
+          <span className={`ev-pol-item ${auto ? '' : 'dim'}`} data-test="eval-rerun"><span className="tip-cap"><Term id="autoEvaluate">Re-test when</Term></span><span className="small">every {p.reevalDays} days or after a big change</span></span>
         </Tip>
         <span className="ev-sep" />
         {c ? (
           <Tip content={() => <TipCard title={`${D.label} evals on your AI staff's model`} rows={[
-            { label: <Term id="roleRE">Research engineers</Term>, value: `${tw(c.reTW)} team-weeks (≤ ${F.num(c.maxTeams, 1)} teams at once)` },
+            { label: <Term id="roleRE">Research engineers</Term>, value: `${tw(c.reTW)} team-weeks` },
             { label: <Term id="roleEng">Engineers</Term>, value: `${tw(c.engTW)} team-weeks` },
             { label: <Term id="h100e">Inference compute</Term>, value: `${F.count(c.h100eDays)} H100e-days` },
             { label: 'Rollouts', value: F.count(c.rollouts) },
@@ -120,7 +120,7 @@ function PolicyCard({ s }: { s: GameStateV2 }) {
           { label: 'Research-engineer team-weeks', value: tw(p.spent?.reTW ?? 0) },
           { label: 'Engineer team-weeks', value: tw(p.spent?.engTW ?? 0) },
           { label: 'H100e-days', value: F.count(p.spent?.h100eDays ?? 0) },
-        ]} footer="Research engineers on evals today are on Lab › AI staff & needs (the Evals need).">All eval rounds finished since the start.</TipCard>}>
+        ]} footer={<>Research engineers on evals today are set on <Ref id="reNeeds" to={{ panel: 'lab', tab: 'work' }}>AI staff & needs</Ref> (the Evals need).</>}>All eval rounds finished since the start.</TipCard>}>
           <span className="ev-pol-item" data-test="eval-spent"><span className="tip-cap">Run so far</span><b className="num">{F.count(p.spent?.suites ?? 0)}</b><span className="dim small">rounds</span></span>
         </Tip>
         <Ref id="reNeeds" to={{ panel: 'lab', tab: 'work' }}>Work</Ref>
@@ -156,7 +156,7 @@ function QueueRow({ s, t }: { s: GameStateV2; t: EvalTaskView }) {
         : [{ label: by.label, value: `their own staff · ${daysTxt(t.reDays)}` }]),
       { label: <Term id="roleEng">Engineers</Term>, value: t.engDays > 0 ? `${tw(t.engTW)} team-weeks on the build queue · ${daysTxt(t.engDays)}` : 'set up' },
       { label: <Term id="h100e">Compute</Term>, value: `${F.count((1 - t.progress) * t.h100eDays)} of ${F.count(t.h100eDays)} H100e-days left · ${daysTxt(t.computeDays)}` },
-      ...(t.by === 'self' ? [{ label: 'Research engineers on it', value: `${F.num(t.reNow, 2)} of ${F.num(t.reMax, 2)} teams it can use` }, { label: <Term id="aiDoneShare">AI share</Term>, value: F.pct(t.aiShare) }] : []),
+      ...(t.by === 'self' ? [{ label: 'Research engineers on it', value: `${F.num(t.reNow, 2)} of ${F.num(t.reMax, 2)} teams it asks for` }, { label: <Term id="aiDoneShare">AI share</Term>, value: F.pct(t.aiShare) }] : []),
       ...(() => { const j = versionById(s, t.versionId)?.evals.suiteJob; return j ? [{ label: <Term id="expectedObserved">Last evals: expected vs observed</Term>, value: `${F.pct(j.expected)} believed misbehaviour · ${F.pct(j.observed ?? 0)} in test scenarios` }] : []; })(),
     ]} footer="The slowest part sets the finish date. Staff on the Evals need go to rounds in queue order.">Work left on these evals at today&apos;s rates.</TipCard>
   );
@@ -216,7 +216,7 @@ const DEPTH_LINES: { label: ReactNode; f: (r: EvalDepthRow) => string; tip: (nam
   { label: <Term id="roleRE">Research engineers</Term>, f: (r) => tw(r.cost.reTW), tip: () => 'Research-engineer team-weeks (own evals only; outside evaluators use their own staff).' },
   { label: <Term id="roleEng">Engineers</Term>, f: (r) => tw(r.cost.engTW), tip: () => 'Engineer team-weeks to set the model up for testing (build queue).' },
   { label: <Term id="h100e">H100e-days</Term>, f: (r) => F.count(r.cost.h100eDays), tip: () => 'Compute from Research experiments; more for a model that costs more to serve.' },
-  { label: 'Takes', f: (r) => daysTxt(r.days), tip: () => 'Own evals with the research engineers on evals today (staff on one round is capped: the analysis takes time).' },
+  { label: 'Takes', f: (r) => daysTxt(r.days), tip: () => 'Days this eval takes with the research engineers on evals today; they are shared in queue order.' },
   { label: <Term id="measureBand">Range after</Term>, f: (r) => band(r.bandAfter), tip: (n, now) => `Range of ${n}'s measured capability once these evals are added (now ${band(now)}).` },
   { label: <Term id="benchmark">Benchmark range</Term>, f: (r) => `± ${r.benchSd.toFixed(1)} pt`, tip: () => 'How far your own score on a benchmark at this depth may be from the true one, two times in three (points).' },
   { label: <Term id="elicitation">Elicitation</Term>, f: (r) => `${r.elic === 0 ? '0' : F.num(r.elic, 2, true)} levels`, tip: () => 'How much higher or lower capability benchmarks read than with full evals.' },
@@ -256,7 +256,7 @@ function OrderCard({ s, v }: { s: GameStateV2; v?: ModelVersion }) {
 
 // ───────── measurement ─────────
 // UB-F (OQ-6): each model's capability as a skill bar on the job scale (the shared SkillBars track: the median-expert
-// and best-human ticks of skillMarksOf, the measured bar and its 90% range), not a raw level axis.
+// and best-human ticks of skillMarksOf, the measured bar and its 90% range), with its level as a number beside the bar.
 function MeasureCard({ s, rows, sel }: { s: GameStateV2; rows: EvalMeasureRow[]; sel?: string }) {
   const shown = rows.filter((r) => r.measuredL !== undefined || r.open.length > 0 || r.status === 'evaluating');
   const mk = skillMarksOf(s, 'CODE');
@@ -267,13 +267,16 @@ function MeasureCard({ s, rows, sel }: { s: GameStateV2; rows: EvalMeasureRow[];
       <div className="ev-mgrid" data-test="eval-measure">
         <span className="ch">Model</span>
         <span className="ch ev-axis"><SkillHead marks={mk} hi={hi} /></span>
-        <span className="ch r"><Term id="measureBand">±</Term></span><span className="ch r">Rounds · full eq.</span><span className="ch">Last evals</span><span className="ch">Next</span>
+        <span className="ch r">Level</span><span className="ch r"><Term id="measureBand">±</Term></span><span className="ch r">Rounds · full eq.</span><span className="ch">Last evals</span><span className="ch">Next</span>
         {shown.map((r) => <MeasureRow key={r.versionId} s={s} r={r} on={r.versionId === sel} mk={mk} hi={hi} />)}
       </div>
       {!shown.length && <div className="dim small ev-empty">No model measured yet.</div>}
     </Card>
   );
 }
+/** `f(x)` of a measured value; a dash where there is none. */
+const dashed = (x: number | undefined, f: (x: number) => string) => (x === undefined ? '—' : f(x));
+
 function MeasureRow({ s, r, on, mk, hi }: { s: GameStateV2; r: EvalMeasureRow; on: boolean; mk: ReturnType<typeof skillMarksOf>; hi: number }) {
   const v = versionById(s, r.versionId);
   const evaluating = r.status === 'evaluating';
@@ -282,7 +285,7 @@ function MeasureRow({ s, r, on, mk, hi }: { s: GameStateV2; r: EvalMeasureRow; o
   const levelTip = () => (
     <TipCard title={<Term id="L">Capability</Term>} value={L !== undefined ? standing(L, mk) : 'not yet measured'} rows={[
       { label: 'Range (90%)', value: L !== undefined ? `± ${F.num(sd90, 2)} levels` : '—' },
-      { label: 'Measured on', value: `${mk.test}${mk.standIn ? ' (stand-in)' : ''}` },
+      { label: 'Measured on', value: mk.test },
     ]} footer="Your evals' reading, not the truth: from the last evals' benchmark scores, so weak elicitation or a sandbagging model reads low. Bars sit on the job scale: the median expert and the best human doing the job.">Range = how noisy the last evals&apos; scores were.</TipCard>
   );
   return (
@@ -296,7 +299,8 @@ function MeasureRow({ s, r, on, mk, hi }: { s: GameStateV2; r: EvalMeasureRow; o
       <Tip content={levelTip}>
         <span className="ev-band" data-test="eval-band"><SkillTrack marks={mk} hi={hi} now={L} nowRange={L !== undefined ? [L - sd90, L + sd90] : undefined} notMeasured={evaluating ? 'in testing' : 'not measured yet'} /></span>
       </Tip>
-      <Tip content={levelTip}><span className="num small ev-r" data-test="eval-sd">{L !== undefined ? band(sd90) : '—'}</span></Tip>
+      <Tip content={levelTip}><span className="num ev-r ev-lv" data-test="eval-level">{dashed(L, (x) => F.num(x, 1))}</span></Tip>
+      <Tip content={levelTip}><span className="num small ev-r" data-test="eval-sd">{dashed(L, () => band(sd90))}</span></Tip>
       <Tip content={() => <TipCard title="Evals behind the reading" rows={[{ label: 'Rounds run', value: String(r.nSuites) }, { label: 'Worth in full rounds', value: F.num(r.nEff, 1) }]}>A basic round counts 0.2, full 1, deep 4.</TipCard>}>
         <span className="num small ev-r">{r.nSuites}<span className="dim"> · {F.num(r.nEff, 1)}</span></span>
       </Tip>
@@ -307,7 +311,7 @@ function MeasureRow({ s, r, on, mk, hi }: { s: GameStateV2; r: EvalMeasureRow; o
         {r.open.length > 0 ? (
           <button className="ref-chip" data-ref="evalQueue" onClick={(e) => { e.stopPropagation(); openEvalQueue(); }}>in queue <ICON.go size={11} /></button>
         ) : r.nextDay !== undefined ? (
-          <Tip content={() => <TipCard title={<Term id="rerunRule">Next re-test</Term>} value={fmtDate(dateOf(s, r.nextDay!))}>On schedule; sooner if the model changes a lot in place.</TipCard>}><span className="dim">re-test {fmtDate(dateOf(s, Math.max(s.time.day, r.nextDay)))}</span></Tip>
+          <Tip content={() => <TipCard title={<Term id="autoEvaluate">Next re-test</Term>} value={fmtDate(dateOf(s, r.nextDay!))}>On schedule; sooner if the model changes a lot in place.</TipCard>}><span className="dim">re-test {fmtDate(dateOf(s, Math.max(s.time.day, r.nextDay))).replace(/, 20dd$/, '')}</span></Tip>
         ) : <span className="dim">—</span>}
       </span>
     </div>

@@ -42,8 +42,8 @@ export interface PositionDef {
    *  frontier start, the calibration anchor, researches them) and nodes whose prerequisites are not known are skipped. */
   known: string[];
   /** Live products and the product tools built at the start. RF-P1: the tools the analogue lab had shipped by 2025-07-01
-   *  (frontier OpenAI, contender Anthropic, capital Google; sources: design/archive/RD-AUDIT/BUILD-NOTES.md RF-P1). MK-11: the old
-   *  features mapped to tools (data/v2/tools.ts TOOL_FROM_FEATURE); Voice & vision is Chat-only, so its media work on
+   *  (frontier OpenAI, contender Anthropic, capital Google; sources: design/archive/RD-AUDIT/BUILD-NOTES.md RF-P1). MK-11:
+   *  Voice & vision is Chat-only, so its media work on
    *  the API moved to Creative studio where the analogue had shipped image generation (OpenAI, Google; not Anthropic). */
   products: StartProduct[];
   features: ProductToolId[];
@@ -62,7 +62,7 @@ export interface PositionDef {
   ownedCampusesPaid?: true;
   /** Months behind the leader on the capabilities index (research/18 §0.1): the start model's lag. */
   lagMonths: number;
-  /** D6: the start model is an imported open-weight model (post-trainable, not sellable as is). */
+  /** D6: the start model is an imported open-weight model (it cannot be released as open weights again). */
   imported?: boolean;
   /** Modifiers (research/18 §6). talentPull: the position's hiring pull (departments/market.ts pullOf; frontier 10).
    *  (FIN2 removed patientQ with the board's revenue plan.) */

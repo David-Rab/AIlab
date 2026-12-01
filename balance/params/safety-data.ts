@@ -302,15 +302,6 @@ export const PARAMS_SAFETY_DATA = defineParams([
     source: 'research/14 §1.2 ("250 / 1 legible → 5 / 2 neuralese")',
   },
   {
-    id: 'saf.AG17_MIN_L',
-    ref: { kind: 'export', module: 'src/data/v2/agendas.ts', symbol: 'AG17_MIN_L' },
-    value: 10,
-    unit: 'measured level',
-    area: 'safety', layer: 'world',
-    kind: 'untagged',
-    evidence: 'no tag; agendas.ts:184 ("... needed to fund AG17, automated alignment research (§3.5.2)")',
-  },
-  {
     id: 'saf.VERIFIABILITY',
     ref: { kind: 'export', module: 'src/data/v2/agendas.ts', symbol: 'VERIFIABILITY' },
     value: [0.7, 0.9, 0.5, 0.6],
