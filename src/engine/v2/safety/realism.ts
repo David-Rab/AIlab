@@ -13,9 +13,8 @@
 // Reads only visible state: stored readings, their stored noise and the r̂ they were stored with.
 import { ORGANISM_REALISM } from '../../../data/v2/agendas';
 import { Phi } from '../production/ces';
-import type { BeliefEvidence, GameStateV2, ModelVersion, OwnedItem, RealismBelief, ToolFamily, TraitId } from '../types';
+import type { BeliefEvidence, GameStateV2, OwnedItem, RealismBelief } from '../types';
 import { channelOf } from './beliefs';
-import { coverageOf, familyOf, instruments } from './instruments';
 import { TRAIT_IDS } from '../../../data/v2/traits';
 
 /** Grid points of r across the range (13 points, 0.05 apart). */
@@ -48,13 +47,6 @@ export function realismRange(s: GameStateV2): { lo: number; hi: number } {
     if (c >= 0.95 - 1e-9) { hi = REALISM_GRID[i]; break; }
   }
   return { lo, hi };
-}
-
-/** True when every owned instrument of `family` that reads `trait` is validated on the model: its stored noise is then in
- *  r̂'s terms (a kind with an unvalidated instrument has a noise that is its estimate's, not the validation's). */
-export function validatedKind(s: GameStateV2, v: ModelVersion, trait: TraitId, family: ToolFamily): boolean {
-  const reading = instruments(s).filter((t) => familyOf(t) === family && coverageOf(t, trait) > 0);
-  return reading.length > 0 && reading.every((t) => t.trust?.byModel[v.id] !== undefined);
 }
 
 const LOG_SQRT_2PI = 0.5 * Math.log(2 * Math.PI);
