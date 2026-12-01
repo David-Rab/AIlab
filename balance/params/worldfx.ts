@@ -106,9 +106,9 @@ export const PARAMS_WORLDFX = defineParams([
     ...W, kind: 'designer', evidence: 'productView.ts:126 "The stock counts as at its target within half a percentage point ... [D]."',
     notes: 'readout: threshold for days-to-converge on the product card, not a world mechanic.',
   }),
-  inl('productView.TAU_DAYS', 'productView.ts', 'const TAU_DAYS = { consumer: CUSTOMER_TAU.consumer * 365,', [21.0577, 237.25, 273.75], 'days', {
-    ...W, kind: 'derived', evidence: 'productView.ts:167 "TAU_DAYS = { consumer: CUSTOMER_TAU.consumer * 365, ... }" (computed from CUSTOMER_TAU)',
-    notes: 'Array order = consumer, sector, gov. Customer-stock time constants in days; CUSTOMER_TAU itself is registered in the market chunk.',
+  inl('productView.TAU_DAYS', 'productView.ts', 'const TAU_DAYS = { consumer: CHAT_USER_TAU * 365, business: TAU_WORK * 365 };', [365, 146], 'days', {
+    ...W, kind: 'derived', evidence: 'productView.ts "TAU_DAYS = { consumer: CHAT_USER_TAU * 365, business: TAU_WORK * 365 }" (computed from CHAT_USER_TAU and TAU_WORK)',
+    notes: 'Array order = consumer, business. The product card\'s speed of Chat\'s user stock and of the business stores, in days; CHAT_USER_TAU and TAU_WORK are registered in the market chunk.',
   }),
   exp('DEFENCE_TECHS.bio', 'readouts.ts', 'DEFENCE_TECHS', ['bio', 0, 1], 0.6, 'weight', {
     ...W, kind: 'designer',
@@ -203,12 +203,12 @@ export const PARAMS_WORLDFX = defineParams([
   }),
 
   // ---- sectors.ts
-  inl('sectors.qAgencyBoost', 'mix.ts', 'qAgency: 1 + (0.15 / oomPerLevel(w, Q_AGENCY_MID_L))', 0.15, 'q per AGENCY level above L 8', {
-    ...W, kind: 'untagged', evidence: 'no tag; sectors.ts:253 "v2\'s +0.15 per AGENCY level above 8, per OOM of AGENCY G above λ⁻¹(8)"',
+  inl('sectors.qAgencyBoost', 'mix.ts', '1 + (0.15 / oomPerLevel(w, Q_AGENCY_MID_L))', 0.15, 'q per AGENCY level above L 8', {
+    ...W, kind: 'untagged', evidence: 'no tag; mix.ts addMarket "v2\'s +0.15 per AGENCY level above 8, per OOM of AGENCY G above λ⁻¹(8)" (the workers\' Bass q, sectors.ts bassOf)',
   }),
-  inl('sectors.decayRate', 'adoption.ts', 'A - 0.5 * (A - Astar) * dt', 0.5, '1/yr', {
-    ...W, kind: 'untagged', evidence: 'no tag; sectors.ts:12 header "A* < A → decays at 0.5/yr"; code :263',
-    notes: 'The worker-use stock W decays at the same 0.5 (sectors.ts:268).',
+  inl('sectors.decayRate', 'sectors.ts', 'st.W -= 0.5 * (st.W - Wstar) * dt', 0.5, '1/yr', {
+    ...W, kind: 'untagged', evidence: 'no tag; sectors.ts header "W* < W → decays at 0.5/yr" (the workers who use AI at work)',
+    notes: 'Since task S the share of work AI does (A) is the stores\' sum, moving at TAU_WORK both ways; only the workers\' stock W keeps this decay.',
   }),
   inl('sectors.openJobsBase', 'sectors.ts', 'const openJobs = 0.4 * (1 - 0.6 * (Dw / Math.max(1, Ew)))', 0.4, 'open jobs per year', {
     ...W, kind: 'untagged', evidence: 'no tag; sectors.ts:312',

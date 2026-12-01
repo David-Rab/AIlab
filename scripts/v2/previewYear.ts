@@ -1,39 +1,39 @@
 // GUARDS: MARKET-V4 rule 7, "a preview equals what then happens over its year, buyers moving included". The Products screen's
-// previews (worldfx/marketView.ts editDelta, productView.ts previewDeployments) are the year's mean with customer stocks, paid
-// shares, list prices and AI-work adoption moving toward their targets. Two parts, no played game:
-//   A  the formula is the tick's: a stock moved by the tick's own daily step (mix.ts advanceCustomers) on fixed targets has the
-//      mean the preview uses (yearMeanBuyers / yearMeanPrices); each market's AI work by level, moved by the tick's step
-//      (adoption.ts stepCohorts) from half its targets, has the preview's year mean (meanCohorts); a no-time preview is
-//      tomorrow's market; the card's readouts are one unit each (price per work-hour x work done = revenue).
+// previews (worldfx/marketView.ts editDelta, productView.ts previewDeployments) are the year's mean with Chat's stocks, paid
+// shares, list prices and every market's store of AI work moving toward their targets. Two parts, no played game:
+//   A  the formula is the tick's: a stock moved by the tick's own daily step (mix.ts advanceStocks) on fixed targets has the
+//      mean the preview uses (yearMeanChat / yearMeanPrices); every market's store, from half its work, moved by the store's
+//      daily step (adoption.ts movedWork, what advanceStocks applies) has the preview's year mean exactly (mix.ts
+//      storesAtYearMean: one linear speed, the discrete step's closed form); a no-time preview is tomorrow's market; the
+//      card's readouts are one unit each (price per work-hour x work done = revenue).
 //   B  paper calculations on constructed edits, whose year outcome is known exactly:
 //      - the same model at half the serving cost (rule 1): the going-rate price does not read own cost, so no buyer moves:
 //        the year's revenue is unchanged, serving need falls (by at most half: only the main model is cheaper), and profit
 //        rises by exactly the compute saved x the rental;
-//      - a better model at the same cost (rule 2), paired arms on one state: the year mean of its buyers is above the one
-//        without the edit (buyers move toward it), and it does more work and earns more over the year.
-// COST: ~3 CPU-s (365 stock steps on one fixture, 365 adoption steps of its ~100 markets, a handful of market evaluations). No tick, no bot, no played game.
+//      - a better model at the same cost (rule 2), paired arms on one state: the year mean of its work in its own market is
+//        above the one without the edit (buyers move toward it), and it does more work and earns more over the year.
+// COST: ~3 CPU-s (365 stock steps on one fixture, 365 store steps of its ~100 markets, a handful of market evaluations). No tick, no bot, no played game.
 // TIER: quick.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { deserialize } from '../../src/engine/v2/core/save';
 import { DOMAIN_IDS } from '../../src/data/v2/calibration';
 import { CHIP_HOURS_PER_YEAR } from '../../src/data/v2/workTypes';
-import { advanceCustomers, marketSeg, worldMix, yearMeanBuyers, yearMeanFrac, yearMeanPrices } from '../../src/engine/v2/worldfx/mix';
+import { advanceStocks, marketSeg, storesAtYearMean, worldMix, yearMeanChat, yearMeanFrac, yearMeanPrices } from '../../src/engine/v2/worldfx/mix';
 import { revenueReadout } from '../../src/engine/v2/worldfx/revenue';
 import { editDelta, productCardView } from '../../src/engine/v2/worldfx/marketView';
 import { marketBase, previewDeployments } from '../../src/engine/v2/worldfx/productView';
 import { serveDollarsPerHour } from '../../src/engine/v2/worldfx/serving';
-import { bassOf, cohortShare, meanCohorts, scaledCohorts, stepCohorts } from '../../src/engine/v2/worldfx/adoption';
-import { worldTechEffects } from '../../src/engine/v2/worldfx/techEffects';
-import { adoptionRoom } from '../../src/engine/v2/worldfx/use';
-import { REGIONS, REGION_SCALE, SECTORS } from '../../src/data/v2/sectors';
+import { WORK_STEP, movedWork } from '../../src/engine/v2/worldfx/adoption';
+import { scaleAiWork } from '../../src/engine/v2/worldfx/sectors';
+import { REGIONS, SECTORS } from '../../src/data/v2/sectors';
 import { BUYER_GROUP_IDS } from '../../src/data/v2/market';
 import type { GameStateV2, ModelVersion } from '../../src/engine/v2/types';
 import { FIXTURE_DIR, check, finish } from './lib';
 
 const RAW = readFileSync(join(FIXTURE_DIR, 'day400.json'), 'utf8');
-/** The US Software small firms' market (the API's buyers): its customer stock. */
-const SEG = marketSeg('SOFT', 'small');
+/** The player's work-hours in the US Software small firms' market (the API's buyers): its store. */
+const apiWork = (s: GameStateV2) => Object.values(s.world.sectors.US.SOFT.work.small?.player?.w ?? []).reduce((a, b) => a + b, 0);
 const fresh = (): GameStateV2 => {
   const s = deserialize(RAW);
   s.player.policies.upgradeToNewest = false;
@@ -54,51 +54,57 @@ const rel = (a: number, b: number) => Math.abs(a - b) / Math.max(1e-9, Math.abs(
   const pi = mix.providers.findIndex((p) => p.key === 'player');
   const going0 = t.world.fx.going!.SOFT!.player;
   const goingKey = Object.keys(going0)[0];
-  const trace = { cust: [] as number[], paid: [] as number[], going: [] as number[] };
+  const trace = { users: [] as number[], paid: [] as number[], going: [] as number[] };
   for (let d = 0; d < 365; d++) {
-    trace.cust.push(t.world.fx.cust.US[SEG].player ?? 0);
+    trace.users.push(t.world.fx.chatShare.US.player ?? 0);
     trace.paid.push(t.world.fx.paid.US.player ?? 0);
     trace.going.push(t.world.fx.going!.SOFT!.player[goingKey]);
-    advanceCustomers(t, mix, 1 / 365, rd.served);
+    advanceStocks(t, mix, 1 / 365, rd.served);
   }
-  const buyers = yearMeanBuyers(s, mix, 1, rd.served);
+  const chat = yearMeanChat(s, mix, 1, rd.served);
   const prices = yearMeanPrices(s, mix, 1);
   const pairs: [string, number, number, number][] = [
-    ['customer stock (US software, small firms)', meanOf(trace.cust), buyers.cust.US[SEG].player ?? 0, Math.abs(s.world.fx.cust.US[SEG].player - (rd.served.sec.US[SEG]?.[pi] ?? mix.sec.US.SOFT.mk.small!.target[pi]))],
-    ['paid share (US Chat)', meanOf(trace.paid), buyers.paid.US.player, Math.abs(s.world.fx.paid.US.player - mix.consumer.US.paidTarget[pi])],
+    ['user stock (US Chat)', meanOf(trace.users), chat.chatShare.US.player ?? 0, Math.abs(s.world.fx.chatShare.US.player - (rd.served.consumer.US?.[pi] ?? mix.consumer.US.target[pi]))],
+    ['paid share (US Chat)', meanOf(trace.paid), chat.paid.US.player, Math.abs(s.world.fx.paid.US.player - mix.consumer.US.paidTarget[pi])],
     ['list price (software, API tier)', meanOf(trace.going), prices.going!.SOFT!.player[goingKey], Math.abs(going0[goingKey] - mix.going.SOFT.target[pi][mix.going.SOFT.key[pi].indexOf(goingKey)])],
   ];
   for (const [what, tickMean, preview, range] of pairs) {
     // Within 1% of the stock's movement over the year (the daily step is (1 − dt/τ)^t, the preview's e^(−t/τ)).
     check(Math.abs(tickMean - preview) <= 0.01 * Math.max(range, 1e-9) + 1e-9, `A ${what}: the tick's 365 daily steps average ${tickMean.toFixed(4)}, the preview ${preview.toFixed(4)}`, `movement ${range.toFixed(4)}`);
   }
-  // Adoption: every market's groups at half their stored adoption, its targets and speed held.
-  const eff = worldTechEffects(s);
+  // The store: every market from half its work, its targets held. The tick moves each market by movedWork at the day's
+  // step (one advanceStocks: the store the next mix reads); 365 such steps average the preview's year mean.
+  const h = structuredClone(s);
+  for (const r of REGIONS) for (const def of SECTORS) scaleAiWork(h.world.sectors[r][def.id], 0.5);
+  const mh = worldMix(h);
+  const rdh = revenueReadout(h, mh);
+  const preview = storesAtYearMean(h, mh, 1, rdh.served);
+  const one = structuredClone(h);
+  advanceStocks(one, mh, 1 / 365, rdh.served);
+  const m1 = worldMix(one);
   let markets = 0;
   let worst = 0;
+  let tickGap = 0;
   let move = 0;
+  const sum = (rows: readonly (readonly number[])[]) => rows.reduce((a, row) => a + row.reduce((b, x) => b + x, 0), 0);
   for (const r of REGIONS) for (const def of SECTORS) for (const g of BUYER_GROUP_IDS) {
-    const st = s.world.sectors[r][def.id];
-    const x = mix.sec[r][def.id].mk[g];
-    if (!x || !st.cohorts[g]) continue;
-    const room = adoptionRoom(st.R, REGION_SCALE[r].adopt);
-    const physW = def.tasks.PHYS ?? 0;
-    const { p, q } = bassOf(eff, def, r, st, x);
-    let co = scaledCohorts(st.cohorts[g]!, 0.5);
-    const preview = cohortShare(meanCohorts(co, x.lv, room, p, q, 365), physW);
-    const a0 = cohortShare(co, physW);
-    let sum = 0;
+    const x = mh.sec[r][def.id].mk[g];
+    if (!x || !(sum(x.tierWork) > 0)) continue;
+    const share = rdh.served.sec[r]?.[marketSeg(def.id, g)] ?? x.target;
+    let W = x.tierWork;
+    let acc = 0;
     for (let k = 0; k < 365; k++) {
-      sum += cohortShare(co, physW);
-      co = stepCohorts(co, x.lv, room, p, q, 1 / 365);
+      acc += sum(W);
+      W = movedWork(W, x.perShare, share, WORK_STEP);
+      if (k === 0) tickGap = Math.max(tickGap, rel(sum(m1.sec[r][def.id].mk[g]!.tierWork), sum(W)));
     }
-    if (!(a0 > 0)) continue;
+    const pv = Object.values(preview[r][def.id].work[g] ?? {}).reduce((a, sw) => a + sw.w.reduce((b, y) => b + y, 0), 0);
     markets++;
-    worst = Math.max(worst, rel(preview, sum / 365));
-    move = Math.max(move, cohortShare(co, physW) / a0 - 1);
+    worst = Math.max(worst, rel(pv, acc / 365));
+    move = Math.max(move, sum(W) / sum(x.tierWork) - 1);
   }
-  check(markets > 0 && worst < 1e-9 && move > 0.5, `A AI work by level (every market from half its targets): the tick's 365 daily steps average the preview's year mean`,
-    `${markets} markets, worst relative gap ${worst.toExponential(1)}; the share AI does grows up to +${(move * 100).toFixed(0)}% over the year`);
+  check(markets > 0 && worst < 1e-9 && tickGap < 1e-12 && move > 0.5, `A every market's store (from half its work): one tick moves it by the store's step, and 365 such steps average the preview's year mean`,
+    `${markets} markets, worst relative gap ${worst.toExponential(1)} (one tick vs the step ${tickGap.toExponential(1)}); the work grows up to +${(move * 100).toFixed(0)}% over the year`);
   const base = marketBase(s);
   const d = s.player.deployments.find((x) => x.channel === 'api' && x.status !== 'withdrawn')!;
   const tomorrow = previewDeployments(s, s.player.deployments, d.id, {}, base, 0);
@@ -130,8 +136,11 @@ function withModel(s: GameStateV2, dG: number, k: number): string {
   return api.id;
 }
 {
-  // Half the serving cost: revenue unchanged, need halves, profit = the compute saved x the rental (per year).
+  // Half the serving cost: revenue unchanged, need halves, profit = the compute saved x the rental (per year). The list
+  // prices start at their going-rate targets: a model new to a product lists at its target the day it appears while the
+  // one it replaces sat at its price stock, so a price stock away from its target would move buyers by itself.
   const s = fresh();
+  delete s.world.fx.going;
   const id = withModel(s, 0, 0.5);
   const base = marketBase(s);
   const before = base.reads.get(id)!;
@@ -145,19 +154,19 @@ function withModel(s: GameStateV2, dG: number, k: number): string {
   check(saved > 0 && rel(dl.product.profit, saved) <= 0.02, 'B half the serving cost: profit rises by the compute saved x the rental', `${dl.product.profit.toFixed(4)} vs ${saved.toFixed(4)} $B`);
 }
 {
-  // A better model at the same cost (rule 2), paired arms on the same state: over the year the preview's buyers of the
-  // product rise toward the better model's higher target (the customer stock's year mean with the edit is above the one without),
-  // and the product does more work and earns more over the year.
+  // A better model at the same cost (rule 2), paired arms on the same state: over the year the product's work in its own
+  // market rises toward the better model's higher target (the store's year mean with the edit is above the one without), and
+  // the product does more work and earns more over the year.
   const s = fresh();
   const id = withModel(s, 0.3, 1);
   const base = marketBase(s);
   const edited = structuredClone(s);
   edited.player.deployments.find((x) => x.id === id)!.versionId = 'VTEST';
   const mixE = worldMix(edited);
-  const meanCust = (st: GameStateV2, m: ReturnType<typeof worldMix>) => yearMeanBuyers(st, m, 1, revenueReadout(st, m).served).cust.US[SEG].player ?? 0;
-  const without = meanCust(s, base.mix);
-  const withE = meanCust(edited, mixE);
-  check(withE > without, 'B a better model at the same cost: over the year its buyers move toward it (US software small firms customer stock, year mean)', `${withE.toFixed(4)} with the edit vs ${without.toFixed(4)} without`);
+  const meanWork = (st: GameStateV2, m: ReturnType<typeof worldMix>) => apiWork({ ...st, world: { ...st.world, sectors: storesAtYearMean(st, m, 1, revenueReadout(st, m).served) } });
+  const without = meanWork(s, base.mix);
+  const withE = meanWork(edited, mixE);
+  check(withE > without, 'B a better model at the same cost: over the year its buyers move toward it (the API\'s store in US software small firms, year mean)', `${(withE / 1e9).toFixed(4)}B with the edit vs ${(without / 1e9).toFixed(4)}B work-hours a year without`);
   const dl = editDelta(s, id, { versionId: 'VTEST' }, base);
   check(dl.product.hours > 0 && dl.product.revenue > 0, 'B a better model at the same cost: more work done and more revenue over the year', `Δwork ${(dl.product.hours / 1e9).toFixed(3)}B h, Δrevenue ${dl.product.revenue.toFixed(3)} $B`);
 }

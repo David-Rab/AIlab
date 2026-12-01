@@ -109,7 +109,7 @@ function SectorCard({ x, names }: { x: SectorRead; names: (id: string) => string
         </Tip>
         <span className="sp" />
         <Tip content={() => <TipCard title={<Term id="binding">Binding limit</Term>} value={BIND_WORD[bind]}>{bind === 'diffusion'
-          ? `Buyers are still catching up: work done by AI ${F.pct(x.A, 1)} is below 80% of its target ${F.pct(x.Astar, 1)}. Adoption grows on its own, faster with agency.`
+          ? `Buyers are still catching up: work done by AI ${F.pct(x.A, 1)} is below 80% of its target ${F.pct(x.Astar, 1)}. Buyers close about two thirds of the gap in 5 months.`
           : `The models' reach holds the target down, the smallest of F, K and 1 − R most: ${bind === 'capability' ? 'better coverage of this work type' : bind === 'cost' ? 'a cheaper AI work-hour (price or the person-hours it takes)' : 'lower friction (certification, policy)'} raises it.`}</TipCard>}>
           <span className={`ws-bind b-${bind}`} data-test="ws-binding"><Term id="binding">binding</Term> <span className="ws-bind-v">{BIND_WORD[bind]}</span></span>
         </Tip>

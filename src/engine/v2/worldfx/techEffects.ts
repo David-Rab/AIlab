@@ -1,5 +1,5 @@
 // The world technologies' summed effects at their current ramp (R16 §3; worldfx/techtree.ts builds the progress they ramp with).
-// Split out so the adoption speed (worldfx/adoption.ts) can read them without importing the tech tree's market reads.
+// Split out so the workers' adoption speed (worldfx/sectors.ts bassOf) can read them without importing the tech tree's market reads.
 // Owner: WS5. Pure function of the state.
 import { WORLD_TECHS, type TechEffects } from '../../../data/v2/techs';
 import type { GameStateV2 } from '../types';

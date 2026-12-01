@@ -1,5 +1,5 @@
 // Work by level (design/MARKET-V4.md "Work by level", B4). Owner: WS5. Pure (data only): worldfx/choice.ts (the buyers'
-// offers), worldfx/prices.ts (the going rates) and worldfx/adoption.ts (each market's AI work by level) read it.
+// offers), worldfx/prices.ts (the going rates) and worldfx/adoption.ts (the store: the level mass each tier serves) read it.
 //
 //   level   ℓ (OOM against the sector's median professional) of the skill an hour of a sector's work needs. All the
 //           sector's hours, including those no model can do yet, lie on one logistic density of spread COVER.s around 0:
