@@ -247,13 +247,19 @@ export function validatedKind(s: GameStateV2, v: ModelVersion, trait: TraitId, f
   return reading.length > 0 && reading.every((t) => t.trust?.byModel[v.id] !== undefined);
 }
 
-/** One reading, stored: `read` at the true reliability, kept with what the player believes about it (σ at the believed
- *  reliability, the believed penalty and its sd: penaltyBelief at the measured capability). The evidence source is
- *  "<occasion>/<family>"; `shift` as in `read`. Returns the observed value. */
+/** A reading as the player holds it: the observed value `o` kept with what the player believes about it (σ at the believed
+ *  reliability `believed`, the believed penalty and its sd: penaltyBelief at the measured capability). The evidence source
+ *  is "<occasion>/<family>". Reads no truth. */
+export function readingEvidence(s: GameStateV2, day: number, v: ModelVersion, trait: TraitId, family: ToolFamily, o: number, believed: number, depth: number, occasion: ReadOccasion): BeliefEvidence {
+  const pen = penaltyBelief(s, aligned(s, v), trait, family, measuredOom(s, v));
+  return { day, source: `${occasion}/${family}`, reading: o, noise: readingSigma(believed, depth, occasion), pHat: pen.p, sdP: pen.sd, ...(validatedKind(s, v, trait, family) ? { r0: realismMean(s) } : {}) };
+}
+
+/** One reading, stored: `read` at the true reliability, kept as `readingEvidence`; `shift` as in `read`. Returns the
+ *  observed value. */
 export function takeReading(s: GameStateV2, rng: RngLike, day: number, v: ModelVersion, trait: TraitId, family: ToolFamily, base: KindBase, depth: number, occasion: ReadOccasion, shift = 0): number {
   const { o } = read(s, rng, v, trait, family, base.truth, depth, occasion, shift);
-  const pen = penaltyBelief(s, aligned(s, v), trait, family, measuredOom(s, v));
-  storeReading(s, v, trait, { day, source: `${occasion}/${family}`, reading: o, noise: readingSigma(base.believed, depth, occasion), pHat: pen.p, sdP: pen.sd, ...(validatedKind(s, v, trait, family) ? { r0: realismMean(s) } : {}) });
+  storeReading(s, v, trait, readingEvidence(s, day, v, trait, family, o, base.believed, depth, occasion));
   return o;
 }
 

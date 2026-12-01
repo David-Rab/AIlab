@@ -11,6 +11,7 @@ import {
 } from '../../../engine/v2';
 import { CONTROL_SETTINGS, LOCKDOWN_SLOWDOWN, controlOn, labControlSetting, lockdownOnDep } from '../../../engine/v2/safety/safeguards';
 import { methodChoice, restrictTargets } from '../../../engine/v2/safety/responses';
+import { lookNowRefusal } from '../../../engine/v2/safety/lookNow';
 import type { GameStateV2, IncidentGroup, IncidentView, LookRow, ResponseKind, TraitId } from '../../../engine/v2';
 import { TECHNIQUE_BY_ID } from '../../../data/v2/techniques';
 import { TRAIT_BY_ID } from '../../../data/v2/traits';
@@ -286,6 +287,7 @@ function IncidentLine({ s, id }: { s: GameStateV2; id: string }) {
       {inc.publicTimerDays !== undefined && live && <Limit id="incident.publicTimer" tone="bind">public in {F.days(inc.publicTimerDays)}{pr.raise ? ' · report within 3 days (NY law)' : pr.sb53 ? ' · report within 15 days (California law)' : ''}</Limit>}
       <span className="sp" />
       {!pub && <span className="t3" data-test="inc-disclosure">{inc.disclose ? `your choice: ${inc.disclose === 'yes' ? 'disclose' : 'withhold'}` : yes ? 'reported by policy' : 'not reported'}{must ? <> · <Term id="mustReport">must report</Term></> : ''}</span>}
+      <ActBtn id="safety.lookNow" params={{ incidentId: inc.id }} label="Look into this now" testId={`inc-look.${inc.id}`} block={lookNowRefusal(s, { incidentId: inc.id })} />
       {!pub && !yes && <ActBtn id="safety.disclose" params={{ incidentId: inc.id, choice: 'yes' }} label="Disclose" testId={`inc-disclose.${inc.id}`} />}
       {!pub && !yes && inc.status !== 'covered' && !inc.disclose && <ActBtn id="safety.disclose" params={{ incidentId: inc.id, choice: 'no' }} label="Withhold" testId={`inc-withhold.${inc.id}`} />}
     </div>
