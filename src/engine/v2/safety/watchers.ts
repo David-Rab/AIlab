@@ -31,7 +31,7 @@ export type WatchTarget = { use: AgentUse } | { deploymentId: string };
 export function trustedWatchers(s: GameStateV2): ModelVersion[] {
   const out = s.player.models.versions.filter((v) => (v.status === 'ready' || v.status === 'deployed') && trustOf(s, v).trusted);
   const fpt = new Map(out.map((v) => [v.id, flopPerToken(s, v)]));
-  return out.sort((a, b) => fpt.get(a.id)! - fpt.get(b.id)!);
+  return out.sort((a, b) => (fpt.get(a.id) ?? 0) - (fpt.get(b.id) ?? 0));
 }
 
 /** The place's day acts on the belief view (attempts and severity do not depend on the watcher). */

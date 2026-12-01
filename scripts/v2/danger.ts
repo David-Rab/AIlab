@@ -9,11 +9,11 @@ import { actCapability, actRow, actTheta, exfiltrationHazard, stopActOf } from '
 import { actSite, actTable, siteActs } from '../../src/engine/v2/safety/actTable';
 import { dayTerms } from '../../src/engine/v2/safety/covert';
 import { aiRdShare, siteStop, type Site } from '../../src/engine/v2/safety/acts';
-import { setProductWatcher } from '../../src/engine/v2/safety/restraint';
+import { newProductRestraint } from '../../src/engine/v2/safety/restraint';
 import { NO_RESTRAINT, stop, stopAt } from '../../src/engine/v2/safety/stop';
 import { BELIEF, TRUTH, type SafetyView } from '../../src/engine/v2/safety/safetyView';
 import type { Deployment, DomainId, GameStateV2, ModelVersion, TraitId } from '../../src/engine/v2/types';
-import { check, finish } from './lib';
+import { check, finish, pushVersionCopy } from './lib';
 import { alignOf } from '../../src/engine/v2/safety/align';
 
 const fresh = (seed = 1) => newGame(defaultSetupV2({ seed, world: 'tl-central', alignment: 'medium', tutorial: false }));
@@ -113,7 +113,10 @@ const misaligned = (s: GameStateV2, v: ModelVersion, x: number) => { for (const 
   atLevel(v, 9);
   const api = dep(s, 'api');
   const none = dangerOf(s, api, v, 0.3);
-  setProductWatcher(api, v.id); // a copy of itself: no capability gap
+  // A copy of itself at a tenth of the cost (no capability gap, same lineage) on a 10% monitor budget: it reads every action.
+  const copy = { ...structuredClone(v), id: `${v.id}-w`, status: 'ready', fpt: v.fpt * 0.1 } as ModelVersion;
+  pushVersionCopy(s, copy, v.id);
+  api.restraint = newProductRestraint('standard', { watcher: copy.id, monitorBudget: 0.1 });
   const mon = dangerOf(s, api, v, 0.3);
   check(rate(mon, 'RH') < 0.3 * rate(none, 'RH') && row(mon, 'RH')!.attempts === row(none, 'RH')!.attempts,
     'oversight: a product monitor cuts the harmful rate (attempts unchanged; caught ones stay internal)',

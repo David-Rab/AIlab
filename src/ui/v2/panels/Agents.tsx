@@ -138,6 +138,17 @@ function KV({ k, children, test }: { k: ReactNode; children: ReactNode; test?: s
   return <div className="la-kv" data-test={test}><span className="k">{k}</span><span className="v">{children}</span></div>;
 }
 
+/** The job's watched share (a readout of the AI staff level's monitor budget), or why nothing watches it. */
+function WatchNote({ l }: { l: AgentLane }) {
+  if (l.copies <= 0) return null;
+  if (!l.monitor) return <Tip content={() => <TipCard title="No watcher">{l.monitorReason ?? 'No model watches these AI staff: incidents by them go unseen by monitors.'}</TipCard>}><span className="tone-warn small"> no watcher</span></Tip>;
+  return (
+    <Tip content={() => <TipCard title={<Term id="monitorCoverage">Watched share</Term>} value={F.pct(l.coverage)} rows={[{ label: 'Its compute', value: `${F.h100e(l.monitorH100e)} H100e, out of this job's` }]}>Share of this job&apos;s actions its watcher reads: your AI staff restraint level&apos;s monitor budget ÷ the watcher&apos;s cost.</TipCard>}>
+      <span className="small dim num"> · {F.pct(l.coverage)}</span>
+    </Tip>
+  );
+}
+
 function JobCard({ s, v, w, ws, use, danger, draft, setDraft }: { s: GameStateV2; v: AgentsView; w?: WorkTypeView; ws: WorkTypeView[]; use: AgentUse; danger?: DangerRead; draft?: AgentChange; setDraft: (c: AgentChange | null) => void }) {
   const l = v.lanes[use];
   const def = AGENT_USE_DEF[use];
@@ -206,8 +217,7 @@ function JobCard({ s, v, w, ws, use, danger, draft, setDraft }: { s: GameStateV2
         ) : (
           <KV k={<Term id="agentMonitor">Watched by</Term>} test={`watch.${use}`}>
             <PkgChip kind="monitor" testId={`agent-monitor.${use}`} value={monVal} options={monitors} changed={draft?.monitorId !== undefined} onPick={(x) => setDraft({ ...(draft ?? {}), monitorId: x || null })} />
-            {l.monitor && l.copies > 0 && <Tip content={() => <TipCard title={<Term id="monitorCoverage">Watched share</Term>} value={F.pct(l.coverage)} rows={[{ label: 'Its compute', value: `${F.h100e(l.monitorH100e)} H100e, out of this job's` }]}>Share of this job&apos;s actions its watcher reads: your AI staff restraint level&apos;s monitor budget ÷ the watcher&apos;s cost.</TipCard>}><span className="small dim num"> · {F.pct(l.coverage)}</span></Tip>}
-            {!l.monitor && l.copies > 0 && <Tip content={() => <TipCard title="No watcher">{l.monitorReason ?? 'No model watches these AI staff: incidents by them go unseen by monitors.'}</TipCard>}><span className="tone-warn small"> no watcher</span></Tip>}
+            <WatchNote l={l} />
           </KV>
         )}
         {l.compute > 0 && danger && <KV k={<Term id="danger">Harmful acts</Term>}><DangerChip r={danger} where={def.name} compact testId={`agent-danger.${use}`} /></KV>}

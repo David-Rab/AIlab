@@ -333,6 +333,9 @@ for (const fx of ['day400.json', 'day900.json']) {
     asiContested: (s) => {
       s.player.milestoneDays[6] = 0;
       setStaffControl(s, 'defer10');
+      // No monitor budget: the scaling below reaches 1.1 θ_w only from a start exposure the traits can be scaled to (with
+      // the start model watched by the watcher rule the start exposure is ~100× lower and the traits saturate at 1).
+      s.player.safety.staff.edits.monitorBudget = 0;
       unlockItem(s, 'T-GATE'); // a gatekeeper 1.5 x its published strength: the end check's full +0.3
       s.player.safety.items['T-GATE'].truth = 1.5 * publishedStrength('T-GATE');
       // Exposure just over the tolerance (1.1 θ_w): a narrow loss that containment can hold.

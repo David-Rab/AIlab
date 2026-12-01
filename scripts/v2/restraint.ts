@@ -1,7 +1,7 @@
 // Safety rework L1 (design/safety/SPEC-LEVERS.md §3.1, §3.4; task L1): restraint data and state. Guards:
 // (1) data: every item of every kind lists four values in ladder order (monitor budget, control protocol, misuse filter,
 // review, spot-checks, lockdown, restriction);
-// (2) defaults: a new game's AI staff are Light with human review raised (and the two research watchers) and its products
+// (2) defaults: a new game's AI staff are Light with human review raised (watchers by the rule, no picks) and its products
 // Standard, which resolve to the items today's start deployments have; open weights carry none;
 // (3) the resolver: edits above and below a level, "the highest level met (edited)" label, the unlock fallbacks (resampling
 // replaces a held deferral once owned and falls back to defer 20% before; the lockdown is absent until owned);
@@ -51,8 +51,8 @@ const label = (s: GameStateV2) => deploymentLevel(dep(s, 'internal'), s)!.label;
 {
   const s = fresh();
   const st = staffItems(s);
-  check(st.review && st.control === 'off' && !st.lockdown && st.spot === 0 && st.watchers.capRoutine === 'auto' && st.watchers.capFrontier === 'auto' && !st.watchers.eng,
-    '(2) AI staff default: human review on, no control protocol, no lockdown, no spot-checks, routine and frontier research watched (auto)', JSON.stringify(st));
+  check(st.review && st.control === 'off' && !st.lockdown && st.spot === 0 && st.monitorBudget === 0.01 && !Object.keys(st.watchers).length,
+    '(2) AI staff default: human review on, no control protocol, no lockdown, no spot-checks, the Light level’s 1% monitor budget, watchers by the rule (no picks)', JSON.stringify(st));
   check(label(s) === 'Light (edited)', '(2) the AI staff default reads as Light (edited): review raised above the level', label(s));
   for (const ch of ['consumer', 'api', 'enterprise'] as const) {
     const d = dep(s, ch);

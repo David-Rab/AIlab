@@ -1,5 +1,5 @@
 // GUARDS: product launch, live edit (preview = next tick), monitors and incident exposure, Auto serving, tool build and
-// upkeep, Agent mode gates, retire / save, and the internal agent packages (monitor budget, fleets). Mechanism checks.
+// upkeep, Agent mode gates, retire / save, and the internal agent packages (watchers, fleets). Mechanism checks.
 // COST: no long runs: one game built once and cloned (day 0 / day 3), the day-900 fixture for R7, 5-20 simulated days in
 // all; the incident roll is rigged (no sampling) and the eval cadence constructed. About 11 CPU-s. TIER: quick.
 // Products and live edit (BUILD-PLAN R6; STRUCTURE §1 R4, §4.4; decisions D5, D7). Owner: WS1.
@@ -7,7 +7,7 @@
 //   P2  neutral package: a product's domain G is its model's plus its settings ΔG (RD-P04b productGVec); capacity rate has no monitor/mini term
 //   P3  live edit: product.update (price, model, monitor) keeps the product live (same id, start day); the before →
 //       after preview equals what the next tick computes; changes apply at the next tick (D7)
-//   P4  D7 monitor overhead = 0.25 × serve ratio (mini on its full model 6.25%); catch rate falls with the gap
+//   P4  monitor overhead = min(budget, cost ratio) of serving need, watched share = budget ÷ ratio; catch falls with the gap
 //   P5  monitor hooks the incident hazard: a caught incident stays internal (no public timer)
 //   P6  Auto serving: most $ per H100e first, cut recorded on the lowest-rate product, Σ served = pool; no cut with
 //       slack; the override (product.serving) turns Auto off and keeps hand-set shares
@@ -21,7 +21,6 @@
 //   are PRODUCT_TOOLS / PRODUCT_TOOL_BY_ID); certification follows a harness (models/certs.ts).
 import type { FeatureFx } from '../../src/data/v2/features';
 import { CERT_CASH, CERT_DAYS, PRODUCT_TOOLS as FEATURES, PRODUCT_TOOL_BY_ID as FEATURE_BY_ID } from '../../src/data/v2/tools';
-import { PRODUCT_MONITOR_WATCH } from '../../src/data/v2/oversight';
 import { SECTORS } from '../../src/data/v2/sectors';
 import { engDemand, featureInUse, featureUpkeepTW, upkeepLines } from '../../src/engine/v2/departments/build';
 import { fxOn, productOffer, settingsDG } from '../../src/engine/v2/worldfx/serving';
@@ -35,13 +34,13 @@ import { act, makeCtx, tick } from '../../src/engine/v2/core/loop';
 import { deserialize, serialize, stateHash } from '../../src/engine/v2/core/save';
 import { deployGate } from '../../src/engine/v2/models/deployments';
 import { previewEdit } from '../../src/engine/v2/models/productOps';
-import { monitorOverhead } from '../../src/engine/v2/models/products';
+import { monitorOverhead, productMonitor } from '../../src/engine/v2/models/products';
 import { AGENT_USES } from '../../src/data/v2/agents';
 import { COLLUSION_TRAITS } from '../../src/data/v2/features';
 import { catchOf, deploymentRows, rollSiteActs } from '../../src/engine/v2/safety/incidents';
 import { watchStrength } from '../../src/engine/v2/safety/acts';
 import { NO_RESTRAINT, stop } from '../../src/engine/v2/safety/stop';
-import { productWatcher, setProductWatcher, setStaffWatcher, staffWatcher } from '../../src/engine/v2/safety/restraint';
+import { newProductRestraint, productWatcher, setStaffWatcher } from '../../src/engine/v2/safety/restraint';
 import { TRUTH } from '../../src/engine/v2/safety/safetyView';
 import type { Deployment, GameStateV2, ModelVersion, SectorId, TraitId } from '../../src/engine/v2/types';
 import { applyRevenue, revenueReadout, servingPool } from '../../src/engine/v2/worldfx/revenue';
@@ -49,8 +48,7 @@ import { FIXTURE_DIR, check, finish, pushVersionCopy } from './lib';
 import { safetyAgents } from '../../src/engine/v2/departments/split';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { agentSplitShare, agentVersion, internalFleets, monitorBudget, monitorCostRatio, monitorCoverage } from '../../src/engine/v2/departments/agents';
-import { MONITOR_SAME } from '../../src/data/v2/agents';
+import { agentSplitShare, agentVersion, internalFleets, jobMonitor, staffSafeguardH100e } from '../../src/engine/v2/departments/agents';
 /** A product monitor's watcher part at full watch (the one stop function, TRUTH). */
 const productFlag = (s: GameStateV2, v: ModelVersion, m: ModelVersion) => stop(s, { kind: 'misbehaviour', trait: 'RH' }, { internal: false, humanShare: 0 }, v, { ...NO_RESTRAINT, monitors: [{ m, watched: 1 }] }, TRUTH).watchers[0];
 const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
@@ -137,8 +135,8 @@ function cloneVersion(s: GameStateV2, from: ModelVersion, id: string, over: Part
   // V4: the monitor overhead reads FLOP per token (a quarter-size mini: ×0.25).
   const mini = cloneVersion(s, v0, 'VM', { variant: 'mini', fpt: v0.fpt * 0.25 });
   const api = prod(s, 'api');
-  setProductWatcher(api, mini.id);
-  check(Math.abs(monitorOverhead(s, api) - PRODUCT_MONITOR_WATCH * 0.25) < 1e-9, 'P4 SR-12: a quarter-size mini monitor watching every pass costs 25% of serving need (watched share × cost ratio)', monitorOverhead(s, api).toFixed(4));
+  api.restraint = newProductRestraint('standard', { watcher: mini.id, monitorBudget: 0.1 });
+  check(Math.abs(monitorOverhead(s, api) - 0.1) < 1e-9 && Math.abs(productMonitor(s, api).coverage - 0.4) < 1e-9, 'P4 SPEC-LEVERS §3.3: a quarter-size mini on a 10% monitor budget costs 10% of serving need and watches 0.1 ÷ 0.25 = 40% of the traffic', `${monitorOverhead(s, api).toFixed(4)} · ${productMonitor(s, api).coverage.toFixed(3)}`);
   // Late-game levels (M grows with level; at the start every model has M ≈ 1, so there is no gap yet).
   // CP3 rewrite (SR-12): the real catch reads the true levels (Lg); measured levels only feed the believed rate.
   const hi = cloneVersion(s, v0, 'VH', {});
@@ -147,9 +145,11 @@ function cloneVersion(s: GameStateV2, from: ModelVersion, id: string, over: Part
   const same = productFlag(s, hi, hi);
   const weak = productFlag(s, hi, mini);
   check(same.flagged > weak.flagged && weak.gapOom > 0 && same.gapOom === 0, "P4 a product monitor's flag falls with the oversight gap (the stop function's monitor watcher)", `same ${same.flagged.toFixed(2)}, mini ${weak.flagged.toFixed(2)}, gap ${weak.gapOom.toFixed(2)}`);
-  // P5: force hazard on Chat with a same-model monitor: caught incidents are internal.
+  // P5: force hazard on Chat with a same-model watcher at a tenth of the cost (same level, same base: no gap, colludes)
+  // on a 10% monitor budget, so it reads every action: caught incidents are internal.
   const chat = prod(s, 'consumer');
-  setProductWatcher(chat, v0.id);
+  const tenth = cloneVersion(s, v0, 'VT', { fpt: v0.fpt * 0.1 });
+  chat.restraint = newProductRestraint('standard', { watcher: tenth.id, monitorBudget: 0.1 });
   alignOf(s, v0.id).traitsTrue.SYC = 1;
   alignOf(s, v0.id).traitsTrue.RH = 1;
   const before = s.player.safety.incidents.length;
@@ -181,11 +181,11 @@ function cloneVersion(s: GameStateV2, from: ModelVersion, id: string, over: Part
   check(plainC.length > 0 && plainC.every((c) => c > 0.5) && collC.every((c) => c < Math.min(...plainC) && c > 0.3),
     'P5 a same-model monitor catches most of the product incidents (catch > 0.5 on every act a copy does not cover for; lower, ×0.6 of the flag, on the collusion-relevant ones)',
     `plain ${plainC.map((c) => c.toFixed(2)).join(' / ')}; collusion-relevant ${collC.map((c) => c.toFixed(2)).join(' / ')} (same-model flag ${productFlag(s, v0, v0).flagged.toFixed(2)})`);
-  setProductWatcher(chat, undefined);
+  chat.restraint.edits.monitorBudget = 0;
   const n1 = chatInc().length;
   rollSiteActs(s, rigged);
   const noMon = chatInc().slice(n1);
-  check(noMon.length >= 1 && noMon.every((x) => x.exposure === 'public'), 'P5 without the monitor the same incident is public (consumer channel)', `${noMon.map((x) => x.exposure).join(', ')}`);
+  check(noMon.length >= 1 && noMon.every((x) => x.exposure === 'public'), 'P5 with no monitor budget the same incident is public (consumer channel)', `${noMon.map((x) => x.exposure).join(', ')}`);
 }
 
 // ───────── P6 Auto serving ─────────
@@ -358,37 +358,15 @@ function cloneVersion(s: GameStateV2, from: ModelVersion, id: string, over: Part
 // ───────── R7: internal agent packages (Company › Agents at work) ─────────
 {
   const s = deserialize(readFileSync(join(FIXTURE_DIR, 'day900.json'), 'utf8'));
-  // SAFMECH: monitoring coverage from monitoring compute (AI 2027 fn 51). The default package (a copy of the watched
-  // model on routine and frontier research) at the default budget (20% of the safety pool).
-  check(Math.abs(monitorCoverage(0.01, 1, 0.1) - 0.1) < 1e-12 && monitorCoverage(0.2, 1, 0.1) === 1 && monitorCoverage(0, 1, 0.1) === 0,
-    'M1 AI 2027 fn 51: "a monitoring budget of 1% of total compute" with "a distilled system that has 10% of the cost" monitors "1/10 of the forward passes" (capped at 1)', `${monitorCoverage(0.01, 1, 0.1)}`);
-  setStaffWatcher(s, 'capRoutine', MONITOR_SAME);
-  setStaffWatcher(s, 'capFrontier', MONITOR_SAME);
-  s.player.split.monitors = 0.2;
-  const b = monitorBudget(s);
-  const watched = agentSplitShare(s, 'capRoutine') + agentSplitShare(s, 'capFrontier') + (staffWatcher(s, 'eng') ? agentSplitShare(s, 'eng') : 0) + (staffWatcher(s, 'safetyRe') ? agentSplitShare(s, 'safetyRe') : 0) + (staffWatcher(s, 'safetySci') ? agentSplitShare(s, 'safetySci') : 0);
-  // RD-A05a: the monitors' line is a share of TOTAL compute (split.monitors), not of the safety pool; SR-13b: the control
-  // protocol's trusted-model compute (`control`) comes out of the line first, the monitors get the rest.
-  const left = b.budget - Math.min(b.budget, b.control);
-  check(Math.abs(b.need - watched) < 1e-12 && Math.abs(b.coverage - Math.min(1, left / watched)) < 1e-12 && Math.abs(b.used - (Math.min(b.budget, b.control) + Math.min(left, watched))) < 1e-12,
-    'M2 copies of the watched models: coverage = (the monitors line, 20% of total compute, less the control protocol share) ÷ the watched compute (cost ratio 1); unspent budget stays with the lines', JSON.stringify(b));
+  // SPEC-LEVERS §3.3: each job's watcher reads the AI staff level's monitor budget ÷ its cost ratio (the coverage cases
+  // are scripts/v2/watchers.ts). Here: routine and frontier research watched by copies of the internal model (no gap).
   const iv = internalVersion(s)!;
+  s.player.safety.watch = { jobs: {}, products: {} };
+  setStaffWatcher(s, 'capRoutine', iv.id);
+  setStaffWatcher(s, 'capFrontier', iv.id);
   const onIv = AGENT_USES.filter((u) => agentVersion(s, u)?.id === iv.id).reduce((a, u) => a + agentSplitShare(s, u), 0);
-  check(Math.abs(watchStrength(s, iv) - (watched / onIv) * b.coverage) < 1e-12 && internalFleets(s).length === 1 && internalFleets(s)[0].usage === 1, 'A1 default: one internal fleet at usage 1, monitor strength = coverage × the monitored jobs share of the fleet (no gap)', `${watchStrength(s, iv)}`);
-  const more = clone(s);
-  more.player.split.monitors = 0.6;
-  const mini = s.player.models.versions.find((v) => v.variant === 'mini' && (v.status === 'ready' || v.status === 'deployed'));
-  check(monitorBudget(more).coverage > b.coverage || b.coverage === 1, 'M3 a larger monitoring budget watches more of the fleet', `${b.coverage.toFixed(3)} → ${monitorBudget(more).coverage.toFixed(3)}`);
-  if (mini) {
-    const cheap = clone(s);
-    setStaffWatcher(cheap, 'capRoutine', mini.id);
-    setStaffWatcher(cheap, 'capFrontier', mini.id);
-    const bc = monitorBudget(cheap);
-    check(bc.need < b.need && (bc.coverage > b.coverage || b.coverage === 1) && Math.abs(bc.need - watched * monitorCostRatio(cheap, 'capRoutine')) < 1e-9 * watched,
-      'M4 a cheaper monitor (a distilled mini) costs its FLOP-per-token ratio per watched pass, so the same budget watches more', `need ${b.need.toFixed(4)} → ${bc.need.toFixed(4)}; coverage ${b.coverage.toFixed(3)} → ${bc.coverage.toFixed(3)}`);
-  }
-  const pv = act(clone(s), 'agents.monitorBudget', { share: 0.5 });
-  check(!pv, 'M5 the monitoring budget is the player\'s setting (agents.monitorBudget)', pv ?? '');
+  const want = (['capRoutine', 'capFrontier'] as const).filter((u) => agentVersion(s, u)?.id === iv.id).reduce((a, u) => a + (agentSplitShare(s, u) / onIv) * jobMonitor(s, u).coverage, 0);
+  check(want > 0 && Math.abs(watchStrength(s, iv) - want) < 1e-12 && internalFleets(s).length === 1 && internalFleets(s)[0].usage === 1, 'A1 default: one internal fleet at usage 1, monitor strength = Σ watched jobs’ share of the fleet × their watched share (no gap)', `${watchStrength(s, iv)}`);
   const old = s.player.models.versions.find((v) => v.variant === 'full' && v.status !== 'retired' && (v.evals.measuredL ?? 0) < (iv.evals.measuredL ?? 0) - 2);
   if (old) {
     const pf = previewAgentChange(s, 'capFrontier', { versionId: old.id });
@@ -408,8 +386,8 @@ function cloneVersion(s: GameStateV2, from: ModelVersion, id: string, over: Part
   check(av1.build < av0.build && av1.mExp >= av0.mExp, 'A5 less engineering compute: less build capacity, no fewer research agents (build is mostly human-bound at day 900, so the cut is small)', `build ${av0.build.toFixed(2)} → ${av1.build.toFixed(2)}; AI labour in experiments ${av0.mExp.toFixed(4)} → ${av1.mExp.toFixed(4)}`);
   act(s, 'agents.set', { use: 'capRoutine', monitorId: '' });
   act(s, 'agents.set', { use: 'capFrontier', monitorId: '' });
-  const b6 = monitorBudget(s);
-  check(b6.need === 0 && b6.used === Math.min(b6.budget, b6.control) && watchStrength(s, iv) === 0, 'A6 no monitors: no monitor compute reserved (only the control protocol line, SR-13b) and no monitoring of the fleet', JSON.stringify(b6));
+  s.player.safety.watch = { jobs: {}, products: {} };
+  check(staffSafeguardH100e(s).monitors === 0 && watchStrength(s, iv) === 0, 'A6 no watchers (no pick, none trusted): no monitor compute taken from the jobs and no monitoring of the fleet', JSON.stringify(staffSafeguardH100e(s)));
   const t0 = s.player.policies.trustedToAI;
   const r = act(s, 'agents.trusted', { share: 0.9 });
   check(!r && Math.abs(s.player.policies.trustedToAI - 0.9) < 1e-12 && s.player.policies.trustedToAI > t0 && safetyAgents(s.player.split) > 0, 'A7 Trusted to AI: any share 0–100% (E2: no cap); starts the safety agents', `${s.player.policies.trustedToAI} · ${safetyAgents(s.player.split)}`);
