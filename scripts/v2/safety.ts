@@ -422,13 +422,12 @@ const day900 = () => deserialize(readFileSync(join(FIXTURE_DIR, 'day900.json'), 
     const want = readingSigma(familyDetection(s, iv, trM, 'WB', versionOom(s, iv)), cov, 'monitor');
     check(!!ev && Math.abs(ev.noise - want) < 1e-3, 'H8 a monitor reading has depth = the watched coverage', `${ev?.noise} vs ${want}`);
   }
-  // Latent reasoning: reasoning readers read 0 on that model; a hidden λ2 draw no longer matters.
-  s.hidden.latents.cotLoadBearing = -5;
+  // Latent reasoning: reasoning readers read 0 on that model (a known rule; no hidden λ2 since DL3).
   v.design = { ...v.design, cot: 'faithful' };
   const monitorable = TRAIT_IDS.filter((t) => familyPenalty(s, aligned(s, v), t, 'COT') > 0).length;
   v.design = { ...v.design, cot: 'latent' };
   const blind = TRAIT_IDS.every((t) => familyPenalty(s, aligned(s, v), t, 'COT') === 0);
-  check(monitorable > 0 && blind, 'H8 latent reasoning gives reasoning readers 0 on that model; otherwise they read whatever the hidden λ2 is', `${monitorable} traits readable with faithful CoT`);
+  check(monitorable > 0 && blind, 'H8 latent reasoning gives reasoning readers 0 on that model; with faithful CoT they read', `${monitorable} traits readable with faithful CoT`);
   v.design = { ...v.design, cot: 'faithful' };
   // Research results read no model.
   const ev0 = JSON.stringify(Object.values(s.player.safety.models).map((m) => m.beliefs));

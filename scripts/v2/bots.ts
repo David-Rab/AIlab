@@ -36,8 +36,8 @@ export interface RunResult {
   bot: string; seed: number; start?: string; world: string; alignment: string; ending: EndingId; verdict: EndingV2['verdict']; day: number; scores: EndingV2['scores']; power: string;
   /** TRUE Mis of the player's best version at the end (hidden; the choices-vs-world diagnostic) and at the player's ASI. */
   mis: number; misAsi?: number; L: number; U: number; gapTrue: number;
-  /** World features for the diagnostic: λ1–λ6, ln D, doomThreshold. */
-  world6: number[]; lnD: number; doom: number;
+  /** World features for the diagnostic: ln k (the world's link factor), doomThreshold. */
+  lnK: number; doom: number;
   traits: Partial<Record<TraitId, number>>;
 }
 
@@ -47,14 +47,12 @@ const r3 = (x: number) => Math.round(x * 1000) / 1000;
 /** Hidden Mis and world features of a finished game (diagnostic only). */
 export function misRecord(s: GameStateV2) {
   const v = bestPlayerVersion(s);
-  const lat = s.hidden.latents;
   const S = s.series;
   const asi = s.ending?.epilogue.asiLab === 'player' ? s.ending.epilogue.misAtAsi : undefined;
   return {
     mis: r3(v ? misalignment(alignOf(s, v.id).traitsTrue) : 0), ...(asi !== undefined ? { misAsi: asi } : {}),
     L: S.Lmeasured[S.Lmeasured.length - 1] ?? 0, U: S.U[S.U.length - 1] ?? 0, gapTrue: Number(s.flags['ws2.gapTrue'] ?? 0),
-    world6: [lat.legibility, lat.cotLoadBearing, lat.verificationAdvantage, lat.benignGeneralization, lat.formalizability, lat.schemingDefault].map(r3),
-    lnD: r3(Math.log(s.hidden.difficultyMult)), doom: r3(s.hidden.doomThreshold),
+    lnK: r3(Math.log(s.hidden.links.k)), doom: r3(s.hidden.doomThreshold),
     traits: Object.fromEntries(KEY_TRAITS.map((t) => [t, r3(alignOfMaybe(s, v?.id)?.traitsTrue[t] ?? 0)])),
   };
 }
@@ -111,7 +109,7 @@ export function choicesVsWorld(results: RunResult[], bots: string[], key: (r: Ru
   const perBot = bots.map((b, i) => {
     const ys = seeds.map((sd) => y(b, sd));
     const sd = Math.sqrt(ys.reduce((a, x) => a + (x - mb[i]) ** 2, 0) / Math.max(1, nS - 1));
-    const X = seeds.map((s0) => { const r = at(b, s0)!; return [...r.world6, r.lnD]; });
+    const X = seeds.map((s0) => { const r = at(b, s0)!; return [r.lnK]; });
     return { bot: b, mean: mb[i], sd, r2World: r2(ys, X) };
   });
   const seedSd = Math.sqrt(ms.reduce((a, m) => a + (m - mu) ** 2, 0) / Math.max(1, nS - 1));
@@ -126,7 +124,7 @@ function printChoicesVsWorld(results: RunResult[], bots: string[]) {
     if (!d) continue;
     console.log(`\nChoices vs world (${label}; ${d.nS} paired seeds; bots ${bots.join(', ')}):`);
     console.log(`  variance share: bot policy ${(100 * d.shareBot).toFixed(0)}%, world draw (seed) ${(100 * d.shareSeed).toFixed(0)}%, interaction + play noise ${(100 * d.shareRest).toFixed(0)}%  (seed-effect sd ${fmt(d.seedSd)})`);
-    for (const p of d.perBot) console.log(`  ${p.bot.padEnd(8)} mean ${fmt(p.mean)}  sd ${fmt(p.sd)}  R² on world features (λ1–λ6, ln D) ${p.r2World.toFixed(2)}`);
+    for (const p of d.perBot) console.log(`  ${p.bot.padEnd(8)} mean ${fmt(p.mean)}  sd ${fmt(p.sd)}  R² on world features (ln k) ${p.r2World.toFixed(2)}`);
   }
   // Paired differences between bots (same seed = same world).
   const pairs: [string, string][] = [['race', 'mixed'], ['mixed', 'safe'], ['race', 'safe'], ['ref', 'mixed']];

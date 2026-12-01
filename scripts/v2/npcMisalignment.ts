@@ -1,14 +1,14 @@
 // N3 test: M_world(G) (src/engine/v2/npc/misalignment.ts) against the proposal's probe values (design/npc/MISALIGNMENT.md §7).
 //   npx tsx scripts/v2/npcMisalignment.ts [--seeds 12]
-// Worlds: tl-central, alignment preset easy / medium / hard (the presets' own ±0.8 shifts on benignGeneralization and
-// schemingDefault) and "central-hard" = medium with the latents shifted 0.4 (the probe's emulation, D and E19 recomputed).
+// Worlds: tl-central, alignment preset easy / medium / hard (the presets' own ±0.8 shifts of the link factor's draw) and
+// "central-hard" = medium with ln k shifted by 2·K_LOG_SCALE·0.4 (the probe's 0.4-SD latent shift, folded into k by DL3;
+// E19 follows through k^1.7), clamped as the draw is.
 // Checks: (1) median reference M at ASI is a probability and rises easy < medium < central-hard < hard (the probe values 0.31 / 0.42 / 0.49 / 0.59 are the proposal's tuning: calibration, not asserted); (2) M_world non-decreasing in G within
 // a tolerance (the lineage's own sawtooth, sd σ_cyc); (3) curve build < 50 ms; (4) the state-free reference reproduces
 // the probe's player-day-0 path; (5) no RNG and no s.player read (the curve is the same with the player state wrecked);
 // (6) DL1: a player lineage carrying every kept unknown failure mode steps its traits and Mis exactly as the reference lab
 // does for the same recipe (no growth or removal from modes), and `misalignment` takes the traits only.
 import { defaultSetupV2, newGame } from '../../src/engine/v2/core/init';
-import { EDGES } from '../../src/data/v2/edges';
 import { LEVEL_KNOTS } from '../../src/data/v2/calibration';
 import { REFERENCE_POST } from '../../src/data/v2/runDesign';
 import { H50_V0_MIN } from '../../src/data/v2/workTypes';
@@ -19,6 +19,7 @@ import { playerEnv, postHack, postSignals } from '../../src/engine/v2/safety/tra
 import { basePrior, misalignment, stepTraits, zeroSignals, S5_AI, K_S5G, G_S5_0, RHO_REF } from '../../src/engine/v2/core/traitGraph';
 import type { GameStateV2, TraitVector } from '../../src/engine/v2/types';
 import { alignOf } from '../../src/engine/v2/safety/align';
+import { DIFFICULTY_RANGE, K_LOG_SCALE } from '../../src/engine/v2/world/hidden';
 
 const arg = (k: string, d: string) => { const i = process.argv.indexOf(`--${k}`); return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : d; };
 const N = Number(arg('seeds', '12'));
@@ -28,15 +29,15 @@ let fails = 0;
 const check = (ok: boolean, msg: string) => { if (!ok) fails++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${msg}`); };
 
 function shiftWorld(s: GameStateV2, extra: number) {
-  const h = s.hidden, sd0 = h.latents.schemingDefault;
-  h.latents.schemingDefault += extra;
-  h.latents.benignGeneralization -= extra;
-  h.difficultyMult = Math.min(1.65, Math.max(0.6, Math.exp(0.35 * (h.latents.schemingDefault - h.latents.benignGeneralization))));
-  for (const e of EDGES) if (e.schemingScaled) h.edgeWeights[e.id] *= Math.exp(0.5 * (h.latents.schemingDefault - sd0));
+  const h = s.hidden;
+  h.links.k = Math.min(DIFFICULTY_RANGE[1], Math.max(DIFFICULTY_RANGE[0], h.links.k * Math.exp(2 * K_LOG_SCALE * extra)));
 }
 
 /** The probe's lineage (mworld.ts): the player's day-0 state as the environment. */
 function probeLineage(s: GameStateV2, G: number): number[] {
+  // The reference lab heals at the published Safety training strength (SPEC-DIALS R-4): the probe's item at truth = estimate.
+  const spec = s.player.safety.items['T-SPEC'];
+  spec.truth = spec.est;
   const w = s.hidden.timeline;
   const oom = G - gV0(w);
   const tier = tierOfLevel(levelOfG(w, G));

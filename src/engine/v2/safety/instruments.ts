@@ -14,7 +14,7 @@ import { SAFETY_ITEM_BY_ID, type SafetyItemDef } from '../../../data/v2/safetyIt
 import { AG09_LATENT } from '../../../data/v2/agendas';
 import { AG05_OVERSIGHT, OOM_PER_400_ELO } from '../../../data/v2/oversight';
 import type { GameStateV2, InstrumentKind, ItemId, ModelVersion, OwnedItem, ToolFamily, TraitId } from '../types';
-import { lambda2Delta, versionById } from './common';
+import { latentReasoningLive, versionById } from './common';
 import { believedPenaltyParts, falseMask, familyPenalty } from './detection';
 import { measuredOom } from './oversight';
 import { decayOom, oomOfLevel } from '../core/capScale';
@@ -99,7 +99,7 @@ export function decayAt(s: GameStateV2, t: Pick<OwnedItem, 'id' | 'built'>, x: n
  *  capped at 1. The per-model penalties are added by reliability(). */
 export function reliabilityBase(s: GameStateV2, t: OwnedItem, x: number, believed: boolean, est?: number, model?: string): { base: number; strength: number; decay: number; goodhart: number } {
   const strength = believed ? est ?? t.est : t.truth;
-  const decay = decayAt(s, t, x, lambda2Delta(s) <= -2);
+  const decay = decayAt(s, t, x, latentReasoningLive(s));
   const goodhart = goodhartFactor(t);
   const base = believed ? Math.min(1, strength * decay * goodhart * trustOf(t, model)) : strength * decay * goodhart;
   return { base, strength, decay, goodhart };

@@ -4,7 +4,6 @@
 export type TimelinePresetId = 'tl-fast' | 'tl-central' | 'tl-slow';
 /** The world is one of the three timelines; the old named presets and the sampled world are removed. */
 export type WorldPresetId = TimelinePresetId;
-export type AlignDiffId = 'sampled' | 'easy' | 'medium' | 'hard';
 
 /** Hidden world parameters, sampled at game start. */
 export interface World {
@@ -36,10 +35,6 @@ export interface World {
   computeElasticity: number;
   /** Global compute growth per year */
   computeGrowth: number;
-  /** Alignment difficulty multiplier on trait growth (0.5 easy .. 2 hard) */
-  alignDifficulty: number;
-  /** Threshold of hidden misalignment above which ASI goes wrong */
-  doomThreshold: number;
   /** Neuralese speedup to progress if adopted */
   neuraleseBoost: number;
 }

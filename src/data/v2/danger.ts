@@ -280,7 +280,7 @@ export const FOOTHOLD = {
 //             over worlds is exactly v1's σ((Mis − doomThreshold)/0.06), but it is a property of the world, not a roll.
 // O_eff = E6's internal oversight of v on the takeover act (block = containment; catch = monitors at the capability
 // gap, human review, control deferral) with the lineage's backdoor reach bypassing both (E8's rule). F = the footholds'
-// capacity outside oversight (below); the world's difficulty D_w (difficultyMult) sets how fast they grow.
+// capacity outside oversight (below); the world's link factor k (hidden.links.k, SPEC-DIALS §3.2) sets how fast they grow.
 export const CONTROL = {
   /** Trait of the act oversight must stop: taking control is power-seeking (R14 POWER). */
   trait: 'POWER' as TraitId,
@@ -294,14 +294,14 @@ export const CONTROL = {
   /** Located (not yet removed) footholds still act but are watched: their weight in F and in backdoor reach [D]. */
   locatedWeight: 0.5,
   // ── growth once control is low ──
-  /** An escaped copy acquires compute: its size doubles every `copyDoubling` days at Mis = misRef in a D_w = 1 world
-   *  with no cyber defence (rate ∝ Mis · D_w · (1 − cyber defence)), up to `copyMax` copies [D]. */
+  /** An escaped copy acquires compute: its size doubles every `copyDoubling` days at Mis = misRef in a k = 1 world
+   *  with no cyber defence (rate ∝ Mis · k · (1 − cyber defence)), up to `copyMax` copies [D]. */
   copyDoubling: 30,
   misRef: 0.4,
   copyMax: 16,
   /** It can act once it holds `copyActs` copies (one doubling: compute of its own) [D]. */
   copyActs: 2,
-  /** A hidden compute reservation grows by `hidCompGrowth` of itself per day × its lineage's exposure E × D_w (more jobs
+  /** A hidden compute reservation grows by `hidCompGrowth` of itself per day × its lineage's exposure E × k (more jobs
    *  launch the less the lab sees), up to the agent pool [D]. */
   hidCompGrowth: 1 / 120,
   /** A lost ASI is contained (asiContested) when containK · Cont · (1 − leverage) ≥ 1 − θ_w/E, the share of its exposure
@@ -312,6 +312,11 @@ export const CONTROL = {
   /** Believed exposure: each suspected foothold (size unknown) counts this much of F [D]. */
   suspectedF: 0.05,
 };
+
+/** The loss threshold's published prior (V2-SPEC: doomThreshold 0.40, U(0.30, 0.50) when the alignment level is unknown):
+ *  the world draws its centre from it (world/hidden.ts sampleHidden), the lab's risk readout reads only this prior
+ *  (safety/lossRisk.ts). */
+export const THETA_PRIOR = { centre: 0.4, lo: 0.3, hi: 0.5 };
 
 /** Severity draw: ⌊sev + u⌋ clamped to 1..5 (u ~ U[0,1): stochastic rounding of the rule's value). */
 export const drawSeverity = (row: { sev: number }, u: number) => Math.max(1, Math.min(5, Math.floor(row.sev + u))) as Incident['severity'];
