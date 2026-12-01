@@ -11,13 +11,12 @@
 // shown. Nothing else computes a disposition, a capability, a chance count or a block.
 
 import { ACTS, actIdsOf, CHANNEL_AFFORD, CHANNEL_HORIZON_H, COPIES_GAMMA, COPIES_REF, H_HALF, MISUSE_REACH, MISUSE_TOKENS_REF, UNDO_MISUSE_MULT, V0_V2_LEVEL, type ActId, type ActSpec } from '../../../data/v2/danger';
-import { PRODUCT_MONITOR_WATCH } from '../../../data/v2/oversight';
 import { AGENT_USES } from '../../../data/v2/agents';
 import { WORK_TYPES, type WorkTypeId } from '../../../data/v2/workTypes';
 import { gV0 } from '../core/capScale';
-import { agentSplitShare, agentVersion, monitorBudget, monitorVersion, routineVersion } from '../departments/agents';
+import { agentSplitShare, agentVersion, jobMonitor, monitorVersion, routineVersion } from '../departments/agents';
 import { copiesOf, flopPerToken, safetyLabour, workContext } from '../departments/workfit';
-import { internalVersion } from '../models/labs';
+import { internalVersion, versionById } from '../models/labs';
 import { domainsOf } from '../models/capability';
 import { productHazardMult, productMonitorVersion, productSiteTerms } from '../models/products';
 import type { AgentUse, Deployment, DomainId, GameStateV2, ModelVersion, TimelineWorld, TraitId } from '../types';
@@ -26,7 +25,7 @@ import { needServed } from './lineProjects';
 import { methodMult, ownedMethod, usesMethod } from './methods';
 import { measuredOom, versionOom } from './oversight';
 import { controlOf, restrictMult } from './safeguards';
-import { productWatcher, staffItems } from './restraint';
+import { newProductRestraint, productItems, staffItems, watchTerms } from './restraint';
 import { range, TRUTH, Z90, type SafetyView } from './safetyView';
 import { monitorStrength, placeStop, stopAt, type PlaceStop, type StopRestraint, type StopAct, type StopParts, type StopPlace } from './stop';
 import { spotShare } from './workPackage';
@@ -229,38 +228,44 @@ function staffRestraint(s: GameStateV2): StopRestraint {
   };
 }
 
-/** One AI staff job's restraint: its monitor watches the pooled coverage the monitors' line buys (AI 2027 fn 51). */
-export function laneRestraint(s: GameStateV2, use: AgentUse): StopRestraint {
-  const m = agentVersion(s, use) && agentSplitShare(s, use) > 0 ? monitorVersion(s, use) : undefined;
-  return { ...staffRestraint(s), monitors: m ? [{ m, watched: monitorBudget(s).coverage }] : [] };
+/** One AI staff job's restraint: its watcher on the watched share the AI staff level's monitor budget buys (SPEC-LEVERS
+ *  §3.3, AI 2027 fn 51). `watcher` overrides the job's watcher (the watcher rule weighs candidates). */
+export function laneRestraint(s: GameStateV2, use: AgentUse, watcher?: ModelVersion): StopRestraint {
+  const v = agentVersion(s, use);
+  const m = v && agentSplitShare(s, use) > 0 ? watcher ?? monitorVersion(s, use) : undefined;
+  return { ...staffRestraint(s), monitors: watchedBy(s, staffItems(s).monitorBudget, m, v) };
 }
 
-/** An internal fleet's restraint (model v over the jobs it runs): each job's monitor watches its share of the fleet's
- *  compute × the pooled coverage; jobs with no monitor are unwatched. */
+/** Watcher m on model v at monitor budget b: the stop function's monitor entry (none when it watches nothing). */
+function watchedBy(s: GameStateV2, b: number, m: ModelVersion | undefined, v: ModelVersion | undefined): StopRestraint['monitors'] {
+  const c = m && v ? watchTerms(b, flopPerToken(s, m) / Math.max(1e-6, flopPerToken(s, v))).coverage : 0;
+  return m && c > 0 ? [{ m, watched: c }] : [];
+}
+
+/** An internal fleet's restraint (model v over the jobs it runs): each job's watcher watches its job's share of the
+ *  fleet's compute × the job's watched share; unwatched jobs add nothing. */
 export function fleetRestraint(s: GameStateV2, v: ModelVersion): StopRestraint {
   const uses = AGENT_USES.filter((u) => agentVersion(s, u)?.id === v.id);
   let tot = 0;
   for (const u of uses) tot += agentSplitShare(s, u);
   const monitors: { m: ModelVersion; watched: number }[] = [];
-  if (tot > 0) {
-    const cov = monitorBudget(s).coverage;
-    for (const u of uses) {
-      const m = monitorVersion(s, u);
-      const w = agentSplitShare(s, u);
-      if (!m || w <= 0) continue;
-      const e = monitors.find((x) => x.m.id === m.id);
-      if (e) e.watched += (w / tot) * cov;
-      else monitors.push({ m, watched: (w / tot) * cov });
-    }
+  for (const u of tot > 0 ? uses : []) {
+    const m = monitorVersion(s, u);
+    const w = (agentSplitShare(s, u) / tot) * jobMonitor(s, u).coverage;
+    if (!m || w <= 0) continue;
+    const e = monitors.find((x) => x.m.id === m.id);
+    if (e) e.watched += w;
+    else monitors.push({ m, watched: w });
   }
   return { ...staffRestraint(s), monitors };
 }
 
-/** A product's restraint: its control protocol, its monitor on PRODUCT_MONITOR_WATCH of its traffic (none on open
- *  weights). `d` may be a hypothetical edit (previews). */
-export function productRestraint(s: GameStateV2, d: Deployment): StopRestraint {
-  const m = productWatcher(d) && d.channel !== 'open' ? productMonitorVersion(s, d) : undefined;
-  return { control: controlOf(s, d), review: 0, lockdown: false, monitors: m ? [{ m, watched: PRODUCT_MONITOR_WATCH }] : [], spot: 0 };
+/** A product's restraint: its control protocol and its watcher on the watched share its level's monitor budget buys
+ *  (none on open weights). `d` may be a hypothetical edit (previews); `watcher` overrides its watcher (the watcher rule). */
+export function productRestraint(s: GameStateV2, d: Deployment, watcher?: ModelVersion): StopRestraint {
+  const m = d.channel !== 'open' ? watcher ?? productMonitorVersion(s, d) : undefined;
+  const b = productItems(s, d.restraint ?? newProductRestraint()).monitorBudget;
+  return { control: controlOf(s, d), review: 0, lockdown: false, monitors: watchedBy(s, b, m, versionById(s, d.versionId)), spot: 0 };
 }
 
 /** Where an act at deployment d happens: the lab (human review watches the work humans still do, as the view reads

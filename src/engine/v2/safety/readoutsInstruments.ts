@@ -6,7 +6,7 @@ import { AGENT_USES } from '../../../data/v2/agents';
 import { VAL_DAYS, VAL_WIDEN_PER_OOM } from '../../../data/v2/agendas';
 import { CRITICAL_TRAITS } from '../../../data/v2/traits';
 import { chanceCertainty, type Certainty } from '../core/certainty';
-import { agentSplitShare, agentVersion, monitorBudget, monitorVersion } from '../departments/agents';
+import { agentSplitShare, agentVersion, jobMonitor, monitorVersion } from '../departments/agents';
 import { measuredLOf, versionById } from '../models/labs';
 import type { GameStateV2, InstrumentKind, ModelVersion, OwnedItem, TraitId } from '../types';
 import { INSTRUMENT_KIND_LABEL, instrumentKind, instrumentName, instrumentReads, instruments, reliability } from './instruments';
@@ -130,19 +130,18 @@ export function instrumentsGrid(s: GameStateV2, versionId: string | undefined, n
 }
 
 /** Real-use logs on a model: the watched share of its AI staff work and how many real-use readings its beliefs hold.
- *  Home: SAFETY › Instruments, Real-use logs row · L1. Unit: % watched, readings. Basis: F (watched share from the
- *  monitors' compute: the pooled coverage), M (readings). The watched share is the mean over the jobs the model does,
+ *  Home: SAFETY › Instruments, Real-use logs row · L1. Unit: % watched, readings. Basis: F (watched share: each job's
+ *  monitor budget ÷ its watcher's cost ratio), M (readings). The watched share is the mean over the jobs the model does,
  *  weighted by each job's share of AI staff compute; undefined when it does no AI staff work. */
 export function realUseLogs(s: GameStateV2, versionId: string | undefined): { watched?: number; monitored: boolean; readings: number } {
   const v = versionById(s, versionId);
   if (!v) return { monitored: false, readings: 0 };
-  const b = monitorBudget(s);
   let w = 0, sum = 0, monitored = false;
   for (const u of AGENT_USES) {
     if (agentVersion(s, u)?.id !== v.id) continue;
     const share = agentSplitShare(s, u);
     w += share;
-    if (monitorVersion(s, u)) { monitored = true; sum += share * b.coverage; }
+    if (monitorVersion(s, u)) { monitored = true; sum += share * jobMonitor(s, u).coverage; }
   }
   const readings = Object.values(alignOf(s, v.id).beliefs ?? {}).reduce((a, bel) => a + (bel?.evidence ?? []).filter((e) => e.source.startsWith('monitor/')).length, 0);
   return { ...(w > 0 ? { watched: sum / w } : {}), monitored, readings };

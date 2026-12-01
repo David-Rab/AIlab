@@ -9,24 +9,22 @@
 //   safetyRe     safety engineers: safety experiments (SAF_EXP: tests, validations, cases, evals)
 //   safetySci    safety scientists: safety ideas (SAF_IDEAS)
 // RD-A05a: every use runs on its own line of the flat compute allocation (split.engineering / routine / frontier /
-// safetyRe / safetySci, shares of total compute; departments/split.ts). Monitors watch internal uses on their own line
-// (split.monitors, the monitoring budget, SAFMECH)
-// buys coverage = budget ÷ (watched compute × the monitor's cost ratio) (AI 2027 fn 51): the watched share the one stop
-// function reads (safety/incidents.ts laneRestraint, fleetRestraint).
+// safetyRe / safetySci, shares of total compute; departments/split.ts). SPEC-LEVERS §3.3: each job's watcher is paid by
+// the job: the AI staff level's monitor budget (a share of the job's own compute) buys watched share = min(1, budget ÷
+// the watcher's cost ratio) (AI 2027 fn 51) and takes min(budget, ratio) of the job's compute (workfit useLabour). The
+// watcher is the player's pick, else the watcher rule's (safety/watchers.ts, stored daily by safety's step).
 //
 // The default package (initialAgents): routine research on the start model, the other uses on the newest internal
-// model (RD-A06: named in the UI, no hidden "as routine" fallback), control off per package, monitors 'auto' (SR-20: the most capable trusted model) on routine and frontier research,
-// the reference compute shares (DEFAULT_CAP_SHARES).
+// model (RD-A06: named in the UI, no hidden "as routine" fallback), the reference compute shares (DEFAULT_CAP_SHARES).
 import { flopPerToken } from './workfit';
 import {
-  AGENT_USES, CAP_USES, DEFAULT_CAP_SHARES, MONITOR_AUTO, MONITOR_SAME, RISK_FAMILIES, RISK_UNSEEN_CLARITY, RISK_WATCH_EST,
+  AGENT_USES, CAP_USES, DEFAULT_CAP_SHARES, RISK_FAMILIES, RISK_UNSEEN_CLARITY, RISK_WATCH_EST,
   type CapUse,
 } from '../../../data/v2/agents';
 import { versionById } from '../models/labs';
 import { researchAgents } from './split';
 import { controlComputeShare, labControlSetting, staffControlOn } from '../safety/safeguards';
-import { staffWatcher } from '../safety/restraint';
-import { autoWatcher } from '../safety/trusted';
+import { staffItems, staffWatcher, watchTerms } from '../safety/restraint';
 import type { AgentPackage, AgentUse, ComputeSplit, GameStateV2, ModelVersion } from '../types';
 
 export function initialAgents(versionId = 'V0'): Record<AgentUse, AgentPackage> {
@@ -66,15 +64,14 @@ export function agentVersion(s: GameStateV2, use: AgentUse): ModelVersion | unde
   return live(v) ? v : newestInternal(s);
 }
 
-/** Monitor model of an internal use ('same' = a copy of the watched model; SR-20 'auto' = the most capable trusted
- *  model, safety/trusted.ts autoWatcher, the default). */
+/** The watcher on an AI staff job (SPEC-LEVERS §3.3): the player's pick (a restraint edit) while it is live, else the
+ *  watcher rule's pick safety's daily step stored for the job (safety/watchers.ts); none when neither is live. */
 export function monitorVersion(s: GameStateV2, use: AgentUse): ModelVersion | undefined {
-  const id = staffWatcher(s, use);
-  if (!id) return undefined;
-  if (id === MONITOR_SAME) return agentVersion(s, use);
-  if (id === MONITOR_AUTO) return autoWatcher(s, agentVersion(s, use)).v;
-  const v = versionById(s, id);
-  return live(v) ? v : undefined;
+  const edit = staffWatcher(s, use);
+  const e = edit ? versionById(s, edit) : undefined;
+  if (live(e)) return e;
+  const r = versionById(s, s.player.safety.watch.jobs[use] ?? '');
+  return live(r) ? r : undefined;
 }
 
 /** RD-A05a: the allocation line each use runs on (departments/split.ts; shares of total compute). */
@@ -99,8 +96,8 @@ export function agentSplitShare(s: GameStateV2, use: AgentUse): number {
 /** H100e running a use. */
 export const agentCompute = (s: GameStateV2, use: AgentUse) => s.player.computeOnline * agentSplitShare(s, use);
 
-/** Cost ratio of a use's monitor: its FLOP per token ÷ the watched model's (one monitor forward pass per watched forward
- *  pass; AI 2027 fn 51's "10% of the cost"). 0 with no monitor. */
+/** Cost ratio of a job's watcher: its FLOP per token ÷ the watched model's (one watcher forward pass per watched forward
+ *  pass; AI 2027 fn 51's "10% of the cost"). 0 with no watcher. */
 export function monitorCostRatio(s: GameStateV2, use: AgentUse): number {
   const mon = monitorVersion(s, use);
   const v = agentVersion(s, use);
@@ -108,66 +105,31 @@ export function monitorCostRatio(s: GameStateV2, use: AgentUse): number {
   return flopPerToken(s, mon) / Math.max(1e-6, flopPerToken(s, v));
 }
 
-/** Monitor compute that would watch every forward pass of a use, as a share of total compute (SAFMECH: the use's
- *  compute × the monitor's cost ratio; SR-12: products bill theirs to serving by the same rule, models/products.ts monitorOverhead). */
-export function monitorNeedShare(s: GameStateV2, use: AgentUse): number {
-  return monitorCostRatio(s, use) * agentSplitShare(s, use);
+/** A job's monitor (SPEC-LEVERS §3.3): its watched share and the share of the job's own compute it uses, at the AI staff
+ *  level's monitor budget (restraint.ts watchTerms). Nothing with no watcher. */
+export function jobMonitor(s: GameStateV2, use: AgentUse): { coverage: number; spend: number } {
+  return watchTerms(staffItems(s).monitorBudget, monitorCostRatio(s, use));
 }
 
-export interface MonitorBudget {
-  /** Compute that would watch every forward pass of the monitored fleets (share of total compute): Σ over monitored uses
-   *  of the use's compute × its monitor's cost ratio. */
-  need: number;
-  /** The monitors' allocation line (split.monitors), a share of total compute. */
-  budget: number;
-  /** Share of total compute the monitors use (≤ the budget; the rest of the line is unused, shown). */
-  used: number;
-  /** Share of the monitored fleets' forward passes the monitors watch: min((budget − control) ÷ need, 1). */
-  coverage: number;
-  /** SR-13b: the internal control protocol's compute (share of total compute: Σ agent compute × deferred share × the
-   *  trusted cost ratio), paid first from the monitors' line; `controlShort` = the part the line cannot pay, taken from
-   *  the agents' own compute (departments/workfit.ts useLabour). */
-  control: number;
-  controlShort: number;
-}
+/** H100e the monitor on one job runs on (out of the job's own compute). */
+export const monitorH100e = (s: GameStateV2, use: AgentUse) => agentCompute(s, use) * jobMonitor(s, use).spend;
 
-/** SAFMECH: monitoring coverage from monitoring compute. AI 2027, fn 51 (Sep 2027): "With a monitoring budget of 1% of
- *  total compute, if monitoring uses a distilled system that has 10% of the cost as Agent-4, you can monitor 1/10 of the
- *  forward passes": coverage = budget ÷ (watched forward-pass compute × the monitor's cost ratio), capped at 1, all in
- *  one unit (shares of total compute or H100e). monitorCoverage(0.01, 1, 0.1) = 0.1. */
-export function monitorCoverage(budget: number, watched: number, costRatio: number): number {
-  const need = watched * costRatio;
-  return need > 0 ? Math.min(1, Math.max(0, budget) / need) : 1;
-}
+/** SR-13b: the control protocol's trusted-model compute on each AI staff job, as a share of the job's own compute
+ *  (deferred share × the trusted cost ratio, safeguards.ts controlComputeShare); 0 with no protocol. */
+export const jobControlShare = (s: GameStateV2) => (staffControlOn(s) ? controlComputeShare(labControlSetting(s)) : 0);
 
-/**
- * Monitors on internal uses run on their own allocation line (RD-A05a: split.monitors, a share of total compute; before,
- * a budget inside the safety pool). SAFMECH: the monitors watch the share of the fleets' forward passes that line pays
- * for (monitorCoverage) at each monitor's cost ratio, so a distilled mini watches several times more than a copy of the
- * watched model. Coverage multiplies every monitor's catch (the stop function's watched share). Budget beyond full coverage
- * is not spent: it shows as unused (`budget − used`, DD-19), never moved to another use.
- */
-export function monitorBudget(s: GameStateV2): MonitorBudget {
-  let need = 0;
-  for (const u of AGENT_USES) need += monitorNeedShare(s, u);
-  const budget = Math.max(0, s.player.split.monitors ?? 0);
-  // SR-13b: the control protocol's trusted-model compute comes out of the monitors' line first.
+/** The share of a job's compute left for its work after its monitor and the control protocol. */
+export const jobWorkShare = (s: GameStateV2, use: AgentUse) => Math.max(0, 1 - jobMonitor(s, use).spend - jobControlShare(s));
+
+/** H100e of all AI staff jobs' compute on their watchers and on the control protocol (paid by the jobs). */
+export function staffSafeguardH100e(s: GameStateV2): { monitors: number; control: number } {
+  let monitors = 0;
   let control = 0;
-  if (staffControlOn(s)) {
-    const k = controlComputeShare(labControlSetting(s));
-    for (const u of AGENT_USES) control += agentSplitShare(s, u) * k;
+  for (const u of AGENT_USES) {
+    monitors += monitorH100e(s, u);
+    control += agentCompute(s, u) * jobControlShare(s);
   }
-  const paid = Math.min(budget, control);
-  const left = budget - paid;
-  if (need <= 0) return { need: 0, budget, used: paid, coverage: 1, control, controlShort: control - paid };
-  return { need, budget, used: paid + Math.min(left, need), coverage: monitorCoverage(left, need, 1), control, controlShort: control - paid };
-}
-/** The monitors' part of the line's used compute (without the control protocol's). */
-const monUsed = (b: MonitorBudget) => b.used - Math.min(b.budget, b.control);
-
-/** H100e the monitor on one use runs on (its part of the monitors' used compute). */
-export function monitorH100e(s: GameStateV2, use: AgentUse, b = monitorBudget(s)): number {
-  return b.need > 0 ? (s.player.computeOnline * monUsed(b) * monitorNeedShare(s, use)) / b.need : 0;
+  return { monitors, control };
 }
 
 /** Uses in fleet order (routine research first: the old internal agent's fleet). */

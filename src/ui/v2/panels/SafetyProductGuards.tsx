@@ -4,7 +4,6 @@
 // believed act table on a copy with the edit, the monitor's believed catch, revenue and target share from the product
 // preview) and applied with product.update. PRODUCTS keeps only a "Safeguards ›" link chip.
 import { useMemo, useState, type ReactNode } from 'react';
-import { MONITOR_AUTO } from '../../../data/v2/agents';
 import { SAFEGUARD_DG } from '../../../data/v2/serving';
 import { PRODUCT_DEFS } from '../../../data/v2/features';
 import { actTable } from '../../../engine/v2/safety/actTable';
@@ -14,7 +13,6 @@ import type { Deployment, GameStateV2, ProductChanges, RestraintLevel, StopSprea
 import { productMonitorVersion } from '../../../engine/v2/models/products';
 import { productWatcher } from '../../../engine/v2/safety/restraint';
 import { LEVEL_LABEL } from '../../../data/v2/restraint';
-import { autoWatcher } from '../../../engine/v2/safety/trusted';
 import { packageBlock } from '../../../engine/v2/safety/packages';
 import { ActBtn, Seg, Term, Tip, TipCard, type Params } from '../ui';
 import { store } from '../store';
@@ -26,7 +24,6 @@ const LEVEL_SUB: Record<RestraintLevel, string> = { light: 'usage policy only', 
 /** The value a product edit changes, for "did anything change" (the level and the watcher live in the restraint). */
 const valueOf = (x: Deployment, k: string): unknown => (k === 'level' ? x.restraint?.level : k === 'monitorId' ? productWatcher(x) : (x as unknown as Record<string, unknown>)[k]);
 const usable = (s: GameStateV2) => s.player.models.versions.filter((x) => x.status === 'ready' || x.status === 'deployed');
-const monName = (s: GameStateV2, id?: string) => (id === MONITOR_AUTO ? 'auto (most capable trusted)' : id ? versionById(s, id)?.name ?? id : 'none');
 const spread = (x?: StopSpread) => { const p = (v: number) => `${Math.round(v * 100)}%`; return !x ? '0%' : p(x.lo) === p(x.hi) ? p(x.lo) : `${p(x.lo)}–${p(x.hi)}`; };
 
 /** The editor for one group of product rows (same model and safeguards): one block per product. */
@@ -40,7 +37,6 @@ function ProductGuards({ s, d }: { s: GameStateV2; d: Deployment }) {
   const [c, setC] = useState<ProductChanges>({});
   const v = versionById(s, d.versionId);
   const mon = productMonitorVersion(s, d);
-  const autoWhy = productWatcher(d) === MONITOR_AUTO ? autoWatcher(s, v).reason : undefined;
   const set = (x: ProductChanges) => setC((o) => ({ ...o, ...x }));
   const n = editedProduct(d, c);
   const kyc = d.channel === 'api';
@@ -49,10 +45,9 @@ function ProductGuards({ s, d }: { s: GameStateV2; d: Deployment }) {
     <div className="card2 sfs-dsec" data-test={`pg.${d.id}`}>
       <div className="sfs-dcap">{name} · {v?.name ?? 'a model'}</div>
       <div className="sfs-pgrid">
-        <Tip content={() => <TipCard title={<Term id="monitor">Monitor</Term>} value={monName(s, productWatcher(d))}>Reads the product&apos;s outputs and reasoning and stops harmful acts before customers see them.{autoWhy ? ` Auto: ${mon ? `${mon.name}, the most capable model you trust` : 'no trusted model yet'}.` : ''}</TipCard>}><span className="k"><Term id="monitor">Monitor</Term></span></Tip>
+        <Tip content={() => <TipCard title={<Term id="monitor">Monitor</Term>} value={mon?.name ?? 'none'}>Reads the product&apos;s outputs and reasoning and stops harmful acts before customers see them, on the share of its traffic the level&apos;s monitor budget pays for. {productWatcher(d) ? 'Your pick.' : mon ? 'Chosen by the watcher rule: the model you trust that leaves the least harm.' : 'No model you trust to watch.'}</TipCard>}><span className="k"><Term id="monitor">Monitor</Term></span></Tip>
         <select className="sfs-sel" data-test={`pg-monitor.${d.id}`} value={productWatcher(n) ?? ''} onChange={(e) => set({ monitorId: e.target.value || null })}>
-          <option value={MONITOR_AUTO}>auto · most capable trusted{productWatcher(d) === MONITOR_AUTO && mon ? ` (${mon.name})` : ''}</option>
-          <option value="">no monitor</option>
+          <option value="">rule · {!productWatcher(d) && mon ? mon.name : 'least harm, trusted'}</option>
           {usable(s).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
         </select>
         <Tip content={() => <TipCard title={<Term id="safeguards">Product safeguards</Term>} rows={[
@@ -86,7 +81,7 @@ function GuardPreview({ s, d, c, reset }: { s: GameStateV2; d: Deployment; c: Pr
     return {
       misuse: [stopSpread(a, 'misuse'), stopSpread(b, 'misuse')] as const,
       misb: [stopSpread(a, 'misbehaviour'), stopSpread(b, 'misbehaviour')] as const,
-      catch: [productWatcher(d) ? monitorRead(s, { deploymentId: d.id }).flag : 0, productWatcher(n) ? monitorRead(s2, { deploymentId: d.id }).flag : 0] as const,
+      catch: [monitorRead(s, { deploymentId: d.id }).stop, monitorRead(s2, { deploymentId: d.id }).stop] as const,
       rev: [pv.before?.revenue, pv.after?.revenue] as const,
       tgt: [today.before?.cust.target, today.after?.cust.target] as const,
     };
@@ -104,7 +99,7 @@ function GuardPreview({ s, d, c, reset }: { s: GameStateV2; d: Deployment; c: Pr
         <div className="sfs-pgrid">
           {row(<Term id="actOversight">Stop rate, misuse</Term>, spread(view.misuse[0]), spread(view.misuse[1]), (view.misuse[1]?.hi ?? 0) >= (view.misuse[0]?.hi ?? 0), `pg-stop.${d.id}`)}
           {row(<Term id="actOversight">Stop rate, misbehaviour</Term>, spread(view.misb[0]), spread(view.misb[1]), (view.misb[1]?.hi ?? 0) >= (view.misb[0]?.hi ?? 0))}
-          {(productWatcher(d) || productWatcher(n)) && row(<Term id="catchRate">Monitor catch</Term>, F.pct(view.catch[0]), F.pct(view.catch[1]), view.catch[1] >= view.catch[0])}
+          {(view.catch[0] > 0 || view.catch[1] > 0) && row(<Term id="catchRate">Monitor catch</Term>, F.pct(view.catch[0]), F.pct(view.catch[1]), view.catch[1] >= view.catch[0])}
           {view.rev[0] !== undefined && view.rev[1] !== undefined && row(<Term id="revenueNow">Revenue, coming year</Term>, F.money(view.rev[0]), F.money(view.rev[1]), view.rev[1] >= view.rev[0])}
           {view.tgt[0] !== undefined && view.tgt[1] !== undefined && row(<Term id="targetShare">Target share</Term>, F.pct(view.tgt[0], 1), F.pct(view.tgt[1], 1), view.tgt[1] >= view.tgt[0])}
         </div>

@@ -343,7 +343,7 @@ export interface StaffByRole { cap: number; saf: number; }
 
 /** Compute pools a lab splits its online compute into (§3.4.2). Fractions sum to 1. */
 /** RD-A05a: ONE flat allocation of a lab's compute to its uses, each a share of total compute, summing to 1 with
- *  `idle` (departments/split.ts). The other labs' engineering, safety AI staff and monitors are 0. */
+ *  `idle` (departments/split.ts). The other labs' engineering and safety AI staff are 0. */
 export interface ComputeSplit {
   training: number; experiments: number;
   /** Routine and frontier research agents. */
@@ -352,8 +352,6 @@ export interface ComputeSplit {
   engineering: number;
   /** Safety AI staff: engineers (experiments, validations, cases, evals) and scientists (ideas). */
   safetyRe: number; safetySci: number;
-  /** Monitors on the internal fleets (the monitoring budget). */
-  monitors: number;
   /** Safety research: open cases first, the research lines the rest. */
   safety: number;
   serving: number;
@@ -1163,6 +1161,10 @@ export interface SafetyDept {
   /** The restraint of the lab's AI staff as one deployment (every AI staff job; SPEC-LEVERS §3.1). Written by safety's
    *  actions only; readers go through safety/restraint.ts. */
   staff: Restraint<StaffItems>;
+  /** The watcher rule's pick for each AI staff job and each product (model id; absent = no model the lab trusts), written
+   *  by safety's daily step (safety/watchers.ts, SPEC-LEVERS §3.3). A player's watcher edit overrides it (readers:
+   *  departments/agents.ts monitorVersion, models/products.ts productMonitorVersion). */
+  watch: WatchState;
   /** The results log: finished projects and their side finds, oldest first. */
   results: ResultRecord[];
   investigations: Investigation[];
@@ -2823,11 +2825,13 @@ export type ControlItem = 'off' | ControlSetting;
 /** A product's misuse filter (the usage policy, classifiers, hardened). */
 export type MisuseFilter = 'policy' | 'classifiers' | 'hardened';
 /** What a product's restraint holds once resolved (level values with edits and unlock fallbacks). `watcher` = the
- *  monitor model watching its outputs (a model id, 'auto' = the trusted-watcher pick; absent = none; edit only). */
+ *  player's pick of the model watching its outputs (a model id; edit only; absent = the watcher rule, SPEC-LEVERS §3.3). */
 export interface ProductItems { misuse: MisuseFilter; monitorBudget: number; control: ControlItem; restrict: boolean; watcher?: string }
-/** What the AI staff's restraint holds once resolved. `watchers` = the monitor model of each AI staff use (edit only,
- *  as `ProductItems.watcher`; 'same' = a copy of the watched model). */
+/** What the AI staff's restraint holds once resolved. `watchers` = the player's pick of each AI staff job's watcher
+ *  (model ids; edit only, as `ProductItems.watcher`). */
 export interface StaffItems { monitorBudget: number; control: ControlItem; review: boolean; spot: number; lockdown: boolean; watchers: Partial<Record<AgentUse, string>> }
 /** A deployment's restraint state: the level the player chose and the item edits on top of it (an edit replaces the
  *  level's value for that item). */
 export interface Restraint<I = ProductItems | StaffItems> { level: RestraintLevel; edits: Partial<I> }
+/** The watcher rule's picks (SafetyDept.watch): per AI staff job and per product (deployment id), a model id. */
+export interface WatchState { jobs: Partial<Record<AgentUse, string>>; products: Record<string, string> }

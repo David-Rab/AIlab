@@ -35,6 +35,7 @@ export function initialSafetyDept(highL?: number, models: Record<string, ModelAl
   return {
     cursors: { runs: 0, evals: 0, adopted: 0, finished: 0, tamper: 0 },
     staff: initialStaffRestraint(),
+    watch: { jobs: {}, products: {} },
     sabotageOdds: noSabotageOdds(),
     worldK: linkKPrior(alignment),
     models,

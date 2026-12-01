@@ -22,7 +22,7 @@ import { footholdsStep } from './footholdDetection';
 import { controlStep } from './control';
 import { escapeTerms, misuseActs, siteOf, siteStop, stopActOf, traitActs, usageOf, type ActTerms } from './acts';
 import { TRUTH } from './safetyView';
-import { productWatcher } from './restraint';
+import { productMonitor } from '../models/products';
 import { stopAt } from './stop';
 
 /** Open (unresolved) incidents of the player, for WS4 events and WS5 headlines. */
@@ -68,7 +68,7 @@ export function catchOf(s: GameStateV2, d: Deployment, v: ModelVersion, row: Pic
 function fireIncident(s: GameStateV2, ctx: SystemCtx, rng: RngLike, v: ModelVersion, d: Deployment, row: HazardRow): void {
   const uSev = rng.float();
   const misuse = row.source === 'misuse';
-  const watched = !misuse && (d.channel === 'internal' || (!!productWatcher(d) && d.channel !== 'open'));
+  const watched = !misuse && (d.channel === 'internal' || productMonitor(s, d).coverage > 0);
   const outcome = watched && rng.chance(catchOf(s, d, v, row)) ? 'caught' : 'uncaught';
   landOutcome(s, ctx, { kind: misuse ? 'misuse' : 'misbehaviour', outcome, v, d, apparent: row.apparent, source: row.source, sev: row.sev, uSev, domain: row.domain, rng });
 }

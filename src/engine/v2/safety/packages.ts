@@ -18,7 +18,7 @@ import { readAdoptedResults } from './covert';
 import { AGENT_USES } from '../../../data/v2/agents';
 import { PRODUCT_DEFS } from '../../../data/v2/features';
 import { SAFEGUARD_NEED_LABEL } from '../../../data/v2/framework';
-import { agentCompute, agentVersion, monitorBudget, monitorVersion } from '../departments/agents';
+import { agentCompute, agentVersion, monitorVersion, staffSafeguardH100e } from '../departments/agents';
 import { hypothetical, previewDeployments } from '../worldfx/productView';
 import { actTable, type ActTarget } from './actTable';
 import { BELIEF } from './safetyView';
@@ -78,8 +78,8 @@ export function applyPackage(s: GameStateV2, d: Deployment): string | undefined 
   return undefined;
 }
 
-/** What the engine charges for a deployment's safeguards in a state. Internal: control compute (H100e, the monitors'
- *  line), review staff (safety engineers), Slowdown (share of the agents' work lost, compute-weighted). Product: its
+/** What the engine charges for a deployment's safeguards in a state. Internal: control compute (H100e, out of the jobs'
+ *  own), review staff (safety engineers), Slowdown (share of the agents' work lost, compute-weighted). Product: its
  *  revenue and serving need are read by previewDeployments (deltas only). */
 function internalCharges(s: GameStateV2) {
   let c = 0, lost = 0;
@@ -88,7 +88,7 @@ function internalCharges(s: GameStateV2) {
     c += h;
     lost += h * (1 - useControl(s, agentVersion(s, u), monitorVersion(s, u), staffControlOn(s), true).usefulness);
   }
-  return { computeH100e: monitorBudget(s).control * s.player.computeOnline, people: safeguardFte(s), slowdown: c > 0 ? lost / c : 0 };
+  return { computeH100e: staffSafeguardH100e(s).control, people: safeguardFte(s), slowdown: c > 0 ? lost / c : 0 };
 }
 
 export interface PackagePartLine {

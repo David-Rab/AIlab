@@ -10,7 +10,7 @@ import { SPOT_SHARES, believedSpotCatch, spotCheckChosen, spotCheckFte, spotShar
 import { safetyAgentVersion } from '../../../engine/v2/safety/agents';
 import { staffControlOn } from '../../../engine/v2/safety/safeguards';
 import { staffWatcher } from '../../../engine/v2/safety/restraint';
-import { AGENT_USES, AGENT_USE_DEF, MONITOR_AUTO, MONITOR_SAME, isSafetyUse } from '../../../data/v2/agents';
+import { AGENT_USES, AGENT_USE_DEF, isSafetyUse } from '../../../data/v2/agents';
 import { INTERNAL_TOOLS } from '../../../data/v2/features';
 import { agentChangeBlock, agentsView, dangerView, dateOf, fmtDate, newestInternal, previewAgentChange, previewTrusted, teamsOfKey, versionById, workTypeViews } from '../../../engine/v2';
 import type { AgentChange, AgentLane, AgentUse, AgentsView, DangerRead, GameStateV2, TeamKey, WorkTypeView } from '../../../engine/v2';
@@ -146,7 +146,7 @@ function JobCard({ s, v, w, ws, use, danger, draft, setDraft }: { s: GameStateV2
   const isRoutine = use === 'capRoutine';
   const newest = newestInternal(s);
   const models = [...(isRoutine ? [] : [{ value: '', label: `newest · ${newest?.name ?? '—'}` }]), ...modelOptions(s, () => true)];
-  const monitors = [{ value: MONITOR_AUTO, label: `auto · ${staffWatcher(s, use) === MONITOR_AUTO && l.monitor ? (l.monitor.id === l.version?.id ? 'copy' : l.monitor.name) : 'most capable trusted'}` }, { value: '', label: 'none' }, { value: MONITOR_SAME, label: `copy of ${l.version?.name ?? 'the model'}` }, ...modelOptions(s, () => true)];
+  const monitors = [{ value: '', label: `rule · ${l.monitorAuto && l.monitor ? (l.monitor.id === l.version?.id ? 'copy' : l.monitor.name) : 'least harm, trusted'}` }, ...modelOptions(s, () => true)];
   const modelVal = draft?.versionId !== undefined ? draft.versionId ?? '' : isRoutine ? pkg.versionId ?? '' : pkg.versionId && versionById(s, pkg.versionId) ? pkg.versionId : '';
   const monVal = draft?.monitorId !== undefined ? draft.monitorId ?? '' : staffWatcher(s, use) ?? '';
   const isSaf = isSafetyUse(use);
@@ -206,6 +206,7 @@ function JobCard({ s, v, w, ws, use, danger, draft, setDraft }: { s: GameStateV2
         ) : (
           <KV k={<Term id="agentMonitor">Watched by</Term>} test={`watch.${use}`}>
             <PkgChip kind="monitor" testId={`agent-monitor.${use}`} value={monVal} options={monitors} changed={draft?.monitorId !== undefined} onPick={(x) => setDraft({ ...(draft ?? {}), monitorId: x || null })} />
+            {l.monitor && l.copies > 0 && <Tip content={() => <TipCard title={<Term id="monitorCoverage">Watched share</Term>} value={F.pct(l.coverage)} rows={[{ label: 'Its compute', value: `${F.h100e(l.monitorH100e)} H100e, out of this job's` }]}>Share of this job&apos;s actions its watcher reads: your AI staff restraint level&apos;s monitor budget ÷ the watcher&apos;s cost.</TipCard>}><span className="small dim num"> · {F.pct(l.coverage)}</span></Tip>}
             {!l.monitor && l.copies > 0 && <Tip content={() => <TipCard title="No watcher">{l.monitorReason ?? 'No model watches these AI staff: incidents by them go unseen by monitors.'}</TipCard>}><span className="tone-warn small"> no watcher</span></Tip>}
           </KV>
         )}

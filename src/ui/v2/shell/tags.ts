@@ -127,10 +127,9 @@ const NEEDS: Record<string, (s: GameStateV2) => NeedHit | undefined> = {
     const idle = idleChips(s);
     return idle > 0.05 * Math.max(1, s.player.computeOnline + idle) ? { sev: 'warn', text: `${F.count(idle)} H100e delivered, no free rack`, go: { panel: 'compute', tab: 'overview' }, goLabel: 'Compute' } : undefined;
   },
-  // The idle line (compute set to nothing) and unused monitor budget; idle training has its own tag, idle serving is headroom.
+  // The idle line (compute set to nothing); idle training has its own tag, idle serving is headroom.
   computeUnused: (s) => {
-    const i = idleShares(s);
-    const x = i.unallocated + i.monitors;
+    const x = idleShares(s).unallocated;
     return x > 0.05 ? { sev: 'warn', text: `${F.pct(x)} of compute has no use`, go: { panel: 'lab', anchor: 'split' }, goLabel: 'Lab' } : undefined;
   },
   moraleLow: (s) => (s.player.morale.overall < 40 ? { sev: 'warn', text: `Morale ${Math.round(s.player.morale.overall)}: hiring slows`, go: { panel: 'lab', tab: 'people' }, goLabel: 'People' } : undefined),

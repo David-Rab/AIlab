@@ -19,7 +19,6 @@ import * as shock from '../npc/shocks';
 import { deployGate, releaseOpen, setServing, withdraw } from './deployments';
 import { activeRivals, versionById } from './labs';
 import { leadDays, rivalLeads } from '../actors/intel';
-import { MONITOR_AUTO } from '../../../data/v2/agents';
 import { autoEvaluate, featureBuildBlock, featureToggleBlock, isProduct, launchFeatures, newestCleared, productMonitorVersion } from './products';
 import { relaunchCerts } from './certs';
 import { evalPolicyView } from './evals';
@@ -34,7 +33,7 @@ const fail = (why: string | undefined) => {
 const usable = (v: ModelVersion | undefined) => !!v && (v.status === 'ready' || v.status === 'deployed');
 const round2 = (x: number) => Math.round(x * 100) / 100;
 
-/** A live edit: unset fields stay; `null` removes the monitor. */
+/** A live edit: unset fields stay; `monitorId` null clears the player's watcher pick (back to the watcher rule). */
 export interface ProductChanges {
   versionId?: string;
   /** RD-P01a: the lineup after the main model (version ids, in order; [] empties it). */
@@ -48,7 +47,7 @@ export interface ProductChanges {
   features?: string[];
 }
 
-/** Changes from action params ('' or 'none' removes the monitor; features and lineup as comma lists). */
+/** Changes from action params (monitorId '' or 'none' = the watcher rule; features and lineup as comma lists). */
 export function changesFromParams(p: Params): ProductChanges {
   const c: ProductChanges = {};
   if (typeof p.versionId === 'string' && p.versionId) c.versionId = p.versionId;
@@ -111,9 +110,9 @@ export function editBlock(s: GameStateV2, d: Deployment, c: ProductChanges): str
     }
   }
   const mon = productWatcher(n);
-  if (mon && mon !== productWatcher(d) && mon !== MONITOR_AUTO) {
+  if (mon && mon !== productWatcher(d)) {
     const m = versionById(s, mon);
-    if (!usable(m)) return 'The monitor must be a ready model';
+    if (!usable(m)) return 'The watcher must be a ready model';
   }
   for (const f of n.features) if (!d.features.includes(f)) {
     const why = featureToggleBlock(s, d, f);
@@ -137,7 +136,7 @@ export function applyEdit(s: GameStateV2, ctx: SystemCtx | undefined, d: Deploym
     const v = versionById(s, d.versionId);
     if (v && v.status !== 'deployed') v.status = 'deployed';
   }
-  for (const id of [...(d.lineup ?? []), productMonitorVersion(s, d)?.id]) { // SR-20b: the resolved watcher ('auto' included)
+  for (const id of [...(d.lineup ?? []), productMonitorVersion(s, d)?.id]) { // the watcher in effect (the player's pick or the rule's)
     const v = versionById(s, id);
     if (v && v.status === 'ready') v.status = 'deployed';
   }

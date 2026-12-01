@@ -7,7 +7,7 @@
 // named for what it covers; safety scientists' payroll, idle engineers and product monitors (billed to serving) are not
 // in it, and the readout says so.
 import { DEFAULT_SAF_RE_ALLOC, SAF_RE_NEED_LABEL } from '../../../data/v2/research';
-import { monitorBudget } from '../departments/agents';
+import { staffSafeguardH100e } from '../departments/agents';
 import { teamPayroll } from '../departments/teams';
 import { dollarsPerH100eHour } from '../departments/workfit';
 import { CHIP_HOURS_PER_YEAR } from '../../../data/v2/workTypes';
@@ -50,11 +50,11 @@ export function safetySpend(s: GameStateV2): SafetySpend {
       filled: a.got[k] >= a.demand[k] - eps && c.got >= c.ask - eps,
     };
   });
-  // Monitoring and the control protocol on the deployments: their compute line (no staff; human review is a need above).
-  const mb = monitorBudget(s);
-  const online = s.player.computeOnline;
-  const monAsk = (mb.need + mb.control) * online;
-  const monGot = mb.used * online;
+  // Monitoring and the control protocol on the AI staff: paid out of the jobs' own compute (no staff; human review is a
+  // need above), so what they ask they get.
+  const sg = staffSafeguardH100e(s);
+  const monAsk = sg.monitors + sg.control;
+  const monGot = monAsk;
   rows.push({ k: 'monitors', label: 'Monitoring & control (deployments)', staffAsk: 0, staffGot: 0, computeAsk: monAsk, computeGot: monGot, staffCost: 0, computeCost: monGot * perH100e, filled: monGot >= monAsk - eps });
   let staffCost = 0;
   let computeCost = 0;

@@ -2,7 +2,7 @@
 // so tooling can build a bot with other choices (`makeRefBot(settings)`, `makeMixedBot(settings)`). The defaults hold
 // today's values exactly; the comment on each field names its balance registry id (balance/params/core.ts, area 'bots').
 // The caricature bots (race, safe, capex2x) and the finance autopilot's own values (finance/plan.ts) stay where they are.
-import type { AgendaId, AgentUse, TraitId } from '../types';
+import type { AgendaId, TraitId } from '../types';
 import { REF_AUTOPILOT, type AutopilotOpts } from '../finance/plan';
 import type { LinePlan } from './common';
 import { RE_TEAMS_PER_UNIT, SCI_TEAMS_PER_STD } from '../../../data/v2/research';
@@ -62,16 +62,6 @@ export interface RefBotSettings {
   safetyShareFloor: number;
   /** bots.ref.refSafetyAgents.tolerance: relative move in the safety agents' compute before it is reset. */
   safetyAgentsTolerance: number;
-  /** bots.ref.REF_MONITOR_SPEND: share of the watched fleets' compute spent on monitoring. */
-  monitorSpend: number;
-  /** bots.ref.REF_MONITOR_COST: the monitor's FLOP per token as a fraction of the watched model's. */
-  monitorCost: number;
-  /** bots.ref.REF_MONITORED: the agent uses RefBot watches with monitors. */
-  monitored: AgentUse[];
-  /** bots.ref.refMonitors.shareCap: most of the safety compute the monitors may take. */
-  monitorShareCap: number;
-  /** bots.ref.refMonitors.tolerance: relative move in the monitor budget before it is reset. */
-  monitorTolerance: number;
   /** bots.ref.refPlay.splitCadence: days between compute split and hiring updates. */
   splitCadence: number;
   /** bots.ref.refPlay.hiringLead: years ahead of today the hiring target tracks H_ref. */
@@ -150,11 +140,6 @@ export const DEFAULT_REF: RefBotSettings = {
   alignShare: [{ year: 2025.5, share: 0.04 }, { year: 2026.5, share: 0.03 }],
   safetyShareFloor: 0.2,
   safetyAgentsTolerance: 0.1,
-  monitorSpend: 1 / 20,
-  monitorCost: 0.1,
-  monitored: ['capRoutine', 'capFrontier'],
-  monitorShareCap: 0.8,
-  monitorTolerance: 0.1,
   splitCadence: 30,
   hiringLead: 0.12,
   rlSaturation: 0.95,

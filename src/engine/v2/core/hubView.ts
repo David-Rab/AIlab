@@ -52,7 +52,7 @@ function lab(s: GameStateV2): HubBox {
     { label: 'Not given to any use', value: pct(i.unallocated, 1) },
   ];
   if (i.total > 0.02) {
-    const top = [['training share unused', i.training], ['serving share unused', i.serving], ['compute not given out', i.unallocated], ['monitor share unused', i.monitors]] as const;
+    const top = [['training share unused', i.training], ['serving share unused', i.serving], ['compute not given out', i.unallocated]] as const;
     const sub = [...top].sort((a, b) => b[1] - a[1])[0][0];
     return { id: 'lab', verdict: 'Idle compute', tone: 'warn', sub, rows };
   }
