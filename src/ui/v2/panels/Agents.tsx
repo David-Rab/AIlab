@@ -1,14 +1,13 @@
 // LAB › AI staff & needs, the job cards (UB-B; mockup design/ux/mockups/rd/lab-aistaff.png, DATA-b.md). HOME of the AI
 // staff per job: model (pick with a before → after preview), AI share of the work and work done (the same values as the
-// LAB board's one line), copies, compute, cost per hour of work, the teams it works with, its watcher (pick here); and
+// LAB board's one line), copies, compute, cost per hour of work, the teams it works with, its watcher (a readout); and
 // for safety work the AI share allowed (one policy for both safety jobs, in the section header) and, on the safety
-// engineers' card, spot-checks. Safeguards on AI staff (control protocol, stop rates) live on
-// SAFETY › Safeguards; how close AI is to each job on MODELS; Lab tools on RESEARCH › Know-how.
+// engineers' card, the spot-check share (a readout). Safeguards on AI staff (watchers, control protocol, spot-checks, stop
+// rates) are picked on SAFETY › Restrain; how close AI is to each job on MODELS; Lab tools on RESEARCH › Know-how.
 import { useMemo, useState, type ReactNode } from 'react';
 import { Pencil, X } from 'lucide-react';
-import { SPOT_SHARES, believedSpotCatch, spotCheckChosen, spotCheckFte, spotShare } from '../../../engine/v2/safety/workPackage';
+import { believedSpotCatch, spotCheckChosen, spotCheckFte, spotShare } from '../../../engine/v2/safety/workPackage';
 import { safetyAgentVersion } from '../../../engine/v2/safety/agents';
-import { staffWatcher } from '../../../engine/v2/core/restraint';
 import { AGENT_USES, AGENT_USE_DEF, isSafetyUse } from '../../../data/v2/agents';
 import { INTERNAL_TOOLS } from '../../../data/v2/features';
 import { agentChangeBlock, agentsView, dangerView, dateOf, fmtDate, newestInternal, previewAgentChange, previewTrusted, teamsOfKey, versionById, workTypeViews } from '../../../engine/v2';
@@ -40,11 +39,10 @@ const perHour = (x: number) => (!Number.isFinite(x) ? '—' : x < 10 ? `$${x.toF
 function changeParams(use: AgentUse, c: AgentChange): Params {
   const p: Params = { use };
   if (c.versionId !== undefined) p.versionId = c.versionId ?? '';
-  if (c.monitorId !== undefined) p.monitorId = c.monitorId ?? '';
   return p;
 }
 
-/** Before → after of a model or watcher pick (applies at the next tick). */
+/** Before → after of a model pick (applies at the next tick). */
 function EditPop({ s, use, c, close }: { s: GameStateV2; use: AgentUse; c: AgentChange; close: () => void }) {
   const block = agentChangeBlock(s, use, c);
   const pv = useMemo(() => previewAgentChange(s, use, c), [s, s.time.day, use, JSON.stringify(c)]);
@@ -57,15 +55,11 @@ function EditPop({ s, use, c, close }: { s: GameStateV2; use: AgentUse; c: Agent
     const tone = Math.abs(dd) < Math.max(1e-9, Math.abs(x) * 1e-4) ? '' : (dd > 0) === goodUp ? 'pos' : 'neg';
     return <><span className="k">{k}</span><span className="ba"><span className="o">{fmt(x)}</span>→<b>{fmt(y)}</b>{tone && <span className={`tone-${tone}`}>{dd > 0 ? '▲' : '▼'}</span>}</span></>;
   };
-  const name = (l: AgentLane, kind: 'model' | 'monitor') => (kind === 'model' ? l.version?.name ?? '—' : l.monitor ? (l.monitorSame ? `copy of ${l.version?.name ?? 'it'}` : l.monitor.name) : 'none');
-  const lines: [string, string, string][] = [];
-  if (c.versionId !== undefined) lines.push(['Model', name(lb, 'model'), name(la, 'model')]);
-  if (c.monitorId !== undefined) lines.push(['Watched by', name(lb, 'monitor'), name(la, 'monitor')]);
   return (
     <div className="ag-pop" data-test={`agent-edit.${use}`}>
       <div className="pop-h"><Pencil size={12} /><b>{AGENT_USE_DEF[use].name}</b></div>
-      <div className="pop-ch">{lines.map(([k, f, t]) => <div key={k}><span className="tag2">{k}</span> {f} → <b>{t}</b></div>)}</div>
-      {c.versionId !== undefined && la.version && lb.version && la.L < lb.L - 0.05 && <div className="small tone-warn" data-test={`agent-worse.${use}`}>{la.version.name} measures level {F.level(la.L)}, below {lb.version.name} (level {F.level(lb.L)})</div>}
+      <div className="pop-ch"><div><span className="tag2">Model</span> {lb.version?.name ?? '—'} → <b>{la.version?.name ?? '—'}</b></div></div>
+      {la.version && lb.version && la.L < lb.L - 0.05 && <div className="small tone-warn" data-test={`agent-worse.${use}`}>{la.version.name} measures level {F.level(la.L)}, below {lb.version.name} (level {F.level(lb.L)})</div>}
       {block ? <div className="tone-neg small">{block}</div> : (
         <div className="pv">
           {row(<Term id="aiShareWork">AI share</Term>, lb.aiShare, la.aiShare, (x) => F.pct(x))}
@@ -112,7 +106,7 @@ function Trusted({ s, v }: { s: GameStateV2; v: AgentsView }) {
   );
 }
 
-/** Spot-checks: the share of AI-done safety work a person re-checks (none / 2% / 10%). */
+/** Spot-checks: the share of AI-done safety work a person re-checks (a readout; picked on SAFETY › Restrain). */
 function SpotCheck({ s, allowed }: { s: GameStateV2; allowed: number }) {
   const q = spotCheckChosen(s);
   const inEffect = spotShare(s);
@@ -122,13 +116,13 @@ function SpotCheck({ s, allowed }: { s: GameStateV2; allowed: number }) {
       { label: 'In effect (staffed)', value: F.pct(inEffect) },
       { label: 'Safety research engineers it takes', value: F.count(spotCheckFte(s)) },
       { label: 'Sabotaged AI work caught by re-checks', value: sv ? `${F.pct(believedSpotCatch(s, sv, inEffect))} (believed)` : 'no AI staff on safety work' },
-    ]}>Share of the safety work AI staff do that a person re-checks by hand. It takes safety research engineers from the safety needs list below.</TipCard>
+    ]}>Share of the safety work AI staff do that a person re-checks by hand. It takes safety research engineers from the safety needs list below; set on Restrain.</TipCard>
   );
   if (allowed <= 0) return <Tip content={tip}><span className="small" data-home="spotCheck">none needed at 0%</span></Tip>;
   return (
-    <span className="la-seg" data-home="spotCheck">
-      {SPOT_SHARES.map((x) => (Math.abs(x - q) < 1e-9 ? <span key={x} className="seg-on" data-test={`spot.${x}`}>{x > 0 ? `${Math.round(x * 100)}%` : 'none'}</span> : <ActBtn key={x} id="safety.restraint" testId={`spot.${x}`} params={{ deploymentId: 'staff', level: s.player.safety.staff.level, spot: x }} label={x > 0 ? `${Math.round(x * 100)}%` : 'none'} />))}
-      <Tip content={tip}><span className="dim small" data-test="spot-share">{q > 0 ? F.pct(q) : 'none'}</span></Tip>
+    <span className="row-i" data-home="spotCheck">
+      <Tip content={tip}><b className="num" data-test="spot-share">{q > 0 ? F.pct(q) : 'none'}</b></Tip>
+      <Ref id="spotCheckEdit" to={{ panel: 'safety', tab: 'restrain' }}>Restrain</Ref>
     </span>
   );
 }
@@ -148,6 +142,12 @@ function WatchNote({ l }: { l: AgentLane }) {
   );
 }
 
+/** The job's watcher, a readout (picked on SAFETY › Restrain). */
+function WatcherName({ l, testId }: { l: AgentLane; testId: string }) {
+  const name = l.monitor ? (l.monitorSame ? `copy of ${l.version?.name ?? 'it'}` : l.monitor.name) : 'none';
+  return <Tip content={() => <TipCard title={<Term id="agentMonitor">Watcher</Term>} value={name}>{l.monitorAuto ? 'Chosen by the watcher rule: the model you trust that leaves the least harm.' : 'Your pick.'} Change it on Restrain.</TipCard>}><b data-test={testId}>{name}</b></Tip>;
+}
+
 function JobCard({ s, v, w, ws, use, danger, draft, setDraft }: { s: GameStateV2; v: AgentsView; w?: WorkTypeView; ws: WorkTypeView[]; use: AgentUse; danger?: DangerRead; draft?: AgentChange; setDraft: (c: AgentChange | null) => void }) {
   const l = v.lanes[use];
   const def = AGENT_USE_DEF[use];
@@ -156,9 +156,7 @@ function JobCard({ s, v, w, ws, use, danger, draft, setDraft }: { s: GameStateV2
   const isRoutine = use === 'capRoutine';
   const newest = newestInternal(s);
   const models = [...(isRoutine ? [] : [{ value: '', label: `newest · ${newest?.name ?? '—'}` }]), ...modelOptions(s, () => true)];
-  const monitors = [{ value: '', label: `rule · ${l.monitorAuto && l.monitor ? (l.monitor.id === l.version?.id ? 'copy' : l.monitor.name) : 'least harm, trusted'}` }, ...modelOptions(s, () => true)];
   const modelVal = draft?.versionId !== undefined ? draft.versionId ?? '' : isRoutine ? pkg.versionId ?? '' : pkg.versionId && versionById(s, pkg.versionId) ? pkg.versionId : '';
-  const monVal = draft?.monitorId !== undefined ? draft.monitorId ?? '' : staffWatcher(s, use) ?? '';
   const isSaf = isSafetyUse(use);
   // L3: what AI can do (the marker) and what it does now (the filled part).
   const canDo = w?.margins?.canDo ?? w?.A ?? 0;
@@ -212,16 +210,17 @@ function JobCard({ s, v, w, ws, use, danger, draft, setDraft }: { s: GameStateV2
         )}
         <KV k="Works with"><Tip content={() => <TipCard title="Works with" rows={USE_TEAMS[use].keys.map((k) => ({ label: TEAM_WORD[k], value: `${teamsOfKey(s.player, k).length} teams` }))}>The teams whose work this job shares.</TipCard>}><span>{USE_TEAMS[use].label} · <span className="num">{teams}</span> teams</span></Tip></KV>
         {isSaf ? (
-          <KV k="Safeguards on AI staff"><Ref id="safeguards" to={{ panel: 'safety', tab: 'safeguards' }}>Safety</Ref></KV>
+          <KV k="Safeguards on AI staff"><Ref id="safeguards" to={{ panel: 'safety', tab: 'restrain' }}>Safety</Ref></KV>
         ) : (
           <KV k={<Term id="agentMonitor">Watched by</Term>} test={`watch.${use}`}>
-            <PkgChip kind="monitor" testId={`agent-monitor.${use}`} value={monVal} options={monitors} changed={draft?.monitorId !== undefined} onPick={(x) => setDraft({ ...(draft ?? {}), monitorId: x || null })} />
+            <WatcherName l={l} testId={`agent-monitor.${use}`} />
             <WatchNote l={l} />
+            <Ref id={`watcher-edit.${use}`} to={{ panel: 'safety', tab: 'restrain' }}>Restrain</Ref>
           </KV>
         )}
         {l.compute > 0 && danger && <KV k={<Term id="danger">Harmful acts</Term>}><DangerChip r={danger} where={def.name} compact testId={`agent-danger.${use}`} /></KV>}
       </div>
-      {draft && (draft.versionId !== undefined || draft.monitorId !== undefined) && <EditPop s={s} use={use} c={draft} close={() => setDraft(null)} />}
+      {draft && draft.versionId !== undefined && <EditPop s={s} use={use} c={draft} close={() => setDraft(null)} />}
     </div>
   );
 }

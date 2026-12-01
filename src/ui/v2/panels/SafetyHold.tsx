@@ -19,7 +19,7 @@ import './safetyHold.css';
 
 const DOMAIN_WORD: Record<string, string> = { CODE: 'Code', RSCH: 'AI research', REASON: 'Math & reasoning', AGENCY: 'Long tasks', SOCIAL: 'Social & general text', MEDIA: 'Media', CYBER: 'Cyber', BIO: 'Bio', PHYS: 'Physical' };
 const TRAIT_NAME: Record<string, string> = { SCHEME: 'Scheming', AF: 'Alignment faking', SAND: 'Sandbagging' };
-const GUARDS = { panel: 'safety', tab: 'safeguards' } as const;
+const GUARDS = { panel: 'safety', tab: 'restrain' } as const;
 const DEPTHS = ['none', 'basic', 'full', 'deep'] as const;
 const EVALUATOR_LABEL = { none: 'None', independent: 'Independent', government: 'US government' } as const;
 

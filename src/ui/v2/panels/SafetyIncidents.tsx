@@ -23,7 +23,7 @@ const SC = ['#8da2bd', '#e9b44c', '#ef8a5b', '#ef6b6b', '#d63a6a'];
 const SEV = ['Minor', 'Serious', 'Severe', 'Critical', 'Catastrophic'];
 const tname = (t: string) => TRAIT_BY_ID[t as TraitId]?.name ?? F.words(t);
 const RISKS = { panel: 'safety', tab: 'risks' } as const;
-const GUARDS = { panel: 'safety', tab: 'safeguards' } as const;
+const GUARDS = { panel: 'safety', tab: 'restrain' } as const;
 const BELIEFS = { panel: 'safety', tab: 'model' } as const;
 const STAFF = { panel: 'lab', tab: 'work' } as const;
 const short = (s: GameStateV2, d: number) => dateOf(s, d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });

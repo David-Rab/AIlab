@@ -4,22 +4,18 @@
 // table on a hypothetical copy of the state with one safeguard changed (no state is mutated, no RNG).
 import { AGENT_USES } from '../../../data/v2/agents';
 import { ACTS, type ActId } from '../../../data/v2/danger';
-import { PRODUCT_DEFS } from '../../../data/v2/features';
 import { agentSplitShare, agentVersion, monitorVersion } from '../departments/agents';
-import { productMonitorVersion } from '../models/products';
 import { measuredDomainOf } from '../models/labs';
-import type { AgentUse, ControlSetting, GameStateV2, MisuseFilter, ModelVersion, RestraintLevel, StaffItems, TraitId } from '../types';
-import { actTable, monitorRead, type ActRow, type ActTable } from './actTable';
-import { BELIEF } from './safetyView';
+import type { AgentUse, ControlSetting, GameStateV2, ModelVersion, RestraintLevel, TraitId } from '../types';
+import { monitorRead, type ActRow, type ActTable } from './actTable';
 import { stopAt, type WatcherPart } from './stop';
 import { RED_FLAG_TRAITS, versionById } from './common';
 import { beliefHi } from './beliefs';
 import { frameworkOf, worldHighL } from './framework';
-import { modelLossRisk } from './lossRisk';
 import { CONTROL_SETTINGS } from '../../../data/v2/restraint';
-import { controlComputeShare, controlOf, controlOn, isRestricted, labControlSetting, lockdownOnDep, reviewOn, totalSlowdown } from '../core/safeguards';
-import { newProductRestraint, productItems, staffWatcher } from '../core/restraint';
-import { riskTableOf, unstoppedBySeverity } from './safetyReadouts';
+import { controlComputeShare, controlOf, controlOn, isRestricted, lockdownOnDep, reviewOn, totalSlowdown } from '../core/safeguards';
+import { staffWatcher } from '../core/restraint';
+import { riskTableOf } from './safetyReadouts';
 import { schemingReading, trustOf } from './trusted';
 import { alignOf } from './align';
 
@@ -98,38 +94,6 @@ export function staffControlH100e(s: GameStateV2, setting: ControlSetting): numb
   return share * controlComputeShare(setting) * s.player.computeOnline;
 }
 
-/** Product deployments grouped by what guards them (same model, misuse safeguards, items and monitor). Home: SAFETY ›
- *  Safeguards grid, Products rows · L1. Units: names, %. Basis: F (items), B (stop rates from each product's believed act
- *  table: misbehaviour rows and misuse rows). */
-export interface ProductGuardRow {
-  ids: string[]; names: string[]; model: string; modelId: string; lineup: number;
-  filter: MisuseFilter; monitor?: string; watched: number; control?: string; restricted: boolean;
-  misbehaviour?: StopSpread; misuse?: StopSpread; slowdown: number; held: boolean;
-}
-export function productGuardRows(s: GameStateV2): ProductGuardRow[] {
-  const out: (ProductGuardRow & { key: string })[] = [];
-  for (const d of s.player.deployments) {
-    if (d.channel === 'internal' || d.status === 'withdrawn') continue;
-    const v = versionById(s, d.versionId);
-    if (!v) continue;
-    const lineup = ((d as { lineup?: unknown[] }).lineup ?? []).length;
-    const items = productItems(s, d.restraint ?? newProductRestraint());
-    const mon = productMonitorVersion(s, d);
-    const key = JSON.stringify([d.versionId, items.misuse, items.monitorBudget, items.control, items.restrict, mon?.id ?? '', lineup, !!d.held]);
-    const name = PRODUCT_DEFS[d.channel]?.name ?? d.channel;
-    const prev = out.find((r) => r.key === key);
-    if (prev) { prev.ids.push(d.id); prev.names.push(name); continue; }
-    const t = actTable(s, { deploymentId: d.id }, BELIEF);
-    out.push({
-      key, ids: [d.id], names: [name], model: v.name, modelId: v.id, lineup, filter: items.misuse,
-      ...(mon ? { monitor: mon.name } : {}), watched: t?.site.watched ?? 0,
-      ...(items.control !== 'off' ? { control: CONTROL_SETTINGS[items.control].label } : {}), restricted: items.restrict,
-      misbehaviour: stopSpread(t, 'misbehaviour'), misuse: stopSpread(t, 'misuse'), slowdown: totalSlowdown(t?.guards ?? []), held: !!d.held,
-    });
-  }
-  return out.map(({ key: _k, ...r }) => r);
-}
-
 // ───────────────────────────── stop rate, step by step ─────────────────────────────
 
 /** The act's trait the monitor reads (a trait act: itself; a covert act: its largest believed part). */
@@ -185,60 +149,6 @@ export function stopStoryAct(t: ActTable): string | undefined {
   const any = [...rows].sort((a, b) => b.unstopped - a.unstopped);
   const r = lab[0] ?? any[0];
   return r ? String(r.id) : undefined;
-}
-
-// ───────────────────────────── previews of safeguard edits ─────────────────────────────
-
-/** A state copy with the AI staff restraint edited (shallow: only that restraint changes); the control protocol at
- *  `setting` ('off' = none). */
-function withStaffEdit(s: GameStateV2, edit: Partial<StaffItems>): GameStateV2 {
-  const staff = { level: s.player.safety.staff.level, edits: { ...s.player.safety.staff.edits, ...edit } };
-  return { ...s, player: { ...s.player, safety: { ...s.player.safety, staff } } };
-}
-const withStaffControl = (s: GameStateV2, setting: ControlSetting | 'off'): GameStateV2 => withStaffEdit(s, { control: setting });
-/** Before → after of one safeguard edit on the picked model's AI staff work. Home: SAFETY › Safeguards levers · L1 and
- *  the control protocol drawer · L2. Units: % stop rate (on the story's act; per act; range by group), acts / yr
- *  (Unstopped harm), % (Loss-of-control risk, Slowdown), H100e. Basis: B·fc (the believed act table and
- *  Loss-of-control risk recomputed on a state copy with the edit; facts for compute). */
-export interface SafeguardPreview {
-  key: string; label: string; current: boolean;
-  act?: { before: number; after: number };
-  rows: { id: string; name: string; group: string; before: number; after: number }[];
-  lab?: StopSpread; misbehaviour?: StopSpread;
-  harm: { before: number; after: number }; loss: { before: number; after: number };
-  slowdown: { before: number; after: number }; computeH100e: { before: number; after: number };
-}
-function previewOn(s: GameStateV2, s2: GameStateV2, versionId: string | undefined, actId: string | undefined, key: string, label: string, current: boolean, compute: { before: number; after: number }): SafeguardPreview | undefined {
-  const a = riskTableOf(s, versionId);
-  const b = riskTableOf(s2, versionId);
-  if (!a || !b || a.where !== 'staff') return undefined;
-  const v = versionById(s, versionId)!;
-  const rows = a.table.rows.filter((r) => r.per !== 'exposure').map((r) => ({ id: String(r.id), name: r.name, group: r.group, before: r.stopRate, after: b.table.rows.find((x) => x.id === r.id)?.stopRate ?? r.stopRate }));
-  const ar = actId ? rows.find((r) => r.id === actId) : undefined;
-  return {
-    key, label, current, ...(ar ? { act: { before: ar.before, after: ar.after } } : {}), rows,
-    lab: stopSpread(b.table, 'lab'), misbehaviour: stopSpread(b.table, 'misbehaviour'),
-    harm: { before: unstoppedBySeverity(a.table).acts, after: unstoppedBySeverity(b.table).acts },
-    loss: { before: modelLossRisk(s, v).p, after: modelLossRisk(s2, v).p },
-    slowdown: { before: totalSlowdown(a.table.guards), after: totalSlowdown(b.table.guards) },
-    computeH100e: compute,
-  };
-}
-
-/** Each control protocol setting (Off, Defer 10%, Defer 20%, Resample) on all AI staff work. `locked` = why it cannot be
- *  chosen yet (Resample needs its research). */
-export type ControlChoice = ControlSetting | 'off';
-export function controlSettingPreviews(s: GameStateV2, versionId: string | undefined, actId?: string): (SafeguardPreview & { setting: ControlChoice; locked?: string })[] {
-  const d = liveInternal(s);
-  if (!d) return [];
-  const cur: ControlChoice = controlOn(s, d) ? labControlSetting(s) : 'off';
-  const c0 = cur === 'off' ? 0 : staffControlH100e(s, cur);
-  const out: (SafeguardPreview & { setting: ControlChoice; locked?: string })[] = [];
-  for (const k of ['off', 'defer10', 'defer20', 'resample'] as const) {
-    const p = previewOn(s, k === cur ? s : withStaffControl(s, k), versionId, actId, `control.${k}`, k === 'off' ? 'Off' : CONTROL_SETTINGS[k].label, k === cur, { before: c0, after: k === 'off' ? 0 : staffControlH100e(s, k) });
-    if (p) out.push({ ...p, setting: k, ...(k === 'resample' && !s.player.safety.items['T-RESAMPLE'] ? { locked: 'Needs Resample protocols (AI control research)' } : {}) });
-  }
-  return out;
 }
 
 // ───────────────────────────── the framework card ─────────────────────────────

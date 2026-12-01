@@ -221,7 +221,7 @@ function FrameworkTile({ s, id }: { s: GameStateV2; id?: string }) {
         ? <><b className="w">{holdRule?.label ?? hold.ruleId}</b> holds {hold.target === 'training' ? 'training' : 'a launch'}{fw.holds.length > 1 ? ` (+${fw.holds.length - 1} more)` : ''}; needs {hold.missing.join(', ')}</>
         : next && nt ? <Tip content={() => <TipCard title={next.r.label} value={`at ${F.level(nt.level)}`} rows={[{ label: `${v?.name ?? 'Model'}: ${DOMAIN_WORD[nt.domain] ?? nt.domain} (measured)`, value: F.level(next.at) }, { label: 'Levels to go', value: F.level(nt.level - next.at) }]}>The capability rule of your framework closest to this model: when its measured skill reaches the level, the rule {next.r.holds === 'training' ? 'holds frontier training' : 'holds launches'} until its safeguards and evidence are in place.</TipCard>}><span>Next rule: <b className="w">{next.r.label}</b> holds {next.r.holds === 'training' ? 'training' : 'launches'} at {DOMAIN_WORD[nt.domain] ?? nt.domain} {F.level(nt.level)}; {v?.name} is at {F.level(next.at)}.</span></Tip>
           : 'Every capability rule is met or not measured yet.'}</div>
-      <span className="sfh-link"><Ref id="safetyFramework" to={TAB('safeguards', 'policy')}>Framework</Ref></span>
+      <span className="sfh-link"><Ref id="safetyFramework" to={TAB('hold', 'framework')}>Framework</Ref></span>
     </div>
   );
 }
@@ -331,7 +331,7 @@ export function RisksTab({ s }: { s: GameStateV2 }) {
           ? <div className="sfr-grp"><ICON.misuse size={14} /> Misuse by people <span className="lc">· no outside users on AI staff work. Helps with bio / cyber: see the product deployments</span><Ref id="products" to={{ panel: 'products' }}>Products</Ref></div>
           : <><div className="sfr-grp"><ICON.misuse size={14} /> Misuse by people</div>{misuse.sort(sort).map((r) => <ActRowView key={r.id} r={r} maxU={maxU} maxC={maxC} />)}</>}
       </div>
-      {known > 0 && <div className="sfr-fh" data-test="sfr-footholds"><ICON.foothold size={14} /><span><Term id="foothold">Footholds</Term>: {fv.suspected} suspected · {fv.located} located</span><span className="sp" /><Ref id="foothold" to={TAB('safeguards', 'footholds')}>Footholds</Ref></div>}
+      {known > 0 && <div className="sfr-fh" data-test="sfr-footholds"><ICON.foothold size={14} /><span><Term id="foothold">Footholds</Term>: {fv.suspected} suspected · {fv.located} located</span><span className="sp" /><Ref id="foothold" to={TAB('restrain', 'footholds')}>Footholds</Ref></div>}
       <div className="sfr-foot" data-test="sfr-guards">
         <Shield size={14} />
         <span>Safeguards here: {guards.length ? guards.map((gl, i): ReactNode => (
@@ -340,7 +340,7 @@ export function RisksTab({ s }: { s: GameStateV2 }) {
           </Tip>
         )) : <span className="t3">none</span>}</span>
         <span className="sp" />
-        <Ref id="safeguardsTab" to={TAB('safeguards')}>Safeguards</Ref>
+        <Ref id="safeguardsTab" to={TAB('restrain')}>Safeguards</Ref>
       </div>
     </div>
   );

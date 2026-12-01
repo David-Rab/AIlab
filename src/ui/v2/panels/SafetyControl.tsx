@@ -1,6 +1,6 @@
-// Model v3 E11 / UB-9 / UB-C: SAFETY › Safeguards' footholds card (HOME of every foothold the lab knows of: symptoms of
-// suspected ones with where a case could look, located ones with the remove response, removed ones as history) and the
-// framework package button. The AI staff safeguards themselves live in SafetySafeguards.tsx (UB-C). Reads footholdView
+// Model v3 E11 / UB-9 / UB-C: SAFETY › Restrain's footholds card (HOME of every foothold the lab knows of: symptoms of
+// suspected ones with where a case could look, located ones with the remove response, removed ones as history). The
+// restraint levels themselves live in SafetyRestrain.tsx (L12). Reads footholdView
 // only: never a hidden foothold.
 import { dateOf, fmtDate, footholdView, versionById } from '../../../engine/v2';
 import type { FootholdRow, GameStateV2 } from '../../../engine/v2';
@@ -108,4 +108,3 @@ export function FootholdsTab({ s }: { s: GameStateV2 }) {
     </div>
   );
 }
-

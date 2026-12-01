@@ -22,7 +22,7 @@ export interface Flash { text: string; tone: 'neg' | 'pos' | 'neutral'; at: numb
 
 /** Anchors that live on a tab other than the panel's first (links name the anchor, the store opens its tab). */
 const ANCHOR_TAB: Record<string, string> = {
-  'safety#policy': 'safeguards', 'safety#footholds': 'safeguards',
+  'safety#framework': 'hold', 'safety#footholds': 'restrain',
   'lab#split': 'board', 'lab#split-auto': 'board', 'lab#agents': 'work', 'lab#sciSplit': 'board', 'lab#bestMoves': 'board',
   'finance#raise': 'cash', 'finance#parent': 'cash', 'finance#ledger': 'contracts', 'finance#board': 'owners', 'finance#partner': 'deals', 'finance#borrow': 'deals',
 };
