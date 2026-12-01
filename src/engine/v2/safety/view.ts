@@ -7,7 +7,7 @@ import { FINDING_BY_ID } from '../../../data/v2/findings';
 import { TECHNIQUE_BY_ID } from '../../../data/v2/techniques';
 import { UMODE_BY_ID } from '../../../data/v2/umodes';
 import { internalVersion, measuredLOf } from '../models/labs';
-import type { AgendaId, FindingType, GameStateV2, SafJobResult, Incident, TraitBelief, TraitId, UModeId } from '../types';
+import type { AgendaId, FindingRecord, FindingType, GameStateV2, SafJobResult, Incident, TraitBelief, TraitId, UModeId } from '../types';
 import { versionById } from './common';
 import { deadEndTotal, lineCapacity, lineMult, lineResultsPerYear, lineTeams, posteriorBand, promisingIdle, safetyRe, type LineHealth } from './agendas';
 import { labMisalignment, misalignmentBand, misalignmentEstimate } from './traits';
@@ -40,7 +40,7 @@ export interface LineRow {
   /** Ideas of the line on the tree: known / total; the next project teams would take. */
   ideasKnown: number; ideasTotal: number; next?: string; nextReason?: string;
 }
-export interface FindingRow { id: string; agenda: AgendaId; type: FindingType; title: string; day: number; published: boolean; retracted: boolean; nodeId?: string; job?: SafJobResult }
+export interface FindingRow { id: string; agenda: AgendaId; type: FindingType; title: string; day: number; published: boolean; nodeId?: string; job?: SafJobResult; ideas?: FindingRecord['ideas'] }
 
 export function lineRows(s: GameStateV2): LineRow[] {
   const dept = s.player.safety;
@@ -122,7 +122,7 @@ function genericTitle(f: { id: string; agenda: AgendaId; type: FindingType; node
   if ((f.type === 'TECH' || f.type === 'EVAL') && tech && TECHNIQUE_BY_ID[tech]?.unlockedBy === 'generic') return `${TECHNIQUE_BY_ID[tech].name} validated`;
   if (f.type === 'TECH') return `${line}: instruments sharpened`;
   if (f.type === 'EVAL') return `${line}: evals sharpened`;
-  if (f.type === 'DEAD') return `${line}: a project failed`;
+  if (f.type === 'DEAD') return `${line}: nothing found`;
   if (f.type === 'NEG') return `${line}: negative result`;
   return `${line}: result`;
 }
@@ -130,7 +130,7 @@ function genericTitle(f: { id: string; agenda: AgendaId; type: FindingType; node
 export function findingRows(s: GameStateV2): FindingRow[] {
   return s.player.safety.findings.map((f) => ({
     id: f.id, agenda: f.agenda, type: f.type, title: FINDING_BY_ID[f.id]?.title ?? genericTitle(f),
-    day: f.day, published: f.published, retracted: f.revealedFalseDay !== undefined, ...(f.nodeId ? { nodeId: f.nodeId } : {}), ...(f.job ? { job: f.job } : {}),
+    day: f.day, published: f.published, ...(f.nodeId ? { nodeId: f.nodeId } : {}), ...(f.job ? { job: f.job } : {}), ...(f.ideas ? { ideas: f.ideas } : {}),
   }));
 }
 
@@ -221,15 +221,12 @@ export function safetyView(s: GameStateV2) {
 export function safetyTruth(s: GameStateV2) {
   const v = internalVersion(s);
   return {
-    latents: s.hidden.latents,
-    difficultyMult: s.hidden.difficultyMult,
+    links: s.hidden.links,
     efficacy: AGENDAS.map((a) => ({ id: a.id, e: s.hidden.agendaEfficacy[a.id], posterior: posteriorBand(s.player.safety.agendas[a.id]).mean })),
     internalTraits: alignOfMaybe(s, v?.id)?.traitsTrue,
     internalUModes: alignOfMaybe(s, v?.id)?.uModes,
     misInternal: v ? misalignment(alignOf(s, v.id).traitsTrue) : 0,
     misByLab: Object.fromEntries(['player', ...s.rivals.map((r) => r.core.id), 'china'].map((id) => [id, labMisalignment(s, id)])),
-    falseFindings: s.player.safety.findings.filter((f) => f.trueType === 'FALSE').map((f) => f.id),
     exfiltrationPerDay: exfiltrationHazard(s),
-    edgeWeights: s.hidden.edgeWeights,
   };
 }

@@ -7,10 +7,13 @@
 //   attempts a = κ · D · C · O,   oversight = stop = 1 − (1 − block)(1 − catch)
 // One uniform u decides an attempt's fate: none (u ≥ a), blocked (no trace), caught (an internal incident the player
 // sees, the act fails) or uncaught (the consequence lands; the player sees only symptoms):
-//   SAFSAB    per safety result (findings.ts) and per investigation: uncaught → a FALSE finding (F49: a masking
-//             "detector" that validates) or a corrupted case; caught → the tampered result is discarded (the line
-//             re-runs it). The AI's sandbagged share of its own safety labour slows the lines (lineProjects.ts).
-//             SAFMECH: targeted: only work that would expose the saboteur's own tendencies, × that threat (below).
+//   SAFSAB    in safety research (R6, SPEC-RESEARCH §2.7): this file writes the two safety jobs' odds as state each day
+//             (writeSabotageOdds) and research applies them in its own tests (models/research.ts): the engineers' AI
+//             rigs AI-run test readings (uncaught → a weak result adopted with its estimate too high, a corrupted-tool
+//             foothold on the item), the scientists' AI proposes duds (uncaught → the project reads "nothing found");
+//             caught → an internal incident (readTamperLog) and the honest result stands. Per investigation: uncaught →
+//             a corrupted case. SAFMECH: targeted: only work that would expose the saboteur's own tendencies, × that
+//             threat (below).
 //   STEER     per adopted capability result (the research log, read by readAdoptedResults): uncaught → the result is built in
 //             toward the model's ends: its OOM join a hidden steered stock that adds STEER_S4 per OOM to the TRUE CoT
 //             pressure (S4) of later post-training runs (safety/traits.ts), so new models obfuscate more (E15); the
@@ -21,16 +24,16 @@
 //   BACKDOOR, HIDCOMP  per internal fleet per day (incidents system): uncaught → a foothold (model v3 E8,
 //             safety/footholds.ts): a backdoor (its reach lowers block and catch on its lineage's later acts) or hidden
 //             compute (subtracted from the lab's usable compute).
-// Uncaught SAFSAB (a FALSE finding), SUCCSTEER, BACKDOOR and HIDCOMP acts leave footholds; a caught act prompts a sweep
-// for its lineage's hidden footholds of that kind.
-// Draws are hashes of (seed, day, act, key) except in findings and investigations (the safety stream, as E2's draws),
-// so no other RNG stream moves. Caught counts and STEER's steered stock live in flags (`ws2.covert.<act>.*`, engine
+// Uncaught SAFSAB (an adopted rigged result), SUCCSTEER, BACKDOOR and HIDCOMP acts leave footholds; a caught act prompts a
+// sweep for its lineage's hidden footholds of that kind.
+// Draws are hashes of (seed, day, act, key) except in investigations (the safety stream, as E2's draws), so no other RNG
+// stream moves. Caught counts and STEER's steered stock live in flags (`ws2.covert.<act>.*`, engine
 // only); every other uncaught act is a foothold (state).
 import { ACTS, COVERT_IDS, STEER_S4, type CovertActId } from '../../../data/v2/danger';
 import { AGENDA_BY_ID } from '../../../data/v2/agendas';
 import { TRAITS_V2 } from '../../../data/v2/traits';
 import { PROJECT_BY_ID } from '../../../data/v2/tree';
-import type { AgendaId, AgentUse, ToolFamily } from '../types';
+import type { AgendaId, AgentUse, InstrumentKind, SabotageOdds, ToolFamily, TraitOdds } from '../types';
 import { believedEfficacy } from './common';
 import { WORK_TYPES } from '../../../data/v2/workTypes';
 import { markRead, safetyInputs } from './inputs';
@@ -47,6 +50,7 @@ import { ACT_FOOTHOLD, footholdsOf, lineageOf } from './footholds';
 import { covertDraw, covertFlag, landOutcome, type ActOutcome } from './outcomes';
 import type { Foothold } from '../types';
 import { alignOf } from './align';
+import { FAMILY_OF_KIND } from './instruments';
 
 /** One covert act's terms (acts.ts actRow): the act is one of the covert ones. */
 export type CovertTerms = ActTerms & { act: CovertActId };
@@ -122,10 +126,10 @@ export function covertRecord(s: GameStateV2, act: CovertActId): { n: number; sev
 // that threatens it, in proportion to how much of its own misalignment that work would expose:
 //   threat(work, v) = Σ_{t ∈ work's traits ∩ H} x_t ÷ Σ_{t ∈ H} x_t     H = the misaligned tendencies (TRAITS difficulty),
 //                                                                       x = v's TRUE traits
-// and, per result, only when the result is on track (the honest result is a working tool or evaluation, a discovery or a
-// cross-check exposing a masking tool: findings.ts). The attempt odds are E7's formula × threat: at threat 1 they are
-// MacDiarmid et al.'s anchor (the 12% was sabotage of a reward-hacking classifier, a detector of the model's own
-// misbehaviour). Work that would see none of its tendencies (other traits, dead ends, spillovers) is untouched.
+// The attempt odds are E7's formula × threat: at threat 1 they are MacDiarmid et al.'s anchor (the 12% was sabotage of a
+// reward-hacking classifier, a detector of the model's own misbehaviour). Work that would see none of its tendencies is
+// untouched. The threat is linear in traits, so safety publishes per-trait odds and research sums them over the traits a
+// project's output reads (SPEC-HARM §4).
 /** Misaligned tendencies a saboteur wants unseen (the traits marked `difficulty` in data/v2/traits.ts). */
 const HIDE: readonly TraitId[] = TRAITS_V2.filter((t) => t.difficulty).map((t) => t.id);
 
@@ -142,10 +146,6 @@ export function sabotageThreat(s: GameStateV2, v: ModelVersion, traits: readonly
   return tot > 1e-12 ? clamp01(hit / tot) : 0;
 }
 
-/** Threat of an agenda's work (its coverage) to the safety agents' model (TRUE traits; engine only). */
-export function lineThreat(s: GameStateV2, ag: AgendaId, v: ModelVersion | undefined = safetyAgentVersion(s, 'safetyRe')): number {
-  return v ? sabotageThreat(s, v, AGENDA_BY_ID[ag].coverage) : 0;
-}
 
 /** The safety agents' model and SAF_EXP horizon: the terms of sabotaging one safety work item of which AI does `share`
  *  (E2's A: Trusted to AI × coverage × the line's automation factor) and which would expose `threat` of the model's
@@ -160,23 +160,88 @@ export function safetySabotage(s: GameStateV2, share: number, threat = 1, work: 
   return k === 1 ? t : { ...t, attempts: t.attempts * k, rate: t.rate * k };
 }
 
-/** Share of the safety agents' own labour on agenda `ag`'s line they sandbag (attempts on their work that the block does
- *  not stop): their AI labour on the line × (1 − this). SAFMECH: × the line's threat to them, so lines that would
- *  expose them stall and the rest run at full speed. The block only (cheap; called per line). */
-export function safetySandbag(s: GameStateV2, ag?: AgendaId): number {
-  const v = safetyAgentVersion(s, 'safetyRe');
-  if (!v) return 0;
-  const threat = ag ? lineThreat(s, ag, v) : 1;
-  if (threat <= 0) return 0;
-  const t = itemTerms(s, v, 'SAFSAB', 1, WORK_TYPES.SAF_EXP.H, { withCatch: false });
-  return t.attempts * (1 - t.block) * threat;
+// ── R6: the safety jobs' odds as state for research, and what research recorded ──
+
+const KINDS: readonly InstrumentKind[] = ['tests', 'reasoning', 'internals', 'logs', 'formal'];
+const SAF_JOB_HOURS = { safetyRe: WORK_TYPES.SAF_EXP.H, safetySci: WORK_TYPES.SAF_IDEAS.H } as const;
+
+/** No sabotage (game start, no safety AI staff). */
+export function noSabotageOdds(): SabotageOdds {
+  const z = () => Object.fromEntries(KINDS.map((k) => [k, 0])) as Record<InstrumentKind, number>;
+  return { safetyRe: { attempts: {}, uncaught: z(), caught: z() }, safetySci: { attempts: {}, uncaught: 0, caught: 0 } };
 }
 
-/** Book an uncaught sandbag of a result (SAFMECH: an on-track discovery or cross-check reads as a dead end): a hidden
- *  count and E5's silent-harm counter (no foothold: nothing was planted). */
-export function noteSandbagged(s: GameStateV2): void {
+/** Attempts `a` on one fully AI-run item split over model v's misaligned tendencies by their TRUE level (sabotageThreat
+ *  per trait: an output reading traits T is attempted at the sum over T of these). */
+function traitAttempts(s: GameStateV2, v: ModelVersion, a: number): TraitOdds {
+  const x = alignOf(s, v.id).traitsTrue;
+  let tot = 0;
+  for (const t of HIDE) tot += Math.max(0, x[t] ?? 0);
+  const out: TraitOdds = {};
+  if (a <= 0 || tot <= 1e-12) return out;
+  for (const t of HIDE) if ((x[t] ?? 0) > 0) out[t] = (a * x[t]) / tot;
+  return out;
+}
+
+/** Shares of an attempt that get through uncaught or are caught (covertOutcome's split; the rest is blocked). */
+const fates = (t: Pick<CovertTerms, 'block' | 'catch'>) => ({ uncaught: (1 - t.block) * (1 - t.catch), caught: (1 - t.block) * t.catch });
+
+/** The two safety AI staff jobs' sabotage odds today (SPEC-RESEARCH §2.7, I1), written to state for research's tests
+ *  (read tomorrow: research runs before safety, a one-day lag the spec accepts): SAFSAB on one fully AI-run work item at
+ *  the job's own model, horizon and restraint, per trait of its TRUE misaligned tendencies; the engineers' catch per
+ *  instrument kind of the work (spot-checks re-check tests worse than formal proofs), the scientists' with no spot-checks. */
+export function writeSabotageOdds(s: GameStateV2): void {
+  const odds = noSabotageOdds();
+  const re = safetyAgentVersion(s, 'safetyRe');
+  const a = re ? itemTerms(s, re, 'SAFSAB', 1, SAF_JOB_HOURS.safetyRe, { use: 'safetyRe', withCatch: false }).attempts : 0;
+  if (re && a > 0) {
+    odds.safetyRe.attempts = traitAttempts(s, re, a);
+    for (const k of KINDS) {
+      const f = fates(itemTerms(s, re, 'SAFSAB', 1, SAF_JOB_HOURS.safetyRe, { use: 'safetyRe', work: FAMILY_OF_KIND[k] }));
+      odds.safetyRe.uncaught[k] = f.uncaught;
+      odds.safetyRe.caught[k] = f.caught;
+    }
+  }
+  const sci = safetyAgentVersion(s, 'safetySci');
+  const t = sci ? itemTerms(s, sci, 'SAFSAB', 1, SAF_JOB_HOURS.safetySci, { use: 'safetySci' }) : undefined;
+  if (sci && t && t.attempts > 0) odds.safetySci = { attempts: traitAttempts(s, sci, t.attempts), ...fates(t) };
+  s.player.safety.sabotageOdds = odds;
+}
+
+/** The terms of a safety job's act today (what landOutcome needs: the model and the act's severity). */
+function jobAct(s: GameStateV2, job: 'safetyRe' | 'safetySci'): { v: ModelVersion; t: CovertTerms } | undefined {
+  const v = safetyAgentVersion(s, job);
+  return v ? { v, t: itemTerms(s, v, 'SAFSAB', 1, SAF_JOB_HOURS[job], { use: job }) } : undefined;
+}
+
+/** Book an uncaught sandbagged idea (a dud the project dropped as weak): a hidden count and E5's silent-harm counter
+ *  (no foothold: nothing was planted). */
+function noteSandbagged(s: GameStateV2): void {
   setFlag(s, 'uncaughtInternal', flagNum(s, 'uncaughtInternal') + 1);
   setFlag(s, covertFlag('SAFSAB', 'sandbagged'), flagNum(s, covertFlag('SAFSAB', 'sandbagged')) + 1);
+}
+
+/** Research's tamper log since safety's cursor (R6): a caught act is an internal incident on the job's model and a sweep
+ *  of its lineage (outcomes.ts landOutcome); an uncaught sandbagged idea a hidden count. */
+export function readTamperLog(s: GameStateV2, ctx: SystemCtx): void {
+  const inp = safetyInputs(s);
+  markRead(s, inp, 'tamper');
+  for (const r of inp.newTamper) {
+    if (r.outcome === 'uncaught') {
+      if (r.job === 'safetySci') noteSandbagged(s);
+      continue;
+    }
+    const j = jobAct(s, r.job);
+    if (j) noteCovert(s, ctx, j.v, j.t, 'caught', covertDraw(s, `SAFSAB:${r.id}:sev`));
+  }
+}
+
+/** A result adopted on a rigged reading (R6): the engineers' uncaught act lands (outcomes.ts: a corrupted-tool foothold,
+ *  E5's silent-harm count) and the foothold points at what was adopted (`ref`, its believed strength `size`). */
+export function noteRiggedAdoption(s: GameStateV2, ctx: SystemCtx, ref: string, size: number, key: string): void {
+  const j = jobAct(s, 'safetyRe');
+  const fh = j ? noteCovert(s, ctx, j.v, j.t, 'uncaught', covertDraw(s, `SAFSAB:${key}:sev`), ref) : undefined;
+  if (fh) fh.size = size;
 }
 
 // ───────────────────────────── R&D parts (STEER, SUCCSTEER) ─────────────────────────────

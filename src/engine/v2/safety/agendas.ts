@@ -22,6 +22,7 @@ import { initialItems } from './items';
 import { initialValidation, validationStep } from './validation';
 import { adoptFinishedResults } from './findings';
 import { readFinishedRuns } from './traits';
+import { noSabotageOdds, readTamperLog, writeSabotageOdds } from './covert';
 
 /** Player safety department at game start (lines are idle until teams work their projects; models/tree.ts puts the
  *  start teams on their lines). `seed` draws the start instruments' hidden truth; `known`: the start position's known
@@ -30,7 +31,8 @@ export function initialSafetyDept(highL?: number, models: Record<string, ModelAl
   const agendas = {} as Record<AgendaId, AgendaState>;
   for (const a of AGENDAS) agendas[a.id] = { computeShare: 0, posterior: { a: a.prior[0], b: a.prior[1] }, status: 'idle', deadEndTM: 0 };
   return {
-    cursors: { runs: 0, evals: 0, adopted: 0, finished: 0 },
+    cursors: { runs: 0, evals: 0, adopted: 0, finished: 0, tamper: 0 },
+    sabotageOdds: noSabotageOdds(),
     models,
     agendas,
     items: initialItems(seed, known),
@@ -175,6 +177,9 @@ export const safetyResearchSystem: EngineSystem = {
       st.status = lineStaffed(s, a.id) ? 'active' : 'idle';
     }
     adoptFinishedResults(s, ctx); // research's finished-results log (R3; until R5a / R9 through the findings path)
+    readTamperLog(s, ctx); // R6: tampering research recorded in its tests (caught → incidents)
+    writeSabotageOdds(s); // R6: tomorrow's sabotage odds for research's tests (state, I1)
+
     validationStep(s, ctx);
     investigationsStep(s, ctx);
     suiteHook(s, ctx);

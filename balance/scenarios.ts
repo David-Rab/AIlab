@@ -69,24 +69,24 @@ export const TIMELINES: Timeline[] = [
   },
 ];
 
-// Levels differ in the unknowns only (latent shift, loss-of-control threshold). winBand is left to the designer.
+// Levels differ in the unknowns only (the link factor's shift, loss-of-control threshold). winBand is left to the designer.
 const levelParams = (shift: number | null, threshold: number | null, fixed: boolean): AlignmentLevel['params'] => [
   { id: 'cap.hidden.alignmentShift', value: shift },
-  { id: 'doomThreshold', value: threshold },
+  { id: 'saf.THETA_PRIOR', value: threshold },
   { id: 'cap.hidden.difficultyExponent', value: fixed ? 0.35 : null },
   { id: 'cap.DIFFICULTY_RANGE', value: fixed ? '[0.6, 1.65]' : null },
   { id: 'core.DIFFICULTY_SCALE', value: fixed ? 1 : null },
   { id: 'saf.CONTROL.toleranceSd', value: fixed ? 0.06 : null },
 ];
 const FIXED_NOTE = 'The last four params are the same at every level today (SC1 §6).';
-const LEVEL_NOTE = 'doomThreshold has no registry id yet (inline, src/data/world.ts:228); the sampled setup draws it from U(0.3, 0.5). saf.AGENDAS.* are moved by the latents and carry no level value. alignDifficulty (0.55 / 1 / 1.7 for easy / medium / hard) is not read by the current engine.';
+const LEVEL_NOTE = 'The threshold is the centre of saf.THETA_PRIOR; the unknown level draws it from U(0.3, 0.5) (world/hidden.ts). The shift moves only the link factor k (DL3, CHOICES D5): ln k ~ N(-2·0.35·shift, 0.35·√2).';
 const BLANK_LEVEL = 'Not yet chosen: SC1 §6 leaves shift and threshold blank.';
 
 export const ALIGNMENT_LEVELS: AlignmentLevel[] = [
   { id: 'beginner', name: 'Beginner', tested: false, params: levelParams(null, null, false), notes: `${BLANK_LEVEL} ${LEVEL_NOTE}` },
-  { id: 'easy', name: 'Easy', tested: true, params: levelParams(0.8, 0.4, true), notes: `Shift +0.8 and threshold 0.4 are today's values (hidden.ts:85-87, world.ts:228), no source. ${FIXED_NOTE} ${LEVEL_NOTE}` },
-  { id: 'normal', name: 'Normal', tested: true, params: levelParams(0, 0.4, true), notes: `Shift 0 and threshold 0.4 are today's medium values (hidden.ts:85-87, world.ts:228), no source. ${FIXED_NOTE} ${LEVEL_NOTE}` },
-  { id: 'hard', name: 'Hard', tested: true, params: levelParams(-0.8, 0.4, true), notes: `Shift -0.8 and threshold 0.4 are today's values (hidden.ts:85-87, world.ts:228), no source. ${FIXED_NOTE} ${LEVEL_NOTE}` },
+  { id: 'easy', name: 'Easy', tested: true, params: levelParams(0.8, 0.4, true), notes: `Shift +0.8 and threshold 0.4 are today's values (hidden.ts ALIGNMENT_SHIFT, danger.ts THETA_PRIOR), no source. ${FIXED_NOTE} ${LEVEL_NOTE}` },
+  { id: 'normal', name: 'Normal', tested: true, params: levelParams(0, 0.4, true), notes: `Shift 0 and threshold 0.4 are today's medium values (hidden.ts ALIGNMENT_SHIFT, danger.ts THETA_PRIOR), no source. ${FIXED_NOTE} ${LEVEL_NOTE}` },
+  { id: 'hard', name: 'Hard', tested: true, params: levelParams(-0.8, 0.4, true), notes: `Shift -0.8 and threshold 0.4 are today's values (hidden.ts ALIGNMENT_SHIFT, danger.ts THETA_PRIOR), no source. ${FIXED_NOTE} ${LEVEL_NOTE}` },
   { id: 'impossible', name: 'Impossible', tested: false, params: levelParams(null, null, false), notes: `${BLANK_LEVEL} ${LEVEL_NOTE}` },
 ];
 

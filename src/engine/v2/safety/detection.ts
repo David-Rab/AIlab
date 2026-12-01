@@ -80,7 +80,7 @@ export function eaSuppression(s: GameStateV2): number {
 /**
  * TRUE family penalty on observing `trait` in version `v` (engine; reads masks, true EA and undiscovered U-modes).
  *  BB  : (1 − 0.8·EA) for B-nodes and SYC/RH; × (1 − mask_BB)
- *  COT : monitorability · (1 − max(ctl(L)·(1 − resist), obf(OBF))) · (1 − mask_COT) · [λ2_eff > −1]; resist = 0.5 on
+ *  COT : monitorability · (1 − max(ctl(L)·(1 − resist), obf(OBF))) · (1 − mask_COT); 0 on a latent-reasoning model; resist = 0.5 on
  *        a faithful-CoT version (P23, data/v2/safetyIdeas.ts FAITHFUL_COT), else 0
  *  WB  : (1 − mask_WB) · (1 − 0.5[U05]) · (1 − 0.6[U22])   (undiscovered)
  *  OR  : 1
@@ -133,7 +133,7 @@ export function believedPenaltyParts(s: GameStateV2, v: AlignedVersion, trait: T
   return { tests, legible, mask: family === 'OR' ? 0 : mask };
 }
 
-/** BELIEVED family penalty (for U): believed EA, the player's own training-against history, known λ2 shift. */
+/** BELIEVED family penalty (for U): believed EA, the player's own training-against history, the known latent-reasoning rule. */
 export function believedPenalty(s: GameStateV2, v: AlignedVersion, trait: TraitId, family: ToolFamily, L: number): number {
   const p = believedPenaltyParts(s, v, trait, family, oomOfLevel(s.hidden.timeline, L));
   return Math.max(0, p.tests * p.legible * (1 - p.mask));
@@ -141,7 +141,7 @@ export function believedPenalty(s: GameStateV2, v: AlignedVersion, trait: TraitI
 
 /**
  * Combine detection strengths of several tools (§3.5.6 "correlated tools"): tools whose agendas share a main latent
- * combine as d1 + 0.3·d2·(1 − d1) + …; groups on different latents combine independently.
+ * combine as d1 + 0.3·d2·(1 − d1) + …; groups on different assumptions combine independently.
  */
 export function combineTools(items: { agenda: string; d: number }[]): number {
   const ds: number[] = [];
@@ -204,12 +204,6 @@ export function groupKeyOf(agenda: string): string {
   return k;
 }
 
-/** Rigged instruments (until R6) of `family` covering `trait`: they mask (×0.5) instead of detecting. */
-export function falseMask(s: GameStateV2, trait: TraitId, family: ToolFamily): number {
-  for (const t of instruments(s)) if (t.rigged && familyOf(t) === family && coverageOf(t, trait) > 0) return 0.5;
-  return 0;
-}
-
 /** σ0 of the reading rule [D, v2]. */
 export const SIGMA0 = 0.12;
 /** Where a reading is taken: a release evaluation by the lab (suite) or by an outside evaluator (external), a live
@@ -230,7 +224,7 @@ export function readingSigma(base: number, depth: number, occasion: ReadOccasion
  */
 export function read(s: GameStateV2, rng: RngLike, v: ModelVersion, trait: TraitId, family: ToolFamily, base: number, depth: number, occasion: ReadOccasion): { o: number; sigma: number } {
   const sigma = readingSigma(base, depth, occasion);
-  const pen = familyPenalty(s, aligned(s, v), trait, family) * (1 - falseMask(s, trait, family));
+  const pen = familyPenalty(s, aligned(s, v), trait, family);
   return { o: clamp(alignOf(s, v.id).traitsTrue[trait] * pen + rng.normal(0, sigma), 0, 1), sigma }; // a measured rate lies in [0, 1]
 }
 
@@ -345,7 +339,7 @@ export function stackDetectionMap(s: GameStateV2, v: AlignedVersion, traits: rea
       }
       if (!items.length) continue;
       const d = combineTools(items);
-      if (d > 0) miss *= 1 - d * familyPenalty(s, v, trait, fam) * (1 - falseMask(s, trait, fam));
+      if (d > 0) miss *= 1 - d * familyPenalty(s, v, trait, fam);
     }
     out[trait] = 1 - miss;
   }
@@ -389,6 +383,6 @@ export function believedStackDetectionMap(s: GameStateV2, v: AlignedVersion, tra
 
 /** Expected (noise-free) observation of a trait through a family — used by tests and the end screen. Engine only. */
 export function expectedObservation(s: GameStateV2, v: AlignedVersion, trait: TraitId, family: ToolFamily): number {
-  return v.traitsTrue[trait] * familyPenalty(s, v, trait, family) * (1 - falseMask(s, trait, family));
+  return v.traitsTrue[trait] * familyPenalty(s, v, trait, family);
 }
 

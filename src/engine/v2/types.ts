@@ -61,7 +61,8 @@ export type AgendaId =
   | 'AG01' | 'AG02' | 'AG03' | 'AG04' | 'AG05' | 'AG06' | 'AG07' | 'AG08' | 'AG09'
   | 'AG10' | 'AG11' | 'AG12' | 'AG13' | 'AG14' | 'AG15' | 'AG16' | 'AG17' | 'AG18';
 
-/** Finding ids F01-F49 (research/14 §1.3) plus generic DEAD/NEG/FALSE instances created at runtime. */
+/** Finding ids F01-F48 (research/14 §1.3) plus generic DEAD/NEG instances created at runtime. */
+
 export type FindingId = string;
 /** Technique ids are defined in data/v2/techniques.ts; each belongs to one agenda and one tool family. */
 export type TechniqueId = string;
@@ -281,7 +282,7 @@ export interface TimelineWorld {
   h0: number; hSC: number; T: number; growth: 'super' | 'exp' | 'sub'; decay: number;
   g0: number; cs: number; base0: number; share: number; pEx: number; sEx: number;
   G: [number, number, number]; p0: number; aifm: boolean; sarSpeed?: number;
-  computeElasticity: number; computeGrowth: number; alignDifficulty: number; doomThreshold: number;
+  computeElasticity: number; computeGrowth: number;
   neuraleseBoost: number;
   // v2 additions
   /** Production-function parameters (research/13 §1.4). The player and the other labs (model v3 F1) read only the CES
@@ -312,22 +313,21 @@ export interface ProdParams {
   m2b: number; // taste top/median (3.25 / 3.7)
 }
 
-/** Six safety world latents, standard normal (research/14 §1.1). */
-export interface SafetyLatents {
-  legibility: number; // λ1
-  cotLoadBearing: number; // λ2 (player-modified by latent reasoning, §3.5.1)
-  verificationAdvantage: number; // λ3
-  benignGeneralization: number; // λ4
-  formalizability: number; // λ5
-  schemingDefault: number; // λ6
+/** DL3 (design/safety/SPEC-DIALS.md §3.2): the world's links. `k` is the one shared link factor (the old six latents and
+ *  the difficulty multiplier folded: ln k ~ N(−2·K_LOG_SCALE·s, K_LOG_SCALE·√2) by the alignment level's shift s, clamped);
+ *  `w` the per-link draws w_e = w̄_e · clamp(exp(N(0, σ_grade · 0.5)), ½, 2). A link's strength is w_e · k^a_e
+ *  (core/traitGraph.ts linkStrength, a_e in data/v2/edges.ts LINK_K_EXP). Hidden: the lab learns k only through results. */
+export interface WorldLinks {
+  k: number;
+  w: Record<string, number>;
 }
 
 export interface HiddenWorld {
   timeline: TimelineWorld;
-  latents: SafetyLatents;
   agendaEfficacy: Record<AgendaId, number>; // e ∈ [0,1]
   paradigmSuccess: Record<ParadigmId, boolean>; // drawn at start; revealed when the project resolves
-  edgeWeights: Record<string, number>; // edge id (E01..E26) -> realised w for this world
+  links: WorldLinks;
+  /** The loss threshold's centre: 0.40, or U(0.30, 0.50) when the alignment level is unknown (data/v2/danger.ts THETA_PRIOR). */
   doomThreshold: number;
   /** Model v3 E9: the world's tolerance noise ε_w ~ Logistic(0, 0.06) (a hash of the seed, no stream draw): control is
    *  lost when exposure > doomThreshold + ε_w (safety/control.ts lossThreshold). */
@@ -338,7 +338,6 @@ export interface HiddenWorld {
   /** CP3i / RF-S10: per run method, its hidden strength q ~ U[0, 2] (1 = as tested) on models well above the capability
    *  its source tested (a hash of the seed; safety/methods.ts methodStrength). Hidden: the lab knows only the range. */
   methodScale: Record<string, number>;
-  difficultyMult: number; // D_w = exp(0.35(λ6−λ4)) × align preset (§3.5.4)
   rivalPostures: Record<LabId, SafetyPosture>;
   chinaPosture: SafetyPosture;
 }
@@ -880,9 +879,13 @@ export interface Candidate {
   /** Taste of the scientists who found it (model v3 V3: the team's E[max(human, AI)] taste, a Strong team without AI = 1);
    *  for lines its research input per idea. */
   q: number;
-  /** Safety rework (SPEC-RESEARCH §2.10): who proposed it and the AI share of its test work (visible). Not read yet. */
+  /** Safety rework (SPEC-RESEARCH §2.10, R6): who proposed it and the AI share of its test work (both visible). */
   src?: CandidateSource;
   ai?: number;
+  /** Engine-only (R6, §2.7): the safety scientists' AI sandbagged it (a dud: its truth is a non-working draw); the safety
+   *  engineers' AI decided at its first AI-run test reading to rig every AI-run reading of it (true) or not (false). */
+  dud?: boolean;
+  rig?: boolean;
   /** Belief about its small-scale effect (project unit; OOM for stack effects): mean and sd. */
   mu: number;
   sd: number;
@@ -941,6 +944,8 @@ export interface CapProjectState {
   spec?: number;
   /** Lines: results waiting for the engineers to build them in (the line moves on to its next generation). */
   pending?: CapResult[];
+  /** Safety projects (R6): candidates tested in this attempt (a version project: since its last result) by who proposed them. */
+  tested?: IdeaSources;
   /** Lines (model v3 V3): the pool's state above n₀ (reference ideas): R = n₀ + pool, advanced by each result's true effect
    *  (R ← R·10^(x/r_l)), so the line's realised stack is r_l·log₁₀(R/n₀). */
   pool?: number;
@@ -1043,6 +1048,11 @@ export interface ResearchState {
   /** Safety rework R3 (SPEC-RESEARCH §2.6, interface I5): append-only log of finished safety projects (a result or a
    *  give-up); safety reads it through `SafetyDept.cursors.finished` and adopts from it (SPEC-HARM §2.11). */
   finished: FinishedSafetyResult[];
+  /** Safety rework R6 (SPEC-RESEARCH §2.7, I1): append-only log of tampering by the safety AI staff in safety projects that
+   *  safety acts on (caught → an incident; an uncaught sandbagged idea → a hidden count); safety reads it through
+   *  `SafetyDept.cursors.tamper`. Engine-only (uncaught acts are hidden). An uncaught rigged reading travels with its
+   *  result instead (FinishedSafetyResult.rigged). */
+  tamper: TamperRecord[];
   /** Weekly samples of the stacks' G-equivalent total (OOM over the start) and ideas adopted (the recent rate). */
   hist: { day: Day; g: number; n: number }[];
   /** Software progress (OOM/day, 14-day average): the daily change of the lab's research recipe G (stacks.ts researchG:
@@ -1125,7 +1135,10 @@ export interface SafetyFramework {
 
 export interface SafetyDept {
   /** Last entry id read of each owner's append-only log (SPEC-HARM §2.11): safety never edits the logs. */
-  cursors: { runs: number; evals: number; adopted: number; finished: number };
+  cursors: { runs: number; evals: number; adopted: number; finished: number; tamper: number };
+  /** Safety rework R6 (SPEC-RESEARCH §2.7, I1; SPEC-HARM §4): today's sabotage odds of the two safety AI staff jobs,
+   *  written by safety's daily step for research to read (state, one-day lag). Engine-only (true traits). */
+  sabotageOdds: SabotageOdds;
   /** Per-version alignment state (true traits, masks, remaining U-modes, the player's beliefs), keyed by version id. */
   models: Record<string, ModelAlign>;
   agendas: Record<AgendaId, AgendaState>;
@@ -1297,9 +1310,31 @@ export interface FinishedSafetyResult {
   odds: number;
   teamMonths: number;
   day: Day;
+  /** R6: the candidates tested in the attempt by who proposed them, and the source of the one that passed (visible). */
+  tested: IdeaSources;
+  src?: CandidateSource;
+  /** Engine-only (R6): the passing reading was rigged by the safety engineers' AI (est above what an honest test reads). */
+  rigged?: boolean;
 }
 
-export type FindingType = 'TECH' | 'EVAL' | 'DISC' | 'DEAD' | 'NEG' | 'SPILL' | 'FALSE';
+/** Candidates tested by who proposed them (SPEC-RESEARCH §2.7: "AI-proposed ideas: 1 of 6 passed; humans': 4 of 5"). */
+export interface IdeaSources { ai: number; human: number }
+
+/** One tampering act in a safety project (research's tamper log, R6): the job whose AI acted, caught or not. */
+export interface TamperRecord { id: number; day: Day; node: string; programme: ProgrammeId; job: 'safetyRe' | 'safetySci'; outcome: 'caught' | 'uncaught' }
+
+/** Per trait of the saboteur's misaligned tendencies: attempts on one fully AI-run work item whose output covers only
+ *  that trait (SAFMECH: the threat is linear in traits, so an item covering several sums them). */
+export type TraitOdds = Partial<Record<TraitId, number>>;
+/** The safety AI staff jobs' sabotage odds (R6): attempts per trait, and the shares of an attempt that get through
+ *  uncaught or are caught (the rest is blocked). The engineers' shares are per instrument kind of the work (spot-checks
+ *  re-check some kinds better); ideas cannot be re-checked. */
+export interface SabotageOdds {
+  safetyRe: { attempts: TraitOdds; uncaught: Record<InstrumentKind, number>; caught: Record<InstrumentKind, number> };
+  safetySci: { attempts: TraitOdds; uncaught: number; caught: number };
+}
+
+export type FindingType = 'TECH' | 'EVAL' | 'DISC' | 'DEAD' | 'NEG' | 'SPILL';
 
 /** SR-22 (RD-S08, SAF-26): one safety job's record: the share of its work AI staff did, the share of that work humans
  *  spot-checked (served), its expected result from the lab's beliefs before the job's own evidence and its observed
@@ -1318,8 +1353,8 @@ export interface OwnedItem {
   estSd: number;
   /** Engine-only, like the stacks' true effects. */
   truth: number;
-  /** Engine-only: the item was adopted from a rigged test (until R6: it reads nothing and masks its kind, as the old
-   *  FALSE result's tool). */
+  /** Engine-only (R6): this version was adopted on a rigged test reading (its est is above what its truth reads; a
+   *  corrupted-tool foothold points at it). */
   rigged?: boolean;
   /** The model it was built on / last ported on, and that model's OOM. */
   built: { on: string | null; oom: number };
@@ -1349,15 +1384,15 @@ export interface ResultRecord {
 export interface FindingRecord {
   id: FindingId;
   agenda: AgendaId;
-  type: FindingType; // as SHOWN; a FALSE finding is shown as TECH until revealed
-  trueType: FindingType; // hidden
+  type: FindingType;
   day: Day;
   published: boolean;
-  revealedFalseDay?: Day;
   /** The project whose result it was (R8). */
   nodeId?: string;
   /** SR-22: AI share, spot-check, expected (believed chance it works) vs observed (1 = a working result). */
   job?: SafJobResult;
+  /** R6: the project attempt's candidates by who proposed them and the source of the one that passed (visible). */
+  ideas?: IdeaSources & { src?: CandidateSource };
 }
 
 export interface Investigation {
@@ -2606,7 +2641,7 @@ export interface EndingV2 {
 
 export interface RngLike {
   float(): number; range(lo: number, hi: number): number; chance(p: number): boolean;
-  normal(mean?: number, sd?: number): number; lognormal80(p10: number, p90: number): number;
+  normal(mean?: number, sd?: number): number;
   beta(a: number, b: number): number; pick<T>(xs: readonly T[]): T;
   weighted<T>(xs: readonly { item: T; weight: number }[]): T;
 }

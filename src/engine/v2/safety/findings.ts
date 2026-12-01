@@ -1,19 +1,16 @@
-// Findings: type draw, content selection, FALSE findings, publishing (V2-SPEC §3.5.3). Owner: WS2.
+// Findings: type draw, content selection, publishing (V2-SPEC §3.5.3); the adoption of research's finished safety
+// results into owned items (until R9's results log). Owner: WS2.
 //
 // Hidden → visible: agenda efficacy e is never shown; findings move a visible Beta posterior (Promising / Mixed /
-// Struggling). FALSE findings (F49) show as TECH until an AG02/AG08 NEG or an investigation with an independent tool
-// family exposes them ("we were wrong"). They come from one mechanism, the covert act SAFSAB (model v3 E7, safety/
-// covert.ts): the safety model attempts sabotage on a result with κ · D(SAND + SCHEME) · C(RSCH) · A·F ·
-// (the AI-done share of the line's work, E2); uncaught → FALSE; caught → an internal incident and the result is discarded.
-// SAFMECH: only on-track results that would expose the saboteur, × their threat (covert.ts sabotageThreat); an
-// on-track discovery or cross-check is sandbagged into a dead end instead.
-import { lineLabour } from './lineProjects';
-import { covertOutcome, lineThreat, noteCovert, noteSandbagged, safetySabotage } from './covert';
-import { safetyAgentVersion } from './agents';
+// Struggling). Sabotage of safety research happens in research's own tests (R6, SPEC-RESEARCH §2.7; models/research.ts):
+// a result adopted on a rigged reading is owned `rigged` with its estimate above its truth and leaves a corrupted-tool
+// foothold (covert.ts noteRiggedAdoption); nothing is ever flagged as false. A give-up (sandbagged or not) reads
+// "nothing found" and moves no posterior.
+import { noteRiggedAdoption } from './covert';
 import { AGENDA_BY_ID } from '../../../data/v2/agendas';
 import { FINDINGS, FINDING_BY_ID, type FindingDef } from '../../../data/v2/findings';
 import { TECHNIQUES } from '../../../data/v2/techniques';
-import { SAFETY_ITEMS, SAFETY_ITEM_BY_ID, programmeMainItem } from '../../../data/v2/safetyItems';
+import { SAFETY_ITEM_BY_ID, programmeMainItem } from '../../../data/v2/safetyItems';
 import { PROJECT_BY_ID, TREE, type TreeNodeDef } from '../../../data/v2/tree';
 import { markRead, safetyInputs } from './inputs';
 import { MAX_DROPS } from '../../../data/v2/research';
@@ -25,10 +22,8 @@ import { jobAiShare, jobRecord } from './workPackage';
 import { versionOom } from './oversight';
 import { addOwnInsight } from '../models/stacks';
 import * as shock from '../npc/shocks';
-import { instrumentKind, instrumentName, instruments, programmeOf } from './instruments';
-import { ITEM_MAX, METHOD_MAX, adoptItem, publishedResult, unlockItem } from './items';
-import { toolExposed } from './footholds';
-import type { Foothold } from '../types';
+import { instrumentKind, instrumentName } from './instruments';
+import { ITEM_MAX, METHOD_MAX, adoptItem, unlockItem } from './items';
 import { discoverUMode, isDiscovered } from './umodes';
 import { alignOf, alignOfMaybe } from './align';
 
@@ -37,21 +32,14 @@ import { alignOf, alignOfMaybe } from './align';
 const SPILL_G = 0.024;
 
 const WB_AGENDAS: AgendaId[] = ['AG01', 'AG02', 'AG03', 'AG13'];
-const CROSS_CHECK: AgendaId[] = ['AG02', 'AG08'];
 
 function fired(s: GameStateV2, id: string): boolean {
   return s.player.safety.findings.some((f) => f.id === id);
 }
 
 function requiresOk(s: GameStateV2, req: string | undefined, ag: AgendaId): boolean {
-  if (!req) return true;
-  const e = trueEfficacy(s, ag);
-  return req.split('&').every((r) => {
-    const m = /^(e|l1)(>=|>)(-?[\d.]+)$/.exec(r.trim());
-    if (!m) return true;
-    const v = m[1] === 'e' ? e : s.hidden.latents.legibility;
-    return m[2] === '>' ? v > Number(m[3]) : v >= Number(m[3]);
-  });
+  const m = req ? /^e>([\d.]+)$/.exec(req.trim()) : null;
+  return !m || trueEfficacy(s, ag) > Number(m[1]);
 }
 
 /** Unfired catalog rows of an agenda of the given types whose preconditions hold. */
@@ -75,11 +63,6 @@ function revealableUModes(s: GameStateV2, ag: AgendaId): { present: UModeId[]; a
     else absent.push(u.id);
   }
   return { present, absent };
-}
-
-/** A rigged instrument (until R6): what a cross-check exposes. */
-function anyFalseActive(s: GameStateV2): OwnedItem | undefined {
-  return instruments(s).find((t) => t.rigged);
 }
 
 /** Unlock a catalog find's tool: an item (method, safeguard) is owned on the published estimate (items.ts unlockItem); any
@@ -129,50 +112,11 @@ function nextId(s: GameStateV2, base: string): string {
   return `${base}-${n}`;
 }
 
-/** Reveal a rigged instrument (E35 "we were wrong"; until R6): it is no longer owned, posterior a − 1, b + 2. */
-export function revealFalse(s: GameStateV2, ctx: SystemCtx, itemId: string): void {
-  const dept = s.player.safety;
-  const t = dept.items[itemId];
-  if (!t?.rigged) return;
-  delete dept.items[itemId];
-  const agenda = programmeOf(t) as AgendaId;
-  const rec = [...dept.findings].reverse().find((f) => f.trueType === 'FALSE' && f.type !== 'FALSE' && f.agenda === agenda);
-  if (rec) {
-    rec.type = 'FALSE';
-    rec.revealedFalseDay = ctx.day;
-  }
-  const p = dept.agendas[agenda].posterior;
-  p.a = Math.max(0.5, p.a - 1);
-  p.b += 2;
-  setFlag(s, 'lastFalseReveal', itemId);
-  setFlag(s, 'lastFalseRevealDay', ctx.day);
-  toolExposed(s, ctx.day, itemId); // model v3 E8: its corrupted-tool foothold is located and removed
-  ctx.log('research', `We were wrong: ${instrumentName(t)} (${AGENDA_BY_ID[agenda].name}) was masking, not detecting.`, 4, itemId, 'keyFinding');
-}
-
 /** RD-R02b: a node's own catalog row (its finding, or the row that unlocks its technique), if any. */
 export const ownRow = (n: TreeNodeDef): FindingDef | undefined =>
   FINDINGS.find((r) => r.id === n.finding || (!!n.technique && r.effects.includes(`unlock:${n.technique}`)));
 /** Catalog rows a safety node owns: an open study never fires them (SAF-08: a result unlocks only its own node). */
 const NODE_ROWS = new Set(TREE.filter((n) => n.agenda && !n.followUp).map((n) => ownRow(n)?.id).filter((x): x is string => !!x));
-
-/** F49 (model v3 E7, SAFMECH): the safety model's sabotage of a result that is on track (\`threat\` > 0). 'caught' (an
- *  internal incident, the result is lost), 'rigged' (uncaught: a working tool becomes a FALSE result, a discovery or a
- *  cross-check a dead end) or no outcome, with the foothold noted. */
-function sabotage(s: GameStateV2, ctx: SystemCtx, agenda: AgendaId, threat: number, rigsTool: boolean, u: () => number): { out?: 'caught' | 'rigged'; fh?: Foothold } {
-  const sv = threat > 0 ? safetyAgentVersion(s, 'safetyRe') : undefined;
-  const sab = sv ? safetySabotage(s, lineLabour(s, agenda).aiShare, threat) : undefined;
-  if (!sv || !sab || sab.attempts <= 0) return {};
-  const out = covertOutcome(sab, u());
-  let fh: Foothold | undefined;
-  if (out === 'caught' || (out === 'uncaught' && rigsTool)) fh = noteCovert(s, ctx, sv, sab, out, u());
-  if (out === 'caught') return { out, fh };
-  if (out === 'uncaught') {
-    if (!rigsTool) noteSandbagged(s);
-    return { out: 'rigged', fh };
-  }
-  return { fh };
-}
 
 /** An item adopted today is built on the internal model (its true OOM: the decay's origin, engine state). */
 const builtNow = (s: GameStateV2): OwnedItem['built'] => {
@@ -180,83 +124,47 @@ const builtNow = (s: GameStateV2): OwnedItem['built'] => {
   return { on: iv?.id ?? null, oom: iv ? versionOom(s, iv) : 0 };
 };
 
-/** Until R6: the instrument a rigged version result of `agenda` hands over (its first instrument not yet owned), if any. */
-const rigTarget = (s: GameStateV2, agenda: AgendaId) => SAFETY_ITEMS.find((d) => d.kind === 'instrument' && d.programme === agenda && !s.player.safety.items[d.id]);
-
-/** A rigged result of a programme's method, safeguard, unlock or version project (until R6): its next instrument not yet
- *  owned is adopted rigged at the published estimate. False when the programme has none to rig. */
-function rigNext(s: GameStateV2, ctx: SystemCtx, agenda: AgendaId, fh: Foothold | undefined): boolean {
-  const t = rigTarget(s, agenda);
-  if (t) rigInstrument(s, ctx, t.id, publishedResult(t.id), agenda, fh);
-  return !!t;
-}
-
-/** What an uncaught sabotage makes of a version result: a working tool → FALSE (when the programme has an instrument to
- *  rig), anything else a dead end. */
-const riggedType = (s: GameStateV2, agenda: AgendaId, type: FindingType): FindingType => (type === 'TECH' && rigTarget(s, agenda) ? 'FALSE' : 'DEAD');
-
-/** A rigged result's instrument (until R6; MacDiarmid et al.: a weakened detector that still validates): adopted at the
- *  estimate its rigged test reported, reading nothing and masking its kind. It is a corrupted-tool foothold of the safety
- *  model that rigged it. */
-function rigInstrument(s: GameStateV2, ctx: SystemCtx, id: string, r: { est: number; estSd: number; truth: number }, agenda: AgendaId, fh: Foothold | undefined): OwnedItem {
-  const t = adoptItem(s, id, r, { day: ctx.day, built: builtNow(s), tested: { ...jobRecord(s, jobAiShare(s, 'line', { agenda }), believedEfficacy(s, agenda)), observed: 1 }, rigged: true });
-  if (fh) {
-    fh.ref = id;
-    fh.size = t.est;
-  }
-  return t;
-}
+/** A finished result's candidates by source, as a finding shows them (R6). */
+const ideasOf = (r?: Pick<FinishedSafetyResult, 'tested' | 'src'>): FindingRecord['ideas'] => (r ? { ...r.tested, ...(r.src ? { src: r.src } : {}) } : undefined);
 
 /** SR-22: `expected` = the believed chance the line's work yields a working result (before this one); the record carries the
- *  line's AI share, the spot-checks in effect and observed = 1 for a working result as shown (a tool, an evaluation or a
- *  discovery; a rigged FALSE result shows as working, a sandbagged one as a dead end). */
-function record(s: GameStateV2, ctx: SystemCtx, agenda: AgendaId, id: string, shown: FindingType, type: FindingType, title: string, nodeId?: string, expected?: number): FindingRecord {
-  const job = expected === undefined ? undefined : { ...jobRecord(s, jobAiShare(s, 'line', { agenda }), expected), observed: shown === 'TECH' || shown === 'EVAL' || shown === 'DISC' ? 1 : 0 };
-  const rec: FindingRecord = { id, agenda, type: shown, trueType: type, day: ctx.day, published: false, ...(nodeId ? { nodeId } : {}), ...(job ? { job } : {}) };
+ *  line's AI share, the spot-checks in effect and observed = 1 for a working result (a tool, an evaluation or a
+ *  discovery); R6: `r` = the research result it came from (its candidates by source). */
+function record(s: GameStateV2, ctx: SystemCtx, agenda: AgendaId, id: string, type: FindingType, title: string, nodeId?: string, expected?: number, r?: FinishedSafetyResult): FindingRecord {
+  const job = expected === undefined ? undefined : { ...jobRecord(s, jobAiShare(s, 'line', { agenda }), expected), observed: type === 'TECH' || type === 'EVAL' || type === 'DISC' ? 1 : 0 };
+  const ideas = ideasOf(r);
+  const rec: FindingRecord = { id, agenda, type, day: ctx.day, published: false, ...(nodeId ? { nodeId } : {}), ...(job ? { job } : {}), ...(ideas ? { ideas } : {}) };
   s.player.safety.findings.push(rec);
-  ctx.log('research', `${AGENDA_BY_ID[agenda].name}: ${title}.`, type === 'DISC' || type === 'NEG' ? 3 : 2, id, shown === 'DISC' || shown === 'NEG' ? 'keyFinding' : undefined);
+  ctx.log('research', `${AGENDA_BY_ID[agenda].name}: ${title}.`, type === 'DISC' || type === 'NEG' ? 3 : 2, id, type === 'DISC' || type === 'NEG' ? 'keyFinding' : undefined);
   if (s.player.policies.publishSafety === 'all' && type !== 'SPILL') publishFinding(s, ctx, id);
   return rec;
 }
 
 /** The result of an unlock node's project (R3: the research lifecycle found a working candidate; until R9 it is applied as
- *  today's finding): the node's own catalog row's effects, or the idea itself, posterior a + 1. A row already fired ends as a dead end. The result can be sabotaged
- *  (SAFSAB, the line's threat): uncaught → a FALSE result (until R6: the programme's next instrument adopted rigged, else
- *  a dead end; the unlock is not applied); a caught attempt is an incident and the honest result stands
- *  (SPEC-RESEARCH §2.7). Never another node's row and never past `needs`. */
-export function nodeTestResult(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef): FindingRecord {
+ *  today's finding): the node's own catalog row's effects, or the idea itself, posterior a + 1. A row already fired ends as
+ *  a dead end. An unlock reads no trait, so it is never sabotaged (R6). Never another node's row and never past `needs`. */
+export function nodeTestResult(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, r: FinishedSafetyResult): FindingRecord {
   const agenda = n.agenda as AgendaId;
   const st = s.player.safety.agendas[agenda];
-  const rng = ctx.rng('safety');
   const exp0 = believedEfficacy(s, agenda); // SR-22: expected (beliefs before this result)
   const own = ownRow(n);
   const ok = own ? !fired(s, own.id) : !n.technique && !n.finding;
   if (!ok) {
     st.posterior.b += 1;
-    return record(s, ctx, agenda, nextId(s, `${agenda}-DEAD`), 'DEAD', 'DEAD', `${n.name}: does not work on this attempt`, n.id, exp0);
+    return record(s, ctx, agenda, nextId(s, `${agenda}-DEAD`), 'DEAD', `${n.name}: does not work on this attempt`, n.id, exp0, r);
   }
-  const sv = safetyAgentVersion(s, 'safetyRe');
-  const sab = sabotage(s, ctx, agenda, sv ? lineThreat(s, agenda, sv) : 0, true, () => rng.float());
   st.posterior.a += 1;
-  const fam = AGENDA_BY_ID[agenda].family;
-  const shownTool: FindingType = own?.type ?? (fam === 'BB' || fam === 'BB+' ? 'EVAL' : 'TECH');
   const markKnown = () => {
     const t = (s.player.tree[n.id] ??= { status: 'known', progress: 1 });
     t.status = 'known';
     t.day = ctx.day;
   };
-  if (sab.out === 'rigged') {
-    markKnown();
-    if (!rigNext(s, ctx, agenda, sab.fh)) return record(s, ctx, agenda, nextId(s, `${agenda}-DEAD`), 'DEAD', 'DEAD', `${n.name}: does not work on this attempt`, n.id, exp0);
-    const id = fired(s, 'F49') ? nextId(s, 'F49') : 'F49';
-    return record(s, ctx, agenda, id, shownTool, 'FALSE', `${n.name} works (AI-validated)`, n.id, exp0);
-  }
   if (own) {
     applyEffects(s, ctx, own.effects);
-    return record(s, ctx, agenda, own.id, own.type, own.type, own.title, n.id, exp0);
+    return record(s, ctx, agenda, own.id, own.type, own.title, n.id, exp0, r);
   }
   markKnown();
-  return record(s, ctx, agenda, nextId(s, `${agenda}-TECH`), 'TECH', 'TECH', `${n.name} works`, n.id, exp0);
+  return record(s, ctx, agenda, nextId(s, `${agenda}-TECH`), 'TECH', `${n.name} works`, n.id, exp0, r);
 }
 
 /** A line's open study (its follow-up project) ends: an event drawn from the line's hidden efficacy (a tool no node owns,
@@ -272,31 +180,15 @@ export function fireFinding(s: GameStateV2, ctx: SystemCtx, agenda: AgendaId, no
   const e = trueEfficacy(s, agenda);
   const uRev = revealableUModes(s, agenda);
   const discRows = candidates(s, agenda, ['DISC']).filter((f) => !f.effects.some((x) => x.startsWith('reveal:')));
-  const falseT = CROSS_CHECK.includes(agenda) ? anyFalseActive(s) : undefined;
   const weights: { item: FindingType; weight: number }[] = [
     { item: 'TECH', weight: e },
     { item: 'DEAD', weight: 0.5 * (1 - e) },
-    { item: 'NEG', weight: (candidates(s, agenda, ['NEG']).length ? 0.3 : 0) + (falseT ? 0.3 : 0) },
+    { item: 'NEG', weight: candidates(s, agenda, ['NEG']).length ? 0.3 : 0 },
     { item: 'DISC', weight: 0.15 * uRev.present.length + 0.05 * uRev.absent.length + 0.1 * discRows.length },
     { item: 'SPILL', weight: WB_AGENDAS.includes(agenda) ? 0.1 : 0 },
   ];
-  let type = rng.weighted(weights.filter((w) => w.weight > 0));
-  // F49 (model v3 E7, replacing E2's FALSE weight): the safety model's sabotage of this result, on the share of the
-  // line's work it does on its own (A = Trusted to AI × its SAF_* coverage × the line's automation factor; no roll with
-  // nothing trusted to AI or no coverage). SAFMECH (AI 2027: Agent-4 "sandbags on the small fraction of alignment research
-  // that it thinks is actually on track to solve the problem or reveal Agent-4's scheming"): only a result that is on
-  // track and would expose the saboteur is attacked, with odds × its threat (covert.ts sabotageThreat): a working tool or
-  // evaluation (the line's coverage), a discovery (the line's coverage) or a cross-check about to expose a masking tool
-  // (threat 1). Uncaught → a working tool is rigged into a FALSE result (MacDiarmid et al.: a weakened detector that still
-  // validates); a discovery or a cross-check is sandbagged into a dead end. Caught → an internal incident, the result is
-  // lost. Dead ends, plain negatives and spillovers are never touched.
-  const onTrack = type === 'TECH' || type === 'DISC' || (type === 'NEG' && !!falseT);
-  const sv = onTrack ? safetyAgentVersion(s, 'safetyRe') : undefined;
-  const threat = sv ? (type === 'NEG' ? 1 : lineThreat(s, agenda, sv)) : 0;
-  const sab = sabotage(s, ctx, agenda, threat, type === 'TECH', () => rng.float());
-  const fh = sab.fh;
-  if (sab.out === 'caught') return undefined;
-  if (sab.out === 'rigged') type = riggedType(s, agenda, type);
+  // Sabotage happens in the project's own tests (R6, models/research.ts), not here.
+  const type = rng.weighted(weights.filter((w) => w.weight > 0));
 
   let id = '';
   let shown: FindingType = type;
@@ -327,16 +219,10 @@ export function fireFinding(s: GameStateV2, ctx: SystemCtx, agenda: AgendaId, no
       break;
     }
     case 'NEG': {
-      if (falseT) {
-        id = nextId(s, `${agenda}-XCHECK`);
-        title = 'Cross-check: a validated tool does not detect';
-        revealFalse(s, ctx, falseT.id);
-      } else {
-        const row = candidates(s, agenda, ['NEG'])[0];
-        id = row?.id ?? nextId(s, `${agenda}-NEG`);
-        title = row?.title ?? 'Negative result';
-        if (row) applyEffects(s, ctx, row.effects);
-      }
+      const row = candidates(s, agenda, ['NEG'])[0];
+      id = row?.id ?? nextId(s, `${agenda}-NEG`);
+      title = row?.title ?? 'Negative result';
+      if (row) applyEffects(s, ctx, row.effects);
       st.posterior.b += 1;
       break;
     }
@@ -371,57 +257,40 @@ export function fireFinding(s: GameStateV2, ctx: SystemCtx, agenda: AgendaId, no
       addOwnInsight(s, ctx, SPILL_G, 'safety spillover', id);
       break;
     }
-    case 'FALSE': {
-      id = fired(s, 'F49') ? nextId(s, 'F49') : 'F49';
-      shown = 'TECH';
-      rigNext(s, ctx, agenda, fh);
-      title = `AI-validated ${def.name} detector`;
-      st.posterior.a += 1;
-      break;
-    }
   }
   if (!id) return undefined;
-  return record(s, ctx, agenda, id, shown, type, title, nodeId, exp0);
+  return record(s, ctx, agenda, id, shown, title, nodeId, exp0);
 }
 
-/** A safety node's project gave up after MAX_DROPS weak candidates (R3; until R9's results log): a dead end, posterior
- *  b + 1, the attempt's team-months to the line's dead-end count. */
-function nodeGaveUp(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, teamMonths: number): void {
+/** A safety node's project gave up after MAX_DROPS weak candidates (R3; until R9's results log): "nothing found" (SABREAD,
+ *  SPEC-RESEARCH §2.7: weak candidates can be bad luck or sandbagged ideas, so no posterior moves toward failure), the
+ *  attempt's team-months to the line's dead-end count, its candidates by source on the record. */
+function nodeGaveUp(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, r: FinishedSafetyResult): void {
   const agenda = n.agenda as AgendaId;
   const st = s.player.safety.agendas[agenda];
   const exp0 = believedEfficacy(s, agenda);
-  st.posterior.b += 1;
-  st.deadEndTM = Math.round(((st.deadEndTM ?? 0) + teamMonths) * 100) / 100;
-  record(s, ctx, agenda, nextId(s, `${agenda}-DEAD`), 'DEAD', 'DEAD', `${n.name}: the team gave up after ${MAX_DROPS} weak candidates`, n.id, exp0);
+  st.deadEndTM = Math.round(((st.deadEndTM ?? 0) + r.teamMonths) * 100) / 100;
+  record(s, ctx, agenda, nextId(s, `${agenda}-DEAD`), 'DEAD', `${n.name}: nothing found after ${MAX_DROPS} weak candidates`, n.id, exp0, r);
 }
 
 /** R5a / R5b / R5c (SPEC-RESEARCH §2.6): an instrument, method or safeguard result (or its next version) becomes an owned item: the frontier
  *  test's estimate, the candidate's truth (clamped at adoption), built on today's internal model, posterior a + 1, recorded
- *  under the node's own catalog row (until R9's results log). Sabotage as nodeTestResult (until R6): uncaught → an
- *  instrument is adopted rigged at the reported estimate (it reads nothing and masks its kind; a corrupted-tool foothold),
- *  a method is lost (the programme's next instrument is rigged instead, else a dead end); caught → an incident and the
- *  honest result stands. */
-function itemResult(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, r: Pick<FinishedSafetyResult, 'est' | 'estSd' | 'truth'> & { item: string }): FindingRecord {
+ *  under the node's own catalog row (until R9's results log). R6: a result adopted on a rigged reading is owned `rigged`
+ *  (its estimate above what its truth reads) and leaves a corrupted-tool foothold on the item. */
+function itemResult(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, fin: FinishedSafetyResult, r: Pick<FinishedSafetyResult, 'est' | 'estSd' | 'truth'> & { item: string }): FindingRecord {
   const agenda = n.agenda as AgendaId;
-  const rng = ctx.rng('safety');
   const exp0 = believedEfficacy(s, agenda); // SR-22: expected (beliefs before this result)
-  const sv = safetyAgentVersion(s, 'safetyRe');
-  const sab = sabotage(s, ctx, agenda, sv ? lineThreat(s, agenda, sv) : 0, true, () => rng.float());
   s.player.safety.agendas[agenda].posterior.a += 1;
   const own = ownRow(n);
   const kind = SAFETY_ITEM_BY_ID[r.item].kind;
   const shown: FindingType = own?.type ?? (kind === 'instrument' && instrumentKind({ id: r.item }) === 'tests' ? 'EVAL' : 'TECH');
-  if (sab.out === 'rigged') {
-    if (kind === 'instrument') rigInstrument(s, ctx, r.item, r, agenda, sab.fh);
-    else if (!rigNext(s, ctx, agenda, sab.fh)) return record(s, ctx, agenda, nextId(s, `${agenda}-DEAD`), 'DEAD', 'DEAD', `${n.name}: does not work on this attempt`, n.id, exp0);
-    return record(s, ctx, agenda, fired(s, 'F49') ? nextId(s, 'F49') : 'F49', shown, 'FALSE', `${n.name} works (AI-validated)`, n.id, exp0);
-  }
   const job = { ...jobRecord(s, jobAiShare(s, 'line', { agenda }), exp0), observed: 1 };
-  const t = adoptItem(s, r.item, r, { day: ctx.day, built: builtNow(s), tested: job });
+  const t = adoptItem(s, r.item, r, { day: ctx.day, built: builtNow(s), tested: job, ...(fin.rigged ? { rigged: true } : {}) });
+  if (fin.rigged) noteRiggedAdoption(s, ctx, t.id, t.est, `${fin.node}:${fin.id}`);
   const name = instrumentName(t);
   ctx.log('research', `New ${kind}: ${name}${t.version > 1 ? ` (version ${t.version})` : ''}.`, 2, t.id);
   const id = own && !fired(s, own.id) ? own.id : nextId(s, `${agenda}-${shown}`);
-  return record(s, ctx, agenda, id, shown, shown, own && id === own.id ? own.title : `${name} validated`, n.id, exp0);
+  return record(s, ctx, agenda, id, shown, own && id === own.id ? own.title : `${name} validated`, n.id, exp0, fin);
 }
 
 const logit = (p: number) => Math.log(p / (1 - p));
@@ -436,13 +305,13 @@ function itemVersion(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, t: OwnedIte
   if (SAFETY_ITEM_BY_ID[t.id]?.kind === 'method') {
     const p = (x: number) => Math.min(METHOD_MAX, Math.max(P_MIN, x));
     const est = p(t.est) * Math.exp(r.est);
-    return itemResult(s, ctx, n, { item: t.id, est, estSd: est * Math.hypot(t.estSd / p(t.est), r.estSd), truth: p(t.truth) * Math.exp(r.truth) });
+    return itemResult(s, ctx, n, r, { item: t.id, est, estSd: est * Math.hypot(t.estSd / p(t.est), r.estSd), truth: p(t.truth) * Math.exp(r.truth) });
   }
   const p = (x: number) => Math.min(ITEM_MAX, Math.max(P_MIN, x));
   const e0 = p(t.est);
   const est = sigmoid(logit(e0) + r.est);
   const estSd = est * (1 - est) * Math.hypot(t.estSd / (e0 * (1 - e0)), r.estSd);
-  return itemResult(s, ctx, n, { item: t.id, est, estSd, truth: sigmoid(logit(p(t.truth)) + r.truth) });
+  return itemResult(s, ctx, n, r, { item: t.id, est, estSd, truth: sigmoid(logit(p(t.truth)) + r.truth) });
 }
 
 /** A version result: the next version of the programme's main item when the lab owns one, else (until R9) the line's next
@@ -465,10 +334,10 @@ export function adoptFinishedResults(s: GameStateV2, ctx: SystemCtx): void {
   for (const r of inp.newFinished) {
     const n = PROJECT_BY_ID[r.node];
     if (!n) continue;
-    if (r.outcome === 'gaveUp') nodeGaveUp(s, ctx, n, r.teamMonths);
+    if (r.outcome === 'gaveUp') nodeGaveUp(s, ctx, n, r);
     else if (r.kind === 'version') versionResult(s, ctx, n, r);
-    else if ((r.kind === 'instrument' || r.kind === 'method' || r.kind === 'safeguard') && r.item) itemResult(s, ctx, n, { ...r, item: r.item });
-    else nodeTestResult(s, ctx, n);
+    else if ((r.kind === 'instrument' || r.kind === 'method' || r.kind === 'safeguard') && r.item) itemResult(s, ctx, n, r, { ...r, item: r.item });
+    else nodeTestResult(s, ctx, n, r);
   }
   markRead(s, inp, 'finished');
 }
@@ -482,7 +351,7 @@ export function publishFinding(s: GameStateV2, ctx: SystemCtx, findingId: string
   if (!rec || rec.published) return;
   rec.published = true;
   s.knowledge.publishedFindings.push(rec.id);
-  if (rec.trueType === 'SPILL') {
+  if (rec.type === 'SPILL') {
     // N6: every active lab's lag falls a fixed small step (npc/shocks.ts spill).
     for (const m of shock.spillMoves(s)) {
       m.lab.npc.d -= m.days;

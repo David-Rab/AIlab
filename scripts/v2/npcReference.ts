@@ -7,7 +7,6 @@ import { drawAt } from '../../src/data/v2/timelineWorlds';
 import { refG, clockOfG } from '../../src/engine/v2/npc/reference';
 import { anchorOffset } from '../../src/engine/v2/models/capability';
 import { timelineFor } from '../../src/engine/v2/world/hidden';
-import { Rng } from '../../src/engine/rng';
 import { check, finish } from './lib';
 
 const stateOf = (tl: TimelineId, index: number, world = `tl-${tl}`) => ({ setup: { world }, hidden: { timeline: { aifmRun: { index, id: '' } } } }) as never;
@@ -48,7 +47,7 @@ for (const tl of ['fast', 'central', 'slow'] as TimelineId[]) {
 }
 // The game's own world: its gSC is the drawn run's plus the same offset, so G_ref reaches it at the run's AC.
 for (const seed of [1, 2027]) {
-  const w = timelineFor(new Rng(seed), { world: 'tl-central', alignment: 'medium', seed });
+  const w = timelineFor({ world: 'tl-central', seed });
   const i = w.aifmRun!.index, s = { setup: { world: 'tl-central' }, hidden: { timeline: w } } as never;
   check(Math.abs(w.v3.gSC - drawAt('central', i).v3.gSC - anchorOffset(w)) < 1e-12, `seed ${seed}: hidden gSC = draw gSC + anchorOffset (${anchorOffset(w).toFixed(4)})`);
   check(Math.abs(refG(s, TIMELINE_DRAWS.central.dates[i][0] as number)! - w.v3.gSC) < 0.05, `seed ${seed}: G_ref at the run's AC = the game's gSC`);

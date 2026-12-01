@@ -23,13 +23,6 @@ export class Rng {
     const v = this.next();
     return mean + sd * Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
   }
-  /** Lognormal specified by its 10th and 90th percentiles (as AI 2027's forecasts usually are). */
-  lognormal80(p10: number, p90: number) {
-    const z90 = 1.2815515655446004;
-    const mu = (Math.log(p10) + Math.log(p90)) / 2;
-    const sigma = (Math.log(p90) - Math.log(p10)) / (2 * z90);
-    return Math.exp(this.normal(mu, sigma));
-  }
   /** Normal specified by 10th/90th percentiles. */
   normal80(p10: number, p90: number) {
     const z90 = 1.2815515655446004;

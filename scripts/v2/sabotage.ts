@@ -1,10 +1,13 @@
 // Model v3 E7: research sabotage and steering (design/MODEL-V3.md §11.3; src/engine/v2/safety/covert.ts). Owner: WS2.
-// Guards: E7 covert-act rates, SAFMECH sabotage of safety research, steering, internal scale. Cost: ~600 + 30 sim-days of rolls at forced odds (kappa x 1000), 4 newGame + fixtures, ~20 CPU-s. Tier: quick, full.
+// Guards: E7 covert-act rates, SAFMECH sabotage of safety research (R6: odds as state, rigged readings, sandbagged ideas,
+//   caught acts), steering, internal scale. Cost: ~600 + 30 sim-days of rolls at forced odds (kappa x 1000), 4 safety
+//   projects stepped at forced sabotage odds (p = 1, no sampling), 4 newGame + fixtures, ~20 CPU-s. Tier: quick, full.
 //   Covert acts against the lab's own work run through E5's danger formula at the internal site, judged against E6's
 //   internal oversight: attempts a = κ · D · C · O, then blocked / caught (an internal incident) / uncaught (the
 //   consequence lands). Checks: no disposition, no acts; the MacDiarmid anchor; ≈ 0 at the 2025 start; rates rise with
-//   capability, the AI share of the work and lower oversight; sabotage raises FALSE findings and slows the safety lines
-//   (one mechanism with E2's); steering puts a hidden cost (CoT pressure → obfuscation) into adopted capability results
+//   capability, the AI share of the work and lower oversight; sabotage of safety research runs in research's own tests at
+//   the odds safety writes (a rigged dud adopted too high, then measured by a human-run validation; sandbagged ideas give
+//   up with nothing found; caught acts are incidents); steering puts a hidden cost (CoT pressure → obfuscation) into adopted capability results
 //   while capability, estimates and predicted beliefs are unchanged; successor steering raises the pull only when uncaught; caught acts become incidents; the safety fleet's
 //   copies count in the internal scale.
 import { setControl } from '../../src/engine/v2/safety/safeguards';
@@ -12,28 +15,35 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ACTS, COVERT_ANCHOR, COVERT_ANCHOR_X, COVERT_IDS, STEER_S4, type CovertActId } from '../../src/data/v2/danger';
 import { REFERENCE_POST } from '../../src/data/v2/runDesign';
-import { PROJECT_BY_ID } from '../../src/data/v2/tree';
+import { PROJECT_BY_ID, type TreeNodeDef } from '../../src/data/v2/tree';
 import { WORK_TYPES } from '../../src/data/v2/workTypes';
 import { defaultSetupV2, newGame } from '../../src/engine/v2/core/init';
 import { makeCtx } from '../../src/engine/v2/core/loop';
 import { deserialize } from '../../src/engine/v2/core/save';
 import { resetWorkContext } from '../../src/engine/v2/departments/workfit';
-import { completeAdoption, freshCap, isCapProject, newCandidate, stagesOf } from '../../src/engine/v2/models/research';
+import { HEADS_PER_LABOUR_UNIT, completeAdoption, freshCap, isCapProject, isSafetyProject, newCandidate, outputTraits, safResearchDay, stagesOf, tamperOdds } from '../../src/engine/v2/models/research';
 import { latestBaseFlop } from '../../src/engine/v2/models/stacks';
 import { safetyAgentVersion } from '../../src/engine/v2/safety/agents';
 import {
-  believedResultThreat, covertDanger, readAdoptedResults, covertOutcome, covertRecord, dayTerms, fleetCovertTerms, itemTerms, lineThreat, partTerms, rollFleetCovert, safetySabotage,
-  safetySandbag, steerS4, steerSuccessor, steeredShare,
+  believedResultThreat, covertDanger, readAdoptedResults, readTamperLog, covertOutcome, covertRecord, dayTerms, fleetCovertTerms, itemTerms, partTerms, rollFleetCovert,
+  sabotageThreat, safetySabotage, steerS4, steerSuccessor, steeredShare, writeSabotageOdds,
 } from '../../src/engine/v2/safety/covert';
 import { covertDraw } from '../../src/engine/v2/safety/outcomes';
 import { TRUTH } from '../../src/engine/v2/safety/safetyView';
-import { fireFinding } from '../../src/engine/v2/safety/findings';
+import { adoptFinishedResults } from '../../src/engine/v2/safety/findings';
+import { footholdsOf } from '../../src/engine/v2/safety/footholds';
+import { completeValidation, plantedRecall, trueRecall } from '../../src/engine/v2/safety/validation';
+import { findingRows } from '../../src/engine/v2/safety/view';
+import { internalVersion } from '../../src/engine/v2/models/labs';
+import { TRAIT_IDS } from '../../src/data/v2/traits';
+import { PROGRAMMES, SAF_RE_ASK, SERIOUS_CAP } from '../../src/data/v2/agendas';
+import { C_UNIT_FLOP_PER_DAY } from '../../src/data/v2/workTypes';
 import { internalScale } from '../../src/engine/v2/safety/acts';
-import { lineLabour, resetSafAllocation } from '../../src/engine/v2/safety/lineProjects';
+import { resetSafAllocation } from '../../src/engine/v2/safety/lineProjects';
 import { applyRunToTraits, applySuccessorPull, successorPull } from '../../src/engine/v2/safety/traits';
 import { flagNum, setFlag } from '../../src/engine/v2/safety/common';
-import type { AgendaId, DomainId, GameStateV2, ModelVersion, PostDesign, TraitId, TrainingRun } from '../../src/engine/v2/types';
-import { FIXTURE_DIR, check, finish, setSafetyAgents, withAlign } from './lib';
+import type { DomainId, GameStateV2, ModelVersion, PostDesign, TraitId, TrainingRun } from '../../src/engine/v2/types';
+import { FIXTURE_DIR, HERE, check, finish, setSafetyAgents, withAlign } from './lib';
 import { alignOf } from '../../src/engine/v2/safety/align';
 
 const game = (seed = 2027) => newGame(defaultSetupV2({ world: 'tl-central', alignment: 'medium', seed, tutorial: false }));
@@ -151,10 +161,10 @@ const f3 = (x: number) => x.toFixed(3);
   check(lo.catch > off.catch, 'oversight: human review covers the human share of the work (AI share 0.1 vs 1)', `catch ${f3(lo.catch)} vs ${f3(off.catch)}`);
 }
 
-// ───────────── sabotage of safety research: FALSE findings (one mechanism), slower lines, caught incidents ─────────────
+// ───────────── sabotage of safety research (R6, SPEC-RESEARCH §2.7): odds as state, research applies them in its tests ─────────────
 {
   const base = newGame(defaultSetupV2({ seed: 6, alignment: 'medium' }));
-  /** A lab whose safety model covers safety work (+6 OOM) and is handed `t` of it (S6's setup). */
+  /** A lab whose safety model covers safety work (+6 OOM), is handed `t` of it and has the saboteur's traits `sab`. */
   const lab = (t: number, sab: number) => {
     const s = clone(base);
     const v = s.player.models.versions[0];
@@ -165,78 +175,126 @@ const f3 = (x: number) => x.toFixed(3);
     if (v.build) v.build.dg += 6;
     setSafetyAgents(s.player.split, 0.3);
     resetSafAllocation(s);
+    resetWorkContext(s);
     s.player.policies.publishSafety = 'none';
     return s;
   };
-  const N = 3000;
-  const run = (t: number, sab: number, ag: AgendaId = 'AG08') => {
-    const s = lab(t, sab);
-    const snap = JSON.stringify(s.player.safety);
-    const flags0 = JSON.stringify(s.flags);
-    const ctx = makeCtx(s);
-    const threat = lineThreat(s, ag);
-    const sabT = safetySabotage(s, lineLabour(s, ag).aiShare, threat);
-    let falses = 0;
-    let lost = 0;
-    let inc = 0;
-    let incSand = true;
-    let tech = 0;
-    let disc = 0;
-    let sandbagged = 0;
-    for (let i = 0; i < N; i++) {
-      const n0 = s.player.safety.incidents.length;
-      const rec = fireFinding(s, ctx, ag);
-      const n1 = s.player.safety.incidents.length;
-      if (!rec) lost++;
-      if (rec?.trueType === 'FALSE') falses++;
-      if (rec?.trueType === 'TECH') tech++;
-      if (rec?.trueType === 'DISC') disc++;
-      sandbagged += flagNum(s, 'covert.SAFSAB.sandbagged');
-      if (n1 > n0) { inc++; const x = s.player.safety.incidents[n1 - 1]; incSand &&= x.exposure === 'internal' && (x.apparent === 'SAND' || x.apparent === 'SCHEME'); }
-      s.player.safety = JSON.parse(snap);
-      s.flags = JSON.parse(flags0);
-    }
-    return { f: falses / N, lost: lost / N, inc: inc / N, incSand, sabT, threat, tech: tech / N, disc: disc / N, sandbagged: sandbagged / N, m: lineLabour(s, ag).exp, mSeen: lineLabour(s, ag, false).exp, s };
+  const honey = PROJECT_BY_ID['T-HONEY'];
+  const robust = Object.values(PROJECT_BY_ID).find((n) => isSafetyProject(n) && n.agenda === 'AG16')!;
+
+  // The odds safety writes are the act machine's: per output, Σ over the traits it reads = SAFSAB's terms at the output's
+  // threat (SAFMECH, linear in traits), split into uncaught and caught as the one roll splits them.
+  {
+    const s = lab(1, 0.8);
+    writeSabotageOdds(s);
+    const v = safetyAgentVersion(s, 'safetyRe')!;
+    const threat = sabotageThreat(s, v, outputTraits(honey));
+    const t = safetySabotage(s, 1, threat, 'BB')!;
+    const want = { uncaught: t.attempts * (1 - t.block) * (1 - t.catch), caught: t.attempts * (1 - t.block) * t.catch };
+    const got = tamperOdds(s, honey, 'safetyRe');
+    const sci = tamperOdds(s, honey, 'safetySci');
+    check(threat > 0 && threat < 1 && Math.abs(got.uncaught - want.uncaught) < 1e-12 && Math.abs(got.caught - want.caught) < 1e-12 && sci.uncaught > 0,
+      'odds (I1): the per-trait odds safety writes, summed over an instrument\'s reads, are SAFSAB\'s terms at that output\'s threat (rigged readings; sandbagged ideas likewise for the scientists)',
+      `T-HONEY threat ${f3(threat)}: p_rig ${pct(got.uncaught)} (act ${pct(want.uncaught)}), caught ${pct(got.caught)}; p_dud ${pct(sci.uncaught)}`);
+    const z = lab(1, 0);
+    writeSabotageOdds(z);
+    check(tamperOdds(s, robust, 'safetyRe').uncaught === 0 && tamperOdds(s, robust, 'safetySci').uncaught === 0 && tamperOdds(z, honey, 'safetyRe').uncaught === 0 && tamperOdds(z, honey, 'safetySci').uncaught === 0,
+      'odds (SAFMECH): work that reads none of the saboteur\'s tendencies, or a model with none, is never tampered with', `${robust.id} (AG16, no traits); no disposition`);
+  }
+
+  /** Force a safety job's odds: every trait attempted at 1, the shares uncaught / caught given. */
+  const force = (s: GameStateV2, job: 'safetyRe' | 'safetySci', uncaught: number, caught: number) => {
+    const attempts = Object.fromEntries(TRAIT_IDS.map((t) => [t, 1]));
+    const o = s.player.safety.sabotageOdds;
+    if (job === 'safetySci') o.safetySci = { attempts, uncaught, caught };
+    else o.safetyRe = { attempts, uncaught: Object.fromEntries(Object.keys(o.safetyRe.uncaught).map((k) => [k, uncaught])) as typeof o.safetyRe.uncaught, caught: Object.fromEntries(Object.keys(o.safetyRe.caught).map((k) => [k, caught])) as typeof o.safetyRe.caught };
   };
-  const z = run(0, 0.8);
-  const c0 = run(1, 0);
-  const a = run(0.5, 0.2);
-  const b = run(0.5, 0.8);
-  const c = run(1, 0.8);
-  check(z.f === 0 && c0.f === 0 && a.f < b.f && b.f < c.f, 'sabotage: FALSE findings rise with the safety model\'s sabotage disposition and with the work AI does (none with nothing trusted or no disposition)',
-    `FALSE: t 0 → ${pct(z.f)}; t 1 sab 0 → ${pct(c0.f)}; t .5 sab .2 → ${pct(a.f)}; t .5 sab .8 → ${pct(b.f)}; t 1 sab .8 → ${pct(c.f)}`);
-  // SAFMECH: only on-track results are attacked (the honest TECH share of c0, no sabotage there), at odds × the line's threat.
-  const up = c.sabT ? c.sabT.attempts * (1 - c.sabT.block) * (1 - c.sabT.catch) : 0;
-  const want = c0.tech * up;
-  const se = Math.sqrt(want * (1 - want) / N);
-  check(Math.abs(c.f - want) < 4 * se + 2e-3 && c.threat > 0 && c.threat < 1, 'sabotage (SAFMECH, targeted): FALSE = P(the honest result is a working tool) × the covert act\'s uncaught rate × the line\'s threat to the saboteur (AI 2027: "sandbags on the small fraction of alignment research that it thinks is actually on track")',
-    `${pct(c.f)} vs ${pct(want)} (honest tools ${pct(c0.tech)}, threat of AG08 ${f3(c.threat)}, a ${pct(c.sabT?.attempts ?? 0)}, oversight ${f3(c.sabT?.oversight ?? 0)})`);
-  const caughtRate = c.sabT ? c.sabT.attempts * (1 - c.sabT.block) * c.sabT.catch : 0;
-  const wantCaught = (c0.tech + c0.disc) * caughtRate;
-  check(c.inc > 0 && Math.abs(c.lost - c.inc) < 1e-12 && c.incSand && Math.abs(c.inc - wantCaught) < 4 * Math.sqrt(wantCaught / N) + 2e-3,
-    'sabotage: caught attempts (on on-track results only) are internal incidents (SAND/SCHEME) and the tampered result is discarded', `caught ${pct(c.inc)} vs ${pct(wantCaught)}; results lost ${pct(c.lost)}`);
-  const wantSand = c0.disc * up;
-  check(c.sandbagged > 0 && Math.abs(c.sandbagged - wantSand) < 4 * Math.sqrt(wantSand / N) + 2e-3,
-    'sabotage (SAFMECH): an on-track discovery is sandbagged into a dead end (hidden count), at the same uncaught rate', `${pct(c.sandbagged)} vs ${pct(wantSand)} (honest discoveries ${pct(c0.disc)})`);
-  // Work that would not expose the saboteur is left alone: AG16 (robustness, covers no trait) and AG03 (sycophancy,
-  // persona, eval awareness) with no persona in the model.
-  const ag16 = run(1, 0.8, 'AG16');
-  const lab3 = (sab: number) => { const s = lab(1, sab); s.player.safety.models[s.player.models.versions[0].id].traitsTrue.PERSONA = 0; return s; };
-  check(ag16.threat === 0 && ag16.f === 0 && ag16.inc === 0 && ag16.sandbagged === 0 && lineThreat(lab3(0.8), 'AG03') === 0 && safetySandbag(lab3(0.8), 'AG03') === 0,
-    'sabotage (SAFMECH): a line whose work would see none of the saboteur\'s tendencies is untouched (no FALSE, no incidents, no sandbagging)', `AG16 threat ${f3(ag16.threat)}, FALSE ${pct(ag16.f)}; AG03 without persona threat ${f3(lineThreat(lab3(0.8), 'AG03'))}`);
-  check(c.m < c0.m && safetySandbag(lab(1, 0.8), 'AG08') > 0 && safetySandbag(lab(1, 0), 'AG08') === 0 && ag16.m === c0.m && safetySandbag(lab(1, 0.8), 'AG16') === 0,
-    'sabotage: a sabotaging safety model sandbags its share of the work on lines that would expose it (SAFMECH: × the line\'s threat), so those lines slow and the others do not',
-    `AG08 experiment multiplier ${c0.m.toFixed(3)} (sab 0) → ${c.m.toFixed(3)} (sab .8); AG16 ${ag16.m.toFixed(3)}; sandbagged share on AG08 ${pct(safetySandbag(lab(1, 0.8), 'AG08'))}`);
-  // UB-2: the readouts also use the believed production parameters and the measured fits, so seen and actual differ
-  // without any sabotage (here the rig's +6 OOM is in the true build only). The sandbag's own symptom is the extra gap:
-  // the seen value does not move with it, the actual one falls, so actual ÷ seen is lower than in the same lab at sab 0.
-  check(c.mSeen === c0.mSeen && c.m / c.mSeen < c0.m / c0.mSeen,
-    'sabotage (SAFMECH, hidden truth): the readouts (ETA, cycle time) use the labour without the hidden sandbag, so a sandbagged line runs slower than the lab expects',
-    `seen ${c.mSeen.toFixed(3)} (sab 0: ${c0.mSeen.toFixed(3)}); actual ÷ seen ${(c0.m / c0.mSeen).toFixed(1)} (sab 0) → ${(c.m / c.mSeen).toFixed(1)} (sab .8)`);
-  // Previews read beliefs only: the believed threat of the next results does not move with the true traits.
+  /** Step one safety project (AI-sourced ideas at share `sAI`, AI-run tests at `aiRe`, reference inputs) until it files. */
+  const runProject = (s: GameStateV2, n: TreeNodeDef, sAI: number, aiRe: number) => {
+    s.player.tree[n.id] = { status: 'researching', progress: 0, attempts: 1 };
+    const prog = PROGRAMMES.find((p) => p.id === n.agenda)!;
+    const inputs = { sci: { cap: SERIOUS_CAP, q: 1, qh: 1, qa: 1, s: sAI }, mIdeas: 1, kLine: 1, re: SAF_RE_ASK * HEADS_PER_LABOUR_UNIT, flop: prog.computeNeed * C_UNIT_FLOP_PER_DAY, aiRe };
+    const ctx = makeCtx(s);
+    const n0 = s.player.research.finished.length;
+    for (let d = 0; d < 4000 && s.player.research.finished.length === n0; d++) safResearchDay(s, ctx, [n.id], () => inputs);
+    return { rec: s.player.research.finished[n0], ctx };
+  };
+
+  // p_rig = 1 (and every AI idea a dud): the dud instrument passes on rigged readings and is adopted with est > truth, a
+  // corrupted-tool foothold on it; a human-run validation then measures what it really finds (far below what was reported).
+  {
+    const s = lab(1, 0.8);
+    force(s, 'safetyRe', 1, 0);
+    force(s, 'safetySci', 1, 0);
+    const { rec, ctx } = runProject(s, honey, 1, 1);
+    adoptFinishedResults(s, ctx);
+    const t = s.player.safety.items['T-HONEY'];
+    const fh = footholdsOf(s).find((f) => f.kind === 'corruptedTool');
+    check(rec?.outcome === 'result' && !!rec.rigged && rec.src === 'ai' && rec.tested.ai >= 1 && rec.tested.human === 0 && !!t?.rigged && t.est > t.truth + 0.2 && fh?.ref === 'T-HONEY' && fh.status === 'hidden',
+      'p_rig = 1: a dud instrument passes on rigged readings and is owned with its estimate above its truth; a hidden corrupted-tool foothold points at it; the result shows its ideas came from the AI',
+      rec ? `est ${f3(t?.est ?? NaN)} vs truth ${f3(t?.truth ?? NaN)}; ideas tried ${rec.tested.ai} AI / ${rec.tested.human} human; foothold ${fh?.id} → ${fh?.ref}` : 'no result');
+    const iv = internalVersion(s)!;
+    completeValidation(s, ctx.rng('safety'), s.time.day, { id: 'VJ-test', tool: 'T-HONEY', model: iv.id, progress: 1, by: 'player', day: s.time.day, human: true });
+    const m = t?.measured;
+    const p = t ? plantedRecall(s, trueRecall(s, t, iv)) : NaN;
+    const got = m ? m.found / m.n : NaN;
+    check(!!m?.human && Math.abs(got - p) <= 4 * Math.sqrt(Math.max(p * (1 - p), 0.01) / (m?.n ?? 1)) && (m?.job?.expected ?? 0) > got + 0.2,
+      'p_rig = 1: a human-run validation measures the rigged instrument at its truth, far below what its research reported',
+      `found ${m?.found} of ${m?.n} (truth's planted recall ${pct(p)}), believed ${pct(m?.job?.expected ?? NaN)}`);
+  }
+
+  // p_dud = 1: every idea the AI proposes on a threatening project is a dud; they read weak and the project gives up,
+  // "nothing found", with no posterior moved toward failure (SABREAD).
+  {
+    const s = lab(1, 0.8);
+    force(s, 'safetySci', 1, 0);
+    const post0 = { ...s.player.safety.agendas.AG08.posterior };
+    const inc0 = s.player.safety.incidents.length;
+    const { rec, ctx } = runProject(s, honey, 1, 0);
+    adoptFinishedResults(s, ctx);
+    readTamperLog(s, ctx);
+    const f = s.player.safety.findings[s.player.safety.findings.length - 1];
+    const post = s.player.safety.agendas.AG08.posterior;
+    const duds = s.player.research.tamper.filter((x) => x.job === 'safetySci' && x.outcome === 'uncaught').length;
+    check(rec?.outcome === 'gaveUp' && rec.tested.ai >= 3 && post.a === post0.a && post.b === post0.b && /nothing found/.test((findingRows(s).find((r) => r.id === f.id)?.title ?? '')) && f.ideas?.ai === rec.tested.ai
+      && duds > 0 && flagNum(s, 'covert.SAFSAB.sandbagged') === duds && s.player.safety.incidents.length === inc0 && !s.player.safety.items['T-HONEY'],
+      'p_dud = 1: a project of sandbagged ideas gives up "nothing found" with no failure posterior; the duds are hidden counts, not incidents; its record shows the AI\'s ideas failing',
+      rec ? `${rec.outcome} after ${rec.tested.ai} AI ideas tested; posterior ${post0.a}/${post0.b} → ${post.a}/${post.b}; ${duds} duds` : 'no result');
+  }
+
+  // Caught tampering: research logs the caught attempt (the reading stays honest, the candidate is not tried again) and
+  // safety lands exactly one internal incident per logged act (outcomes.ts).
+  {
+    const s = lab(1, 0.8);
+    force(s, 'safetyRe', 0, 1);
+    const ctx = makeCtx(s);
+    s.player.tree[honey.id] = { status: 'researching', progress: 0, attempts: 1 };
+    const prog = PROGRAMMES.find((p) => p.id === honey.agenda)!;
+    const inputs = { sci: { cap: SERIOUS_CAP, q: 1 }, mIdeas: 1, kLine: 1, re: SAF_RE_ASK * HEADS_PER_LABOUR_UNIT, flop: prog.computeNeed * C_UNIT_FLOP_PER_DAY, aiRe: 1 };
+    for (let d = 0; d < 4000 && !s.player.research.tamper.length; d++) safResearchDay(s, ctx, [honey.id], () => inputs);
+    const logged = s.player.research.tamper.length;
+    const cap = s.player.tree[honey.id].cap;
+    const seen = [cap?.test?.c, ...(cap?.cands ?? [])].filter((x) => x !== undefined);
+    const inc0 = s.player.safety.incidents.length;
+    const caught0 = covertRecord(s, 'SAFSAB').caught;
+    readTamperLog(s, ctx);
+    const inc = s.player.safety.incidents.slice(inc0);
+    readTamperLog(s, ctx);
+    check(logged === 1 && s.player.research.tamper[0].outcome === 'caught' && s.player.research.tamper[0].job === 'safetyRe' && seen.every((x) => x.rig !== true)
+      && inc.length === 1 && inc[0].exposure === 'internal' && covertRecord(s, 'SAFSAB').caught === caught0 + 1 && s.player.safety.incidents.length === inc0 + 1,
+      'caught tampering: one logged act lands one internal incident (read once), and the caught candidate\'s readings stay honest',
+      `${logged} logged; incident ${inc[0]?.apparent} sev ${inc[0]?.severity}; incidents ${inc.length} → ${s.player.safety.incidents.length - inc0}; caught ${caught0} → ${covertRecord(s, 'SAFSAB').caught}`);
+  }
+
+  // The previews read beliefs only: the believed threat of the next results does not move with the true traits.
   const bt0 = believedResultThreat(lab(1, 0));
   const bt1 = believedResultThreat(lab(1, 0.8));
-  check(bt0 === bt1, 'sabotage (SAFMECH): the lab\'s estimate of the threat of its next results reads its trait estimates, never the true traits', `believed threat ${f3(bt0)} (true AG08 threat ${f3(c.threat)})`);
+  check(bt0 === bt1, 'sabotage (SAFMECH): the lab\'s estimate of the threat of its next results reads its trait estimates, never the true traits', `believed threat ${f3(bt0)}`);
+
+  // Research reads the odds as state: no runtime import of safety/ (a type import is fine).
+  const src = readFileSync(join(HERE, '../../src/engine/v2/models/research.ts'), 'utf8');
+  const bad = src.split('\n').filter((l) => /^import (?!type )/.test(l) && /from '\.\.\/safety\//.test(l));
+  check(bad.length === 0, 'research has no runtime import of safety/ (the odds reach it as state)', bad.join(' | ') || 'none');
 }
 
 // ───────────── steering capability research: hidden costs in what adopted results carry, not in what the lab sees ─────────────

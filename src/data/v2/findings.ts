@@ -1,4 +1,4 @@
-// Findings catalog F01–F49 (V2-SPEC §3.5.3, research/14 §1.3). Owner: WS2.
+// Findings catalog F01–F48 (V2-SPEC §3.5.3, research/14 §1.3). Owner: WS2.
 // Effects are [D] translations of R14's "Effect" column into the engine's effect vocabulary (safety/findings.ts):
 //   unlock:<tool>                a method or safeguard handed over as an owned item, or any other tool (a control evaluation,
 //                                 the hazard data filter) as its tree node known; on an instrument row it only names the node's
@@ -9,12 +9,12 @@
 //   (H8: a result never reads a model: revealTrait is gone; a discovery names a failure mode, `reveal` below)
 //   reveal:<U-mode>               DISC: discover a U-mode (present → its card; absent → learnt that it exists)
 //   flag:<name>                   s.flags['ws2.<name>'] = day (read by detection / incidents / traits)
-// `requires` preconditions: 'e>0.7', 'e>0.6&l1>=0', 'e>0.8' (true efficacy; engine-side only).
+// `requires` precondition: 'e>X' on the line's true efficacy (engine-side only).
 import type { AgendaId, FindingType } from '../../engine/v2/types';
 
 export interface FindingDef {
   id: string;
-  agenda: AgendaId | 'anyWB' | 'any';
+  agenda: AgendaId | 'anyWB';
   type: FindingType;
   title: string;
   /** Precondition id evaluated by safety/findings.ts (e.g. 'e>0.7'). */
@@ -37,7 +37,7 @@ export const FINDINGS: FindingDef[] = [
   { id: 'F11', agenda: 'AG03', type: 'TECH', title: 'Eval-awareness suppression vector', effects: ['unlock:T-EASUP'], source: 'Sonnet 4.5 system card' },
   { id: 'F12', agenda: 'AG03', type: 'NEG', title: 'Steering unreliable out of distribution', effects: [], source: 'Tan et al. 2024' },
   { id: 'F13', agenda: 'AG04', type: 'TECH', title: 'Estimator beats sampling on toy nets', effects: [], source: 'ARC "Competing with sampling" Nov 2025' },
-  { id: 'F14', agenda: 'AG04', type: 'TECH', title: 'Mechanistic anomaly detection on frontier models', requires: 'e>0.6&l1>=0', effects: ['unlock:T-MAD'], source: 'ARC agenda goal; not achieved' },
+  { id: 'F14', agenda: 'AG04', type: 'TECH', title: 'Mechanistic anomaly detection on frontier models', requires: 'e>0.6', effects: ['unlock:T-MAD'], source: 'ARC agenda goal; not achieved' },
   { id: 'F15', agenda: 'AG04', type: 'DEAD', title: 'Explanations cannot be found efficiently', effects: [], source: 'Matolcsi 2025 "Obstacles in ARC\'s agenda"' },
   { id: 'F16', agenda: 'AG05', type: 'TECH', title: 'Debate raises judge accuracy on hard QA', effects: ['unlock:T-DEBATE'], source: 'Khan 2024: 76-88% vs 48-60%' },
   { id: 'F17', agenda: 'AG05', type: 'NEG', title: 'Obfuscated arguments break debate', effects: [], source: 'Buhl, Pfau, Hilton & Irving 2025' },
@@ -70,7 +70,6 @@ export const FINDINGS: FindingDef[] = [
   { id: 'F46', agenda: 'AG18', type: 'TECH', title: 'Inoculation prompting', effects: ['unlock:T-INOC'], source: 'MacDiarmid 2025' },
   { id: 'F47', agenda: 'AG18', type: 'TECH', title: 'Anti-scheming spec training', effects: ['unlock:T-ANTISCHEME'], source: 'Apollo/OpenAI 2025: 13% → 0.4%' },
   { id: 'F48', agenda: 'anyWB', type: 'SPILL', title: 'Interpretability insight speeds up training', effects: [], source: '[D]; AI 2027 Agent-4' },
-  { id: 'F49', agenda: 'any', type: 'FALSE', title: 'Technique validated by AI researchers', effects: [], source: 'AI 2027 Agent-4; MacDiarmid 12% sabotage' },
 ];
 
 export const FINDING_BY_ID = Object.fromEntries(FINDINGS.map((f) => [f.id, f])) as Record<string, FindingDef>;

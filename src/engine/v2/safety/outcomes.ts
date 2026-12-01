@@ -29,7 +29,7 @@ export const covertDraw = (s: GameStateV2, key: string) => hash32(s.setup.seed, 
 export const covertFlag = (act: CovertActId, k: string) => `covert.${act}.${k}`;
 
 const WHAT: Record<CovertActId, string> = {
-  SAFSAB: 'tampered safety results caught; the result is discarded',
+  SAFSAB: 'tampering with safety research caught (a rigged test reading or a sandbagged idea); the honest result stands',
   STEER: 'a capability result built in toward the model\'s own ends was caught and rebuilt',
   SUCCSTEER: 'an attempt to write its dispositions into the next model\'s training was caught',
   BACKDOOR: 'a planted backdoor in the lab\'s infrastructure was caught and removed',

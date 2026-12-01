@@ -1,7 +1,7 @@
 // M_world(G): the world's reference misalignment curve (design/npc/MISALIGNMENT.md §2; NPC-LABS.md §8a). Owner: NPC.
 //
 // One reference lineage per world: a base trained at capability G, then POSTS post-trainings at the reference recipe
-// (REFERENCE_POST), on the 2025 start suites with expert-human graders and the world's own edge weights and difficulty.
+// (REFERENCE_POST), on the 2025 start suites with expert-human graders and the world's own link strengths (links: w_e · k^a_e).
 // It runs the trait graph's pure functions through the state-free referenceEnv / referenceSignalLab (safety/traits.ts),
 // so it reads s.hidden and data constants only, never s.player. M_world(G) is the mean of the lineage's Mis over the
 // posts (the base-cycle mean, decision Q1). No RNG, nothing saved.

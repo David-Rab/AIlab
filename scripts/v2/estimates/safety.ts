@@ -1,6 +1,6 @@
 // Back-of-envelope estimates: safety rates (see scripts/v2/estimates.ts; design/estimates/MAP-A.md § safetyrates, E2s-report.md).
 // The model-organism probes of research/20 F, on ONE typical world (one newGame, never stepped: the medium tl-central
-// world with every edge weight at its prior mean w̄ and difficulty 1): one post-training run on the start model V0, built
+// world with every link draw at its prior mean w̄ and link factor k = 1): one post-training run on the start model V0, built
 // with the engine's own `postRunEnv` (the environment applyRunToTraits steps) and stepped once with `stepTraits`.
 // Arms: learned hacking (RL on cheap-grader coding suites) vs hacking prevented vs inoculated; capability RL at 10x;
 // anti-scheming; the oversight-conditional reward (S9); persistence of conditional traits through safety training
@@ -43,12 +43,11 @@ const withTraits = (s: GameStateV2, v: ModelVersion, x: TraitVector): AlignedVer
 /** Cut in the hack-induced rise: 1 − (inoculated − control) / (hacked − control). */
 const cut = (ctrl: number, hack: number, inoc: number) => (hack - ctrl > 1e-6 ? 1 - (inoc - ctrl) / (hack - ctrl) : NaN);
 
-/** The typical world: medium tl-central, edge weights at w̄, difficulty 1 (the median of the latent draw); every item the lab
+/** The typical world: medium tl-central, link draws at w̄, link factor k = 1 (the median of the medium level's draw); every item the lab
  *  owns (the start ones and every method) at its published strength: truth = estimate = the published value (R5b). */
 export function typicalWorld(): GameStateV2 {
   const s = newGame(defaultSetupV2({ world: 'tl-central', alignment: 'medium', seed: 1, tutorial: false }));
-  s.hidden.edgeWeights = Object.fromEntries(EDGES.map((e) => [e.id, e.wBar]));
-  s.hidden.difficultyMult = 1;
+  s.hidden.links = { k: 1, w: Object.fromEntries(EDGES.map((e) => [e.id, e.wBar])) };
   for (const d of SAFETY_ITEMS) if (d.kind === 'method') s.player.safety.items[d.id] ??= { ...publishedResult(d.id), id: d.id, version: 1, day: 0, built: { on: null, oom: 0 }, tested: { aiShare: 0, spot: 0, expected: 1, observed: 1 } };
   for (const t of Object.values(s.player.safety.items)) t.truth = t.est;
   return s;

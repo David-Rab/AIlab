@@ -11,7 +11,6 @@ const FIND = 'src/engine/v2/safety/findings.ts';
 const INC = 'src/engine/v2/safety/incidents.ts';
 const OUT = 'src/engine/v2/safety/outcomes.ts';
 const INV = 'src/engine/v2/safety/investigations.ts';
-const LOSS = 'src/engine/v2/safety/lossRisk.ts';
 const METH = 'src/engine/v2/safety/methods.ts';
 const SAFEG = 'src/engine/v2/safety/safeguards.ts';
 const SIGHT = 'src/engine/v2/safety/sightLimit.ts';
@@ -143,14 +142,6 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'safetyView.ts "Years of the table\'s expected unstopped covert acts counted as unfound footholds [D]."',
     notes: 'readout (A10). Feeds the believed loss-of-control readout, not the engine loss test.',
-  },
-  {
-    id: 'sfe.THETA_PRIOR',
-    ref: { kind: 'export', module: LOSS, symbol: 'THETA_PRIOR' },
-    value: [0.4, 0.3, 0.5], unit: 'exposure (centre, lo, hi)',
-    area: 'safety', layer: 'world', kind: 'designer', source: 'V2-SPEC (doomThreshold 0.40, U(0.30, 0.50))',
-    evidence: 'no tag; lossRisk.ts:41 "The published centre of what the world tolerates and the sampled range (data/world.ts: 0.40; U(0.30, 0.50))"',
-    notes: 'readout. A7: copy of the data/world.ts doom-threshold prior (V2-SPEC states it). Array order = centre, lo, hi.',
   },
   // ───────────────────────── methods.ts ─────────────────────────
   {
@@ -695,13 +686,6 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
     value: 0.3, unit: 'weight of a correlated second tool',
     area: 'safety', layer: 'world', kind: 'designer', source: 'V2-SPEC §3.5.6', notes: 'A8c: spec states d1 + 0.3 x d2 x (1 - d1).',
     evidence: 'no tag; detection.ts:153-154 "combine as d1 + 0.3·d2·(1 − d1) + …" (§3.5.6 spec pointer)',
-  },
-  {
-    id: 'sfe.detection.falseMask',
-    ref: { kind: 'inline', file: DET, anchor: 'coverageOf(t, trait) > 0) return 0.5;' },
-    value: 0.5, unit: 'fraction (masked share)',
-    area: 'safety', layer: 'world', kind: 'untagged',
-    evidence: 'no tag; detection.ts:217 "they mask (×0.5) instead of detecting"',
   },
   {
     id: 'sfe.detection.obsSigma',
