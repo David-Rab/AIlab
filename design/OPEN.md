@@ -60,6 +60,11 @@ Owner: the balance session. Its live list is [bal/RECAP-2026-11-27.md](bal/RECAP
 | Per-timeline horizon law (built, unused) | Parked (raise only if M4 shows it blocks calibration) | bal/FIXC-TRANSLATION.md §6 |
 | Idea diminishing returns within a project (R2.4 option D) | Parked (raise only if M4 shows it blocks calibration) | BAL-TASKS.md; bal/STAGE1-DESIGN.md |
 | Registry housekeeping: 9 comment/code mismatches (§B), 12 duplicated constants (§C), closure-held effects (§D), target re-triage (§E), one-offs (§F); the B6 target discussion | Parked | bal/B5-QUESTIONS.md; bal/B6-PREP.md |
+| Data and training calibration movers (DATA-TRAINING, calibration session; measure before judging): (1) eval timing without the 7/14/21-day floor and with tokens scaled by the model's horizon, RefBot SC dates were a knife edge; (2) the stream's pool share = its useful cap (about 9-20%, was a fixed 15%); (3) the fQ drag is gone: RefBot bases from 2026 gain +0.08 to +0.11 OOM; (4) the reference compute split's synthetic share folded into experiments (56%, was 35%); (5) copyright exposure now priced on the true web (about 107T, not 270T); (6) does the data wall bind in the 2030s with the 100T web growing 7%/yr and kappa 2 | Later (calibration) | DATA-TRAINING.md §9–10; data/R1-sources.md |
+| Licence price per token ($2B per T tokens, placeholder), below the about $22B/T implied by the Bartz settlement (a damages figure) | Decide [D] | DATA-TRAINING.md §9 (R1 c); data/R1-sources.md |
+| kappa = 2 (synthetic rephrasings per unit of real text; P10 adds 2 per unit), users' words weight 0.2 and web growth 7%/yr (Epoch range 0-10%) | Decide [D] (kappa); the others sourced | DATA-TRAINING.md §9 (R1 b); data/R1-sources.md |
+| Physical-world data (robots, wet labs) for PHYS and BIO: the post-ASI bottleneck, grows at physical rates, cannot be synthesised | Later | DATA-TRAINING.md §9 |
+| Rephrasing compute (about 100 H100e at the start) is neither charged nor shown as a line; the stock's tooltip mentions it. Charge it if it ever matters | Parked | DATA-TRAINING.md §9 (T5b leftovers) |
 
 ## NPC labs
 

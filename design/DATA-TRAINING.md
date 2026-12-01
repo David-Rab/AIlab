@@ -1,199 +1,151 @@
-# Data, evals, amplify and continual learning (spec draft for review)
+# Data, evals, amplify and continual learning
 
-Status: approved 2026-12-01 (designer: direction in session, decisions E1, D3, D4 in §9). Build log: §10.
-Read at master 366f24b0. Mechanism maps it rests on: C:\tmp\dataspec\A-data-mechanics.md (data),
-B-training-evals-stream.md (evals, amplify, stream), C-datawall.md (measured data wall, RefBot, tl-central and tl-slow).
+Status: built (branch dataspec, tasks T1–T7, cleanup T8); waiting for the checkpoint run. Decisions in §9, build log in §10.
+Sources for the data numbers: [data/R1-sources.md](data/R1-sources.md). This text replaces MODEL-V3 §4.5–4.6, §9 and §10.
 
-Rule for every part: it must work in every era — early (2023–25), the data wall, automated research, ASI and after.
-A constant that is really a 2025 snapshot is a bug (memory: game spans to ASI).
+Rule for every part: it works in every era (early, the data wall, automated research, ASI and after). A constant that is
+really a 2025 snapshot is a bug.
 
 ---
 
-## 0. Why
+## 0. What changed and why
 
-| Area | Today (code) | Problem |
+| Area | Before | Now |
 |---|---|---|
-| Evals | Work ÷ capacity, but each suite has a staff cap (4 / 10 / 15) and AI labour only frees people: minimum 7 / 14 / 21 days at any AI level. Rollouts are always one-hour tasks. | Frozen 2025 numbers. In 2032 a superhuman AI lab still waits two weeks, and an eval of a model that works for a month costs the same tokens as in 2025. Unlike every other job in the game. |
-| Amplify | A separate action with a fixed RL budget (0.15 × base FLOP), ignores the post-training budget choice. Default pool share 0.3 reads as a fixed cost. | A second, rigid copy of post-training. The bot never uses it. |
-| Continual learning | A fixed 15% of the training pool, taken off the top, for any model. Draws its tokens from the pretraining portfolio. | The player can't set it. Cost doesn't scale with the model, and nothing limits it to what's useful. |
-| Data | 5 asset kinds × 9 domains × quality, licence tiers by domain, three quality terms, filters as slice edits. The "finite" web is a constant 270T nobody depletes. Passive synthetic data grows the stock 311T → ~5,000T by 2028. | Heavy and doesn't matter: in RefBot games (central, slow) no base ever lost a bit of capability to repetition; the bot never touches a data action. |
+| Evals | Staff caps per suite, minimum 7 / 14 / 21 days at any AI level, one-hour rollouts always. | An eval is ordinary work: AI labour speeds it up, and long-horizon models cost more tokens to test. |
+| Amplify | A separate action with its own fixed budget. | A grader choice on a post-training run. |
+| Continual learning | A fixed 15% of the pool off the top. | A share the player sets, limited by how much fresh experience there is. |
+| Data | 5 asset kinds × 9 domains × quality, tiers, filters, a "finite" web nobody depleted, synthetic data growing the stock to thousands of T. | One text stock and three levers. |
 
----
+The old data system was heavy and did not matter: in RefBot games no base ever lost capability to repetition.
 
 ## 1. Evals: ordinary work
 
-An eval suite is a job like any other: work on the evals need plus inference compute, plus a little engineer time.
+A suite is work on the safety research engineers' "evals" need plus inference compute plus a little engineer time.
 
-- **Work**: research-engineer team-weeks per depth (unchanged: basic 4, full 20, deep 45 staff-weeks). It runs on the
-  safety research engineers' 'evals' need in the player's order, and **AI labour raises its rate the way it raises
-  other safety work** (the safety labour CES). No per-suite staff cap, no "frees people but not shorter" rule. Several
-  suites share the need in queue order.
-- **Compute**: rollouts × tokens per rollout × the evaluated model's FLOP per token, from the safety line (unchanged).
-  **Tokens per rollout scale with the model's time horizon**: a benchmark that measures a horizon h needs tasks around
-  h long, so tokens per rollout = tokens per task-hour × the model's believed h50 (hours) × `EVAL_SPAN` [D, ≈1], floor
-  one hour. Believed h50 = the version's last measured horizon, else the forecast of its run (never the hidden truth).
-  A new constant `EVAL_TOKENS_PER_HOUR`, separate from the AI-staff costing constant it shares today (that one stays,
-  so Stage 1 labour numbers don't move).
-- **Engineers**: harness work on the build queue (unchanged).
-- **Depth**: rollouts per benchmark (noise ∝ 1/√rollouts) and elicitation (unchanged).
-- **External evaluators**: their own fixed human team (`EXT_EVAL_STAFF`, unchanged). This stays a human bottleneck on
-  purpose: outside review is policy friction, and its length is the price of an external report [E1].
-- **The release gate** (safety framework depth) and auto-evaluate (re-test after 30 days or a 0.25 OOM change) are
-  unchanged.
+- **Work**: staff-weeks per depth (basic 4, full 20, deep 45). AI labour raises the rate the way it does for other
+  safety work. No per-suite staff cap and no minimum duration. Suites share the need in queue order; a new suite's
+  estimate waits behind the unfinished ones.
+- **Compute**: rollouts × tokens per rollout × the model's FLOP per token. Tokens per rollout = tokens per task-hour ×
+  the model's believed 50% time horizon in hours (at least one hour) × `EVAL_SPAN` (1 [D]). "Believed" = the last measured
+  horizon, else the forecast; never the hidden truth.
+- **External evaluators**: a fixed human team (`EXT_EVAL_STAFF`) on purpose: outside review is policy friction, and its
+  length is the price of an external report [E1].
+- Depth (rollouts, elicitation), the release gate and auto-evaluate are unchanged.
 
-Result across eras: early, a suite takes weeks because people are few; late, AI labour makes it short in work but
-long-horizon models make it expensive in compute.
+Early, a suite takes weeks because people are few; late, AI labour makes the work short but long-horizon models make
+the compute expensive.
 
-## 2. Amplify: a post-training option
+## 2. Amplify: a grader choice
 
-Amplify (iterated distillation and amplification, discovery P18) becomes a **grader choice on a post-training run**:
-"graded by a teacher" (the lab's best model) instead of the standard graders.
+Amplify (iterated distillation and amplification, P18) is the "Graders" row on a post-training run: **Standard** or
+**Teacher (Amplify)**, the teacher being the best full version on the chosen base.
 
-- Same design as any post-training run: the RL budget (light / standard / heavy as a share of the base's training
-  FLOP, so it scales with model size), the environment focus, the pool share slider. Its gain follows the same RL
-  curve, so the preview shows when more budget stops helping (the curve's ceiling).
-- Starts from a full version (a distilled student can't be amplified, as today).
-- Safety: misalignment pressure from the run's own RL share (not a fixed 0.15) and the ×1.1 compounding per cycle,
-  as today.
-- Removed: the `idaCycle` action, `IDA_RL_SHARE`, its own default pool share, setup and operations constants.
+- Same run as any post-training: RL budget light / standard / heavy as a share of the base's FLOP, pool share, setup.
+  The gain follows the same RL curve. Needs P18 and a full model on the base; a distilled student cannot be amplified.
+- Safety: the run's own RL share drives misalignment pressure, and traits compound ×1.1 per cycle.
+- The old `idaCycle` action and its constants are gone. RefBot never amplifies.
 
-## 3. Continual learning: a rate the player sets, capped by fresh experience
+## 3. Continual learning: a share the player sets, limited by fresh data
 
-A stream keeps one version learning in place. Each week it does a little continued pretraining and an RL refresh
-(unchanged), on **fresh** tokens.
+A stream keeps one version learning in place: each week a little continued pretraining and an RL refresh, on fresh tokens.
 
-- **Rate**: the player sets the stream's share of the training pool with the same slider as a run. The stream is a
-  pool claimant like any run (scaled with the others when the pool is over-asked), not a fixed 15% off the top.
-- **Useful cap**: learning without new data only repeats. The stream's useful compute per day is
-  6 × model parameters × fresh tokens per day × (1 + its RL : pretraining ratio). Compute above the cap is not taken
-  (it stays in the pool). So cost scales with model size (bigger model, more FLOP per token learned), and the cap
-  grows with use.
-- **Fresh tokens per day** = consumer usage the data policy allows (§4.3) + the lab's own AI staff work (internal
-  agent trajectories are the lab's own data, no policy needed). Early, with few users and no AI staff, the stream is
-  small; late, with huge internal agent use, it can be large.
-- Its tokens are new by definition: no draw from the pretraining stock, no repetition penalty.
-- The preview shows the gain per month and "useful up to X% of the pool today".
-- Removed: `STREAM_POOL_SHARE`, the fixed off-the-top share, the stream's portfolio draw.
+- **Share**: set with the same slider as a run (`setStreamShare`). The stream is a pool claimant like a run; when the
+  pool is over-asked, runs and stream scale together.
+- **Useful cap**: learning without new data only repeats, so the stream takes at most 6 × the model's active parameters ×
+  fresh tokens per day ÷ (1 − q), where q is the RL part of its mix. Anything above stays in the pool. The cap grows with
+  model size and with use.
+- **Fresh tokens per day**: users' turns the data policy allows (the full conversation: their words and the replies,
+  ×(1 + 295/441)) plus the lab's own AI staff work (all AI staff × 2000 h/yr × output tokens per work-hour; internal
+  agent trajectories are the lab's own data, D4). Few users and no AI staff early: a small stream (about 9% of the pool at
+  the start). Late, with huge internal agent use: large.
+- No draw from the stock, no repetition penalty. The Runs panel shows the share, "useful up to X% of the pool today" and
+  the gain a month.
 
-## 4. Data: one stock, details where they matter
+## 4. Data: one stock, three levers
 
-![Data flow](diagrams/DT1.png)
 
-```mermaid
-flowchart LR
-  WEB[Public web<br/>world stock, grows slowly] --> S
-  LIC[Licences<br/>cash → tokens] --> S
-  SYN[Synthetic<br/>compute + teacher] --> S
-  USE[Consumer usage<br/>× data policy] --> S
-  USE --> F
-  AGT[Own AI staff work] --> F
-  S[Text stock<br/>effective tokens] --> BASE[Pretraining a base<br/>repetition if tokens > stock]
-  F[Fresh experience<br/>tokens per day] --> CL[Continual learning cap]
-  EXP[Expert human data<br/>cash] --> SUITE[RL environment suites<br/>per family: specialisation]
-```
+The player sees one number, the **text stock** S (effective tokens), and has three levers: the **data policy**
+(none / standard / broad use of consumer users' data), **licences** (buy text) and the **hazard filter** (a toggle on
+the base).
 
-### 4.1 The text stock
+### 4.1 The stock
 
-One number: **effective tokens** S = Σ over sources of tokens × worth. A base needs D = N × tokens-per-parameter;
-if D exceeds S it repeats, with the existing Muennighoff law (up to ~4 epochs nearly free, beyond ~16 worthless).
-That repetition term is the only data term in G. Readout on the blueprint: "data wall: this base uses D of S
-(x epochs), capability lost y". The Data panel shows S by source and its growth.
+**S = real text × (1 + κ) × P21's worth**, where real text = public web + licensed text + 0.2 × users' words.
 
-Sources:
+- **Public web**: about 100T of quality-adjusted text in mid-2024 (Villalobos et al. 2024), growing 7%/yr (Epoch's
+  assumption, range 0–10%). The same for every lab; reading does not deplete it, so it gives no edge and sets when the
+  wall arrives.
+- **Licensed text**: cash, one price per token ($2B per T [D]), delivered after 60 days. The web copyright licence is a
+  separate legal deal.
+- **Users' words**: what consumer users type, kept under the data policy, counts at 0.2 (the web's quality
+  adjustment). Business and API customers' data is off-limits. Model replies feed no stock; they only feed continual
+  learning (§3).
+- **Rephrasings**: automatic. A small model (the lab's cheapest) rewrites real text, and the stock holds up to κ times
+  as many rephrased tokens as real ones (κ = 2 [D]; P10, the synthetic data flywheel, adds 2). The compute is small
+  (about 100 H100e at the start) and neither charged nor shown as a line; the stock's tooltip mentions it. Rephrasings
+  carry the writer's traits (the base imitates them at their share of the draw, κ/(1 + κ)).
+- P21 (data efficiency) multiplies the whole stock.
 
-| Source | How | Worth per token | Notes |
-|---|---|---|---|
-| Public web | free, the same world stock for every lab | 1 (the reference) | Grows slowly over time [R1: source the rate]. Reading doesn't deplete it; every lab has it, so it gives no edge: it sets when the wall arrives. |
-| Licences | cash, one price per token, delivered after a delay | w_lic [D, >1: curated text] | No domain tiers. The web licence (copyright) stays as it is: a legal deal, not tokens. |
-| Synthetic | a compute line + a teacher model | grows with the teacher, capped (P10 raises the cap) | **Saturates**: one teacher's data repeats its knowledge, so its effective tokens follow the same repetition form against a diversity scale tied to the teacher [R1]. This is the long-run escape from the wall and the one place with real detail. |
-| Consumer usage | live consumer products × the data policy (none / standard / broad) | w_use [D] | Privacy and trust trade-off, as today. Business and API customers' data is off-limits (their contracts), as today. |
+Start: S about 411T. The base draws its tokens from the sources in proportion to their part of S.
 
-### 4.2 Quality
+### 4.2 The data wall
 
-Counted once, as worth per token in S. The separate quality term in G (`fQ`) and `Q_REF` go. The **quality filter
-becomes a pretraining idea** (a recipe efficiency gain, as filtering is in the literature), not a per-asset property.
-P21 (data efficiency) keeps multiplying every token's worth.
+A base needs D = parameters × tokens per parameter. If D ≤ S nothing is lost. Beyond that it repeats, with the
+Muennighoff law (up to about 4 epochs nearly free, beyond about 16 worthless). That repetition term is the only data
+term in G. The blueprint and the Data panel read "uses D of S (x passes), capability lost y". There is no separate
+quality term (`fQ` is gone).
 
-### 4.3 Specialisation
+### 4.3 What else reads data
 
-Only through RL environment suites (unchanged: per family, fidelity, transfer to domains). The pretraining domain mix
-and the specialisation it gave (s_d,data, `ALPHA_DATA`, `SPEC_CAP`, `REF_SHARE`, mix presets, `REFBOT_DATA_SHARES`)
-go. The per-domain field on builds stays for research ideas' domain effects only.
+- **Specialisation** comes only from RL environment suites (per family). The pretraining domain mix is gone; expert
+  human data belongs to each suite.
+- **AI-related share of the training data** (safety signal S5) is per source (`AI_SOURCE_FRAC`).
+- **Hazard filter**: one toggle on the base. BIO and CYBER −0.2433 OOM; the open-weights safeguard 0.5.
+- **U01** (subliminal trait transfer) presence has no data term.
+- Research: codeMath and scienceData are removed; multimodal stays (it gates product tools, P06, P22) without its
+  preset unlock; P10 has no prerequisite.
 
-### 4.4 Things that read domains today, with their direct replacement
+### 4.4 Later
 
-- **AI-related share of the training data** (safety signal S5): per source instead of per domain. Web, licensed and
-  synthetic use the AI-related share their 2025 mixes give today (computed once), usage uses its own share; the
-  value at the start is unchanged.
-- **Hazard filter**: one toggle on the base. Effect as measured today: BIO and CYBER −0.26 OOM, and the
-  open-weights safeguard 0.5. No slice edits.
-- **Expert human data**: owned by each suite (its hours and fidelity), out of the pretraining portfolio.
-
-### 4.5 Removed
-
-Domain mix per asset and per base, licence tiers by domain, per-asset quality, `fQ` and `Q_REF`, the quality filter
-as a toggle, the slice draw, `inheritsTraits` (never read), the research nodes that only unlock mix presets
-(codeMath, scienceData, multimodal) [D3], the passive synthetic share as a hidden default (synthetic becomes
-a compute line the player sets, default 0 for a new lab; RefBot sets it).
-
-### 4.6 Later (OPEN.md)
-
-Physical-world data (robots, wet labs) for PHYS and BIO: the post-ASI bottleneck, grows at physical rates, can't be
-synthesised. Not in this round.
+Physical-world data (robots, wet labs) for PHYS and BIO: the post-ASI bottleneck. See OPEN.md.
 
 ---
 
-## 5. Research task first (R1)
+## 5. RefBot
 
-Primary sources only (memory: primary sources). One Sonnet-high agent, ~60 min, output a short source note:
-1. Growth of the public text stock per year (Villalobos et al. 2024 and Epoch's updates), and whether AI-written text
-   changes its worth.
-2. How much synthetic data is worth as it grows: rephrasing (Maini et al. 2024), phi-4, accumulate-vs-replace
-   (Gerstgrasser et al. 2024), model collapse (Shumailov et al. 2024), any result on diminishing value of more
-   synthetic tokens from one teacher. Goal: the diversity scale's form and size, or "no source" (then [D]).
-3. Licensed data worth and price per token (any public deal sizes).
+- **Stream**: sets its share to the stream's useful cap.
+- **Data**: before a base it reads the stock. If the base would repeat, it prices the licences that bring it to 4 / 2 / 1
+  passes against the capability recovered, ((10^ΔOOM − 1) × the run's compute cost), and buys the best that is worth
+  the price, is affordable and leaves at least 5 quarters of runway. One round per base; it waits for delivery and never
+  shrinks the base. It never touches the data policy or the hazard filter.
+- It never amplifies.
 
----
+## 6. Checks
 
-## 6. Calibration and bots
+Constructed cases (no played games): `scripts/v2/evals.ts` (duration falls with AI labour, tokens double with the horizon,
+external unchanged), `effective.ts` (teacher-graded run costs b × base FLOP, gain on the RL curve), `idle.ts` (stream =
+min(share × pool, cap), cap doubles with parameters, no fresh tokens → no stream, over-ask scales together), `data.ts`
+(S = real × (1 + κ), D ≤ S loses nothing, repetition follows Muennighoff, hazard filter, P21, users' words 0.2),
+`signals.ts` (S5 per source, S6 0), `botdata.ts` (the bot's licence rule).
 
-- Expected movers: the eval floor going (RefBot's eval timing moved SC dates before, a known knife edge), `fQ` going
-  (today −0.08 to −0.11 OOM from 2026), synthetic saturating (the wall may start binding in the late 2020s or 2030s).
-- **RefBot must manage data** once the wall can bind: set the synthetic line and licences from the blueprint's
-  data-wall readout (fix the bot, not the rules). It must also set the stream rate and may use amplify.
-- Calibration is a session with the designer after the build, not part of the tasks.
+## 7. Calibration movers
 
-## 7. Checks (good-tests rules: constructed cases, no played games in quick)
+Calibration is a session with the designer. What moved (rows in OPEN.md): eval timing without the floor, the stream
+share equal to its cap, the fQ drag gone (RefBot bases from 2026 +0.08 to +0.11 OOM), the reference split's synthetic share
+folded into experiments (56%), copyright exposure priced on the true web, and whether the wall binds in the 2030s.
 
-- Evals: duration falls as AI labour on the evals need rises; tokens per rollout double when the believed h50 doubles;
-  external suites unchanged.
-- Amplify: a teacher-graded post run with budget b costs b × base FLOP; its gain is on the RL curve.
-- Stream: compute taken = min(share × pool, cap); cap doubles with params at equal fresh tokens; zero fresh tokens
-  → zero stream.
-- Data: S sums the sources; a base with D ≤ S loses nothing, D = 4S loses about what Muennighoff gives; synthetic
-  tokens' effective count flattens.
-- Removed checks rewritten, not deleted silently: the EV duration checks, the stream-share lint, the data.ts suite.
+## 8. Not yet regenerated
 
-## 8. Tasks (each its own worktree; Sonnet high unless named)
-
-| # | Task | Notes |
-|---|---|---|
-| R1 | Sources for §5 | before T5 |
-| T1 | Evals as ordinary work (§1) | engine + data + checks |
-| T2 | Amplify as a post-training grader (§2) | engine, safety traits, UI action, glossary |
-| T3 | Continual learning rate and cap (§3) | engine, pool, UI slider, bot |
-| T4 | Data: remove domains and quality terms, direct replacements (§4.2–4.5) | Opus high, reason (c): touches capability, safety signal S5, suites, saves |
-| T5 | Data: stock, web growth, synthetic saturation, wall readout (§4.1) | after R1 and T4 |
-| T6 | Data panel and blueprint readout (UI) | good-ui; after T5 |
-| T7 | RefBot: data, stream, amplify | after T3, T5 |
-| T8 | Cleanup: dead code, glossary, OPEN.md, docs (MODEL-V3 §4.5–4.6, §9, §10 point here) | last |
+`save.ts` SCHEMA_REV, fixtures, golden files and the uitest runs are done at the checkpoint.
 
 ## 9. Decisions (designer, 2026-12-01)
+
 
 - **E1 yes**: external evaluators stay a fixed human team (outside review as policy friction).
 - **D3 yes**: remove the three research nodes that only unlock data mix presets (codeMath, scienceData, multimodal).
 - **D3 amended (designer, 2026-12-01)**: the multimodal node stays (it also gates product tools, P06 and P22); only its preset unlock goes. codeMath and scienceData are removed.
-- **U01 (designer, 2026-12-01)**: subliminal trait transfer's presence is again raised by synthetic data, now ×(1 + 0.5 × the base's synthetic share relative to the old preset's), up to ×1.5 (built in T5).
+- **U01 (designer, 2026-12-01)**: subliminal trait transfer's presence is again raised by synthetic data, now ×(1 + 0.5 × the base's synthetic share relative to the old preset's), up to ×1.5 (built in T5). Superseded: T8 removed the link (the synthetic share is now κ/(1+κ) for every lab, which would have raised U01 ×1.5 for everyone); U01 has no data term.
 - **D4 yes**: the lab's own AI staff work counts as fresh experience for continual learning (§3).
 
 - **R1 decisions (designer, 2026-12-01, from design/data/R1-sources.md)**:
@@ -239,8 +191,8 @@ Primary sources only (memory: primary sources). One Sonnet-high agent, ~60 min, 
 | T5b stock follow-ups | dt-stock2 | Sonnet high | done; rephrasings automatic and untracked (S = real x (1 + kappa), real = web + licensed + 0.2 x users' words), no synthetic split line, no generate-data job, writer = cheapest model, stream counts users' turns raw; note C:/tmp/dataspec/T5b.md |
 | T5b | dt-stock2 | Sonnet high | merged c91da348; S = real × (1+κ) × P21, start S 411T; writer = cheapest model; open: the reference synthetic compute share (21–28%) now idle; rephrasing cost display only (~100 H100e) |
 | split fold | dataspec (lead) | — | 98f24c13: synthetic share → experiments, DAY0_EXPERIMENT_SHARE 0.56 |
-| T6 Data panel | dt-ui | Sonnet high | running |
+| T6 Data panel | dt-ui | Sonnet high | merged; one stock tile, wall readout, sources card; no data toggle on the blueprint (one home) |
 | T7 RefBot | dt-bot | Sonnet high | merged; stream share = useful cap; licences bought by value ((10^Δ − 1) × run compute cost vs price; 4/2/1-pass sizes), runway ≥ 5 quarters, one round per base; never shrinks the base |
-| T8 cleanup, then checkpoint (ask designer) | | | waiting |
+| T8 cleanup | dt-clean | Sonnet high | done: U01 data link removed (it would have raised U01 x1.5 for every lab), dead registry rows and glossary regenerated, docs rewritten; then the checkpoint (ask designer) |
 
 Merge plan: each task branch merges into `dataspec`; one checkpoint run (asked first) before `dataspec` → master.

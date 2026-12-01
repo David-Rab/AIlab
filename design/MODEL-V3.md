@@ -187,6 +187,8 @@ A new post-training run on an old base embodies today's RL and alignment ideas (
 
 ### 4.5 Distillation
 
+> Superseded by [DATA-TRAINING.md](DATA-TRAINING.md) (distillation itself is unchanged, but the student data and the data stock follow the one stock there). Kept as history; do not build from the text below.
+
 Student design: size N_s, distillation tokens, data (teacher outputs, synthetic). **G_student** follows the
 distillation scaling law (Busbridge et al. 2025) as a function of teacher G, student size and tokens [R20 C4]; it
 cannot exceed the teacher. Anchor: DeepSeek-R1 distilled students reach ≈90% (32B), 70% (7B), 35% (1.5B) of the
@@ -194,6 +196,8 @@ teacher's hard-math score, and on one 32B base distillation beat large-scale RL 
 learning, §11.2).
 
 ### 4.6 Continual learning (later idea)
+
+> Superseded by [DATA-TRAINING.md](DATA-TRAINING.md) (continual learning is built there: its own pool share, capped by fresh experience). Kept as history; do not build from the text below.
 
 A stream keeps RL running on a deployed version: RL FLOP flows daily, gains follow §4.2, and evals go stale (§10).
 
@@ -391,6 +395,8 @@ Three roles in capabilities and safety (as now): engineers (software for everyth
 
 ## 9. Data assets (owned)
 
+> Superseded by [DATA-TRAINING.md](DATA-TRAINING.md) (one text stock, three levers, no domain mix or quality per asset). Kept as history; do not build from the text below.
+
 | Kind | How you get it | Notes |
 |---|---|---|
 | Public web | free, shared by all labs, finite | Epoch stock estimates [R20 A3]; repetition penalties |
@@ -405,6 +411,8 @@ repetition and quality.
 ---
 
 ## 10. Evaluations as work
+
+> Superseded by [DATA-TRAINING.md](DATA-TRAINING.md) (evals are ordinary work: AI labour speeds them, tokens scale with the model's horizon). Kept as history; do not build from the text below.
 
 An eval suite is a task: research engineers and engineers (work) + inference compute (tokens on benchmark and agent
 tasks). Deeper suites cost more and measure with less noise; independent evaluators add elicitation. Results are
