@@ -12,7 +12,7 @@ import type { GameStateV2, InstrumentKind, ModelVersion, OwnedItem, TraitId } fr
 import { INSTRUMENT_KIND_LABEL, instrumentKind, instrumentName, instrumentReads, instruments, reliability } from './instruments';
 import { methodQRange, ownedMethods } from './methods';
 import { TECHNIQUE_BY_ID } from '../../../data/v2/techniques';
-import { measuredOom } from './oversight';
+import { measuredOom } from '../core/oversight';
 import { instrumentReliability } from './safetyReadouts';
 import { sightAt } from './sightLimit';
 import { canValidate, humanRun, jobDaysLeft, jobEngineers, liveJobs } from './validation';

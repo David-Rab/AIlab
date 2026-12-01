@@ -3,7 +3,6 @@
 import { clamp } from '../../../rng';
 import type { EventDefV2, GameStateV2 } from '../../types';
 import { addCoverup, COVERUP_DISCOVERY_ODDS } from '../coverups';
-import { escapeResolved } from '../../safety/footholds';
 import { whistleOddsYear } from '../../security/security';
 import { L, P, ch, ev, pv, requestOnly } from '../kit';
 import { approvalPush, approvalScaled, PUBLIC } from '../../world/public';
@@ -52,7 +51,7 @@ export const SAFETY_EVENTS: EventDefV2[] = [
         s.player.security.hunt = 'loud';
         if (ctx.rng('events').chance(clamp(0.5 + 0.1 * (s.player.security.wsl - 3), 0.2, 0.9))) {
           delete s.player.security.loose;
-          escapeResolved(s, ctx.day, 'captured');
+          s.player.security.huntEnd = 'captured'; // safety's next step resolves the copy's foothold
           ctx.log('alert', 'The escaped copy was found and shut down.', 4);
         }
       }),
@@ -61,7 +60,7 @@ export const SAFETY_EVENTS: EventDefV2[] = [
         addCoverup(s, 'an escaped model copy', COVERUP_DISCOVERY_ODDS + 0.2, 120);
         if (ctx.rng('events').chance(clamp(0.25 + 0.1 * (s.player.security.wsl - 3), 0.05, 0.7))) {
           delete s.player.security.loose;
-          escapeResolved(s, ctx.day, 'captured');
+          s.player.security.huntEnd = 'captured'; // safety's next step resolves the copy's foothold
         }
       }),
       ch('Disclose', ['disclose', 'safety'], (s) => pv([], [L('alignment', 0.5, 'the world hunts with you'), L('approval', approvalScaled(s, PUBLIC.discloseChoice), 'honesty is noticed')]), (s, ctx) => {
@@ -69,7 +68,7 @@ export const SAFETY_EVENTS: EventDefV2[] = [
         approvalPush(s, ctx, PUBLIC.discloseChoice, 'You disclosed');
         if (ctx.rng('events').chance(0.5)) {
           delete s.player.security.loose;
-          escapeResolved(s, ctx.day, 'captured');
+          s.player.security.huntEnd = 'captured'; // safety's next step resolves the copy's foothold
         }
       }),
     ],

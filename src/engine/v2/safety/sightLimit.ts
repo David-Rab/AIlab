@@ -11,7 +11,7 @@
 // (trueSightLimit) is engine-only, for endings and analysis.
 import { CRITICAL_TRAITS } from '../../../data/v2/traits';
 import { internalVersion, measuredLOf } from '../models/labs';
-import { measuredOom } from './oversight';
+import { measuredOom } from '../core/oversight';
 import type { GameStateV2, ItemId, ModelVersion, OwnedItem, TraitId } from '../types';
 import { hash32 } from '../core/rng';
 import { clamp01 } from './common';

@@ -146,7 +146,7 @@ export interface RunHack {
 // its 2025 graders (expert-written tests, rubrics and reviewers), a policy below its graders' level. Once the policy
 // outgrows its graders, tasks whose grader was sound for a weaker policy stop being sound: the grader's catch of an
 // exploit hidden in a solution falls with the capability gap like a monitor's (Engels et al. 2025, arXiv 2504.18530
-// [P]: Backdoor Code, the guard spotting a flaw hidden in code, 10% at a 400-Elo gap; the one rule safety/oversight.ts
+// [P]: Backdoor Code, the guard spotting a flaw hidden in code, 10% at a 400-Elo gap; the one rule core/oversight.ts
 // gapFactor already uses for monitors and human review, checked there against Greenblatt 2023's 62% at 1 OOM). So
 //   x'_f = 1 − (1 − x_f) · F(gap),  F = gapFactor (1 at no gap, (0.10/0.85)^(gap ÷ 6.8 OOM)),
 // equal to x_f while the policy is below its graders (every 2025 run). Direction and size check: Wen et al. 2024 (arXiv

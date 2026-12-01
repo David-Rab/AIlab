@@ -28,7 +28,6 @@ import { DEEP_LOOK, LOOK_DEPTH, LOOK_INCIDENT, LOOK_TAMPER_BETA } from '../../..
 import { TRAIT_BY_ID } from '../../../data/v2/traits';
 import { noteHiddenGoal } from './tell';
 import type { BlindSpotId, DeepLook, FootholdKind, GameStateV2, Incident, InstrumentKind, LookChange, LookTrigger, LookWhy, ModelVersion, SystemCtx, ToolFamily, TraitId } from '../types';
-import { safetyLabour } from '../departments/workfit';
 import { internalFleets } from '../departments/agents';
 import { clamp01, versionById } from './common';
 import { alignOf, alignOfMaybe } from './align';
@@ -39,6 +38,7 @@ import { FOOTHOLD_ACT } from './footholds';
 import { DISAGREE_REF, lookFinds } from './blindSpots';
 import { SABOTEUR_TRAITS, lookTamper } from './covert';
 import { jobAiShare } from './workPackage';
+import { staffLane } from './inputs';
 import { resetSafAllocation, safAllocation } from './lineProjects';
 import { actSite, siteActs } from './actTable';
 import { BELIEF } from './safetyView';
@@ -183,7 +183,7 @@ export const lookOrder = (s: GameStateV2): DeepLook[] => orderLooks(openLooks(s)
 /** Engineer-days of look work a day by `engineers` (as served) with `computeServed` (0–1) of the compute it asked: × the
  *  safety experiments' AI labour multiplier (model v3 E2: AI labour is the same input as the engineers). */
 export function lookDailyWork(s: GameStateV2, engineers: number, computeServed: number): number {
-  return Math.max(0, engineers) * safetyLabour(s).exp.m * clamp01(computeServed);
+  return Math.max(0, engineers) * staffLane(s, 'SAF_EXP').m * clamp01(computeServed);
 }
 
 /** Each look's engineers and compute share, in the given order, from the pool the 'cases' need got (`people` engineers,

@@ -1,5 +1,5 @@
 // Shared helpers for the safety modules (V2-SPEC §3.5). Owner: WS2.
-// Engine-side only: several helpers read truth (efficacy); capability for oversight is in safety/oversight.ts (model
+// Engine-side only: several helpers read truth (efficacy); capability for oversight is in core/oversight.ts (model
 // v3 E6: OOM of effective compute, no research multiplier). UI code reads safety/view.ts selectors instead.
 import { gV0, levelOfG } from '../core/capScale';
 import { bestPlayerVersion } from '../models/labs';
@@ -43,16 +43,6 @@ export function flagNum(s: GameStateV2, name: string, dflt = 0): number {
 }
 export function setFlag(s: GameStateV2, name: string, v: number | boolean | string) {
   s.flags[`ws2.${name}`] = v;
-}
-
-/** G penalty (OOM) the next post-run should pay (a foothold removal, footholdDetection.ts). Models reads and consumes it. */
-export function pendingRunPenalty(s: GameStateV2): number {
-  return flagNum(s, 'runPenalty');
-}
-export function consumeRunPenalty(s: GameStateV2): number {
-  const p = flagNum(s, 'runPenalty');
-  if (p) setFlag(s, 'runPenalty', 0);
-  return p;
 }
 
 /** A live model of the lab uses latent reasoning (a known fact of the player's own choices, no hidden λ2; DL3). */

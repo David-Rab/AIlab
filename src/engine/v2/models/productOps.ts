@@ -10,7 +10,7 @@ import { buildWaitNew, LAUNCH_TW, pendingLaunch, queueBuild } from '../departmen
 import { bookCash } from '../finance/ledger';
 import type { ActionDef, Channel, CostLine, Deployment, EngineSystem, GameStateV2, ModelVersion, PriceStance, RestraintLevel, SystemCtx } from '../types';
 import { RESTRAINT_LEVELS } from '../../../data/v2/restraint';
-import { newProductRestraint, productRestraintOf, productWatcher, setProductWatcher } from '../safety/restraint';
+import { newProductRestraint, productRestraintOf, productWatcher, setProductWatcher } from '../core/restraint';
 import { hypothetical, previewDeployments, type EditPreview, type MarketBase } from '../worldfx/productView';
 import { inheritGoing } from '../worldfx/mix';
 import { RECIPE_LEAK_SHARE } from '../production/diffusion';

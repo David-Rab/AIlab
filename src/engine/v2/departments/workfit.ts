@@ -17,7 +17,7 @@
 //   safety     SAF_EXP / SAF_IDEAS on the safety package through the same functions; Trusted to AI t is the share of
 //              the work handed to AI (handedLabour: A = t·a; t = 1 is the capabilities case exactly; model v3 E2)
 // Nothing here reads pm, the level bridge, the knot tables or a reference path.
-import { LOCKDOWN_SLOWDOWN, lockdownOn, staffControlOn } from '../safety/safeguards';
+import { LOCKDOWN_SLOWDOWN, lockdownOn, staffControlOn } from '../core/safeguards';
 import {
   ASSIST, CHIP_HOURS_PER_YEAR, COGNITIVE_WORK, COPY_TOKENS_PER_S, COVER, FTE_HOURS_PER_YEAR, H80_OVER_H50, HORIZON_BETA,
   MILESTONE_COVER, PEAK_FLOPS, refDelta, SPEED_CAP, S_WIN, TASTE_LIMIT_MEDIAN, INTERNAL_TOKENS_PER_WORK_HOUR, TOP_SD,
@@ -40,7 +40,7 @@ import { decimalYear } from '../core/time';
 import { internalFx, tokEff } from '../worldfx/serving';
 import { decodeUtilNow } from '../models/stacks';
 import { agentSplitShare, agentVersion, jobWorkShare, monitorVersion } from './agents';
-import { useControl } from '../safety/oversight';
+import { useControl } from '../core/oversight';
 import type { DomainId, GameStateV2, ModelVersion, ProdParams, TimelineWorld, VersionBuild } from '../types';
 
 const LIVE = (v: ModelVersion) => v.status !== 'retired' && v.status !== 'rolledBack';

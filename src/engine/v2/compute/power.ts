@@ -4,7 +4,6 @@ import { OM_RATE, POWER_PRICE, SOURCES } from '../../../data/v2/deals';
 import type { ComputeSplit, Day, EngineSystem, GameStateV2, LabId, PowerGrid, Site } from '../types';
 import { ensureWs3 } from '../finance/ext';
 import { labCore } from '../models/labs';
-import { hiddenComputeH } from '../safety/footholds';
 import { allocOf, emptySplit, SPLIT_KEYS } from '../departments/split';
 import { treatyCap } from '../world/chinagov';
 
@@ -86,7 +85,7 @@ export const computeOnlineSystem: EngineSystem = {
   run(s) {
     ensureWs3(s);
     const online = computeOnlineOf(s);
-    const hidden = hiddenComputeH(s);
+    const hidden = s.player.safety.hiddenH100e; // safety's output of yesterday's step
     s.player.computeOnline = hidden > 0 ? Math.max(0, online - hidden) : online;
   },
 };

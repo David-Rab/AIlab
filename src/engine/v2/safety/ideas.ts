@@ -5,17 +5,17 @@
 //   P27 aarAuto (+ P27_AAR.fitOom in workfit.ts)     the safety AI labour of research lines (lineProjects.ts)
 //   F44 aarFindingOom (model v3 E14)                 the safety model's fit on the benchmarked agendas' lines (lineProjects.ts)
 //   AG17's harness (workfit.ts ag17HarnessOom, E14)  the safety package's SAF_* fit from AG17's science teams
-import { LOCKDOWN_COLLUSION_MULT, lockdownOn } from './safeguards';
+import { LOCKDOWN_COLLUSION_MULT, lockdownOn } from '../core/safeguards';
 import { COPY_COLLUSION } from '../../../data/v2/features';
 import { F44_AAR, P14_STEER, P15_OVERSIGHT, P27_AAR } from '../../../data/v2/safetyIdeas';
 import { TRAIT_ORDER } from '../../../data/v2/traits';
-import { safetyLabour } from '../departments/workfit';
+import { staffLane } from './inputs';
 import { internalVersion } from '../models/labs';
 import { sameLineage } from './stop';
 import type { AgendaId, GameStateV2, ModelAlign, OwnedItem, TraitId } from '../types';
 import { adopted, clamp01, flag } from './common';
 import { combineTools, familyPenalty } from './detection';
-import { measuredOom, versionOom } from './oversight';
+import { measuredOom, versionOom } from '../core/oversight';
 import { believedMask, coverageOf, familyOf, instrumentStrength, instruments, programmeOf } from './instruments';
 import { agentVersion } from '../departments/agents';
 import { type AlignedVersion } from './align';
@@ -87,7 +87,7 @@ export const NO_AI_OVERSIGHT: AiOversight = { A: 0, collusion: false, Aeff: 0, c
 /** P15 on a suite hardening pass today (1, 1 without P15 or without safety work handed to AI). */
 export function aiOversight(s: GameStateV2): AiOversight {
   if (!adopted(s, 'P15')) return NO_AI_OVERSIGHT;
-  const A = safetyLabour(s).exp.A;
+  const A = staffLane(s, 'SAF_EXP').A;
   if (A <= 0) return NO_AI_OVERSIGHT;
   const critic = agentVersion(s, 'safetyRe');
   const policy = internalVersion(s);

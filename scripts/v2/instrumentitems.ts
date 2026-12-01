@@ -14,7 +14,7 @@ import { adoptFinishedResults } from '../../src/engine/v2/safety/results';
 import { instruments, reliability } from '../../src/engine/v2/safety/instruments';
 import { ITEM_MAX, adoptItem, startTruth } from '../../src/engine/v2/safety/items';
 import { completeValidation, plantedRecall, trueRecall } from '../../src/engine/v2/safety/validation';
-import { versionOom } from '../../src/engine/v2/safety/oversight';
+import { versionOom } from '../../src/engine/v2/core/oversight';
 import type { FinishedSafetyResult, GameStateV2, RngLike } from '../../src/engine/v2/types';
 import { check, finish } from './lib';
 

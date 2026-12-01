@@ -12,7 +12,7 @@ import { versionById } from './labs';
 import { nodeKnown } from './tree';
 import { PROJECT_BY_ID } from '../../../data/v2/tree';
 import { flopPerToken } from '../departments/workfit';
-import { newProductRestraint, productItems, productWatcher, watchTerms } from '../safety/restraint';
+import { newProductRestraint, productItems, productWatcher, watchTerms } from '../core/restraint';
 
 
 /** Products customers buy (external, paid). */

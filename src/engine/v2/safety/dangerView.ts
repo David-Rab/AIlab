@@ -18,7 +18,7 @@
 // model that sets it, the footholds the lab knows of, and the control layer's tax (E6).
 // SR-03: both danger readouts are the believed act table's trait rows (actTable.ts actSite + siteActs), so this view and
 // the SAFETY act table cannot drift.
-import { controlOn, labControlSetting, staffControlOn } from './safeguards';
+import { controlOn, labControlSetting, staffControlOn } from '../core/safeguards';
 import { AGENT_USES } from '../../../data/v2/agents';
 import { ACTS, type ActId } from '../../../data/v2/danger';
 import { HUMAN_REVIEW_L } from '../../../data/v2/oversight';
@@ -32,7 +32,7 @@ import { believedLowest, controlView, exposureTerms } from './control';
 import { BELIEF } from './safetyView';
 import { footholdView } from './footholdDetection';
 import { lossOfControlRisk, unstoppedHarmPerYear, type LossRisk } from './lossRisk';
-import { controlProtocol, oversightGap, type ControlReadout } from './oversight';
+import { controlProtocol, oversightGap, type ControlReadout } from '../core/oversight';
 
 /** Restricted status scales opportunity (sites.ts siteOf), and usage and revenue (revenue.ts) by the same 0.3; misuse
  *  reach follows that usage (RD-P10, sites.ts misuseReach); F6e: the Restrict context preview reads it. */

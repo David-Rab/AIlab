@@ -25,7 +25,7 @@ import { SECTORS } from '../../src/data/v2/sectors';
 import { deserialize } from '../../src/engine/v2/core/save';
 import { applyEdit } from '../../src/engine/v2/models/productOps';
 import { monitorOverhead } from '../../src/engine/v2/models/products';
-import { productSafeguardOverhead } from '../../src/engine/v2/safety/safeguards';
+import { productSafeguardOverhead } from '../../src/engine/v2/core/safeguards';
 import { offerHoursIn, ratioChoice, type MarketWork, type Tier } from '../../src/engine/v2/worldfx/choice';
 import { levelOfCover, levelQuantile } from '../../src/engine/v2/worldfx/levels';
 import { worldMix } from '../../src/engine/v2/worldfx/mix';

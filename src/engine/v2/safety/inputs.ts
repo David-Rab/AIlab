@@ -3,7 +3,7 @@
 // compute online, the player's policies) comes through `safetyInputs`; safety imports nothing from those parts for it.
 // Event logs are owned by their writer; safety keeps a cursor (last entry id read, `SafetyDept.cursors`) and never edits
 // a list. `readLogs` advances the cursors: call it once per pass that consumes the new entries.
-import type { AdoptedResult, Day, FinishedEval, FinishedRun, FinishedSafetyResult, GameStateV2, StaffLanes, TamperRecord } from '../types';
+import type { AdoptedResult, Day, FinishedEval, FinishedRun, FinishedSafetyResult, GameStateV2, StaffLane, StaffLaneSlot, StaffLanes, TamperRecord } from '../types';
 
 export interface SafetyInputs {
   day: Day;
@@ -26,6 +26,9 @@ export interface SafetyInputs {
   /** Tampering research recorded in safety projects' tests (R6). */
   newTamper: TamperRecord[];
 }
+
+/** One AI staff lane as departments published it today (SPEC-HARM §2.11: safety never calls the work functions). */
+export const staffLane = (s: GameStateV2, slot: StaffLaneSlot): StaffLane => s.player.staffLanes.lanes[slot];
 
 const since = <T extends { id: number }>(log: T[], cursor: number): T[] => {
   let i = log.length;

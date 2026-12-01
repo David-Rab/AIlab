@@ -24,7 +24,7 @@ import { believedPenaltyParts, combineTools, familyPenalty } from './detection';
 import { footholdsOf, isActive, lineageOf } from './footholds';
 import { aiRdShare, usageOf } from './acts';
 import { coverageOf, familyOf, instruments, programmeOf, reliability } from './instruments';
-import { measuredOom, versionOom } from './oversight';
+import { measuredOom, versionOom } from '../core/oversight';
 import { classifierStrength, containment, gatekeeperRelative } from './safeguardItems';
 import { misalignmentBand, misalignmentEstimate } from './traits';
 import { misalignment } from '../core/traitGraph';

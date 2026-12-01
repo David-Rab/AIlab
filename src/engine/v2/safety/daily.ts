@@ -15,6 +15,7 @@ import { readAdoptedResults, readTamperLog, rollFleetCovert, writeSabotageOdds }
 import { releaseReadings, runtimeMonitoring } from './detection';
 import { adoptFinishedResults } from './results';
 import { footholdsStep } from './footholdDetection';
+import { hiddenComputeH } from './footholds';
 import { frameworkOf, refreshFramework } from './framework';
 import { rollEscape, rollSiteActs, tickTimers } from './incidents';
 import { markRead, safetyInputs } from './inputs';
@@ -107,10 +108,11 @@ export function tellTheWorld(s: GameStateV2, ctx: SystemCtx): void {
   tickTimers(s, ctx);
 }
 
-/** 9. Outputs: the end check (takeover exposure per candidate) and today's control, true and believed; tomorrow's
- *  sabotage odds for research's tests. */
+/** 9. Outputs: the end check (takeover exposure per candidate) and today's control, true and believed; the hidden compute
+ *  the compute system subtracts tomorrow; tomorrow's sabotage odds for research's tests. */
 export function outputs(s: GameStateV2): void {
   storeControl(s);
+  s.player.safety.hiddenH100e = hiddenComputeH(s);
   writeSabotageOdds(s);
 }
 

@@ -7,16 +7,17 @@
 // a restraint passed as an argument changes the stop without touching state.
 // Guards: safety/stop.ts, incidents.ts restraint builders. Cost: no sim; one newGame cloned + 3 world newGames for the
 // level map, < 3 CPU-s; tier quick.
-import { setStaffControl } from '../../src/engine/v2/safety/safeguards';
+import { publishLanes } from '../../src/engine/v2/departments/staffLanes';
+import { setStaffControl } from '../../src/engine/v2/core/safeguards';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { AG05_OVERSIGHT, ENGELS_400, MONITOR_CATCH_BASE, OOM_PER_400_ELO } from '../../src/data/v2/oversight';
 import { LEVEL_KNOTS } from '../../src/data/v2/calibration';
 import { defaultSetupV2, newGame } from '../../src/engine/v2/core/init';
-import { labourOf, resetSafetyLabour, resetWorkContext } from '../../src/engine/v2/departments/workfit';
+import { labourOf } from '../../src/engine/v2/departments/workfit';
 import { agentsView } from '../../src/engine/v2/departments/agentActions';
 import { gOfLevel, gV0, levelKnotsG, levelOfG } from '../../src/engine/v2/core/capScale';
-import { controlProtocol, oversightGap, useControl, versionOom } from '../../src/engine/v2/safety/oversight';
+import { controlProtocol, oversightGap, useControl, versionOom } from '../../src/engine/v2/core/oversight';
 import { NO_RESTRAINT, stop, type StopRestraint, type StopParts, type WatcherPart } from '../../src/engine/v2/safety/stop';
 import { BELIEF, TRUTH, type SafetyView } from '../../src/engine/v2/safety/safetyView';
 import { HUMAN_REVIEW } from '../../src/data/v2/danger';
@@ -39,7 +40,7 @@ function cloneVersion(s: GameStateV2, from: ModelVersion, id: string, over: Part
   pushVersionCopy(s, v, from.id);
   return v;
 }
-const reset = (s: GameStateV2) => { resetWorkContext(s); resetSafetyLabour(s); };
+const reset = (s: GameStateV2) => { publishLanes(s); };
 
 /** H4: the stop function at a constructed internal place: a view with given inputs (levels true; legibility, probe,
  *  containment, reach as stated), one monitor watching `watched` of the work, no humans, no spot-checks. */

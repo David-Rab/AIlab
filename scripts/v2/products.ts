@@ -40,7 +40,7 @@ import { COLLUSION_TRAITS } from '../../src/data/v2/features';
 import { catchOf, deploymentRows, rollSiteActs } from '../../src/engine/v2/safety/incidents';
 import { watchStrength } from '../../src/engine/v2/safety/acts';
 import { NO_RESTRAINT, stop } from '../../src/engine/v2/safety/stop';
-import { newProductRestraint, productWatcher, setStaffWatcher } from '../../src/engine/v2/safety/restraint';
+import { newProductRestraint, productWatcher, setStaffWatcher } from '../../src/engine/v2/core/restraint';
 import { TRUTH } from '../../src/engine/v2/safety/safetyView';
 import type { Deployment, GameStateV2, ModelVersion, SectorId, TraitId } from '../../src/engine/v2/types';
 import { applyRevenue, revenueReadout, servingPool } from '../../src/engine/v2/worldfx/revenue';

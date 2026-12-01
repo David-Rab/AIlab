@@ -24,8 +24,8 @@
 // Rivals and China serve their own designs (model v3 F1, actors/rivalModel.ts): FLOP per token 2·N_active of their base,
 // fit their G. Nothing here reads a relative serve cost, the research-speed multiplier M or the level bridge for prices, costs or
 // coverage.
-import { controlOn } from '../safety/safeguards';
-import { newProductRestraint, productItems } from '../safety/restraint';
+import { controlOn } from '../core/safeguards';
+import { newProductRestraint, productItems } from '../core/restraint';
 import {
   ATTENDED_AI_SHARE, BUSINESS_TOKENS, CHAT_WORK, CONSUMER_MKT, CONTROL_LAYER_DG, LINEUP, WIN_SHARE_FRACTION,
   SAFEGUARD_DG, SECTOR_REF, SECTOR_WORK, type TokenProfile,

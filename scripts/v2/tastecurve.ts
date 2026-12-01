@@ -16,12 +16,13 @@
 //   own calibration precedent (workTypes.ts CAL2-T) puts G_V0 = 27.627 at the AIFM progress of V0's date (2025.445), i.e.
 //   EC = G - 27.627 + EC(2025.445). That is the primary mapping ("date"). Because the presets place SC at different G (ai2027 30.15,
 //   fast 31.25) than Eli's AI2027-SC EC, a second mapping per preset aligns the SC milestones ("sc"): EC = EC_SC + (G - gSC).
+import { publishLanes } from '../../src/engine/v2/departments/staffLanes';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { flowStats, lineRate, linePool, stagesOf } from '../../src/engine/v2/models/research';
 import { TREE } from '../../src/data/v2/tree';
-import { resetWorkContext, teamTaste, tasteLimitOf, workContext } from '../../src/engine/v2/departments/workfit';
+import { teamTaste, tasteLimitOf, workContext } from '../../src/engine/v2/departments/workfit';
 import { agentVersion } from '../../src/engine/v2/departments/agents';
 import { newBotGame } from './botgame';
 
@@ -109,7 +110,7 @@ function gameCurve(world: 'tl-central' | 'tl-fast', gs: number[], computeScale: 
   const z = 0; // 0 SD = the lab's average human (the old Strong team; team quality tiers were removed in L8)
   return gs.map((g) => {
     v.G = g;
-    resetWorkContext(s);
+    publishLanes(s);
     const wc = workContext(s);
     const q = teamTaste(z, wc.sdAI, wc.sAI, m2b, 1, tl);
     const qFull = teamTaste(z, wc.sdAI, 1, m2b, 1, tl);

@@ -16,8 +16,8 @@
 // in full (every pair + a few repeats); quick 31 seeds (every mask once, mixed fixtures).
 // E4: the pacing limits are per-tick invariants; the spam fires the same crises each day, so one seed already sees ~30
 // crises (check: > 50 in all); 3 seeds in full.
-import { setStaffControl } from '../../src/engine/v2/safety/safeguards';
-import { newProductRestraint } from '../../src/engine/v2/safety/restraint';
+import { setStaffControl } from '../../src/engine/v2/core/safeguards';
+import { newProductRestraint } from '../../src/engine/v2/core/restraint';
 import { storeEndCheck } from '../../src/engine/v2/safety/control';
 import { unlockItem } from '../../src/engine/v2/safety/items';
 import { publishedStrength } from '../../src/data/v2/safetyItems';

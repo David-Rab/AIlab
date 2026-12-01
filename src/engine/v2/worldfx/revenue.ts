@@ -33,7 +33,7 @@
 // ×(1 + X): the partner's cloud customers, X × its own on each model, ranked in the queue at what they earn the lab after
 // the partner's fee. They stay out of rationing and the buyer shares.
 // Gov and trusted contract lump sums arrive through events/actions (WS4), not here.
-import { productSafeguardOverhead, productUsageMult } from '../safety/safeguards';
+import { productSafeguardOverhead, productUsageMult } from '../core/safeguards';
 import { REGIONS, SECTORS } from '../../../data/v2/sectors';
 import { CHAT_BETA, CONSUMER_MKT } from '../../../data/v2/serving';
 import { CHIP_HOURS_PER_YEAR } from '../../../data/v2/workTypes';

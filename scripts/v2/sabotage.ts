@@ -10,7 +10,8 @@
 //   up with nothing found; caught acts are incidents); steering puts a hidden cost (CoT pressure → obfuscation) into adopted capability results
 //   while capability, estimates and predicted beliefs are unchanged; successor steering raises the pull only when uncaught; caught acts become incidents; the safety fleet's
 //   copies count in the internal scale.
-import { setStaffControl } from '../../src/engine/v2/safety/safeguards';
+import { publishLanes } from '../../src/engine/v2/departments/staffLanes';
+import { setStaffControl } from '../../src/engine/v2/core/safeguards';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ACTS, COVERT_ANCHOR, COVERT_ANCHOR_X, COVERT_IDS, STEER_S4, type CovertActId } from '../../src/data/v2/danger';
@@ -20,7 +21,7 @@ import { WORK_TYPES } from '../../src/data/v2/workTypes';
 import { defaultSetupV2, newGame } from '../../src/engine/v2/core/init';
 import { makeCtx } from '../../src/engine/v2/core/loop';
 import { deserialize } from '../../src/engine/v2/core/save';
-import { resetWorkContext } from '../../src/engine/v2/departments/workfit';
+
 import { HEADS_PER_LABOUR_UNIT, completeAdoption, freshCap, isCapProject, isSafetyProject, newCandidate, outputTraits, safResearchDay, stagesOf, tamperOdds } from '../../src/engine/v2/models/research';
 import { latestBaseFlop } from '../../src/engine/v2/models/stacks';
 import { safetyAgentVersion } from '../../src/engine/v2/safety/agents';
@@ -57,7 +58,7 @@ const setAll = (s: GameStateV2, x: number, L?: number) => {
     alignOf(s, v.id).blindSpots = [];
     if (L !== undefined) atLevel(v, L);
   }
-  resetWorkContext(s);
+  publishLanes(s);
 };
 /** A fixture without its own covert history (M5: the fixtures regenerated on the merged code carry RefBot's covert-act
  *  records and footholds; these tests count acts from a clean record, as on the pre-E7 fixtures they were written on). */
@@ -123,7 +124,7 @@ const f3 = (x: number) => x.toFixed(3);
   const byL: Record<number, Record<CovertActId, number>> = {};
   for (const L of [4, 7, 10, 13]) {
     atLevel(v, L);
-    resetWorkContext(s);
+    publishLanes(s);
     const r = {} as Record<CovertActId, number>;
     for (const a of COVERT_IDS) r[a] = ACTS[a].cadence === 'item' ? itemTerms(s, v, a, 0.5, 8).attempts : dayTerms(s, v, a, 1).attempts;
     byL[L] = r;
@@ -137,7 +138,7 @@ const f3 = (x: number) => x.toFixed(3);
   // Daily acts: the AI share of R&D (r) and the internal copies.
   const few = clone(s);
   few.player.split.routine *= 0.001; few.player.split.frontier *= 0.001;
-  resetWorkContext(few);
+  publishLanes(few);
   const vf = few.player.models.versions.find((x) => x.id === v.id)!;
   const dLo = dayTerms(few, vf, 'BACKDOOR', 1);
   const dHi = dayTerms(s, v, 'BACKDOOR', 1);
@@ -149,7 +150,7 @@ const f3 = (x: number) => x.toFixed(3);
   const arm = (ctlOn: boolean, share = 1) => {
     const c = clone(s);
     setStaffControl(c, ctlOn ? 'defer10' : 'off');
-    resetWorkContext(c);
+    publishLanes(c);
     return itemTerms(c, c.player.models.versions.find((x) => x.id === v.id)!, 'STEER', share, 8);
   };
   const off = arm(false);
@@ -174,7 +175,7 @@ const f3 = (x: number) => x.toFixed(3);
     if (v.build) v.build.dg += 6;
     setSafetyAgents(s.player.split, 0.3);
     resetSafAllocation(s);
-    resetWorkContext(s);
+    publishLanes(s);
     s.player.policies.publishSafety = 'none';
     return s;
   };
@@ -316,7 +317,7 @@ const f3 = (x: number) => x.toFixed(3);
   const bad = fixture('day900.json');
   // E17: STEER keeps E7's κ (0.395, its own anchor), so a fully disposed fleet (x = 1) is the test again (E16 used 0.4).
   for (const v of bad.player.models.versions) { alignOf(bad, v.id).traitsTrue.SCHEME = 1; alignOf(bad, v.id).traitsTrue.POWER = 1; alignOf(bad, v.id).traitsTrue.PROXY = 1; alignOf(bad, v.id).blindSpots = []; }
-  resetWorkContext(bad);
+  publishLanes(bad);
   const honest = trial(clean, 'B-0').eff;
   const N = 400;
   let steered = 0;
@@ -363,7 +364,7 @@ const f3 = (x: number) => x.toFixed(3);
 {
   const s = fixture('day400.json');
   for (const v of s.player.models.versions) { alignOf(s, v.id).traitsTrue.SUCC = 1; alignOf(s, v.id).blindSpots = []; atLevel(v, 12); }
-  resetWorkContext(s);
+  publishLanes(s);
   const ctx = makeCtx(s);
   const pull = successorPull(s);
   // The mechanism, one act per outcome. An act's fate is a pure function of (seed, run key) and its terms, so pick the
@@ -414,7 +415,7 @@ const f3 = (x: number) => x.toFixed(3);
 {
   const s = fixture('day400.json'); // monitors still catch a third at day 400 (day 900: ≈ 2%)
   for (const v of s.player.models.versions) { alignOf(s, v.id).traitsTrue.SCHEME = 1; alignOf(s, v.id).traitsTrue.POWER = 1; alignOf(s, v.id).blindSpots = []; atLevel(v, 12); }
-  resetWorkContext(s);
+  publishLanes(s);
   const ctx = makeCtx(s);
   const inc0 = s.player.safety.incidents.length;
   const u0 = Number(s.flags['ws2.uncaughtInternal'] ?? 0);
@@ -452,7 +453,7 @@ const f3 = (x: number) => x.toFixed(3);
   s.player.policies.trustedToAI = 1;
   setSafetyAgents(s.player.split, 0.6);
   resetSafAllocation(s);
-  resetWorkContext(s);
+  publishLanes(s);
   check(internalScale(s) > before, 'internal scale: the safety fleet\'s copies join the internal agents\' (E5\'s N)', `${f3(before)} → ${f3(internalScale(s))}`);
 }
 
