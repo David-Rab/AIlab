@@ -870,7 +870,7 @@ function completePretrain(s: GameStateV2, ctx: SystemCtx, run: TrainingRun, rec:
       id: `B${nb}`, name: `${PLAYER_MODEL_FAMILY}-${nb}`, day: s.time.day, startDay: run.startDay, flop: pre.flop, params: pre.params, tokens: pre.tokens,
       gPre: pre.gPre, ePre: pre.ePre, design: d, sD: pre.sD, epochs: pre.bg!.epochs,
       fpt: pre.fpt, monitorability: pre.monitorability, signals: clampSignals(pre.signals!),
-      lineage: `L-player-${nb}`, traitsTrue: { ...m.bases[0].traitsTrue }, uModes: [], // placeholder: applyBaseToLineage sets them from the draw's synthetic teachers
+      lineage: `L-player-${nb}`, traitsTrue: { ...m.bases[0].traitsTrue }, blindSpots: [], // placeholder: applyBaseToLineage sets them from the draw's synthetic teachers
       nm: run.nm ?? reserveBaseName(s, run.forecast?.mid),
     };
   } else {
@@ -878,7 +878,7 @@ function completePretrain(s: GameStateV2, ctx: SystemCtx, run: TrainingRun, rec:
     b = {
       ...parent, id: `B${nb}`, name: `${parent.name}c`, day: s.time.day, startDay: run.startDay, flop: pre.flop, tokens: pre.tokens,
       gPre: pre.gPre, ePre: pre.ePre, parentBaseId: parent.id, ...(pre.epochs !== undefined ? { epochs: pre.epochs } : {}),
-      traitsTrue: { ...parent.traitsTrue }, uModes: [...parent.uModes], sD: { ...pre.sD }, signals: { ...(parent.signals ?? {}) },
+      traitsTrue: { ...parent.traitsTrue }, blindSpots: [...parent.blindSpots], sD: { ...pre.sD }, signals: { ...(parent.signals ?? {}) },
     };
     const cn = run.nm ?? (parent.nm ? continuedName(s, parent.nm) : undefined);
     if (cn) b.nm = cn;
@@ -888,7 +888,7 @@ function completePretrain(s: GameStateV2, ctx: SystemCtx, run: TrainingRun, rec:
   m.bases.push(b);
   run.resultId = b.id;
   logFinishedRun(s, run, b.id);
-  applyBaseToLineage(s, ctx, run, b); // WS2 hook: new lineage traits and U-modes (§3.4.4, §3.5.5); continued: step the lineage (ω 0.5)
+  applyBaseToLineage(s, ctx, run, b); // WS2 hook: new lineage traits and blind spots (§3.4.4, §3.5.5); continued: step the lineage (ω 0.5)
   if (src.from === 'design') ctx.log('research', `Base model ${b.name} finished pretraining.`, 2, b.id, 'runDone');
   else ctx.log('research', `Continued pretraining: ${b.name}.`, 1, b.id, 'runDone');
 }
@@ -941,7 +941,7 @@ export function logFinishedRun(s: GameStateV2, run: TrainingRun, resultId: strin
 }
 
 /** WS2 trait hooks for a finished post/distill/IDA run (§3.5.4). An IDA cycle (P18) is WS2's applyIdaCycle on the
- *  teacher's traits (ω 0.4, misalignment × 1.1); applyRunToTraits still sets its masks, U-modes and beliefs. */
+ *  teacher's traits (ω 0.4, misalignment × 1.1); applyRunToTraits still sets its masks, blind spots and beliefs. */
 function afterVersion(s: GameStateV2, ctx: SystemCtx, run: TrainingRun, v: ModelVersion, idaTeacher?: ModelVersion) {
   logFinishedRun(s, run, v.id);
   applyRunToTraits(s, ctx, run, v);

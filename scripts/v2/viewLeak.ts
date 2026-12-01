@@ -1,5 +1,5 @@
 // Safety rework H3 (design/safety/SPEC-HARM.md 2.4; src/engine/v2/safety/safetyView.ts): the belief view reads no hidden truth, the truth view does.
-// Guards: perturbing EVERY hidden value (true traits, masks, undiscovered U-modes, true levels and labour, true tool efficacy and false validation,
+// Guards: perturbing EVERY hidden value (true traits, masks, blind spots, true levels and labour, true tool efficacy and false validation,
 //   hidden footholds, the world's tolerance) leaves unchanged (1) every BELIEF view reading, (2) the believed act table of every site (product,
 //   internal fleet, internal lane) and (3) the loss-of-control risk and control readout; and the TRUTH view's exposure and act table DO change
 //   (so the check can fail). Cost: 2 fixtures x one perturbed copy x all sites, ~3 CPU-s. Tier: quick, full.
@@ -69,7 +69,7 @@ function perturb(s: GameStateV2): GameStateV2 {
   for (const v of p.player.models.versions) {
     const al = alignOf(p, v.id);
     for (const k of TRAIT_IDS) { al.masks[k] = { BB: 0.9, COT: 0.9, WB: 0.9 }; al.traitsTrue[k] = Math.min(1, al.traitsTrue[k] + 0.3); }
-    al.uModes = [...new Set([...al.uModes, ...(['U03', 'U05', 'U08'] as const)])];
+    al.blindSpots = [...new Set([...al.blindSpots, ...(['B-TEST', 'B-INT'] as const)])];
     v.Lg += 2;
     v.G += 0.8;
     const dg = v as ModelVersion & { domainDg?: Partial<Record<DomainId, number>> };

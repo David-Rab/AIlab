@@ -46,7 +46,7 @@ const scheming = (L = 12, extra: Partial<Record<'SUCC' | 'SAND', number>> = {}) 
   const s = fixture('day400.json');
   for (const v of s.player.models.versions) {
     alignOf(s, v.id).traitsTrue.SCHEME = 1; alignOf(s, v.id).traitsTrue.POWER = 1; alignOf(s, v.id).traitsTrue.SUCC = extra.SUCC ?? 0; alignOf(s, v.id).traitsTrue.SAND = extra.SAND ?? 0;
-    alignOf(s, v.id).uModes = [];
+    alignOf(s, v.id).blindSpots = [];
     atLevel(v, L);
   }
   resetWorkContext(s);
@@ -109,7 +109,7 @@ const uncaught = (s: GameStateV2, act: 'BACKDOOR' | 'HIDCOMP', v: ModelVersion, 
   // Sabotage of safety research: a FALSE finding is a corrupted-tool foothold (the masking technique).
   const s = newGame(defaultSetupV2({ seed: 6, alignment: 'medium' }));
   const v = s.player.models.versions[0];
-  alignOf(s, v.id).uModes = [];
+  alignOf(s, v.id).blindSpots = [];
   alignOf(s, v.id).traitsTrue.SAND = 0.5; alignOf(s, v.id).traitsTrue.SCHEME = 0.5;
   s.player.policies.trustedToAI = 1;
   if (v.build) v.build.dg += 6;

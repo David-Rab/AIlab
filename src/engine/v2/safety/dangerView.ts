@@ -11,7 +11,7 @@
 //   catch            internal: believed CoT/white-box detection on the measured level × (½ + ½ × the fleet's monitor
 //                      strength, from measured levels), human review on the measured gap above expert humans, control
 //                      deferral; product: its monitor's catch rate (already from measured levels)
-// U-modes are left out (the player does not know which model carries one) and so is misuse (it is not a disposition:
+// blind spots are left out (the player does not know which model carries one) and so is misuse (it is not a disposition:
 // Products › Safeguards). An internal lane reads its own use's work-type horizon and compute share, so the lanes of one
 // model add up to E5's fleet row.
 // Control: E9's controlView (stored believed control) with its believed parts (believedTerms), the oversight gap of the

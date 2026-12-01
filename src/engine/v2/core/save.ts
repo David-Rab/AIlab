@@ -37,7 +37,8 @@ import type { GameStateV2 } from '../types';
 // 146: safety rework H6: Incident.public (how an incident became public, read by the world) and public.incidentsRead.
 // 147: safety rework R5c: safeguards are owned items too; SafetyDept.techniques and TechniqueState are gone (an unlock-only tool is its tree node known).
 // 148: safety rework DL3: HiddenWorld.links = { k, w } (latents, difficultyMult, edgeWeights gone; doomThreshold drawn in sampleHidden).
-export const SCHEMA_REV = 148;
+// 149: safety rework DL4: blind spots (BlindSpotId B-TEST / B-INT / B-RSN) replace the U-modes: uModes becomes blindSpots on bases and per-version state; SafetyDept.discoveredUModes becomes namedBlindSpots, plus found (per line).
+export const SCHEMA_REV = 149;
 /** The oldest save that loads: a save below it is refused. */
 export const MIN_SCHEMA_REV = SCHEMA_REV;
 /** What the player is told when a save is older than MIN_SCHEMA_REV. */

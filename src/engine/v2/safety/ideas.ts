@@ -30,7 +30,7 @@ const wbTools = (s: GameStateV2): OwnedItem[] => instruments(s).filter((t) => fa
 /**
  * P14: the white-box probes' detection d_t of each trait on version v (the new model as training meets it): the owned
  * internals instruments' coverage × strength at v's capability (E6: decays in OOM above V0), combined as correlated
- * tools, × the WB family penalty (masks, hidden U-modes). `believed`: the items' estimates, measured capability and the player's
+ * tools, × the WB family penalty (masks, blind spots). `believed`: the items' estimates, measured capability and the player's
  * own masks (the run card and predicted beliefs). Empty unless P14 is adopted.
  */
 export function probeSteer(s: GameStateV2, v: AlignedVersion, believed = false): Partial<Record<TraitId, number>> {

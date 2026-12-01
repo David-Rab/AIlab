@@ -86,6 +86,7 @@ const JOBS: Job[] = [
   { id: 'footholds', script: 'footholds.ts', budget: { quick: 25, full: 25 }, ...S(ALL, 60) } as Job,
   { id: 'control', script: 'control.ts', budget: { quick: 30, full: 30 }, ...S(ALL, 60) } as Job,
   { id: 'viewLeak', script: 'viewLeak.ts', budget: { quick: 30, full: 30 }, ...S(ALL, 40) } as Job, // H3: the belief view reads no hidden value; the truth view does
+  { id: 'blindSpots', script: 'blindSpots.ts', budget: { quick: 15, full: 15 }, ...S(ALL, 3) } as Job, // safety rework DL4: blind-spot factors on the truth reading rule, inheritance, redraw
   // E13 (merged in M5).
   { id: 'safetyitems', script: 'safetyitems.ts', budget: { quick: 10, full: 10 }, ...S(ALL, 3) } as Job, // safety rework R1: item / programme / node-output data shape
   { id: 'methoditems', script: 'methoditems.ts', budget: { quick: 30, full: 30 }, ...S(ALL, 3) } as Job, // safety rework R5b: methods as owned items (start truth, strength reads the item, healing, adoption, validation, F2 / F5 cuts)

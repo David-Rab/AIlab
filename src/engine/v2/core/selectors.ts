@@ -49,7 +49,7 @@ export { knownLeads, leadDays, riskLevers, riskSources, RISK_LEVERS } from '../a
 export type { Lead } from '../actors/intel';
 export { raiseCeiling } from '../finance/equity';
 // WS2 safety-panel selectors (beliefs, posteriors, incidents as the player sees them). `safetyTruth` is END SCREEN ONLY.
-export { beliefView, findingRows, incidentRows, lineBadges, lineRows, riskFamilies, safetyTruth, safetyUtilisation, safetyView, uModeCards, validationPanel } from '../safety/view';
+export { beliefView, findingRows, incidentRows, lineBadges, lineRows, riskFamilies, safetyTruth, safetyUtilisation, safetyView, blindSpotCards, validationPanel } from '../safety/view';
 export type { FindingRow, LineRow, SafetyUtilisation } from '../safety/view';
 export { footholdView } from '../safety/footholdDetection';
 export { controlView } from '../safety/control';

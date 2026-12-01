@@ -17,9 +17,9 @@ import { SAFETY_ITEMS, SAFETY_ITEM_BY_ID, programmeMainItem } from '../../../dat
 import { PROJECT_BY_ID, TREE, type TreeNodeDef } from '../../../data/v2/tree';
 import { markRead, safetyInputs } from './inputs';
 import { MAX_DROPS } from '../../../data/v2/research';
-import { UMODE_BY_ID, UMODES } from '../../../data/v2/umodes';
+import { BLIND_SPOT_BY_ID, BLIND_SPOTS } from '../../../data/v2/blindSpots';
 import { CHINA_ID, internalVersion } from '../models/labs';
-import type { AgendaId, FindingRecord, FindingType, FinishedSafetyResult, GameStateV2, OwnedItem, SystemCtx, UModeId } from '../types';
+import type { AgendaId, FindingRecord, FindingType, FinishedSafetyResult, GameStateV2, OwnedItem, SystemCtx, BlindSpotId } from '../types';
 import { believedEfficacy, setFlag, trueEfficacy } from './common';
 import { jobAiShare, jobRecord } from './workPackage';
 import { versionOom } from './oversight';
@@ -29,7 +29,7 @@ import { instrumentKind, instrumentName, instruments, programmeOf } from './inst
 import { ITEM_MAX, METHOD_MAX, adoptItem, publishedResult, unlockItem } from './items';
 import { toolExposed } from './footholds';
 import type { Foothold } from '../types';
-import { discoverUMode, isDiscovered } from './umodes';
+import { discoverBlindSpot, isDiscovered } from './blindSpots';
 import { alignOf, alignOfMaybe } from './align';
 
 /** Safety spillover (a SPILL finding): 0.024 OOM of G-equivalent know-how (was 0.02 progress-years; model v3 F3),
@@ -56,16 +56,14 @@ function candidates(s: GameStateV2, ag: AgendaId, types: FindingType[]): Finding
   });
 }
 
-function revealableUModes(s: GameStateV2, ag: AgendaId): { present: UModeId[]; absent: UModeId[] } {
-  const present: UModeId[] = [];
-  const absent: UModeId[] = [];
+function revealableBlindSpots(s: GameStateV2, ag: AgendaId): { present: BlindSpotId[]; absent: BlindSpotId[] } {
+  const present: BlindSpotId[] = [];
+  const absent: BlindSpotId[] = [];
   const iv = internalVersion(s);
-  const inModels = new Set(s.player.models.versions.filter((v) => v.status !== 'retired').flatMap((v) => alignOf(s, v.id).uModes));
-  for (const u of UMODES) {
+  const inModels = new Set(s.player.models.versions.filter((v) => v.status !== 'retired').flatMap((v) => alignOf(s, v.id).blindSpots));
+  for (const u of BLIND_SPOTS) {
     if (!u.revealedBy.includes(ag) || isDiscovered(s, u.id)) continue;
-    // AG01 reveals U22 only at e > 0.8 (R14 §1.4).
-    if (ag === 'AG01' && u.id === 'U22' && trueEfficacy(s, ag) <= 0.8) continue;
-    if (inModels.has(u.id) || alignOfMaybe(s, iv?.id)?.uModes.includes(u.id)) present.push(u.id);
+    if (inModels.has(u.id) || alignOfMaybe(s, iv?.id)?.blindSpots.includes(u.id)) present.push(u.id);
     else absent.push(u.id);
   }
   return { present, absent };
@@ -94,7 +92,7 @@ export function applyEffects(s: GameStateV2, ctx: SystemCtx, effects: readonly s
         if (unlockOwned(s, a)) ctx.log('research', `New tool: ${TECHNIQUES.find((t) => t.id === a)?.name ?? a}.`, 2, a);
         break;
       case 'reveal':
-        discoverUMode(s, ctx, a as UModeId);
+        discoverBlindSpot(s, ctx, a as BlindSpotId);
         break;
       case 'flag':
         setFlag(s, a, ctx.day);
@@ -264,7 +262,7 @@ export function fireFinding(s: GameStateV2, ctx: SystemCtx, agenda: AgendaId, no
   const rng = ctx.rng('safety');
   const exp0 = believedEfficacy(s, agenda); // SR-22: expected (beliefs before this result)
   const e = trueEfficacy(s, agenda);
-  const uRev = revealableUModes(s, agenda);
+  const uRev = revealableBlindSpots(s, agenda);
   const discRows = candidates(s, agenda, ['DISC']).filter((f) => !f.effects.some((x) => x.startsWith('reveal:')));
   const falseT = CROSS_CHECK.includes(agenda) ? anyFalseActive(s) : undefined;
   const weights: { item: FindingType; weight: number }[] = [
@@ -347,12 +345,12 @@ export function fireFinding(s: GameStateV2, ctx: SystemCtx, agenda: AgendaId, no
         title = row.title;
         applyEffects(s, ctx, row.effects);
       }
-      if (UMODE_BY_ID[pick as UModeId]) {
+      if (BLIND_SPOT_BY_ID[pick as BlindSpotId]) {
         if (!row) {
           id = nextId(s, `DISC-${pick}`);
-          title = UMODE_BY_ID[pick as UModeId].name;
+          title = BLIND_SPOT_BY_ID[pick as BlindSpotId].name;
         }
-        discoverUMode(s, ctx, pick as UModeId);
+        discoverBlindSpot(s, ctx, pick as BlindSpotId);
       }
       break;
     }

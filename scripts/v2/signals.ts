@@ -120,7 +120,7 @@ function distillTo(sameFamily: boolean, withTeacher = true): TraitVector {
   const teacher: ModelVersion = JSON.parse(JSON.stringify(v0));
   teacher.id = 'VT';
   s.player.safety.models.VT = JSON.parse(JSON.stringify(s.player.safety.models[v0.id]));
-  alignOf(s, teacher.id).uModes = [];
+  alignOf(s, teacher.id).blindSpots = [];
   alignOf(s, teacher.id).traitsTrue.PERSONA = 0.8;
   alignOf(s, teacher.id).traitsTrue.AF = 0.8;
   if (!sameFamily) {
@@ -131,7 +131,7 @@ function distillTo(sameFamily: boolean, withTeacher = true): TraitVector {
   s.player.models.versions.push(teacher);
   const student: ModelVersion = JSON.parse(JSON.stringify(v0));
   student.id = 'VS';
-  s.player.models.bases[0].uModes = [];
+  s.player.models.bases[0].blindSpots = [];
   const run = { id: 'RD', kind: 'distill', name: 'distill', startDay: 0, flopNeeded: 1, flopDone: 1, poolShare: 0.1, cashCost: 0, status: 'done', baseId: 'B0', ...(withTeacher ? { teacherVersionId: 'VT' } : {}) } as unknown as TrainingRun;
   applyRunToTraits(s, ctx, run, student);
   return alignOf(s, student.id).traitsTrue;

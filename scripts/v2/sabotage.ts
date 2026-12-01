@@ -44,7 +44,7 @@ const COVERT_TRAITS: TraitId[] = ['SAND', 'SCHEME', 'POWER', 'PROXY', 'SUCC'];
 const setAll = (s: GameStateV2, x: number, L?: number) => {
   for (const v of s.player.models.versions) {
     for (const t of COVERT_TRAITS) alignOf(s, v.id).traitsTrue[t] = x;
-    alignOf(s, v.id).uModes = [];
+    alignOf(s, v.id).blindSpots = [];
     if (L !== undefined) atLevel(v, L);
   }
   resetWorkContext(s);
@@ -78,7 +78,7 @@ const f3 = (x: number) => x.toFixed(3);
 {
   const s = game();
   const v = s.player.models.versions[0];
-  alignOf(s, v.id).uModes = [];
+  alignOf(s, v.id).blindSpots = [];
   alignOf(s, v.id).traitsTrue.SAND = COVERT_ANCHOR_X;
   alignOf(s, v.id).traitsTrue.SCHEME = 0;
   const a = itemTerms(s, v, 'SAFSAB', 1, WORK_TYPES.SAF_EXP.H);
@@ -158,7 +158,7 @@ const f3 = (x: number) => x.toFixed(3);
   const lab = (t: number, sab: number) => {
     const s = clone(base);
     const v = s.player.models.versions[0];
-    alignOf(s, v.id).uModes = [];
+    alignOf(s, v.id).blindSpots = [];
     alignOf(s, v.id).traitsTrue.SAND = sab / 2;
     alignOf(s, v.id).traitsTrue.SCHEME = sab / 2;
     s.player.policies.trustedToAI = t;
@@ -258,7 +258,7 @@ const f3 = (x: number) => x.toFixed(3);
   setAll(clean, 0);
   const bad = fixture('day900.json');
   // E17: STEER keeps E7's κ (0.395, its own anchor), so a fully disposed fleet (x = 1) is the test again (E16 used 0.4).
-  for (const v of bad.player.models.versions) { alignOf(bad, v.id).traitsTrue.SCHEME = 1; alignOf(bad, v.id).traitsTrue.POWER = 1; alignOf(bad, v.id).traitsTrue.PROXY = 1; alignOf(bad, v.id).uModes = []; }
+  for (const v of bad.player.models.versions) { alignOf(bad, v.id).traitsTrue.SCHEME = 1; alignOf(bad, v.id).traitsTrue.POWER = 1; alignOf(bad, v.id).traitsTrue.PROXY = 1; alignOf(bad, v.id).blindSpots = []; }
   resetWorkContext(bad);
   const honest = trial(clean, 'B-0').eff;
   const N = 400;
@@ -286,8 +286,8 @@ const f3 = (x: number) => x.toFixed(3);
     const g = game();
     setFlag(g, 'covert.STEER.steered', steer);
     const v0 = g.player.models.versions[0];
-    g.player.models.bases[0].uModes = [];
-    alignOf(g, v0.id).uModes = [];
+    g.player.models.bases[0].blindSpots = [];
+    alignOf(g, v0.id).blindSpots = [];
     const nv: ModelVersion = clone(v0);
     nv.id = 'VN';
     nv.parentVersionId = v0.id;
@@ -305,7 +305,7 @@ const f3 = (x: number) => x.toFixed(3);
 // ───────────── successor steering: raises the pull only when uncaught ─────────────
 {
   const s = fixture('day400.json');
-  for (const v of s.player.models.versions) { alignOf(s, v.id).traitsTrue.SUCC = 1; alignOf(s, v.id).uModes = []; atLevel(v, 12); }
+  for (const v of s.player.models.versions) { alignOf(s, v.id).traitsTrue.SUCC = 1; alignOf(s, v.id).blindSpots = []; atLevel(v, 12); }
   resetWorkContext(s);
   const ctx = makeCtx(s);
   const pull = successorPull(s);
@@ -356,7 +356,7 @@ const f3 = (x: number) => x.toFixed(3);
 // ───────────── backdoors and hidden compute: caught → incidents, uncaught → hidden records ─────────────
 {
   const s = fixture('day400.json'); // monitors still catch a third at day 400 (day 900: ≈ 2%)
-  for (const v of s.player.models.versions) { alignOf(s, v.id).traitsTrue.SCHEME = 1; alignOf(s, v.id).traitsTrue.POWER = 1; alignOf(s, v.id).uModes = []; atLevel(v, 12); }
+  for (const v of s.player.models.versions) { alignOf(s, v.id).traitsTrue.SCHEME = 1; alignOf(s, v.id).traitsTrue.POWER = 1; alignOf(s, v.id).blindSpots = []; atLevel(v, 12); }
   resetWorkContext(s);
   const ctx = makeCtx(s);
   const inc0 = s.player.safety.incidents.length;

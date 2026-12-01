@@ -55,8 +55,6 @@ export type TraitId =
 /** Training-signal nodes S1-S8 (research/14 §1.5). Intensities 0..1 produced by run design and deployment. */
 export type SignalId = 'S1' | 'S2' | 'S3' | 'S4' | 'S5' | 'S6' | 'S7' | 'S8' | 'S9';
 
-export type UModeId = 'U03' | 'U05' | 'U06' | 'U08' | 'U22';
-
 export type AgendaId =
   | 'AG01' | 'AG02' | 'AG03' | 'AG04' | 'AG05' | 'AG06' | 'AG07' | 'AG08' | 'AG09'
   | 'AG10' | 'AG11' | 'AG12' | 'AG13' | 'AG14' | 'AG15' | 'AG16' | 'AG17' | 'AG18';
@@ -66,11 +64,11 @@ export type FindingId = string;
 /** Technique ids are defined in data/v2/techniques.ts; each belongs to one agenda and one tool family. */
 export type TechniqueId = string;
 /** Safety rework (SPEC-RESEARCH §2.10): a programme is an agenda as the player sees it; an item is an owned instrument,
- *  method or safeguard (data/v2/safetyItems.ts; ids are the old technique ids). A blind spot is a failure mode a
- *  discovery names (the U-modes until SPEC-DIALS decides which survive). */
+ *  method or safeguard (data/v2/safetyItems.ts; ids are the old technique ids). A blind spot is one kind of instrument
+ *  reading a model line worse (data/v2/blindSpots.ts). */
 export type ProgrammeId = AgendaId;
 export type ItemId = string;
-export type BlindSpotId = UModeId;
+export type BlindSpotId = 'B-TEST' | 'B-INT' | 'B-RSN';
 /** Instrument kinds (concept 3). Real-use logs are what safeguards' monitors see in deployment: the reasoning-reading
  *  and internals instruments read through a monitor (detection.ts runtimeMonitoring). */
 export type InstrumentKind = 'tests' | 'reasoning' | 'internals' | 'logs' | 'formal';
@@ -119,7 +117,7 @@ export interface GameStateV2 {
   world: WorldEconomy;
   /** The labour market (LABOUR-ROUND §4, §6): the talent pools and the named stars. L11: state only. */
   labour: LabourState;
-  knowledge: PublicKnowledge; // what the whole world has learned (published findings, revealed U-modes)
+  knowledge: PublicKnowledge; // what the whole world has learned (published findings, found blind spots)
 
   events: EventQueue;
   log: LogEntry[]; // capped 600, oldest dropped
@@ -489,18 +487,18 @@ export interface BaseModel {
   teacherData?: { id: string; share: number }[];
   /** Continue-train parent. */
   parentBaseId?: string;
-  lineage: string; // traits + U-mode family; distill/continue keep parent lineage
+  lineage: string; // traits + blind-spot family; distill/continue keep parent lineage
   /** Name parts (MODEL-NAMING §2-4); `name` is rendered from them (models/naming.ts). */
   nm?: BaseNameParts;
   traitsTrue: TraitVector; // hidden
-  uModes: UModeId[]; // hidden: present in this lineage
+  blindSpots: BlindSpotId[]; // hidden: present in this lineage
 }
 
 /** One version's alignment state, owned by safety (`SafetyDept.models[versionId]`; H1). Only safety writes it. */
 export interface ModelAlign {
   traitsTrue: TraitVector; // hidden
   masks: Record<TraitId, Partial<Record<ToolFamily, number>>>; // hidden: how much each family is fooled
-  uModes: UModeId[]; // hidden
+  blindSpots: BlindSpotId[]; // hidden
   beliefs: Record<TraitId, TraitBelief>; // player's posterior per trait
 }
 
@@ -1111,7 +1109,7 @@ export interface SafetyFramework {
 export interface SafetyDept {
   /** Last entry id read of each owner's append-only log (SPEC-HARM §2.11): safety never edits the logs. */
   cursors: { runs: number; evals: number; adopted: number; finished: number };
-  /** Per-version alignment state (true traits, masks, remaining U-modes, the player's beliefs), keyed by version id. */
+  /** Per-version alignment state (true traits, masks, blind spots, the player's beliefs), keyed by version id. */
   models: Record<string, ModelAlign>;
   agendas: Record<AgendaId, AgendaState>;
   /** Safety rework R5a (SPEC-RESEARCH §2.6, §2.10): the owned instruments, methods and safeguards, adopted by safety's step from research's
@@ -1123,7 +1121,10 @@ export interface SafetyDept {
    *  cases consume the list). Newest last. */
   deepLooks: DeepLookRequest[];
   incidents: Incident[];
-  discoveredUModes: UModeId[]; // known to the player (cards visible)
+  /** Blind spots the lab knows exist (named; cards visible). */
+  namedBlindSpots: BlindSpotId[];
+  /** Blind spots found on a model line (key: base lineage; SPEC-DIALS §2.2). Filled by discoveries (DL5 rebuilds them). */
+  found: Record<string, BlindSpotId[]>;
   /** SR-19: the lab's Safety framework (its own rules: capability thresholds on measured levels, required safeguards and
    *  evidence, holds, overrides; safety/framework.ts). Replaces the eval gate. */
   framework: SafetyFramework;
@@ -1355,7 +1356,7 @@ export interface Investigation {
   /** RF-S12: share of the case's work done (0..1; CASE_WORK engineer-days). */
   progress: number;
   outcome?: 'confirmed' | 'benign' | 'inconclusive' | 'falseAlarm' | 'discovery';
-  outcomeDetail?: { severityEst?: number; uMode?: UModeId; corrupted?: boolean; changes?: CaseChange[]; evidence?: string[] };
+  outcomeDetail?: { severityEst?: number; blindSpot?: BlindSpotId; corrupted?: boolean; changes?: CaseChange[]; evidence?: string[] };
   /** SR-17: the case's beliefs when it opened (est, sd per target trait): the verdict's "what changed" baseline. */
   before?: Partial<Record<TraitId, { est: number; sd: number }>>;
   /** SR-17: readings the case added to beliefs (RF-S12: one per instrument family when it concludes). */

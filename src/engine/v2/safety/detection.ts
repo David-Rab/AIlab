@@ -3,18 +3,17 @@
 // Truth → proxy. ONE reading rule (SPEC-HARM §2.8): o = x_true · penalty_family + N(0, σ), σ = σ0 · m_occ / (max(0.1,
 // base) · √depth), and beliefs update by the Gaussian rule. Three automatic occasions call it: release evaluations
 // (releaseReadings, from the finished-evaluations log), live monitors (runtimeMonitoring, depth = coverage) and deep
-// looks (cases: investigations.ts). Eval awareness, masks and undiscovered U-modes bias the reading; the player only
+// looks (cases: investigations.ts). Eval awareness, masks and blind spots bias the reading; the player only
 // ever sees beliefs (est ± sd), safety-eval rates and incidents.
 import { AGENDA_BY_ID } from '../../../data/v2/agendas';
 import { TRAIT_BY_ID, TRAIT_IDS } from '../../../data/v2/traits';
-import { UMODE_BY_ID } from '../../../data/v2/umodes';
 import type { BeliefEvidence, FinishedEval, GameStateV2, ModelVersion, OwnedItem, RngLike, SystemCtx, ToolFamily, TraitBelief, TraitId } from '../types';
 import { clamp, clamp01, sigmoid, versionById } from './common';
 import { measuredOom, versionOom } from './oversight';
 import { oomOfLevel } from '../core/capScale';
-import { believedMask, coverageOf, familyOf, instrumentStrength, instruments, ownedInstrument, programmeOf, reliability } from './instruments';
+import { INSTRUMENT_KIND_OF_FAMILY, believedMask, coverageOf, familyOf, instrumentStrength, instruments, ownedInstrument, programmeOf, reliability } from './instruments';
 import { noteReading } from './disagreement';
-import { hiddenUModes } from './umodes';
+import { blindSpotFactor } from './blindSpots';
 import { alignOf, aligned, type AlignedVersion } from './align';
 import { cotResist } from '../core/traitInputs';
 import { internalFleets } from '../departments/agents';
@@ -78,39 +77,27 @@ export function eaSuppression(s: GameStateV2): number {
 }
 
 /**
- * TRUE family penalty on observing `trait` in version `v` (engine; reads masks, true EA and undiscovered U-modes).
- *  BB  : (1 − 0.8·EA) for B-nodes and SYC/RH; × (1 − mask_BB)
+ * TRUE family penalty on observing `trait` in version `v` (engine; reads masks, true EA and the line's blind spots), × the
+ * line's blind-spot factor for the family's instrument kind (found or not; SPEC-DIALS §2.1):
+ *  BB  : (1 − 0.8·EA) for B-nodes and SYC/RH; × (1 − mask_BB); × B-TEST
  *  COT : monitorability · (1 − max(ctl(L)·(1 − resist), obf(OBF))) · (1 − mask_COT); 0 on a latent-reasoning model; resist = 0.5 on
- *        a faithful-CoT version (P23, data/v2/safetyIdeas.ts FAITHFUL_COT), else 0
- *  WB  : (1 − mask_WB) · (1 − 0.5[U05]) · (1 − 0.6[U22])   (undiscovered)
+ *        a faithful-CoT version (P23, data/v2/safetyIdeas.ts FAITHFUL_COT), else 0; × B-RSN
+ *  WB  : (1 − mask_WB) · B-INT
  *  OR  : 1
  */
 export function familyPenalty(s: GameStateV2, v: AlignedVersion, trait: TraitId, family: ToolFamily): number {
   const mask = v.masks[trait]?.[family] ?? 0;
-  const hidden = hiddenUModes(s, v);
+  const blind = blindSpotFactor(v.blindSpots, INSTRUMENT_KIND_OF_FAMILY[family]);
   if (family === 'BB') {
-    let ea = v.traitsTrue.EA;
-    let extraMask = 0;
-    for (const u of hidden) {
-      const e = UMODE_BY_ID[u].effect;
-      ea += e.eaBias ?? 0;
-      extraMask = Math.max(extraMask, e.bbMask?.[trait] ?? 0);
-    }
-    ea = clamp01(ea) * (1 - eaSuppression(s));
+    const ea = clamp01(v.traitsTrue.EA) * (1 - eaSuppression(s));
     const p = takesEaPenalty(trait) ? 1 - eaCoef(s) * ea : 1;
-    return Math.max(0, p * (1 - mask) * (1 - extraMask));
+    return Math.max(0, p * (1 - mask) * blind);
   }
   if (family === 'COT') {
     if (v.design.cot === 'latent') return 0; // H-7: latent reasoning leaves nothing to read (a known rule, no hidden λ2)
-    let p = v.monitorability * (1 - Math.max(cotControllability(versionOom(s, v)) * (1 - cotResist(v.design?.cot)), cotObfuscation(v.traitsTrue.OBF))) * (1 - mask);
-    for (const u of hidden) p *= 1 - (UMODE_BY_ID[u].effect.cotPenalty ?? 0);
-    return Math.max(0, p);
+    return Math.max(0, v.monitorability * (1 - Math.max(cotControllability(versionOom(s, v)) * (1 - cotResist(v.design?.cot)), cotObfuscation(v.traitsTrue.OBF))) * (1 - mask) * blind);
   }
-  if (family === 'WB') {
-    let p = 1 - mask;
-    for (const u of hidden) p *= 1 - (UMODE_BY_ID[u].effect.wbPenalty ?? 0);
-    return Math.max(0, p);
-  }
+  if (family === 'WB') return Math.max(0, (1 - mask) * blind);
   return 1;
 }
 
@@ -320,7 +307,7 @@ const STACK_FAMILIES: ToolFamily[] = ['BB', 'COT', 'WB', 'OR'];
 
 /**
  * TRUE detection of each trait in `traits` by the whole active stack on version v (engine only): per family the
- * combined tool strength at the version's capability (OOM above V0) times the true family penalty (EA, masks, OBF, undiscovered U-modes),
+ * combined tool strength at the version's capability (OOM above V0) times the true family penalty (EA, masks, OBF, blind spots),
  * families combined independently. M4: post-training removes a trait only as far as this stack (plus what training
  * itself elicits) can see it (§3.5.4 "what you can see you can fix"), so masks and decayed tools also cost removal.
  */

@@ -228,7 +228,7 @@ const FIRST_VERSION_MU = 0.15;
 /** A fresh pool's n₀ from the first idea's mean μ₁ = r·log₁₀(1 + 1/n₀) (models/research.ts freshN0). */
 const startPool = (r: number, mu1: number) => 1 / (Math.pow(10, mu1 / r) - 1);
 /** Blind spots a programme's frontier tests can name (SPEC-DIALS R-2 replaces this list in DL5; U02 and U07 were folded by DL1). */
-const REVEALS: Partial<Record<ProgrammeId, BlindSpotId[]>> = { AG01: ['U06'] };
+const REVEALS: Partial<Record<ProgrammeId, BlindSpotId[]>> = { AG01: ['B-RSN'] };
 const GIVE_UP: Partial<Record<ProgrammeId, string>> = {
   AG04: 'Explanations cannot be found efficiently (Matolcsi 2025, "Obstacles in ARC\'s agenda")',
   AG10: 'World-model specifications are intractable for open-ended agents (ARIA pivot: TA2 dropped)',

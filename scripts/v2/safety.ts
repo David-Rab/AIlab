@@ -91,7 +91,7 @@ const pct = (x: number) => `${(x * 100).toFixed(0)}%`;
     for (const [tech, trait] of cases) {
       const s = newGame(defaultSetupV2({ seed, alignment: 'medium' }));
       const v = s.player.models.versions[0];
-      alignOf(s, v.id).uModes = [];
+      alignOf(s, v.id).blindSpots = [];
       alignOf(s, v.id).traitsTrue[trait] = 0.5;
       const ctx = makeCtx(s);
       const fam = familyOf({ id: tech });
@@ -116,7 +116,7 @@ const pct = (x: number) => `${(x * 100).toFixed(0)}%`;
 {
   const s = newGame(defaultSetupV2({ seed: 3, alignment: 'medium' }));
   const v = s.player.models.versions[0];
-  alignOf(s, v.id).uModes = [];
+  alignOf(s, v.id).blindSpots = [];
   let maxErr = 0;
   for (const ea of [0, 0.15, 0.3, 0.5, 0.8, 1]) {
     alignOf(s, v.id).traitsTrue.EA = ea;
@@ -195,7 +195,7 @@ const day900 = () => deserialize(readFileSync(join(FIXTURE_DIR, 'day900.json'), 
   const arm = (kappaMult: number) => {
     const s = JSON.parse(JSON.stringify(base)) as GameStateV2;
     const v = s.player.models.versions[0];
-    alignOf(s, v.id).uModes = [];
+    alignOf(s, v.id).blindSpots = [];
     alignOf(s, v.id).traitsTrue.SAND = 0.5;
     alignOf(s, v.id).traitsTrue.SCHEME = 0.5;
     s.player.policies.trustedToAI = 1;
@@ -231,7 +231,7 @@ const day900 = () => deserialize(readFileSync(join(FIXTURE_DIR, 'day900.json'), 
   const lab = deserialize(readFileSync(join(FIXTURE_DIR, 'day400.json'), 'utf8'));
   const v = lab.player.models.versions.find((x) => x.id === internalVersion(lab)?.id) ?? lab.player.models.versions[0];
   alignOf(lab, v.id).traitsTrue.SCHEME = 0.5;
-  alignOf(lab, v.id).uModes = [];
+  alignOf(lab, v.id).blindSpots = [];
   const tool = instruments(lab).find((x) => coverageOf(x, 'SCHEME') > 0 && familyOf(x) !== 'BB');
   const fam = tool ? familyOf(tool) : 'BB';
   const rig = JSON.parse(JSON.stringify(lab)) as GameStateV2;
@@ -251,7 +251,7 @@ const day900 = () => deserialize(readFileSync(join(FIXTURE_DIR, 'day900.json'), 
   const rate = (ai: number, sab: number) => {
     const s = JSON.parse(JSON.stringify(base)) as GameStateV2;
     const v = s.player.models.versions[0];
-    alignOf(s, v.id).uModes = [];
+    alignOf(s, v.id).blindSpots = [];
     alignOf(s, v.id).traitsTrue.SAND = sab / 2;
     alignOf(s, v.id).traitsTrue.SCHEME = sab / 2;
     s.player.policies.trustedToAI = ai;
@@ -389,7 +389,7 @@ const day900 = () => deserialize(readFileSync(join(FIXTURE_DIR, 'day900.json'), 
   const s = newGame(defaultSetupV2({ seed: 11, world: 'tl-central', alignment: 'medium' }));
   const v = s.player.models.versions[0];
   const al = alignOf(s, v.id);
-  al.uModes = [];
+  al.blindSpots = [];
   const rng = new Rng(5);
   // σ = σ0 · m_occ / (base · √depth)
   const r1 = read(s, rng, v, 'SCHEME', 'BB', 0.5, 1, 'suite').sigma;
@@ -438,8 +438,8 @@ const day900 = () => deserialize(readFileSync(join(FIXTURE_DIR, 'day900.json'), 
   // Heavy safety training: a deep-look record, no hidden audit reading.
   const s = newGame(defaultSetupV2({ seed: 12, world: 'tl-central', alignment: 'medium' }));
   const v0 = s.player.models.versions[0];
-  alignOf(s, v0.id).uModes = [];
-  s.player.models.bases[0].uModes = [];
+  alignOf(s, v0.id).blindSpots = [];
+  s.player.models.bases[0].blindSpots = [];
   const nv = JSON.parse(JSON.stringify(v0)) as typeof v0;
   nv.id = 'VH8';
   nv.parentVersionId = v0.id;

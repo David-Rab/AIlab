@@ -480,7 +480,7 @@ function aiLab(ag: AgendaId, o: { t: number; pkg?: number; dg?: number; seed?: n
   const rate = (t: number, sand: number) => {
     const { s } = aiLab('AG08', { t, dg: 6, seed: 6 });
     const v = safetyAgentVersion(s, 'safetyRe') as ModelVersion;
-    alignOf(s, v.id).uModes = [];
+    alignOf(s, v.id).blindSpots = [];
     alignOf(s, v.id).traitsTrue.SAND = sand;
     alignOf(s, v.id).traitsTrue.SCHEME = 0;
     s.player.policies.publishSafety = 'none';

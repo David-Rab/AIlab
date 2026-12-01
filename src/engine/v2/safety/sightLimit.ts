@@ -230,7 +230,7 @@ export function sightCurve(s: GameStateV2, step = 0.25): { L: number; points: { 
 /**
  * TRUE sight limit (hidden, engine only: endings and analysis): the same bisection on the TRUE reliability of the active
  * instruments on the internal model (true efficacy, true eval awareness projected upward with capability as for the
- * believed one, true masks, OBF and undiscovered U-modes). `level` is the true level Lg.
+ * believed one, true masks, OBF and blind spots). `level` is the true level Lg.
  */
 export function trueSightLimit(s: GameStateV2): { L: number; level: number } {
   const v = internalVersion(s);
