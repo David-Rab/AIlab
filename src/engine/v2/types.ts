@@ -143,8 +143,8 @@ export interface GameStateV2 {
 
 export interface PublicState {
   concern: number; approval: number; lastProtestDay?: number;
-  /** Ids of the player's public incidents (Incident.public) whose approval effect has been applied. */
-  incidentsRead?: string[];
+  /** Ids of the player's public incidents (Incident.public) and disclosed items (DisclosableItem.public) whose approval effect has been applied. */
+  publicRead?: string[];
   /** Day an internal safety memo leaked to the press (E19): the misalignment leak the US and China governments react to. */
   misalignLeakDay?: Day;
 }
@@ -819,7 +819,7 @@ export interface Deployment {
   servingShare: number;
   /** MK-11: the product tools switched on for this product (data/v2/tools.ts ProductToolId; built lab-wide first, R6). */
   features: string[];
-  /** The product's restraint: a level plus edits on top of it (safety/restraint.ts resolves it into items: misuse filter,
+  /** The product's restraint: a level plus edits on top of it (core/restraint.ts resolves it into items: misuse filter,
    *  monitor, control protocol, restriction). Absent on open weights (no restraint) and on the internal deployment (the
    *  lab's AI staff carry `SafetyDept.staff`). */
   restraint?: Restraint<ProductItems>;
@@ -1171,7 +1171,7 @@ export interface SafetyDept {
    *  finished-results log (start items at game start, CHOICES A5). Methods and safeguards are items too (R5b, R5c). */
   items: Record<ItemId, OwnedItem>;
   /** The restraint of the lab's AI staff as one deployment (every AI staff job; SPEC-LEVERS §3.1). Written by safety's
-   *  actions only; readers go through safety/restraint.ts. */
+   *  actions only; readers go through core/restraint.ts. */
   staff: Restraint<StaffItems>;
   /** The watcher rule's pick for each AI staff job and each product (model id; absent = no model the lab trusts), written
    *  by safety's daily step (safety/watchers.ts, SPEC-LEVERS §3.3). A player's watcher edit overrides it (readers:
@@ -1203,7 +1203,7 @@ export interface SafetyDept {
   /** SR-19: the lab's Safety framework (its own rules: capability thresholds on measured levels, required safeguards and
    *  evidence, holds, overrides; safety/framework.ts). Replaces the eval gate. */
   framework: SafetyFramework;
-  monitorabilityCommitment: boolean; // F31 / faithful-CoT pledge
+  monitorabilityCommitment: boolean; // F31 / faithful-CoT pledge: a public promise, no training effect (SPEC-LEVERS §5.3)
   /** The agents are switched off until this day (a containment downtime: foothold detection, the E25 hunt). */
   agentsOffUntil?: Day;
   /** Model v3 E8 (MODEL-V3 §11.4): hidden AI assets left by uncaught covert acts and escapes. Engine state; the player
@@ -1214,6 +1214,12 @@ export interface SafetyDept {
   effectiveControl: EffectiveControl;
   /** The end check (SPEC-HARM §2.6), stored daily by safety (safety/control.ts); endings and the epilogue read it. */
   endCheck: EndCheck;
+  /** H100e the active hidden-compute footholds reserve, stored by safety's daily step (outputs, SPEC-HARM §2.11); the compute
+   *  system subtracts it from the usable fleet the next day. */
+  hiddenH100e: number;
+  /** G penalty (OOM) the next post-training run pays: a foothold removal costs progress (safety/footholdDetection.ts adds, models/runs.ts
+   *  pays and zeroes it; SPEC-HARM §2.11). */
+  runPenalty: number;
   /** SR-09: validation jobs (plant behaviour in a test copy of a model, count what an instrument finds) in queue order,
    *  and the default policy "validate instruments on each new internal model" (on by default); `lastModel` = the
    *  internal model the policy last queued for. Optional on other labs' departments. */
@@ -1233,8 +1239,13 @@ export interface DisagreementSide { kind: string; family: ToolFamily; reading: n
 export type LookWhy = 'framework' | 'now' | 'foothold' | 'incident' | 'surprise' | 'disagreement' | 'heavy';
 /** One trigger of a deep look: the model, the traits to read, the depth it asks (d: 30·d engineer-days) and why;
  *  `severity` for incidents, `ref` the record that fired it (incident, foothold). */
-/** A found blind spot as an item to disclose (SPEC-DIALS L-2). `line` = the base lineage it was found on. */
-export interface DisclosableItem { id: string; kind: 'blindSpot'; spot: BlindSpotId; line: string; versionId: string; day: Day }
+/** An item the tell decision can disclose besides incidents (SPEC-LEVERS §5.3): a found blind spot (`line` = the base lineage
+ *  it was found on) or hidden-goal evidence on a model you run (a red-flag trait whose 90% range is above the line). `disclose` =
+ *  the per-item override (absent = the policy); `public` = the day it was disclosed (the world reads it once). */
+interface ItemBase { id: string; versionId: string; day: Day; disclose?: 'yes' | 'no'; public?: { day: Day } }
+export type DisclosableItem =
+  | (ItemBase & { kind: 'blindSpot'; spot: BlindSpotId; line: string })
+  | (ItemBase & { kind: 'hiddenGoal'; trait: TraitId });
 export interface LookTrigger { day: Day; why: LookWhy; versionId: string; traits: TraitId[]; depth: number; severity?: number; ref?: string }
 /** A deep look (SPEC-LEVERS §4.2, SPEC-HARM §2.8 job shape {model, traits, depth}): it asks the safety engineers and
  *  compute of one look in the needs order and reads the model with every owned instrument when its work is done. */
@@ -1493,6 +1504,9 @@ export interface Incident {
   fix?: { family?: RLFamily; skipped?: 'floor' | 'recent' | 'queued' | 'cash' | 'none' };
   /** SR-18: per-incident disclosure override (absent = the lab's disclosure policy). */
   disclose?: 'yes' | 'no';
+  /** The legal report deadline (a day) of a must-report incident: reporting law in force when it happened, not internal,
+   *  severity ≥ 3 (SPEC-LEVERS §5.3; REPORT_DAYS). Absent = not required by law. */
+  reportBy?: Day;
   /** The day it became public and how: disclosed by the lab, leaked (its timer ran out), or a cover-up exposed. The world
    *  (world/public.ts) reads this as state and moves approval. */
   public?: { day: Day; how: 'disclosed' | 'leaked' | 'exposed' };
@@ -1524,7 +1538,7 @@ export interface SecurityState {
   /** Escaped copy of a player model (E25 / 'rogue' ending), and how the hunt for it goes (E25 choices). */
   loose?: { day: Day; versionId: string; mis: number };
   hunt?: 'loud' | 'quiet' | 'public';
-  /** How the hunt ended today (endings set it; safety resolves the escaped copy's foothold and clears it). */
+  /** How the hunt ended today (endings and the E25 events set it; safety resolves the escaped copy's foothold and clears it). */
   huntEnd?: 'captured' | 'quiet';
   /** Open internal whistleblower report (E18) and its fix-or-escalate deadline. */
   internalReport?: { day: Day; deadline: Day };
@@ -1541,7 +1555,7 @@ export interface SecurityState {
  *  team-equivalents, the AI's share of the work and the effective labour (departments/workfit.ts LabourOf), with the
  *  model's task horizon (h50, minutes) on this work type. */
 export interface StaffLane {
-  versionId?: string; h100e: number; copies: number; H: number; AI: number; A: number; t: number; L: number; m: number; h50: number;
+  versionId?: string; h100e: number; copies: number; H: number; AI: number; aiFte: number; A: number; t: number; L: number; m: number; h50: number;
 }
 export type StaffLaneSlot = 'SWE' | 'EXP' | 'IDEAS' | 'SAF_EXP' | 'SAF_IDEAS';
 export interface StaffLanes { day: Day; lanes: Record<StaffLaneSlot, StaffLane> }
@@ -2844,10 +2858,10 @@ export interface EndingProgress {
   overtakenDays: Record<LabId, number>;
 }
 
-/** SR-13 control protocol settings (safety/safeguards.ts CONTROL_SETTINGS). */
+/** SR-13 control protocol settings (core/safeguards.ts CONTROL_SETTINGS). */
 export type ControlSetting = 'defer10' | 'defer20' | 'resample';
 
-// ───────────────────────────── Restraint (SPEC-LEVERS §3; data/v2/restraint.ts, safety/restraint.ts) ─────────────────────────────
+// ───────────────────────────── Restraint (SPEC-LEVERS §3; data/v2/restraint.ts, core/restraint.ts) ─────────────────────────────
 
 /** The four levels of the one restraint ladder. */
 export type RestraintLevel = 'light' | 'standard' | 'strict' | 'locked';

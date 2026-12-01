@@ -17,7 +17,7 @@ import { lagDays, lagDaysOrLevel, MILESTONE_NAMES } from '../models/capability';
 import { bestPlayerVersion, publicG } from '../models/labs';
 import { lossThreshold } from '../safety/control';
 import { ownedMethods, methodQRange } from '../safety/methods';
-import { measuredOom } from '../safety/oversight';
+import { measuredOom } from '../core/oversight';
 import { realismRange } from '../safety/realism';
 import { worldKRange } from '../safety/worldK';
 import { misalignmentBand } from '../safety/traits';

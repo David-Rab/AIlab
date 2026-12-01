@@ -6,7 +6,8 @@
 //   successor-trainer passes its traits on in full), oversight = E5's internal terms (containment, monitors on SUCC,
 //   human review of the human share). Checks: AI share, oversight and SUCC move the pull the right way; no AI share, no
 //   pull; the pull touches dispositions only, never capability; the reference fixtures' numbers.
-import { setStaffControl } from '../../src/engine/v2/safety/safeguards';
+import { publishLanes } from '../../src/engine/v2/departments/staffLanes';
+import { setStaffControl } from '../../src/engine/v2/core/safeguards';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { REFERENCE_POST } from '../../src/data/v2/runDesign';
@@ -14,7 +15,7 @@ import { TRAIT_IDS } from '../../src/data/v2/traits';
 import { defaultSetupV2, newGame } from '../../src/engine/v2/core/init';
 import { makeCtx } from '../../src/engine/v2/core/loop';
 import { deserialize } from '../../src/engine/v2/core/save';
-import { resetWorkContext } from '../../src/engine/v2/departments/workfit';
+
 import { aiRdShare } from '../../src/engine/v2/safety/acts';
 import { applyRunToTraits, applySuccessorPull, K_SUCC_0, kappaSucc, SUCCESSOR_TRAITS, successorPull } from '../../src/engine/v2/safety/traits';
 import { misalignment } from '../../src/engine/v2/core/traitGraph';
@@ -44,7 +45,7 @@ function withFleet(o: Partial<TraitVector> = misTraits(), mut?: (s: GameStateV2)
   s.player.agents.capFrontier.versionId = 'VF';
   for (const d of s.player.deployments) if (d.channel === 'internal') d.versionId = 'VF';
   mut?.(s);
-  resetWorkContext(s);
+  publishLanes(s);
   return s;
 }
 /** Scale the capabilities agent pool: at the start the agents are coverage-bound, so only a scarce pool lowers r. */

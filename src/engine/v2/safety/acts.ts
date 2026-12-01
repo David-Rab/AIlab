@@ -15,7 +15,8 @@ import { AGENT_USES } from '../../../data/v2/agents';
 import { WORK_TYPES, type WorkTypeId } from '../../../data/v2/workTypes';
 import { gV0 } from '../core/capScale';
 import { agentSplitShare, agentVersion, jobMonitor, monitorVersion, routineVersion } from '../departments/agents';
-import { copiesOf, flopPerToken, safetyLabour, workContext } from '../departments/workfit';
+import { copiesOf, flopPerToken } from '../departments/workfit';
+import { staffLane } from './inputs';
 import { internalVersion, versionById } from '../models/labs';
 import { domainsOf } from '../models/capability';
 import { productHazardMult, productMonitorVersion, productSiteTerms } from '../models/products';
@@ -23,9 +24,9 @@ import type { AgentUse, Deployment, DomainId, GameStateV2, ModelVersion, Timelin
 import { clamp01 } from './common';
 import { needServed } from './lineProjects';
 import { methodMult, ownedMethod, usesMethod } from './methods';
-import { measuredOom, versionOom } from './oversight';
-import { controlOf, restrictMult } from './safeguards';
-import { newProductRestraint, productItems, staffItems, watchTerms } from './restraint';
+import { measuredOom, versionOom } from '../core/oversight';
+import { controlOf, restrictMult } from '../core/safeguards';
+import { newProductRestraint, productItems, staffItems, watchTerms } from '../core/restraint';
 import { range, TRUTH, Z90, type SafetyView } from './safetyView';
 import { monitorStrength, placeStop, stopAt, type PlaceStop, type StopRestraint, type StopAct, type StopParts, type StopPlace } from './stop';
 import { spotShare } from './workPackage';
@@ -312,12 +313,12 @@ export const USE_WORK: Record<AgentUse, WorkTypeId> = { eng: 'SWE', capRoutine: 
 
 /** AI share of the lab's own R&D labour: 1 − humans ÷ effective labour over SWE, EXP and IDEAS (V3 work types). */
 export function aiRdShare(s: GameStateV2): number {
-  const w = workContext(s).slots;
   let H = 0;
   let L = 0;
   for (const k of ['SWE', 'EXP', 'IDEAS'] as const) {
-    H += w[k].H;
-    L += Math.max(w[k].H, w[k].L);
+    const l = staffLane(s, k);
+    H += l.H;
+    L += Math.max(l.H, l.L);
   }
   return L > 1e-12 ? clamp01(1 - H / L) : 0;
 }
@@ -342,9 +343,7 @@ const scaleOf = (copies: number, ref: number, gamma: number) => Math.pow(Math.ma
  *  ÷ the 2025 reference)^γ. */
 export function internalScale(s: GameStateV2): number {
   let copies = 0;
-  for (const l of Object.values(workContext(s).slots)) copies += l.copies;
-  const sl = safetyLabour(s);
-  copies += sl.exp.copies + sl.ideas.copies;
+  for (const l of Object.values(s.player.staffLanes.lanes)) copies += l.copies;
   return copies > 0 ? scaleOf(copies, COPIES_REF.internal, COPIES_GAMMA.internal) : 0;
 }
 

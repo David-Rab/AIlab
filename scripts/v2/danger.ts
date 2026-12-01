@@ -1,15 +1,16 @@
 // E5: the danger formula for incidents (MODEL-V3 §11.3): rate_k = κ_k · disposition_k · capability_k · opportunity_k ·
 // Guards: the danger formula (unit checks) and the start rates. Cost: 8 newGame, no sim-days, ~10 CPU-s. Tier: quick, full.
 // (1 − oversight_k). Unit checks on the formula's terms, the start-rate table, misuse and exfiltration continuity.
+import { publishLanes } from '../../src/engine/v2/departments/staffLanes';
 import { ACT_LIST, ACTS, actIdsOf, type ActId } from '../../src/data/v2/danger';
 import { defaultSetupV2, newGame } from '../../src/engine/v2/core/init';
-import { resetWorkContext } from '../../src/engine/v2/departments/workfit';
+
 import { dangerOf, deploymentRows, forEachIncidentSite, type DangerRow } from '../../src/engine/v2/safety/incidents';
 import { actCapability, actRow, actTheta, exfiltrationHazard, stopActOf } from '../../src/engine/v2/safety/acts';
 import { actSite, actTable, siteActs } from '../../src/engine/v2/safety/actTable';
 import { dayTerms } from '../../src/engine/v2/safety/covert';
 import { aiRdShare, siteStop, type Site } from '../../src/engine/v2/safety/acts';
-import { newProductRestraint } from '../../src/engine/v2/safety/restraint';
+import { newProductRestraint } from '../../src/engine/v2/core/restraint';
 import { NO_RESTRAINT, stop, stopAt } from '../../src/engine/v2/safety/stop';
 import { BELIEF, TRUTH, type SafetyView } from '../../src/engine/v2/safety/safetyView';
 import type { Deployment, DomainId, GameStateV2, ModelVersion, TraitId } from '../../src/engine/v2/types';
@@ -84,7 +85,7 @@ const misaligned = (s: GameStateV2, v: ModelVersion, x: number) => { for (const 
   const s2 = fresh();
   const r0 = aiRdShare(s2);
   s2.player.split.routine *= 0.01; s2.player.split.frontier *= 0.01;
-  resetWorkContext(s2);
+  publishLanes(s2);
   const r1 = aiRdShare(s2);
   check(r1 < r0, 'AI R&D share falls when the lab cuts its agent compute (V3 work types)', `${r0.toFixed(3)} → ${r1.toFixed(3)}`);
 }
@@ -142,7 +143,7 @@ const misaligned = (s: GameStateV2, v: ModelVersion, x: number) => { for (const 
   const humanCaught = () => stopAt(siteStop(s, d, v, TRUTH), stopActOf('RH', 'RH')).watchers.find((w) => w.who === 'human')?.caught ?? 0;
   const c0 = humanCaught();
   s.player.split.routine *= 0.01; s.player.split.frontier *= 0.01; s.player.split.engineering *= 0.01;
-  resetWorkContext(s);
+  publishLanes(s);
   const c1 = humanCaught();
   check(c0 > 0 && c1 > c0, 'oversight: human review rises as humans do more of the R&D', `human review's catch ${c0.toFixed(3)} → ${c1.toFixed(3)}`);
 }

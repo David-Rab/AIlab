@@ -9,12 +9,11 @@
 //   monitorCatchAt(gapOom)                    a monitor's catch rate at that gap (Engels Backdoor Code; core/traitInputs)
 // Every stop (watchers, control on the monitors' flags, containment) is the one stop function's (safety/stop.ts); the
 // control protocol here is its cost: usefulness and tax.
-import { controlTerms, labControlSetting } from './safeguards';
-import { controlMissMult } from './stop';
+import { controlMissMult, controlTerms, labControlSetting } from './safeguards';
 import type { ControlSetting } from '../types';
 
 import { CONTROL_GAP_FULL, ELO_PER_OOM } from '../../../data/v2/oversight';
-import { gV0, oomOfLevel } from '../core/capScale';
+import { gV0, oomOfLevel } from './capScale';
 import { measuredLOf } from '../models/labs';
 import type { GameStateV2, ModelVersion, TimelineWorld } from '../types';
 
@@ -70,7 +69,7 @@ export const NO_CONTROL: ControlReadout = { on: false, defer: 0, usefulness: 1, 
  * S(d)) ÷ (1 − S(0)) = 0.17/0.38. With no trusted model the deferred actions go to humans: the full loss.
  */
 export function controlProtocol(gapOom: number | undefined, setting: ControlSetting = 'defer10'): ControlReadout {
-  // SR-13: the control-protocol safeguard's setting (safety/safeguards.ts CONTROL_SETTINGS: Greenblatt's 10% / 20%
+  // SR-13: the control-protocol safeguard's setting (core/safeguards.ts CONTROL_SETTINGS: Greenblatt's 10% / 20%
   // deferral rows, Ctrl-Z resampling); Slowdown = tax.
   const t = controlTerms(setting, gapOom, CONTROL_GAP_FULL);
   return { on: true, defer: t.deferShare, usefulness: t.usefulness, tax: t.slowdown, missMult: controlMissMult(setting), gapOom: gapOom ?? CONTROL_GAP_FULL };

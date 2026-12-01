@@ -48,7 +48,7 @@ export const COPIES_GAMMA = { internal: 0.2, serving: 0.1 };
 /** 2025 reference copies (the start lab's internal agents and serving fleet; the start values rounded) [C]. */
 export const COPIES_REF = { internal: 1e4, serving: 1e5 };
 /** Human review (internal): humans catch this share of acts in the work they still do themselves, × (1 − r) [D]; model
- *  v3 E6: × the gap factor above expert humans (L 10, safety/oversight.ts humanReviewFactor). */
+ *  v3 E6: × the gap factor above expert humans (L 10, core/oversight.ts humanReviewFactor). */
 export const HUMAN_REVIEW = 0.3;
 
 /** RD-P10: tokens a day of one model's served usage that give misuse reach 1 (× MISUSE_REACH): reach = its served

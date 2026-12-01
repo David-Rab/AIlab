@@ -16,7 +16,7 @@ import { AG05_OVERSIGHT, OOM_PER_400_ELO } from '../../../data/v2/oversight';
 import type { GameStateV2, InstrumentKind, ItemId, ModelVersion, OwnedItem, ToolFamily, TraitId } from '../types';
 import { latentReasoningLive, versionById } from './common';
 import { believedPenaltyParts, familyPenalty } from './detection';
-import { measuredOom } from './oversight';
+import { measuredOom } from '../core/oversight';
 import { decayOom, oomOfLevel } from '../core/capScale';
 import { aligned } from './align';
 

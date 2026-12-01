@@ -11,7 +11,7 @@ import { BELIEF } from '../../../engine/v2/safety/safetyView';
 import { monitorRead, editBlock, editedProduct, kycDemandFactor, KYC_REFUSE, previewEdit, stopSpread, versionById } from '../../../engine/v2';
 import type { Deployment, GameStateV2, ProductChanges, RestraintLevel, StopSpread } from '../../../engine/v2';
 import { productMonitorVersion } from '../../../engine/v2/models/products';
-import { productWatcher } from '../../../engine/v2/safety/restraint';
+import { productWatcher } from '../../../engine/v2/core/restraint';
 import { LEVEL_LABEL } from '../../../data/v2/restraint';
 import { packageBlock } from '../../../engine/v2/safety/packages';
 import { ActBtn, Seg, Term, Tip, TipCard, type Params } from '../ui';

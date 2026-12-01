@@ -1,6 +1,6 @@
 // Read-only views of the limits the player can hit (STRUCTURE R11, data/v2/limits.ts): the live reading of each cap,
 // floor or gate where the UI shows it. Pure selectors; nothing here changes state or reads hidden truth.
-import { RESTRICT, controlOn, isRestricted, productUsageMult, restrictMult } from '../safety/safeguards';
+import { RESTRICT, controlOn, isRestricted, productUsageMult, restrictMult } from './safeguards';
 import { SITE_MIN_MW, SOURCES, type SiteSource } from '../../../data/v2/deals';
 import { decimalYear } from './time';
 import { diffusionPerDay } from '../production/production';
@@ -15,7 +15,6 @@ import { SECTORS } from '../../../data/v2/sectors';
 import { idleChips } from '../compute/forecast';
 import { idleTeams } from '../models/tree';
 import type { Deployment, GameStateV2 } from '../types';
-import { lawsInForce } from '../../../data/v2/laws';
 
 export interface SpeedLimitLine {
   id: 'speed.diffusion';
@@ -64,12 +63,6 @@ export function incidentBoardHit(s: GameStateV2): { raw: number; capped: number;
   return { raw, capped, cap: INCIDENT_BC_CAP_Q, mult, hit: capped * mult };
 }
 
-/** Why an incident's public timer is what it is (LIMITS incident.publicTimer). */
-export function publicTimerRules(s: GameStateV2): { sb53: boolean; raise: boolean; maxDays: number } {
-  const { sb53, raise } = lawsInForce(s);
-  return { sb53, raise, maxDays: raise ? 3 : sb53 ? 15 : 60 };
-}
-
 /** Spot rental headroom this quarter (LIMITS rent.spotCap). */
 export function spotRentalView(s: GameStateV2, want: number): { cap: number; used: number; left: number; get: number } {
   const cap = spotRentalCap(s);
@@ -107,7 +100,7 @@ export function demandModifiers(s: GameStateV2, d: Deployment): { label: string;
   return out;
 }
 
-export { DISCLOSURE_LABEL, DISCLOSURE_POLICIES, disclosurePolicy, mustReport, willDisclose } from '../safety/disclosure';
+export { DISCLOSURE_LABEL, DISCLOSURE_POLICIES, disclosurePolicy, mustReport, tellControls, willDisclose } from '../safety/tell';
 export { bestMeasuredVersion } from '../models/labs';
 
 // ───────── Idle stocks (STRUCTURE R5 and §8 idle test) ─────────

@@ -19,7 +19,7 @@ import { CHINA_ID, internalVersion } from '../models/labs';
 import type { AgendaId, BlindSpotId, FinishedSafetyResult, GameStateV2, OwnedItem, ResultRecord, SystemCtx } from '../types';
 import { setFlag } from './common';
 import { jobAiShare, jobRecord } from './workPackage';
-import { versionOom } from './oversight';
+import { versionOom } from '../core/oversight';
 import { addOwnInsight } from '../models/stacks';
 import * as shock from '../npc/shocks';
 import { instrumentKind, instrumentName } from './instruments';

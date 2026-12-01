@@ -30,7 +30,7 @@ import { check, finish, FIXTURE_DIR, setSafetyAgents } from './lib';
 import { readAdoptedResults } from '../../src/engine/v2/safety/covert';
 import { TRUTH } from '../../src/engine/v2/safety/safetyView';
 import { markRead, safetyInputs } from '../../src/engine/v2/safety/inputs';
-import { staffLanesOf } from '../../src/engine/v2/departments/staffLanes';
+import { publishLanes, staffLanesOf } from '../../src/engine/v2/departments/staffLanes';
 import { safetyLabour, workContext } from '../../src/engine/v2/departments/workfit';
 import { runEvalSuite } from '../../src/engine/v2/models/benchmarks';
 import { launchRun, logFinishedRun, runsSystem } from '../../src/engine/v2/models/runs';
@@ -214,9 +214,11 @@ const day900 = () => deserialize(readFileSync(join(FIXTURE_DIR, 'day900.json'), 
   setSafetyAgents(s.player.split, 0.3);
   s.player.policies.trustedToAI = 0.5;
   resetSafAllocation(s);
+  publishLanes(s); // the harness changed the policy and the split: republish the AI staff lanes safety reads
   const weak = safetyFleet(s, 'safetyRe');
   check(trustedShare(s) === 0.5 && weak.aiFte > 0 && weak.aiShare < 0.05, 'B3 the start model: Trusted to AI applies (no level gate), but low SAF coverage keeps the work AI does small', `work AI does ${(weak.aiShare * 100).toFixed(1)}%`);
   check(!act(s, 'agents.trusted', { share: 0.8 }) && s.player.policies.trustedToAI === 0.8, 'B3 Trusted to AI can be raised at any model level (no 50% cap)');
+  publishLanes(s); // the action moved Trusted to AI: the next day's publication, now
   const r = applyTrigger(s, ctx, { day: ctx.day, why: 'disagreement', versionId: v.id, traits: ['SCHEME'], depth: 1 });
   check(!!r && r.aiShare === Math.round(safetyLabour(s).exp.A * 1000) / 1000, 'B3 deep looks open with the safety agents on (their AI share recorded)', r ? `${r.id} AI ${r.aiShare}` : 'none');
   if (v.build) v.build.dg += 6;

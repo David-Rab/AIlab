@@ -28,7 +28,7 @@ import { actRow, type ActTerms } from './acts';
 import { internalFleets } from '../departments/agents';
 import { bestPlayerVersion } from '../models/labs';
 import type { EndCheck, EndRow, Foothold, GameStateV2, ModelVersion } from '../types';
-import { defenceIndex } from '../worldfx/readouts';
+import { defenceIndex } from '../world/defence';
 import { clamp01 } from './common';
 import { gatekeeperRelative } from './safeguardItems';
 import { escapeResolved, footholdsOf, isActive, lineageOf } from './footholds';

@@ -22,9 +22,9 @@ import { safetyFleet } from '../safety/agents';
 import { believedResultThreat, believedSabotage } from '../safety/covert';
 import { monitorRead } from '../safety/actTable';
 import { resultsPerYearAt } from '../safety/agendas';
-import { useControl, type ControlReadout } from '../safety/oversight';
-import { setStaffRestraint, staffWatcher } from '../safety/restraint';
-import { staffControlOn } from '../safety/safeguards';
+import { useControl, type ControlReadout } from '../core/oversight';
+import { setStaffRestraint, staffWatcher } from '../core/restraint';
+import { staffControlOn } from '../core/safeguards';
 import { locksOf, safetyAgents } from './split';
 import type { ComputeSplit, ActionDef, AgentPackage, AgentUse, CostLine, GameStateV2, SystemCtx, ModelVersion, ProductionReadout, Restraint, StaffItems } from '../types';
 import {

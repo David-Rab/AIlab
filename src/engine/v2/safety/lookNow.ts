@@ -12,7 +12,7 @@ import { clamp01, versionById } from './common';
 import { alignOfMaybe } from './align';
 import { familyDetection, readingEvidence } from './detection';
 import { withReading } from './beliefs';
-import { measuredOom } from './oversight';
+import { measuredOom } from '../core/oversight';
 import { Z90 } from './safetyView';
 import { footholdView } from './footholdDetection';
 import { FOOTHOLD_ACT } from './footholds';

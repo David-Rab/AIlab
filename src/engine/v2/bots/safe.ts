@@ -5,7 +5,7 @@
 // inoculation, eval gate fullPlusExternal, pauses on every red flag, honours every commitment, publishes everything,
 // no strategic deals or debt, declines defense work, releases only after external review.
 import { openEval } from '../models/evals';
-import { externallyEvaluated } from '../safety/framework';
+import { externallyEvaluated } from '../models/labs';
 import type { BotPolicy } from '../types';
 import { financeAutopilot, type AutopilotOpts } from '../finance/plan';
 import { runwayOf } from '../finance/runway';

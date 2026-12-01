@@ -16,11 +16,11 @@
 // evidence) and its observed result (types.ts SafJobResult): a gap is evidence read by the player, never a truth leak.
 import type { AgendaId, GameStateV2, ModelVersion, SafJobResult } from '../types';
 import { WORK_TYPES } from '../../../data/v2/workTypes';
-import { safetyLabour } from '../departments/workfit';
+import { staffLane } from './inputs';
 import { clamp01 } from './common';
 import { lineLabour, needServed } from './lineProjects';
 import { BELIEF } from './safetyView';
-import { staffItems } from './restraint';
+import { staffItems } from '../core/restraint';
 import { NO_RESTRAINT, stop } from './stop';
 
 /** The spot-check choices (share of AI-done safety work humans re-check). */
@@ -33,8 +33,8 @@ export const spotCheckChosen = (s: GameStateV2): number => clamp01(staffItems(s)
 
 /** Human heads the AI's share of the safety engineers' work would take (A · H · heads over SAF_EXP). */
 export function aiDoneHeads(s: GameStateV2): number {
-  const sl = safetyLabour(s);
-  return sl.exp.A * sl.exp.H * WORK_TYPES.SAF_EXP.heads;
+  const exp = staffLane(s, 'SAF_EXP');
+  return exp.A * exp.H * WORK_TYPES.SAF_EXP.heads;
 }
 
 /** The 'spotCheck' need's demand (safety engineers, heads) at share q (default the chosen one). */
@@ -58,26 +58,11 @@ export function believedSpotCatch(s: GameStateV2, v: ModelVersion, q = spotShare
 export function jobAiShare(s: GameStateV2, kind: 'line' | 'validation' | 'look' | 'suite', opts: { agenda?: AgendaId; human?: boolean } = {}): number {
   if (opts.human) return 0;
   if (kind === 'line' && opts.agenda) return clamp01(lineLabour(s, opts.agenda).aiShare);
-  return clamp01(safetyLabour(s).exp.A);
+  return clamp01(staffLane(s, 'SAF_EXP').A);
 }
 
 /** A job's record at its start (or before its own evidence): AI share, spot-check share in effect, expected result. */
 export function jobRecord(s: GameStateV2, aiShare: number, expected: number): SafJobResult {
   const r3 = (x: number) => Math.round(x * 1000) / 1000;
   return { aiShare: r3(aiShare), spot: aiShare > 0 ? r3(spotShare(s)) : 0, expected: r3(clamp01(expected)) };
-}
-
-/** Expected vs observed results of a line over the last `days` (SAF-26: results per year): Σ expected chance it works
- *  and Σ working results over its finished tests. */
-export function lineExpectedObserved(s: GameStateV2, ag: AgendaId, days = 365): { n: number; expected: number; observed: number; aiShare: number } {
-  let n = 0, e = 0, o = 0, a = 0;
-  for (const f of s.player.safety.results) {
-    if (f.programme !== ag || !f.job || s.time.day - f.day > days) continue;
-    n++;
-    e += f.job.expected;
-    o += f.job.observed ?? 0;
-    a += f.job.aiShare;
-  }
-  const r2 = (x: number) => Math.round(x * 100) / 100;
-  return { n, expected: r2(e), observed: r2(o), aiShare: n ? r2(a / n) : 0 };
 }

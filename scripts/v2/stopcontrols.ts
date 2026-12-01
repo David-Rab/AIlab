@@ -12,7 +12,7 @@ import { act, makeCtx } from '../../src/engine/v2/core/loop';
 import { ACTION_BY_ID } from '../../src/engine/v2/core/registry';
 import { frontierPaused, runsSystem } from '../../src/engine/v2/models/runs';
 import { trainingHeld } from '../../src/engine/v2/safety/framework';
-import { productWatcher, setProductWatcher, setStaffWatcher, staffWatcher } from '../../src/engine/v2/safety/restraint';
+import { productWatcher, setProductWatcher, setStaffWatcher, staffWatcher } from '../../src/engine/v2/core/restraint';
 import { previewDeployments } from '../../src/engine/v2/worldfx/productView';
 import type { GameStateV2, TrainingRun } from '../../src/engine/v2/types';
 import { FIXTURE_DIR, check, finish } from './lib';

@@ -2,16 +2,14 @@
 // Everything here is what the player's lab knows: beliefs, its own allocations and inputs, its recipe as built, the
 // preset's public reference points. Candidate truths (models/research.ts candidateTruth) are never read; an adopted
 // idea's realised value is shown only once a model trained after its adoption has been evaluated.
-import { DEFAULT_ENG_ALLOC, ENG_NEED_LABEL, MAX_DROPS, PICK_AT, PROJECT_MAX_TEAMS, RE_FULL_PROJECT, RE_NEED_LABEL, DEFAULT_SAF_RE_ALLOC, SAF_RE_NEED_LABEL, STACK_LABEL, STACK_UNIT, EMBODIED_BY, EMBODIED_TEXT, type EmbodiedBy } from '../../../data/v2/research';
+import { DEFAULT_ENG_ALLOC, ENG_NEED_LABEL, RE_FULL_PROJECT, RE_NEED_LABEL, DEFAULT_SAF_RE_ALLOC, SAF_RE_NEED_LABEL, STACK_LABEL, STACK_UNIT, EMBODIED_BY, EMBODIED_TEXT, type EmbodiedBy } from '../../../data/v2/research';
 import { COGNITIVE_WORK, MILESTONE_COVER, WORK_TYPES, type WorkTypeId } from '../../../data/v2/workTypes';
-import { COLUMN_LABEL } from '../../../data/v2/teams';
-import { PROJECT_BY_ID, TREE, type TreeNodeDef } from '../../../data/v2/tree';
+import { PROJECT_BY_ID, type TreeNodeDef } from '../../../data/v2/tree';
 import { labSpeedRel } from '../production/production';
-import { believedElasticities } from '../production/believed';
 import { production } from '../production/readout';
 import { poolsOf } from '../compute/power';
 import { buildCapacity } from '../departments/teams';
-import { buildEtas, engAlloc, engDemand, upkeepSplit } from '../departments/build';
+import { engAlloc, engDemand, upkeepSplit } from '../departments/build';
 import {
   agentFpt, costPerWorkHour, labourMargins, measuredLabour, pSuccess, researchMods, safetyLabour, speedOfCopy, workContext, workFit, type LabourMargins, type LabourOf, type LabourSlot,
 } from '../departments/workfit';
@@ -19,191 +17,16 @@ import { agentVersion } from '../departments/agents';
 import { MILESTONE_NAMES } from './capability';
 import { versionById } from './labs';
 import {
-  allocate, attemptOdds, believedSciOn, capEta, capReCapacity, isCapProject, isUnlockProject, linePool, poolMean, projectExpInputs, reAllocation, reDemand, teamsWanted, wantIsAuto,
+  allocate, capReCapacity, reAllocation, reDemand,
 } from './research';
 import { measuredSd } from './benchmarks';
 import { gEquivOf, latestBaseFlop, STACK_KEYS } from './stacks';
 import { believedKnowhow, lentTrainingH100e } from './runs';
-import { nodeStatus, projectReady } from './tree';
 import { safAllocation } from '../safety/lineProjects';
 import { evalM } from './evals';
 import type { AdoptedIdea, CapStage, GameStateV2, MilestoneIdx, ModelVersion, ReNeed, SafReNeed, EngNeed, StackKey } from '../types';
 
-// ───────────────────────────── projects ─────────────────────────────
-
-/** The four steps of a project's life the player sees (MODEL-V3 §5.3; RD-R07: no zero-length result step): ideas, small
- *  test, big (scale) test, build-in (adoption by the engineers). */
-export const STAGES = ['ideation', 'small', 'scale', 'adoption'] as const;
-/** An unlock project's three steps: approaches, one test (the scale work folded in), then the build-in. */
-export const UNLOCK_STAGES = ['ideation', 'small', 'adoption'] as const;
-export type StageId = (typeof STAGES)[number] | (typeof UNLOCK_STAGES)[number];
-
-export interface ProjectTeamView { id: string; specialty?: string; heads: number; match: boolean; why: string }
-export interface CapProjectView {
-  id: string;
-  name: string;
-  kind: 'line' | 'idea' | 'axis';
-  column: string;
-  area: string;
-  /** Stack the effect enters, or a domain effect / an unlock. */
-  stack?: StackKey;
-  unit: 'oom' | 'design' | 'unlock';
-  /** RD-R05: an unlock project (approaches that work or do not: no effect band; stages UNLOCK_STAGES). */
-  unlock: boolean;
-  /** Where it is: waiting (not ready / no teams), a lifecycle stage, failed, known. */
-  state: 'waiting' | 'running' | 'adopting' | 'failed' | 'known';
-  stage: StageId;
-  /** Share of the current stage done (0..1). */
-  stageFrac: number;
-  /** Why it waits (not ready), if it does. */
-  wait?: string;
-  /** Rank among the capability projects (1 = top), 0 if not on the list. */
-  rank: number;
-  want: number;
-  /** B4: teams wanted is "auto" (the game picks by priority and fit); `want` is then the number placed. */
-  auto: boolean;
-  teams: ProjectTeamView[];
-  /** Science capacity and taste on it (taste: a Strong team without AI = 1). */
-  sciCap: number;
-  taste: number;
-  /** Candidates found and waiting, the number a team picks from. */
-  cands: number;
-  pickAt: number;
-  /** Belief about the candidate in test (small-scale effect, project unit) and its scale exponent and its relative slope beyond the test scale. */
-  belief?: { mu: number; sd: number; sMu: number; sSd: number; kMu: number; nov: number; b: number; tested: boolean };
-  /** A finished result's estimate at the lab's latest base. */
-  result?: { est: number; estSd: number; day: number };
-  /** Chance the direction works in this world (ideas and axes; 1 for lines). */
-  odds: number;
-  spec: number;
-  drops: number;
-  maxDrops: number;
-  /** Research inputs today: research-engineer people (human team-equivalents) on it and the same in EFFECTIVE team-
-   *  equivalents with AI help (reEff = re × m; L7), experiment FLOP per day, the project's experiment compute c and labour
-   *  ℓ (leader day 0 = 1), its CES throughput X, and what binds it. */
-  re: number;
-  reEff: number;
-  flopDay: number;
-  c: number;
-  l: number;
-  X: number;
-  /** BELIEVED elasticities of the experiment rate to compute and to research-engineer labour (what binds). RD-UI0a:
-   *  from the published prior on the production parameters (production/believed.ts), never the hidden draw; the
-   *  bands are the prior's 80% interval. */
-  eC: number;
-  eL: number;
-  eCBand: [number, number];
-  eLBand: [number, number];
-  bound: 'compute' | 'labour' | 'none';
-  /** Estimated days to the next result (lines) or to the result (ideas, axes), and its parts. Infinity = stalled. */
-  eta: number;
-  etaParts: { ideation: number; experiments: number };
-  /** Lines: the pool (research input since the start over n₀), the line's realised OOM, the next idea's prior (OOM per
-   *  idea at the taste of the teams on it), research input so far, ideas found, results waiting to be built in. */
-  line?: { r: number; R: number; harder: number; realised: number; nextPrior: number; input: number; gen: number; pending: number };
-  /** Adoption: engineers' team-weeks and days left. */
-  adoption?: { tw: number; eta: number };
-}
-
-const node = (id: string): TreeNodeDef | undefined => PROJECT_BY_ID[id];
 const r3 = (x: number) => Math.round(x * 1000) / 1000;
-
-/** Yesterday's experiment FLOP of a project (research.last.flopProj: its share of the FLOP available after evals, as
- *  models/research.ts capResearchDay / expShares); 0 when it got none or before the first day. */
-const flopOfProject = (s: GameStateV2, id: string): number => s.player.research.last?.flopProj?.[id] ?? 0;
-
-/** A capability project as the player sees it. */
-export function capProjectView(s: GameStateV2, id: string): CapProjectView | undefined {
-  const n = node(id);
-  if (!n || !isCapProject(n)) return undefined;
-  const p = s.player;
-  const ts = p.tree[id];
-  const st = ts?.cap;
-  const capIds = p.research.queue.filter((x) => isCapProject(node(x)));
-  const rank = capIds.indexOf(id) + 1;
-  const known = nodeStatus(s, id) === 'known';
-  const failed = ts?.status === 'failed';
-  const ready = projectReady(s, id);
-  const sci = believedSciOn(s, id); // UB-2: believed taste (was the true AI taste); capacity is a fact
-  const teams: ProjectTeamView[] = p.teams.filter((t) => t.role === 'sci' && t.projectId === id).map((t) => ({
-    id: t.id, ...(t.specialty ? { specialty: t.specialty } : {}), heads: t.heads, match: t.specialty === n.column, why: t.why ?? 'Placed by the assignment',
-  }));
-  // Stage.
-  const unlock = isUnlockProject(n);
-  let stage: StageId = 'ideation';
-  let stageFrac = 0;
-  if (st) {
-    if (st.stage === 'small' || st.stage === 'scale') {
-      stage = st.stage;
-      stageFrac = st.test && st.test.workNeed > 0 ? Math.min(1, st.test.work / st.test.workNeed) : 0;
-    } else if (st.stage === 'adopting') stage = 'adoption';
-    else stageFrac = Math.min(1, (st.cands.length + st.idea) / PICK_AT);
-  }
-  if (n.kind === 'line' && st?.pending?.length && stage === 'ideation' && !st.test) stageFrac = Math.min(1, (st.cands.length + st.idea) / PICK_AT);
-  const state: CapProjectView['state'] = known ? 'known' : failed ? 'failed' : st?.stage === 'adopting' ? 'adopting' : ready === true && (teams.length > 0 || !!st?.test) ? 'running' : 'waiting';
-  // Inputs today.
-  const flopDay = flopOfProject(s, id);
-  // When it is not experimenting today, read the inputs it would get (reIfJoined; FLOP by need, RD-B08).
-  const reAlloc = reAllocation(s);
-  const { re: reEff, cc, l, X } = projectExpInputs(s, id, reAlloc); // effective team-equivalents (L5)
-  const re = reEff / reAlloc.m; // people (L7)
-  const el = believedElasticities(s, Math.max(1e-12, cc), l); // RD-UI0a: the published prior, never the hidden draw
-  const bound: CapProjectView['bound'] = cc <= 0 ? 'none' : el.eC >= el.eL ? 'compute' : 'labour';
-  // ETA (days): the one capability ETA (models/research.ts capEta), also used by the Assign / Take off previews.
-  const { ideation, experiments } = state === 'running' || state === 'waiting' ? capEta(s, id, sci) : { ideation: 0, experiments: 0 };
-  const builds = buildEtas(s).etas;
-  let adoption: CapProjectView['adoption'];
-  const bid = st?.result?.buildId ?? st?.pending?.find((r) => r.buildId)?.buildId;
-  if (bid) {
-    const it = p.build.queue.find((q) => q.id === bid);
-    if (it) adoption = { tw: Math.max(0, it.needTW - it.doneTW), eta: builds.get(bid) ?? Infinity };
-  }
-  const eta = state === 'adopting' ? (adoption?.eta ?? 0) : ideation + experiments;
-  // Beliefs.
-  const tc = unlock ? undefined : st?.test?.c;
-  const belief = tc ? { mu: tc.mu, sd: tc.sd, sMu: tc.muS, sSd: tc.sdS, kMu: tc.muK ?? 0, nov: tc.nov, b: tc.b, tested: st?.stage === 'scale' } : undefined;
-  const res = unlock ? undefined : st?.result ?? st?.pending?.[st.pending.length - 1];
-  // Lines: the pool.
-  let line: CapProjectView['line'];
-  if (n.kind === 'line') {
-    const pl = linePool(s, n);
-    const R = pl.n0 + (st?.pool ?? 0);
-    line = {
-      r: pl.r, R, harder: R / pl.n0, realised: pl.r * Math.log10(R / pl.n0), nextPrior: poolMean(pl, st?.pool ?? 0, sci.cap > 0 ? sci.q : 1, 1),
-      input: st?.input ?? 0, gen: Math.max(0, (st?.gen ?? 1) - 1), pending: st?.pending?.length ?? 0,
-    };
-  }
-  const eff = n.effect;
-  return {
-    id, name: n.name, kind: n.kind ?? 'idea', column: n.column, area: COLUMN_LABEL[n.column], ...(eff?.stack ? { stack: eff.stack } : {}),
-    unit: eff?.stack ? 'oom' : eff?.domains || eff?.data ? 'design' : 'unlock', unlock,
-    state, stage, stageFrac, ...(ready !== true && !known ? { wait: ready } : {}), rank, want: wantIsAuto(s, id) ? teams.length : teamsWanted(s, id), auto: wantIsAuto(s, id), teams,
-    sciCap: sci.cap, taste: sci.q, cands: st?.cands.length ?? 0, pickAt: PICK_AT,
-    ...(belief ? { belief } : {}), ...(res ? { result: { est: res.est, estSd: res.estSd, day: res.day } } : {}),
-    odds: attemptOdds(n, (st?.spec ?? 0) + (failed ? 1 : 0)), spec: st?.spec ?? 0, drops: st?.drops ?? 0, maxDrops: n.kind === 'line' || unlock ? 0 : MAX_DROPS,
-    re, reEff, flopDay, c: cc, l, X, eC: el.eC, eL: el.eL, eCBand: el.eCBand, eLBand: el.eLBand, bound, eta, etaParts: { ideation, experiments },
-    ...(line ? { line } : {}), ...(adoption ? { adoption } : {}),
-  };
-}
-
-/** The capability projects on the priority list (queue order), then failed ones that can be reopened. */
-export function capPriorityList(s: GameStateV2): { list: CapProjectView[]; failed: CapProjectView[]; idleTeams: { id: string; why: string }[] } {
-  const q = s.player.research.queue.filter((id) => isCapProject(node(id)));
-  const list = q.map((id) => capProjectView(s, id)).filter((x): x is CapProjectView => !!x);
-  const failed = TREE.filter((n) => isCapProject(n) && s.player.tree[n.id]?.status === 'failed' && !q.includes(n.id))
-    .map((n) => capProjectView(s, n.id)).filter((x): x is CapProjectView => !!x);
-  const idleTeams = s.player.teams.filter((t) => t.role === 'sci' && t.dept === 'cap' && !t.projectId).map((t) => ({ id: t.id, why: t.why ?? 'Idle: no capability project is ready' }));
-  return { list, failed, idleTeams };
-}
-
-/** Capability projects the player can add to the list (open, not queued). */
-export function addableProjects(s: GameStateV2): { id: string; name: string; kind: string; area: string }[] {
-  const q = new Set(s.player.research.queue);
-  return TREE.filter((n) => isCapProject(n) && !q.has(n.id) && nodeStatus(s, n.id) === 'open')
-    .map((n) => ({ id: n.id, name: n.name, kind: n.kind ?? 'idea', area: COLUMN_LABEL[n.column] }));
-}
-
-export { PROJECT_MAX_TEAMS };
 
 // ───────────────────────────── recipe stacks ─────────────────────────────
 

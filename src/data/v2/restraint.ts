@@ -1,6 +1,6 @@
 // Restraint levels (SPEC-LEVERS §3.1, CHOICES C1-C3; safety rework task L1): one ladder of four levels, Light · Standard ·
 // Strict · Locked down, for each product and for the lab's AI staff as one deployment. A level is a value for every item of
-// its kind; the deployment's state is `{level, edits}` and safety/restraint.ts resolves it (edits on top of the level,
+// its kind; the deployment's state is `{level, edits}` and core/restraint.ts resolves it (edits on top of the level,
 // unlock fallbacks). Open weights carry no restraint (only the base run's hazard filter, safety/stop.ts).
 //
 // Every row below lists its four values in ladder order, so each item is an ordered scale: `ITEM_ORDER` gives the
@@ -27,7 +27,7 @@ export const MONITOR_BUDGET: Record<RestraintKind, readonly [number, number, num
   product: [0, 0, 0.1, 0.2],
 };
 
-/** Control protocol (trusted monitoring with deferral, safety/safeguards.ts CONTROL_SETTINGS) per level. The value is the
+/** Control protocol (trusted monitoring with deferral, core/safeguards.ts CONTROL_SETTINGS) per level. The value is the
  *  setting at that level BEFORE unlocks: a level that holds a deferral takes Ctrl-Z resampling once the lab owns it
  *  (`CONTROL_UPGRADE`); "the strongest owned" is a rule, not a choice.
  *   [S] Greenblatt et al. 2023 table: 62% safe at 97% useful, 83% at 93% with 10% deferred, 92% at 83% with 20% deferred;
@@ -47,7 +47,7 @@ export const CONTROL_UPGRADE = { to: 'resample', needs: 'T-RESAMPLE' } as const;
 export const MISUSE: readonly [MisuseFilter, MisuseFilter, MisuseFilter, MisuseFilter] = ['policy', 'classifiers', 'hardened', 'hardened'];
 export const MISUSE_BLOCK: Record<MisuseFilter, number> = { policy: 0.3, classifiers: 0.6, hardened: 0.85 };
 
-/** Human review of the work humans still do (AI staff): on from Strict (staff: safety/safeguards.ts REVIEW_STAFF). */
+/** Human review of the work humans still do (AI staff): on from Strict (staff: core/safeguards.ts REVIEW_STAFF). */
 export const REVIEW: readonly [boolean, boolean, boolean, boolean] = [false, false, true, true];
 
 /** Human spot-checks of AI safety work (CHOICES C3; the "spotCheck" need in the safety engineers' list): none, 2%, 10%, 10%.
@@ -55,11 +55,11 @@ export const REVIEW: readonly [boolean, boolean, boolean, boolean] = [false, fal
 export const SPOT: readonly [number, number, number, number] = [0, 0.02, 0.1, 0.1];
 
 /** Comms lockdown (AI staff): on at Locked down once the lab owns it (`LOCKDOWN_ITEM`). Collusion ×0.5 [proxy: Greenblatt
- *  Table 6, SR-24b] and slowdown 3% [D] are safety/safeguards.ts LOCKDOWN_*. */
+ *  Table 6, SR-24b] and slowdown 3% [D] are core/safeguards.ts LOCKDOWN_*. */
 export const LOCKDOWN: readonly [boolean, boolean, boolean, boolean] = [false, false, false, true];
 export const LOCKDOWN_ITEM = 'T-LOCK';
 
-/** Restriction (products: scoped context, no tools; usage ×RESTRICT [D, safety/safeguards.ts]): on at Locked down. */
+/** Restriction (products: scoped context, no tools; usage ×RESTRICT [D, core/safeguards.ts]): on at Locked down. */
 export const RESTRICT_ON: readonly [boolean, boolean, boolean, boolean] = [false, false, false, true];
 
 /** Containment (an owned containment safeguard, SPEC-RESEARCH R5c) is not a separate item: it follows the control

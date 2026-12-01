@@ -15,7 +15,7 @@ import type { CostLine, GameStateV2, ItemId, OwnedItem, PostDesign, TechniqueId 
 import { ANTISCHEME_REMOVAL, INOC_MULT, RETRAIN_TRUE, RETRAIN_VISIBLE } from './traits';
 import { ANTISCHEME_EA_MULT } from '../core/traitGraph';
 import { UNDO_MISUSE_MULT } from '../../../data/v2/danger';
-import { measuredOom } from './oversight';
+import { measuredOom } from '../core/oversight';
 import { realUseRange } from './validation';
 import { METHOD_SCALE, METHOD_SCALE_BELIEVED, METHOD_TESTED_OOM } from '../../../data/v2/agendas';
 import { methodScaleOf } from '../world/hidden';

@@ -22,6 +22,8 @@ session. Presented as one page (with screenshots for UI) before `saf` merges to 
 | 11 | L2 | Monitors cost a share of the watched work's own compute (shown as its slowdown), and the watcher is the trusted model that leaves the least believed harm — which can be a copy of the watched model itself when cheaper watchers are too weak | approved C2; the rule is the stop function itself | pin a watcher with an edit |
 | 12 | L6 | Deep looks: almost every incident counts as 'surprising' (believed rates are tiny), so each opens a look | incidents are rare, so this costs little | raise the surprise threshold |
 | 13 | L8 | Automatic environment hardening triggers on reward-hacking or proxy-gaming incidents only (not on 'notices tests'), at most once per 90 days per family | the spec's table; avoids repeated passes on one environment | add TGAME to ENV_FIX.traits |
+| 14 | L10 | Withholding a found blind spot or hidden-goal evidence costs nothing (only incidents have legal clocks and cover-ups); the old 'keep it quiet' event that added a cover-up is gone | the spec's policy 'None: nothing'; a default policy shouldn't punish every player | let withheld items risk exposure later |
+| 15 | L10 | The monitorability pledge is now only a public promise; it no longer halves how fast models learn to obfuscate their reasoning | approved §E: training physics shouldn't depend on a promise | none |
 | 2 | R5c | Negative research findings (e.g. 'control protocols underperform at high capability') no longer lower owned safeguards' strength; weak tools read weak in their own tests instead (SPEC-RESEARCH §2.12) | one machine: a result's strength is its own measured truth | R9 can turn such findings back into events |
 
 ## Already decided by the designer during the build
@@ -29,6 +31,7 @@ session. Presented as one page (with screenshots for UI) before `saf` merges to 
 - 2026-12-01: CPU time over budget deferred (not part of this rework).
 
 ## For the calibration session (after the merge)
+- RefBot staffs 1 safety science team against 26 capability teams at day 900 (research-day900.png) — bot behaviour to fix in L14 before judging safety research pace.
 - Beliefs (H9): at day 400 your ranges are narrower and centred on the truth (the old code fed near-useless monitor readings back into evaluations). RefBot's 7.7% monitor coverage makes live monitoring nearly uninformative.
 - Sabotage (R6): rates and visibility changed; give-ups no longer lower your believed programme odds.
 - Hidden world (DL3): one link factor k replaces six latents; world draw order changed; E19 (successor/AF chain) 5–15% weaker in hard worlds; rival healing no longer varies with the alignment level. Rival misalignment at ASI: 0.31 / 0.45 / 0.53 / 0.57 (easy / medium / central-hard / hard).

@@ -27,7 +27,7 @@ import { BELIEF_CHANNEL_CAP, beliefFromEvidence, channelSums, deBiased, priorBel
 import { lineRisk } from '../../src/engine/v2/safety/blindSpots';
 import { familyPenalty, penaltyBelief, takeReading } from '../../src/engine/v2/safety/detection';
 import { MASK_SD } from '../../src/engine/v2/safety/instruments';
-import { measuredOom } from '../../src/engine/v2/safety/oversight';
+import { measuredOom } from '../../src/engine/v2/core/oversight';
 import { RETRAIN_TRUE, RETRAIN_VISIBLE, predictBeliefs } from '../../src/engine/v2/safety/traits';
 import type { BeliefEvidence, GameStateV2, TraitBelief, TraitId } from '../../src/engine/v2/types';
 import { FIXTURE_DIR, check, finish } from './lib';

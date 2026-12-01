@@ -6,7 +6,7 @@ import { cadencesDue, decimalYear } from '../core/time';
 import { CHINAGOV } from '../world/chinagov';
 import { nationalProjectAbsorber } from '../world/usgov';
 import { activeRivals } from '../models/labs';
-import { defenceIndex } from '../worldfx/readouts';
+import { defenceIndex } from '../world/defence';
 import type { EndingV2, EngineSystem, GameStateV2, LabId, PowerOutcome, RivalLab, SystemCtx } from '../types';
 import { labOf } from '../actors/rivals';
 import { lagDaysOrLevel } from '../models/capability';

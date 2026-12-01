@@ -1,10 +1,8 @@
 // UB-2: SAFETY and safety-programme readouts the approved mockups need (design/ux/mockups/rd/DATA.md items marked NEW).
 // Pure view functions on beliefs, measurements and facts only (UI-IA §2 basis), never hidden truth; one function per
 // readout, one home (UI-IA §2), units per VOCAB §1. Display thresholds are stated where used.
-import { SAF_STAGES } from '../../../data/v2/agendas';
 import { AGENT_USES } from '../../../data/v2/agents';
 import { HUMAN_REVIEW_L } from '../../../data/v2/oversight';
-import { PROJECT_BY_ID } from '../../../data/v2/tree';
 import { chanceCertainty, isUnknown, type Certainty } from '../core/certainty';
 import { agentVersion, internalFleets, monitorVersion, usesOf } from '../departments/agents';
 import { PRODUCT_DEFS } from '../../../data/v2/features';
@@ -14,63 +12,12 @@ import { BELIEF } from './safetyView';
 import { internalVersion, measuredLOf, versionById } from '../models/labs';
 import { clamp01 } from './common';
 import { familyOf, instrumentName, instrumentReads, instruments, reliability, reliabilityReasons, validatedLabel } from './instruments';
-import { measuredOom, oversightGap } from './oversight';
+import { measuredOom, oversightGap } from '../core/oversight';
 import { plannedSightLimit, sightLimit } from './sightLimit';
-import { lineRows } from './view';
 import type { ActRow, ActTable } from './actTable';
-import type { AgendaId, AgentUse, GameStateV2, ToolFamily } from '../types';
+import type { AgentUse, GameStateV2, ToolFamily } from '../types';
 
 const Z90 = 1.64;
-
-// ───────────────────────────── RESEARCH › Portfolio (safety column) ─────────────────────────────
-
-/** The stage track of a safety programme: its project's progress split at the stage shares of its work (data
- *  SAF_STAGES: ideas 20%, small test 35%, validate 45%). The engine has no big-test stage for safety work, so the track is
- *  Ideas · Small test · Validate. */
-export type SafStage = 'Ideas' | 'Small test' | 'Validate';
-export function safStageOf(progress: number): { stage: SafStage; frac: number } {
-  const a = SAF_STAGES.idea;
-  const b = a + SAF_STAGES.small;
-  const p = clamp01(progress);
-  if (p < a) return { stage: 'Ideas', frac: p / a };
-  if (p < b) return { stage: 'Small test', frac: (p - a) / SAF_STAGES.small };
-  return { stage: 'Validate', frac: Math.min(1, (p - b) / SAF_STAGES.val) };
-}
-
-/** Safety programmes in priority order with their stage. Home: RESEARCH › Portfolio, Safety column · L1. Units: stage
- *  track, days, results / yr. Basis: F (order, teams, stage, compute share), B (outlook, next-result days). Order (UB-2
- *  proposal: idle safety programmes have no engine order): those on your research list in its order, then the other
- *  staffed ones, then the idle ones by outlook (best guess that the programme works, highest first). */
-export interface SafetyProgramme {
-  id: AgendaId; name: string; rank: number; why: 'your order' | 'staffed' | 'by outlook';
-  staffed: boolean; teams: number; outlook: string; outlookMean: number;
-  stage?: SafStage; stageFrac?: number; nextDays?: number; next?: string;
-  computeShare: number; resultsPerYear: number;
-}
-export function safetyProgrammes(s: GameStateV2): SafetyProgramme[] {
-  const rows = lineRows(s);
-  const qPos = (id: AgendaId) => {
-    const i = s.player.research.programmeOrder.indexOf(id);
-    return i < 0 ? Infinity : i;
-  };
-  const items = rows.map((r) => {
-    const p = r.projects[0];
-    const st = p ? safStageOf(p.progress) : undefined;
-    const pos = qPos(r.id);
-    const why: SafetyProgramme['why'] = Number.isFinite(pos) && r.teams.length ? 'your order' : r.teams.length ? 'staffed' : 'by outlook';
-    return {
-      pos, item: {
-        id: r.id, name: r.name, rank: 0, why, staffed: r.teams.length > 0, teams: r.teams.length, outlook: r.band.label, outlookMean: r.band.mean,
-        ...(st ? { stage: st.stage, stageFrac: st.frac, nextDays: p!.eta } : {}),
-        ...(r.next ? { next: PROJECT_BY_ID[r.next]?.name ?? r.next } : {}),
-        computeShare: r.computeShare, resultsPerYear: r.resultsPerYear,
-      } as SafetyProgramme,
-    };
-  });
-  const tier = (x: SafetyProgramme) => (x.why === 'your order' ? 0 : x.why === 'staffed' ? 1 : 2);
-  items.sort((a, b) => tier(a.item) - tier(b.item) || a.pos - b.pos || b.item.outlookMean - a.item.outlookMean);
-  return items.map((x, i) => ({ ...x.item, rank: i + 1 }));
-}
 
 // ───────────────────────────── SAFETY › Instruments ─────────────────────────────
 

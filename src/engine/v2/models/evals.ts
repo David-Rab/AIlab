@@ -23,12 +23,10 @@
 //   auto-evaluate       the internal models and the continual-learning stream are re-run when they changed in place by
 //                       ≥ REEVAL_DG OOM (the recipe the stream applied) or REEVAL_DAYS after their last suite, at the policy depth (the gate's, basic if none).
 import { BENCHMARKS, BENCH_NOISE_SD, SAFETY_EVALS } from '../../../data/v2/benchmarks';
-import { jobAiShare } from '../safety/workPackage';
 import { EVAL_DEPTHS, EVAL_DEPTH_IDS, EVAL_SPAN, EVAL_TOKENS_PER_HOUR, EXT_EVAL_STAFF, FULL_ROLLOUTS, REEVAL_DAYS, REEVAL_DG } from '../../../data/v2/evals';
 import { PEAK_FLOPS, RE_UNIT_HEADS, U_DECODE, U_PREFILL } from '../../../data/v2/workTypes';
 import { AGENT_USES } from '../../../data/v2/agents';
 import type { EvalDepth, EvalTask, GameStateV2, ModelVersion, SafetyFramework, SystemCtx } from '../types';
-import { frameworkOf } from '../safety/framework';
 import { policyOf } from '../safety/traits';
 import { measuredHorizonH } from './products';
 import { flopPerToken, safetyLabour } from '../departments/workfit';
@@ -51,7 +49,7 @@ export function evalStaffToday(s: GameStateV2): { re: number; h100e: number } {
 export function gateDepth(depth: SafetyFramework['evalDepth']): EvalDepth | undefined {
   return depth === 'none' ? undefined : depth;
 }
-const fwDepth = (s: GameStateV2) => frameworkOf(s).evalDepth;
+const fwDepth = (s: GameStateV2) => s.player.safety.framework.evalDepth; // the framework's own rule, read as state
 /** Depth of the standing policy's suites: the framework's assessment depth, basic when it asks for none. */
 export const policyDepth = (s: GameStateV2): EvalDepth => gateDepth(fwDepth(s)) ?? 'basic';
 
@@ -326,7 +324,7 @@ export function evalQueueView(s: GameStateV2): EvalTaskView[] {
     const binds = engDays > 0 && engDays >= Math.max(reDays, computeDays) ? 'engineers' : computeShort ? 'compute' : 'researchEngineers';
     return {
       id: t.id, versionId: t.versionId, name: v?.name ?? t.versionId, depth: t.depth, by: t.by, why: t.why, progress: t.progress,
-      reTW: t.reTW, engTW: t.engTW, h100eDays: t.h100eDays, aiShare: t.by === 'self' ? jobAiShare(s, 'suite') : 0, ...(waiting ? { waiting } : {}), binds, reDays, engDays, computeDays,
+      reTW: t.reTW, engTW: t.engTW, h100eDays: t.h100eDays, aiShare: t.by === 'self' ? Math.min(1, Math.max(0, s.player.staffLanes.lanes.SAF_EXP.A)) : 0, ...(waiting ? { waiting } : {}), binds, reDays, engDays, computeDays,
       reNow: h, reMax: want, etaDays: Math.max(reDays, computeDays, engDays),
     };
   });
