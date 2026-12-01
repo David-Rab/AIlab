@@ -210,7 +210,7 @@ Primary sources only (memory: primary sources). One Sonnet-high agent, ~60 min, 
 
 | Task | Branch | Model | Status |
 |---|---|---|---|
-| R1 sources | (none, C:\tmp\dataspec\R1-sources.md) | Sonnet high | running (started 2026-12-01) |
+| R1 sources | (none; note design/data/R1-sources.md) | Sonnet high | done; decisions (a)–(d) in §9 |
 | T1 evals | dt-evals | Sonnet high | running |
 | T2 amplify | dt-amplify | Sonnet high | running |
 | T3 stream | dt-stream | Sonnet high | running |
