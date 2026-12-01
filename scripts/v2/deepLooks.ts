@@ -8,13 +8,14 @@
 // the saboteur's traits and locates nothing, an honest one with the same noise reads the honest values; (vii) the engine
 // file reads no truth outside `read` (no traitsTrue / TRUTH / hidden in deepLooks.ts).
 // Cost: day-400 fixture loaded ~6 times, a few looks concluded (~10 CPU-s). Tier: quick and full.
+import { publishLanes } from '../../src/engine/v2/departments/staffLanes';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DEEP_LOOK, LOOK_INCIDENT } from '../../src/data/v2/agendas';
 import { makeCtx } from '../../src/engine/v2/core/loop';
 import { deserialize } from '../../src/engine/v2/core/save';
 import { defaultSetupV2, newGame } from '../../src/engine/v2/core/init';
-import { resetWorkContext } from '../../src/engine/v2/departments/workfit';
+
 import { alignOf } from '../../src/engine/v2/safety/align';
 import { priorBelief } from '../../src/engine/v2/safety/beliefs';
 import { applyTrigger, believedPerYear, deepLooksStep, lookOrder, lookStaffing, openLooks, publishTriggers } from '../../src/engine/v2/safety/deepLooks';
@@ -179,7 +180,7 @@ const incident = (s: GameStateV2, v: ModelVersion, day: number, act: Incident['a
     }
     base.player.policies.trustedToAI = 1;
     setSafetyAgents(base.player.split, 0.3);
-    resetWorkContext(base);
+    publishLanes(base);
     resetSafAllocation(base);
     base.player.safety.looks = [];
     base.player.safety.lookAsks = [];

@@ -9,7 +9,7 @@ import { DEFAULT_TEAMS_WANTED } from '../../../data/v2/research';
 import { positionOf } from '../../../data/v2/starts';
 import { lineNodeId } from '../../../data/v2/tree';
 import { acquireTerms, acquireVotes, type PayWith } from '../finance/acquire';
-import { lockdownOnDep } from '../safety/safeguards';
+import { lockdownOnDep } from '../core/safeguards';
 
 type Params = Record<string, number | string | boolean>;
 

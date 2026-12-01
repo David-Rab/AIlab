@@ -6,7 +6,7 @@
 // no strategic deals or debt, declines defense work, releases only after external review.
 import { internalVersion } from '../models/labs';
 import { openEval } from '../models/evals';
-import { externallyEvaluated } from '../safety/framework';
+import { externallyEvaluated } from '../models/labs';
 import type { BotPolicy, TraitId } from '../types';
 import { financeAutopilot, type AutopilotOpts } from '../finance/plan';
 import { runwayOf } from '../finance/runway';

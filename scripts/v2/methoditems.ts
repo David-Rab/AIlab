@@ -17,7 +17,7 @@ import { METHOD_MAX, startTruth } from '../../src/engine/v2/safety/items';
 import { INOC_MULT, healRate } from '../../src/engine/v2/safety/traits';
 import { methodMult, ownedMethod, ownedMethods, plantedRemoval } from '../../src/engine/v2/safety/methods';
 import { completeValidation, plantedRecall } from '../../src/engine/v2/safety/validation';
-import { versionOom } from '../../src/engine/v2/safety/oversight';
+import { versionOom } from '../../src/engine/v2/core/oversight';
 import { REFERENCE_POST } from '../../src/data/v2/runDesign';
 import type { FinishedSafetyResult, GameStateV2, PostDesign, RngLike } from '../../src/engine/v2/types';
 import { probes, typicalWorld } from './estimates/safety';

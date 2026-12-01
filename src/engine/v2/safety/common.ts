@@ -1,5 +1,5 @@
 // Shared helpers for the safety modules (V2-SPEC §3.5). Owner: WS2.
-// Engine-side only: several helpers read truth (efficacy); capability for oversight is in safety/oversight.ts (model
+// Engine-side only: several helpers read truth (efficacy); capability for oversight is in core/oversight.ts (model
 // v3 E6: OOM of effective compute, no research multiplier). UI code reads safety/view.ts selectors instead.
 import { gV0, levelOfG } from '../core/capScale';
 import { bestPlayerVersion } from '../models/labs';

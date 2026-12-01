@@ -532,7 +532,7 @@ export const PARAMS_SAFETY_DATA = defineParams([
   },
   {
     id: 'saf.CONTROL_SETTINGS.deferShare',
-    ref: { kind: 'export', module: 'src/engine/v2/safety/safeguards.ts', symbol: 'CONTROL_SETTINGS', path: ['*', 'deferShare'] },
+    ref: { kind: 'export', module: 'src/engine/v2/core/safeguards.ts', symbol: 'CONTROL_SETTINGS', path: ['*', 'deferShare'] },
     unit: 'deferral share',
     area: 'safety', layer: 'world',
     kind: 'sourced',
@@ -541,7 +541,7 @@ export const PARAMS_SAFETY_DATA = defineParams([
   },
   {
     id: 'saf.CONTROL_SETTINGS.safety',
-    ref: { kind: 'export', module: 'src/engine/v2/safety/safeguards.ts', symbol: 'CONTROL_SETTINGS', path: ['*', 'safety'] },
+    ref: { kind: 'export', module: 'src/engine/v2/core/safeguards.ts', symbol: 'CONTROL_SETTINGS', path: ['*', 'safety'] },
     unit: 'probability',
     area: 'safety', layer: 'world',
     kind: 'sourced',
@@ -550,7 +550,7 @@ export const PARAMS_SAFETY_DATA = defineParams([
   },
   {
     id: 'saf.CONTROL_SETTINGS.usefulness',
-    ref: { kind: 'export', module: 'src/engine/v2/safety/safeguards.ts', symbol: 'CONTROL_SETTINGS', path: ['*', 'usefulness'] },
+    ref: { kind: 'export', module: 'src/engine/v2/core/safeguards.ts', symbol: 'CONTROL_SETTINGS', path: ['*', 'usefulness'] },
     unit: 'fraction',
     area: 'safety', layer: 'world',
     kind: 'sourced',

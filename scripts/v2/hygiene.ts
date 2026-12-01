@@ -235,7 +235,7 @@ check(stateHash(run({ ...detSetup, seed: 43 }, 5)) !== stateHash(run(detSetup, 5
 // A selector may not write the state, draw from a stream or leave a cache a later tick reads differently; and a game is
 // a function of its setup and the code, not of what ran before it in the process (F4 saw seeds 2, 4 and 11 move when
 // the same classic game was read with extra readouts: the cause was a process-wide memo of the ai2027 reference path,
-// built once from V3_CAL, which the calibration harness had changed between games; safety/oversight.ts refPathEntry).
+// built once from V3_CAL, which the calibration harness had changed between games; core/oversight.ts refPathEntry).
 {
   // (a) Every UI-facing selector on a deep-frozen state: none writes (a write to a frozen object throws in ES modules).
   const writers: string[] = [];

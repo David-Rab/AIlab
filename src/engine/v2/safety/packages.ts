@@ -8,38 +8,28 @@
 //              internal deployment).
 // A control protocol it turns on uses the default setting (defer 10%, safeguards.ts setControl). The three fixed
 // bundles (Standard / High / Critical) are gone: editing a rule changes the package.
-// Nothing here is a new cost: the preview runs the engine's own charging functions on the deployment before and after
-// each part (revenue and serving need of the product: worldfx/productView previewDeployments; internal: the control
-// protocol's compute out of the jobs' own, departments/agents.ts staffSafeguardH100e; the review staff, safety/lineProjects
-// safeguardFte; the Slowdown on the agents' work, safety/oversight.ts useControl). Part lines are increments, applied
-// in order, so they sum to the package's total. Stop rates are the act table's (believed), before → after.
+// Nothing here is a new cost: the preview (core/packageView.ts) runs the engine's own charging functions on the
+// deployment before and after each part.
 // Parts stay editable after (product.update safeguards, the control / review / lockdown verbs).
-import { AGENT_USES } from '../../../data/v2/agents';
 import { PRODUCT_DEFS } from '../../../data/v2/features';
 import { SAFEGUARD_NEED_LABEL } from '../../../data/v2/framework';
-import { agentCompute, agentVersion, monitorVersion, staffSafeguardH100e } from '../departments/agents';
-import { hypothetical, previewDeployments } from '../worldfx/productView';
-import { actTable, type ActTarget } from './actTable';
-import { BELIEF } from './safetyView';
 import { requiredSafeguards, type FrameworkCandidate } from './framework';
-import { safeguardFte } from './lineProjects';
-import { useControl } from './oversight';
-import { CONTROL_SETTINGS, addSafeguard, controlOn, reviewOn, setControl, staffControlOn } from './safeguards';
+import { CONTROL_SETTINGS, addSafeguard, controlOn, reviewOn, setControl } from '../core/safeguards';
 import { ITEM_ORDER } from '../../../data/v2/restraint';
-import { newProductRestraint, productItems, productRestraintOf, setMisuse } from './restraint';
+import { newProductRestraint, productItems, productRestraintOf, setMisuse } from '../core/restraint';
 import type { Channel, Deployment, FrameworkRule, GameStateV2, MisuseFilter, ModelVersion, SystemCtx } from '../types';
 
 export const PACKAGE_LABEL = 'Framework safeguards';
 
-const isInternal = (d: Deployment) => d.channel === 'internal';
+export const isInternal = (d: Deployment) => d.channel === 'internal';
 const MISUSE_RANK = (m: MisuseFilter) => ITEM_ORDER.misuse.indexOf(m);
 
 type Need = FrameworkRule['safeguards'][number];
-type Step = { label: string; need: Need; run: (s: GameStateV2, d: Deployment) => void };
+export type PackageStep = { label: string; need: Need; run: (s: GameStateV2, d: Deployment) => void };
 /** The package's parts as ordered steps: only what the framework asks of `d` and `d` lacks (each sets one part). */
-function steps(s: GameStateV2, d: Deployment): Step[] {
+export function packageSteps(s: GameStateV2, d: Deployment): PackageStep[] {
   const need = requiredSafeguards(s, d);
-  const out: Step[] = [];
+  const out: PackageStep[] = [];
   if (!isInternal(d)) {
     const want: 'classifiers' | 'hardened' | undefined = need.has('hardened') ? 'hardened' : need.has('classifiers') ? 'classifiers' : undefined;
     const now = productItems(s, d.restraint ?? newProductRestraint()).misuse;
@@ -65,7 +55,7 @@ export function packageBlock(s: GameStateV2, d: Deployment | undefined): string 
   if (!d) return 'Unknown deployment';
   if (d.status === 'withdrawn') return 'Deployment is withdrawn';
   if (d.channel === 'open') return 'Open weights carry no safeguards';
-  if (!steps(s, d).length) return 'Already meets your Safety framework';
+  if (!packageSteps(s, d).length) return 'Already meets your Safety framework';
   return undefined;
 }
 
@@ -73,84 +63,8 @@ export function packageBlock(s: GameStateV2, d: Deployment | undefined): string 
 export function applyPackage(s: GameStateV2, d: Deployment): string | undefined {
   const why = packageBlock(s, d);
   if (why) return why;
-  for (const st of steps(s, d)) st.run(s, d);
+  for (const st of packageSteps(s, d)) st.run(s, d);
   return undefined;
-}
-
-/** What the engine charges for a deployment's safeguards in a state. Internal: control compute (H100e, out of the jobs'
- *  own), review staff (safety engineers), Slowdown (share of the agents' work lost, compute-weighted). Product: its
- *  revenue and serving need are read by previewDeployments (deltas only). */
-function internalCharges(s: GameStateV2) {
-  let c = 0, lost = 0;
-  for (const u of AGENT_USES) {
-    const h = agentCompute(s, u);
-    c += h;
-    lost += h * (1 - useControl(s, agentVersion(s, u), monitorVersion(s, u), staffControlOn(s), true).usefulness);
-  }
-  return { computeH100e: staffSafeguardH100e(s).control, people: safeguardFte(s), slowdown: c > 0 ? lost / c : 0 };
-}
-
-export interface PackagePartLine {
-  label: string;
-  /** Increments of this part (after the earlier parts): internal compute (H100e), people (safety engineers), Slowdown
-   *  (share of agent work); product revenue ($B/yr) and serving need (H100e). */
-  computeH100e: number;
-  people: number;
-  slowdown: number;
-  revenue: number;
-  servingH100e: number;
-}
-export interface PackagePreview {
-  label: string;
-  meets: string;
-  parts: PackagePartLine[];
-  total: Omit<PackagePartLine, 'label'>;
-  /** Believed stop rate per act at the site, before → after. */
-  stops: { act: string; before: number; after: number }[];
-}
-
-const siteOf = (s: GameStateV2, d: Deployment): ActTarget | undefined => {
-  if (!isInternal(d)) return { deploymentId: d.id };
-  const u = AGENT_USES.find((x) => agentVersion(s, x)?.id === d.versionId && agentCompute(s, x) > 0);
-  return u ? { use: u } : undefined;
-};
-
-/** Before → after of applying the package (pure: runs on copies). */
-export function previewPackage(s: GameStateV2, d: Deployment): PackagePreview {
-  const parts: PackagePartLine[] = [];
-  const zero = { computeH100e: 0, people: 0, slowdown: 0, revenue: 0, servingH100e: 0 };
-  let cur: GameStateV2 = structuredClone(s);
-  for (const st of steps(s, d)) {
-    const next: GameStateV2 = structuredClone(cur);
-    const nd = next.player.deployments.find((x) => x.id === d.id)!;
-    st.run(next, nd);
-    const line: PackagePartLine = { label: st.label, ...zero };
-    if (isInternal(d)) {
-      const a = internalCharges(cur), b = internalCharges(next);
-      line.computeH100e = b.computeH100e - a.computeH100e;
-      line.people = b.people - a.people;
-      line.slowdown = b.slowdown - a.slowdown;
-    } else {
-      const pv = previewDeployments(cur, next.player.deployments, d.id);
-      line.revenue = pv.totalAfter - pv.totalBefore;
-      line.servingH100e = (pv.after?.needH100e ?? 0) - (pv.before?.needH100e ?? 0);
-    }
-    parts.push(line);
-    cur = isInternal(d) ? next : hypothetical(cur, next.player.deployments);
-  }
-  const total = { ...zero };
-  for (const l of parts) for (const k of Object.keys(zero) as (keyof typeof zero)[]) total[k] += l[k];
-  const stops: PackagePreview['stops'] = [];
-  const site = siteOf(s, d);
-  if (site) {
-    const t0 = actTable(s, site, BELIEF);
-    const t1 = actTable(cur, site, BELIEF);
-    for (const r of t0?.rows ?? []) {
-      const r1 = t1?.rows.find((x) => x.id === r.id);
-      if (r1) stops.push({ act: r.name, before: r.stopRate, after: r1.stopRate });
-    }
-  }
-  return { label: PACKAGE_LABEL, meets: packageMeets(s, d), parts, total, stops };
 }
 
 /** RF-S13 (DECISIONS, follow-ups to the review fixes): the framework applies its package itself. On every live
@@ -165,7 +79,7 @@ export function autoApplyPackages(s: GameStateV2, ctx?: SystemCtx): Deployment[]
 /** The package's parts the framework still adds to `d` (not yet applied for this version). */
 const pendingParts = (s: GameStateV2, d: Deployment) => {
   const done = new Set(d.frameworkApplied ?? []);
-  return steps(s, d).filter((st) => !done.has(`${d.versionId}:${st.need}`));
+  return packageSteps(s, d).filter((st) => !done.has(`${d.versionId}:${st.need}`));
 };
 
 /** One deployment of autoApplyPackages (also a launch or swap as it goes live, RF-S13b): add the pending parts, record
@@ -174,19 +88,11 @@ export function applyFrameworkParts(s: GameStateV2, d: Deployment, ctx?: SystemC
   if (d.status !== 'live' || d.channel === 'open') return false;
   const todo = pendingParts(s, d);
   if (!todo.length) return false;
-  const t = ctx && todo.length === steps(s, d).length ? previewPackage(s, d).total : undefined;
   const done = new Set(d.frameworkApplied ?? []);
   for (const st of todo) { st.run(s, d); done.add(`${d.versionId}:${st.need}`); }
   d.frameworkApplied = [...done];
   if (!ctx) return true;
-  const cost = t ? [
-    t.computeH100e > 1e-6 ? `${Math.round(t.computeH100e * 10) / 10} H100e control compute` : '',
-    t.people > 1e-6 ? `${Math.round(t.people)} safety engineers reviewing` : '',
-    t.slowdown > 1e-6 ? `slowdown ${Math.round(t.slowdown * 1000) / 10}% of AI staff work` : '',
-    Math.abs(t.revenue) > 1e-4 ? `revenue ${t.revenue > 0 ? '+' : '−'}$${Math.abs(Math.round(t.revenue * 100) / 100)}B/yr` : '',
-    t.servingH100e > 0.5 ? `serving need +${Math.round(t.servingH100e)} H100e` : '',
-  ].filter(Boolean) : [];
-  ctx.log('company', `Your Safety framework applied "${PACKAGE_LABEL}" to ${isInternal(d) ? 'AI staff' : PRODUCT_DEFS[d.channel]?.name ?? 'a product'}: ${todo.map((x) => x.label).join(', ')}${cost.length ? ` (${cost.join(', ')})` : ''}. You can change it; a part you remove is not put back, and the rule then holds.`, 1, d.versionId);
+  ctx.log('company', `Your Safety framework applied "${PACKAGE_LABEL}" to ${isInternal(d) ? 'AI staff' : PRODUCT_DEFS[d.channel]?.name ?? 'a product'}: ${todo.map((x) => x.label).join(', ')}. You can change it; a part you remove is not put back, and the rule then holds.`, 1, d.versionId);
   return true;
 }
 

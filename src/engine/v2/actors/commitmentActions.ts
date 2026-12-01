@@ -3,7 +3,7 @@
 // has no automatic effect of its own: the deploy gate (commitmentDeployBlock) already refuses what it forbids. Owner: WS4.
 import type { ActionDef, Commitment, GameStateV2, SystemCtx } from '../types';
 import { strParam } from '../core/actionDef';
-import { addSafeguard } from '../safety/safeguards';
+import { addSafeguard } from '../core/safeguards';
 import { withdraw } from '../models/deployments';
 import { cash, L, pv } from './fx';
 import { amendCommitment, blockingCommitments, breakCommitment, latentVersion, pledgeBreachRun, PREDICATES } from './commitments';

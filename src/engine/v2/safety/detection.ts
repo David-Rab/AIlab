@@ -10,7 +10,7 @@ import { AGENDA_BY_ID } from '../../../data/v2/agendas';
 import { TRAIT_BY_ID, TRAIT_IDS } from '../../../data/v2/traits';
 import type { BeliefEvidence, FinishedEval, GameStateV2, ModelVersion, OwnedItem, RngLike, SystemCtx, ToolFamily, TraitId } from '../types';
 import { clamp, clamp01, sigmoid, versionById } from './common';
-import { measuredOom, versionOom } from './oversight';
+import { measuredOom, versionOom } from '../core/oversight';
 import { oomOfLevel } from '../core/capScale';
 import { INSTRUMENT_KIND_OF_FAMILY, believedMask, believedMaskRelSd, coverageOf, familyOf, instrumentStrength, instruments, ownedInstrument, programmeOf, reliability } from './instruments';
 import { noteReading } from './disagreement';

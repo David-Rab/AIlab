@@ -6,6 +6,7 @@
 //   effects; suspicion (monitors, compute accounting, eval drift, model organisms, caught-act sweeps) and location (cases)
 //   at their stated probabilities; removal clears the effect and costs what the preview says; the player's view never
 //   shows hidden footholds; the 2025 start makes ≈ none.
+import { publishLanes } from '../../src/engine/v2/departments/staffLanes';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ACTS, FOOTHOLD } from '../../src/data/v2/danger';
@@ -15,7 +16,7 @@ import { defaultSetupV2, newGame } from '../../src/engine/v2/core/init';
 import { makeCtx } from '../../src/engine/v2/core/loop';
 import { ACTION_BY_ID } from '../../src/engine/v2/core/registry';
 import { deserialize, serialize } from '../../src/engine/v2/core/save';
-import { resetWorkContext } from '../../src/engine/v2/departments/workfit';
+
 import { escapeTerms } from '../../src/engine/v2/safety/acts';
 import { rollEscape } from '../../src/engine/v2/safety/incidents';
 import { tellTheWorld } from '../../src/engine/v2/safety/daily';
@@ -48,7 +49,7 @@ const scheming = (L = 12, extra: Partial<Record<'SUCC' | 'SAND', number>> = {}) 
     alignOf(s, v.id).blindSpots = [];
     atLevel(v, L);
   }
-  resetWorkContext(s);
+  publishLanes(s);
   return s;
 };
 const routine = (s: GameStateV2) => s.player.models.versions.find((x) => x.id === s.player.agents.capRoutine.versionId)!;
@@ -213,6 +214,9 @@ const uncaught = (s: GameStateV2, act: 'BACKDOOR' | 'HIDCOMP', v: ModelVersion, 
   check(cv.player.safety.incidents.length === n0 + 1 && bd?.kind === 'backdoor', 'outcome: a caught covert day act is an internal incident, an uncaught one a foothold');
 }
 
+/** What safety's daily step stores for the compute system (outputs: hiddenH100e); the harness runs the compute system alone. */
+const storeHidden = (s: GameStateV2) => { s.player.safety.hiddenH100e = hiddenComputeH(s); };
+
 // ───────────── effects ─────────────
 {
   const s = scheming();
@@ -222,6 +226,7 @@ const uncaught = (s: GameStateV2, act: 'BACKDOOR' | 'HIDCOMP', v: ModelVersion, 
   const poolBefore = poolsOf(s).training;
   const v = routine(s);
   const f = uncaught(s, 'HIDCOMP', v)!;
+  storeHidden(s);
   computeOnlineSystem.run(s, ctx);
   check(Math.abs(s.player.computeOnline - (computeOnlineOf(s) - f.size)) < 1e-6 && s.player.computeOnline < before && poolsOf(s).training < poolBefore && Math.abs(hiddenComputeH(s) - f.size) < 1e-9,
     'effect: hidden compute is subtracted from the lab\'s usable compute (every pool shrinks; the gap to the installed fleet is the symptom)', `online ${Math.round(before)} → ${Math.round(s.player.computeOnline)} H100e (−${pct(f.size / before)})`);
@@ -276,7 +281,7 @@ function suspicionTrial(s: GameStateV2, f: Foothold, K: number, days: number) {
   const noMon = clone(s2);
   noMon.player.safety.staff.edits.watchers = {};
   noMon.player.safety.items = {};
-  resetWorkContext(noMon);
+  publishLanes(noMon);
   const tbn = suspicionRate(noMon, footholdsOf(noMon).find((x) => x.id === b.id)!);
   check(tb.monitors > 0 && tb.accounting === 0 && tbn.monitors < tb.monitors, 'suspicion: a backdoor shows only to the monitors, and less without monitors and tools (overseer gap × tool strength)', `${tb.monitors.toExponential(2)} → ${tbn.monitors.toExponential(2)}/day`);
   // A caught act of the same kind by the same lineage prompts a sweep.
@@ -346,12 +351,14 @@ function suspicionTrial(s: GameStateV2, f: Foothold, K: number, days: number) {
   respond.apply(s, ctx, { kind: 'removeFoothold', footholdId: h.id });
   check(h.status === 'hidden' && notYet.gains.length === 0, 'removal: a hidden or suspected foothold cannot be removed (locate it first)');
   h.status = 'detected';
+  storeHidden(s);
   computeOnlineSystem.run(s, ctx);
   const on0 = s.player.computeOnline;
   const pv = removalPreview(s, h.id);
   const re0 = removalFte(s);
   const free = safetyReHeads(s) - re0;
   respond.apply(s, ctx, { kind: 'removeFoothold', footholdId: h.id });
+  storeHidden(s);
   computeOnlineSystem.run(s, ctx);
   const cost = FOOTHOLD.removal.hiddenCompute;
   const staff = pv.costs.find((x) => x.currency === 'staffTime')?.amount;
@@ -380,11 +387,11 @@ function suspicionTrial(s: GameStateV2, f: Foothold, K: number, days: number) {
   const st: Foothold = { id: 'FX3', kind: 'steeredSuccessor', versionId: v.id, lineage: lineageOf(s, v), day: s.time.day, acts: 1, severity: 3, size: 0.2, ref: v.id, delta: { SUCC: 0.2 }, status: 'detected' };
   s.player.safety.footholds.push(st);
   alignOf(s, v.id).traitsTrue.SUCC = 0.5;
-  const pen0 = Number(s.flags['ws2.runPenalty'] ?? 0);
+  const pen0 = s.player.safety.runPenalty;
   const ps = removalPreview(s, st.id);
   for (const x of s.player.safety.footholds) if (x.removal) delete x.removal; // free the engineers for this check
   respond.apply(s, ctx, { kind: 'removeFoothold', footholdId: st.id });
-  check(st.status === 'removed' && Math.abs(alignOf(s, v.id).traitsTrue.SUCC - 0.3) < 1e-12 && Math.abs(Number(s.flags['ws2.runPenalty']) - pen0 - (-(ps.costs.find((x) => x.currency === 'progress')?.amount ?? 0))) < 1e-12,
+  check(st.status === 'removed' && Math.abs(alignOf(s, v.id).traitsTrue.SUCC - 0.3) < 1e-12 && Math.abs(s.player.safety.runPenalty - pen0 - (-(ps.costs.find((x) => x.currency === 'progress')?.amount ?? 0))) < 1e-12,
     'removal: a steered successor: its steered dispositions are removed and the next post-run pays the preview\'s progress penalty', `SUCC 0.5 → ${f3(alignOf(s, v.id).traitsTrue.SUCC)}`);
   // Not enough engineers: refused.
   const poor = clone(s);

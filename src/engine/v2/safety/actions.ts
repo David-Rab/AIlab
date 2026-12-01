@@ -1,9 +1,9 @@
 // Player actions in the Safety sphere (ActionDef catalog, V2-SPEC §3.4.3 Safety row, §3.5). Owner: WS2.
 // Every preview shows costs, gains and exposure computed from VISIBLE inputs (posteriors, beliefs, FTE, compute);
 // none reads truth; each shows what apply() does (§2.7, lint-tradeoffs).
-import { CONTROL_SETTINGS, LOCKDOWN_COLLUSION_MULT, LOCKDOWN_SLOWDOWN, addSafeguard, cannotAdd, controlComputeShare, controlOn, isRestricted, labControlSetting, lockdownOnDep } from './safeguards';
+import { CONTROL_SETTINGS, LOCKDOWN_COLLUSION_MULT, LOCKDOWN_SLOWDOWN, addSafeguard, cannotAdd, controlComputeShare, controlOn, isRestricted, labControlSetting, lockdownOnDep } from '../core/safeguards';
 import { AGENT_USES } from '../../../data/v2/agents';
-import { staffWatcher } from './restraint';
+import { staffWatcher } from '../core/restraint';
 import { controlSettingPreviews } from './readoutsSafeguards';
 import { TECHNIQUE_BY_ID } from '../../../data/v2/techniques';
 import { PRODUCT_DEFS } from '../../../data/v2/features';
@@ -28,7 +28,8 @@ import { frameworkPublished, hasCommitment, signCommitment } from '../actors/com
 import { simpleAction } from '../core/actionDef';
 import type { DisclosurePolicy, FrameworkEvidence, FrameworkSafeguard, SafetyFramework } from '../types';
 import { editRule, frameworkOf, overrideConsequences, overrideRefusal, overrideRule, refreshFramework } from './framework';
-import { PACKAGE_LABEL, applyPackage, packageBlock, previewPackage } from './packages';
+import { PACKAGE_LABEL, applyPackage, packageBlock } from './packages';
+import { previewPackage } from '../core/packageView';
 import { FRAMEWORK_BELIEF_SLACK, FRAMEWORK_LEVEL_SLACK } from '../../../data/v2/framework';
 import { worldFrameworkRules } from './framework';
 import { redFlagLine } from '../events/catalog/safety';
@@ -446,7 +447,7 @@ const FRAMEWORK_OVERRIDE: ActionDef = {
 
 /** SR-20 / RF-S2: apply the "Meet my framework" package (the safeguards your Safety framework asks of this deployment
  *  that it lacks) to one product or the internal agent deployment in one act; the preview lists each part's charged cost
- *  (safety/packages.ts previewPackage) and the stop rates. */
+ *  (core/packageView.ts previewPackage) and the stop rates. */
 const SAFEGUARD_PACKAGE: ActionDef = {
   id: 'safety.package', verb: 'policy', system: 'safety', sphere: 'safety', owner: 'WS2', title: PACKAGE_LABEL,
   available: () => true,

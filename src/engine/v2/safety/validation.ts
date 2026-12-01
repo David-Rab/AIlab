@@ -21,13 +21,13 @@
 import { AGENDA_BY_ID, VAL_COMPUTE_FRAC, VAL_DAYS, VAL_ENGINEERS, VAL_N, VAL_UNMEASURED_HALF, VAL_WIDEN_PER_OOM } from '../../../data/v2/agendas';
 import { organismRealismOf } from '../world/hidden';
 import { realismMean, realismRange } from './realism';
-import { safetyLabour } from '../departments/workfit';
 import { jobAiShare, jobRecord } from './workPackage';
+import { staffLane } from './inputs';
 import { internalVersion } from '../models/labs';
 import type { GameStateV2, ModelVersion, OwnedItem, RngLike, SafetyDept, SystemCtx, TechniqueId, ValidationJob } from '../types';
 import { clamp01, versionById } from './common';
 import { instrumentName, instrumentReads, instruments, ownedInstrument, programmeOf, reliability } from './instruments';
-import { measuredOom, versionOom } from './oversight';
+import { measuredOom, versionOom } from '../core/oversight';
 import { METHOD_BY_ID, methodUntested, ownedMethod, ownedMethods, plantedRemoval } from './methods';
 import { safAllocation } from './lineProjects';
 import { disagreementsOn, setTrust, trustOf } from './disagreement';
@@ -48,10 +48,10 @@ export function validationOf(s: GameStateV2): NonNullable<SafetyDept['validation
 
 /** Engineers (heads) one job needs at full speed: VAL_ENGINEERS ÷ m of safety experiments (AI labour carries the
  *  rest, as line experiments); a human-run job (SR-10) takes all VAL_ENGINEERS. */
-export const jobEngineers = (s: GameStateV2, j?: Pick<ValidationJob, 'human'>) => (j?.human ? VAL_ENGINEERS : VAL_ENGINEERS / Math.max(1, safetyLabour(s).exp.m));
+export const jobEngineers = (s: GameStateV2, j?: Pick<ValidationJob, 'human'>) => (j?.human ? VAL_ENGINEERS : VAL_ENGINEERS / Math.max(1, staffLane(s, 'SAF_EXP').m));
 
 /** SR-10: whether a job is run by humans only: chosen so, or the lab has no AI share in safety experiments (m = 1). */
-export const humanRun = (s: GameStateV2, j: Pick<ValidationJob, 'human'>) => !!j.human || safetyLabour(s).exp.m <= 1 + 1e-9;
+export const humanRun = (s: GameStateV2, j: Pick<ValidationJob, 'human'>) => !!j.human || staffLane(s, 'SAF_EXP').m <= 1 + 1e-9;
 
 /** Live jobs (their model still exists and is not retired; their instrument owned). */
 export function liveJobs(s: GameStateV2): ValidationJob[] {

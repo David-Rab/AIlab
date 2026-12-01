@@ -22,10 +22,7 @@ import { clamp } from '../../rng';
 import { decimalYear } from '../core/time';
 import { playerDraw, usageRateAt, type DataDraw } from '../production/data';
 import { FTE_HOURS_PER_YEAR, INTERNAL_TOKENS_PER_WORK_HOUR } from '../../../data/v2/workTypes';
-import { workContext } from '../departments/workfit';
-import { safetyFleet } from '../safety/agents';
 import { tcoPerH100eYear } from '../production/production';
-import { consumeRunPenalty, pendingRunPenalty } from '../safety/responses';
 import { baseSignals, postSignals, runSignals } from '../safety/traits';
 import { suiteExploitMap, suiteFidMap, suiteOf, suiteRlWeights } from './suites';
 import { RL_FAMILY_LABEL } from '../../../data/v2/suites';
@@ -39,7 +36,6 @@ import type { DomainMap } from './effective';
 import { policyDepth, releaseEvals } from './evals';
 import { EVAL_DEPTHS } from '../../../data/v2/evals';
 import { ELICITATION } from '../../../data/v2/benchmarks';
-import { trainingHeld } from '../safety/framework';
 import { addSig, baseEffect, clampSignals, monitorabilityClass, postEffect, type Off } from './design';
 import { domainsOf, gOfBuild, gOfDomain, refreshLevels } from './capability';
 import { gOfLevel, levelOfG } from '../core/capScale';
@@ -101,7 +97,7 @@ export function serveTechMult(s: GameStateV2): number {
 
 /** Frontier (base/post) runs are paused while the Safety framework holds frontier training (SR-19, safety/framework.ts;
  *  refreshed daily before runs). RF-S2: the pause pledge's dated pause is gone (it is the framework's misalignment rule). */
-export const frontierPaused = (s: GameStateV2) => trainingHeld(s);
+export const frontierPaused = (s: GameStateV2) => s.player.safety.framework.holds.some((h) => h.target === 'training'); // safety's stored holds
 
 /** RD-B09 (DD-11): share of the run-operations need the research engineers served today (models/research.ts
  *  opsServed, written by the research system before runs advance; 1 in older saves). Running runs and the
@@ -470,7 +466,7 @@ function believedPrediction(s: GameStateV2, p: LaunchRunParams): { mid: number; 
   // (a removal the player ordered). In OOM of effective compute on the planned build's G. A new or continued base is
   // forecast through the post-training it would get, so it takes the lift too; a distilled student does not.
   const params = p.kind === 'base' ? p.base?.params : p.kind === 'distill' ? undefined : s.player.models.bases.find((b) => b.id === p.baseId)?.params;
-  const extraOn = (G: number) => (params ? distillLift(s, 'player', G, params).dG - (p.kind === 'post' && p.grader !== 'teacher' ? pendingRunPenalty(s) : 0) : 0);
+  const extraOn = (G: number) => (params ? distillLift(s, 'player', G, params).dG - (p.kind === 'post' && p.grader !== 'teacher' ? s.player.safety.runPenalty : 0) : 0);
   const levelAt = (x: GameStateV2) => {
     const pl = planRun(x, p);
     const L = pl.prediction.Lg;
@@ -914,7 +910,8 @@ function completeRl(s: GameStateV2, ctx: SystemCtx, run: TrainingRun, pr: PostRe
     return;
   }
   const pe = postEffect(run.post);
-  build.dg -= consumeRunPenalty(s);
+  build.dg -= s.player.safety.runPenalty;
+  s.player.safety.runPenalty = 0;
   const v = newVersion(s, run, base, build, latestOnBase(s, base.id) ?? teacher, {
     fpt: base.fpt * pe.serve * Math.pow(10, -pr.serveOom),
     monitorability: Math.min(base.monitorability ?? 1, pe.monitorability), appeal: pe.appeal, trained: { rlDay, post: true },
@@ -999,8 +996,8 @@ const streamPoolFlopPerDay = (s: GameStateV2) => trainingFlopPerDay(s) * goodput
 /** The lab's own AI staff work today, in work-hours per day (internal agents: capability slots and the safety fleet; an AI
  *  FTE is FTE_HOURS_PER_YEAR work-hours a year). */
 export function aiStaffWorkHoursPerDay(s: GameStateV2): number {
-  const w = workContext(s).slots;
-  return ((w.SWE.aiFte + w.EXP.aiFte + w.IDEAS.aiFte + safetyFleet(s, 'safetyRe').aiFte + safetyFleet(s, 'safetySci').aiFte) * FTE_HOURS_PER_YEAR) / 365;
+  const l = s.player.staffLanes.lanes; // departments' published lanes (yesterday's inputs until the day's publication at 37)
+  return ((l.SWE.aiFte + l.EXP.aiFte + l.IDEAS.aiFte + l.SAF_EXP.aiFte + l.SAF_IDEAS.aiFte) * FTE_HOURS_PER_YEAR) / 365;
 }
 
 /** Fresh tokens per day the stream can learn from (D4): consumer conversations the data policy allows, both sides of

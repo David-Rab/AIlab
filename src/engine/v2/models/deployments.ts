@@ -3,9 +3,8 @@
 import { commitmentDeployBlock, committedUsagePolicy } from '../actors/commitments';
 import { charterReleaseBlock } from '../finance/charter';
 import { frameworkDeployBlock } from '../safety/framework';
-import { clearMasks } from '../safety/align';
 import { applyFrameworkParts, frameworkCandidate } from '../safety/packages';
-import { newProductRestraint, productWatcher } from '../safety/restraint';
+import { newProductRestraint, productWatcher } from '../core/restraint';
 import { inheritGoing } from '../worldfx/mix';
 import type { Channel, Deployment, GameStateV2, LabId, ModelVersion, SystemCtx } from '../types';
 import { CHINA_ID, bestG, rivalLab, versionById } from './labs';
@@ -47,11 +46,6 @@ export const kycDemandFactor = (d: Pick<Deployment, 'channel' | 'kyc'>) => 1 - k
 export const DEFAULT_SERVING: Record<Channel, number> = { consumer: 0.4, api: 0.3, enterprise: 0.15, vetted: 0.05, internal: 0, open: 0 };
 
 const external = (c: Channel) => c !== 'internal';
-
-/** An external evaluator has tested this version (M4 fix: evaluators file reports — WS4's evalReports, and
- *  evalIndep's behavioural suite in evals.safety — but never write evals.bench, so the old bench-only check could
- *  never pass and a fullPlusExternal gate blocked every launch). */
-export { externallyEvaluated } from '../safety/framework';
 
 /** Settings of the deployment being gated (a swap passes the live deployment's; a launch what deploy() will set). */
 export interface GateOpts { restraint?: Deployment['restraint']; usagePolicy?: Deployment['usagePolicy']; frameworkApplied?: string[] }
@@ -205,7 +199,6 @@ export function compactRetired(s: GameStateV2, keep = 12) {
   for (const v of retired.slice(keep)) {
     if (!Object.keys(v.evals.bench).length && !Object.keys(v.evals.safety).length) continue;
     v.evals = { bench: {}, safety: {}, ...(v.evals.suiteDay !== undefined ? { suiteDay: v.evals.suiteDay } : {}), ...(v.evals.measuredL !== undefined ? { measuredL: v.evals.measuredL } : {}), ...(v.evals.measuredDom ? { measuredDom: v.evals.measuredDom } : {}) };
-    clearMasks(s, v.id);
   }
 }
 

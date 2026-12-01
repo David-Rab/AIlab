@@ -5,7 +5,7 @@
 // reference env) live in core/traitGraph.ts; this file builds the player's environment and applies runs to the state.
 //   Δx_j = ω · D_j · (1 − x_j) · Σ_{e→j} w_e · a_e · mod_e  −  removal_j
 // Nodes are visited in topological order S → L → A → B (data/v2/traits.ts TRAIT_ORDER).
-import { LOCKDOWN_COLLUSION_MULT, lockdownOn } from './safeguards';
+import { LOCKDOWN_COLLUSION_MULT, lockdownOn } from '../core/safeguards';
 import { EDGES } from '../../../data/v2/edges';
 import { LOOK_DEPTH } from '../../../data/v2/agendas';
 import { TRAIT_BY_ID, TRAIT_IDS, TRAIT_ORDER, TRAIT_START } from '../../../data/v2/traits';
@@ -20,7 +20,7 @@ import type {
 } from '../types';
 import { h50Of } from '../models/capability';
 import { gOfLevel, gV0, h50Growth, tierOfLevel } from '../core/capScale';
-import { measuredOom, versionOom } from './oversight';
+import { measuredOom, versionOom } from '../core/oversight';
 import { AG05_OVERSIGHT } from '../../../data/v2/oversight';
 import { H50_V0_MIN, WORK_TYPES } from '../../../data/v2/workTypes';
 import { adopted, clamp01, copyRec, labLevel, setFlag, versionById } from './common';
@@ -41,7 +41,7 @@ import {
   zeroSignals, RHO_REF, graderSoundOf, missedExploitOf, postHackOf, S6_NARROW_HARMFUL, S8_FTE_REF, S5_AI, K_S5G, G_S5_0, postSignalsOf, stepTraits, crystalMult, misalignment, basePrior, OVERSIGHT_CONDITIONAL, OC_VIS, DETECTION_ONLY, REMOVABLE_TRAITS, healRateOf, buildEnv, HEAL_E0, linkStrength, linkStrengths,
   type Signals, type RunQuantities, type RunHack, type Policy, type SignalLab, type TraitEnv, type RunView, type EnvLab,
 } from '../core/traitGraph';
-import { alignOf, alignOfMaybe, aligned, type AlignedVersion } from './align';
+import { alignOf, alignOfMaybe, aligned, clearMasks, type AlignedVersion } from './align';
 import { markRead, safetyInputs } from './inputs';
 
 /** Inoculation prompting's multiplier on hack-induced generalisation (research/20 F2: misalignment 0.115 → 0.02 = −80–90%
@@ -973,10 +973,10 @@ function memoryDrift(s: GameStateV2, streamed: ModelVersion | undefined): void {
   ia.traitsTrue.SUCC = clamp01(ia.traitsTrue.SUCC + (0.6 / 365) * (1 - ia.traitsTrue.SUCC) * w * deploymentS8(s) * mod);
 }
 
-/** Masks decay 2 %/month on every live version; a mask below 0.001 is gone. */
+/** Masks decay 2 %/month on every live version; a mask below 0.001 is gone; a retired version keeps none. */
 function decayMasks(s: GameStateV2): void {
   for (const v of s.player.models.versions) {
-    if (v.status === 'retired') continue;
+    if (v.status === 'retired') { clearMasks(s, v.id); continue; }
     for (const t of TRAIT_IDS) {
       const mk = alignOf(s, v.id).masks[t];
       if (!mk) continue;

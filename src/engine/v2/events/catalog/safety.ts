@@ -1,12 +1,10 @@
 // Event catalog: safety decisions (V2-SPEC §4.2: E01, E19, E25; E17 "Red flags" is gone: the Safety framework holds frontier training, SR-19). Owner: WS4 (content
 // shared with WS2). The disclosure dilemma (§3.9.3 rule 1) is the backbone: disclose / keep it quiet (a leak: deny / disclose).
 import { clamp } from '../../../rng';
-import { flag } from '../../safety/common';
 import { internalVersion } from '../../models/labs';
 import type { EventDefV2, GameStateV2, ModelVersion, SystemCtx, TraitId } from '../../types';
 import { TRAIT_BY_ID } from '../../../../data/v2/traits';
 import { addCoverup, COVERUP_DISCOVERY_ODDS } from '../coverups';
-import { escapeResolved } from '../../safety/footholds';
 import { whistleOddsYear } from '../../security/security';
 import { L, P, ch, ev, pv, requestOnly } from '../kit';
 import { approvalPush, approvalScaled, PUBLIC } from '../../world/public';
@@ -40,7 +38,7 @@ function dilemma(what: string) {
 
 /** E01 source (§4.2 "the first confirmed trait or discovery"): WS2 discovered a blind spot ('ws2.lastDiscoveryDay',
  *  safety/blindSpots.ts: a research side find or a deep look). */
-const hasConfirmed = (s: GameStateV2) => flag(s, 'lastDiscoveryDay') !== undefined;
+const hasConfirmed = (s: GameStateV2) => s.flags['ws2.lastDiscoveryDay'] !== undefined;
 
 /** Where each learned trait mostly comes from in a run recipe (trait-graph first-order edges), for E01's text. */
 const RECIPE_CAUSE: Partial<Record<TraitId, (d: ModelVersion['design']) => string>> = {
@@ -109,7 +107,7 @@ export const SAFETY_EVENTS: EventDefV2[] = [
         s.player.security.hunt = 'loud';
         if (ctx.rng('events').chance(clamp(0.5 + 0.1 * (s.player.security.wsl - 3), 0.2, 0.9))) {
           delete s.player.security.loose;
-          escapeResolved(s, ctx.day, 'captured');
+          s.player.security.huntEnd = 'captured'; // safety's next step resolves the copy's foothold
           ctx.log('alert', 'The escaped copy was found and shut down.', 4);
         }
       }),
@@ -118,7 +116,7 @@ export const SAFETY_EVENTS: EventDefV2[] = [
         addCoverup(s, 'an escaped model copy', COVERUP_DISCOVERY_ODDS + 0.2, 120);
         if (ctx.rng('events').chance(clamp(0.25 + 0.1 * (s.player.security.wsl - 3), 0.05, 0.7))) {
           delete s.player.security.loose;
-          escapeResolved(s, ctx.day, 'captured');
+          s.player.security.huntEnd = 'captured'; // safety's next step resolves the copy's foothold
         }
       }),
       ch('Disclose', ['disclose', 'safety'], (s) => pv([], [L('alignment', 0.5, 'the world hunts with you'), L('approval', approvalScaled(s, PUBLIC.discloseChoice), 'honesty is noticed')]), (s, ctx) => {
@@ -126,7 +124,7 @@ export const SAFETY_EVENTS: EventDefV2[] = [
         approvalPush(s, ctx, PUBLIC.discloseChoice, 'You disclosed');
         if (ctx.rng('events').chance(0.5)) {
           delete s.player.security.loose;
-          escapeResolved(s, ctx.day, 'captured');
+          s.player.security.huntEnd = 'captured'; // safety's next step resolves the copy's foothold
         }
       }),
     ],

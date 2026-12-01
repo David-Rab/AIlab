@@ -3,13 +3,14 @@
 //   hidden footholds, the world's tolerance) leaves unchanged (1) every BELIEF view reading, (2) the believed act table of every site (product,
 //   internal fleet, internal lane) and (3) the loss-of-control risk and control readout; and the TRUTH view's exposure and act table DO change
 //   (so the check can fail). Cost: 2 fixtures x one perturbed copy x all sites, ~3 CPU-s. Tier: quick, full.
+import { publishLanes } from '../../src/engine/v2/departments/staffLanes';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { TRAIT_IDS } from '../../src/data/v2/traits';
 import { AGENT_USES } from '../../src/data/v2/agents';
 import { deserialize } from '../../src/engine/v2/core/save';
 import { internalFleets } from '../../src/engine/v2/departments/agents';
-import { resetWorkContext } from '../../src/engine/v2/departments/workfit';
+
 import { actSite, actTable, siteActs, type ActTable } from '../../src/engine/v2/safety/actTable';
 import { alignOf } from '../../src/engine/v2/safety/align';
 import { exposureTerms } from '../../src/engine/v2/safety/control';
@@ -24,7 +25,7 @@ import { instruments } from '../../src/engine/v2/safety/instruments';
 import { realUseRange } from '../../src/engine/v2/safety/validation';
 import { instrumentRange } from '../../src/engine/v2/safety/readoutsInstruments';
 import { methodQRange, ownedMethods } from '../../src/engine/v2/safety/methods';
-import { setStaffControl } from '../../src/engine/v2/safety/safeguards';
+import { setStaffControl } from '../../src/engine/v2/core/safeguards';
 import type { DomainId, FootholdKind, GameStateV2, ModelVersion } from '../../src/engine/v2/types';
 import { FIXTURE_DIR, check, finish } from './lib';
 
@@ -101,7 +102,7 @@ function perturb(s: GameStateV2): GameStateV2 {
   p.hidden.organismRealism = 1.0 - (p.hidden.organismRealism ?? 0.7) + 0.4; // DL7: the world's organism realism is hidden; r̂ reads readings only
   p.hidden.toleranceNoise = (p.hidden.toleranceNoise ?? 0) + 0.15;
   p.hidden.doomThreshold = Math.min(0.9, p.hidden.doomThreshold + 0.1);
-  resetWorkContext(p);
+  publishLanes(p);
   return p;
 }
 
@@ -111,7 +112,7 @@ for (const fx of ['day400.json', 'day900.json']) {
   setStaffControl(s, 'defer10');
   // Beliefs (visible to the player) high enough that the risk readout is not zero in both arms.
   for (const v of s.player.models.versions) for (const k of TRAIT_IDS) alignOf(s, v.id).beliefs[k] = { ...alignOf(s, v.id).beliefs[k], est: 0.6, sd: 0.15 };
-  resetWorkContext(s);
+  publishLanes(s);
   const p = perturb(s);
   const label = `H3 (${fx})`;
   const b0 = readings(s, BELIEF);

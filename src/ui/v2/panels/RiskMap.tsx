@@ -8,7 +8,7 @@ import { SECTOR_BY_ID } from '../../../data/v2/sectors';
 import { store } from '../store';
 import { Rich, Term, Tip, TipCard, unlocked } from '../ui';
 import { PRODUCT_DEFS } from '../../../data/v2/features';
-import { deploymentLevel } from '../../../engine/v2/safety/restraint';
+import { deploymentLevel } from '../../../engine/v2/core/restraint';
 import * as F from '../fmt';
 import { C, seq, SPHERE } from '../theme';
 

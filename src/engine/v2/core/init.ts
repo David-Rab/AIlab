@@ -42,9 +42,9 @@ import { initialAgents } from '../departments/agents';
 import { computeProduction } from '../production/production';
 import { startPortfolio, startStockCtx, stockOf } from '../production/data';
 import { startSuites } from './traitInputs';
-import { emptyStaffLanes } from '../departments/staffLanes';
+import { emptyStaffLanes, publishLanes } from '../departments/staffLanes';
 import { initialSafetyDept } from '../safety/agendas';
-import { newProductRestraint } from '../safety/restraint';
+import { newProductRestraint } from './restraint';
 import { lossThreshold } from '../safety/control';
 import { frameworkHighL } from '../../../data/v2/framework';
 import { initialSecurity } from '../security/security';
@@ -390,6 +390,7 @@ export function newGame(setupIn: SetupV2): GameStateV2 {
   // team its why before the first tick (initialResearch sets the lines and teams wanted, not the teams).
   assignCapNow(s);
   assignSafTeams(s);
+  publishLanes(s); // the AI staff lanes of day 0 (departments publish them daily from the first tick)
   sampleSeries(s);
   return s;
 }

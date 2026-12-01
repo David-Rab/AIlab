@@ -9,7 +9,7 @@ import {
   DEEP_LOOK, DISCLOSURE_LABEL, DISCLOSURE_POLICIES, dateOf, disclosurePolicy,
   fmtDate, incidentView, lookRows, mustReport, publicTimerRules, responseOptions, rollbackTarget, versionById, willDisclose,
 } from '../../../engine/v2';
-import { CONTROL_SETTINGS, LOCKDOWN_SLOWDOWN, controlOn, labControlSetting, lockdownOnDep } from '../../../engine/v2/safety/safeguards';
+import { CONTROL_SETTINGS, LOCKDOWN_SLOWDOWN, controlOn, labControlSetting, lockdownOnDep } from '../../../engine/v2/core/safeguards';
 import { methodChoice, restrictTargets } from '../../../engine/v2/safety/responses';
 import type { GameStateV2, IncidentGroup, IncidentView, LookRow, ResponseKind, TraitId } from '../../../engine/v2';
 import { TECHNIQUE_BY_ID } from '../../../data/v2/techniques';

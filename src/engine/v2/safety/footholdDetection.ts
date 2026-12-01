@@ -24,7 +24,7 @@ import { hash32 } from '../core/rng';
 import { computeOnlineOf } from '../compute/power';
 import { internalFleets } from '../departments/agents';
 import type { CostLine, Foothold, FootholdKind, GameStateV2, ModelVersion, SystemCtx, TraitId } from '../types';
-import { clamp01, flagNum, setFlag, versionById } from './common';
+import { clamp01, versionById } from './common';
 import { stackDetectionMap } from './detection';
 import { siteStop } from './acts';
 import { monitorCaught, stopAt } from './stop';
@@ -256,7 +256,7 @@ export function removeFoothold(s: GameStateV2, ctx: SystemCtx, id: string): stri
   // A located corrupted tool is withdrawn (the version adopted on the rigged reading; a later honest version stays).
   if (f.kind === 'corruptedTool' && f.ref && s.player.safety.items[f.ref]?.rigged) delete s.player.safety.items[f.ref];
   if (c.downtime > 0) s.player.safety.agentsOffUntil = Math.max(s.player.safety.agentsOffUntil ?? -1, ctx.day + c.downtime);
-  if (c.progress > 0) setFlag(s, 'runPenalty', flagNum(s, 'runPenalty') + c.progress);
+  if (c.progress > 0) s.player.safety.runPenalty += c.progress;
   f.status = 'removed';
   f.removedDay = ctx.day;
   f.removal = { until: ctx.day + c.days, fte: c.fte };

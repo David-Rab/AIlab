@@ -6,7 +6,8 @@
 //   control comes only from the process (E above the world's tolerance θ_w = doomThreshold + ε_w while the AI can act),
 //   never from a roll; a lab with strong oversight and no footholds keeps control through ASI; difficulty shifts the
 //   threshold; the endings still resolve.
-import { setStaffControl, controlOn } from '../../src/engine/v2/safety/safeguards';
+import { publishLanes } from '../../src/engine/v2/departments/staffLanes';
+import { setStaffControl, controlOn } from '../../src/engine/v2/core/safeguards';
 import { unlockItem } from '../../src/engine/v2/safety/items';
 import { SAFETY_ITEMS, publishedStrength } from '../../src/data/v2/safetyItems';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -17,7 +18,7 @@ import { TRAIT_IDS, TRAIT_START } from '../../src/data/v2/traits';
 import { defaultSetupV2, newGame } from '../../src/engine/v2/core/init';
 import { act, makeCtx, tick } from '../../src/engine/v2/core/loop';
 import { deserialize, serialize } from '../../src/engine/v2/core/save';
-import { resetWorkContext } from '../../src/engine/v2/departments/workfit';
+
 import { resolveAsi } from '../../src/engine/v2/endings/epilogue';
 import { bestPlayerVersion, internalVersion } from '../../src/engine/v2/models/labs';
 import {
@@ -53,7 +54,7 @@ function lab(L = 12): GameStateV2 {
     alignOf(s, v.id).blindSpots = [];
     setLevel(v, L);
   }
-  resetWorkContext(s);
+  publishLanes(s);
   return s;
 }
 let nid = 100;
@@ -137,7 +138,7 @@ function clone<T>(x: T): T { return JSON.parse(JSON.stringify(x)); }
 for (const fx of ['day400.json', 'day900.json']) {
   const s = fixture(fx);
   strongOversight(s); // the control layer on, so containment counts
-  resetWorkContext(s);
+  publishLanes(s);
   // Both arms take one more daily step from the same state: footholds grow once control is low (safety/control.ts footholdGrowth),
   // so comparing a stepped perturbed copy with the unstepped original differs at the 1e-9 level (that was the old
   // FAIL: a TEST-BUG, not a leak; the per-perturbation readouts are identical to the last bit).
@@ -156,7 +157,7 @@ for (const fx of ['day400.json', 'day900.json']) {
     alignOf(p, v.id).traitsTrue = { ...alignOf(p, v.id).traitsTrue, SCHEME: 1, POWER: 1, CONCEAL: 1 };
     v.Lg += 2;
   }
-  resetWorkContext(p);
+  publishLanes(p);
   controlDay(p);
   const after = controlView(p);
   const r1 = controlReadout(p);
@@ -388,7 +389,7 @@ for (const fx of ['day400.json', 'day900.json']) {
 // control, with a preview of the tax saved and the believed danger change (dangerView's estimate, beliefs only).
 {
   const s = fixture('day400.json');
-  resetWorkContext(s);
+  publishLanes(s);
   const iv = s.player.deployments.find((d) => d.channel === 'internal' && d.status === 'live')!;
   const vid = iv.versionId;
   act(s, 'safety.respond', { kind: 'addControl', versionId: vid });

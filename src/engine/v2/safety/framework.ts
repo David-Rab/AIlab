@@ -23,9 +23,9 @@ import { frameworkPublished } from '../actors/commitments';
 import { measuredDomain } from '../core/capScale';
 import { RED_FLAG_TRAITS } from './common';
 import { beliefHi } from './beliefs';
-import { productItems, staffItems } from './restraint';
+import { productItems, staffItems } from '../core/restraint';
 import { schemingReading } from './trusted';
-import { internalVersion } from '../models/labs';
+import { externallyEvaluated, internalVersion } from '../models/labs';
 import { medianExpertLevel } from '../core/capScale';
 import { PRODUCT_DEFS } from '../../../data/v2/features';
 import { alignOf } from './align';
@@ -41,11 +41,6 @@ export const frameworkOf = (s: GameStateV2): SafetyFramework => (s.player.safety
 /** Every product but internal use is an external deployment; Vetted too (archive/MARKET.md M10: no built-in exemption). */
 const isExternal = (ch: string) => ch !== 'internal';
 const liveInternal = (s: GameStateV2) => s.player.deployments.filter((d) => d.channel === 'internal' && d.status === 'live');
-
-/** External evaluators have read this version (a suite run by them). */
-export function externallyEvaluated(v: ModelVersion): boolean {
-  return Object.values(v.evals.bench).some((r) => r.by !== 'self') || Object.values(v.evals.safety).some((r) => r.by !== 'self');
-}
 
 export { frameworkPublished };
 

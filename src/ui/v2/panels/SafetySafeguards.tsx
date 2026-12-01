@@ -14,7 +14,7 @@ import {
 import type { FrameworkRuleRow, GameStateV2, ProductGuardRow, SafeguardPreview, StaffGuards, StaffJobRow, StopSpread } from '../../../engine/v2';
 import { frameworkPublished, requiredSafeguards } from '../../../engine/v2/safety/framework';
 import { packageBlock } from '../../../engine/v2/safety/packages';
-import { CONTROL_SETTINGS } from '../../../engine/v2/safety/safeguards';
+import { CONTROL_SETTINGS } from '../../../engine/v2/core/safeguards';
 import { SAFEGUARD_NEED_LABEL, EVIDENCE_NEED_LABEL, FRAMEWORK_LEVEL_SLACK } from '../../../data/v2/framework';
 import { ActBtn, Term, Tip, TipCard } from '../ui';
 import { store } from '../store';

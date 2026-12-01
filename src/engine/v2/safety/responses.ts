@@ -3,13 +3,13 @@
 // response names): a training signal → a hardening pass on that family's environments (RF-S8: one verb, Harden); a
 // trait in the model → a method for later runs, roll back, restrict, safeguards; misuse → product-side restriction; a located foothold → remove it; unknown → contain. Disclosure
 // is a separate policy (legal minimum by default, OD-8) with a per-incident override; fixing never closes it.
-import { LOCKDOWN_SLOWDOWN, addSafeguard, controlOn, isRestricted, labControlSetting, lockdownOnDep, removeSafeguard, setControl, setStaffControl, staffControlOn } from './safeguards';
-import { productWatcher, setProductWatcher, setStaffWatcher, staffWatcher } from './restraint';
+import { LOCKDOWN_SLOWDOWN, addSafeguard, controlOn, isRestricted, labControlSetting, lockdownOnDep, removeSafeguard, setControl, setStaffControl, staffControlOn } from '../core/safeguards';
+import { productWatcher, setProductWatcher, setStaffWatcher, staffWatcher } from '../core/restraint';
 import { CRITICAL_TRAITS } from '../../../data/v2/traits';
 import type { DisclosurePolicy, GameStateV2, Incident, ModelVersion, ResponseKind, RLFamily, SystemCtx, TechniqueId, TraitId } from '../types';
 import { exploitFloor, queueSuiteWork, suiteExploitMap } from '../models/suites';
-import { flagNum, setFlag, versionById } from './common';
-import { measuredOom } from './oversight';
+import { versionById } from './common';
+import { measuredOom } from '../core/oversight';
 import { coverageOf, instrumentStrength, instruments } from './instruments';
 import { ownedMethods } from './methods';
 import { removeFoothold } from './footholdDetection';
@@ -70,17 +70,6 @@ export function bestDetector(s: GameStateV2, v: ModelVersion, trait: TraitId): s
   }
   return best;
 }
-
-/** G penalty (OOM) the next post-run should pay (a foothold removal, footholdDetection.ts). WS1 reads and consumes it. */
-export function pendingRunPenalty(s: GameStateV2): number {
-  return flagNum(s, 'runPenalty');
-}
-export function consumeRunPenalty(s: GameStateV2): number {
-  const p = flagNum(s, 'runPenalty');
-  if (p) setFlag(s, 'runPenalty', 0);
-  return p;
-}
-
 
 // ───────────── SR-18: believed cause → the responses offered ─────────────
 

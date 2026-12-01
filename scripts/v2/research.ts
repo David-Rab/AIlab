@@ -12,6 +12,7 @@
 //   the one owner of run operations (engineers are charged only setups) and a shortfall slows runs to the share served; RD-B16: Software progress counts only adopted ideas at a fixed F (a new base or a diffusion inflow does not move it; public knowledge is its own readout) and theft / leaks compare recipes with one recipeG at RECIPE_F; a stage without experiment FLOP waits (V3: the experiment CES is 0 without compute); a quarter of small-scale wins of the
 //   tweaks line survive at scale; the recipe never reads the know-how readout (lint).
 // Model v3 D9: P10 / P12 / P21 are typed data and suite effects.
+import { publishLanes } from '../../src/engine/v2/departments/staffLanes';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { defaultSetupV2, newGame } from '../../src/engine/v2/core/init';
@@ -35,7 +36,7 @@ import { ACTION_BY_ID } from '../../src/engine/v2/core/registry';
 import { AGENDA_BY_ID } from '../../src/data/v2/agendas';
 import { serialize, deserialize } from '../../src/engine/v2/core/save';
 import { syncTeams } from '../../src/engine/v2/departments/teams';
-import { resetWorkContext } from '../../src/engine/v2/departments/workfit';
+
 import { buildRates, engDemand, isStackWork, upkeepLines } from '../../src/engine/v2/departments/build';
 import { runStall } from '../../src/engine/v2/models/runs';
 import type { AgendaId, Candidate, GameStateV2, Team } from '../../src/engine/v2/types';
@@ -81,7 +82,7 @@ const act = (s: GameStateV2, id: string, p: Record<string, string | number | boo
   const nProj = al.perProject.size;
   const empty = deserialize(serialize(s));
   empty.player.research.queue = [];
-  resetWorkContext(empty);
+  publishLanes(empty);
   const ae = reAllocation(empty);
   act(s, 'research.reAlloc', { order: 'ops,exp,tune,evals' });
   const order = s.player.research.re.order.join(',');
@@ -504,7 +505,7 @@ function runUnlock(s: GameStateV2, n: TreeNodeDef, maxDays: number): { days: num
     const tpl = x.player.teams.find((t) => t.role === 're' && t.dept === 'cap')!;
     for (let i = 0; i < k; i++) x.player.teams.push({ ...tpl, id: `RD-B08-${i}` });
     syncTeams(x);
-    resetWorkContext(x);
+    publishLanes(x);
     const a = reAllocation(x);
     const avail = projectFlopPerDay(x);
     const sh = expShares(a, avail);

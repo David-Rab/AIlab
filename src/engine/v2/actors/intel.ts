@@ -6,7 +6,7 @@ import { activeRivals, internalVersion } from '../models/labs';
 import { lossOfControlRisk } from '../safety/lossRisk';
 import type { GameStateV2, LabId, RivalLab, RiskSource } from '../types';
 import { lagDays } from '../models/capability';
-import { defenceIndex } from '../worldfx/readouts';
+import { defenceIndex } from '../world/defence';
 import { publicOf, sigmaOf } from '../npc/public';
 import { DAYS_PER_MONTH } from '../npc/lab';
 import { chinaWarOdds } from '../world/chinagov';
