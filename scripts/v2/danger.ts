@@ -195,12 +195,9 @@ const misaligned = (s: GameStateV2, v: ModelVersion, x: number) => { for (const 
   for (const k of kinds) { const t = tab[k] ?? { ext: 0, int: 0, harm: 0 }; console.log(`        ${k.padEnd(8)} ${t.ext.toFixed(4).padStart(8)} ${t.int.toFixed(4).padStart(9)} ${t.harm.toFixed(4).padStart(9)}`); }
   const tot = (k: string) => (tab[k] ? tab[k].ext + tab[k].int : 0);
   const all = kinds.reduce((a, k) => a + tot(k), 0);
-  // research/05 §1.1–1.2: sycophancy and test gaming are the common 2025 failures (a public sycophancy scandal ≈ once
-  // per 1–2 years per lab; hacking in 1–2% of agentic tasks); §1.5/1.9/1.10: real-deployment cover-ups, sabotage,
-  // collusion and escapes ≈ 0 in 2025. v2's start: ≈ 1.2 incident acts per lab-year.
-  check(all > 0.4 && all < 3, 'start: 0.4–3 incident acts per lab-year (v2 start ≈ 1.2)', all.toFixed(2));
-  check(tot('SYC') > 0.1 && tot('RH') > 0.05, 'start: sycophancy and reward hacking are the common acts', `SYC ${tot('SYC').toFixed(2)}, RH ${tot('RH').toFixed(2)}`);
-  check(tot('POWER') < 0.01, 'start: overreach < 0.01/yr (≈ 0 observed in 2025)', `POWER ${tot('POWER').toExponential(1)}`);
+  // The sourced bands of the start rates (0.4–3 incident acts per lab-year, SYC / RH the common acts, POWER ~ 0) are
+  // calibration, not a mechanism: targets DANGER.start.* (balance/targets.ts), read by scripts/v2/estimates/start.ts.
+  check(Number.isFinite(all) && all > 0 && kinds.every((k) => Number.isFinite(tot(k)) && tot(k) >= 0), 'start: the rate table is finite and positive (the band is the DANGER.start.* target)', all.toFixed(2));
 }
 
 // ───────────── misuse and exfiltration keep v2's magnitudes on the new structure ─────────────

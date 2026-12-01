@@ -162,8 +162,6 @@ const MODELS: Param[] = [
     notes: 'Solved at load by bisection from RL_REF_GAIN and RL_CURVE; the comment tags it [fit] but no script fits it. See Q-models-3.' }),
 
   // products.ts, suites.ts, suitesPreview.ts
-  inl('mod.products.catchRate', MD + 'products.ts', 'Math.min(0.99, 1 - (1 - base) * (1 - 0.5 * control) * defer)', [0.99, 0.5], 'probability cap, weight of containment', { ...SAF, kind: 'untagged',
-    evidence: 'no tag; products.ts:190', notes: 'Array order = cap on the catch rate, weight of the control layer.' }),
   inl('mod.suites.hardenCap', MD + 'suites.ts', 'Math.min(0.95, SUITE_HARDEN.cut * aiOversight(s).cutMult)', 0.95, 'fraction', { ...SAF, kind: 'untagged',
     evidence: 'no tag; suites.ts:143 (hardenCut cap; the 0.4 base cut is SUITE_HARDEN.cut in data)' }),
   inl('mod.suitesPreview.p11S2', MD + 'suitesPreview.ts', "adopted(s, 'P11') ? 0.2 : 0", 0.2, 'S2 pressure added', { ...SAF, kind: 'untagged',
@@ -178,8 +176,6 @@ const MODELS: Param[] = [
     evidence: 'no tag; runs.ts:741 (RunParams doc :63 "Default RUN_POOL_DEFAULT (IDA 0.3)")' }),
   inl('mod.runs.newVersionMonitorability', MD + 'runs.ts', 'monitorability: 0.9, fpt: base.fpt', 0.9, 'fraction (0..1)', { ...SAF, actor: 'model', kind: 'untagged',
     evidence: 'no tag; runs.ts:855 (starting monitorability of every new model version)' }),
-  inl('mod.runs.blankBeliefPrior', MD + 'runs.ts', '{ est: 0.2, sd: 0.3, clarity: 1 - 0.3 / 0.35, evidence: [] }', [0.2, 0.3, 0.35], 'trait belief (estimate, sd, sd cap)', { ...SAF, kind: 'stand-in',
-    evidence: 'runs.ts:829 "// placeholder: applyRunToTraits sets the beliefs"', notes: 'Array order = est, sd, sd cap (the 0.35 also caps inherited sd + 0.05).' }),
 
   // research.ts
   inl('mod.research.ideaTasteFloor', MD + 'research.ts', '1 + TASTE_MEAN * (1 - 1 / Math.max(0.2, q))', 0.2, 'taste T', { ...RES, kind: 'designer',
