@@ -87,7 +87,7 @@ function limitSegs(s: GameStateV2): Seg[] {
   const reSeg: Seg = nRE === 0
     ? { k: 're', name: 'Research engineers', term: 'laborBound', icon: ICON.roleRE, st: 'bad', word: 'None', tip: 'No research-engineer teams: experiments cannot run.' }
     : lim === 'labor-bound' || lim === 'human-bound' ? { k: 're', name: 'Research engineers', term: 'laborBound', icon: ICON.roleRE, st: 'on', word: 'Limits most', tip: 'More research engineers (people or AI staff) would speed research up the most (your estimate).' }
-    : reShort ? { k: 're', name: 'Research engineers', term: 'laborBound', icon: ICON.roleRE, st: 'mid', word: 'Short', tip: 'Some research-engineer needs get less than they ask; see LAB.' }
+    : reShort ? { k: 're', name: 'Research engineers', term: 'laborBound', icon: ICON.roleRE, st: 'mid', word: 'Short', tip: 'Some research-engineer needs get less than they ask. Check the AI staff & needs tab of Lab.' }
     : re.idle >= 0.5 ? { k: 're', name: 'Research engineers', term: 'laborBound', icon: ICON.roleRE, st: 'off', word: 'Idle', tip: 'No programme is in experiments, so the research engineers have nothing to run.' }
     : { k: 're', name: 'Research engineers', term: 'laborBound', icon: ICON.roleRE, st: 'off', word: 'Enough', tip: 'Every need gets its research engineers.' };
   const sci: Seg = nSci === 0
@@ -110,7 +110,7 @@ function LimitedBy({ s }: { s: GameStateV2 }) {
         <span className="dim small">what would speed research most</span>
       </div>
       {segs.map((g) => (
-        <Tip key={g.k} as="div" className={`seg ${g.st}`} content={() => <TipCard title={<Term id={g.term}>{g.name}</Term>} value={g.word} footer={g.st === 'on' || g.st === 'bad' ? 'The numbers and the moves are on LAB.' : undefined}>{g.tip}</TipCard>}>
+        <Tip key={g.k} as="div" className={`seg ${g.st}`} content={() => <TipCard title={<Term id={g.term}>{g.name}</Term>} value={g.word} footer={g.st === 'on' || g.st === 'bad' ? <>The numbers and the moves are on the <Ref id="reNeeds" to={{ panel: 'lab', tab: 'work' }}>Lab panel</Ref>.</> : undefined}>{g.tip}</TipCard>}>
           <span className="si" data-lim={g.k} data-state={g.st}><g.icon size={17} /></span>
           <span className="tx"><span className="nm">{g.name}</span><span className="vd">{g.word}</span></span>
           {(g.st === 'on' || g.st === 'bad') && <span className="go"><GoBtn to={{ panel: 'lab', anchor: 'bestMoves' }} label="best move" testId={`lim.${g.k}`} /></span>}
@@ -126,11 +126,11 @@ function SciSplit({ s }: { s: GameStateV2 }) {
   const saf = teamsOfKey(s.player, 'sci.saf').length;
   return (
     <div className="pf-sbar" data-test="sci-split-ro">
-      <Tip content={() => <TipCard title={<Term id="roleSci">Science teams</Term>} value={`${cap} | ${saf}`} rows={[{ label: 'Capability', value: `${cap} teams` }, { label: 'Safety', value: `${saf} teams` }]}>Set in LAB (how many teams each side keeps hiring). Research places them on the programmes below in priority order.</TipCard>}>
+      <Tip content={() => <TipCard title={<Term id="roleSci">Science teams</Term>} value={`${cap} | ${saf}`} rows={[{ label: 'Capability', value: `${cap} teams` }, { label: 'Safety', value: `${saf} teams` }]}>Set on the Lab panel (how many teams each side keeps hiring). Research places them on the programmes below in priority order.</TipCard>}>
         <span className="row-i"><span className="dim small"><Term id="roleSci">Science teams</Term></span><b style={{ color: SPHERE.cap }}>Capability <span className="num">{cap}</span></b></span>
       </Tip>
       <div className="b"><div style={{ flex: `${Math.max(cap, 0.01)} 0 0`, background: SPHERE.cap }} /><div style={{ flex: `${Math.max(saf, 0.01)} 0 0`, background: SPHERE.saf }} /></div>
-      <Tip content={() => <TipCard title="Safety science teams" value={`${saf} teams`}>Set in LAB; placed on safety programmes in priority order.</TipCard>}>
+      <Tip content={() => <TipCard title="Safety science teams" value={`${saf} teams`}>Set on the Lab panel; placed on safety programmes in priority order.</TipCard>}>
         <b style={{ color: SPHERE.saf }}><span className="num">{saf}</span> Safety</b>
       </Tip>
       <Ref id="sciSplit" to={{ panel: 'lab', anchor: 'sciSplit' }}>scientists</Ref>
@@ -322,7 +322,7 @@ function SafCard({ c, rank, q }: { c: SafCardData; rank: number; q: string[] }) 
         {c.tag && <Tip content={() => <TipCard title={<Term id="outputTag">{c.tag!.tag}</Term>} value={`new ${c.tag!.what}`}>{c.tag!.tag === 'see' ? 'Its next result helps you see what a model is like (an instrument).' : c.tag!.tag === 'stop' ? 'Its next result helps stop a model acting badly (a safeguard).' : 'Its next result changes the model itself (a training method).'}</TipCard>}><span className={`otag ${c.tag.tag}`}>{c.tag.tag}</span></Tip>}
         <span className="fld">{r ? COLUMN_LABEL[r.column as Column] ?? '' : ''}</span>
         <span className="sp" />
-        {c.limited && <Tip content={() => <TipCard title="Limited by research engineers">Safety research experiments get fewer safety research engineers than they need; see LAB.</TipCard>}><span className="plim"><ICON.alert size={12} /> limited by research engineers</span></Tip>}
+        {c.limited && <Tip content={() => <TipCard title="Limited by research engineers">Safety research experiments get fewer safety research engineers than they need. Check the AI staff & needs tab of Lab.</TipCard>}><span className="plim"><ICON.alert size={12} /> limited by research engineers</span></Tip>}
         <Pips n={p.teams} want={p.staffed ? p.teams : 1} why={() => <TipCard title="Safety science teams" value={`${p.teams}`}>{p.staffed ? 'Teams on this programme now.' : 'No team: higher-priority programmes took them. Drag it up, or hire safety scientists in LAB.'}</TipCard>} />
       </div>
       <div className="r2">
@@ -621,7 +621,7 @@ function SafDrawer({ c }: { c: SafCardData }) {
         <div className="cap">Gets</div>
         <div className="pf-kv">
           <span className="k"><Term id="roleSci">Science</Term></span>
-          <Tip content={() => <TipCard title="Safety science teams" value={String(p.teams)}>Placed automatically by priority; the split is set in LAB.</TipCard>}><span><b className="num">{p.teams}</b> team{p.teams === 1 ? '' : 's'}</span></Tip>
+          <Tip content={() => <TipCard title="Safety science teams" value={String(p.teams)}>Placed automatically by priority; the split is set on the Lab panel.</TipCard>}><span><b className="num">{p.teams}</b> team{p.teams === 1 ? '' : 's'}</span></Tip>
           <span className="k"><Term id="safetyResults">Results a year</Term></span>
           <Tip content={() => <TipCard title="Results a year" value={F.num(p.resultsPerYear, 1)}>At today&apos;s staffing.</TipCard>}><span><b className="num">{F.num(p.resultsPerYear, 1)}</b></span></Tip>
           <span className="k">Safety compute</span>

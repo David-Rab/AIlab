@@ -119,7 +119,7 @@ function PolicyCard({ s }: { s: GameStateV2 }) {
           { label: 'Research-engineer team-weeks', value: tw(p.spent?.reTW ?? 0) },
           { label: 'Engineer team-weeks', value: tw(p.spent?.engTW ?? 0) },
           { label: 'H100e-days', value: F.count(p.spent?.h100eDays ?? 0) },
-        ]} footer="Research engineers on evals today are on Lab › AI staff & needs (the Evals need).">All eval rounds finished since the start.</TipCard>}>
+        ]} footer={<>Research engineers on evals today are set on <Ref id="reNeeds" to={{ panel: 'lab', tab: 'work' }}>AI staff & needs</Ref> (the Evals need).</>}>All eval rounds finished since the start.</TipCard>}>
           <span className="ev-pol-item" data-test="eval-spent"><span className="tip-cap">Run so far</span><b className="num">{F.count(p.spent?.suites ?? 0)}</b><span className="dim small">rounds</span></span>
         </Tip>
         <Ref id="reNeeds" to={{ panel: 'lab', tab: 'work' }}>Work</Ref>
