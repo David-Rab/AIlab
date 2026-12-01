@@ -121,6 +121,11 @@ export const IDEA_STAGES = {
 };
 /** An unfitted idea's or axis's effort (team-months, all stages): the v2 default E = 8, × IDEA_WORK_PER_E. */
 export const IDEA_DEFAULT_TM = 8 * IDEA_WORK_PER_E;
+/** Unlock projects' effort refit (designer 2026-12-01, safety rework R2): their effort values were fitted when the old
+ *  single test ran the science and experiment rates together (a clean pass took half the stated effort). On the
+ *  candidate lifecycle a clean pass takes the stated effort, so the fitted values are halved to keep the fitted
+ *  milestone timing (a refit of the same data, not a forcing rule; checked in the calibration session). */
+export const UNLOCK_EFFORT_REFIT = 0.5;
 
 // ───────────────────────────── stacks ─────────────────────────────
 

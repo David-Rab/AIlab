@@ -21,7 +21,7 @@ import { AG17_MIN_L, SERIOUS_CAP } from '../../../data/v2/agendas';
 import { posteriorBand } from '../safety/agendas';
 import { positionOf } from '../../../data/v2/starts';
 import {
-  CAPACITY_UNIT, EFFORT_TM, OPTION_NODE, PROJECT_BY_ID, TREE, isLineNode, lineNodeId,
+  CAPACITY_UNIT, OPTION_NODE, PROJECT_BY_ID, TREE, isLineNode, lineNodeId,
   type OptionSlot, type TreeNodeDef,
 } from '../../../data/v2/tree';
 import { COLUMN_DEPT } from '../../../data/v2/teams';
@@ -136,8 +136,6 @@ export function nodeStatus(s: GameStateV2, id: string): NodeStatus {
   return missingNeeds(s, id).length ? 'locked' : 'open';
 }
 
-/** A node's effort number in team-months (display); readouts of a project's work read effortOfNode (models/research.ts). */
-export const effortOf = (n: TreeNodeDef): number => n.effortTM ?? EFFORT_TM[n.effort ?? 'M'];
 
 /** Odds of the next attempt: capability projects attemptOdds (× ½ per speculative reopening); a research-line node shows
  *  its line's estimated chance of a working result (the posterior mean, never the hidden efficacy); others the paradigm

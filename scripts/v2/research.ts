@@ -17,7 +17,7 @@ import { join } from 'node:path';
 import { defaultSetupV2, newGame } from '../../src/engine/v2/core/init';
 import { tick } from '../../src/engine/v2/core/loop';
 import { engine } from '../../src/engine/v2/index';
-import { DEFAULT_RE_ALLOC, DROP_FRAC, IDEA_DEFAULT_TM, MAX_DROPS, PICK_AT, RE_FULL_PROJECT, RISK_KAPPA, SMALL_TO_TEST, SURVIVE_FRAC } from '../../src/data/v2/research';
+import { DEFAULT_RE_ALLOC, DROP_FRAC, IDEA_DEFAULT_TM, MAX_DROPS, UNLOCK_EFFORT_REFIT, PICK_AT, RE_FULL_PROJECT, RISK_KAPPA, SMALL_TO_TEST, SURVIVE_FRAC } from '../../src/data/v2/research';
 import { PROJECT_BY_ID, TREE_BY_ID, type TreeNodeDef } from '../../src/data/v2/tree';
 import { makeCtx } from '../../src/engine/v2/core/loop';
 import { C_UNIT_FLOP_PER_DAY, RE_LABOUR_UNIT } from '../../src/data/v2/workTypes';
@@ -137,7 +137,7 @@ function runUnlock(s: GameStateV2, n: TreeNodeDef, maxDays: number): { days: num
     if (goods.every((x) => x > 0.5)) { seed = k; break; }
   }
   const run = runUnlock(s, n1, 5000);
-  const want = 30 * (base.effortTM ?? IDEA_DEFAULT_TM);
+  const want = 30 * (base.effortTM ?? IDEA_DEFAULT_TM) * UNLOCK_EFFORT_REFIT; // designer 2026-12-01: unlock effort refit ×0.5
   check(seed > 0 && run.built && run.st.drops === 0 && Math.abs(run.days - want) <= 1, 'R2 (a) an unlock with odds 1 and working approaches is built after one clean pass of effortTM at reference inputs (±1 day)', `seed ${seed}: adopting after ${run.days} d, expected ${want.toFixed(1)} d, drops ${run.st.drops}`);
   const ctx = makeCtx(s);
   const known: string[] = [];
@@ -185,13 +185,14 @@ function runUnlock(s: GameStateV2, n: TreeNodeDef, maxDays: number): { days: num
     const e = effortOfNode(n);
     const sg = stagesOf(n);
     const sum = PICK_AT * sg.idea + sg.small + sg.scale;
-    if (Math.abs(e.sci + e.exp - sum) > 1e-9 || Math.abs(sum - (n.effortTM ?? IDEA_DEFAULT_TM)) > 1e-9) bad.push(`${n.id} ${(e.sci + e.exp).toFixed(3)} vs ${sum.toFixed(3)} vs ${n.effortTM}`);
+    if (Math.abs(e.sci + e.exp - sum) > 1e-9 || Math.abs(sum - (n.effortTM ?? IDEA_DEFAULT_TM) * (isUnlockProject(n) ? UNLOCK_EFFORT_REFIT : 1)) > 1e-9) bad.push(`${n.id} ${(e.sci + e.exp).toFixed(3)} vs ${sum.toFixed(3)} vs ${n.effortTM}`);
   }
-  check(!bad.length, 'RD-R07 effort shown = stagesOf sum = effortTM for every capability idea / axis', bad.join('; ') || 'all equal');
+  check(!bad.length, 'RD-R07 effort shown = stagesOf sum = effortTM (× the unlock refit for unlock projects) for every capability idea / axis', bad.join('; ') || 'all equal');
   // Neutral: the stage work is the earlier fit's (P17 fitted E 65.97: ideation 0.25E per candidate, scale 0.42E; RD-E01a
-  // deleted P13, the node this checked before).
+  // deleted P13, the node this checked before), × the unlock refit (P17 is an unlock project; designer 2026-12-01).
   const p17 = stagesOf(TREE_BY_ID.P17);
-  check(Math.abs(p17.idea - 0.25 * 65.97) < 1e-9 && Math.abs(p17.scale - 0.42 * 65.97) < 1e-9, 'RD-R07 stage work unchanged (P17)', `${p17.idea.toFixed(4)} · ${p17.scale.toFixed(4)}`);
+  const e17 = 65.97 * UNLOCK_EFFORT_REFIT;
+  check(Math.abs(p17.idea - 0.25 * e17) < 1e-9 && Math.abs(p17.scale - 0.42 * e17) < 1e-9, 'RD-R07 stage work unchanged (P17)', `${p17.idea.toFixed(4)} · ${p17.scale.toFixed(4)}`);
 }
 
 // ---------- RD-A03 science-team planner by value ----------
