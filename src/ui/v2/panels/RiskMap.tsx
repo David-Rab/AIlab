@@ -20,7 +20,7 @@ const EDGE: Record<EdgeKind, { color: string; label: string; term: string; dash?
   talent: { color: C.cap, label: 'talent poaching', term: 'talentPull' },
   chips: { color: '#7fb2ff', label: 'chip exports', term: 'exportPolicy' },
   open: { color: '#9fb0c3', label: 'open weights', term: 'distill', dash: '2 3' },
-  serve: { color: SPHERE.prod, label: 'serving', term: 'channel' },
+  serve: { color: SPHERE.prod, label: 'serving', term: 'product' },
 };
 
 export function RiskFlows({ s }: { s: GameStateV2 }) {

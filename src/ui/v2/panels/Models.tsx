@@ -276,10 +276,12 @@ export function ModelCard({ s, v }: { s: GameStateV2; v: ModelVersion }) {
                 </div>
               </Tip>
               {cmp && cmpL !== undefined && (
-                <div className="md-vs" data-test="card-compare-level">
-                  <b>{F.num(cmpL, 1)}</b><span className="md-pm">± {F.num(cmpSd, 1)}</span> <span className="dim">{cmp.name}</span>
-                  {L !== undefined && <div className={L - cmpL >= 0 ? 'tone-pos' : 'tone-neg'}>{F.num(L - cmpL, 1, true)} levels</div>}
-                </div>
+                <Tip content={() => <TipCard title={cmp.name} value={`${F.num(cmpL, 1)} ± ${F.num(cmpSd, 1)}`} rows={L !== undefined ? [{ label: 'This model vs it', value: `${F.num(L - cmpL, 1, true)} levels` }] : undefined}>Capability of the model you compare against, with its range.</TipCard>}>
+                  <div className="md-vs" data-test="card-compare-level">
+                    <b>{F.num(cmpL, 1)}</b><span className="md-pm">± {F.num(cmpSd, 1)}</span> <span className="dim">{cmp.name}</span>
+                    {L !== undefined && <div className={L - cmpL >= 0 ? 'tone-pos' : 'tone-neg'}>{F.num(L - cmpL, 1, true)} levels</div>}
+                  </div>
+                </Tip>
               )}
               <div className="row-i small" data-test="card-cap-trend"><span className="dim">Your best model</span><Trend s={s} data={s.series.Lmeasured} fmt={(x) => `${F.num(x, 1)} levels`} w={90} h={22} /></div>
               <div className="md-key"><span><i className="lg-me" />{v.name}</span>{cmp && <span><i className="lg-cmp" />{cmp.name}</span>}</div>
