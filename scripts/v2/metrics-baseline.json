@@ -215,7 +215,7 @@
   "escapes": {
     "asUnknownAs": 9,
     "any": 0,
-    "nonNull": 251,
+    "nonNull": 249,
     "tsDirectives": 0
   }
 }
