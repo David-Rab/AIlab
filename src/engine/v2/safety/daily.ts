@@ -18,7 +18,9 @@ import { footholdsStep } from './footholdDetection';
 import { frameworkOf, refreshFramework } from './framework';
 import { rollEscape, rollSiteActs, tickTimers } from './incidents';
 import { markRead, safetyInputs } from './inputs';
+import { resetWorkContext } from '../departments/workfit';
 import { deepLooksStep } from './deepLooks';
+import { resetSafAllocation } from './lineProjects';
 import { autoApplyPackages } from './packages';
 import { automaticFixes } from './fixes';
 import { disclosureStep } from './disclosure';
@@ -27,9 +29,12 @@ import { readFinishedRuns, traitsDay } from './traits';
 import { validationStep } from './validation';
 import { pickWatchers } from './watchers';
 
-/** 1. Read inputs: the snapshot (safety/inputs.ts) is built per read from state; here the lines' compute shares and
- *  status are refreshed from today's staffing (the lines move to research in D1). */
+/** 1. Read inputs: the snapshot (safety/inputs.ts) is built per read from state; here the staffing memos are dropped (an
+ *  earlier system's read today may hold a stale answer: safety's step is a function of the state it finds, which is what the
+ *  stand-in replays) and the lines' compute shares and status are refreshed from today's staffing (the lines move to research in D1). */
 export function readInputs(s: GameStateV2): void {
+  resetSafAllocation(s);
+  resetWorkContext(s);
   refreshLines(s);
 }
 

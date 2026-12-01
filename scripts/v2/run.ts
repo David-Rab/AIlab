@@ -168,6 +168,8 @@ const JOBS: Job[] = [
   { id: 'naming', script: 'naming.ts', budget: { full: 60 }, ...S(['full'], 30) } as Job,
   // One played RefBot game (tl-central) against wide "nothing is absurd" bounds (TESTING.md §0). Full only.
   // Data-flow guard + input map (ARCHITECTURE.md S1): 2 fixtures x 100 days x2, plus one act() per available action. Full only. Budget 40: measured 36 cpu s (800 ticked days incl. the proxy overhead).
+  // Safety stand-in (SPEC-HARM §2.13, H14): safety alone on a recording equals the coupled game (30 live days + the stored 400). Measured ~8 + ~8 CPU-s. Full only.
+  { id: 'standin', script: 'standin.ts', budget: { full: 25 }, ...S(['full'], 12) } as Job,
   { id: 'flow', script: 'flow.ts', budget: { full: 40 }, ...S(['full'], 30) } as Job,
   { id: 'sanity', script: 'sanity.ts', budget: { full: 300 }, ...S(['full'], 300) } as Job,
   { id: 'ui', argv: ['npm', 'run', 'test:ui'], budget: { full: 60 }, ...S(['full'], 300, { first: true }) } as Job,
@@ -178,7 +180,7 @@ const JOBS: Job[] = [
 const TOOLS = [
   'balrun', 'baldash', 'baldash-live', 'worlddash', 'bots', 'botgame', 'policies', 'matched', 'forcedInputs', 'overridePreload', 'paramOverride',
   'observer', 'calseeds', 'calibscore', 's1compare', 'tastecurve', 'calscan', 'starts', 'safety-emu', 'worldfx-refplay', 'readsweep', 'lint-tips',
-  'profile', 'ref-trace', 'botfingerprint', 'lib', 'run', 'simcache', 'uitest',
+  'profile', 'ref-trace', 'standinLib', 'botfingerprint', 'lib', 'run', 'simcache', 'uitest',
   // Asserts, but against AIFM rollout data outside git (aifm-runs/out/_scratch/...): a balance-session tool, not a suite test.
   'srefcheck',
   // The calibration report (TESTING.md §0): a balance tool, run at balance checkpoints, never a merge gate.
