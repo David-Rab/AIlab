@@ -9,8 +9,7 @@
 // (minimal / standard / heavy) is only the generic safety-training intensity: anti-scheming and confession are methods.
 // Folded (no longer separate methods): constitution / spec (T-SPEC) is the run's "Rewarded for: Constitution" option;
 // environment hardening (T-HARDEN) is suite hardening (Suites tab); hazard data filtering (T-FILTER) is the base run's Hazard data filter (a pretraining choice).
-import { TECHNIQUE_BY_ID } from '../../../data/v2/techniques';
-import { SAFETY_ITEM_BY_ID } from '../../../data/v2/safetyItems';
+import { SAFETY_ITEM_BY_ID, itemView } from '../../../data/v2/safetyItems';
 import type { CostLine, GameStateV2, ItemId, OwnedItem, PostDesign, TechniqueId } from '../types';
 import { ANTISCHEME_REMOVAL, INOC_MULT, RETRAIN_TRUE, RETRAIN_VISIBLE } from './traits';
 import { ANTISCHEME_EA_MULT } from '../core/traitGraph';
@@ -92,7 +91,7 @@ export function methodRemoval(s: GameStateV2, id: string, base: number, view: Ef
 /** The run effect of the methods playerMods writes as literals (one home: playerMods reads these). */
 export const METHOD_MULT: Record<string, number> = { 'T-PERSONA': 0.7, 'T-CAST': 0.7, 'T-W2S': 0.8, 'T-CONFESS': 0.6 };
 /** A method's base for the planted test: its growth multiplier, or 1 − its per-run removal (anti-scheming). */
-export function methodBase(id: string): number | undefined {
+function methodBase(id: string): number | undefined {
   if (id === 'T-INOC') return INOC_MULT;
   if (id === 'T-ANTISCHEME') return 1 - ANTISCHEME_REMOVAL; // its removal (Schoen 2025 13% → 0.4%) is what a planted test counts
   if (id === 'T-UNDO') return UNDO_MISUSE_MULT;
@@ -103,7 +102,7 @@ export function plantedRemoval(s: GameStateV2, id: string, view: EffView, oom: n
   const b = methodBase(id);
   return b === undefined ? 0 : 1 - methodMult(s, id, b, view, oom, q);
 }
-export interface MethodQRange {
+interface MethodQRange {
   lo: number; hi: number; mid: number;
   /** The model the method was validated on (null = never validated past its tested scale: the stated range). */
   on: string | null; found?: number; n?: number;
@@ -135,7 +134,7 @@ export function methodQRange(s: GameStateV2, id: string, oom?: number): MethodQR
   return { lo, hi, mid: (lo + hi) / 2, on: mv.id, found: m.found, n: m.n };
 }
 
-export interface MethodDef {
+interface MethodDef {
   id: TechniqueId;
   /** What the run gets (the engine effect, playerMods / playerEnv / misuseHazards). */
   effect: string;
@@ -195,7 +194,7 @@ export function methodLines(s: GameStateV2, post: PostDesign, lineage?: string, 
   for (const m of post.methods) {
     if (m.startsWith(AGAINST)) {
       const id = m.slice(AGAINST.length);
-      const name = TECHNIQUE_BY_ID[id]?.name ?? id;
+      const name = itemView(id)?.name ?? id;
       exposure.push({ currency: 'monitorability', amount: -1, unit: 'mark', target: `train against ${name}: what it sees falls ${Math.round(RETRAIN_VISIBLE[0] * 100)}–${Math.round(RETRAIN_VISIBLE[1] * 100)}%, the true trait only ${Math.round(RETRAIN_TRUE[0] * 100)}–${Math.round(RETRAIN_TRUE[1] * 100)}%; ${name} gets a trained-against mark (its reliability on the new model drops)` });
       continue;
     }

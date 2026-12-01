@@ -117,7 +117,7 @@ const mk = (seed = 21, world: 'tl-central' | 'tl-fast' = 'tl-central'): GameStat
   for (let d = 0; d < 365 * 4; d++) {
     g.player.computeOnline = 1e6;
     tick(g, { skip: ['endings'] });
-    const st = g.player.tree['L.data']?.cap;
+    const st = g.player.tree['L.data']?.proj;
     if (d % 10 === 0 && st) realised.push({ Q: st.input ?? 0, e: pool.r * Math.log10((pool.n0 + (st.pool ?? 0)) / pool.n0) });
   }
   const Qend = realised[realised.length - 1]?.Q ?? 0;

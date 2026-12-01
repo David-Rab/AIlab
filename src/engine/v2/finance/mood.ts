@@ -41,7 +41,6 @@ export const MOOD_BASE = {
   distressEnded: 10, // spec §7.5 "results restore it": out of distress
   failedRaise: -5, // kept
   behindQ: -5, // kept: behind the best rival at a quarterly review
-  pause: -5, // frontier runs paused (falling behind by choice; no reader since E17 was deleted, SR-19)
 } as const;
 
 /** Public incidents [D; FIN3a rebalance, was −(10 + 5 × (sev − 1)) ≤ 30 each, ≤ 20 a quarter, M4]: −(4 + 3 × (severity
@@ -56,7 +55,7 @@ export const MOOD_SOURCE_OF: Record<string, MoodSource> = {
   // FIN5c: a big-tech division's parent judges its goals (results) and covers its overspend (a setback).
   'goal met': 'results', 'goal missed': 'results', 'over budget': 'setbacks',
   'down round': 'setbacks', 'covenant breach': 'setbacks', 'financial distress': 'setbacks', 'out of distress': 'setbacks', 'failed raise': 'setbacks',
-  'behind a rival': 'behind', 'frontier pause': 'behind',
+  'behind a rival': 'behind',
   'public incident': 'incidents',
 };
 

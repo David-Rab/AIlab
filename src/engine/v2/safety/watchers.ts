@@ -25,7 +25,7 @@ import { placeStop, stopAt, type StopRestraint } from './stop';
 import { trustOf } from './trusted';
 
 /** A watched place: an AI staff job or a product (deployment id). */
-export type WatchTarget = { use: AgentUse } | { deploymentId: string };
+type WatchTarget = { use: AgentUse } | { deploymentId: string };
 
 /** The live models the lab trusts (the rule's candidates), cheapest first (FLOP per token). */
 export function trustedWatchers(s: GameStateV2): ModelVersion[] {

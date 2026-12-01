@@ -29,7 +29,7 @@ export function willDisclose(s: GameStateV2, inc: Incident): boolean {
   return p === 'full' ? inc.exposure !== 'internal' || inc.severity >= 3 : p === 'legal' ? mustReport(inc) : false;
 }
 /** Will the lab disclose this item: the override, else only under the full policy (no law asks for an item). */
-export const willDiscloseItem = (s: GameStateV2, it: DisclosableItem): boolean => (it.disclose ? it.disclose === 'yes' : disclosurePolicy(s) === 'full');
+const willDiscloseItem = (s: GameStateV2, it: DisclosableItem): boolean => (it.disclose ? it.disclose === 'yes' : disclosurePolicy(s) === 'full');
 
 /** Incidents whose disclosure is still to apply (a new incident is decided the day it appears; the override action applies at once). */
 const undecided = (inc: Incident) => inc.status === 'open';
@@ -55,13 +55,13 @@ export function discloseIncident(s: GameStateV2, ctx: SystemCtx, inc: Incident):
 }
 
 /** What an item says, for log lines and the controls list. */
-export function itemLabel(s: GameStateV2, it: DisclosableItem): string {
+function itemLabel(s: GameStateV2, it: DisclosableItem): string {
   const m = versionById(s, it.versionId)?.name ?? 'a model';
   return it.kind === 'blindSpot' ? `"${BLIND_SPOT_BY_ID[it.spot].name}" found in ${m}` : `evidence of hidden goals in ${m} (${TRAIT_BY_ID[it.trait]?.name ?? it.trait})`;
 }
 
 /** Disclose an item: the world reads `public` once (approval, as the old "You disclosed"). */
-export function discloseItem(s: GameStateV2, ctx: SystemCtx, it: DisclosableItem): void {
+function discloseItem(s: GameStateV2, ctx: SystemCtx, it: DisclosableItem): void {
   it.public = { day: ctx.day };
   ctx.log('company', `Disclosed: ${itemLabel(s, it)}.`, 2, it.id);
 }
@@ -106,10 +106,10 @@ export function disclosureStep(s: GameStateV2, ctx: SystemCtx): void {
 
 // ───────────── the decision's controls, in one place (the UI reads this) ─────────────
 
-export interface TellIncident { id: string; status: Incident['status']; mustReport: boolean; reportBy?: number; daysLeft?: number; willDisclose: boolean; override?: 'yes' | 'no' }
-export interface TellItem { id: string; kind: DisclosableItem['kind']; label: string; willDisclose: boolean; override?: 'yes' | 'no' }
-export interface TellCommitment { id: 'framework' | 'monitorability' | 'whistleblower'; label: string; done: boolean; action: string }
-export interface TellControls {
+interface TellIncident { id: string; status: Incident['status']; mustReport: boolean; reportBy?: number; daysLeft?: number; willDisclose: boolean; override?: 'yes' | 'no' }
+interface TellItem { id: string; kind: DisclosableItem['kind']; label: string; willDisclose: boolean; override?: 'yes' | 'no' }
+interface TellCommitment { id: 'framework' | 'monitorability' | 'whistleblower'; label: string; done: boolean; action: string }
+interface TellControls {
   policy: DisclosurePolicy; policies: { id: DisclosurePolicy; label: string }[];
   /** Incidents not yet public, each with its legal clock and the override (action `safety.disclose`, params incidentId, choice). */
   incidents: TellIncident[];

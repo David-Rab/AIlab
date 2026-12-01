@@ -29,17 +29,17 @@ function whereOf(s: GameStateV2, inc: Incident): string {
 }
 
 /** One incident as the timeline shows it. */
-export interface IncidentDot { id: string; day: number; versionId: string; model: string; apparent: Incident['apparent']; severity: Incident['severity']; word: SevWord; status: Incident['status']; open: boolean; wentPublic: boolean; where: string; picked: boolean; publicTimerDays?: number; fix?: Incident['fix'] }
+interface IncidentDot { id: string; day: number; versionId: string; model: string; apparent: Incident['apparent']; severity: Incident['severity']; word: SevWord; status: Incident['status']; open: boolean; wentPublic: boolean; where: string; picked: boolean; publicTimerDays?: number; fix?: Incident['fix'] }
 /** Incidents of one model and one apparent cause. */
-export interface IncidentGroup {
+interface IncidentGroup {
   key: string; versionId: string; model: string; apparent: Incident['apparent']; act: string; trait: string; where: string[];
   first: number; last: number; days: number[]; total: number; open: number; wentPublic: number;
   bySeverity: { word: SevWord; n: number }[]; top: Incident['severity']; ids: string[]; picked: boolean;
 }
-export interface IncidentLane { apparent: Incident['apparent']; act: string; trait: string; count: number }
+interface IncidentLane { apparent: Incident['apparent']; act: string; trait: string; count: number }
 export interface IncidentView {
   dots: IncidentDot[]; lanes: IncidentLane[]; groups: IncidentGroup[];
-  total: number; open: number; investigated: number; wentPublic: number; firstDay?: number;
+  total: number; open: number; looked: number; wentPublic: number; firstDay?: number;
   /** Framework training holds in force (since day), for the timeline mark. */
   holds: { day: number; label: string }[];
 }
@@ -51,8 +51,8 @@ export interface IncidentView {
 export function incidentView(s: GameStateV2, pickId?: string): IncidentView {
   const incs = s.player.safety.incidents;
   const name = (id: string) => versionById(s, id)?.name ?? 'a model';
-  const investigated = new Set<string>();
-  for (const l of s.player.safety.looks) for (const r of l.refs) investigated.add(r);
+  const looked = new Set<string>();
+  for (const l of s.player.safety.looks) for (const r of l.refs) looked.add(r);
   const dots: IncidentDot[] = incs.map((i) => ({
     id: i.id, day: i.day, versionId: i.versionId, model: name(i.versionId), apparent: i.apparent, severity: i.severity, word: sevWord(i.severity),
     status: i.status, open: isOpen(i), wentPublic: i.status === 'leaked', where: whereOf(s, i), picked: i.versionId === pickId,
@@ -91,7 +91,7 @@ export function incidentView(s: GameStateV2, pickId?: string): IncidentView {
   const groups = [...gm.values()].sort((a, b) => Number(b.picked) - Number(a.picked) || b.open - a.open || b.last - a.last);
   const holds = frameworkOf(s).holds.filter((h) => h.target === 'training').map((h) => ({ day: h.since, label: 'training held' }));
   return {
-    dots, lanes, groups, total: dots.length, open: dots.filter((d) => d.open).length, investigated: dots.filter((d) => investigated.has(d.id)).length,
+    dots, lanes, groups, total: dots.length, open: dots.filter((d) => d.open).length, looked: dots.filter((d) => looked.has(d.id)).length,
     wentPublic: dots.filter((d) => d.wentPublic).length, ...(dots.length ? { firstDay: Math.min(...dots.map((d) => d.day)) } : {}),
     holds: holds.filter((h, i) => holds.findIndex((x) => x.day === h.day) === i),
   };

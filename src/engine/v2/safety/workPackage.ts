@@ -23,8 +23,6 @@ import { BELIEF } from './safetyView';
 import { staffItems } from '../core/restraint';
 import { NO_RESTRAINT, stop } from './stop';
 
-/** The spot-check choices (share of AI-done safety work humans re-check). */
-export const SPOT_SHARES = [0, 0.02, 0.1] as const;
 /** Human time to re-check a unit of AI-done safety work ÷ the time to do it [D]. */
 export const SPOT_COST = 1;
 
@@ -32,7 +30,7 @@ export const SPOT_COST = 1;
 export const spotCheckChosen = (s: GameStateV2): number => clamp01(staffItems(s).spot);
 
 /** Human heads the AI's share of the safety engineers' work would take (A · H · heads over SAF_EXP). */
-export function aiDoneHeads(s: GameStateV2): number {
+function aiDoneHeads(s: GameStateV2): number {
   const exp = staffLane(s, 'SAF_EXP');
   return exp.A * exp.H * WORK_TYPES.SAF_EXP.heads;
 }

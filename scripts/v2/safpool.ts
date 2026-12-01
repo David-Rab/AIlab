@@ -39,7 +39,7 @@ function lab(hx: number, m: number, n: number, ai = false): { s: GameStateV2; id
     const cap = freshCap();
     cap.stage = 'small';
     cap.test = { c: { k: 0, gen: 1, nov: 0, b: 1, q: 1, mu: 1, sd: 1, muS: 0, sdS: 0 }, work: 0, workNeed: 1, flop: 0, flopNeed: 0, fTest: 1 };
-    p.tree[id] = { status: 'researching', progress: 0, attempts: 1, cap };
+    p.tree[id] = { status: 'researching', progress: 0, attempts: 1, proj: cap };
   });
   p.research.queue = ids;
   setSafetyAgents(p.split, ai ? 0.3 : 0);

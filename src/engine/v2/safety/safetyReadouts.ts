@@ -1,10 +1,8 @@
 // UB-2: SAFETY and safety-programme readouts the approved mockups need (design/ux/mockups/rd/DATA.md items marked NEW).
 // Pure view functions on beliefs, measurements and facts only (UI-IA §2 basis), never hidden truth; one function per
 // readout, one home (UI-IA §2), units per VOCAB §1. Display thresholds are stated where used.
-import { AGENT_USES } from '../../../data/v2/agents';
-import { HUMAN_REVIEW_L } from '../../../data/v2/oversight';
 import { chanceCertainty, isUnknown, type Certainty } from '../core/certainty';
-import { agentVersion, internalFleets, monitorVersion, usesOf } from '../departments/agents';
+import { internalFleets, usesOf } from '../departments/agents';
 import { PRODUCT_DEFS } from '../../../data/v2/features';
 import { modelLossRisk, rowSev, runningModels, type LossRisk } from './lossRisk';
 import { actTable } from './actTable';
@@ -12,7 +10,7 @@ import { BELIEF } from './safetyView';
 import { internalVersion, measuredLOf, versionById } from '../models/labs';
 import { clamp01 } from './common';
 import { familyOf, instrumentName, instrumentReads, instruments, reliability, reliabilityReasons, validatedLabel } from './instruments';
-import { measuredOom, oversightGap } from '../core/oversight';
+import { measuredOom } from '../core/oversight';
 import { plannedSightLimit, sightLimit } from './sightLimit';
 import type { ActRow, ActTable } from './actTable';
 import type { AgentUse, GameStateV2, ToolFamily } from '../types';
@@ -25,7 +23,7 @@ const Z90 = 1.64;
  *  Unit: % (low–high). Basis: M / B: the believed reliability at the model's measured capability (instruments.ts
  *  reliability, believed), averaged over the traits it reads; the range runs the instrument's estimate at the ends of
  *  its 90% range (est ± 1.64·estSd). `family`: the evidence channel its readings go to. */
-export interface InstrumentReading { id: string; name: string; family: ToolFamily; reads: string[]; pct: number; lo: number; hi: number; certainty: Certainty; validatedOn: string; reasons: string[] }
+interface InstrumentReading { id: string; name: string; family: ToolFamily; reads: string[]; pct: number; lo: number; hi: number; certainty: Certainty; validatedOn: string; reasons: string[] }
 export function instrumentReliability(s: GameStateV2, versionId?: string): { model?: string; rows: InstrumentReading[] } {
   const v = versionById(s, versionId) ?? internalVersion(s);
   if (!v) return { rows: [] };
@@ -49,7 +47,7 @@ export function instrumentReliability(s: GameStateV2, versionId?: string): { mod
 /** The sight limit against a model, in levels short of / past it (VOCAB: "1.2 levels short of Atlas-4"). Home: SAFETY
  *  header · L1 (current); TRAINING › Prediction tick · L1 (planned, pass the planned run's predicted level). Unit:
  *  levels. Basis: B (believed sight limit) vs M (measured level) / B·fc (planned). */
-export interface SightGap { levels: number; side: 'short' | 'past'; none: boolean; text: string }
+interface SightGap { levels: number; side: 'short' | 'past'; none: boolean; text: string }
 export function sightGaps(s: GameStateV2, plannedL?: number, plannedName = 'the next run'): { current: SightGap; planned?: SightGap } {
   const sl = sightLimit(s);
   const v = internalVersion(s);
@@ -95,26 +93,8 @@ export function actReadouts(t: ActTable): ActReadout[] {
 
 // ───────────────────────────── SAFETY › Safeguards ─────────────────────────────
 
-/** Human reviewer and watcher gaps per AI staff job, in levels. Home: SAFETY › Safeguards · L2 (watcher gap) and the
- *  human review line. Unit: levels (0 = no gap). Basis: M (measured levels; human reviewers at the best-human level,
- *  10). */
+/** The names of the jobs a model runs, for its cards. */
 const USE_NAME: Record<AgentUse, string> = { eng: 'engineering', capRoutine: 'experiments', capFrontier: 'ideas', safetyRe: 'safety engineers', safetySci: 'safety scientists' };
-export interface OversightGapRow { use: AgentUse; job: string; model: string; measured: boolean; humanGap: number; watcher?: string; watcherGap?: number }
-export function oversightGaps(s: GameStateV2): OversightGapRow[] {
-  const w = s.hidden.timeline; // public level scale only
-  const out: OversightGapRow[] = [];
-  for (const use of AGENT_USES) {
-    const v = agentVersion(s, use);
-    if (!v) continue;
-    const m = measuredLOf(s, v);
-    const mon = monitorVersion(s, use);
-    out.push({
-      use, job: USE_NAME[use], model: v.name, measured: !m.evaluating, humanGap: oversightGap(w, m.L, HUMAN_REVIEW_L).levels,
-      ...(mon ? { watcher: mon.name, watcherGap: oversightGap(w, m.L, measuredLOf(s, mon).L).levels } : {}),
-    });
-  }
-  return out;
-}
 
 
 // ───────────────────────────── SAFETY header (UB-9) ─────────────────────────────
@@ -133,7 +113,7 @@ export function safetyModels(s: GameStateV2): SafetyModelOption[] {
 
 /** The act table SAFETY › Risks shows for a model: its internal fleet (AI staff work) when it has one, else its first live
  *  product. Home: SAFETY › Risks · L1. Basis: B · M · F (actTable believed). */
-export interface RiskTable { table: ActTable; where: 'staff' | 'product'; deploymentId: string; product?: string }
+interface RiskTable { table: ActTable; where: 'staff' | 'product'; deploymentId: string; product?: string }
 export function riskTableOf(s: GameStateV2, versionId: string | undefined): RiskTable | undefined {
   const v = versionById(s, versionId);
   if (!v) return undefined;
@@ -151,7 +131,7 @@ export function riskTableOf(s: GameStateV2, versionId: string | undefined): Risk
 /** Severity words of the incident scale (VOCAB §2), 1..5. */
 export const SEVERITY_WORDS = ['Minor', 'Serious', 'Severe', 'Critical', 'Catastrophic'] as const;
 /** A per-year row's expected severity word: the incident severity rule's mean (lossRisk.ts rowSev), rounded. */
-export const severityWord = (sev: number) => SEVERITY_WORDS[Math.max(0, Math.min(4, Math.round(sev) - 1))];
+const severityWord = (sev: number) => SEVERITY_WORDS[Math.max(0, Math.min(4, Math.round(sev) - 1))];
 
 /** A row's Unstopped / yr range: Unstopped scales with Would try (attempts = Would try × Able to × Chances), so its 90%
  *  range is Unstopped × the Would-try range ÷ the best guess. */
@@ -163,7 +143,7 @@ export function unstoppedRange(r: ActRow): [number, number] {
 /** Unstopped harm / yr of one act table, by severity word: Σ of the per-year rows' Unstopped (the composite and per-item
  *  rows are left out, as in unstoppedHarmPerYear), each binned by its expected severity; with the 90% range (rows' ranges
  *  summed, the same Would-try uncertainty on every row). Home: SAFETY header tile · L1. Unit: acts / yr. Basis: B. */
-export interface HarmBySeverity { acts: number; lo: number; hi: number; bins: { word: (typeof SEVERITY_WORDS)[number]; acts: number }[] }
+interface HarmBySeverity { acts: number; lo: number; hi: number; bins: { word: (typeof SEVERITY_WORDS)[number]; acts: number }[] }
 export function unstoppedBySeverity(t: ActTable): HarmBySeverity {
   const af = t.site.site.autonomy * t.site.site.afford;
   const by = new Map<(typeof SEVERITY_WORDS)[number], number>();

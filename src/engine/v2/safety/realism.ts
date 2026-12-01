@@ -20,7 +20,7 @@ import { TRAIT_IDS } from '../../../data/v2/traits';
 /** Grid points of r across the range (13 points, 0.05 apart). */
 export const REALISM_GRID: readonly number[] = Array.from({ length: 13 }, (_, i) => ORGANISM_REALISM.lo + ((ORGANISM_REALISM.hi - ORGANISM_REALISM.lo) * i) / 12);
 /** A group needs this many new readings to be read (a spread needs a few points). */
-export const REALISM_MIN_BATCH = 3;
+const REALISM_MIN_BATCH = 3;
 /** Grid of the group's unknown level (the trait's value through the kind) on [0, 1]. */
 const LEVEL_GRID: readonly number[] = Array.from({ length: 41 }, (_, i) => i / 40);
 /** A weight never falls below this share of the largest, so one odd batch cannot rule a value out for good [D]. */
@@ -61,7 +61,7 @@ function logReading(o: number, z: number, tau: number): number {
 
 /** The log-likelihood of a group's readings at each grid r: the readings' true sd is their stored noise × r0 / r (r0: the r̂
  *  in force when stored), their level averaged over a flat grid. */
-export function batchLogLik(items: readonly BeliefEvidence[]): number[] {
+function batchLogLik(items: readonly BeliefEvidence[]): number[] {
   return REALISM_GRID.map((r) => {
     const per = LEVEL_GRID.map((m) => items.reduce((a, e) => a + logReading(e.reading, m * e.pHat, Math.max(1e-4, (e.noise * (e.r0 ?? r)) / r)), 0));
     const top = Math.max(...per);

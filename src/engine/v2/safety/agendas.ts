@@ -7,7 +7,7 @@
 // adoptFinishedResults: an owned item, an unlock or a give-up, with its side finds). This file owns the line's capacity and multiplier (capacity ÷
 // SERIOUS_CAP, the old FTE ÷ FTE_ref; AG18 healing reads it), its compute share, its results per year, its visible
 // health (the Beta posterior). SR-09: tool upkeep is gone; validation jobs (safety/validation.ts) run in safety's daily step (safety/daily.ts).
-import { AGENDAS, LINE_MULT_MAX, SERIOUS_CAP } from '../../../data/v2/agendas';
+import { AGENDAS, SERIOUS_CAP } from '../../../data/v2/agendas';
 import { PROJECT_BY_ID, isLineNode } from '../../../data/v2/tree';
 import { teamCapacity } from '../departments/capacity';
 import type { AgendaId, AlignDiffId, AgendaState, GameStateV2, ModelAlign, SafetyDept, Team } from '../types';
@@ -64,13 +64,13 @@ export function initialSafetyDept(highL?: number, models: Record<string, ModelAl
 // ───────── staffing ─────────
 
 /** The research line a team works on (its project's agenda), if its project is a line project. */
-export function lineOfTeam(t: Pick<Team, 'projectId'>): AgendaId | undefined {
+function lineOfTeam(t: Pick<Team, 'projectId'>): AgendaId | undefined {
   const n = t.projectId ? PROJECT_BY_ID[t.projectId] : undefined;
   return n && isLineNode(n) ? n.agenda : undefined;
 }
 
 /** Science capacity on every project of a line (Σ over its teams). */
-export function lineCapacity(s: GameStateV2, ag: AgendaId): number {
+function lineCapacity(s: GameStateV2, ag: AgendaId): number {
   let c = 0;
   for (const t of s.player.teams) {
     if (!t.projectId || t.role !== 'sci') continue;
@@ -82,13 +82,11 @@ export function lineCapacity(s: GameStateV2, ag: AgendaId): number {
 
 /** Line multiplier m = capacity ÷ SERIOUS_CAP (pre-R8: FTE ÷ FTE_ref; Seed 0.25, Serious 1, Major 2.5). */
 export const lineMult = (s: GameStateV2, ag: AgendaId) => lineCapacity(s, ag) / SERIOUS_CAP;
-/** Line multiplier capped at the old Major level (AG18 healing). */
-export const lineMultCapped = (s: GameStateV2, ag: AgendaId) => Math.min(LINE_MULT_MAX, lineMult(s, ag));
 
 /** Teams on a line's projects. */
 export const lineTeams = (s: GameStateV2, ag: AgendaId): Team[] => s.player.teams.filter((t) => t.role === 'sci' && lineOfTeam(t) === ag);
 /** Whether any team works on the line (the pre-R8 "funded"). */
-export const lineStaffed = (s: GameStateV2, ag: AgendaId) => s.player.teams.some((t) => t.role === 'sci' && lineOfTeam(t) === ag);
+const lineStaffed = (s: GameStateV2, ag: AgendaId) => s.player.teams.some((t) => t.role === 'sci' && lineOfTeam(t) === ag);
 
 /** Safety research engineers (heads) and what each need got today (RD-A04: one needs list in the player's
  *  order, safety/lineProjects.ts safAllocation; SR-13b: the safeguards' staff first); idle = what no need takes. */
@@ -105,7 +103,7 @@ export function safetyRe(s: GameStateV2): { heads: number; looks: number; patche
  * cost column in capability C_UNITs; a project with no engineers leaves its share unused); a line not in experiments uses none (safety/lineProjects.ts safAllocation). Returns
  * the line pool (H100e).
  */
-export function recomputeComputeShares(s: GameStateV2): number {
+function recomputeComputeShares(s: GameStateV2): number {
   const dept = s.player.safety;
   const al = safAllocation(s);
   const total = s.player.computeOnline * s.player.split.safety;
@@ -136,7 +134,7 @@ export function resultsPerYearAt(s: GameStateV2): number {
 
 // ───────── health ─────────
 
-export type LineHealth = 'Promising' | 'Mixed' | 'Struggling';
+type LineHealth = 'Promising' | 'Mixed' | 'Struggling';
 /** Visible posterior band on efficacy (never e itself): mean, 90% interval, label (the line's health). */
 export function posteriorBand(st: AgendaState): { mean: number; lo: number; hi: number; label: LineHealth } {
   const { a, b } = st.posterior;

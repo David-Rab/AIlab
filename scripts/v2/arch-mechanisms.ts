@@ -175,7 +175,7 @@ export const QUANTITIES: Quantity[] = [
   { id: 'techniques', label: 'Safety tools owned', unit: 'instruments (owned items), methods and safeguards', kind: 'stock', statePaths: ['player.safety.items'], targets: [] },
   { id: 'beliefs', label: 'Beliefs about traits', unit: 'range per trait', kind: 'level', statePaths: ['player.safety.models', 'player.safety.disagreements'], targets: ['F5.afComplianceGap2026', 'F5.afGapOversightConditional'] },
   { id: 'reliability', label: 'Measured instrument reliability', unit: 'share found of planted', kind: 'level', statePaths: ['player.safety.validation'], targets: ['S5.mixedVsRef.sightLimit'] },
-  { id: 'cases', label: 'Deep looks', unit: 'looks, readings', kind: 'stock', statePaths: ['player.safety.looks'], targets: [] },
+  { id: 'looks', label: 'Deep looks', unit: 'looks, readings', kind: 'stock', statePaths: ['player.safety.looks'], targets: [] },
   { id: 'oversight', label: 'Oversight strength', unit: '0-1 per act', kind: 'level', statePaths: ['player.agents', 'player.deployments.[]'], targets: [] },
   { id: 'incidents', label: 'Incidents', unit: 'acts per lab-year, severity', kind: 'stock', statePaths: ['player.safety.incidents'], targets: ['DANGER.start.actRate', 'DANGER.start.common', 'DANGER.start.rareActs'] },
   { id: 'covertActs', label: 'Covert sabotage acts', unit: 'attempts per run or day', kind: 'rate', statePaths: ['player.safety.footholds'], targets: ['F2.sabotageAfterHacking', 'F2.sabotageControl'] },
@@ -569,7 +569,7 @@ export const MECHANISMS: Mechanism[] = [
   },
   {
     id: 'safAlloc', label: 'Safety engineers and compute by need', cadence: 'daily',
-    what: 'Safety research engineers (times AI labour) and the safety compute line serve evaluations, validation, cases and line experiments in the player\'s order.',
+    what: 'Safety research engineers (times AI labour) and the safety compute line serve evaluations, validation, deep looks and line experiments in the player\'s order.',
     inputs: ['teams', 'aiLabour', 'poolSafety', 'chSafReAlloc'], outputs: ['safAlloc'],
     spec: 'design/archive/RD-AUDIT/SAFETY-REDESIGN.md (SR-21); design/MODEL-V3.md §5.6 by analogy', code: `${E}safety/lineProjects.ts:safAllocation / resetSafAllocation`,
   },
@@ -592,9 +592,9 @@ export const MECHANISMS: Mechanism[] = [
     spec: 'design/MODEL-V3.md §11.5 (validated per model); SAFETY-REDESIGN SR-09', code: `${E}safety/validation.ts:validationStep`,
   },
   {
-    id: 'investigations', label: 'Deep looks run themselves', cadence: 'daily',
+    id: 'deepLooks', label: 'Deep looks run themselves', cadence: 'daily',
     what: 'Incidents, disagreements, suspected footholds and heavy safety training open deep looks; each takes engineer-days and compute in the needs order and reads the model with every owned instrument; readings enter beliefs; footholds may be located.',
-    inputs: ['safAlloc', 'techniques', 'incidents', 'traits'], outputs: ['cases', 'beliefs', 'footholds'],
+    inputs: ['safAlloc', 'techniques', 'incidents', 'traits'], outputs: ['looks', 'beliefs', 'footholds'],
     spec: 'design/safety/SPEC-LEVERS.md §4', code: `${E}safety/deepLooks.ts:deepLooksStep`,
   },
   {
@@ -618,8 +618,8 @@ export const MECHANISMS: Mechanism[] = [
   },
   {
     id: 'footholds', label: 'Footholds grow when control slips', cadence: 'daily',
-    what: 'Symptoms of hidden footholds can be seen and cases remove them; once effective control is low, footholds grow toward loss of control.',
-    inputs: ['footholds', 'covertActs', 'oversight', 'cases', 'wsl'], outputs: ['footholds', 'effectiveControl', 'hiddenCompute'],
+    what: 'Symptoms of hidden footholds can be seen and deep looks remove them; once effective control is low, footholds grow toward loss of control.',
+    inputs: ['footholds', 'covertActs', 'oversight', 'looks', 'wsl'], outputs: ['footholds', 'effectiveControl', 'hiddenCompute'],
     spec: 'design/MODEL-V3.md §11.4', code: `${E}safety/footholdDetection.ts:footholdsStep; ${E}safety/control.ts:footholdGrowth / storeControl`,
   },
   {

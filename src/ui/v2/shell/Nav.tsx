@@ -16,7 +16,7 @@ export const NAV: NavItem[] = [
   { id: 'research', label: 'Research', icon: ICON.research, desc: 'Your research portfolio in priority order, your know-how and your discoveries.', group: 'R&D' },
   { id: 'blueprint', label: 'Training', icon: ICON.runs, desc: 'Your next run (prediction, plan, limits, launch), training data, environments and runs in progress.', group: 'R&D' },
   { id: 'models', label: 'Models', icon: ICON.models, desc: 'Your models by base model, each model card (skills, milestones, what it works as) and your evals.', group: 'R&D' },
-  { id: 'safety', label: 'Safety', icon: ICON.safety, desc: 'Traits, safety research, instruments, safeguards, incidents and cases.', group: 'R&D' },
+  { id: 'safety', label: 'Safety', icon: ICON.safety, desc: 'Traits, safety research, instruments, safeguards, incidents and deep looks.', group: 'R&D' },
   { id: 'compute', label: 'Compute', icon: ICON.computePanel, desc: 'Buying and building compute: chip market, orders, sites and power.', group: 'COMPANY' },
   { id: 'products', label: 'Products', icon: ICON.deploy, desc: 'What customers buy: lineup, tools, price, safeguards (all live), and serving.', group: 'COMPANY' },
   { id: 'finance', label: 'Finance', icon: ICON.finance, desc: 'Cash flow, raising, contracts, debt, board and markets.', group: 'COMPANY' },

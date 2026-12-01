@@ -19,15 +19,10 @@ export function safetyAgentVersion(s: GameStateV2, use: SafetyUse): ModelVersion
   return agentVersion(s, use);
 }
 
-/** Measured level of the model running a safety job. */
-export function safetyAgentL(s: GameStateV2, use: SafetyUse): number {
-  return safetyAgentVersion(s, use)?.evals.measuredL ?? 0;
-}
-
 /** Trusted to AI in effect: the policy share while a safety job runs (a model and compute), else 0. */
 export const trustedShare = (s: GameStateV2): number => safetyLabour(s).t;
 
-export interface SafetyFleet {
+interface SafetyFleet {
   versionId?: string;
   compute: number;
   copies: number;

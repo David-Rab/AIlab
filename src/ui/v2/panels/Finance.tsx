@@ -452,7 +452,7 @@ function moodParts(s: GameStateV2, src: MoodSource): { label: string; value: str
   const x = (base: number, per = '') => `${base > 0 ? '+' : '−'}${Math.abs(base)}${per} × ${k.toFixed(2)} = ${base * k > 0 ? '+' : '−'}${Math.abs(base * k).toFixed(1)}${per}`;
   if (src === 'results') return [{ label: 'Promise met', value: `${x(PROMISE_RESULT.metBoard)} × weight` }, { label: 'Missed by over 20%', value: `${x(PROMISE_RESULT.missBoard)} × weight` }];
   if (src === 'setbacks') return [{ label: 'Down round', value: x(MOOD_BASE.downRound) }, { label: 'Covenant breach', value: x(MOOD_BASE.covenantBreach) }, { label: 'Each review in distress', value: x(MOOD_BASE.distressQ) }, { label: 'Failed raise', value: x(MOOD_BASE.failedRaise) }, { label: 'Out of distress', value: x(MOOD_BASE.distressEnded) }];
-  if (src === 'behind') return [{ label: 'Behind the best rival, each review', value: x(MOOD_BASE.behindQ) }, { label: 'Pausing frontier runs', value: x(MOOD_BASE.pause) }];
+  if (src === 'behind') return [{ label: 'Behind the best rival, each review', value: x(MOOD_BASE.behindQ) }];
   return [{ label: 'Each public incident', value: `−${INCIDENT_BC.base} to −${INCIDENT_BC.max} by severity × ${k.toFixed(2)}` }, { label: 'At most a quarter', value: `−${INCIDENT_BC_CAP_Q} × ${k.toFixed(2)} = −${(INCIDENT_BC_CAP_Q * k).toFixed(1)}` }];
 }
 

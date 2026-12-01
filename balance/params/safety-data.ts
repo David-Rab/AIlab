@@ -332,24 +332,24 @@ export const PARAMS_SAFETY_DATA = defineParams([
     notes: 'Rolling window of trust evidence (disagreement.ts:42).',
   },
 
-  // ───────────────────────── techniques.ts ─────────────────────────
-  // TECHNIQUES records carry r06 (research/06 tech card id) and unlockedBy; no per-record numeric source.
+  // ───────────────────────── safetyItems.ts ─────────────────────────
+  // SAFETY_ITEMS: the owned instruments, methods and safeguards (the old techniques); no per-record numeric source.
   {
-    id: 'saf.TECHNIQUES.s0',
-    ref: { kind: 'export', module: 'src/data/v2/techniques.ts', symbol: 'TECHNIQUES', path: ['*', 's0'] },
+    id: 'saf.SAFETY_ITEMS.s0',
+    ref: { kind: 'export', module: 'src/data/v2/safetyItems.ts', symbol: 'SAFETY_ITEMS', path: ['*', 's0'] },
     unit: 'strength',
     area: 'safety', layer: 'world',
     kind: 'designer',
-    evidence: 'techniques.ts:3-4 "s0 and coverage are [D]: coverage is how directly the tool targets a trait (1 = built for it ...)"',
-    notes: 'Records carry r06 (research/06 tech id), not a source for s0.',
+    evidence: 'safetyItems.ts: s0 and reads (the old coverage) are [D]: reads is how directly the instrument targets a trait (1 = built for it)',
+    notes: 'No per-record source for s0.',
   },
   {
-    id: 'saf.TECHNIQUES.coverage',
-    ref: { kind: 'export', module: 'src/data/v2/techniques.ts', symbol: 'TECHNIQUES', path: ['*', 'coverage'] },
+    id: 'saf.SAFETY_ITEMS.reads',
+    ref: { kind: 'export', module: 'src/data/v2/safetyItems.ts', symbol: 'SAFETY_ITEMS', path: ['*', 'reads'] },
     unit: 'detection weight per trait',
     area: 'safety', layer: 'world',
     kind: 'designer',
-    evidence: 'techniques.ts:3-4 "s0 and coverage are [D]: coverage is how directly the tool targets a trait (1 = built for it ...)"',
+    evidence: 'safetyItems.ts: s0 and reads (the old coverage) are [D]: reads is how directly the instrument targets a trait (1 = built for it)',
     notes: 'Object per record keyed by trait id.',
   },
   // ───────────────────────── edges.ts ─────────────────────────

@@ -157,7 +157,7 @@ export interface RunHack {
 // the level; research/CAL-safety-sources.md §6);
 // with AI-assisted oversight (P15) the critic's share Aeff of the grading is done at the safety critic's level (at least
 // the humans'), the two catches mixed by share; scalable oversight's debate finding (F16, Khan et al. 2024 [P]) takes
-// AG05_OVERSIGHT.debateCreditOom (≈ 4.0 OOM) off every gap, as it does for AG05's tools (techniques.ts). Hardening
+// AG05_OVERSIGHT.debateCreditOom (≈ 4.0 OOM) off every gap, as it does for AG05's tools (safetyItems.ts). Hardening
 // (lower x_f; an incident's environment fix is a hardening pass, RF-S8) acts on x_f as before. Missed hacks feed the existing paths unchanged: S2's hackable
 // reward, the hack share h → RH saturation (SR-24b) and learned hacking λ past LH_ONSET → MacDiarmid's generalisation.
 // (b) Long-task RL trains on tasks the model can sometimes do: RL curricula drop prompts the policy always or never

@@ -167,7 +167,7 @@ export function applyTrigger(s: GameStateV2, ctx: SystemCtx, t: LookTrigger): De
 const RANK: Record<LookWhy, number> = { now: 0, foothold: 1, incident: 2, surprise: 2, disagreement: 3, heavy: 4, framework: 5 };
 const rankOf = (l: DeepLook) => Math.min(...l.why.map((w) => RANK[w]));
 /** A look a framework hold waits on: a rule asked it (the 'holdLooks' need serves it, the others take the 'looks' need). */
-export const holdWaits = (l: DeepLook) => l.why.includes('framework');
+const holdWaits = (l: DeepLook) => l.why.includes('framework');
 
 /** The open looks in the order the needs list serves them (CHOICES C6: fixed): looks a hold waits on first, then the
  *  class rank, the worst incident, the oldest. */
@@ -182,7 +182,7 @@ export function lookDailyWork(s: GameStateV2, engineers: number, computeServed: 
 
 /** Each look's engineers and compute share, in the given order, from the pool a look need got (`people` engineers,
  *  `comp` H100e) and the compute one look asks (`ask`): at most DEEP_LOOK.engineers each, then what is left. */
-export function staffLooks(order: readonly DeepLook[], people: number, comp: number, ask: number): { look: DeepLook; engineers: number; compute: number }[] {
+function staffLooks(order: readonly DeepLook[], people: number, comp: number, ask: number): { look: DeepLook; engineers: number; compute: number }[] {
   return order.map((look) => {
     const engineers = Math.min(DEEP_LOOK.engineers, Math.max(0, people));
     people -= engineers;

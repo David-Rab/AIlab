@@ -3,7 +3,7 @@
 // hidden truth. Columns by distance: Known · Can start now (open, queued, researching, failed) · One step away (locked,
 // every missing need can start now) · Later.
 import { TREE, TREE_CHILDREN, PROJECT_BY_ID, type TreeNodeDef } from '../../../data/v2/tree';
-import { TECHNIQUE_BY_ID } from '../../../data/v2/techniques';
+import { itemView } from '../../../data/v2/safetyItems';
 import type { GameStateV2 } from '../types';
 import { missingNeeds, nodeOdds, nodeStatus, projectEta, teamsOn, type NodeStatus } from './tree';
 import { effortClassOf } from './research';
@@ -42,8 +42,9 @@ export function inDiscoveries(n: TreeNodeDef): boolean {
 
 /** A node's output tag: capability nodes by their effect arrows; safety nodes by their instrument's role. */
 export function discTag(n: TreeNodeDef): DiscTag {
+  if (n.id === 'T-FILTER' || n.id === 'T-HARDEN') return 'fix'; // tree nodes that own no item
   if (n.technique) {
-    const r = TECHNIQUE_BY_ID[n.technique]?.role;
+    const r = itemView(n.technique)?.role;
     return r === 'contain' ? 'stop' : r === 'fix' ? 'fix' : 'see';
   }
   if (n.id === 'aar' || n.id === 'P27') return 'meta';

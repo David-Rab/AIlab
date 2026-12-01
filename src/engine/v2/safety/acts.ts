@@ -33,7 +33,7 @@ import { spotShare } from './workPackage';
 
 const sig = (x: number) => 1 / (1 + Math.exp(-x));
 /** Disposition from a trait value: x^1.5 (v2's convexity: weak tendencies rarely become acts) [D]. */
-export const dispositionOf = (x: number) => Math.pow(Math.max(0, x), 1.5);
+const dispositionOf = (x: number) => Math.pow(Math.max(0, x), 1.5);
 
 /** CAL2: the start model V0's domain score in world w (no build: raw domain G = general G), memo per world. */
 const v0Memo = new WeakMap<TimelineWorld, Record<DomainId, number>>();
@@ -59,7 +59,7 @@ export const stopActOf = (id: ActId, apparent?: TraitId | 'misuse'): StopAct => 
 
 /** Where the act is done and by whom: model `v` at a place (the stop function's parts `ps`), with the site's chances for
  *  day acts, the product `d` (its feature multipliers and its misuse reach), or the work item for item acts. */
-export interface ActAt { v: ModelVersion; ps: PlaceStop; site?: Site; d?: Deployment; item?: { share: number; hours: number } }
+interface ActAt { v: ModelVersion; ps: PlaceStop; site?: Site; d?: Deployment; item?: { share: number; hours: number } }
 
 /** One act's terms at one place on one view. */
 export interface ActTerms {

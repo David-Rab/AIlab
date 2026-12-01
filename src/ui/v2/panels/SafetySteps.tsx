@@ -3,7 +3,7 @@
 // through. The levers that used to sit under it are the level picker above. Stop rates are the believed act table's.
 import { useMemo, useState } from 'react';
 import { Filter } from 'lucide-react';
-import { staffGuards, stopSteps, stopStoryAct } from '../../../engine/v2';
+import { staffTable, stopSteps, stopStoryAct } from '../../../engine/v2';
 import type { GameStateV2 } from '../../../engine/v2';
 import { Term, Tip, TipCard } from '../ui';
 import { store } from '../store';
@@ -16,9 +16,8 @@ const RISKS = { panel: 'safety', tab: 'risks' } as const;
 
 export function StepsCard({ s }: { s: GameStateV2 }) {
   const { pick, id } = useSafetyPick(s);
-  const sg = useMemo(() => staffGuards(s, id), [s, store.version, id]);
+  const t = useMemo(() => staffTable(s, id), [s, store.version, id]);
   const name = pick?.name ?? '';
-  const t = sg.table;
   const def = useMemo(() => (t ? stopStoryAct(t) : undefined), [t]);
   const [pickAct, setAct] = useState<string | undefined>(undefined);
   const act = pickAct && t?.rows.some((r) => String(r.id) === pickAct) ? pickAct : def;

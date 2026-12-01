@@ -6,21 +6,18 @@ import { AGENT_USES } from '../../../data/v2/agents';
 import { ACTS, type ActId } from '../../../data/v2/danger';
 import { agentSplitShare, agentVersion, monitorVersion } from '../departments/agents';
 import { measuredDomainOf } from '../models/labs';
-import type { AgentUse, ControlSetting, GameStateV2, ModelVersion, RestraintLevel, TraitId } from '../types';
+import type { AgentUse, GameStateV2, ModelVersion, RestraintLevel, TraitId } from '../types';
 import { monitorRead, type ActRow, type ActTable } from './actTable';
 import { stopAt, type WatcherPart } from './stop';
 import { RED_FLAG_TRAITS, versionById } from './common';
 import { beliefHi } from './beliefs';
 import { frameworkOf, worldHighL } from './framework';
-import { CONTROL_SETTINGS } from '../../../data/v2/restraint';
-import { controlComputeShare, controlOf, controlOn, isRestricted, lockdownOnDep, reviewOn, totalSlowdown } from '../core/safeguards';
 import { staffWatcher } from '../core/restraint';
 import { riskTableOf } from './safetyReadouts';
 import { schemingReading, trustOf } from './trusted';
 import { alignOf } from './align';
 
 const USE_JOB: Record<AgentUse, string> = { eng: 'Engineering', capRoutine: 'Experiments', capFrontier: 'Ideas', safetyRe: 'Safety engineers', safetySci: 'Safety scientists' };
-const liveInternal = (s: GameStateV2) => s.player.deployments.find((d) => d.channel === 'internal' && d.status === 'live');
 
 /** A stop rate's spread over a table's act rows (the composite row and rows nothing stops are left out). */
 export interface StopSpread { lo: number; hi: number; n: number }
@@ -59,39 +56,10 @@ export function staffJobRows(s: GameStateV2): StaffJobRow[] {
   });
 }
 
-/** The internal deployment's safeguards. Home: SAFETY › Safeguards grid, AI staff row cells · L1. Units: setting, % of
- *  risky actions blocked, × on what slips past, people, % caught, % slowdown, H100e. Basis: F (items owned), B (block,
- *  catch: the believed act table's site parts). The table is the picked model's AI staff table (riskTableOf). */
-export interface StaffGuards {
-  depId?: string; depVersionId?: string; table?: ActTable; model?: string;
-  control?: { setting: ControlSetting; label: string; block: number; missMult: number; slowdown: number; computeH100e: number };
-  review?: { people: number; catch: number };
-  lockdown: boolean; restricted: boolean; slowdown: number; stop?: StopSpread;
-}
-export function staffGuards(s: GameStateV2, versionId: string | undefined): StaffGuards {
-  const d = liveInternal(s);
+/** The picked model's AI staff act table (riskTableOf at the staff site): what the steps drawer reads. Basis: B. */
+export function staffTable(s: GameStateV2, versionId: string | undefined): ActTable | undefined {
   const rt = riskTableOf(s, versionId);
-  const t = rt?.where === 'staff' ? rt.table : undefined;
-  const site = t?.site;
-  const g = t?.guards ?? [];
-  const cg = g.find((x) => x.kind === 'control');
-  const rg = g.find((x) => x.kind === 'review');
-  const setting = (d && controlOf(s, d)) || 'defer10';
-  return {
-    depId: d?.id, depVersionId: d?.versionId, table: t, model: site?.v.name,
-    ...(d && controlOn(s, d) ? { control: { setting, label: CONTROL_SETTINGS[setting].label, block: site?.contain ?? 0, missMult: site?.controlMiss ?? 1, slowdown: cg?.slowdown ?? 0, computeH100e: staffControlH100e(s, setting) } } : {}),
-    ...(d && reviewOn(s, d) ? { review: { people: rg?.people ?? 0, catch: site?.human ?? 0 } } : {}),
-    lockdown: !!d && lockdownOnDep(s, d), restricted: !!d && isRestricted(s, d),
-    slowdown: totalSlowdown(g), stop: stopSpread(t),
-  };
-}
-
-/** The control protocol's trusted-model compute on all AI staff work at a setting (H100e): Σ agent compute × the
- *  deferred share × the trusted cost ratio (safeguards.ts controlComputeShare). Basis: F. */
-export function staffControlH100e(s: GameStateV2, setting: ControlSetting): number {
-  let share = 0;
-  for (const u of AGENT_USES) share += agentSplitShare(s, u);
-  return share * controlComputeShare(setting) * s.player.computeOnline;
+  return rt?.where === 'staff' ? rt.table : undefined;
 }
 
 // ───────────────────────────── stop rate, step by step ─────────────────────────────
@@ -111,7 +79,7 @@ function actTrait(s: GameStateV2, v: ModelVersion, id: string): TraitId {
  *  watcher parts at the site: the monitors' flags, the control protocol's extra on them, human review and spot-checks).
  *  The parts sum to 1 and `through` = (1 − block)(1 − catch) = 1 − the row's Stop rate exactly. `instrumentSight` = the
  *  probe route's flag on this act's trait (owned internals instruments); `watched` = the monitor's watched share. */
-export interface StopSteps {
+interface StopSteps {
   actId: string; act: string; stopRate: number;
   blocked: number; monitor: number; human: number; deferred: number; through: number;
   instrumentSight: number; watched: number; monitored: boolean; trait: TraitId;

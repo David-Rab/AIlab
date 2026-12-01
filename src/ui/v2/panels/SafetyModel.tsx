@@ -2,7 +2,7 @@
 // saf-model-evidence.png). HOME of: the trait beliefs of the picked model (families with their highest trait, every trait's
 // best guess and 90% range or Unknown, protective traits shown the risky way round, the framework's line, evidence chips),
 // In tests vs in real use, Where these beliefs come from, and the trait's evidence drawer (L2: readings and what each
-// counts for, how often each instrument would show it, Open a case). Reads beliefs, measured records and facts only
+// counts for, how often each instrument would show it, Start a deep look). Reads beliefs, measured records and facts only
 // (readoutsModel.ts, riskFamilies, instrumentReliability), never the truth.
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { Activity, BrainCircuit, ClipboardCheck, Crosshair, EyeOff, FlaskConical, GitBranch, MessageSquareText, ScanEye, Search, Shapes, ShieldCheck, Syringe, TriangleAlert } from 'lucide-react';
@@ -53,7 +53,7 @@ const KIND_CHIP: { k: EvidenceKind; label: string; icon: typeof ClipboardCheck }
   { k: 'tests', label: 'tests', icon: ClipboardCheck }, { k: 'reasoning', label: 'reasoning', icon: MessageSquareText },
   { k: 'internals', label: 'internals', icon: ScanEye }, { k: 'realUse', label: 'in use', icon: Activity }, { k: 'look', label: 'deep look', icon: Search },
 ];
-const KIND_WORD: Record<string, string> = { tests: 'Tests (alignment evals and behavioural tests)', reasoning: 'Reasoning readers', internals: 'Internals readings', realUse: 'Real-use logs', case: 'Case verdicts', external: 'External evaluation', formal: 'Formal checks' };
+const KIND_WORD: Record<string, string> = { tests: 'Tests (alignment evals and behavioural tests)', reasoning: 'Reasoning readers', internals: 'Internals readings', realUse: 'Real-use logs', case: 'Deep-look verdicts', external: 'External evaluation', formal: 'Formal checks' };
 
 function Chips({ e }: { e: TraitEvidence }) {
   const ks = KIND_CHIP.filter((c) => (e.counts[c.k] ?? 0) > 0);
@@ -199,7 +199,7 @@ function SourcesCard({ s, v, onCase }: { s: GameStateV2; v: ModelVersion; onCase
       <div className="sfm-more">
         <div className="sfm-cap">Learn more</div>
         <div className="sfm-acts">
-          <button className="btn btn-sm btn-primary" data-test="case-on-trait" onClick={onCase}><Search size={14} /> Open case on a trait</button>
+          <button className="btn btn-sm btn-primary" data-test="case-on-trait" onClick={onCase}><Search size={14} /> Start a deep look on a trait</button>
           <Ref id="watchInUse" to={TAB('restrain')}>Watch it in use</Ref>
           <Ref id="validateInstruments" to={TAB('instruments')}>Validate instruments</Ref>
         </div>
@@ -279,7 +279,7 @@ function EvidenceBody({ s, v, t, e }: { s: GameStateV2; v: ModelVersion; t: Trai
       <div className="card2 sfm-dc">
         <div className="sfm-cap">Learn more</div>
         <div className="sfm-lm">
-          <div><b className="w"><Term id="investigation">Deep look</Term></b>: runs by itself on {v.name} after a serious or surprising incident, a disagreement between your instruments or a suspected foothold<div className="t3 small">it reads the model with every instrument you own</div></div>
+          <div><b className="w"><Term id="deepLook">Deep look</Term></b>: runs by itself on {v.name} after a serious or surprising incident, a disagreement between your instruments or a suspected foothold<div className="t3 small">it reads the model with every instrument you own</div></div>
           <div className="sfm-lmr" />
           <div><b className="w"><Term id="realUseLogs">Real-use logs</Term></b>: watch {v.name}&apos;s work with a monitor<div className="t3 small">compares what it does in use with what it does in tests</div></div>
           <div className="sfm-lmr"><Ref id="agentMonitor" to={TAB('restrain')}>Monitors</Ref></div>
@@ -298,7 +298,7 @@ export function ModelTab({ s }: { s: GameStateV2 }) {
   const close = useCallback(() => setOpen(undefined), []);
   const ev = useMemo(() => (v ? Object.fromEntries(TRAIT_IDS.map((t) => [t, traitEvidence(s, v, t)])) as Record<TraitId, TraitEvidence> : undefined), [s, store.version, v]);
   if (!v || !ev) return <div className="card2 sfm-empty dim">{pick ? `${pick.name} has no beliefs yet.` : 'No model runs yet: beliefs fill in once a model is trained.'}</div>;
-  // "Open case on a trait": the hidden-goal trait whose range reaches highest.
+  // "Start a deep look on a trait": the hidden-goal trait whose range reaches highest.
   const riskiest = [...HIDDEN_GOAL_TRAITS].sort((a, b) => ev[b].hi - ev[a].hi)[0];
   const sel = open ? ev[open] : undefined;
   return (

@@ -81,7 +81,7 @@ const REQUIRED = [
   'nextPrior', 'realisedEffect', 'teamsWanted', 'riskPolicy', 'reopenSpeculative', 'scienceWhy', 'recipeStack', 'stackEfficiency',
   'softwareRate', 'expCompute', 'expLabour', 'labSpeed', 'workType', 'fit', 'medianExpert', 'bestHuman', 'coverage', 'pAtLength', 'winRate', 'assist',
   'effectiveLabour', 'humanShare', 'reNeeds', 'engNeeds', 'allocCap', 'overflow', 'laborBound', 'humanBound', 'tasteBound', 'aiFte',
-  'detector', 'estimateBand', 'deadEnd', 'seriousStaffing', 'followUp', 'investigation', 'caseStaffing', 'clarity',
+  'detector', 'estimateBand', 'deadEnd', 'seriousStaffing', 'followUp', 'deepLook', 'lookStaffing', 'clarity',
   // model v3 B1: serving economics on the product card.
   'workLeverage', 'weeklyReach', 'paidShare', 'goingPrice', 'wtp', 'valueCap', 'markup', 'serveOrder',
   // model v3 B2: customers as a stock, typed features.

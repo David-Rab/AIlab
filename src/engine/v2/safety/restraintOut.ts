@@ -36,7 +36,7 @@ export function jobControl(s: GameStateV2, use: AgentUse, believed: boolean): Co
 }
 
 /** One AI staff job's outputs today. */
-export function jobRestraintOut(s: GameStateV2, use: AgentUse): JobRestraintOut {
+function jobRestraintOut(s: GameStateV2, use: AgentUse): JobRestraintOut {
   const it = staffItems(s);
   const setting = settingOf(it.control);
   const m = jobMonitor(s, use);
@@ -46,13 +46,13 @@ export function jobRestraintOut(s: GameStateV2, use: AgentUse): JobRestraintOut 
 
 /** One product's outputs today: the pure default of its items (core/restraint.ts productOutOf) with its watcher's spend and
  *  coverage (products defer to the trusted model with no measured gap: the full loss). */
-export function productRestraintOut(s: GameStateV2, d: Deployment): ProductRestraintOut {
+function productRestraintOut(s: GameStateV2, d: Deployment): ProductRestraintOut {
   const m = productMonitor(s, d);
   return { ...productOutOf(productItems(s, d.restraint ?? newProductRestraint())), monitorSpend: m.spend, coverage: m.coverage };
 }
 
 /** The whole slot from the state as it stands (every AI staff job, every product not withdrawn, the people). */
-export function restraintOutputs(s: GameStateV2): RestraintOut {
+function restraintOutputs(s: GameStateV2): RestraintOut {
   const jobs = {} as RestraintOut['jobs'];
   for (const u of AGENT_USES) jobs[u] = jobRestraintOut(s, u);
   const products: RestraintOut['products'] = {};

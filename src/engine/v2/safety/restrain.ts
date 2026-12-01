@@ -23,7 +23,7 @@ type P = Record<string, number | string | boolean>;
 type Edits = Partial<ProductItems & StaffItems>;
 
 /** The deployment a pick is on and the restraint it leaves. */
-export interface RestrainPlan {
+interface RestrainPlan {
   d: Deployment;
   kind: RestraintKind;
   /** The restraint now and the restraint the pick leaves. */
@@ -106,7 +106,7 @@ export function belowMinimum(s: GameStateV2, d: Deployment, r: Restraint): RuleA
 const restraintNow = (s: GameStateV2, d: Deployment): Restraint => (d.channel === 'internal' ? s.player.safety.staff : d.restraint ?? { level: 'standard', edits: {} });
 
 /** The lowest level that meets every rule asking something of `d` (none asking: Light). */
-export const minimumLevel = (s: GameStateV2, d: Deployment): RestraintLevel => askedLevel(askingRules(s, d)) ?? 'light';
+const minimumLevel = (s: GameStateV2, d: Deployment): RestraintLevel => askedLevel(askingRules(s, d)) ?? 'light';
 
 /** What a pick does: the restraint it leaves and the rules it falls below, or why it is refused. */
 export function restrainPlan(s: GameStateV2, p: P): RestrainPlan | string {

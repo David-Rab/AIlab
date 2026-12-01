@@ -48,8 +48,8 @@ const COLOR: Record<Key, string> = (() => {
 const WHAT: Record<Key, string> = {
   training: 'Compute your training runs draw on.', experiments: "Compute for your teams' small and big tests.",
   routine: 'Compute for your AI staff running experiments.', frontier: 'Compute for your AI staff working on research ideas.',
-  engineering: 'Compute for your AI staff working through the build queue.', safetyRe: 'Compute for your AI staff doing safety experiments, validations, cases and evals.', safetySci: 'Compute for your AI staff coming up with safety research ideas.',
-  safety: 'Safety work: open cases take their compute first, safety programmes and projects the rest.', serving: 'Compute that serves your customers.',
+  engineering: 'Compute for your AI staff working through the build queue.', safetyRe: 'Compute for your AI staff doing safety experiments, validations, deep looks and evals.', safetySci: 'Compute for your AI staff coming up with safety research ideas.',
+  safety: 'Safety work: open deep looks take their compute first, safety programmes and projects the rest.', serving: 'Compute that serves your customers.',
   idle: 'Compute no use draws on: it costs money and does nothing.',
 };
 const GROUP_NAME: Record<Exclude<Group, 'idle'>, string> = { cap: 'Capability', saf: 'Safety', prod: 'Products' };
@@ -350,7 +350,7 @@ interface RowData { k: RowKey; people: number; teams: number; w?: WorkTypeView; 
 
 /** VOCAB names of the needs (the engine's labels are longer). */
 const NEED_WORD: Record<string, string> = {
-  review: 'Human review', spotCheck: 'Spot-checks', cases: 'Cases', validation: 'Validations', evals: 'Safety evals', removal: 'Foothold removal', safExp: 'Research experiments',
+  review: 'Human review', spotCheck: 'Spot-checks', holdLooks: 'Held deep looks', looks: 'Deep looks', validation: 'Validations', evals: 'Safety evals', removal: 'Foothold removal', safExp: 'Research experiments',
   ops: 'Run operations', exp: 'Research experiments', runs: 'Run setup', upkeep: 'Upkeep: products, tools, safeguards', builds: 'Build queue',
 };
 const needWord = (n: { k: string; label: string }) => NEED_WORD[n.k] ?? n.label;

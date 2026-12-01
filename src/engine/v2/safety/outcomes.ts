@@ -39,14 +39,14 @@ const WHAT: Record<CovertActId, string> = {
 /** One rolled act and where it happened. `sev` = the act's severity before rounding (floor + span · C · A · F), `uSev` its
  *  stochastic rounding. misbehaviour/misuse: the site `d` (+ `rng` for the public timer, `domain` for misuse); covert: the
  *  `act`, `ref` (the run of a steered successor) and `fleetH` (the fleet's compute hidden compute hides in). */
-export interface ActLanding {
+interface ActLanding {
   kind: ActKind; outcome: ActOutcome; v: ModelVersion; apparent: TraitId | 'misuse'; sev: number; uSev: number;
   source?: TraitId | 'misuse'; d?: Deployment; domain?: 'BIO' | 'CYBER'; act?: CovertActId; ref?: string; fleetH?: number; rng?: RngLike;
 }
 
 /** An internal incident on model v (the monitors saw what it did: `act`), logged with what was caught. Undefined without a
  *  live internal deployment. */
-export function recordInternalIncident(s: GameStateV2, ctx: SystemCtx, v: ModelVersion, source: TraitId | 'misuse', severity: Incident['severity'], what: string, act: ActId): Incident | undefined {
+function recordInternalIncident(s: GameStateV2, ctx: SystemCtx, v: ModelVersion, source: TraitId | 'misuse', severity: Incident['severity'], what: string, act: ActId): Incident | undefined {
   const d = s.player.deployments.find((x) => x.channel === 'internal' && x.status !== 'withdrawn');
   if (!d) return undefined;
   const inc: Incident = {

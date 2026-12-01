@@ -76,7 +76,6 @@ function readings(s: GameStateV2, view: SafetyView) {
 /** Perturb every hidden value of the state (a copy): the truth moves, what the player can see does not. */
 function perturb(s: GameStateV2): GameStateV2 {
   const p = clone(s);
-  for (const a of Object.keys(p.hidden.agendaEfficacy)) p.hidden.agendaEfficacy[a as keyof typeof p.hidden.agendaEfficacy] = 0.05;
   for (const t of Object.values(p.player.safety.items)) Object.assign(t, { truth: 0.05, rigged: true });
   // R6: the safety jobs' sabotage odds (true traits) and research's tamper log are engine-only.
   const all = Object.fromEntries(TRAIT_IDS.map((k) => [k, 1]));

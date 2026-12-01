@@ -334,7 +334,7 @@ export function refPlay(s: GameStateV2, api: EngineApi, o: RefPlayOpts = {}): vo
       if (day - (st.day ?? day) >= c.retryDays && (!g.when || g.when(s))) tryAct(s, api, 'research.reopen', { id: g.id });
       continue;
     }
-    if (st?.cap && st.cap.stage !== 'ideation' && st.cap.stage !== 'small' && st.cap.stage !== 'scale') continue;
+    if (st?.proj && st.proj.stage !== 'ideation' && st.proj.stage !== 'small' && st.proj.stage !== 'scale') continue;
     if (g.when && !g.when(s)) continue;
     tryAct(s, api, 'research.start', { id: g.id });
   }
@@ -344,7 +344,7 @@ export function refPlay(s: GameStateV2, api: EngineApi, o: RefPlayOpts = {}): vo
   // one-off project (the player's reorder of the research list, no engine shortcut).
   if (c.linesFirst) lines.forEach((l, i) => { if (queue[i] !== l.id) tryAct(s, api, 'research.move', { id: l.id, to: i }); });
   const sci = p.teams.filter((x) => x.role === 'sci' && x.dept === 'cap').length;
-  const ideas = queue.filter((id) => !lines.some((l) => l.id === id) && TREE_BY_ID[id] && COLUMN_DEPT[TREE_BY_ID[id].column] === 'cap' && !nodeKnown(s, id) && takesTeams(p.tree[id]?.cap));
+  const ideas = queue.filter((id) => !lines.some((l) => l.id === id) && TREE_BY_ID[id] && COLUMN_DEPT[TREE_BY_ID[id].column] === 'cap' && !nodeKnown(s, id) && takesTeams(p.tree[id]?.proj));
   for (const id of ideas) if ((p.research.want[id] ?? DEFAULT_TEAMS_WANTED) !== c.ideaTeams) tryAct(s, api, 'research.want', { id, n: c.ideaTeams });
   const free = Math.max(lines.length, sci - c.ideaTeams * ideas.length);
   // A saturated direction is dropped to a minimum: once the reference RL run reaches 95% of its ceiling, more RL

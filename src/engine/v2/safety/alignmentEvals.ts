@@ -19,14 +19,14 @@ import { alignOf, aligned, type AlignedVersion } from './align';
 
 /** Test scenarios per alignment eval in a full suite [D]: at a 20% rate the binomial sd √(p(1−p)/n) ≈ 0.063, the old
  *  SAFETY_EVAL_SD (0.06). A lighter suite runs n × its weight (floor ALIGN_EVAL_MIN_N). */
-export const ALIGN_EVAL_N = 40;
-export const ALIGN_EVAL_MIN_N = 10;
+const ALIGN_EVAL_N = 40;
+const ALIGN_EVAL_MIN_N = 10;
 /** 90% two-sided z. */
-export const EVAL_Z = 1.645;
+const EVAL_Z = 1.645;
 /** A reading's noise never goes below this (a belief cannot be pinned by one test set) [D]. */
-export const EVAL_SIGMA_FLOOR = 0.02;
+const EVAL_SIGMA_FLOOR = 0.02;
 /** Evals that awareness does not hide (it hides misbehaviour, not itself; honesty reads the same in both settings). */
-export const NOT_HIDDEN = new Set(['evalAware', 'honesty']);
+const NOT_HIDDEN = new Set(['evalAware', 'honesty']);
 
 const r3 = (x: number) => Math.round(x * 1000) / 1000;
 
@@ -38,7 +38,7 @@ export function wilson(k: number, n: number, z = EVAL_Z): { lo: number; hi: numb
   const h = (z * Math.sqrt((p * (1 - p)) / n + z2 / (4 * n * n))) / d;
   return { lo: clamp01(c - h), hi: clamp01(c + h) };
 }
-export const scenarioCount = (weight: number) => Math.max(ALIGN_EVAL_MIN_N, Math.round(ALIGN_EVAL_N * weight));
+const scenarioCount = (weight: number) => Math.max(ALIGN_EVAL_MIN_N, Math.round(ALIGN_EVAL_N * weight));
 
 function binomial(rng: RngLike, n: number, p: number): number {
   let k = 0;
@@ -47,7 +47,7 @@ function binomial(rng: RngLike, n: number, p: number): number {
 }
 
 /** One stored alignment-eval result (ModelVersion.evals.safety[id]). */
-export function evalRecord(k: number, n: number, day: number, by: 'self' | 'evalGov' | 'evalIndep') {
+function evalRecord(k: number, n: number, day: number, by: 'self' | 'evalGov' | 'evalIndep') {
   const { lo, hi } = wilson(k, n);
   return { rate: r3(k / n), sd: r3(Math.max(EVAL_SIGMA_FLOOR, (hi - lo) / (2 * EVAL_Z))), day, by, k, n, lo: r3(lo), hi: r3(hi) };
 }
@@ -77,7 +77,7 @@ export function runAlignmentEvals(s: GameStateV2, rng: RngLike, day: number, v: 
 /** One alignment-eval result as an evidence item on a belief: the rate read through behavioural tests, its believed
  *  penalty the eval's own awareness confound (1 − 0.8·EA at the EA belief; none on the awareness-free evals) and the
  *  lab's own masks. An eval of several traits reads their mean: the item keeps the believed sum of the others. */
-export function evalEvidence(s: GameStateV2, day: number, v: ModelVersion, trait: TraitId, rate: number, sd: number, evalId: string, traits: readonly TraitId[] = [trait]): void {
+function evalEvidence(s: GameStateV2, day: number, v: ModelVersion, trait: TraitId, rate: number, sd: number, evalId: string, traits: readonly TraitId[] = [trait]): void {
   const hidden = !NOT_HIDDEN.has(evalId);
   const pen = penaltyBelief(s, aligned(s, v), trait, 'BB', measuredOom(s, v), (ea) => (hidden ? 1 - EA_CONFOUND * ea : 1));
   const others = traits.filter((t) => t !== trait).map((t) => alignOf(s, v.id).beliefs[t]);

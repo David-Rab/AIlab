@@ -15,7 +15,7 @@ import { P_HAT_MIN } from './beliefs';
 import { censoredMoments, phi } from './censored';
 
 /** σ_s: the per-link draws' spread at one trait, added to every reading's variance [D] (SPEC-DIALS §3.3). */
-export const K_LINK_SD = 0.05;
+const K_LINK_SD = 0.05;
 /** Half-width of the finite difference in ln k that gives a prediction's slope [D]. */
 export const K_SLOPE_STEP = 0.05;
 /** A prediction that moves less than this per unit of ln k tells nothing about k (no growth link that run). */
@@ -25,10 +25,10 @@ export const K_SLOPE_MIN = 0.001;
 export const K_LN_SUPPORT: readonly [number, number] = [Math.log(DIFFICULTY_SCALE * DIFFICULTY_RANGE[0]), Math.log(DIFFICULTY_SCALE * DIFFICULTY_RANGE[1])];
 
 /** One stored evaluation reading as the believed model sees it: o = clamp01(p̂·x + ε), ε ~ N(0, sd²); `sdP` = the sd of p̂. */
-export interface KReading { o: number; p: number; sd: number; sdP: number }
+interface KReading { o: number; p: number; sd: number; sdP: number }
 
 /** The belief N(mu, v) on ln k cut to the support [lo, hi] (truncated-normal moments). */
-export function cutToSupport(wk: WorldKBelief, [lo, hi]: readonly [number, number] = K_LN_SUPPORT): WorldKBelief {
+function cutToSupport(wk: WorldKBelief, [lo, hi]: readonly [number, number] = K_LN_SUPPORT): WorldKBelief {
   const { mu, var: v } = wk;
   const sd = Math.sqrt(v);
   const a = (lo - mu) / sd, b = (hi - mu) / sd;

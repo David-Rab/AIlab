@@ -92,8 +92,8 @@ function Timeline({ s, iv, pickName }: { s: GameStateV2; iv: IncidentView; pickN
     <div className="card2 sfc-tl" data-home="incidentTimeline">
       <div className="sfc-hd">
         <Siren size={16} /><b><Term id="incident">Incidents</Term> by <Term id="apparentCause">apparent cause</Term></b>
-        <Tip content={() => <TipCard title={<Term id="incident">Incidents</Term>} value={`${iv.total}`} rows={[{ label: 'Open', value: `${iv.open}` }, { label: 'Taken up by a deep look', value: `${iv.investigated}` }, { label: <Term id="wentPublic">Went public</Term>, value: `${iv.wentPublic}` }]}>Every incident your lab has had, on every model. Open ones are still being handled; a fix and a disclosure are separate.</TipCard>}>
-          <span className="q" data-test="inc-counts">{F.count(iv.total)} since {monthYear(s, iv.firstDay ?? today)} · <b className="w">{F.count(iv.open)} open</b>, {iv.investigated ? `${F.count(iv.investigated)} looked into` : 'none looked into'} · {iv.wentPublic ? F.count(iv.wentPublic) : 'none'} went public</span>
+        <Tip content={() => <TipCard title={<Term id="incident">Incidents</Term>} value={`${iv.total}`} rows={[{ label: 'Open', value: `${iv.open}` }, { label: 'Taken up by a deep look', value: `${iv.looked}` }, { label: <Term id="wentPublic">Went public</Term>, value: `${iv.wentPublic}` }]}>Every incident your lab has had, on every model. Open ones are still being handled; a fix and a disclosure are separate.</TipCard>}>
+          <span className="q" data-test="inc-counts">{F.count(iv.total)} since {monthYear(s, iv.firstDay ?? today)} · <b className="w">{F.count(iv.open)} open</b>, {iv.looked ? `${F.count(iv.looked)} looked into` : 'none looked into'} · {iv.wentPublic ? F.count(iv.wentPublic) : 'none'} went public</span>
         </Tip>
         <span className="sp" />
         <Legend pickName={pickName} />
@@ -298,9 +298,9 @@ function Looks({ s }: { s: GameStateV2 }) {
   const running = open.filter((x) => x.engineers > 0);
   const next = Math.min(...running.map((x) => x.daysLeft ?? Infinity));
   return (
-    <div className="card2 sfc-looks" data-home="investigations" id="ctl-investigate">
+    <div className="card2 sfc-looks" data-home="looks" id="ctl-looks">
       <div className="sfc-hd">
-        <Search size={16} /><b><Term id="investigation">Deep looks</Term></b>
+        <Search size={16} /><b><Term id="deepLook">Deep looks</Term></b>
         <Tip content={() => <TipCard title="Deep looks" value={F.count(open.length)} rows={[{ label: 'Running', value: F.count(running.length) }, { label: 'Waiting for engineers', value: F.count(open.length - running.length) }]}>They take safety engineers in a fixed order; the next result is the nearest finish among the running ones.</TipCard>}><span className="q" data-test="look-counts">{open.length ? `${running.length} running, ${open.length - running.length} waiting${Number.isFinite(next) ? ` · next result in about ${F.days(next)}` : ''}` : 'none open'}</span></Tip>
         <span className="sp" />
         <Ref id="safetyStaff" to={STAFF}>Safety staff</Ref>
@@ -327,7 +327,7 @@ function LookLine({ x }: { x: LookRow }) {
         {!x.end && x.daysLeft !== undefined && <Tip content={() => <TipCard title="Time left" value={`about ${F.days(x.daysLeft ?? 0)}`}>At today&apos;s engineers and compute; an estimate. A look stops after {DEEP_LOOK.maxDays} days whatever is done.</TipCard>}><span className="num t2">~{F.days(x.daysLeft)}</span></Tip>}
       </div>
       {!x.end && (
-        <Tip content={() => <TipCard title="Deep look work" value={F.pct(x.progress)} rows={[{ label: <Term id="caseStaffing">Safety engineers</Term>, value: F.count(x.engineers) }, { label: <Term id="aiDoneShare">AI share</Term>, value: F.pct(x.aiShare) }]}>Share of its work done.</TipCard>}>
+        <Tip content={() => <TipCard title="Deep look work" value={F.pct(x.progress)} rows={[{ label: <Term id="lookStaffing">Safety engineers</Term>, value: F.count(x.engineers) }, { label: <Term id="aiDoneShare">AI share</Term>, value: F.pct(x.aiShare) }]}>Share of its work done.</TipCard>}>
           <div className="sfc-pbar"><i style={{ width: `${Math.round(x.progress * 100)}%` }} /></div>
         </Tip>
       )}

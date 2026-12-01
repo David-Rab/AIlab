@@ -1,8 +1,7 @@
 // Safety items (safety rework, design/safety/SPEC-RESEARCH.md §2.10–2.11): the static data of every owned instrument,
-// method and safeguard, from the 36 techniques of data/v2/techniques.ts (which a later task deletes). Item ids are the old
-// technique ids. Each technique has exactly one fate (TECHNIQUE_FATE): an item, an unlock (a node output with no item),
-// or dropped. R5a / R5b / R5c: instruments, methods and safeguards are owned items (engine/v2/safety/items.ts, instruments.ts,
-// methods.ts, safeguardItems.ts).
+// method and safeguard. Item ids are the old technique ids (the tree's T-… nodes). Instruments, methods and safeguards are
+// owned items (engine/v2/safety/items.ts, instruments.ts, methods.ts, safeguardItems.ts); the tree's other T-… nodes
+// (T-CEVAL, T-FILTER: unlocks; T-MO, T-HARDEN: stars) own no item.
 //  - instrument: reads traits (`reads` = the old coverage); `instKind` from the old tool family (BB tests, COT reasoning,
 //    WB internals, OR formal). Strength is its measured reliability.
 //  - method: a run method (strength relative to the published effect); no decay or Goodhart term (run methods have none today).
@@ -99,19 +98,11 @@ export function publishedStrength(id: ItemId): number {
   return (d?.s0 ?? 1) * (PROGRAMMES.find((p) => p.id === d?.programme)?.odds ?? 1);
 }
 
-/** The fate of each of the 36 techniques (SPEC-RESEARCH §2.11): `item` (a SAFETY_ITEMS row with the same id), `unlock`
- *  (a node output that unlocks something and owns no item) or `dropped`. No technique is folded into another item. */
-export type TechniqueFate = { fate: 'item' } | { fate: 'unlock'; unlocks: string; why: string } | { fate: 'dropped'; why: string };
-const ITEM: TechniqueFate = { fate: 'item' };
-export const TECHNIQUE_FATE: Record<string, TechniqueFate> = {
-  'T-SAE': ITEM, 'T-CIRCUIT': ITEM, 'T-ENUM': ITEM, 'T-PROBE': ITEM, 'T-NOISE': ITEM, 'T-DECEPT': ITEM, 'T-NLA': ITEM,
-  'T-STEER': ITEM, 'T-EASUP': ITEM, 'T-PHASE': ITEM, 'T-HONEY': ITEM, 'T-AUDIT': ITEM, 'T-PROP': ITEM, 'T-DEBATE': ITEM,
-  'T-COLLEVAL': ITEM, 'T-MONSUITE': ITEM, 'T-COTMON': ITEM, 'T-MAD': ITEM, 'T-SCIAI': ITEM,
-  'T-PERSONA': ITEM, 'T-W2S': ITEM, 'T-CAST': ITEM, 'T-CONFESS': ITEM, 'T-ANTISCHEME': ITEM, 'T-INOC': ITEM, 'T-UNDO': ITEM,
-  'T-SPEC': ITEM, // the method "Safety training" (its truth drives healing)
-  'T-TMON': ITEM, 'T-RESAMPLE': ITEM, 'T-LOCK': ITEM, 'T-GATE': ITEM, 'T-CCLASS': ITEM,
-  'T-CEVAL': { fate: 'unlock', unlocks: 'controlEvaluations', why: 'it measures safeguards, not traits (a safeguard validation job, SPEC-LEVERS I3)' },
-  'T-FILTER': { fate: 'unlock', unlocks: 'curation:hazard', why: 'the base run\'s hazard data filter, as folded today' },
-  'T-MO': { fate: 'dropped', why: 'model organisms are the means of validation (M11), not an instrument; AG08 keeps producing tests-kind instruments' },
-  'T-HARDEN': { fate: 'dropped', why: 'environment fixes run themselves (M5, SPEC-LEVERS)' },
-};
+/** What the readouts and cards say about an item: its name, role (an instrument detects, a safeguard contains, a method
+ *  fixes), programme and the traits it reads. Undefined for a tree node that owns no item (an unlock, a star). */
+export type ItemRole = 'detect' | 'contain' | 'fix';
+export function itemView(id: string): { name: string; role: ItemRole; programme: ProgrammeId; reads: Partial<Record<TraitId, number>> } | undefined {
+  const d = SAFETY_ITEM_BY_ID[id as ItemId];
+  if (!d) return undefined;
+  return { name: d.name, role: d.kind === 'instrument' ? 'detect' : d.kind === 'safeguard' ? 'contain' : 'fix', programme: d.programme, reads: d.reads ?? {} };
+}

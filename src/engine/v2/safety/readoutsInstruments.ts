@@ -12,7 +12,7 @@ import { measuredLOf, versionById } from '../models/labs';
 import type { GameStateV2, InstrumentKind, ModelVersion, OwnedItem, TraitId } from '../types';
 import { INSTRUMENT_KIND_LABEL, instrumentKind, instrumentName, instrumentReads, instruments, reliability } from './instruments';
 import { methodQRange, ownedMethods } from './methods';
-import { TECHNIQUE_BY_ID } from '../../../data/v2/techniques';
+import { itemView } from '../../../data/v2/safetyItems';
 import { measuredOom } from '../core/oversight';
 import { instrumentReliability } from './safetyReadouts';
 import { sightAt } from './sightLimit';
@@ -25,7 +25,7 @@ const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 
 /** A reason an instrument's believed reliability on a model is below what it could be, in player words. `factor` is
  *  the multiplier it applies (0..1); `warn` marks a big loss (factor below 0.8). */
-export interface ReliabilityReason { key: 'tests' | 'legible' | 'fades' | 'trained' | 'masked' | 'notPorted'; text: string; factor: number; warn: boolean }
+interface ReliabilityReason { key: 'tests' | 'legible' | 'fades' | 'trained' | 'masked' | 'notPorted'; text: string; factor: number; warn: boolean }
 
 /**
  * ONE reliability per instrument × model, with ONE 90% range (UB-C; DATA-c "One must go"). Home: SAFETY › Instruments
@@ -61,7 +61,7 @@ export function instrumentRange(s: GameStateV2, t: OwnedItem, v: ModelVersion, b
  * training; plus "not validated on" when the last validation was on another model). Mean over the traits it reads at
  * the model's measured capability. Warn chips first, then the biggest loss.
  */
-export function reliabilityReasonsWords(s: GameStateV2, t: OwnedItem, v: ModelVersion): ReliabilityReason[] {
+function reliabilityReasonsWords(s: GameStateV2, t: OwnedItem, v: ModelVersion): ReliabilityReason[] {
   const x = measuredOom(s, v);
   const reads = instrumentReads(t);
   const parts = (reads.length ? reads : [undefined]).map((trait) => reliability(s, t, { x, v, ...(trait ? { trait } : {}) }, true));
@@ -86,7 +86,7 @@ export function reliabilityReasonsWords(s: GameStateV2, t: OwnedItem, v: ModelVe
 // ───────────────────────────── the grid ─────────────────────────────
 
 /** One past validation of an instrument (its trust evidence): found k of n planted cases on a model. */
-export interface ValidationHistoryRow { model: string; day: number; k: number; n: number; human: boolean }
+interface ValidationHistoryRow { model: string; day: number; k: number; n: number; human: boolean }
 
 /** An instrument row of SAFETY › Instruments. Home: reliability grid · L1. Basis: F (kind, reads, history), M / B
  *  (reliability, reasons). `next`: the same instrument on the model in testing (extrapolated). */
@@ -97,14 +97,14 @@ export interface InstrumentRow {
 }
 const FOUND = /found (\d+) of (\d+)/;
 /** An instrument's past validations, oldest first (the facts its trust evidence records). Basis: M. */
-export function validationHistory(s: GameStateV2, t: OwnedItem): ValidationHistoryRow[] {
+function validationHistory(s: GameStateV2, t: OwnedItem): ValidationHistoryRow[] {
   return (t.trust?.evidence ?? []).filter((e) => e.source === 'validation').map((e) => {
     const m = FOUND.exec(e.note);
     return m ? { model: versionById(s, e.model)?.name ?? e.model, day: e.day, k: Number(m[1]), n: Number(m[2]), human: e.note.startsWith('human-run') } : undefined;
   }).filter((x): x is ValidationHistoryRow => !!x);
 }
 
-export interface InstrumentsGrid { model?: string; next?: string; rows: InstrumentRow[]; trainedAgainst: number; waitingPort: number }
+interface InstrumentsGrid { model?: string; next?: string; rows: InstrumentRow[]; trainedAgainst: number; waitingPort: number }
 /** SAFETY › Instruments grid for model `versionId`; `nextId` = a model in testing to extrapolate to. Basis: B / M / F.
  *  `waitingPort` = instruments not validated on the model that could be queued there now. */
 export function instrumentsGrid(s: GameStateV2, versionId: string | undefined, nextId?: string): InstrumentsGrid {
@@ -163,8 +163,8 @@ export function hiddenGoalReads(s: GameStateV2, versionId: string | undefined): 
 /** The validation queue grouped by model, and the methods that can be validated on a model. Home: SAFETY › Instruments
  *  Validation card · L1. Units: instruments, engineers, days, progress; a method's strength at scale × (low–high).
  *  Basis: F (queue, staffing, days) / B (the method's at-scale range, methodQRange at the model's measured level). */
-export interface ValidationBatch { model: string; modelId: string; count: number; human: boolean; engineers: number; daysLeft: number; progress: number; names: string[] }
-export interface MethodToValidate { id: string; name: string; lo: number; hi: number; validatedOn?: string; queued: boolean; days: number; engineers: number }
+interface ValidationBatch { model: string; modelId: string; count: number; human: boolean; engineers: number; daysLeft: number; progress: number; names: string[] }
+interface MethodToValidate { id: string; name: string; lo: number; hi: number; validatedOn?: string; queued: boolean; days: number; engineers: number }
 export function validationBatches(s: GameStateV2, modelId: string | undefined): { batches: ValidationBatch[]; methods: MethodToValidate[] } {
   const by = new Map<string, ValidationBatch>();
   for (const j of liveJobs(s)) {
@@ -182,7 +182,7 @@ export function validationBatches(s: GameStateV2, modelId: string | undefined): 
   const queued = new Set(liveJobs(s).filter((j) => j.model === modelId).map((j) => j.tool));
   const methods = v ? ownedMethods(s).filter((id) => queued.has(id) || canValidate(s, id, v.id) === true).map((id): MethodToValidate => {
     const q = methodQRange(s, id, measuredOom(s, v));
-    return { id, name: TECHNIQUE_BY_ID[id]?.name ?? id, lo: q.lo, hi: q.hi, ...(q.on ? { validatedOn: versionById(s, q.on)?.name ?? q.on } : {}), queued: queued.has(id), days: VAL_DAYS, engineers: jobEngineers(s) };
+    return { id, name: itemView(id)?.name ?? id, lo: q.lo, hi: q.hi, ...(q.on ? { validatedOn: versionById(s, q.on)?.name ?? q.on } : {}), queued: queued.has(id), days: VAL_DAYS, engineers: jobEngineers(s) };
   }) : [];
   return { batches, methods };
 }
@@ -190,7 +190,7 @@ export function validationBatches(s: GameStateV2, modelId: string | undefined): 
 /** A disagreement in player words: two independent instrument kinds read one trait far apart. Home: SAFETY ›
  *  Instruments Disagreements card · L1. Unit: % readings. Basis: M. `onModel` = those on the model (newest first);
  *  `last` = the newest on any model. */
-export interface DisagreementView { model: string; day: number; trait: TraitId; a: { kind: InstrumentKind; label: string; reading: number }; b: { kind: InstrumentKind; label: string; reading: number } }
+interface DisagreementView { model: string; day: number; trait: TraitId; a: { kind: InstrumentKind; label: string; reading: number }; b: { kind: InstrumentKind; label: string; reading: number } }
 export function disagreementsView(s: GameStateV2, versionId: string | undefined): { onModel: DisagreementView[]; last?: DisagreementView } {
   const raw = s.player.safety.disagreements ?? [];
   const side = (x: { kind: string; reading: number }) => ({ kind: x.kind as InstrumentKind, label: INSTRUMENT_KIND_LABEL[x.kind as InstrumentKind] ?? x.kind, reading: x.reading });

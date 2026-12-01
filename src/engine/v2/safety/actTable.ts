@@ -73,7 +73,7 @@ export interface ActSite {
 
 /** A product (deployment id), an internal lane (use), or an internal fleet as incidents rolls it (internal deployment,
  *  model and usage: forEachIncidentSite). */
-export type ActTarget = { deploymentId: string } | { use: AgentUse } | { deploymentId: string; versionId: string; usage: number };
+type ActTarget = { deploymentId: string } | { use: AgentUse } | { deploymentId: string; versionId: string; usage: number };
 /** control: undefined = as it is, true / false = a control protocol on / off; restrict: Restrict context applied
  *  (previews). core: the trait acts only (dangerView). */
 export interface ActOpts { control?: boolean; restrict?: boolean; core?: boolean }
@@ -193,7 +193,7 @@ export function actTable(s: GameStateV2, target: ActTarget, view: SafetyView, o:
 /** A believed monitor readout on an AI staff job or a product (Lab › AI staff, SAFETY › Safeguards, Products): the
  *  monitor's watched share, its flag (B1's rule with control) on an ordinary act and on a scheming-type act (lower when
  *  it is of the watched model's family), its stop (watched × flag × acted on), its gap and family. */
-export interface MonitorRead { watched: number; flag: number; flagColl: number; stop: number; stopColl: number; gap: number; copy: boolean; strength: number }
+interface MonitorRead { watched: number; flag: number; flagColl: number; stop: number; stopColl: number; gap: number; copy: boolean; strength: number }
 const NO_MONITOR: MonitorRead = { watched: 0, flag: 0, flagColl: 0, stop: 0, stopColl: 0, gap: 0, copy: false, strength: 0 };
 export function monitorRead(s: GameStateV2, target: ActTarget, view: SafetyView = BELIEF): MonitorRead {
   const a = actSite(s, target, view, { core: true });

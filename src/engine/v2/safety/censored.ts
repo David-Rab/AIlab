@@ -6,7 +6,7 @@ import { Phi } from '../production/ces';
 export const phi = (x: number) => Math.exp(-0.5 * x * x) / Math.sqrt(2 * Math.PI);
 
 /** φ(t)/Φ(t) (the lower-tail inverse Mills ratio); the continued fraction of the Mills ratio beyond −3, where Φ's series is too coarse. */
-export function lowerLambda(t: number): number {
+function lowerLambda(t: number): number {
   if (t > -3) return phi(t) / Phi(t);
   const u = -t;
   let f = u;

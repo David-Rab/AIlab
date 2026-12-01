@@ -45,7 +45,7 @@ export function lossThreshold(s: Pick<GameStateV2, 'hidden'>): number {
 /** The control level below which control is lost (1 − θ_w). Engine only. */
 export const controlThreshold = (s: GameStateV2) => 1 - lossThreshold(s);
 
-export interface ControlTerms {
+interface ControlTerms {
   versionId: string;
   mis: number;
   /** The takeover row's stop before the reach, the lineage's backdoor reach, its block and caught after the reach and

@@ -24,7 +24,7 @@ const FAMILIES: readonly ToolFamily[] = ['BB', 'COT', 'WB', 'OR'];
 const HORIZON = 400;
 
 /** What the action asks a look of: the model, the traits to read and the record that asked (incident, foothold). */
-export type LookNowTarget = { trigger: LookTrigger } | { refusal: string };
+type LookNowTarget = { trigger: LookTrigger } | { refusal: string };
 
 /** The traits of `v` that some owned instrument is believed to read (a family's believed reliability above 0.05). */
 function readableTraits(s: GameStateV2, v: ModelVersion, among: readonly TraitId[]): TraitId[] {
@@ -67,7 +67,7 @@ export const lookNowRefusal = (s: GameStateV2, p: Record<string, number | string
 };
 
 /** Queue the ask: the next daily step opens the look or merges it into the model's open look (deepLooks.ts). */
-export function askLookNow(s: GameStateV2, t: LookTrigger): void {
+function askLookNow(s: GameStateV2, t: LookTrigger): void {
   s.player.safety.lookAsks.push(t);
 }
 
@@ -117,7 +117,7 @@ function runQueue(looks: DeepLook[], today: number, poolsFor: (counts: { hold: n
 
 // ───────────────────────────── expected narrowing ─────────────────────────────
 
-export interface NarrowRow { trait: TraitId; from: [number, number]; to: [number, number] }
+interface NarrowRow { trait: TraitId; from: [number, number]; to: [number, number] }
 const band = (b: { est: number; sd: number }): [number, number] => [clamp01(b.est - Z90 * b.sd), clamp01(b.est + Z90 * b.sd)];
 
 /** The believed 90% range of each trait before and after the look's readings: one reading per owned family at `depth`
@@ -144,7 +144,7 @@ function narrowing(s: GameStateV2, v: ModelVersion, traits: readonly TraitId[], 
 
 // ───────────────────────────── the plan ─────────────────────────────
 
-export interface LookNowPlan {
+interface LookNowPlan {
   model: ModelVersion;
   /** The ask joined the model's open look (its traits and depth raised) rather than opening a new one. */
   merged: boolean;

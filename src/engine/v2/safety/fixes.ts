@@ -20,7 +20,7 @@ const isSignalIncident = (inc: Incident) => inc.labId === 'player' && inc.fix ==
 
 /** The family a hardening pass would go to: the one with the most gameable tasks among the families the model's
  *  post-training used (its frozen family weights) and the lab has environments for. */
-export function envFixFamily(s: GameStateV2, versionId: string): RLFamily | undefined {
+function envFixFamily(s: GameStateV2, versionId: string): RLFamily | undefined {
   const used = Object.entries(versionById(s, versionId)?.build?.rlW ?? {}).filter(([, w]) => (w ?? 0) > 0).map(([f]) => f as RLFamily);
   const x = suiteExploitMap(s);
   const owned = used.filter((f) => x[f] !== undefined);
@@ -28,7 +28,7 @@ export function envFixFamily(s: GameStateV2, versionId: string): RLFamily | unde
 }
 
 /** Why a pass on the family is not queued (undefined = it is). */
-export function envFixSkip(s: GameStateV2, f: RLFamily, day: number): NonNullable<Incident['fix']>['skipped'] | undefined {
+function envFixSkip(s: GameStateV2, f: RLFamily, day: number): NonNullable<Incident['fix']>['skipped'] | undefined {
   const x = suiteOf(s, f);
   if (!x) return 'none';
   if (x.exploit <= exploitFloor(f) + 1e-9) return 'floor';

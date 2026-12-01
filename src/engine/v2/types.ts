@@ -60,7 +60,7 @@ export type AgendaId =
   | 'AG01' | 'AG02' | 'AG03' | 'AG04' | 'AG05' | 'AG06' | 'AG07' | 'AG08' | 'AG09'
   | 'AG10' | 'AG11' | 'AG12' | 'AG13' | 'AG14' | 'AG15' | 'AG16' | 'AG17' | 'AG18';
 
-/** Technique ids are defined in data/v2/techniques.ts; each belongs to one agenda and one tool family. */
+/** Technique ids are the safety item ids (data/v2/safetyItems.ts). */
 export type TechniqueId = string;
 /** Safety rework (SPEC-RESEARCH §2.10): a programme is an agenda as the player sees it; an item is an owned instrument,
  *  method or safeguard (data/v2/safetyItems.ts; ids are the old technique ids). A blind spot is one kind of instrument
@@ -320,7 +320,6 @@ export interface WorldLinks {
 
 export interface HiddenWorld {
   timeline: TimelineWorld;
-  agendaEfficacy: Record<AgendaId, number>; // e ∈ [0,1]
   paradigmSuccess: Record<ParadigmId, boolean>; // drawn at start; revealed when the project resolves
   links: WorldLinks;
   /** The loss threshold's centre: 0.40, or U(0.30, 0.50) when the alignment level is unknown (data/v2/danger.ts THETA_PRIOR). */
@@ -869,7 +868,7 @@ export interface TreeNodeState {
   tm?: number;
   /** Research projects on the lifecycle (model v3 V2; safety projects too since R3): the lifecycle state
    *  (models/research.ts). */
-  cap?: CapProjectState;
+  proj?: ProjectState;
   /** Mid-game research lines (P24, Recurrent architectures): n₀, the line's start pool, stored the day it opened = the mean
    *  of (n₀ + pool) of the pretraining start lines that day (LABOUR-ROUND §7; models/research.ts openMidGameLines). */
   startPool?: number;
@@ -943,7 +942,7 @@ export interface CapResult {
    *  scale exponent and the expected ideas adopted. `c` is then a placeholder; completeAdoption reads this instead. */
   flow?: { x: number; s: number; n: number; k?: number };
 }
-export interface CapProjectState {
+export interface ProjectState {
   stage: CapStage;
   /** Generation (lines: 1, 2, …; ideas 1). */
   gen: number;

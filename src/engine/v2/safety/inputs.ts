@@ -5,7 +5,7 @@
 // a list. `readLogs` advances the cursors: call it once per pass that consumes the new entries.
 import type { AdoptedResult, Day, FinishedEval, FinishedRun, FinishedSafetyResult, GameStateV2, StaffLane, StaffLaneSlot, StaffLanes, TamperRecord } from '../types';
 
-export interface SafetyInputs {
+interface SafetyInputs {
   day: Day;
   /** First crossings of the SAR and ASI milestones by the player (the gates of the end check). */
   sarDay?: Day;

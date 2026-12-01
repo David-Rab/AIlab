@@ -65,7 +65,6 @@ function editParams(id: string, c: ProductChanges): Params {
   const p: Params = { id };
   if (c.versionId) p.versionId = c.versionId;
   if (c.lineup !== undefined) p.lineup = c.lineup.join(',');
-  if (c.monitorId !== undefined) p.monitorId = c.monitorId ?? '';
   if (c.stance) p.stance = c.stance;
   if (c.kyc !== undefined) p.kyc = c.kyc;
   if (c.features) p.features = c.features.join(',');

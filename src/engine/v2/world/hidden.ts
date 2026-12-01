@@ -1,6 +1,6 @@
 // Hidden world sampling at newGame (V2-SPEC §2.3). Owner: WS1. All draws from stream 'world', in spec order.
 // Wraps src/data/world.ts makeWorld UNCHANGED (audited R11 presets) and adds the v2 world draws and presets.
-import { AGENDAS, METHOD_SCALE, METHOD_TESTED_OOM, ORGANISM_REALISM } from '../../../data/v2/agendas';
+import { METHOD_SCALE, METHOD_TESTED_OOM, ORGANISM_REALISM } from '../../../data/v2/agendas';
 import { PROD_DEFAULT, PROD_PRESETS } from '../../../data/v2/calibration';
 import { drawAt, drawCount, timelineOf } from '../../../data/v2/timelineWorlds';
 import { H50_PER_OOM, V3_CAL } from '../../../data/v2/workTypes';
@@ -14,7 +14,7 @@ import { Rng, clamp } from '../../rng';
 import { cesFromAsymptotes } from '../production/ces';
 import { anchorOffset } from '../models/capability';
 import type {
-  AgendaId, AlignDiffId, HiddenWorld, LabId, ProdParams, SafetyPosture, SetupV2, TimelineWorld, WorldKBelief, WorldLinks,
+  AlignDiffId, HiddenWorld, LabId, ProdParams, SafetyPosture, SetupV2, TimelineWorld, WorldKBelief, WorldLinks,
 } from '../types';
 
 /** DL3 (SPEC-DIALS §3.2): the scale of ln k. ln k ~ N(−2·K_LOG_SCALE·s, K_LOG_SCALE·√2) is exactly the old
@@ -109,10 +109,6 @@ export function sampleHidden(rng: Rng, setup: SetupV2): HiddenWorld {
   const k = drawLinkK(rng, setup.alignment);
   const doomThreshold = setup.alignment === 'sampled' ? rng.range(THETA_PRIOR.lo, THETA_PRIOR.hi) : THETA_PRIOR.centre;
 
-  // 4. Agenda efficacy.
-  const agendaEfficacy = {} as Record<AgendaId, number>;
-  for (const a of AGENDAS) agendaEfficacy[a.id] = rng.beta(a.prior[0], a.prior[1]);
-
   // 5. Paradigm success.
   const paradigmSuccess: Record<string, boolean> = {};
   for (const p of PARADIGMS) {
@@ -136,7 +132,7 @@ export function sampleHidden(rng: Rng, setup: SetupV2): HiddenWorld {
   for (const e of EDGES) if (e.late) links.w[e.id] = drawEdge(rng, e);
 
   return {
-    timeline, agendaEfficacy, paradigmSuccess, links,
+    timeline, paradigmSuccess, links,
     doomThreshold, toleranceNoise: toleranceNoiseOf(setup.seed), organismRealism: organismRealismOf(setup.seed), methodScale: methodScaleOf(setup.seed),
     rivalPostures, chinaPosture,
   };

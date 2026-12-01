@@ -1,5 +1,5 @@
 // record (160, weekly): series samples and cause-ledger trim (V2-SPEC §2.2, §2.5 budgets). Owner: WS1.
-import { TECHNIQUE_BY_ID } from '../../../data/v2/techniques';
+import { itemView } from '../../../data/v2/safetyItems';
 import { bestG, bestLg, publicG, internalVersion, measuredLOf, otherLabs } from '../models/labs';
 import { misalignmentEstimate } from '../safety/traits';
 import { misalignment } from './traitGraph';
@@ -103,7 +103,7 @@ function noteUnderstandingMove(s: GameStateV2, U: number, prevU: number | undefi
     const b = new Set(now.tools.split(',').filter(Boolean));
     const added = [...b].filter((x) => !a.has(x));
     const lost = [...a].filter((x) => !b.has(x));
-    const nm = (id: string) => TECHNIQUE_BY_ID[id]?.name ?? id;
+    const nm = (id: string) => itemView(id)?.name ?? id;
     if (added.length) why.push(['new tool', `new tool ${added.map(nm).join(', ')}`]);
     if (lost.length) why.push(['tool off', `tool off ${lost.map(nm).join(', ')}`]);
   }

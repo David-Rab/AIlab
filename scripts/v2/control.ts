@@ -145,7 +145,6 @@ for (const fx of ['day400.json', 'day900.json']) {
   const r0 = controlReadout(s);
   // Hidden truth only: true tool strengths (efficacy, false validation), true masks, blind spots, true traits
   // and true levels of every model.
-  for (const a of Object.keys(p.hidden.agendaEfficacy)) p.hidden.agendaEfficacy[a as keyof typeof p.hidden.agendaEfficacy] = 0.05;
   for (const t of Object.values(p.player.safety.items)) Object.assign(t, { truth: 0.05, rigged: true });
   const hiddenU = (['B-TEST', 'B-INT', 'B-RSN'] as const);
   for (const v of p.player.models.versions) {

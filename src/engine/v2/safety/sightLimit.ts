@@ -24,7 +24,7 @@ import { alignOf, aligned, type AlignedVersion } from './align';
 /** The sight limit as the player sees it, for the internal model. `level`: that model's measured level; `gap` =
  *  L − level (negative: the model is beyond what your instruments read); `perTrait`: the reading of each hidden-goal
  *  trait at `level` (drill-down); `none`: no level at all is read at 50% (L is then 0 as a floor, not a level that is read). */
-export interface SightLimit { none: boolean; L: number; lo: number; hi: number; level: number; gap: number; versionId?: string; perTrait: Partial<Record<TraitId, number>> }
+interface SightLimit { none: boolean; L: number; lo: number; hi: number; level: number; gap: number; versionId?: string; perTrait: Partial<Record<TraitId, number>> }
 
 const detTools = (s: GameStateV2): OwnedItem[] => instruments(s);
 
@@ -34,8 +34,8 @@ const detTools = (s: GameStateV2): OwnedItem[] => instruments(s);
  * validation evidence replaces this). Believed eval awareness is also projected upward with capability (R14: verbalized
  * EA 11.7% → 41–51% across generations): EA(L) = 1 − (1 − EA₀)·exp(−EA_PROJ·(L − L₀)). Both only apply above L₀.
  */
-export const VAL_W = 0.75;
-export const EA_PROJ = 0.25;
+const VAL_W = 0.75;
+const EA_PROJ = 0.25;
 function valAt(dL: number): number {
   return dL <= 0 ? 1 : 1 / (1 + (dL / VAL_W) ** 2);
 }
@@ -114,22 +114,11 @@ export function sightLimitPoint(s: GameStateV2): number {
   return limitOf((L) => meanDet(det, L));
 }
 
-/** Whether the believed gap (sight limit − measured level, to 0.01) is below thr, stopping the bisection once both ends
- *  give the same answer (the result lies in [lo, hi] at every step and the gap is monotone in it: exact). */
-export function sightGapBelow(s: GameStateV2, thr: number): boolean {
-  const v = internalVersion(s);
-  const L0 = measuredLOf(s, v).L;
-  const below = (x: number) => Math.round((x - L0) * 100) / 100 < thr;
-  if (!v) return below(0);
-  const det = detector(s, v, detTools(s), L0);
-  return below(limitOf((L) => meanDet(det, L), (lo, hi) => below(lo) === below(hi)));
-}
-
 // Range: the sight limit recomputed on BELIEF_DRAWS draws of each instrument's estimate (normal with its est and estSd,
 // clamped to [0, 1]), the central 80%. Draws are a fixed Latin hypercube per world (hash of the seed), so the range does
 // not jitter day to day.
-export const BELIEF_DRAWS = 24;
-export const SIGHT_RANGE_Q: readonly [number, number] = [0.1, 0.9];
+const BELIEF_DRAWS = 24;
+const SIGHT_RANGE_Q: readonly [number, number] = [0.1, 0.9];
 
 /** Inverse standard normal CDF (Acklam's rational approximation, |error| < 1.2e-9). */
 function probit(p: number): number {

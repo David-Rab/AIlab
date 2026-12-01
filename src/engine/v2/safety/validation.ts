@@ -87,7 +87,7 @@ export function jobStaffing(s: GameStateV2, got: number): Map<string, number> {
 }
 
 /** Whether a job for (tool, model) is queued. */
-export const isQueued = (s: GameStateV2, tool: TechniqueId, model: string) => !!s.player.safety.validation?.jobs.some((j) => j.tool === tool && j.model === model);
+const isQueued = (s: GameStateV2, tool: TechniqueId, model: string) => !!s.player.safety.validation?.jobs.some((j) => j.tool === tool && j.model === model);
 
 /** RF-S14: whether a technique id is a safety method (validated through the same job). */
 export const isMethod = (tool: TechniqueId) => !!METHOD_BY_ID[tool];
@@ -247,7 +247,7 @@ function believedOn(s: GameStateV2, t: OwnedItem, v: ModelVersion, x = versionOo
   return sum / reads.length;
 }
 
-export interface ReliabilityRange {
+interface ReliabilityRange {
   value: number; lo: number; hi: number;
   /** measured = validated on this model; extrapolated = from the last measured model; unmeasured = never validated. */
   basis: 'measured' | 'extrapolated' | 'unmeasured';

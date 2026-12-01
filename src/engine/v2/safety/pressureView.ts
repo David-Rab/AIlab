@@ -64,7 +64,7 @@ export interface RunPressure {
 export interface ImitationView { share: number; teachers: { name: string; share: number }[] }
 
 /** The teacher-written share of a new network's tokens, by teacher ('' = the start stock). */
-export function imitationView(s: GameStateV2, parts: readonly { id: string; share: number }[] | undefined): ImitationView | undefined {
+function imitationView(s: GameStateV2, parts: readonly { id: string; share: number }[] | undefined): ImitationView | undefined {
   const ps = (parts ?? []).filter((p) => p.share > 0);
   if (!ps.length) return undefined;
   return {

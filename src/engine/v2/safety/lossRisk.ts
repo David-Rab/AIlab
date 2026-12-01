@@ -36,7 +36,7 @@ const GRID = 81;
 const noFootholds = (): SafetyView => ({ ...BELIEF, footholds: () => ({ hiddenCompute: 0, copies: 0, steered: 0, suspected: 0, unfoundF: 0, unfoundReach: 0, F: 0, reach: 0 }) });
 
 /** What-if inputs (Risk levers): shift the belief mean, scale its sd, add stop rate, ignore footholds. */
-export interface LossMods { misShift?: number; sdMult?: number; stopAdd?: number; noFootholds?: boolean }
+interface LossMods { misShift?: number; sdMult?: number; stopAdd?: number; noFootholds?: boolean }
 
 export interface LossRisk {
   versionId: string; name: string;
@@ -52,7 +52,7 @@ export interface LossRisk {
 const softplus = (x: number) => (x > 30 ? x : Math.log1p(Math.exp(x)));
 
 /** P(θ < x) under the published prior (θ clamped to [0.05, 0.95] as lossThreshold clamps it). Never reads s.hidden. */
-export function thetaCdf(s: GameStateV2, x: number): number {
+function thetaCdf(s: GameStateV2, x: number): number {
   if (x <= 0.05) return 0;
   if (x > 0.95) return 1;
   const w = CONTROL.toleranceSd;

@@ -50,7 +50,7 @@ function mainTrait(f: Foothold): TraitId {
   return best;
 }
 /** Relevance ρ of a case on `traits` to foothold f: the largest weight among them ÷ the kind's largest weight. */
-export function caseRelevance(f: Foothold, traits: readonly TraitId[]): number {
+function caseRelevance(f: Foothold, traits: readonly TraitId[]): number {
   const w = kindTraits(f);
   const top = Math.max(0, ...Object.values(w).map((x) => x ?? 0));
   if (top <= 0) return 0;
@@ -65,7 +65,7 @@ function successorOf(s: GameStateV2, f: Foothold): ModelVersion | undefined {
   return on[on.length - 1];
 }
 
-export interface SuspicionTerms {
+interface SuspicionTerms {
   /** Per-day rates of each symptom channel and their sum. */
   monitors: number; accounting: number; evals: number; traffic: number; total: number;
 }

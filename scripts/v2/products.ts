@@ -112,20 +112,19 @@ function cloneVersion(s: GameStateV2, from: ModelVersion, id: string, over: Part
   const api = prod(s, 'api');
   const id = api.id;
   const start = api.startDay;
-  const v0 = s.player.models.versions[0];
-  const pv = previewEdit(s, api, { stance: 'share', monitorId: v0.id }, undefined, 0); // the edit's first day: what the next tick computes
-  const year = previewEdit(s, api, { stance: 'share', monitorId: v0.id });
+  const pv = previewEdit(s, api, { stance: 'share' }, undefined, 0); // the edit's first day: what the next tick computes
+  const year = previewEdit(s, api, { stance: 'share' });
   check(!!pv.before && !!pv.after && pv.fromDay === s.time.day + 1 && year.years === 1 && !!year.after, 'P3 preview has before and after, for the next day and for the coming year, and takes effect at the next tick', `from ${pv.fromDay}`);
-  const err = act(s, 'product.update', { id, stance: 'share', monitorId: v0.id });
+  const err = act(s, 'product.update', { id, stance: 'share' });
   check(!err, 'P3 product.update applies', err ?? '');
   const d = prod(s, 'api');
-  check(d.id === id && d.startDay === start && d.status === 'live' && d.stance === 'share' && productWatcher(d) === v0.id, 'P3 the product stays live (same id and start day) with the new stance and monitor');
+  check(d.id === id && d.startDay === start && d.status === 'live' && d.stance === 'share', 'P3 the product stays live (same id and start day) with the new stance');
   tick(s, { skip: ['endings'] });
   const after = d.revenueRate ?? 0;
   check(near(after, pv.after!.revenue, 0.03), 'P3 the preview of the first day is what the next tick computes: revenue (±3%)', `${pv.after!.revenue.toFixed(3)} vs ${after.toFixed(3)}`);
   check(near(d.needH100e ?? 0, pv.after!.needH100e, 0.05), 'P3 the preview of the first day: serving need (incl. monitor) matches the next tick (±5%)', `${pv.after!.needH100e.toFixed(0)} vs ${d.needH100e}`);
-  const err2 = act(s, 'product.update', { id, monitorId: 'none', stance: 'profit' });
-  check(!err2 && !productWatcher(prod(s, 'api')) && prod(s, 'api').stance === 'profit', 'P3 a monitor can be removed live; the stance changed back');
+  const err2 = act(s, 'product.update', { id, stance: 'profit' });
+  check(!err2 && prod(s, 'api').stance === 'profit', 'P3 the stance changed back');
   const bad = act(s, 'product.update', { id, versionId: 'nope' });
   check(!!bad, 'P3 an unknown model is refused', bad ?? '');
 }
@@ -344,7 +343,7 @@ function cloneVersion(s: GameStateV2, from: ModelVersion, id: string, over: Part
   const s = fresh();
   const v0 = s.player.models.versions[0];
   const ent = prod(s, 'enterprise');
-  act(s, 'product.update', { id: prod(s, 'api').id, monitorId: v0.id, stance: 'share' });
+  act(s, 'product.update', { id: prod(s, 'api').id, stance: 'share' });
   const r = act(s, 'product.retire', { id: ent.id });
   check(!r && ent.status === 'withdrawn', 'P9 product.retire withdraws the product', r ?? '');
   run(s, 1);
@@ -373,8 +372,10 @@ function cloneVersion(s: GameStateV2, from: ModelVersion, id: string, over: Part
   if (old) {
     const pf = previewAgentChange(s, 'capFrontier', { versionId: old.id });
     check(pf.after.mIdeas <= pf.before.mIdeas && pf.after.sdAI < pf.before.sdAI, 'A2 an older frontier-research model lowers AI taste and AI ideas labour', `${pf.before.mIdeas.toFixed(2)} → ${pf.after.mIdeas.toFixed(2)}`);
-    const pm = previewAgentChange(s, 'capRoutine', { monitorId: old.id });
-    check(pm.after.lanes.capRoutine.strength < 1 && pm.after.lanes.capRoutine.gap > 0, 'A3 an older monitor has an oversight gap and less than full strength', `gap ${pm.after.lanes.capRoutine.gap.toFixed(2)}`);
+    const olderMon = clone(s);
+    setStaffWatcher(olderMon, 'capRoutine', old.id);
+    const pm = agentsView(olderMon);
+    check(pm.lanes.capRoutine.strength < 1 && pm.lanes.capRoutine.gap > 0, 'A3 an older monitor has an oversight gap and less than full strength', `gap ${pm.lanes.capRoutine.gap.toFixed(2)}`);
     const e = act(s, 'agents.set', { use: 'eng', versionId: old.id });
     check(!e && internalFleets(s).length === 2 && Math.abs(internalFleets(s).reduce((a, f) => a + f.usage, 0) - 1) < 1e-9, 'A4 an engineering model of its own is a second internal fleet (usages sum to 1)');
   }
@@ -386,8 +387,7 @@ function cloneVersion(s: GameStateV2, from: ModelVersion, id: string, over: Part
   const av0 = agentsView(s);
   const av1 = agentsView(less);
   check(av1.build < av0.build && av1.mExp >= av0.mExp, 'A5 less engineering compute: less build capacity, no fewer research agents (build is mostly human-bound at day 900, so the cut is small)', `build ${av0.build.toFixed(2)} → ${av1.build.toFixed(2)}; AI labour in experiments ${av0.mExp.toFixed(4)} → ${av1.mExp.toFixed(4)}`);
-  act(s, 'agents.set', { use: 'capRoutine', monitorId: '' });
-  act(s, 'agents.set', { use: 'capFrontier', monitorId: '' });
+  delete s.player.safety.staff.edits.watchers;
   s.player.safety.watch = { jobs: {}, products: {} };
   writeRestraintOut(s); // safety's next step
   check(staffSafeguardH100e(s).monitors === 0 && watchStrength(s, iv) === 0, 'A6 no watchers (no pick, none trusted): no monitor compute taken from the jobs and no monitoring of the fleet', JSON.stringify(staffSafeguardH100e(s)));

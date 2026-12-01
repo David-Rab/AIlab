@@ -184,7 +184,7 @@ function AlignCard({ s, v }: { s: GameStateV2; v: ModelVersion }) {
       { label: <Term id="evalaware">Believed eval awareness</Term>, value: pr(gap.eaLo, gap.eaHi) },
       ...(gap.measured ? [{ label: 'Eval-awareness eval', value: `${gap.measured.k} of ${gap.measured.n} scenarios · ${pr(gap.measured.lo, gap.measured.hi)}` }] : []),
       ...(gap.logs ?? []).map((l) => ({ label: `${l.trait}: real-use reading vs test`, value: `${F.pct(l.real)} vs ${F.pct(l.test)} (×${F.num(l.ratio, 2)})` })),
-    ]} footer="A model that notices it is being tested behaves better in tests. The range comes from your belief about how much it notices, and widens when monitor logs or cases read more than the tests.">How much behaviour in tests may understate behaviour in real use.</TipCard>
+    ]} footer="A model that notices it is being tested behaves better in tests. The range comes from your belief about how much it notices, and widens when monitor logs or deep looks read more than the tests.">How much behaviour in tests may understate behaviour in real use.</TipCard>
   );
   return (
     <Card title={<span><Term id="alignmentEval">Alignment evals</Term> <span className="dim">· {v.name}</span></span>} home="evalAlign" className="ev-al"

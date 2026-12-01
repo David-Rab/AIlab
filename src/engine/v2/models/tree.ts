@@ -126,10 +126,10 @@ export function nodeStatus(s: GameStateV2, id: string): NodeStatus {
   if (!n) return 'locked';
   if (nodeKnown(s, id)) return 'known';
   const st = s.player.tree[id];
-  if (st?.cap?.stage === 'adopting') return 'active';
+  if (st?.proj?.stage === 'adopting') return 'active';
   if (st?.status === 'failed') return 'failed';
   // A safety node is "queued" while it is in progress (its programme's derivation picks it, safTargets), not by a list entry.
-  const queued = isSafetyProject(n) ? st?.status === 'researching' && !!st.cap : s.player.research.queue.includes(id);
+  const queued = isSafetyProject(n) ? st?.status === 'researching' && !!st.proj : s.player.research.queue.includes(id);
   if (queued) return teamsOn(s, id).length > 0 ? 'active' : 'queued';
   return missingNeeds(s, id).length ? 'locked' : 'open';
 }
@@ -143,7 +143,7 @@ export function nodeOdds(s: GameStateV2, id: string): number {
   if (isCapProject(n) || isSafetyProject(n)) {
     const st = s.player.tree[id];
     // A failed project's odds are those of a speculative reopening.
-    const spec = (st?.cap?.spec ?? 0) + (st?.status === 'failed' ? 1 : 0);
+    const spec = (st?.proj?.spec ?? 0) + (st?.status === 'failed' ? 1 : 0);
     return attemptOdds(n, spec);
   }
   return n.paradigm ? (PARADIGM_BY_ID[id]?.prior ?? 1) : (n.odds ?? 1);
@@ -212,7 +212,7 @@ export function projectReady(s: GameStateV2, id: string): true | string {
   if (miss.length) return `Needs ${miss.map((m) => node(m)?.name ?? m).join(', ')}`;
   const st = s.player.tree[id];
   if (isCapProject(n) && st?.status === 'failed') return 'Failed: reopen it as a speculative project';
-  if (isCapProject(n) && !takesTeams(st?.cap)) return 'Finished: the engineers are building it in';
+  if (isCapProject(n) && !takesTeams(st?.proj)) return 'Finished: the engineers are building it in';
   return true;
 }
 
@@ -368,7 +368,7 @@ export function programmeProjects(s: GameStateV2, ag: ProgrammeId): string[] {
 /** A programme's current project: the first of its projects not in its tests (its scientists are free for it); a project in
  *  its tests has released them, so the programme offers the next one (pipelining). Undefined: exhausted. */
 export function programmeCurrent(s: GameStateV2, ag: ProgrammeId): string | undefined {
-  return programmeProjects(s, ag).find((id) => !releasesTeams(node(id), s.player.tree[id]?.cap));
+  return programmeProjects(s, ag).find((id) => !releasesTeams(node(id), s.player.tree[id]?.proj));
 }
 
 /** The projects the safety science teams are planned on (priority order): the ranked programmes' current projects in the
@@ -403,7 +403,7 @@ export function safProjectValue(s: GameStateV2, id: string): ProjectValueFn {
   const lam = s.hidden.timeline.prod.lam;
   const m = lineLabourMult(s, ag, false).ideas;
   const speed = researchMods(s).speed;
-  const spec = s.player.tree[id]?.cap?.spec ?? 0;
+  const spec = s.player.tree[id]?.proj?.spec ?? 0;
   const p = Math.min(0.95, Math.max(0.05, mainItem(s, ag)?.s0 ?? 0.5));
   const pub = n.followUp ? priorMean(s, n, { q: 1 }) * p * (1 - p) : safetyPub(n) * Math.pow(SPECULATIVE.mean, spec);
   const v = (nodeOdds(s, id) * pub) / (stagesOf(n).idea * PICK_AT);
@@ -446,8 +446,8 @@ const SAFETY_PROJECT_IDS = () => (safetyProjectIds ??= Object.values(PROJECT_BY_
 /** Safety projects the lifecycle runs today: those with scientists on them or in progress (in tests without scientists). */
 const safRunning = (s: GameStateV2): string[] => SAFETY_PROJECT_IDS().filter((id) => {
   const ts = s.player.tree[id];
-  if (ts?.status === 'known' || ts?.status === 'failed' || ts?.cap?.stage === 'failed') return false;
-  return !!ts?.cap?.test || projectCapacity(s, id) > 0;
+  if (ts?.status === 'known' || ts?.status === 'failed' || ts?.proj?.stage === 'failed') return false;
+  return !!ts?.proj?.test || projectCapacity(s, id) > 0;
 });
 
 /** One day of safety research: the programmes' teams are planned, every running project steps its lifecycle at the inputs the
