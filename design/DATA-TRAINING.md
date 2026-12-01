@@ -194,7 +194,7 @@ Primary sources only (memory: primary sources). One Sonnet-high agent, ~60 min, 
 - **D3 yes**: remove the three research nodes that only unlock data mix presets (codeMath, scienceData, multimodal).
 - **D4 yes**: the lab's own AI staff work counts as fresh experience for continual learning (§3).
 
-- **R1 decisions (designer, 2026-12-01, from C:	mp\dataspec\R1-sources.md)**:
+- **R1 decisions (designer, 2026-12-01, from design/data/R1-sources.md)**:
   - (a) Public web starts at ≈100T (Villalobos et al. 2024 quality-adjusted stock; the old 300T was their
     repetition-adjusted figure, so the game's own repetition law counted repetition twice) and grows 7 %/yr (Epoch's
     assumption, range 0–10 %). The same stock for every lab.
