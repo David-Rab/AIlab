@@ -44,6 +44,16 @@ export function setFlag(s: GameStateV2, name: string, v: number | boolean | stri
   s.flags[`ws2.${name}`] = v;
 }
 
+/** G penalty (OOM) the next post-run should pay (a foothold removal, footholdDetection.ts). Models reads and consumes it. */
+export function pendingRunPenalty(s: GameStateV2): number {
+  return flagNum(s, 'runPenalty');
+}
+export function consumeRunPenalty(s: GameStateV2): number {
+  const p = flagNum(s, 'runPenalty');
+  if (p) setFlag(s, 'runPenalty', 0);
+  return p;
+}
+
 /** A live model of the lab uses latent reasoning (a known fact of the player's own choices, no hidden λ2; DL3). */
 export function latentReasoningLive(s: GameStateV2): boolean {
   return s.player.models.versions.some((v) => v.status !== 'retired' && v.status !== 'rolledBack' && v.design.cot === 'latent');

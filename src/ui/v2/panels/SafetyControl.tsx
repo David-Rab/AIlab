@@ -82,13 +82,13 @@ export function FootholdsTab({ s }: { s: GameStateV2 }) {
           </div>
         ))}
         {!sus.length && <div className="small dim sf-fh-none">No symptom open.</div>}
-        <div className="tip-cap sf-sep"><Term id="footholdLocated">Located</Term> · <Term id="footholdRemove">remove</Term> ends its effect</div>
+        <div className="tip-cap sf-sep"><Term id="footholdLocated">Located</Term> · <Term id="footholdRemove">removal</Term> ends its effect and starts by itself</div>
         {loc.map((r) => (
           <div className="sf-fh-row loc" key={r.id} data-foothold={r.id} data-status="detected">
             <ICON.foothold size={14} className="tone-neg" />
             <span className="sf-fh-main"><KindName r={r} /><span className="small dim">made by {vname(r.versionId)} · located {date(r.detectedDay)} · {r.symptom}</span></span>
             <Tip content={() => <TipCard title="Size" value={fmtSize(r)}>As far as the lab now knows it.</TipCard>}><span className="num sf-fh-size">{fmtSize(r)}</span></Tip>
-            <ActBtn id="safety.respond" testId={`foothold-remove.${r.id}`} params={{ kind: 'removeFoothold', footholdId: r.id }} label="Remove" block={r.kind === 'exfiltratedCopy' ? 'Outside the lab: only the hunt can end it' : undefined} />
+            <span className="small dim" data-test={`foothold-remove.${r.id}`}>{r.kind === 'exfiltratedCopy' ? 'outside the lab: only the hunt' : 'removed automatically when its engineers are free'}</span>
           </div>
         ))}
         {!loc.length && <div className="small dim sf-fh-none">None located.</div>}

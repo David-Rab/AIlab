@@ -50,7 +50,8 @@ import type { GameStateV2 } from '../types';
 // 158: safety rework L2: SafetyDept.watch (the watcher rule's picks); ComputeSplit loses monitors (monitors are paid by the jobs
 //      and products they watch); the AI staff restraint's default edits lose the 'auto' watchers.
 // 159: safety rework L9: SafetyFramework.playerPause (the standing pause of frontier training); flags.paused is no longer read.
-export const SCHEMA_REV = 159;
+// 160: safety rework L8: Incident.responses becomes fix (the automatic environment fix); EnvSuite.hardenedDay; SafetyDept.useAllMethods and requiredMethods are gone.
+export const SCHEMA_REV = 160;
 /** The oldest save that loads: a save below it is refused. */
 export const MIN_SCHEMA_REV = SCHEMA_REV;
 /** What the player is told when a save is older than MIN_SCHEMA_REV. */

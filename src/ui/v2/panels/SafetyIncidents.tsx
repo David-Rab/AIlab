@@ -4,15 +4,13 @@
 // disclosure policy. Reads believed, measured and
 // fact readouts only (readoutsIncidents.ts, responses.ts); never an incident's true source.
 import { useState, type ReactNode } from 'react';
-import { Ban, ChevronDown, ChevronUp, CircleDot, FlaskConical, Hammer, History, Loader, Lock, Megaphone, Search, Shield, Siren } from 'lucide-react';
+import { ChevronDown, ChevronUp, CircleDot, Hammer, History, Loader, Megaphone, Search, Siren } from 'lucide-react';
 import {
   DEEP_LOOK, DISCLOSURE_LABEL, DISCLOSURE_POLICIES, dateOf, disclosurePolicy,
-  fmtDate, incidentView, lookRows, mustReport, publicTimerRules, responseOptions, versionById, willDisclose,
+  fmtDate, incidentView, lookRows, mustReport, publicTimerRules, versionById, willDisclose,
 } from '../../../engine/v2';
-import { CONTROL_SETTINGS, LOCKDOWN_SLOWDOWN, controlOn, labControlSetting, lockdownOnDep } from '../../../engine/v2/safety/safeguards';
-import { methodChoice, restrictTargets } from '../../../engine/v2/safety/responses';
-import type { GameStateV2, IncidentGroup, IncidentView, LookRow, ResponseKind, TraitId } from '../../../engine/v2';
-import { TECHNIQUE_BY_ID } from '../../../data/v2/techniques';
+import { RL_FAMILY_LABEL } from '../../../data/v2/suites';
+import type { GameStateV2, IncidentGroup, IncidentView, LookRow, TraitId } from '../../../engine/v2';
 import { TRAIT_BY_ID } from '../../../data/v2/traits';
 import { ActBtn, Limit, Term, Tip, TipCard } from '../ui';
 import { Ref } from '../kit';
@@ -145,12 +143,12 @@ function Timeline({ s, iv, pickName }: { s: GameStateV2; iv: IncidentView; pickN
 
 // ───────── groups and responses ─────────
 
+/** Traits whose apparent cause is a training signal (an exploitable environment, grader or reward model). */
+const SIGNAL_TRAITS: readonly string[] = ['RH', 'TGAME', 'PROXY'];
 const CAUSE_SHORT: Record<string, [string, string]> = {
   trait: ['a trait in this model', '(a guess until a case confirms it)'],
   signal: ['a training signal', '(an exploitable grader or environment)'],
-  unknown: ['unknown', '(a case can name it; contain meanwhile)'],
-  misuse: ['misuse by a user', '(restrict the product)'],
-  foothold: ['a located foothold', '(remove it on Safeguards)'],
+  misuse: ['misuse by a user', '(a product guard stops it)'],
 };
 
 function Groups({ s, iv }: { s: GameStateV2; iv: IncidentView }) {
@@ -191,56 +189,18 @@ function RespRow({ icon: I, what, pre, children, test }: { icon: typeof Search; 
     </div>
   );
 }
-const OnChip = ({ children = 'on' }: { children?: ReactNode }) => <span className="sfc-on"><Shield size={11} /> {children}</span>;
 
 function GroupCard({ s, g }: { s: GameStateV2; g: IncidentGroup }) {
   const [list, setList] = useState(false);
-  const v = versionById(s, g.versionId);
   const incs = s.player.safety.incidents.filter((i) => g.ids.includes(i.id));
-  const openIncs = incs.filter((i) => i.status === 'open');
-  const last = openIncs[openIncs.length - 1];
-  const opt = v ? responseOptions(s, v, last) : undefined;
-  const cause = CAUSE_SHORT[opt?.cause ?? 'unknown'];
-  const trait = g.apparent !== 'misuse' ? (g.apparent as TraitId) : undefined;
+  const cause = CAUSE_SHORT[g.apparent === 'misuse' ? 'misuse' : SIGNAL_TRAITS.includes(g.apparent) ? 'signal' : 'trait'];
   const span = g.first === g.last ? short(s, g.first) : g.days.length === 2 ? `${short(s, g.first)}, ${short(s, g.last)}` : `${short(s, g.first)} – ${short(s, g.last)}`;
-  const resp: ReactNode[] = [];
-  if (v && g.open > 0 && opt) {
-    const P = (kind: ResponseKind, label: string) => <ActBtn id="safety.respond" testId={`safety.respond.${kind}`} params={{ kind, versionId: v.id, ...(trait ? { trait } : {}) }} label={label} />;
-    const internal = s.player.deployments.filter((d) => d.versionId === v.id && d.channel === 'internal' && d.status === 'live');
-    // Mockup order: contain first (lockdown), then fixes for later (method, roll back), then product and control layers.
-    const ORDER: ResponseKind[] = ['addLockdown', 'addMethod', 'patchSignal', 'restrictContext', 'addControl', 'removeFoothold'];
-    for (const k of [...opt.kinds].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b))) {
-      if (k === 'addLockdown') {
-        if (!internal.length) continue;
-        const on = internal.some((d) => lockdownOnDep(s, d));
-        resp.push(<RespRow key={k} icon={Lock} test={k} what={<><Term id="commsLockdown">Comms lockdown</Term> on its AI staff</>} pre={<Tip content={() => <TipCard title={<Term id="commsLockdown">Comms lockdown</Term>} rows={[{ label: 'Covering for each other', value: '×0.5' }, { label: <Term id="controlTax">Slowdown</Term>, value: F.pct(LOCKDOWN_SLOWDOWN) }]}>Locks the shared memory of its AI staff.</TipCard>}><span>copies cover for each other half as much · slowdown {F.pct(LOCKDOWN_SLOWDOWN)} of AI staff work</span></Tip>}>
-          {on ? <OnChip /> : P(k, 'Add')}
-        </RespRow>);
-      } else if (k === 'addMethod' && trait) {
-        const m = methodChoice(s, trait);
-        const req = !!m && (s.player.safety.requiredMethods ?? []).includes(m);
-        const held = !!s.player.safety.framework?.holds.some((h) => h.target === 'training');
-        resp.push(<RespRow key={k} icon={FlaskConical} test={k} what={m ? <>Add <Term id="safetyMethod">{TECHNIQUE_BY_ID[m]?.name ?? 'a method'}</Term> to later runs</> : <>Add a <Term id="safetyMethod">method</Term> to later runs</>} pre={m ? `shows in the next run's predicted beliefs${held ? ' · frontier training is held now' : ''}` : `no owned method acts on ${tname(trait).toLowerCase()}`}>
-          {!m ? <span /> : req ? <OnChip>in every plan</OnChip> : P(k, 'Add')}
-        </RespRow>);
-      } else if (k === 'restrictContext') {
-        if (!restrictTargets(s, v).length) continue;
-        resp.push(<RespRow key={k} icon={Ban} test={k} what="Restrict its products" pre="usage, revenue and misuse reach ×0.3">{P(k, 'Restrict')}</RespRow>);
-      } else if (k === 'addControl') {
-        const on = s.player.deployments.some((d) => d.versionId === v.id && d.status !== 'withdrawn' && controlOn(s, d));
-        const set = CONTROL_SETTINGS[labControlSetting(s)];
-        resp.push(<RespRow key={k} icon={Shield} test={k} what={<Term id="controlLayer">Control protocol</Term>} pre={on ? `${set.label.toLowerCase()} · already on` : `${set.label.toLowerCase()}: blocks risky actions; acts slipping past monitors ×0.45`}>
-          {on ? <OnChip /> : P(k, 'Add')}
-        </RespRow>);
-      } else if (k === 'patchSignal') {
-        resp.push(<RespRow key={k} icon={Hammer} test={k} what={<Term id="suiteHarden">Harden environments</Term>} pre={<>cuts the loopholes in that environment family for every later run · Training › Environments <Limit id="response.hardenFloor">each pass cuts less; some loopholes stay</Limit></>}>
-          {P(k, 'Harden')}
-        </RespRow>);
-      } else if (k === 'removeFoothold') {
-        resp.push(<RespRow key={k} icon={Shield} test={k} what={<Term id="footholdLocated">A located foothold</Term>} pre="remove it where it is listed"><Ref id="foothold" to={{ panel: 'safety', tab: 'safeguards', anchor: 'footholds' }}>Footholds</Ref></RespRow>);
-      }
-    }
-  }
+  const fixed = incs.flatMap((i) => (i.fix?.family ? [RL_FAMILY_LABEL[i.fix.family]] : []));
+  const fixLine = fixed.length ? (
+    <RespRow icon={Hammer} test="envFix" what={<Term id="suiteHarden">Environments hardened automatically</Term>} pre={<>{[...new Set(fixed)].join(', ')} · every later run trains on fewer loopholes <Limit id="response.hardenFloor">each pass cuts less; some loopholes stay</Limit></>}>
+      <Ref id="suiteHarden" to={{ panel: 'blueprint', tab: 'suites' }}>Environments</Ref>
+    </RespRow>
+  ) : null;
   return (
     <div className="card2 sfc-grp" data-group={g.key}>
       <div className="sfc-grp-hd">
@@ -254,7 +214,7 @@ function GroupCard({ s, g }: { s: GameStateV2; g: IncidentGroup }) {
         <Ref id="actTable" to={RISKS}>act row</Ref>
       </div>
       <div className="sfc-cause small"><span className="t2"><Term id="apparentCause">Apparent cause</Term>:</span> <b className="w">{cause[0]}</b> <span className="t3">{cause[1]}</span></div>
-      {resp}
+      {fixLine}
       <button className="sfc-list-btn small" data-test={`inc-list.${g.key}`} onClick={() => setList(!list)}>{list ? <ChevronUp size={12} /> : <ChevronDown size={12} />} {g.total} incident{g.total > 1 ? 's' : ''}: dates and disclosure</button>
       {list && <div className="sfc-list">{[...incs].reverse().map((i) => <IncidentLine key={i.id} s={s} id={i.id} />)}</div>}
     </div>
@@ -275,7 +235,7 @@ function IncidentLine({ s, id }: { s: GameStateV2; id: string }) {
       <span className="sfc-dot sm" style={{ background: SC[inc.severity - 1] }} />
       <span className="t2">{short(s, inc.day)}</span>
       <Term id="severity">{SEV[inc.severity - 1]}</Term>
-      <span className="t3">{inc.status === 'leaked' ? 'went public' : inc.status}{inc.responses.length ? ` · ${inc.responses.length} response${inc.responses.length > 1 ? 's' : ''}` : ''}</span>
+      <span className="t3">{inc.status === 'leaked' ? 'went public' : inc.status}</span>
       {inc.publicTimerDays !== undefined && live && <Limit id="incident.publicTimer" tone="bind">public in {F.days(inc.publicTimerDays)}{pr.raise ? ' · report within 3 days (NY law)' : pr.sb53 ? ' · report within 15 days (California law)' : ''}</Limit>}
       <span className="sp" />
       {!pub && <span className="t3" data-test="inc-disclosure">{inc.disclose ? `your choice: ${inc.disclose === 'yes' ? 'disclose' : 'withhold'}` : yes ? 'reported by policy' : 'not reported'}{must ? <> · <Term id="mustReport">must report</Term></> : ''}</span>}

@@ -8,7 +8,7 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { Bot, Boxes, Check, Filter, Megaphone, OctagonPause, Pencil, ScrollText, Shield } from 'lucide-react';
 import {
-  controlReadout, controlSettingPreviews, footholdView, frameworkRuleRows, lockdownPreview, productGuardRows, safetyView, staffGuards,
+  controlReadout, controlSettingPreviews, footholdView, frameworkRuleRows, productGuardRows, safetyView, staffGuards,
   staffJobRows, stopSteps, stopStoryAct, versionById,
 } from '../../../engine/v2';
 import type { FrameworkRuleRow, GameStateV2, ProductGuardRow, SafeguardPreview, StaffGuards, StaffJobRow, StopSpread } from '../../../engine/v2';
@@ -147,7 +147,6 @@ function GridCard({ s, jobs, sg, prods, onControl, onProduct }: { s: GameStateV2
               </Tip>
             ) : (
               <Cell className="tall" sub={need.has('control') ? <span className="warn">your framework needs one</span> : 'none'}>
-                {cr.versionId && <ActBtn id="safety.respond" testId="control-add" params={{ kind: 'addControl', versionId: sg.depVersionId ?? cr.versionId }} label="Add" />}
               </Cell>
             )}
           </div>
@@ -162,9 +161,9 @@ function GridCard({ s, jobs, sg, prods, onControl, onProduct }: { s: GameStateV2
           </div>
           <div style={{ gridColumn: 5, ...span, display: 'flex' }}>
             {sg.lockdown ? (
-              <Cell on className="tall" sub={<span className="row-i">copies cover half as much {cr.versionId && <ActBtn id="safety.respond" testId="lockdown-remove" params={{ kind: 'removeLockdown', versionId: cr.versionId }} label="Lift" />}</span>}><Term id="commsLockdown">Comms lockdown</Term></Cell>
+              <Cell on className="tall" sub={<span className="row-i">copies cover half as much</span>}><Term id="commsLockdown">Comms lockdown</Term></Cell>
             ) : lockOk && cr.versionId ? (
-              <Cell className="tall" sub="no lockdown"><ActBtn id="safety.respond" testId="lockdown-add" params={{ kind: 'addLockdown', versionId: cr.versionId }} label="Add lockdown" /></Cell>
+              <Cell className="tall" sub="no lockdown" />
             ) : <Cell className="tall" />}
           </div>
           <div style={{ gridColumn: 6, ...span, display: 'flex' }}><Cell className="tall" /></div>
@@ -195,8 +194,8 @@ function ProductRow({ s, p, onEdit }: { s: GameStateV2; p: ProductGuardRow; onEd
       {p.control ? <Cell on sub="on these products">{p.control}</Cell> : <Cell />}
       <Cell />
       {p.restricted
-        ? <Cell on sub={<span className="row-i">usage ×0.3 <ActBtn id="safety.respond" testId="restrict-lift" params={{ kind: 'liftRestriction', versionId: p.modelId }} label="Lift" /></span>}>Restricted context</Cell>
-        : <Cell sub={<ActBtn id="safety.respond" testId="restrict-add" params={{ kind: 'restrictContext', versionId: p.modelId }} label="Restrict" />} />}
+        ? <Cell on sub={<span className="row-i">usage ×0.3</span>}>Restricted context</Cell>
+        : <Cell />}
       <Tip as="div" className="sfs-cw" content={() => <TipCard title={<Term id="safeguards">Product safeguards</Term>} value={MISUSE_WORD[p.filter]} footer="Click to change the level, the monitor or buyer checks (KYC).">Misuse protection on these products: higher levels block more bio and cyber misuse.</TipCard>}>
         <Cell on onClick={onEdit} test="product-guards-edit" sub={<span className="row-i">{MISUSE_SUB[p.filter]}{d && !packageBlock(s, d) && <PackageRow s={s} depId={d.id} testId={`package.${d.id}`} />}</span>}>{MISUSE_WORD[p.filter]}{req && <ReqMark what="misuse safeguards" />}</Cell>
       </Tip>
@@ -228,12 +227,6 @@ function StepsCard({ s, id, sg, name, onControl }: { s: GameStateV2; id?: string
       out.push({ key: `control.${p.setting}`, label: <><Term id="controlLayer">Control protocol</Term>: {p.label.toLowerCase()}{p.locked ? <span className="t3"> · {p.locked.replace(/^Needs/, 'needs')}</span> : ''}</>, p, cost: `slowdown ${F.pct(p.slowdown.before)} → ${F.pct(p.slowdown.after)}`,
         btn: p.locked ? <button className="btn btn-sm" data-test={`lever-compare.${p.setting}`} onClick={onControl}>Compare</button> : <ActBtn id="safety.controlSetting" testId={`lever-control.${p.setting}`} params={{ setting: p.setting }} label="Apply" /> });
     }
-    if (!sg.control) {
-      const p = cs.find((x) => x.setting === 'defer10');
-      if (p) out.push({ key: 'control', label: <>Add <Term id="controlLayer">control protocol</Term> (defer 10% to trusted)</>, p, cost: `slowdown ${F.pct(p.slowdown.before)} → ${F.pct(p.slowdown.after)} · +${F.h100e(p.computeH100e.after)} H100e`, btn: <ActBtn id="safety.respond" testId="lever-control-add" params={{ kind: 'addControl', versionId: sg.depVersionId ?? '' }} label="Apply" /> });
-    }
-    const l = lockdownPreview(s, id, act);
-    if (l) out.push({ key: 'lockdown', label: <>Add <Term id="commsLockdown">comms lockdown</Term></>, p: l, cost: `slowdown ${F.pct(l.slowdown.before)} → ${F.pct(l.slowdown.after)}`, btn: <ActBtn id="safety.respond" testId="lever-lockdown" params={{ kind: 'addLockdown', versionId: controlReadout(s).versionId ?? '' }} label="Apply" /> });
     return out;
   }, [s, store.version, id, act, t, sg.control, sg.depVersionId, onControl]);
   if (!t || !st) return <div className="card2 sfs-steps" data-home="stopSteps"><div className="sfs-hd"><span className="sfs-ttl"><Filter size={16} /> <span><Term id="actOversight">Stop rate</Term>, step by step</span></span></div><div className="sfs-none">{name || 'This model'} does no AI staff work: its products&apos; stop rates are in the grid above.</div></div>;
@@ -350,8 +343,6 @@ function ControlDrawer({ s, id, sg }: { s: GameStateV2; id?: string; sg: StaffGu
       <div className="sfs-dfoot row-i">
         <span className="t3">Runs at: {sg.control ? sg.control.label : 'off'}. Applies at once; Risks and the header update with it.</span><span className="sp" />
         {sg.control && view.setting !== 'off' && !view.current && !view.locked && <ActBtn id="safety.controlSetting" testId={`control-switch.${view.setting}`} params={{ setting: view.setting }} label={`Switch to ${view.label.toLowerCase()}`} primary />}
-        {sg.control && cr.layerVersionId && <ActBtn id="safety.respond" testId="control-remove" params={{ kind: 'removeControl', versionId: cr.layerVersionId }} label="Remove control protocol" primary={view.setting === 'off'} />}
-        {!sg.control && cr.versionId && <ActBtn id="safety.respond" testId="control-add-drawer" params={{ kind: 'addControl', versionId: sg.depVersionId ?? cr.versionId }} label="Add control protocol" primary />}
       </div>
     </>
   );

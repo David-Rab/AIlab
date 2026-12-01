@@ -29,7 +29,7 @@ function whereOf(s: GameStateV2, inc: Incident): string {
 }
 
 /** One incident as the timeline shows it. */
-export interface IncidentDot { id: string; day: number; versionId: string; model: string; apparent: Incident['apparent']; severity: Incident['severity']; word: SevWord; status: Incident['status']; open: boolean; wentPublic: boolean; where: string; picked: boolean; publicTimerDays?: number; responses: Incident['responses'] }
+export interface IncidentDot { id: string; day: number; versionId: string; model: string; apparent: Incident['apparent']; severity: Incident['severity']; word: SevWord; status: Incident['status']; open: boolean; wentPublic: boolean; where: string; picked: boolean; publicTimerDays?: number; fix?: Incident['fix'] }
 /** Incidents of one model and one apparent cause. */
 export interface IncidentGroup {
   key: string; versionId: string; model: string; apparent: Incident['apparent']; act: string; trait: string; where: string[];
@@ -56,7 +56,7 @@ export function incidentView(s: GameStateV2, pickId?: string): IncidentView {
   const dots: IncidentDot[] = incs.map((i) => ({
     id: i.id, day: i.day, versionId: i.versionId, model: name(i.versionId), apparent: i.apparent, severity: i.severity, word: sevWord(i.severity),
     status: i.status, open: isOpen(i), wentPublic: i.status === 'leaked', where: whereOf(s, i), picked: i.versionId === pickId,
-    ...(i.publicTimerDays !== undefined ? { publicTimerDays: i.publicTimerDays } : {}), responses: i.responses,
+    ...(i.publicTimerDays !== undefined ? { publicTimerDays: i.publicTimerDays } : {}), ...(i.fix ? { fix: i.fix } : {}),
   }));
   const lanesM = new Map<string, IncidentLane>();
   for (const d of dots) {

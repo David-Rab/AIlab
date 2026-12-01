@@ -1296,21 +1296,6 @@ async function e11Check(where, plant = false) {
   ok(`E11 ${where}: the risk tooltip shows its parts (would try, stop rate, footholds)`, /Stop rate/.test(await page.evaluate(() => document.querySelector('.tip')?.innerText ?? '')) && /Footholds/.test(await page.evaluate(() => document.querySelector('.tip')?.innerText ?? '')));
   await clearTips();
   await tabTo('safeguards');
-  // Model v3 F6: the control layer has an off switch next to Add control (the response's preview, its effect).
-  await clearTips();
-  if (await page.$('[data-act="control-add"]')) {
-    await page.click('[data-act="control-add"]');
-    await wait(150);
-    const onNow = JSON.parse(await get('(s.player.safety.staff.edits.control ?? "off") !== "off"'));
-    // UB-C: once on, the control cell opens the control protocol drawer, which holds Remove.
-    if (await page.$("[data-test=control-edit]")) { await page.click("[data-test=control-edit]"); await wait(150); }
-    const btn = await page.$('[data-act="control-remove"]');
-    let rtip = '';
-    if (btn) { await page.hover('[data-act="control-remove"]'); await tipUp(); rtip = await page.evaluate(() => document.querySelector('.tip')?.innerText ?? ''); await clearTips(); if (!(await page.$('[data-act="control-remove"]'))) { await page.click('[data-test=control-edit]'); await wait(150); } await page.click('[data-act="control-remove"]'); await wait(150); }
-    const offNow = JSON.parse(await get('(s.player.safety.staff.edits.control ?? "off") === "off"'));
-    ok(`F6 ${where}: Remove control sits in the control protocol drawer, previews the tax saved and the believed danger, and turns the layer off`, onNow && !!btn && /slowdown ends/.test(rtip) && /harmful acts/.test(rtip) && offNow && !!(await page.$('[data-act="control-add"]')), rtip.replace(/\s+/g, ' ').slice(0, 200));
-    if (await page.$("[data-test=sf-drawer-close]")) await page.click("[data-test=sf-drawer-close]");
-  }
   await clearTips();
   await tabTo('safeguards');
   const html = await page.locator('main.center').innerHTML();
@@ -1318,20 +1303,11 @@ async function e11Check(where, plant = false) {
   ok(`E11 ${where}: Footholds lists every known foothold and no hidden one`, !html.includes('FH-E11-HIDDEN') && rows.length === fv.rows.length && fv.rows.every((x) => rows.includes(x.id)), rows.join(','));
   await shot(`e11-${tag}-footholds`);
   if (plant) {
-    // The remove response's preview matches its effect (engineers × days, agents off, compute released).
-    await page.hover('[data-act="foothold-remove.FH-E11-LOC"]');
-    await tipUp();
-    const tip = await page.evaluate(() => document.querySelector('.tip')?.innerText ?? '');
-    await shot(`e11-${tag}-remove-preview`);
-    await clearTips();
-    const day = JSON.parse(await get('s.time.day'));
-    const m = { fte: Number((tip.match(/([\d.]+) staff/) ?? [])[1]), days: Number((tip.match(/engineers for (\d+) d/) ?? [])[1]), off: Number((tip.match(/(\d+) compute\s*days with AI staff off/) ?? [])[1]), gain: /3K compute/.test(tip) };
-    await page.evaluate(() => { window.ai27v2.state.player.safety.agentsOffUntil = -1; window.ai27v2.notify(); });
-    await page.click('[data-act="foothold-remove.FH-E11-LOC"]');
+    // L8: a located foothold is removed by itself (safety/fixes.ts): its row says so and has no button.
+    const note = await page.locator('[data-test="foothold-remove.FH-E11-LOC"]').innerText();
+    ok(`E11 ${where}: a located foothold shows that its removal starts by itself`, /automatically/.test(note) && !(await page.$('[data-act="foothold-remove.FH-E11-LOC"]')), note);
+    await page.evaluate(() => { const s = window.ai27v2.state; const f = s.player.safety.footholds.find((x) => x.id === 'FH-E11-LOC'); f.status = 'removed'; f.removedDay = s.time.day; window.ai27v2.notify(); });
     await wait(150);
-    const f = JSON.parse(await get(`s.player.safety.footholds.find((x) => x.id === 'FH-E11-LOC')`));
-    const off = JSON.parse(await get(`s.player.safety.agentsOffUntil`));
-    ok(`E11 ${where}: Remove's preview matches its effect`, f.status === 'removed' && f.removal?.fte === m.fte && f.removal?.until === day + m.days && off === day + m.off && m.gain, `preview ${JSON.stringify(m)} · effect ${JSON.stringify(f.removal)} off ${off} (day ${day}) · ${tip.replace(/\s+/g, ' ').slice(0, 140)}`);
     ok(`E11 ${where}: a removed foothold moves to the history`, !!(await page.$('[data-foothold="FH-E11-LOC"][data-status=removed]')));
     await shot(`e11-${tag}-footholds-removed`);
   }
@@ -2460,19 +2436,6 @@ for (const x of iaIssues.slice(8, 30)) console.log('     ' + x);
   ok('F6d: a safety node previews its real effect (T-DECEPT: detector; P25 0.5 defence levels)', f6d.g?.unit === 'detector' && f6d.g.amount === 1 && f6d.p25?.unit === 'defence levels' && f6d.p25.amount === 0.5 && !f6d.bad.length, JSON.stringify(f6d));
 }
 
-// F6e: no response preview carries a unitless alignment line. (Targeted training and Disclose were deleted by SR-18,
-// f5b145e0; the responses on offer follow the believed cause, safety/responses.ts CAUSE_RESPONSES.)
-{
-  const f6e = JSON.parse(await get(`(() => {
-    const V = window.ai27v2Views.actionView;
-    const v = s.player.models.versions.find((x) => x.id === s.player.agents.capRoutine.versionId);
-    if (!v) return {};
-    const kinds = ['patchSignal', 'addMethod', 'restrictContext', 'addControl', 'addLockdown'];
-    const bad = kinds.filter((k) => { const p = V(s, 'safety.respond', { kind: k, versionId: v.id }); return [...p.gains, ...p.exposure].some((x) => x.currency === 'alignment' && !x.unit && x.amount !== 0); });
-    return { n: kinds.length, bad };
-  })()`));
-  ok('F6e: no response preview carries a unitless alignment line', f6e.n > 0 && !f6e.bad.length, JSON.stringify(f6e));
-}
 }
 
 if (want('speed4')) {

@@ -1,7 +1,7 @@
 // SR-14 (SAFETY-REDESIGN §2.2 concept 8, §3.4; research-safety SAF-04 / SAF-05 / SAF-06; DECISIONS OD-11): training-time
 // safety METHODS are run-plan options. A post-training run lists the methods it uses in PostDesign.methods; each method's
-// effect applies only if the run lists it (no research line staffing switches anything on). The standing policy "Use all
-// known methods" (SafetyDept.useAllMethods, on by default) fills each new run plan with every owned method.
+// effect applies only if the run lists it (no research line staffing switches anything on). Each new run
+// plan lists every owned method (SPEC-LEVERS §5.1); the player unticks the ones they do not want in the plan.
 // "Train against an instrument" is a method entry `against:<instrument id>` (flagged, never filled by the policy) whose
 // preview says what the mechanism does (safety/traits.ts goodhartTrain): visible trait −70–90%, true trait −20–40%, and
 // the instrument's reliability on the new model falls (a trained-against mark).
@@ -174,15 +174,8 @@ export function ownedMethods(s: GameStateV2): TechniqueId[] {
 export function againstOptions(s: GameStateV2): TechniqueId[] {
   return instruments(s).map((t) => t.id);
 }
-/** The policy "Use all known methods" (on by default). */
-export const methodPolicyOn = (s: GameStateV2) => s.player.safety.useAllMethods !== false;
-/** A new run plan's methods: every owned method with the policy on, else the methods responses required (SR-18,
- *  SafetyDept.requiredMethods; owned only). Never trains against an instrument. */
-export const defaultMethods = (s: GameStateV2): TechniqueId[] => {
-  if (methodPolicyOn(s)) return ownedMethods(s);
-  const owned = new Set(ownedMethods(s));
-  return (s.player.safety.requiredMethods ?? []).filter((m) => owned.has(m));
-};
+/** A new run plan's methods: every owned method (the player unticks in the run plan). Never trains against an instrument. */
+export const defaultMethods = (s: GameStateV2): TechniqueId[] => ownedMethods(s);
 
 /** Parse a params `methods` comma list (undefined → the policy default; '' → none). Unknown or unowned entries drop. */
 export function methodsFromParam(s: GameStateV2, raw: unknown): TechniqueId[] {

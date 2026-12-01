@@ -25,7 +25,7 @@ import { FTE_HOURS_PER_YEAR, INTERNAL_TOKENS_PER_WORK_HOUR } from '../../../data
 import { workContext } from '../departments/workfit';
 import { safetyFleet } from '../safety/agents';
 import { tcoPerH100eYear } from '../production/production';
-import { consumeRunPenalty, pendingRunPenalty } from '../safety/responses';
+import { consumeRunPenalty, pendingRunPenalty } from '../safety/common';
 import { baseSignals, postSignals, runSignals } from '../safety/traits';
 import { suiteExploitMap, suiteFidMap, suiteOf, suiteRlWeights } from './suites';
 import { RL_FAMILY_LABEL } from '../../../data/v2/suites';

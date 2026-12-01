@@ -763,6 +763,8 @@ export interface EnvSuite {
   /** Builds (expert data built in) and hardening passes finished. */
   builds: number;
   hardenings: number;
+  /** Day the last hardening pass finished (the automatic environment fix waits 90 days after it). */
+  hardenedDay?: Day;
 }
 
 export interface RunPrediction {
@@ -1212,14 +1214,10 @@ export interface SafetyDept {
    *  internal model the policy last queued for. Optional on other labs' departments. */
   /** RF-S14: `methods` = the policy also queues each owned method a new internal model has outgrown (absent = off). */
   validation?: { jobs: ValidationJob[]; autoNew: boolean; lastModel: string | null; methods?: boolean };
-  /** SR-14: the policy "Use all known methods" (on by default): new run plans list every owned method. */
-  useAllMethods?: boolean;
   /** SR-10: disagreements between independent instruments' readings (newest last, DISAGREE_CAP kept). */
   disagreements?: Disagreement[];
   /** SR-18: the disclosure policy (default legal minimum, OD-8). */
   disclosure?: DisclosurePolicy;
-  /** SR-18: methods a response added to every later default run plan (the "method for the next run" response). */
-  requiredMethods?: TechniqueId[];
 }
 
 /** SR-10: one reading in a disagreement: instrument kind (InstrumentKind), family, reading, its noise. */
@@ -1482,7 +1480,10 @@ export interface Incident {
   exposure: 'internal' | 'customer' | 'public';
   publicTimerDays?: number; // days until it goes public unless resolved/disclosed
   status: 'open' | 'resolved' | 'disclosed' | 'covered' | 'leaked';
-  responses: ResponseKind[];
+  /** L8: the automatic environment fix this incident asked for (an RH or PROXY incident): the family a hardening pass was
+   *  queued on, or why none was ('floor' = at its floor, 'recent' = one finished in the last 90 days, 'queued' = one is
+   *  queued, 'cash' = not enough cash, 'none' = the model's post-training used no family the lab owns). Absent = not scanned (other causes). */
+  fix?: { family?: RLFamily; skipped?: 'floor' | 'recent' | 'queued' | 'cash' | 'none' };
   /** SR-18: per-incident disclosure override (absent = the lab's disclosure policy). */
   disclose?: 'yes' | 'no';
   /** The day it became public and how: disclosed by the lab, leaked (its timer ran out), or a cover-up exposed. The world
@@ -1490,8 +1491,6 @@ export interface Incident {
   public?: { day: Day; how: 'disclosed' | 'leaked' | 'exposed' };
 }
 
-/** SR-18: incident responses (cause-aware, safety/responses.ts responseOptions). Disclosure is a separate policy. */
-export type ResponseKind = 'patchSignal' | 'addMethod' | 'restrictContext' | 'liftRestriction' | 'addControl' | 'removeControl' | 'addLockdown' | 'removeLockdown' | 'removeFoothold';
 /** SR-18: disclosure policy (OD-8 default 'legal': report what SB 53 / RAISE require, on time). */
 export type DisclosurePolicy = 'legal' | 'full' | 'none';
 

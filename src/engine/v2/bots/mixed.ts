@@ -59,19 +59,6 @@ export function makeMixedBot(S: MixedBotSettings = DEFAULT_MIXED): BotPolicy {
         s.flags['mixed:lottery'] = S.lottery.indexOf(S.lottery.reduce((a, b) => (posteriorMean(s, b) > posteriorMean(s, a) ? b : a)));
       }
       staffLines(s, api, mixedLines(s));
-      // Respond to red flags with the cause-aware responses (an environment fix for a signal trait, a method for later runs otherwise), never retrain-against (tool upkeep is the safety research
-      // engineers' job since R8).
-      if (every(s, 30, 11)) {
-        const iv = internalVersion(s);
-        if (iv) {
-          for (const t of S.redFlags) {
-            const b = s.player.safety.models[iv.id].beliefs[t];
-            if (!b || b.est <= S.redFlagThresholds[0] || b.clarity <= S.redFlagThresholds[1]) continue;
-            tryAct(s, api, 'safety.respond', { kind: 'patchSignal', versionId: iv.id, trait: t });
-            tryAct(s, api, 'safety.respond', { kind: 'addMethod', versionId: iv.id, trait: t });
-          }
-        }
-      }
       refPlay(s, api, MIXED_PLAY);
       // Reference compute and one strategic deal; prudent (no new capex under 4 quarters of runway).
       financeAutopilot(s, S.autopilot);
