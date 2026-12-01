@@ -33,7 +33,6 @@ import { TRAITS_V2 } from '../../../data/v2/traits';
 import { PROJECT_BY_ID } from '../../../data/v2/tree';
 import type { AgendaId } from '../types';
 import { believedEfficacy } from './common';
-import { UMODE_BY_ID } from '../../../data/v2/umodes';
 import { WORK_TYPES, type WorkTypeId } from '../../../data/v2/workTypes';
 import { hash32 } from '../core/rng';
 import { internalFleets } from '../departments/agents';
@@ -43,7 +42,6 @@ import { clamp01, flagNum, setFlag, versionById } from './common';
 import { actCapability, autonomyOf, dispositionOf, drawSeverity, internalOversight, recordInternalIncident, siteOf } from './incidents';
 import { containment } from './techniques';
 import { versionOom } from './oversight';
-import { uModeContainMult } from './umodes';
 import { safetyAgentVersion, safetyFleet } from './agents';
 import { spotCatch } from './workPackage';
 import { ACT_FOOTHOLD, backdoorReach, footholdFromAct, footholdsOf, lineageOf, sweepOnCaught } from './footholds';
@@ -69,7 +67,7 @@ export interface CovertTerms {
   sev: number;
 }
 
-/** Disposition x of an act in model v (clamped weighted sum of its traits; E2's sab adds U-mode sabotage) and the trait
+/** Disposition x of an act in model v (clamped weighted sum of its traits) and the trait
  *  that carries most of it. */
 export function covertDisposition(v: ModelVersion, def: CovertActDef): { x: number; apparent: TraitId } {
   let x = 0;
@@ -80,15 +78,14 @@ export function covertDisposition(v: ModelVersion, def: CovertActDef): { x: numb
     x += c;
     if (c > best) { best = c; apparent = t; }
   }
-  if (def.umodeSab) for (const u of v.uModes) x += UMODE_BY_ID[u]?.effect.sab ?? 0;
   return { x: clamp01(x), apparent };
 }
 
-/** Containment on model v's internal work (AG07 control layer × the best contain tool, U19): blocks every act. */
+/** Containment on model v's internal work (AG07 control layer × the best contain tool): blocks every act. */
 function internalContain(s: GameStateV2, v: ModelVersion): number {
   const dep = s.player.deployments.find((d) => d.channel === 'internal' && d.versionId === v.id && d.status !== 'withdrawn')
     ?? s.player.deployments.find((d) => d.channel === 'internal' && d.status !== 'withdrawn');
-  return dep ? containment(s, versionOom(s, v), !!controlOn(dep), false, uModeContainMult(v.uModes)) : 0;
+  return dep ? containment(s, versionOom(s, v), !!controlOn(dep), false) : 0;
 }
 
 /**

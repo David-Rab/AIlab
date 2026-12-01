@@ -72,11 +72,11 @@ function targetIncident(s: GameStateV2, inv: Investigation): Incident | undefine
   return s.player.safety.incidents.find((i) => i.id === id);
 }
 
-/** Traits the case looks at: the target trait, the incident's apparent trait, or (unexplained) the critical set. */
+/** Traits the case looks at: the target trait, the incident's apparent trait, or (misuse) the critical set. */
 function targetTraits(s: GameStateV2, inv: Investigation): TraitId[] {
   if (inv.target.kind === 'trait') return [inv.target.trait];
   const inc = targetIncident(s, inv);
-  if (inc && inc.apparent !== 'unexplained' && inc.apparent !== 'misuse') return [inc.apparent];
+  if (inc && inc.apparent !== 'misuse') return [inc.apparent];
   return CRITICAL_TRAITS;
 }
 
@@ -252,9 +252,8 @@ export function resolveInvestigation(s: GameStateV2, ctx: SystemCtx, inv: Invest
     outcome = rng.chance(0.5) ? 'benign' : 'inconclusive';
   } else {
     const rev = revealable(s, inv, v);
-    const incU = inc && typeof inc.trueSource === 'string' && inc.trueSource.startsWith('U') ? (inc.trueSource as UModeId) : undefined;
-    const pick = incU && rev.includes(incU) ? incU : rev[0];
-    if (pick && rng.chance(0.5 * c * (incU === pick ? 1.5 : 1))) {
+    const pick = rev[0];
+    if (pick && rng.chance(0.5 * c)) {
       outcome = 'discovery';
       uMode = pick;
     } else {
@@ -284,7 +283,6 @@ export function resolveInvestigation(s: GameStateV2, ctx: SystemCtx, inv: Invest
     const sdC = Math.min(b?.sd ?? 0.35, 0.05 + 0.1 * (1 - c));
     v.beliefs[k] = { est, sd: sdC, clarity: 0, lastObsDay: ctx.day, evidence: withEvidence(b?.evidence, { day: ctx.day, source: 'case', reading: est, noise: sdC }) };
     v.beliefs[k].clarity = Math.max(0, 1 - v.beliefs[k].sd / 0.35);
-    if (inc && inc.apparent === 'unexplained') inc.apparent = k;
   } else if (outcome === 'benign' || outcome === 'falseAlarm') {
     // The player is told it's nothing: belief pulled down (wrong if corrupted).
     const b = v.beliefs[k];

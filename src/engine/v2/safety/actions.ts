@@ -100,11 +100,11 @@ const INVESTIGATE: ActionDef = {
     const inc = str(p, 'incidentId') ? s.player.safety.incidents.find((i) => i.id === str(p, 'incidentId')) : undefined;
     const t = defaultTarget(s);
     const versionId = inc?.versionId ?? str(p, 'versionId') ?? t?.versionId ?? '';
-    const unexplained = !!inc && (inc.apparent === 'unexplained' || inc.apparent === 'misuse');
-    const trait = isTrait(str(p, 'trait')) ? (str(p, 'trait') as TraitId) : inc && !unexplained ? (inc.apparent as TraitId) : t?.trait ?? 'SCHEME';
-    // F6e: the case's real terms (investigations.ts): its traits (the critical set for an unexplained incident), its
+    const misuse = inc?.apparent === 'misuse';
+    const trait = isTrait(str(p, 'trait')) ? (str(p, 'trait') as TraitId) : inc && !misuse ? (inc.apparent as TraitId) : t?.trait ?? 'SCHEME';
+    // F6e: the case's real terms (investigations.ts): its traits (the critical set for a misuse incident), its
     // tools (the chosen ones, else every unlocked detector covering them), its compute share of the safety pool.
-    const traits = unexplained ? [...CRITICAL_TRAITS] : [trait];
+    const traits = misuse ? [...CRITICAL_TRAITS] : [trait];
     const cs = clamp01(num(p, 'computeShare') ?? 0.05);
     const ids = str(p, 'tools')?.split(',').filter(Boolean);
     const tools = (ids?.length ? ids : defaultTools(s, traits)).map((id) => s.player.safety.techniques[id]).filter((x): x is TechniqueState => !!x?.unlocked);
@@ -115,7 +115,7 @@ const INVESTIGATE: ActionDef = {
     // verifiability), the odds resolveInvestigation draws.
     const ai = safetyLabour(s).exp.A;
     const pc = ai > 0.005 ? corruptOdds(believedSabotage(s, ai, believedCaseThreat(s, versionId, traits)), tools) : 0;
-    const on = unexplained ? 'the critical traits (unexplained incident)' : TRAIT_BY_ID[trait]?.name ?? trait;
+    const on = misuse ? 'the critical traits (misuse incident)' : TRAIT_BY_ID[trait]?.name ?? trait;
     return {
       costs: [
         { currency: 'staffTime', amount: fte, target: `safety research engineers until its work is done (≤ ${INV_MAX_DAYS} d; before validation jobs in the default order)` },

@@ -58,7 +58,7 @@ export function sampleSeries(s: GameStateV2) {
   (S.aiWork ??= []).push(r4(automationShare(s, 'US')));
   (S.aiIncome ??= []).push(r4(s.world.aiIncomeShare));
   (S.robots ??= []).push(Math.round(s.world.robots.prodPerYear / 12));
-  S.misTrue.push(r3(v ? misalignment(v.traitsTrue, v.uModes) : 0));
+  S.misTrue.push(r3(v ? misalignment(v.traitsTrue) : 0));
   S.misEst.push(r3(v ? misalignmentEstimate(v) : 0));
 }
 

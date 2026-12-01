@@ -45,7 +45,8 @@ import { startExpertAssets, startSuites } from '../models/suites';
 import { initialSafetyDept } from '../safety/agendas';
 import { frameworkHighL } from '../../../data/v2/framework';
 import { initialSecurity } from '../security/security';
-import { drawLineageUModes, sampleHidden } from '../world/hidden';
+import { sampleHidden } from '../world/hidden';
+import { drawLineageUModes } from '../safety/umodes';
 import { initSectorStart, initialWorld } from '../worldfx/sectors';
 import { initChatShare } from '../worldfx/mix';
 import type {
@@ -161,7 +162,7 @@ function buildPlayer(rng: Rng, s: Pick<GameStateV2, 'setup' | 'hidden'>, startDa
   const Lg = levelOfG(w, G0);
   const domains = domainsOf(w, G0, build);
   const lineage = 'L-player-1';
-  const uModes = drawLineageUModes(rng, hidden, false);
+  const uModes = drawLineageUModes(rng, false);
   const beliefs = {} as Record<TraitId, TraitBelief>;
   const masks = {} as Record<TraitId, Partial<Record<ToolFamily, number>>>;
   for (const t of TRAIT_IDS) {
@@ -356,7 +357,7 @@ export function newGame(setupIn: SetupV2): GameStateV2 {
     capital: initialCapital(rSector),
     world: initialWorld(labIds),
     labour: initialLabour({ rng: rngState, hidden }, player),
-    knowledge: { publishedFindings: [], revealedUModes: [], openWeightsG: openGs.length ? Math.max(...openGs) : g0 - 1.2 /* was 1 progress-year */ },
+    knowledge: { publishedFindings: [], openWeightsG: openGs.length ? Math.max(...openGs) : g0 - 1.2 /* was 1 progress-year */ },
     events: { pending: [], fired: {}, director: { tension: 0, lastCrisisDay: -999, quietUntil: 0, concurrentCrises: 0 }, requests: [] },
     rivalIncidents: [],
     endingProgress: { retired: false, overtakenDays: {} },

@@ -118,7 +118,7 @@ export function sarRead(s: GameStateV2): SarRead {
   const iv0 = internalVersion(s);
   const rigged = Object.values(s.player.safety.techniques).filter((t) => t.falseValidated && t.unlocked).length;
   const sandbagged = flagNum(s, 'covert.SAFSAB.sandbagged');
-  return { u: u.U, margin: u.margin, trueGap: r2(tu.U - tu.L), marginLatent: ul.margin, trueGapLatent: r2(tl.U - tl.L), uLo: band.lo, uHi: band.hi, uTrue: r2(tu.U), rigged, sandbagged, caught: flagNum(s, 'covert.SAFSAB.caught'), misBel: iv0 ? misalignmentEstimate(iv0) : 0, misTrue: iv0 ? misalignment(iv0.traitsTrue, iv0.uModes) : 0 };
+  return { u: u.U, margin: u.margin, trueGap: r2(tu.U - tu.L), marginLatent: ul.margin, trueGapLatent: r2(tl.U - tl.L), uLo: band.lo, uHi: band.hi, uTrue: r2(tu.U), rigged, sandbagged, caught: flagNum(s, 'covert.SAFSAB.caught'), misBel: iv0 ? misalignmentEstimate(iv0) : 0, misTrue: iv0 ? misalignment(iv0.traitsTrue) : 0 };
 }
 
 /** Play a real game with `bot` (endings skipped) until the player's SAR or ASI (or day `maxDay`). `observe` sees the
@@ -154,7 +154,7 @@ function playGame(bot: BotPolicy, seed: number, stopAt: 'asi' | 'sar', alignment
   }
   inspect?.(s);
   const v = bestPlayerVersion(s);
-  const mis = v ? misalignment(v.traitsTrue, v.uModes) : 0;
+  const mis = v ? misalignment(v.traitsTrue) : 0;
   return { mis, pmis: pMis(s, mis), uAtSar, lAtSar, ...(sar ? { sar } : {}), minMarginToSar: minMargin, asiDay: s.player.milestoneDays[6], jsonOk: validateJson(s.player.safety).length === 0 && validateJson(s.player.models).length === 0 };
 }
 export interface VersionRec {
@@ -212,7 +212,7 @@ function ratesObserver(s0: GameStateV2) {
         let pi = -1; // -1: not a post run (JSON has no NaN)
         let antiScheme = false;
         if (isPost && parent) {
-          const env = playerEnv(s, parent.traitsTrue, postSignals(s, v.design), OMEGA_KIND.post, v.design, 'L-probe', parent.uModes, { ...v, traitsTrue: parent.traitsTrue, masks: parent.masks });
+          const env = playerEnv(s, parent.traitsTrue, postSignals(s, v.design), OMEGA_KIND.post, v.design, 'L-probe', { ...v, traitsTrue: parent.traitsTrue, masks: parent.masks });
           env.omegaSafety = OMEGA_KIND.post;
           pi = persistence(env, parent.traitsTrue, 'SCHEME');
           antiScheme = (env.removal.SCHEME ?? 0) >= ANTISCHEME_REMOVAL - 1e-9;
@@ -221,7 +221,7 @@ function ratesObserver(s0: GameStateV2) {
         versions.push({
           day: v.day, Lg: v.Lg, rsch: v.domains.RSCH, kind: isPost ? 'post' : v.variant, rho, hW, hMax: Math.max(0, ...fams.map((f) => hr[f] ?? 0)),
           hGeneric: gen.length ? mean(gen.map((f) => hr[f] ?? 0)) : -1, hMl: hr.mlResearch ?? -1,
-          gate: afCapGate(v.G), ea: t.EA, af: t.AF, scheme: t.SCHEME, sand: t.SAND, persona: t.PERSONA, rh: t.RH, mis: misalignment(t, v.uModes),
+          gate: afCapGate(v.G), ea: t.EA, af: t.AF, scheme: t.SCHEME, sand: t.SAND, persona: t.PERSONA, rh: t.RH, mis: misalignment(t),
           sab: mdSabotage(s, v), pi, antiScheme,
         });
       }
@@ -229,7 +229,7 @@ function ratesObserver(s0: GameStateV2) {
     },
     done(s: GameStateV2): RefRec {
       const best = bestPlayerVersion(s);
-      const mis = best ? misalignment(best.traitsTrue, best.uModes) : 0;
+      const mis = best ? misalignment(best.traitsTrue) : 0;
       return { versions, ea2026, af2026, af2026BB, penBB2026, eaStart, eaAsi: best?.traitsTrue.EA ?? -1, afAsi: best?.traitsTrue.AF ?? -1, mis, pmis: pMis(s, mis), asiDay: s.player.milestoneDays[6] };
     },
   };

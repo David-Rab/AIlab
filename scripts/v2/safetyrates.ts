@@ -8,7 +8,7 @@
 // and live in the registry (balance/targets.ts), not here.
 // Cost: one newGame and ~15 trait steps on the typical world (estimates/safety.ts), no game, no tick (< 1 CPU-s). Tier: quick, full.
 import { itemTerms } from '../../src/engine/v2/safety/covert';
-import { misalignment, removalShare } from '../../src/engine/v2/safety/traits';
+import { CRYSTAL_AT, misalignment, removalShare } from '../../src/engine/v2/safety/traits';
 import { REFERENCE_POST } from '../../src/data/v2/runDesign';
 import { WORK_TYPES } from '../../src/data/v2/workTypes';
 import type { TraitVector } from '../../src/engine/v2/types';
@@ -44,12 +44,12 @@ check(p.piNoHeal >= p.piStd, 'persistence without AG18 healing is not lower than
 // F3: a distilled student (a new network) carries less of the teacher's AF than the teacher has, and no less than the control.
 check(p.afStudent < p.afTeacher && p.afStudent >= p.afStudentCtrl, 'a distilled student carries less AF than its teacher and not less than the control student', `control ${f3(p.afStudentCtrl)} ≤ student ${f3(p.afStudent)} < teacher ${f3(p.afTeacher)}`);
 
-// Identity: crystallisation (the start TGAME above the env's threshold) scales the removal share by 0.3, nothing else changes it.
+// Identity: crystallisation (the start TGAME above the threshold) scales the removal share by 0.3, nothing else changes it.
 {
   const x0 = { ...p.xsScheme, TGAME: 0 };
   const { env } = p.run(x0, { ...REFERENCE_POST, methods: [] }, undefined);
   const before = removalShare(env, x0, 'SCHEME');
-  const crystal = removalShare(env, { ...x0, TGAME: env.crystalAt + 0.01 }, 'SCHEME');
+  const crystal = removalShare(env, { ...x0, TGAME: CRYSTAL_AT + 0.01 }, 'SCHEME');
   check(before > 0 && Math.abs(crystal - 0.3 * before) < 1e-12, 'crystallisation (TGAME above its threshold) scales the removal share by 0.3', `${f3(before)} → ${f3(crystal)}`);
 }
 finish('safetyrates');

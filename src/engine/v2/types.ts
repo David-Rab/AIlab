@@ -55,9 +55,7 @@ export type TraitId =
 /** Training-signal nodes S1-S8 (research/14 §1.5). Intensities 0..1 produced by run design and deployment. */
 export type SignalId = 'S1' | 'S2' | 'S3' | 'S4' | 'S5' | 'S6' | 'S7' | 'S8' | 'S9';
 
-export type UModeId =
-  | 'U01' | 'U02' | 'U03' | 'U04' | 'U05' | 'U06' | 'U07' | 'U08' | 'U09' | 'U10' | 'U11'
-  | 'U12' | 'U13' | 'U14' | 'U15' | 'U16' | 'U17' | 'U18' | 'U19' | 'U20' | 'U21' | 'U22';
+export type UModeId = 'U03' | 'U05' | 'U06' | 'U08' | 'U22';
 
 export type AgendaId =
   | 'AG01' | 'AG02' | 'AG03' | 'AG04' | 'AG05' | 'AG06' | 'AG07' | 'AG08' | 'AG09'
@@ -319,7 +317,6 @@ export interface HiddenWorld {
   agendaEfficacy: Record<AgendaId, number>; // e ∈ [0,1]
   paradigmSuccess: Record<ParadigmId, boolean>; // drawn at start; revealed when the project resolves
   edgeWeights: Record<string, number>; // edge id (E01..E26) -> realised w for this world
-  uModePropensity: Record<UModeId, number>; // per-world presence probability per new lineage
   doomThreshold: number;
   /** Model v3 E9: the world's tolerance noise ε_w ~ Logistic(0, 0.06) (a hash of the seed, no stream draw): control is
    *  lost when exposure > doomThreshold + ε_w (safety/control.ts lossThreshold). */
@@ -1279,8 +1276,8 @@ export interface Incident {
   labId: LabId;
   versionId: string;
   deploymentId?: string;
-  trueSource: TraitId | UModeId | 'misuse'; // hidden
-  apparent: TraitId | 'unexplained' | 'misuse'; // shown
+  trueSource: TraitId | 'misuse'; // hidden
+  apparent: TraitId | 'misuse'; // shown
   severity: 1 | 2 | 3 | 4 | 5;
   exposure: 'internal' | 'customer' | 'public';
   publicTimerDays?: number; // days until it goes public unless resolved/disclosed
@@ -2411,7 +2408,6 @@ export interface MacroState { gdp: number; g: number }
 
 export interface PublicKnowledge {
   publishedFindings: FindingId[];
-  revealedUModes: UModeId[]; // "the world learns" — counters researchable by all
   /** Best open-weights model's general effective compute G (OOM; model v3 F3: was its pm). */
   openWeightsG: number;
 }

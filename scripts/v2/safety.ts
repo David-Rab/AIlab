@@ -153,7 +153,7 @@ const day900 = () => deserialize(readFileSync(join(FIXTURE_DIR, 'day900.json'), 
       tick(s, { skip: ['endings'] });
     }
     const v = internalVersion(s);
-    const mis = v ? misalignment(v.traitsTrue, v.uModes) : NaN;
+    const mis = v ? misalignment(v.traitsTrue) : NaN;
     return { mis, pmis: pMis(s, mis) };
   };
   const a = arm(REF_PLAY);

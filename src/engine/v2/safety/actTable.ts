@@ -36,7 +36,6 @@ import { measuredOom, useControl, versionOom } from './oversight';
 import { containment } from './techniques';
 import { reliability } from './instruments';
 import { misalignmentBand } from './traits';
-import { uModeContainMult } from './umodes';
 
 const YEAR = 365;
 /** Restricted status scales opportunity (incidents.ts siteOf), and usage and revenue by the same 0.3 (misuse reach through
@@ -162,7 +161,7 @@ function productSite(s: GameStateV2, d: Deployment, believed: boolean, o: ActOpt
   const layer = o.control ?? controlOn(d);
   const base = siteOf(s, d, v, believed ? usage : usageOf(s, d, v));
   const restricted = isRestricted(d) || !!o.restrict;
-  const contain = believed ? containment(s, measuredOom(s, v), layer, true) : containment(s, versionOom(s, v), layer, false, uModeContainMult(v.uModes));
+  const contain = believed ? containment(s, measuredOom(s, v), layer, true) : containment(s, versionOom(s, v), layer, false);
   const site: Site = { ...base, scale: base.scale * (o.restrict && !isRestricted(d) ? RESTRICT : 1), contain };
   // SR-12: the product's monitor through the one monitor formula (watched share × flag rate × acted-on rate).
   const m = d.monitorId && d.channel !== 'open' ? productMonitor(s, d, layer, believed) : undefined;
@@ -186,7 +185,7 @@ function laneSite(s: GameStateV2, use: AgentUse, believed: boolean, o: ActOpts):
   const monitored = !!monitorVersion(s, use);
   const monitorParts = monitored ? useMonitor(s, use, undefined, believed) : undefined;
   if (!believed) {
-    site.contain = containment(s, versionOom(s, v), layer, false, uModeContainMult(v.uModes));
+    site.contain = containment(s, versionOom(s, v), layer, false);
     return { d, v, use, site, usage, layer, restricted, monitored, contain: site.contain, monitor: fleetMonitor(s, v, undefined, false), human: 0, controlMiss: 1, catchOf: (t) => engineCatch(s, d, v, { source: t, apparent: t }), monitorParts };
   }
   // E15: the same believed oversight as E9's believed control (believedOversight.ts).

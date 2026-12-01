@@ -107,7 +107,7 @@ export function probes(s: GameStateV2): Probes {
   const noHeal = run(xs, post(), start).env;
   s.hidden.agendaEfficacy.AG18 = ag18;
   // E19: a distilled student is a new network (distilledStart, then the run's step at ω_distill on distillation signals).
-  const distill = (xt: TraitVector) => { const x = distilledStart(xt); return stepTraits(x, playerEnv(s, x, distillSignals(), OMEGA_KIND.distill, undefined, 'L-probe', [], undefined, v0.G)); };
+  const distill = (xt: TraitVector) => { const x = distilledStart(xt); return stepTraits(x, playerEnv(s, x, distillSignals(), OMEGA_KIND.distill, undefined, 'L-probe', undefined, v0.G)); };
   const afTeacher = 0.5;
   return {
     s, v0, run, ctrl, hack, inoc, xsScheme: xs,

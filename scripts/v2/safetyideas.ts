@@ -91,7 +91,7 @@ function postRun(s: GameStateV2, design: PostDesign, from?: ModelVersion): Model
     'P14: the steering strength is the WB probes\' detection of each trait they cover (start probe ≈ 0.3 on AF/SCHEME; none on SYC)',
     Object.entries(d).map(([k, x]) => `${k} ${x!.toFixed(3)}`).join(' '));
   // The size on the trait step: growth × (1 − k·d) exactly (no removal: a step without a post design).
-  const env = playerEnv(s, { ...TRAIT_START }, { ...zeroSignals(), S1: 0.6, S2: 0.6, S3: 0.6, S7: 0.6 }, 0.6, undefined, 'L-test', []);
+  const env = playerEnv(s, { ...TRAIT_START }, { ...zeroSignals(), S1: 0.6, S2: 0.6, S3: 0.6, S7: 0.6 }, 0.6, undefined, 'L-test');
   const x1 = stepTraits({ ...TRAIT_START }, env);
   const x2 = stepTraits({ ...TRAIT_START }, { ...env, growthBy: steerGrowth({ AF: 0.5 }) });
   const r = (x2.AF - TRAIT_START.AF) / (x1.AF - TRAIT_START.AF);

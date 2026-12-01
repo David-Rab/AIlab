@@ -178,7 +178,7 @@ check(near(xSame.PERSONA, xCross.PERSONA, 2e-3) && near(xSame.AF, xCross.AF, 2e-
 // 2024), so E13 (√(SA·PROXY) → AF) and E27 (PERSONA → AF) do not fire in a pretraining run; a post run on the same
 // traits still grows AF along them.
 const xAF = { ...TRAIT_START, SA: 0.6, PROXY: 0.5, PERSONA: 0.5, AF: 0.05 };
-const envPre = { ...playerEnv(sF, xAF, refBase, OMEGA_KIND.base, undefined, 'L-probe', [], undefined, t0.G), pretrain: true };
+const envPre = { ...playerEnv(sF, xAF, refBase, OMEGA_KIND.base, undefined, 'L-probe', undefined, t0.G), pretrain: true };
 const afPre = stepTraits(xAF, envPre).AF;
 const afPreOn = stepTraits(xAF, { ...envPre, pretrain: false }).AF;
 check(near(afPre, xAF.AF, 1e-12) && afPreOn > xAF.AF + 0.05,

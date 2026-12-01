@@ -4,7 +4,9 @@
 // schemingDefault) and "central-hard" = medium with the latents shifted 0.4 (the probe's emulation, D and E19 recomputed).
 // Checks: (1) sanity: median reference M at ASI 0.31 / 0.42 / 0.59 within ±0.02; (2) M_world non-decreasing in G within
 // a tolerance (the lineage's own sawtooth, sd σ_cyc); (3) curve build < 50 ms; (4) the state-free reference reproduces
-// the probe's player-day-0 path; (5) no RNG and no s.player read (the curve is the same with the player state wrecked).
+// the probe's player-day-0 path; (5) no RNG and no s.player read (the curve is the same with the player state wrecked);
+// (6) DL1: a player lineage carrying every kept unknown failure mode steps its traits and Mis exactly as the reference lab
+// does for the same recipe (no growth or removal from modes), and `misalignment` takes the traits only.
 import { defaultSetupV2, newGame } from '../../src/engine/v2/core/init';
 import { EDGES } from '../../src/data/v2/edges';
 import { LEVEL_KNOTS } from '../../src/data/v2/calibration';
@@ -39,7 +41,7 @@ function probeLineage(s: GameStateV2, G: number): number[] {
   let x: TraitVector = basePrior(tier);
   const sgB = zeroSignals();
   sgB.S5 = Math.min(1, S5_AI + K_S5G * Math.max(0, G - G_S5_0));
-  const envB = playerEnv(s, x, sgB, 1, undefined, 'ref', [], undefined, G);
+  const envB = playerEnv(s, x, sgB, 1, undefined, 'ref', undefined, G);
   envB.pretrain = true; envB.tierF = tier / 3; envB.memory = tier >= 1;
   x = stepTraits(x, envB);
   const q = { policy: { oom, h50Min: H50_V0_MIN * h50Growth(w, oom) }, rho: RHO_REF };
@@ -47,7 +49,7 @@ function probeLineage(s: GameStateV2, G: number): number[] {
   const hk = postHack(s, REFERENCE_POST, undefined, q);
   const out: number[] = [];
   for (let i = 0; i < 7; i++) {
-    const env = playerEnv(s, x, sg, 0.6, REFERENCE_POST, 'ref', [], undefined, G);
+    const env = playerEnv(s, x, sg, 0.6, REFERENCE_POST, 'ref', undefined, G);
     env.tierF = tier / 3; env.memory = tier >= 1; env.lh = hk.lambda; env.hackTarget = hk.h;
     x = stepTraits(x, env);
     out.push(misalignment(x));
@@ -104,6 +106,19 @@ check(med(builds) < 50, `curve build median ${med(builds).toFixed(1)} ms (< 50 m
   (b as any).player = undefined;
   const G = gOfLevel(a.hidden.timeline, 12);
   check(mWorld(a, G) === mWorld(b, G), 'curve identical with s.player removed (reads no player state)');
+}
+// DL1: the kept U-modes only bias readings; the player's trait step is the reference lab's (same recipe, same start tools).
+{
+  const s = newGame(defaultSetupV2({ seed: 5, alignment: 'medium', world: 'tl-central' }));
+  for (const b of s.player.models.bases) b.uModes = ['U03', 'U05', 'U06', 'U08', 'U22'];
+  for (const v of s.player.models.versions) v.uModes = ['U03', 'U05', 'U06', 'U08', 'U22'];
+  let d = 0;
+  for (const g of [gV0(s.hidden.timeline), gOfLevel(s.hidden.timeline, 12)]) {
+    const a = referenceLineage(s.hidden, g, START_TOOL_MODS), b = probeLineage(s, g);
+    for (let j = 0; j < 7; j++) d = Math.max(d, Math.abs(a[j] - b[j]));
+  }
+  check(d < 1e-6, `player lineage with every kept U-mode: Mis path equals the reference lab's (max diff ${d.toExponential(2)})`);
+  check(misalignment.length === 1, 'misalignment takes one argument (no speculative-mode term)');
 }
 console.log(fails ? `\n${fails} FAILED` : '\nall passed');
 process.exit(fails ? 1 : 0);

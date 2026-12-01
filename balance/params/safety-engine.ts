@@ -16,7 +16,6 @@ const SAFEG = 'src/engine/v2/safety/safeguards.ts';
 const SIGHT = 'src/engine/v2/safety/sightLimit.ts';
 const WP = 'src/engine/v2/safety/workPackage.ts';
 const TR = 'src/engine/v2/safety/traits.ts';
-const UMO = 'src/engine/v2/safety/umodes.ts';
 const SEC = 'src/engine/v2/security/security.ts';
 const THEFT = 'src/engine/v2/security/theft.ts';
 
@@ -86,13 +85,6 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
     notes: 'F1: the lab own finding: an own scale-invariant idea in the pretraining stack (stacks.ts addOwnInsight), part of own know-how, not the diffused level.',
   },
   // ───────────────────────── incidents.ts ─────────────────────────
-  {
-    id: 'sfe.UMODE_X',
-    ref: { kind: 'export', module: INC, symbol: 'UMODE_X' },
-    value: 0.25, unit: 'trait-equivalent disposition',
-    area: 'safety', layer: 'world', kind: 'designer',
-    evidence: 'incidents.ts:37 "Disposition of an undiscovered/discovered U-mode (it borrows the act of its mapped trait) [D]."',
-  },
   {
     id: 'sfe.UNDO_MISUSE_MULT',
     ref: { kind: 'export', module: INC, symbol: 'UNDO_MISUSE_MULT' },
@@ -834,12 +826,11 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
     source: 'research/11 #24 (R11 #24)',
   },
   {
-    id: 'sfe.umodes.crystalMult',
-    ref: { kind: 'inline', file: UMO, anchor: 'return tgame > crystalThreshold(uModes) ? 0.3 : 1;' },
+    id: 'sfe.traits.crystalMult',
+    ref: { kind: 'inline', file: TR, anchor: '(tgame > CRYSTAL_AT ? 0.3 : 1)' },
     value: 0.3, unit: 'removal multiplier',
     area: 'safety', layer: 'world', kind: 'designer', source: 'V2-SPEC edge table E23',
-    evidence: 'no tag; umodes.ts:71 "Removal multiplier from crystallisation: × 0.3 once TGAME exceeds the threshold (E23)." (E23 is a spec item id; the 0.5 / 0.3 threshold literals are at umodes.ts:66-67)',
-    notes: 'A8c: the E23 row states removal effects x 0.3 (crystallisation). traits.ts stepTraits repeats the 0.3 as a literal.',
+    evidence: 'traits.ts crystalMult "Removal multiplier from crystallisation: × 0.3 once TGAME exceeds the threshold (E23)."',
   },
   {
     id: 'sfe.traits.hackTargetP11',
