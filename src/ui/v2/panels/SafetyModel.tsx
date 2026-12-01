@@ -253,7 +253,7 @@ function EvidenceBody({ s, v, t, e }: { s: GameStateV2; v: ModelVersion; t: Trai
           <Tip content={() => <TipCard title={<Term id="belief">Your belief</Term>} value={unk ? 'Unknown' : `${F.pct(x.est)} (${F.pct(x.lo)}–${F.pct(x.hi)})`} footer="Your belief, not the truth.">The readings above combined, each counted by how tight it is.</TipCard>}>
             <RangeVal est={x.est} lo={x.lo} hi={x.hi} />
           </Tip>
-          <Tip content={() => <TipCard title="Certainty" value={unk ? 'Unknown' : e.certainty.word}>How wide the 90% range is: up to 5 points sure, 15 fairly sure, 30 fairly unsure; wider reads Unknown.</TipCard>}><span className="t3 small">{unk ? 'Unknown' : e.certainty.word}</span></Tip>
+          <Tip content={() => <TipCard title="Certainty" value={unk ? 'Unknown' : e.certainty.word}>The word comes from how wide your 90% range is. Within 5 points reads sure, within 15 fairly sure, within 30 fairly unsure; wider is Unknown.</TipCard>}><span className="t3 small">{unk ? 'Unknown' : e.certainty.word}</span></Tip>
         </div>
         <div className="sfm-note">Tight readings count for more.{wide ? ` The ${wide === 1 ? 'wide one barely moves' : `${wide} wide ones barely move`} the belief.` : ''}</div>
       </div>

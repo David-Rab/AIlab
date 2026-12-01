@@ -212,7 +212,7 @@ function Strip({ s, strip, cards }: { s: GameStateV2; strip: ProductsStrip; card
   const computeTip = () => <TipCard title={<Term id="servingCompute">Serving compute</Term>} value={`${F.h100e(cp.need - cp.short)} of ${F.h100e(cp.need)} H100e`}
     rows={[{ label: 'Products\' compute', value: `${F.h100e(cp.pool)} H100e` }, { label: 'Needed by your buyers', value: `${F.h100e(cp.need)} H100e` }, { label: 'Short by', value: `${F.h100e(cp.short)} H100e`, tone: shortBy ? 'neg' : 'neutral' },
       ...cards.filter((c) => c.compute.short > 0.5).map((c) => ({ label: `${c.name} short by`, value: `${F.h100e(c.compute.short)} H100e` }))]}>
-    {'What your products\' buyers need against the compute the products get (your [[split|compute allocation]] on LAB). A product short of it keeps its price and serves only what it can: the rest of its buyers are [[turnedAway|turned away]].'}</TipCard>;
+    {'What your products\' buyers need against the compute the products get (your [[split|compute allocation]] on the Lab panel). A product short of it keeps its price and serves only what it can: the rest of its buyers are [[turnedAway|turned away]].'}</TipCard>;
   const awayTip = () => <TipCard title={<Term id="turnedAway">Buyers turned away</Term>} value={F.money(strip.turnedAway.dollars, { perYear: true })}
     rows={cards.filter((c) => c.turnedAway.dollars > 0.0005).map((c) => ({ label: c.name, value: F.money(c.turnedAway.dollars, { perYear: true }) }))}>
     At each product&apos;s list price, a year: buyers it could not serve for want of serving compute. They buy from their next choice: a rival with room, or no AI.</TipCard>;

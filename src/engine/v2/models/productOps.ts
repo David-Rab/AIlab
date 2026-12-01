@@ -3,7 +3,7 @@
 // product.launch, product.update (model, lineup, monitor, price tier, safeguards, KYC, features — the
 // product stays live; the change applies at the next tick, D7, with a before → after preview), product.retire,
 // product.serving (a hand-set share: turns the Auto serving policy off), feature.build (engineers' build queue + cash),
-// feature.toggle, and the product policies (Auto serving, upgrade to newest, auto-evaluate).
+// and the product policies (Auto serving, upgrade to newest, auto-evaluate).
 import { PRODUCT_DEFS } from '../../../data/v2/features';
 import { PRODUCT_TOOL_BY_ID, toolOffered, type ProductToolId } from '../../../data/v2/tools';
 import { buildWaitNew, LAUNCH_TW, pendingLaunch, queueBuild } from '../departments/build';
@@ -421,34 +421,6 @@ export const PRODUCT_ACTIONS: ActionDef[] = [
       if (on) s.player.build.queue.find((it) => it.id === bid)!.onFor = [on];
       if (f.cash > 0) bookCash(s, ctx, -f.cash, 'opex', 'tool build', f.name);
       ctx.log('company', `Engineers start building ${f.name}.`, 1, id);
-    },
-  },
-  {
-    id: 'feature.toggle', verb: 'launch', system: 'products', sphere: 'models', owner: 'WS1', title: 'Tool on/off',
-    available: (s) => (firstProduct(s) ? true : 'No live product'),
-    preview: (s, p) => {
-      const d = productOf(s, str(p, 'product', '')) ?? firstProduct(s);
-      const id = str(p, 'feature', '');
-      const costs: CostLine[] = [];
-      const gains: CostLine[] = [];
-      if (d && id) {
-        const on = p.on !== false;
-        const feats = on ? [...new Set([...d.features, id])] : d.features.filter((x) => x !== id);
-        if (!editBlock(s, d, { features: feats })) {
-          const dl = deltaLines(previewEdit(s, d, { features: feats }));
-          costs.push(...dl.costs);
-          gains.push(...dl.gains);
-        }
-      }
-      return { costs, gains, exposure: [] };
-    },
-    apply: (s, ctx, p) => {
-      const d = productOf(s, str(p, 'product', ''));
-      if (!d) return fail('Unknown product');
-      const id = str(p, 'feature', '');
-      const on = p.on !== false;
-      const feats = on ? [...new Set([...d.features, id])] : d.features.filter((x) => x !== id);
-      fail(applyEdit(s, ctx, d, { features: feats }));
     },
   },
   {

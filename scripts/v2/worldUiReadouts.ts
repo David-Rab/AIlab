@@ -75,7 +75,11 @@ check(Object.values(RISK_LEVERS).flat().every((l) => !gone.test(l.how) && !gone.
 const need = ['lawSb53', 'lawRaise', 'lawEuGpai', 'lawExport', 'govBriefing', 'attention', 'publicFrontier', 'incidentHeat', 'usLeadOverChina', 'talksSteps', 'stageSecurity', 'stageClearances', 'stageOversight', 'stageConsolidation', 'automationShare', 'pledgePreDeploy', 'pledgeFramework', 'pledgeWhistleblower', 'controlIndex'];
 check(need.every((k) => GLOSSARY_V2[k] !== undefined), 'glossary: every W8b term present', need.filter((k) => !GLOSSARY_V2[k]).join(','));
 const bad: string[] = [];
-for (const [k, t] of Object.entries(GLOSSARY_V2)) for (const m of t.body.matchAll(/\[\[([A-Za-z0-9_]+)(?:\|[^\]]*)?\]\]/g)) if (!GLOSSARY_V2[m[1]!]) bad.push(`${k}->${m[1]}`);
+// Links resolve like Rich does: a glossary id, or trait:<ID> / sig:<ID> (generated from the trait data); bodies and details rows.
+for (const [k, t] of Object.entries(GLOSSARY_V2)) {
+  const texts = [t.body, ...(t.details ?? []).flatMap((d) => [d.label, d.value])];
+  for (const x of texts) for (const m of x.matchAll(/\[\[([a-zA-Z0-9_.:-]+)(?:\|[^\]]*)?\]\]/g)) if (!GLOSSARY_V2[m[1]!] && !/^(trait|sig):/.test(m[1]!)) bad.push(`${k}->${m[1]}`);
+}
 check(bad.length === 0, 'glossary: every [[link]] resolves', bad.slice(0, 8).join(', '));
 void USGOV;
 finish('worldUiReadouts');

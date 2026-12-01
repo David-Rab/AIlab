@@ -89,12 +89,12 @@ function PolicyCard({ s }: { s: GameStateV2 }) {
         <span className="ev-sep" />
         <ActBtn id="products.policy" testId="products.policy.autoEvaluate" params={{ autoEvaluate: !auto }}
           label={<span className="psw"><span className={`sw ${auto ? 'on' : ''}`}><i /></span><Term id="autoEvaluate">Auto-evaluate</Term></span>} />
-        <Tip content={() => <TipCard title={<Term id="rerunRule">Re-test when</Term>} value={auto ? 'on' : 'off'} rows={[
+        <Tip content={() => <TipCard title={<Term id="autoEvaluate">Re-test when</Term>} value={auto ? 'on' : 'off'} rows={[
           { label: 'Every', value: `${p.reevalDays} days after the last evals` },
           { label: 'Or after a change of', value: `${effX(p.reevalDG)} effective compute` },
           { label: 'Depth', value: D.label },
         ]}>Which models: every model your AI staff run on and continual learning.</TipCard>}>
-          <span className={`ev-pol-item ${auto ? '' : 'dim'}`} data-test="eval-rerun"><span className="tip-cap"><Term id="rerunRule">Re-test when</Term></span><span className="small">every {p.reevalDays} days or after a big change</span></span>
+          <span className={`ev-pol-item ${auto ? '' : 'dim'}`} data-test="eval-rerun"><span className="tip-cap"><Term id="autoEvaluate">Re-test when</Term></span><span className="small">every {p.reevalDays} days or after a big change</span></span>
         </Tip>
         <span className="ev-sep" />
         {c ? (
@@ -119,7 +119,7 @@ function PolicyCard({ s }: { s: GameStateV2 }) {
           { label: 'Research-engineer team-weeks', value: tw(p.spent?.reTW ?? 0) },
           { label: 'Engineer team-weeks', value: tw(p.spent?.engTW ?? 0) },
           { label: 'H100e-days', value: F.count(p.spent?.h100eDays ?? 0) },
-        ]} footer="Research engineers on evals today are on Lab › AI staff & needs (the Evals need).">All eval rounds finished since the start.</TipCard>}>
+        ]} footer={<>Research engineers on evals today are set on <Ref id="reNeeds" to={{ panel: 'lab', tab: 'work' }}>AI staff & needs</Ref> (the Evals need).</>}>All eval rounds finished since the start.</TipCard>}>
           <span className="ev-pol-item" data-test="eval-spent"><span className="tip-cap">Run so far</span><b className="num">{F.count(p.spent?.suites ?? 0)}</b><span className="dim small">rounds</span></span>
         </Tip>
         <Ref id="reNeeds" to={{ panel: 'lab', tab: 'work' }}>Work</Ref>
@@ -307,7 +307,7 @@ function MeasureRow({ s, r, on, mk, hi }: { s: GameStateV2; r: EvalMeasureRow; o
         {r.open.length > 0 ? (
           <button className="ref-chip" data-ref="evalQueue" onClick={(e) => { e.stopPropagation(); openEvalQueue(); }}>in queue <ICON.go size={11} /></button>
         ) : r.nextDay !== undefined ? (
-          <Tip content={() => <TipCard title={<Term id="rerunRule">Next re-test</Term>} value={fmtDate(dateOf(s, r.nextDay!))}>On schedule; sooner if the model changes a lot in place.</TipCard>}><span className="dim">re-test {fmtDate(dateOf(s, Math.max(s.time.day, r.nextDay))).replace(/, 20dd$/, '')}</span></Tip>
+          <Tip content={() => <TipCard title={<Term id="autoEvaluate">Next re-test</Term>} value={fmtDate(dateOf(s, r.nextDay!))}>On schedule; sooner if the model changes a lot in place.</TipCard>}><span className="dim">re-test {fmtDate(dateOf(s, Math.max(s.time.day, r.nextDay))).replace(/, 20dd$/, '')}</span></Tip>
         ) : <span className="dim">—</span>}
       </span>
     </div>

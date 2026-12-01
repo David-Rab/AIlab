@@ -64,7 +64,7 @@ const REQUIRED = [
   'h100e', 'runway', 'covenant', 'dilution', 'evalaware', 'monitorability', 'rlBudget', 'distill', 'spv', 'lta', 'wsl', 'L',
   'bottleneck', 'computeBound', 'catRisk', 'lead', 'idleChips', 'computeOnline', 'pool', 'split', 'burn', 'netBurn', 'liquidity', 'ledger',
   'raiseCeiling', 'valuation', 'boardConf', 'rdmult', 'misalign', 'agenda', 'technique', 'finding', 'traitGraph', 'evidenceGrade', 'safetyFramework',
-  'channel', 'servingShare', 'capacityBound', 'kyc', 'leverage', 'sector', 'commitment', 'watch',
+  'servingShare', 'capacityBound', 'kyc', 'leverage', 'sector', 'commitment', 'watch',
   // R10: the tycoon-restructure vocabulary (STRUCTURE, TECH-TREE, mockups-v3 *-IA.md glossary lists).
   'coreLoop', 'takeoffLoop', 'verbSet', 'limit', 'startType', 'ownerBudget', 'revenueRun',
   'team', 'roleEng', 'roleRE', 'roleSci', 'specialty', 'specialtyBonus', 'keepHiring', 'talentPull', 'payroll', 'morale', 'buildCapacity',
@@ -97,7 +97,7 @@ const REQUIRED = [
   // model v3 E12: trait families and meanings, training pressure per run, successor pull.
   'traitBehaviour', 'traitAwareness', 'traitDisposition', 'traitProtective', 'trainingPressure', 'traitMovement', 'successorPull', 'aiRdShare', 'rdOversight',
   // model v3 D8: evaluations (Models › Evals).
-  'evalSuite', 'evalDepth', 'measureBand', 'elicitation', 'evalIndep', 'evalGov', 'rerunRule', 'evalQueue', 'evaluating',
+  'evalSuite', 'evalDepth', 'measureBand', 'elicitation', 'evalIndep', 'evalGov', 'evalQueue', 'evaluating',
 ];
 const req = REQUIRED.filter((id) => !GLOSSARY_V2[id]);
 ok(`Required terms present (${REQUIRED.length})`, req.length === 0, req.join(', '));
@@ -150,15 +150,14 @@ ok(`Required terms present (${REQUIRED.length})`, req.length === 0, req.join(', 
   const body = (id: string) => [GLOSSARY_V2[id]?.body ?? '', ...(GLOSSARY_V2[id]?.details ?? []).map((d) => `${d.label} ${d.value}`)].join(' ');
   const w = STORY.weights;
   const want: [string, string][] = [
-    ['marketMood', `× ${STORY.bust} during a [[bubble|bust]]`],
-    ['bubble', `×${STORY.bust}`],
-    ['storyShare', `exp(story score ÷ ${STORY.tau})`],
-    ['storyShare', `[[storyPosition|position]] ×${w.position}, [[storyMomentum|momentum]] ×${w.momentum}, [[storyEconomics|economics]] ×${w.economics}, [[storyCapacity|capacity]] ×${w.capacity}`],
-    ['sectorValue', `^${STORY.alpha}`],
-    ['sectorValue', `÷ ${STORY.phiRef})^${STORY.phi}`],
+    ['marketMood', `cut by ${Math.round((1 - STORY.bust) * 100)}% during a [[bubble|bust]]`],
+    ['bubble', `sector value ×${STORY.bust} for a year`],
+    ['storyShare', `Position ×${w.position} ([[storyPosition]])`],
+    ['storyShare', `Momentum ×${w.momentum} ([[storyMomentum]])`],
+    ['storyShare', `Economics ×${w.economics} ([[storyEconomics]])`],
+    ['storyShare', `Capacity ×${w.capacity} ([[storyCapacity]])`],
     ['investorPool', `${Math.round(STORY.pi * 100)}% of the [[sectorValue|sector value]]`],
     ['valuationCap', `Floor $${RIVAL.team}B`],
-    ['valuationCap', `${RIVAL.multiple}× at ×${RIVAL.capGrowthRef} growth a year`],
   ];
   const stale = want.filter(([id, text]) => !body(id).includes(text));
   ok(`Finance glossary numbers match the engine (${want.length})`, stale.length === 0, stale.map(([id, text]) => `${id}: "${text}"`).join(' | '));

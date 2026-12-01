@@ -1603,7 +1603,7 @@ async function e12Check(where) {
   await shot(`e12-${tag}-model-card`);
 }
 // ───────────────────────── D8: Models › Evals (day 1, 400, 900) ─────────────────────────
-const D8_TERMS = ['evals', 'safetyFramework', 'autoEvaluate', 'rerunRule', 'evalQueue', 'evalDepth', 'measureBand', 'elicitation', 'benchmark'];
+const D8_TERMS = ['evals', 'safetyFramework', 'autoEvaluate', 'evalQueue', 'evalDepth', 'measureBand', 'elicitation', 'benchmark'];
 const d8Seen = new Set();
 const toEvals = async () => { await nav('models'); await tabTo('evals'); await wait(120); };
 /** A read-only selector (store.ts exposes them for this test) on the live state; Infinity → 'inf'. */

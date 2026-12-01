@@ -104,7 +104,7 @@ function MonitorCell({ j }: { j: StaffJobRow }) {
       { label: 'Trusted', value: j.watcherTrusted ? 'yes' : 'no' },
       { label: 'Stop of what it watches', value: F.pct(j.monitorStop, 1) },
       ...(j.sameFamily ? [{ label: <Term id="collusion">Same family</Term>, value: <span data-test={`agent-catch.${j.use}.coll`}>{F.pct(j.monitorStopColl, 1)} on scheming-type acts</span> }] : []),
-    ]} footer={`${j.watcherAuto ? 'Auto: the most capable model you trust. ' : ''}Pick the monitor and fund it on Lab › AI staff & needs.`}>{j.watcherWhy}</TipCard>}>
+    ]} footer={<>{j.watcherAuto ? 'Auto: the most capable model you trust. ' : ''}Pick the monitor and fund it on <Ref id="reNeeds" to={{ panel: 'lab', tab: 'work' }}>AI staff & needs</Ref>.</>}>{j.watcherWhy}</TipCard>}>
       <Cell on sub={<>{j.selfWatch ? <span className="warn" data-test={`same-monitor.${j.use}`}>watching itself</span> : j.sameFamily ? <span className="warn" data-test={`same-monitor.${j.use}`}>same family</span> : j.watcherTrusted ? 'trusted' : <span className="warn">not trusted</span>} · watched {w}</>}>{j.watcher}</Cell>
     </Tip>
   );
