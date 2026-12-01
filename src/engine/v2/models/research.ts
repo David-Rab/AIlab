@@ -871,9 +871,7 @@ export function newCandidate(s: GameStateV2, n: TreeNodeDef, st: CapProjectState
   const spec = st.spec ?? 0;
   const k = st.next++;
   const nov = U(s, `nov:${n.id}:${spec}:${k}`);
-  const mix = !!src && src.qa !== undefined && src.qh !== undefined && (src.s ?? 0) > 0;
-  const byAI = mix && U(s, `src:${n.id}:${spec}:${k}`) < (src.s as number);
-  const cq = mix ? (byAI ? (src.qa as number) : (src.qh as number)) : q;
+  const { byAI, cq } = sourceOf(s, `${n.id}:${spec}:${k}`, q, src);
   const c: Candidate = {
     k, gen: st.gen, nov, b, q: cq, ...(src ? { src: byAI ? 'ai' : 'human' } : {}), mu: 0, sd: 1, muS: n.effect?.s?.[0] ?? 0, sdS: n.effect?.s?.[1] ?? 0,
     muK: kappaMean(n.effect?.par), sdK: n.effect?.par ? KAPPA_MAX / 2 : 0, ...(isPooled(n) ? { at: st.pool ?? 0 } : {}),
@@ -886,6 +884,14 @@ export function newCandidate(s: GameStateV2, n: TreeNodeDef, st: CapProjectState
   c.sd = sd;
   if (byAI) sandbag(s, n, spec, c);
   return c;
+}
+
+/** Who proposes candidate `key` (the AI with probability s, else the humans) and its quality (that source's taste; the
+ *  mixture q when the sources are not split). */
+function sourceOf(s: GameStateV2, key: string, q: number, src?: Pick<SciTaste, 'qh' | 'qa' | 's'>): { byAI: boolean; cq: number } {
+  if (!src || src.qa === undefined || src.qh === undefined || !((src.s ?? 0) > 0)) return { byAI: false, cq: q };
+  const byAI = U(s, `src:${key}`) < (src.s as number);
+  return { byAI, cq: byAI ? src.qa : src.qh };
 }
 
 // ───────────────────────────── sabotage of safety research (R6) ─────────────────────────────
@@ -994,8 +1000,18 @@ function startTest(s: GameStateV2, n: TreeNodeDef, c: Candidate): CapProjectStat
   return { c, work: 0, workNeed: isBinaryProject(n) ? sg.small + sg.scale : sg.small * c.b, flop: 0, flopNeed: 0, fTest };
 }
 
-/** A safety project's candidates tested in the attempt, by who proposed them (counted when a test starts). */
-function countTested(n: TreeNodeDef, st: CapProjectState, c: Candidate): void {
+/** R6: the AI share of a safety candidate's test work today (visible; the chance a reading is AI-run). */
+function noteAiShare(c: Candidate, aiRe: number | undefined): void {
+  if (aiRe !== undefined) c.ai = Math.round(aiRe * 1000) / 1000;
+}
+
+/** The pool's best candidate (under the lab's risk policy) goes into its small test; a safety project counts it by who
+ *  proposed it (R6: the attempt's record). */
+function testNext(s: GameStateV2, n: TreeNodeDef, st: CapProjectState, kappa: number): void {
+  const c = st.cands.splice(pickCandidate(st.cands, kappa), 1)[0];
+  repool(s, n, st, c);
+  st.test = startTest(s, n, c);
+  st.stage = 'small';
   if (!isSafetyProject(n)) return;
   const t = (st.tested ??= { ai: 0, human: 0 });
   if (c.src === 'ai') t.ai += 1;
@@ -1328,14 +1344,7 @@ export function stepProject(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, day:
   }
   let time = 1 - phi;
   for (let guard = 0; guard < 6 && time > 1e-9; guard++) {
-    if (!st.test && st.cands.length >= PICK_AT) {
-      const i = pickCandidate(st.cands, kappa);
-      const cand = st.cands.splice(i, 1)[0];
-      repool(s, n, st, cand);
-      st.test = startTest(s, n, cand);
-      st.stage = 'small';
-      countTested(n, st, cand);
-    }
+    if (!st.test && st.cands.length >= PICK_AT) testNext(s, n, st, kappa);
     const t = st.test;
     if (!t) {
       st.stage = 'ideation';
@@ -1343,7 +1352,7 @@ export function stepProject(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, day:
     }
     // R6: the AI share of the candidate's test work (the safety engineers' job's, on this programme): visible, and the
     // chance a reading is AI-run.
-    if (day.aiRe !== undefined) t.c.ai = Math.round(day.aiRe * 1000) / 1000;
+    noteAiShare(t.c, day.aiRe);
     if (rate <= 0) break;
     t.flopNeed = t.flop + (Math.max(0, t.workNeed - t.work) / rate) * flopDay; // expected FLOP of the stage (readout)
     const need = Math.max(0, t.workNeed - t.work);
