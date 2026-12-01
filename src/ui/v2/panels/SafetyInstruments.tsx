@@ -219,7 +219,7 @@ function RaceChart({ s, sv, cand }: { s: GameStateV2; sv: SV; cand: ReturnType<t
         <Tip as="g" content={() => <TipCard title={<><Term id="sightLimit">Sight limit</Term> · {fmtDate(dateOf(s, s.time.day))}</>} value={F.sight(sv.sightLimit)} rows={[
           { label: <>capability {F.num(up.capPerMo, 2, true)}/mo</>, value: up.notOnCurrent ? `${up.notOnCurrent} not validated on ${up.model ?? 'the model'}` : 'all validated on the model', tone: up.notOnCurrent ? 'neg' : 'pos' },
           ...(cand && ifU !== undefined ? [{ label: <>{cand.name} works</>, value: `level ${F.num(sv.sightLimit.L, 1)} → level ${F.num(ifU, 1)}` }] : []),
-        ]}>The highest level at which your instruments together still read the hidden-goal traits at 50% or better; the range is what your uncertainty about each instrument allows.</TipCard>}>
+        ]}>The highest capability level at which your instruments together still read hidden-goal traits at 50% or better. The range is your uncertainty about each instrument.</TipCard>}>
           <circle cx={x(t0)} cy={y(Unow)} r={6} fill={C.panel} stroke={C.und} strokeWidth={2} data-test="u-point" />
         </Tip>
       </svg>
@@ -430,7 +430,7 @@ export function InstrumentsTab({ s }: { s: GameStateV2 }) {
           </span>
         </div>
         <div className="sfi-notes">
-          <Info size={14} className="t3" /><span>Validation plants the trait in a test copy and counts how many cases the instrument finds. Planted cases are easier than real ones, so reliability = share found × <Tip content={() => <TipCard title="Planted to real" value="× 0.7">Planted cases are easier to read than a real model&apos;s own traits: your lab reads a planted share as 0.4–1.0 of it in real use, 0.7 as the best guess.</TipCard>}><span className="num w">0.7</span></Tip>.</span>
+          <Info size={14} className="t3" /><span>Validation plants the trait in a test copy and counts the cases the instrument finds. Planted cases are easier than real ones, so real reliability is the share found, scaled by <Tip content={() => <TipCard title="Planted to real" value="× 0.7">Planted cases are easier to read than a real model&apos;s own traits. In real use an instrument finds about 0.7 of the planted share (0.4–1.0).</TipCard>}><span className="num w">0.7</span></Tip>.</span>
           <ChartColumn size={14} className="t3" /><span>History bars: planted cases found on the last three models validated. A drop when people run the validation is how a broken or sabotaged instrument shows.</span>
         </div>
         <div className="sfi-foot">

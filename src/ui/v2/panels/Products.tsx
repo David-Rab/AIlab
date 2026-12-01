@@ -317,17 +317,17 @@ function Tiles({ s, d, c }: { s: GameStateV2; d: Deployment; c: ProductCard }) {
         <Tip as="div" content={() => <TipCard title={<Term id="weeklyReach">Users</Term>} value={F.count(ch.users)} rows={[{ label: 'Weekly users', value: F.count(ch.users) }, { label: <Term id="paidShare">Paying users</Term>, value: `${F.count(ch.paying)} · ${F.pct(ch.users > 0 ? ch.paying / ch.users : 0, 1)}` }]}>People who use Chat at least once a week; most are on the free plan. Paying users bring its revenue.</TipCard>}>
           <div className="k">Users</div><div className="row-i"><div className="v" data-test={`prod-users.${c.id}`}>{F.count(ch.users)}</div><Trend s={s} data={d.hist?.vol} fmt={(v) => `${F.count(v)} users`} w={70} h={22} /></div><div className="s">weekly users · {F.count(ch.paying)} pay</div>
         </Tip>
-        <Tip as="div" content={() => <TipCard title={<Term id="hourPrice">Plan price</Term>} value={`${usd(ch.price)} a month`} rows={[{ label: <Term id="goingPrice">Other apps' price</Term>, value: `${usd(ch.going)} a month` }, { label: <Term id="wtp">What people pay at most</Term>, value: `${usd(ch.cap)} a month` }]}>{`A flat monthly price: the going rate (what the other labs pay to serve a subscriber's month, marked up), never above what people pay for a plan (${usd(CONSUMER_MKT.wtpMonth)} a month) and never below your own cost of a month.`}</TipCard>}>
+        <Tip as="div" content={() => <TipCard title={<Term id="hourPrice">Plan price</Term>} value={`${usd(ch.price)} a month`} rows={[{ label: <Term id="goingPrice">Other apps' price</Term>, value: `${usd(ch.going)} a month` }, { label: <Term id="wtp">What people pay at most</Term>, value: `${usd(ch.cap)} a month` }]}>{`A flat monthly plan. It lists at the [[goingPrice|going price]], at most ${usd(CONSUMER_MKT.wtpMonth)} a month, what people will pay.`}</TipCard>}>
           <div className="k">Price</div><div className="v" data-test={`prod-price.${c.id}`}>{usd(ch.price)}</div><div className="s">per month{ch.atCap ? ' · at the cap' : ''}</div>
         </Tip>
         <div className="chat3" data-test={`prod-chat3.${c.id}`}>
-          <Tip content={() => <TipCard title={<Term id="freeTier">Free tier</Term>} value={`${F.count(Math.max(0, ch.users - ch.paying))} free users`} rows={[{ label: 'Free users get', value: ch.freeModel }, { label: 'Compute they need', value: `${F.h100e(ch.freeNeed)} H100e` }, { label: 'Cost to serve them', value: F.money(ch.freeCost, { perYear: true }) }, { label: <Term id="usageLimit">At their limit</Term>, value: F.pct(ch.freeAtLimit, 0) }]}>Free users get the cheapest model to serve in your lineup, so the lineup you keep chooses their model. A smaller model costs less to serve but does less of what people ask, and users pick the app whose free tier does most of it. Free users pay nothing, but their use is usage data for you and they are who subscribers come from.</TipCard>}>
+          <Tip content={() => <TipCard title={<Term id="freeTier">Free tier</Term>} value={`${F.count(Math.max(0, ch.users - ch.paying))} free users`} rows={[{ label: 'Free users get', value: ch.freeModel }, { label: 'Compute they need', value: `${F.h100e(ch.freeNeed)} H100e` }, { label: 'Cost to serve them', value: F.money(ch.freeCost, { perYear: true }) }, { label: <Term id="usageLimit">At their limit</Term>, value: F.pct(ch.freeAtLimit, 0) }]}>Free users get the cheapest model in your lineup. It costs less to serve but does less, and users pick the app whose free tier does most. They pay nothing, but some subscribe.</TipCard>}>
             <div><b>Free users get {ch.freeModel}</b> <span className="t3">(the cheapest model in your lineup); serving them costs {F.money(ch.freeCost)} a year. They pay nothing; they bring usage data and some subscribe.</span></div>
           </Tip>
           <Tip content={() => <TipCard title={<Term id="paidShare">Paid share</Term>} value={F.pct(ch.users > 0 ? ch.paying / ch.users : 0, 1)} rows={[{ label: 'Paid model over free tier', value: `${F.pct(ch.gap, 0)} more of what people ask` }, { label: <Term id="goingPrice">Other apps' price</Term>, value: `${usd(ch.going)} a month` }, { label: 'Your price', value: `${usd(ch.price)} a month` }]}>More users subscribe when your paid model does clearly more of what people ask than your free one, and fewer when your price is above other apps'.</TipCard>}>
             <div><b>Some users subscribe.</b> <span className="t3">{F.pct(ch.users > 0 ? ch.paying / ch.users : 0, 1)} pay: more when the paid model beats the free one, fewer when the price is above other apps'.</span></div>
           </Tip>
-          <Tip content={() => <TipCard title={<Term id="usageLimit">Usage limit</Term>} value={`${usd(ch.allowance)} of compute a month`} rows={[{ label: 'Subscribers at their limit', value: F.pct(ch.atLimit, 0) }, { label: 'Free users at their limit', value: F.pct(ch.freeAtLimit, 0) }]}>Automatic, nothing to set. A subscriber may use compute worth half their plan price a month, so they always cost less to serve than they pay; use above the limit is not served. Free users get a much smaller allowance. Use per person grows as models can do more.</TipCard>}>
+          <Tip content={() => <TipCard title={<Term id="usageLimit">Usage limit</Term>} value={`${usd(ch.allowance)} of compute a month`} rows={[{ label: 'Subscribers at their limit', value: F.pct(ch.atLimit, 0) }, { label: 'Free users at their limit', value: F.pct(ch.freeAtLimit, 0) }]}>Set automatically: a subscriber may use compute worth half their plan price a month, so they always cost less to serve than they pay. Free users get a much smaller allowance.</TipCard>}>
             <div><b>Subscribers pay a flat price.</b> <span className="t3">Their use is limited to {usd(ch.allowance)} of compute a month, so each costs less to serve than they pay; {F.pct(ch.atLimit, 0)} are at their limit.</span></div>
           </Tip>
         </div>
@@ -337,12 +337,12 @@ function Tiles({ s, d, c }: { s: GameStateV2; d: Deployment; c: ProductCard }) {
   const wk = c.work!;
   return (
     <div className="kv3">
-      <Tip as="div" content={() => <TipCard title={<Term id="productWork">Work done</Term>} value={`${F.count(wk.hours)} work-hours a year`}>{'Work-hours a year its buyers get done with it and pay for, served: labour-equivalent hours of work, however many of their own hours they spent directing it ([[workLeverage|work per hour using AI]]). Business buys nothing else, so this is the one quantity counted here.'}</TipCard>}>
+      <Tip as="div" content={() => <TipCard title={<Term id="productWork">Work done</Term>} value={`${F.count(wk.hours)} work-hours a year`}>{'Hours of work a year that buyers get done with this product and pay for, counted as hours a person would take ([[workLeverage|work per hour using AI]]). It is the one quantity business buys.'}</TipCard>}>
         <div className="k">Work done</div><div className="row-i"><div className="v" data-test={`prod-hours.${c.id}`}>{F.count(wk.hours)}</div><Trend s={s} data={d.hist?.vol} fmt={(v) => `${F.count(v)} work-h`} w={70} h={22} /></div><div className="s">work-hours a year, served</div>
       </Tip>
       <Tip as="div" content={() => <TipCard title={<Term id="hourPrice">Price per work-hour</Term>} value={`${usd(wk.avgPrice)}/work-h`} rows={[
         ...wk.perModel.map((x) => ({ label: x.name, value: `${usd(x.price)}/work-h` })),
-      ]}>{'Revenue ÷ work-hours done, averaged over what its buyers take. Each model sells at its own serving cost plus a margin set by competition ([[priceTier|price stance]]), never above the wage, what a work-hour is worth to the buyer.'}</TipCard>}>
+      ]}>{'Revenue per work-hour done, averaged over what buyers take. Each model prices at the going rate for its work ([[markup|margin per hour]]); your [[priceTier|price stance]] sets how much margin you keep.'}</TipCard>}>
         <div className="k">Price</div><div className="v" data-test={`prod-price.${c.id}`}>{usd(wk.avgPrice)}</div><div className="s">per work-hour</div>
       </Tip>
     </div>
@@ -394,12 +394,12 @@ function StanceSwitch({ s, d, base }: { s: GameStateV2; d: Deployment; base: Mar
     ? 'Buyers move gradually, over the following months: your [[customerStock|share of users]] and the [[paidShare|paid share]] adjust as they do. The figure is the change in profit over the coming year, with that movement included.'
     : 'Buyers move gradually, over the following months: your [[customerStock|customer share]] adjusts as they do. The figure is the change in profit over the coming year, with that movement included.';
   const optTip = (t: PriceStance) => () => {
-    if (t === d.stance) return <TipCard title={<Term id={t === 'profit' ? 'bestProfit' : 'winShare'}>{STANCE_LABEL[t]}</Term>} value="current">{t === 'profit' ? 'Each model at its list price, the going rate for the work it does.' :`Each model at its serving cost plus ${F.pct(WIN_SHARE_FRACTION)} of its list price's margin over that cost.`}</TipCard>;
+    if (t === d.stance) return <TipCard title={<Term id={t === 'profit' ? 'bestProfit' : 'winShare'}>{STANCE_LABEL[t]}</Term>} value="current">{t === 'profit' ? 'Each model at the going rate for the work it does.' :`Each model keeps ${F.pct(WIN_SHARE_FRACTION)} of the margin the going rate allows.`}</TipCard>;
     const pv = stancePreview(s, d.id, base);
     const dl = pv?.delta;
     return <TipCard title={<><Term id={t === 'profit' ? 'bestProfit' : 'winShare'}>{STANCE_LABEL[t]}</Term> from {fmtDate(dateOf(s, s.time.day + 1))}</>} value={dl && !dl.blocked ? <span className={dl.all.profit < 0 ? 'tone-neg' : 'tone-pos'}>{F.money(dl.all.profit, { signed: true, perYear: true })}</span> : undefined}
       rows={dl && !dl.blocked ? [{ label: 'Profit, coming year', value: F.money(dl.all.profit, { signed: true, perYear: true }), tone: dl.all.profit < 0 ? 'neg' : 'pos' }] : dl?.blocked ? [{ label: 'Blocked', value: dl.blocked, tone: 'neg' }] : []}
-      footer="Over the coming year, as buyers move.">{`${t === 'share' ? `Prices drop to ${F.pct(WIN_SHARE_FRACTION)} of the margin over serving cost.` : 'Prices go back to the full margin over serving cost.'} ${later}`}</TipCard>;
+      footer="Over the coming year, as buyers move.">{`${t === 'share' ? `Prices drop to keep ${F.pct(WIN_SHARE_FRACTION)} of the margin.` : 'Prices go back to the full going-rate margin.'} ${later}`}</TipCard>;
   };
   return (
     <div className="setrow" data-test={`prod-stance.${d.id}`}>
@@ -519,7 +519,7 @@ function LaunchCard({ s, ch }: { s: GameStateV2; ch: Ch4 }) {
         {pend
           ? <ActBtn id="build.cancel" testId={`product.launch.cancel.${ch}`} params={{ id: pend.id }} label="Cancel launch" />
           : <ActBtn id="product.launch" testId={`product.launch.${ch}`} params={{ channel: ch, ...(v ? { versionId: v.id } : {}) }} primary icon={Rocket} label={<>Launch {pname(ch)}</>} block={gate === true ? undefined : gate} reason />}
-        {!pend && <Tip content={() => <TipCard title="Time to launch" value={weeks(ready.weeks)}>Engineers build the launch: the time at today's spare engineering capacity. It goes live when built.</TipCard>}><span className="dim small">{weeks(ready.weeks)} of engineering</span></Tip>}
+        {!pend && <Tip content={() => <TipCard title="Time to launch" value={weeks(ready.weeks)}>Engineers build the launch; the time depends on their spare capacity. It goes live when built.</TipCard>}><span className="dim small">{weeks(ready.weeks)} of engineering</span></Tip>}
       </div>
     </section>
   );
@@ -553,7 +553,7 @@ function deltaViews(s: GameStateV2, chat: boolean) {
       r(<Term id="servingCompute">Serving compute need</Term>, (n) => n.need, (v) => `${F.count(v, true)} H100e`, false),
       r(<Term id="turnedAway">Buyers turned away</Term>, (n) => n.turnedAway, (v) => F.money(v, { signed: true }), false),
     ]} footer={`The average of the year from ${fmtDate(dateOf(s, dl.fromDay))} with the change, against the average year without it.`}>
-      <Rich text={'Over the coming year as buyers move: your share of buyers, the paid share and list prices each move toward where the change sends them, at their usual speed. Your products share one [[servingCompute|serving compute]] queue, so the others gain or lose compute too: "all products" is the change to your lab.'} />
+      <Rich text={'Over the coming year as buyers move: your customers, paid share and prices drift toward where the change sends them. Your products share one [[servingCompute|serving compute]] queue, so "all products" is the change to your lab.'} />
       {dl.short.map((x) => <div key={x.id} className="tone-neg"><Rich text={`${shortWords(x)} Your compute serves the buyers who pay most per H100e first; the rest are [[turnedAway|turned away]].`} /></div>)}</TipCard>;
   };
   return { cells, rowTip };

@@ -132,7 +132,7 @@ function TotalNeed({ v, unit, base }: { v: Pick<ReNeedTotal, 'programmes' | 'nee
     { label: 'People it takes', value: `${t1(v.needPeople)} ${unit}` },
     { label: 'People you have', value: `${t1(v.cap)} ${unit}` },
     ...(v.surplus > 0.05 ? [{ label: 'Spare, speeding the programmes up', value: `+${t1(v.surplus)} ${unit}`, tone: 'pos' as const }] : []),
-  ]}>{'Each programme in experiments needs its base work done; AI staff do part of it, so fewer people are needed. The people you have beyond that speed up the running programmes, shared evenly. They are idle only when no programme is in experiments.'}</TipCard>;
+  ]}>{'Each programme in experiments needs its base work done, partly by AI staff. People beyond that speed up the running programmes, shared evenly; they idle only when none is in experiments.'}</TipCard>;
   return (
     <Tip content={tip}>
       <span data-test="needs.total">{v.programmes > 0
