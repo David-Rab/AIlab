@@ -17,7 +17,7 @@ import { workBilling, workUse } from './readouts';
 export interface SectorProviderRead {
   key: string;
   open: boolean;
-  /** Customer stock (share of the segment's buyers) and the logit target it moves toward. */
+  /** Its share of the market's AI work (the stores) and its buyers' choice share (the target). */
   share: number;
   target: number;
   /** Fit on the sector's work (OOM) and coverage (share the model can do alone). */
@@ -70,7 +70,7 @@ export interface SectorRead {
    *  horizon domain; median professional θ vs the best offer's fit (OOM); billed tokens per work-hour today (τ 1). */
   work: { weights: [DomainId, number][]; physW: number; H: number; v: number; horizon: DomainId; theta: number; bestFit: number; tokWork: number };
   providers: SectorProviderRead[];
-  /** The player's customer stock and target here (0 without a product in this sector). */
+  /** The player's share of the AI work and target here (0 without a product in this sector). */
   player: { share: number; target: number } | undefined;
   /** Measured US survey anchor for hours of use (US only). */
   anchor?: UseAnchor;

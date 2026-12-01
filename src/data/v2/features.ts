@@ -12,7 +12,7 @@
 import type { Channel, SectorId, TraitId } from '../../engine/v2/types';
 import type { WorkTypeId } from './workTypes';
 
-/** Products by engine channel: display name, segment and blurb. Customer counts come from the customer stock
+/** Products by engine channel: display name, segment and blurb. Customer counts come from the share of the work
  *  (ProductRead.cust) and Chat's users and subscribers; sector products have no count, only a share (B4). */
 export interface ProductDef {
   channel: Channel;

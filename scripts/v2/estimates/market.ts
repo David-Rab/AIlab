@@ -41,8 +41,8 @@ function setSourced2026Stocks(s: GameStateV2) {
   for (const r of SOURCED) for (const d of SECTORS) { const st = s.world.sectors[r][d.id]; st.W = Math.min(1, st.W * wk); }
   // AI work: scale A until workUse's AI share equals the sourced share (bisection on the engine's readout).
   const aiT = band('A2a.hoursSaved2026', 'p50');
-  const co0 = Object.fromEntries(SOURCED.map((r) => [r, Object.fromEntries(SECTORS.map((d) => [d.id, structuredClone(s.world.sectors[r][d.id].cohorts)]))]));
-  const setA = (k: number) => { for (const r of SOURCED) for (const d of SECTORS) scaleAiWork(d, r, s.world.sectors[r][d.id], k, co0[r][d.id]); };
+  const w0 = Object.fromEntries(SOURCED.map((r) => [r, Object.fromEntries(SECTORS.map((d) => [d.id, structuredClone(s.world.sectors[r][d.id].work)]))]));
+  const setA = (k: number) => { for (const r of SOURCED) for (const d of SECTORS) scaleAiWork(s.world.sectors[r][d.id], k, w0[r][d.id]); };
   let lo = 0, hi = 4;
   for (let i = 0; i < 30; i++) { const k = (lo + hi) / 2; setA(k); if (workUse(s).ai < aiT) lo = k; else hi = k; }
   setA((lo + hi) / 2);

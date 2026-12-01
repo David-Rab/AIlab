@@ -1,11 +1,10 @@
 // Revenue per product: its buyers' AI work-hours (sector products) and subscribers (Chat) × their prices, served by one
 // queue on the seller's serving compute (V2-SPEC §3.11.3; design/MARKET-V4.md "Markets", "Serving"). Owner: WS5.
 //
-//   work        a product's buyers' AI work-hours a year in each sector × region: the player's work in the product's own
-//               market (worldfx/mix.ts MarketMix.work: that market's AI work level by level, each level's split between the
-//               sellers able to do it by their parts of its target; small firms buy API, large organisations Enterprise,
-//               vetted buyers Vetted), on each model of its lineup as that work falls on them (MarketMix.depTierW: each level
-//               on the cheapest model able to do it), billed per work-hour at that model's list price (worldfx/mix.ts
+//   work        a product's buyers' AI work-hours a year in each sector × region: the player's store in the product's own
+//               market (worldfx/mix.ts MarketMix.work, worldfx/adoption.ts: small firms buy API, large organisations
+//               Enterprise, vetted buyers Vetted), on each model of its lineup as the store holds it (MarketMix.depTierW: each
+//               level on the cheapest model able to do it), billed per work-hour at that model's list price (worldfx/mix.ts
 //               playerLines); business buys per work-hour only (MARKET-V4 V7)
 //   Chat        users (online adults × reach × user share, both stocks) × paid share (a stock) = subscribers, each paying
 //               the plan price a month; free users (users − subscribers) run on the free tier and pay nothing
@@ -23,21 +22,23 @@
 // that their turned-away buyers reach the player's queue; a rival takes buyers turned away by others only into the room
 // its own paying buyers leave (its free users come after them). Open-weight labs' business hours are served by many hosts
 // (no limit); their own Chat app by their compute.
-// Customers stay with the lab (M4): a seller's customer stock in a market moves toward min(choice target, stock × its served
-// share there × (served + spare) ÷ served), the released share to the sellers that took its buyers (no AI is not a stock).
+// Customers stay with the lab (M4): a seller's buyer share in a market, the one its store's target is read at, is
+// min(choice target, the share its served work is: its work × its served share there × (served + spare) ÷ served ÷ its work
+// at a share of 1), the released share to the sellers that took its buyers (no AI is not a seller); Chat's user stock the
+// same on served subscribers.
 // Serving split (R6): with the Auto policy (default) the products' compute is the one queue above; spare compute is spread
 // over the products in proportion to need. With Auto off each product gets the share set by hand (scaled if > 100%) and
 // serves its own buyers in the same order.
 // C7c distribution (finance/distribution.ts): while a hyperscaler deal runs, an API or Enterprise product's own buyers are
 // ×(1 + X): the partner's cloud customers, X × its own on each model, ranked in the queue at what they earn the lab after
-// the partner's fee. They stay out of rationing and the customer stocks.
+// the partner's fee. They stay out of rationing and the buyer shares.
 // Gov and trusted contract lump sums arrive through events/actions (WS4), not here.
 import { productSafeguardOverhead, productUsageMult } from '../safety/safeguards';
 import { REGIONS, SECTORS } from '../../../data/v2/sectors';
 import { CHAT_BETA, CONSUMER_MKT } from '../../../data/v2/serving';
 import { CHIP_HOURS_PER_YEAR } from '../../../data/v2/workTypes';
 import type { Channel, Deployment, EngineSystem, GameStateV2, LabId, Money, RegionId, SectorId, SystemCtx } from '../types';
-import { BUYER_GROUP_IDS, advanceCustomers, marketSeg, paidDeployments, rerunChoice, worldMix, type BuyerGroupId, type MarketMix, type ServedTargets, type WorldMix } from './mix';
+import { BUYER_GROUP_IDS, advanceStocks, marketSeg, paidDeployments, rerunChoice, worldMix, type BuyerGroupId, type MarketMix, type ServedTargets, type WorldMix } from './mix';
 import type { Choice } from './choice';
 import { monitorOverhead } from '../models/products';
 import { CHINA_ID, versionById } from '../models/labs';
@@ -82,7 +83,7 @@ export interface DeploymentRevenue {
   costPerHour: number;
   pricePerHour: number;
   valueCapped: number;
-  /** Consumer: weekly users and paying subscribers (its customer stock × the paid-share stock, plus subscribers who came
+  /** Consumer: weekly users and paying subscribers (its user stock × the paid-share stock, plus subscribers who came
    *  because another app was full), cost and price per subscriber-month; the paid share's target (A2b); serving need (H100e,
    *  incl. monitor) of paying and free users, and how much of the free users' need the queue did not serve. */
   users?: number;
@@ -139,7 +140,7 @@ export interface RevenueReadout {
   /** Each non-player seller's market revenue as served ($B/yr; provider key): its own buyers served plus the buyers turned
    *  away by full sellers that it took, at its own prices (WorldFxState.servedRev). */
   sellerRev: Record<string, Money>;
-  /** The customer-stock targets on served work-hours where they differ from the choice's. */
+  /** The buyer shares on served work-hours (and Chat users) where they differ from the choice's. */
   served: ServedTargets;
   /** C7c: revenue sold through partner distribution ($B/yr, in total). */
   partnerRevenue: Money;
@@ -402,7 +403,7 @@ function playerBuyers(s: GameStateV2, mix: WorldMix, pi: number, deps: Deploymen
   return prods;
 }
 
-/** Chat: the player's users per region (customer stock × reach) split between its Chat products by their free tiers (as
+/** Chat: the player's users per region (user stock × reach) split between its Chat products by their free tiers (as
  *  the users' app choice, q^CHAT_BETA); the paid share (a stock) gives the subscribers. */
 function playerChatUsers(s: GameStateV2, mix: WorldMix, pi: number, deps: Deployment[], prods: Map<string, Prod>) {
   const rate = serveDollarsPerHour(s);
@@ -864,10 +865,11 @@ function playerTurnsAway(x: Pass, q: Served) {
   });
 }
 
-/** Customer-stock targets on served hours. The player's in each market it sells in: min(target, stock × its served share
- *  × (served + spare) ÷ served), the released share to the sellers that took its buyers; then each rival short of compute:
- *  min(target, stock × its served share there), released to those that took its buyers (the player's product by the part
- *  it served); then Chat (chatTargets). */
+/** Buyer shares on served hours (what the stores' targets are read at). The player's in each market it sells in:
+ *  min(target, its work × its served share × (served + spare) ÷ served ÷ its work at a share of 1), the released share to
+ *  the sellers that took its buyers; then each rival short of compute: min(target, its work × its served share there ÷ its
+ *  work at a share of 1), released to those that took its buyers (the player's product by the part it served); then Chat
+ *  (chatTargets). */
 function servedTargets(x: Pass, q: Served): ServedTargets {
   const { mix, p } = x;
   const out: ServedTargets = { sec: { US: {}, CN: {}, ROW: {} }, consumer: {} };
@@ -879,7 +881,7 @@ function servedTargets(x: Pass, q: Served): ServedTargets {
     if (!e || !m || !(e.asked > 0)) continue;
     const u = used.get(pr.d.id) ?? 0;
     const kap = (e.served / e.asked) * (u > 0 ? (u + (q.spare.get(pr.d.id) ?? 0)) / u : 1);
-    const tp = Math.min(m.target[p], m.share[p] * kap);
+    const tp = Math.min(m.target[p], servedShare(m, p, kap));
     const seg = marketSeg(c.sid, c.g);
     if (tp < m.target[p] - 1e-9) out.sec[c.r][seg] = shiftTarget(m.target, p, tp, x.book.took.get(`${pr.d.id}|${seg}|${c.r}`));
   }
@@ -891,6 +893,14 @@ function servedTargets(x: Pass, q: Served): ServedTargets {
   return out;
 }
 
+/** The buyer share of the market `m` that provider i's work there is when it serves the share `f` of it: its work × f ÷ its
+ *  work at a buyer share of 1 (MarketMix.perShare; with none, its choice target: no store, nothing to release). */
+function servedShare(m: MarketMix, i: number, f: number): number {
+  let full = 0;
+  for (const x of m.perShare[i]) full += x;
+  return full > 0 ? (m.work[i] * f) / full : m.target[i];
+}
+
 /** servedTargets for a rival `key` (provider j) serving the share `f` of its work-hours in one sector × region `cell`. */
 function rivalTargets(x: Pass, q: Served, out: ServedTargets, key: string, j: number, cell: string, f: number) {
   const [r, sid] = cell.split('|') as [RegionId, SectorId];
@@ -899,7 +909,7 @@ function rivalTargets(x: Pass, q: Served, out: ServedTargets, key: string, j: nu
     if (!mk || !(mk.work[j] > 0)) continue;
     const seg = marketSeg(sid, g);
     const t = out.sec[r][seg] ?? mk.target;
-    const tj = Math.min(t[j], mk.share[j] * f);
+    const tj = Math.min(t[j], servedShare(mk, j, f));
     if (!(tj < t[j] - 1e-9)) continue;
     const tk = x.book.took.get(`${key}|${seg}|${r}`)?.slice();
     if (tk && x.p >= 0) {
@@ -1023,7 +1033,7 @@ function servedByModel(s: GameStateV2, pr: Prod, a: Tally): Record<string, numbe
 
 /** Full revenue computation (pure; the system applies it). In order: the player's buyers; the other sellers' queues and
  *  where their turned-away buyers go (the player's products among them); the player's queue; where its turned-away buyers
- *  go; the customer-stock targets on served hours; the readouts. `offers` (P2): the mix's own player offers when the state
+ *  go; the buyer shares on served hours; the readouts. `offers` (P2): the mix's own player offers when the state
  *  has not changed since it was computed. */
 export function revenueReadout(s: GameStateV2, mix: WorldMix = worldMix(s), offers?: Map<string, Offer>): RevenueReadout {
   const p = mix.providers.findIndex((q) => q.key === 'player');
@@ -1065,7 +1075,7 @@ export function revenueReadout(s: GameStateV2, mix: WorldMix = worldMix(s), offe
   };
 }
 
-/** MK-7, B6: Chat's customer-stock targets on served users per region: the player's (its subscribers served) and each
+/** MK-7, B6: Chat's user-stock targets on served users per region: the player's (its subscribers served) and each
  *  rival short of compute (min(target, stock × its served share)). */
 function chatTargets(mix: WorldMix, p: number, items: PItem[], fr: number[], sv: Map<string, SellerServing>, servedT: ServedTargets) {
   for (const r of REGIONS) {
@@ -1128,8 +1138,8 @@ export function labMarketRevenue(s: GameStateV2, lab: LabId, mix: WorldMix = wor
 }
 
 /** revenue (60, daily): every seller's buyers through its serving queue → the player's revenueRate per product; books
- *  revenue/365 ONCE through the finance ledger (kind 'revenue'); moves the customer stocks toward the market's targets on
- *  served hours (V4.2) and records the other sellers' served revenue. WS3's opex system derives revenueRun (30-day
+ *  revenue/365 ONCE through the finance ledger (kind 'revenue'); moves every market's store, Chat's stocks and the list
+ *  prices toward their targets on served hours (V4.2) and records the other sellers' served revenue. WS3's opex system derives revenueRun (30-day
  *  smoothing of Σ revenueRate) from it. */
 export const revenueSystem: EngineSystem = {
   id: 'revenue', owner: 'WS5', cadence: 'daily', order: 60, system: 'products',
@@ -1188,8 +1198,8 @@ export function applyRevenue(s: GameStateV2, ctx: SystemCtx): RevenueReadout {
   }
   if (rd.total > 0) bookCash(s, ctx, rd.total / 365, 'revenue', 'revenue', top ? `${top.channel} ${top.bound}-bound` : undefined);
   revenueToParent(s, ctx, rd.total / 365); // a division's revenue goes to the parent (R9)
-  // MK-7: customer stocks toward the targets on served hours; the other sellers' revenue as served.
-  advanceCustomers(s, mix, undefined, rd.served);
+  // MK-7: the stores and Chat's stocks toward their targets on served hours; the other sellers' revenue as served.
+  advanceStocks(s, mix, undefined, rd.served);
   const served: Record<string, number> = {};
   for (const k in rd.sellerRev) served[k] = Math.max(0, Number(rd.sellerRev[k].toPrecision(6)));
   s.world.fx.servedRev = served;

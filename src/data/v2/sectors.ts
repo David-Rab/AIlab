@@ -130,12 +130,6 @@ export const ECON = {
    *  (RefBot classic, seed 2027) R16's values grew the readout ×2.4 a year over the same window; 0.33 gives ×1.37–1.43
    *  (the range over the readout's k). Once-fitted [fit]. */
   bassFit: 0.33,
-  /** MARKET-V4 B5 calibration [D, "choose something reasonable"]: the speed of the work-share stock A over its Bass rate
-   *  (× p and q; the workers' stock W keeps bassFit alone). The target A* rises ×4 over H1 2026 as the models improve
-   *  (tl-central); at 30 A lags it by about a month and the US share of work AI does lands at ≈ 1.9% in mid-2026, in the
-   *  survey's 1.7–2.7% (RPS hours saved; A2a.hoursSaved2026). 20 gives 1.73%, 10 gives 1.39%. A then follows the models,
-   *  not a slow firm-adoption curve (that stays the readout firmAdoption). */
-  aiWorkSpeed: 30,
   /** CAL3-A: Mansfield's profitability slope of the imitation rate, a = 0.53 per year per unit of π (Mansfield 1961,
    *  12 innovations in 4 industries; restated in Mansfield 1965 eq. 14: 1/g = Z_i + 0.121·π − ≈0.006·S, g the years from
    *  10% to 90% of firms, × ln 81 for the logistic rate) [P]. */

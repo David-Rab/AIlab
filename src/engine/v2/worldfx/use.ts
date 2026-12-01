@@ -9,13 +9,11 @@
 //   H0      = E0·2000                    the sector's human work-hours a year
 //   room    = (1 − R)·c_r                the most of a covered hour's work AI can do: friction R and the region's adoption
 //                                         scale c_r (data/v2/sectors.ts REGION_SCALE.adopt; US 1)
-//   a*(ℓ)   = room·Σ share_i·K_i(ℓ)·u_i(ℓ)  the target share of the work at level ℓ AI does (MARKET-V4 "Demand", per buyer
-//                                         market): over the providers able to do ℓ, its customer share × the cost gate K and
+//   T       = share_i·H0·w_g·room·K·u·mass   a tier's target work in a buyer market (MARKET-V4 "Demand", worldfx/adoption.ts):
+//                                         its seller's buyer share × the market's work-hours × room × the cost gate K and
 //                                         autonomy u (1, or ATTENDED_AI_SHARE where a person attends every AI work-hour) of
-//                                         the tier serving ℓ (worldfx/mix.ts LevelWork); each market's AI work by level moves
-//                                         toward it (worldfx/adoption.ts)
-//   A*      = Σ_ℓ mass(ℓ)·a*(ℓ) ≈ F·K·(1 − R)   the market's target share; its AI work-hours split between providers level by
-//                                         level in proportion to their parts there
+//                                         the tier × the mass of the levels it serves; the stores move toward it at TAU_WORK
+//   A       = Σ stores ÷ H0                the sector's AI share of its work-hours; A* the targets' sum ÷ H0
 // AI work ≤ H0 by construction (K, u, room ≤ 1, Σ share = 1). A tier's price per work-hour is at most the value of
 // an hour at its own level (worldfx/mix.ts, MARKET-V4 B4).
 import { ECON, REGION_SCALE, SECTORS, type SectorDef } from '../../../data/v2/sectors';

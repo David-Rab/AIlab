@@ -177,7 +177,7 @@ export function usLeadOverChina(s: GameStateV2, seen: 'truth' | 'player'): { day
 }
 
 /** The lab's share of AI users: the mean of its consumer user share (US and ROW by users) and its enterprise customer share
- *  (the mean over region × sector cells of its customer stock), summed over the lab's providers. 0 when it sells nothing. */
+ *  (the mean over region × sector cells of its share of the AI work), summed over the lab's providers. 0 when it sells nothing. */
 export function reachShare(s: GameStateV2, lab: LabId, mix: WorldMix = worldMix(s)): number {
   const idx: number[] = [];
   mix.providers.forEach((p, i) => { if (p.lab === lab) idx.push(i); });

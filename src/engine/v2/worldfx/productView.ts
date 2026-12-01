@@ -1,7 +1,7 @@
 // Product readouts and live-edit previews (STRUCTURE §4.4, BUILD-PLAN R6; mockup v3-products). Owner: WS5.
 //
-// Per product: revenue, customers (B2: the customer stock as a share of the segment's spend, its logit target, the
-// segment speed and days to converge; Chat also its weekly users and their target), the best rival product's share, binding cause, serving need / served / cut, run cost, cost and price
+// Per product: revenue, customers (B2: its share of the segment, where it is heading, the speed and days to converge; a
+// business product its share of the AI work, Chat its user stock and weekly users), the best rival product's share, binding cause, serving need / served / cut, run cost, cost and price
 // per work-hour (Chat: per subscriber-month) and margin, monitor overhead and catch rate (model v3 V4.2). A live edit is
 // previewed by recomputing the market mix and revenue on a copy of the state with the edited product (pure; the edit
 // itself applies at the next tick, D7), so the preview shows what the next tick will compute.
@@ -15,10 +15,9 @@ import { versionById } from '../models/labs';
 import { lineupVersions } from './serving';
 import { flopPerToken, workFit } from '../departments/workfit';
 import { REFERENCE_BASE } from '../../../data/v2/runDesign';
-import { CONSUMER_MKT, CUSTOMER_TAU } from '../../../data/v2/serving';
+import { CHAT_USER_TAU, CONSUMER_MKT, TAU_WORK } from '../../../data/v2/serving';
 import type { Deployment, GameStateV2, Money, RegionId, SectorId } from '../types';
-import { sectorsAtMeanAdoption } from './adoption';
-import { BUYER_GROUP_IDS, GROUP_CHANNEL, paidDeployments, worldMix, yearMeanBuyers, yearMeanPrices, type TierKind, type WorldMix } from './mix';
+import { BUYER_GROUP_IDS, GROUP_CHANNEL, inheritGoing, paidDeployments, storesAtYearMean, worldMix, yearMeanChat, yearMeanPrices, type TierKind, type WorldMix } from './mix';
 import { consumerSpend, consumerUsers, marketSpendOf, revenueReadout, servingCostOf, type DeploymentRevenue, type RevenueReadout, type TurnedAway } from './revenue';
 
 export interface ProductRead {
@@ -54,7 +53,7 @@ export interface ProductRead {
   /** B1 / MK-6: its price ÷ serving cost per billed hour (sector products), and its serving economics by source. */
   markup: number;
   econ: ProductEcon;
-  /** B2: the customer stock vs its target and speed. */
+  /** B2: its share of the segment now vs where it is heading, and the speed. */
   cust: CustomerView;
   /** TIERS (sector products): the lineup, one row per tier (worldfx/serving.ts productLineup order). */
   lineup?: LineupRow[];
@@ -90,9 +89,9 @@ function lineupRows(s: GameStateV2, d: Deployment, x: DeploymentRevenue): Lineup
   });
 }
 
-/** B2 (product card): customers are a stock per (region, segment) moving toward the logit target at the segment's speed
- *  (mix.ts advanceCustomers, CUSTOMER_TAU). Aggregated over the segments the product sells into, weighted by their spend
- *  (the same weights as `share`). The stock and target are the player's (all its products in the segment). */
+/** B2 (product card): per (region, segment) the player's share now and where it is heading: in a business market its share
+ *  of the AI work (the stores) and of their targets, moving at TAU_WORK (worldfx/adoption.ts); in Chat its user stock and
+ *  the users' choice, at CHAT_USER_TAU. Aggregated over the segments the product sells into, weighted by their spend. */
 export interface CustomerSeg {
   r: RegionId;
   seg: SectorId | 'consumer';
@@ -104,7 +103,7 @@ export interface CustomerSeg {
   tauDays: number;
 }
 export interface CustomerView {
-  /** Spend-weighted customer stock (= `share`) and logit target. */
+  /** Spend-weighted share now and where it is heading. */
   stock: number;
   target: number;
   /** Chat: weekly users (stock) and the users at the target share. */
@@ -161,7 +160,7 @@ function customerOf(segs: CustomerSeg[]): CustomerView {
   return { stock, target, taus, days: convergeDays(n), movers, bySeg };
 }
 
-const TAU_DAYS = { consumer: CUSTOMER_TAU.consumer * 365, sector: CUSTOMER_TAU.sector * 365, gov: CUSTOMER_TAU.gov * 365 };
+const TAU_DAYS = { consumer: CHAT_USER_TAU * 365, business: TAU_WORK * 365 };
 
 /** B2: a feature's typed effects for the product card, with units. */
 export type FeatureKind = 'enabler' | 'horizon' | 'scaffold';
@@ -298,17 +297,15 @@ function econOf(x: DeploymentRevenue, going: number, gap: number): ProductEcon {
   };
 }
 
-const GOV_SECTORS = new Set(['GOV', 'MIL']);
-
 function providerName(s: GameStateV2, key: string): string {
   if (key === 'china') return s.china.lab.core.name;
   if (key === 'player:open') return 'Your open weights';
   return s.rivals.find((r) => r.core.id === key)?.core.name ?? key;
 }
 
-/** Spend-weighted share of each provider among the buyers a product sells to (Chat: consumers; a business product: its own
- *  market, MARKET-V4 V3; 'business': the three business markets together), and the player's customer view there (B2):
- *  per region and sector the market's customer stock and target, weighted by the market's spend. */
+/** Each provider's share of the spend of the buyers a product sells to (Chat: consumers, by user share; a business product:
+ *  its own market, MARKET-V4 V3; 'business': the three business markets together), and the player's customer view there
+ *  (B2): per region and sector its share of the market's AI work and of its targets, weighted by the market's spend. */
 export function segmentShares(s: GameStateV2, mix: WorldMix, channel: Deployment['channel'] | 'business', pi: number): { shares: number[]; cust: CustomerView } {
   const n = mix.providers.length;
   const acc = new Array<number>(n).fill(0);
@@ -329,8 +326,8 @@ export function segmentShares(s: GameStateV2, mix: WorldMix, channel: Deployment
       if (!x) continue;
       const sp = marketSpendOf(x);
       tot += sp;
-      for (let i = 0; i < n; i++) acc[i] += sp * x.share[i];
-      if (pi >= 0) segs.push({ r, seg: def.id, w: sp, stock: x.share[pi], target: x.target[pi], tauDays: GOV_SECTORS.has(def.id) ? TAU_DAYS.gov : TAU_DAYS.sector });
+      for (let i = 0; i < n; i++) acc[i] += (x.work[i] * x.prices[i]) / 1e9;
+      if (pi >= 0) segs.push({ r, seg: def.id, w: sp, stock: x.share[pi], target: x.Astar > 0 ? x.term[pi] / x.Astar : x.target[pi], tauDays: TAU_DAYS.business });
     }
   }
   return { shares: acc.map((x) => (tot > 0 ? x / tot : 0)), cust: customerOf(segs) };
@@ -389,8 +386,15 @@ export function productReadouts(s: GameStateV2, mix: WorldMix = worldMix(s), rd:
 
 /** A copy of the state whose player has these deployments, features and policies (read-only use). */
 export function hypothetical(s: GameStateV2, deps: Deployment[], over: { features?: string[]; policies?: Partial<GameStateV2['player']['policies']> } = {}): GameStateV2 {
+  // A model swapped into a product lists at the price stock of the one it replaces (the tick's applyEdit does the same).
+  let going = s.world.fx.going;
+  for (const d of deps) {
+    const was = s.player.deployments.find((x) => x.id === d.id);
+    if (was && (was.versionId !== d.versionId || was.lineup !== d.lineup)) going = inheritGoing(going, was, d) ?? going;
+  }
   return {
     ...s,
+    ...(going !== s.world.fx.going ? { world: { ...s.world, fx: { ...s.world.fx, going } } } : {}),
     player: {
       ...s.player, deployments: deps,
       ...(over.features ? { features: over.features } : {}),
@@ -452,21 +456,20 @@ export function marketBase(s: GameStateV2): MarketBase {
 /** The readouts of one market over a stretch of time: the revenue readout and every product's. */
 interface YearRead { years: number; rd: RevenueReadout; reads: Map<string, ProductRead> }
 
-/** MARKET-V4 V11 (rule 7): a preview is the year ahead, prices, buyers and adoption moving. Customer stocks, paid shares and
- *  list prices move toward their targets on exponentials (CUSTOMER_TAU per segment, PRICE_TAU: the tick's own step, worldfx/mix.ts
- *  advanceCustomers), so their mean over `years` is exact without simulating: s* + (s0 − s*)·(τ/T)(1 − e^(−T/τ)). Prices settle
- *  in a month and buyers in most of a year, so the buyers' targets are read at the year's mean prices. Each market's AI work by
- *  level (its adoption groups, Bass stocks, not exponentials) is the tick's own daily step iterated (adoption.ts
- *  sectorsAtMeanAdoption). The market is
- *  then read on a state holding those means: its mix, revenue and serving by the revenue system's own path. `mix`/`rd`: the
- *  market read today on `s` (the going rates and served targets the stocks head for). */
+/** MARKET-V4 V11 (rule 7): a preview is the year ahead, prices, buyers and AI work moving. Chat's stocks and the list prices
+ *  move toward their targets on exponentials (CHAT_USER_TAU, PRICE_TAU: the tick's own step, worldfx/mix.ts advanceStocks),
+ *  so their mean over `years` is exact without simulating: s* + (s0 − s*)·(τ/T)(1 − e^(−T/τ)). Every market's store moves at
+ *  one linear speed, so its year mean is closed form too (mix.ts storesAtYearMean, the daily step's discrete mean). Prices
+ *  settle in a month and the work in most of a year, so the stores' targets are read at the year's mean prices. The market
+ *  is then read on a state holding those means: its mix, revenue and serving by the revenue system's own path. `mix`/`rd`:
+ *  the market read today on `s` (the going rates and served targets the stocks head for). */
 function readAhead(s: GameStateV2, mix: WorldMix, rd: RevenueReadout, years: number): YearRead {
   if (!(years > 0)) return { years, rd, reads: productReadouts(s, mix, rd) };
   const withFx = (st: GameStateV2, fx: Partial<GameStateV2['world']['fx']>): GameStateV2 => ({ ...st, world: { ...st.world, fx: { ...st.world.fx, ...fx } } });
   const smP = withFx(s, yearMeanPrices(s, mix, years));
   const mixP = worldMix(smP); // the targets at the year's prices
-  const sm1 = withFx(smP, yearMeanBuyers(s, mixP, years, rd.served));
-  const sm: GameStateV2 = { ...sm1, world: { ...sm1.world, sectors: sectorsAtMeanAdoption(sm1, mixP, years) } };
+  const sm1 = withFx(smP, yearMeanChat(s, mixP, years, rd.served));
+  const sm: GameStateV2 = { ...sm1, world: { ...sm1.world, sectors: storesAtYearMean(sm1, mixP, years, rd.served) } };
   const mixM = worldMix(sm);
   const rdM = revenueReadout(sm, mixM);
   return { years, rd: rdM, reads: productReadouts(sm, mixM, rdM) };

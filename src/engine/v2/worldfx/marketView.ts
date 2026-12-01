@@ -260,7 +260,7 @@ export interface ProductsStrip {
   compute: { pool: number; need: number; short: number };
   /** Buyers turned away by all products ($B/yr at their list prices). */
   turnedAway: { dollars: Money; hours: number; subs: number };
-  /** Your share of business buyers' AI spend (all sectors and regions, spend-weighted customer stock), where it is heading
+  /** Your share of business buyers' AI spend (all sectors and regions, its share of the work, spend-weighted), where it is heading
    *  (the target share) and in how many days it gets there if the target held (Infinity: more than 3 years); the top
    *  rival's share. */
   business: { share: number; target: number; days: number; rival?: { name: string; share: number } };

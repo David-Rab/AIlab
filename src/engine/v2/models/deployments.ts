@@ -4,6 +4,7 @@ import { commitmentDeployBlock, committedUsagePolicy } from '../actors/commitmen
 import { charterReleaseBlock } from '../finance/charter';
 import { frameworkDeployBlock } from '../safety/framework';
 import { applyFrameworkParts, frameworkCandidate } from '../safety/packages';
+import { inheritGoing } from '../worldfx/mix';
 import type { Channel, Deployment, GameStateV2, LabId, ModelVersion, SystemCtx } from '../types';
 import { CHINA_ID, bestG, rivalLab, versionById } from './labs';
 import { kindOfChannel } from './products';
@@ -123,6 +124,8 @@ export function swapDeployment(s: GameStateV2, depId: string, versionId: string)
   if (d.channel === 'open') return 'Open weights cannot be replaced';
   const ok = deployGate(s, v, d.channel, { safeguards: d.safeguards, guards: d.guards, usagePolicy: d.usagePolicy, frameworkApplied: d.frameworkApplied });
   if (ok !== true) return ok;
+  const going = inheritGoing(s.world.fx.going, d, { versionId: v.id, lineup: d.lineup }); // the new model lists at the price of the one it replaces
+  if (going) s.world.fx.going = going;
   d.versionId = v.id;
   d.versionSince = s.time.day;
   if (d.channel === 'internal') s.player.agents.capRoutine.versionId = v.id;
