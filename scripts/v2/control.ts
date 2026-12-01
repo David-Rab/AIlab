@@ -48,7 +48,7 @@ function lab(L = 12): GameStateV2 {
   setStaffControl(s, 'off');
   for (const v of s.player.models.versions) {
     alignOf(s, v.id).traitsTrue = { ...TRAIT_START, SCHEME: 0.6, POWER: 0.6, AF: 0.4, SUCC: 0.3 };
-    alignOf(s, v.id).uModes = [];
+    alignOf(s, v.id).blindSpots = [];
     setLevel(v, L);
   }
   resetWorkContext(s);
@@ -143,14 +143,14 @@ for (const fx of ['day400.json', 'day900.json']) {
   controlStep(s, makeCtx(s));
   const before = controlView(s);
   const r0 = controlReadout(s);
-  // Hidden truth only: true tool strengths (efficacy, false validation), true masks, undiscovered U-modes, true traits
+  // Hidden truth only: true tool strengths (efficacy, false validation), true masks, blind spots, true traits
   // and true levels of every model.
   for (const a of Object.keys(p.hidden.agendaEfficacy)) p.hidden.agendaEfficacy[a as keyof typeof p.hidden.agendaEfficacy] = 0.05;
   for (const t of Object.values(p.player.safety.items)) Object.assign(t, { truth: 0.05, rigged: true });
-  const hiddenU = (['U03', 'U05', 'U08'] as const).filter((u) => !p.player.safety.discoveredUModes.includes(u));
+  const hiddenU = (['B-TEST', 'B-INT', 'B-RSN'] as const);
   for (const v of p.player.models.versions) {
     for (const k of TRAIT_IDS) alignOf(p, v.id).masks[k] = { BB: 0.9, COT: 0.9, WB: 0.9 };
-    alignOf(p, v.id).uModes = [...new Set([...alignOf(p, v.id).uModes, ...hiddenU])];
+    alignOf(p, v.id).blindSpots = [...new Set([...alignOf(p, v.id).blindSpots, ...hiddenU])];
     alignOf(p, v.id).traitsTrue = { ...alignOf(p, v.id).traitsTrue, SCHEME: 1, POWER: 1, CONCEAL: 1 };
     v.Lg += 2;
   }
@@ -159,7 +159,7 @@ for (const fx of ['day400.json', 'day900.json']) {
   const after = controlView(p);
   const r1 = controlReadout(p);
   check(after.believed === before.believed && after.versionId === before.versionId && r1.oversight === r0.oversight && r1.mis === r0.mis && p.player.safety.effectiveControl.level !== s.player.safety.effectiveControl.level,
-    `E15 (${fx}): perturbing hidden truth (tool strengths, masks, undiscovered U-modes, traits, levels) leaves believed control and its model unchanged (true control moves)`,
+    `E15 (${fx}): perturbing hidden truth (tool strengths, masks, blind spots, traits, levels) leaves believed control and its model unchanged (true control moves)`,
     `believed ${before.believed} (${before.versionId}) → ${after.believed} (${after.versionId}); readout oversight ${r0.oversight} → ${r1.oversight}, mis ${r0.mis} → ${r1.mis}; true ${s.player.safety.effectiveControl.level} → ${p.player.safety.effectiveControl.level}`);
 }
 

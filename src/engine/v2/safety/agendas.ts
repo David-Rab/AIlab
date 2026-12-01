@@ -42,7 +42,8 @@ export function initialSafetyDept(highL?: number, models: Record<string, ModelAl
     investigations: [],
     deepLooks: [],
     incidents: [],
-    discoveredUModes: [],
+    namedBlindSpots: [],
+    found: {},
     framework: defaultFramework('full', false, highL), // CAL2-S: High at the world's median expert (init.ts)
     monitorabilityCommitment: false,
     footholds: [],

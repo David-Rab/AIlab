@@ -76,8 +76,8 @@ function postRun(s: GameStateV2, design: PostDesign, from?: ModelVersion): Model
   nv.id = `VN${s.player.models.versions.length}`;
   nv.parentVersionId = v0.id;
   nv.design = { ...design };
-  s.player.models.bases[0].uModes = [];
-  alignOf(s, v0.id).uModes = [];
+  s.player.models.bases[0].blindSpots = [];
+  alignOf(s, v0.id).blindSpots = [];
   const run = { id: `R${nv.id}`, kind: 'post', name: 'post', startDay: 0, flopNeeded: 1, flopDone: 1, poolShare: 0.1, cashCost: 0, status: 'done', baseId: v0.baseId, post: design } as unknown as TrainingRun;
   applyRunToTraits(s, makeCtx(s), run, nv);
   s.player.models.versions.push(nv);
@@ -110,7 +110,7 @@ function postRun(s: GameStateV2, design: PostDesign, from?: ModelVersion): Model
   const run = (withP14: boolean) => {
     const g = game();
     if (withP14) adopt(g, 'P14');
-    const before = probeSteer(g, { ...aligned(g, g.player.models.versions[0]), uModes: [] });
+    const before = probeSteer(g, { ...aligned(g, g.player.models.versions[0]), blindSpots: [] });
     const nv = postRun(g, post());
     return { nv, al: alignOf(g, nv.id), before, g };
   };
@@ -205,7 +205,7 @@ function postRun(s: GameStateV2, design: PostDesign, from?: ModelVersion): Model
     `mask ${mv.toFixed(3)} vs ${mf.toFixed(3)}`);
   // CoT monitors stay strong: the controllability that blinds them is halved.
   const v0 = s.player.models.versions[0];
-  const at = (cot: PostDesign['cot'], mon: number): AlignedVersion => ({ ...aligned(s, v0), Lg: 12, G: gOfLevel(s.hidden.timeline, 12), monitorability: mon, design: post({ cot }), masks: { ...alignOf(s, v0.id).masks, SCHEME: {} }, uModes: [] });
+  const at = (cot: PostDesign['cot'], mon: number): AlignedVersion => ({ ...aligned(s, v0), Lg: 12, G: gOfLevel(s.hidden.timeline, 12), monitorability: mon, design: post({ cot }), masks: { ...alignOf(s, v0.id).masks, SCHEME: {} }, blindSpots: [] });
   const pV = familyPenalty(s, at('visible', 0.9), 'SCHEME', 'COT');
   const pF = familyPenalty(s, at('faithful', 0.98), 'SCHEME', 'COT');
   const ctl = cotControllability(oomOfLevel(s.hidden.timeline, 12)); // RD-L05: ctl takes OOM above V0

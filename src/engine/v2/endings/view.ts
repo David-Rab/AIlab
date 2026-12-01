@@ -2,12 +2,12 @@
 // It is the ONE selector that reads hidden truth for the UI (the end screen is exempt from lint-hidden, which scans
 // src/ui/v2 outside end/; this file is engine-side, so the exemption is by contract: only src/ui/v2/end may call it).
 // Hidden reads: s.hidden (links.k, doomThreshold + toleranceNoise via lossThreshold, agendaEfficacy), true
-// traits (misOf, resolveAsi), footholds (the stored end check via resolveAsi), base U-modes. No mutation.
+// traits (misOf, resolveAsi), footholds (the stored end check via resolveAsi), base blind spots. No mutation.
 import { CLOSER, OPENER, POWER_LINE, PROJECTED, PROJECTED_POWER, WORLD_LINE, type AftermathSlots } from '../../../data/v2/aftermath';
 import { AGENDAS, AGENDA_BY_ID } from '../../../data/v2/agendas';
 import { AI2027_COMPUTE_TABLE } from '../../../data/v2/calibration';
 import { CONTROL } from '../../../data/v2/danger';
-import { UMODE_BY_ID } from '../../../data/v2/umodes';
+import { BLIND_SPOT_BY_ID } from '../../../data/v2/blindSpots';
 import { MILESTONES } from '../../../data/world';
 import { clamp } from '../../rng';
 import { labOf } from '../actors/rivals';
@@ -499,7 +499,7 @@ export function endingView(s: GameStateV2): EndingView | null {
     const truth = r3(clamp(fin(s.hidden.agendaEfficacy[a.id]), 0, 1));
     return { id: a.id, name: AGENDA_BY_ID[a.id].name, lo: r3(b.lo), hi: r3(b.hi), truth, outside: truth < b.lo || truth > b.hi };
   });
-  const present = [...new Set(s.player.models.bases.flatMap((b) => b.uModes))];
+  const present = [...new Set(s.player.models.bases.flatMap((b) => b.blindSpots))];
 
   return {
     id: e.id, title: e.title, text: e.text, day, date: fmtDate(dateOf(s, day)),
@@ -519,7 +519,7 @@ export function endingView(s: GameStateV2): EndingView | null {
       ...(why ? { why } : {}),
       labs: hiddenLabs, difficulty, agendas,
       agendaRule: 'Agendas with a team on them now, or whose results moved your estimate from its prior, or that hit a dead end.',
-      failureModes: { count: present.length, names: present.map((u) => UMODE_BY_ID[u]?.name ?? u) },
+      failureModes: { count: present.length, names: present.map((u) => BLIND_SPOT_BY_ID[u]?.name ?? u) },
     },
   };
 }

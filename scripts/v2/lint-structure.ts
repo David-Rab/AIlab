@@ -82,9 +82,9 @@ ok('Action titles ≤ 4 words', long.length === 0, long.join(', '));
     });
   }
   ok(`No pm / Φ / pa readers (${files.length} files)`, bad.length === 0, bad.slice(0, 8).join(' | '));
-  // 5. Safety rework H1: the per-version alignment state (true traits, masks, U-modes, beliefs: SafetyDept.models) is
+  // 5. Safety rework H1: the per-version alignment state (true traits, masks, blind spots, beliefs: SafetyDept.models) is
   // written only inside src/engine/v2/safety/ (an assignment to one of its fields, or to the models record, elsewhere in src/).
-  const WRITES = /\.(traitsTrue|masks|uModes|beliefs)(\[[^\]]*\])*(\.\w+)*\s*(=[^=>]|\?\?=|\+=|-=)|safety\.models(\[[^\]]*\])?\s*(=[^=>]|\?\?=)|delete\s+[^;]*safety\.models/;
+  const WRITES = /\.(traitsTrue|masks|blindSpots|beliefs)(\[[^\]]*\])*(\.\w+)*\s*(=[^=>]|\?\?=|\+=|-=)|safety\.models(\[[^\]]*\])?\s*(=[^=>]|\?\?=)|delete\s+[^;]*safety\.models/;
   const writers: string[] = [];
   for (const f of files) {
     const rel = f.split('\\').join('/');
@@ -93,7 +93,7 @@ ok('Action titles ≤ 4 words', long.length === 0, long.join(', '));
       if (WRITES.test(line)) writers.push(`${rel}:${i + 1}: ${line.trim().slice(0, 90)}`);
     });
   }
-  ok('Only safety writes a version alignment state (traits, masks, U-modes, beliefs)', writers.length === 0, writers.slice(0, 8).join(' | '));
+  ok('Only safety writes a version alignment state (traits, masks, blind spots, beliefs)', writers.length === 0, writers.slice(0, 8).join(' | '));
 }
 
 // Summary table (verbs × systems), for the PROGRESS log.

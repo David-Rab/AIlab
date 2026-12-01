@@ -1,13 +1,13 @@
 // Safety selectors for the UI (Safety panel, Trait Graph, Incidents). Owner: WS2.
 // Everything here is what the PLAYER knows: posteriors, believed strengths, beliefs, apparent incidents, discovered
-// U-modes, revealed edge weights. `safetyTruth` is the only truth selector and is for the END SCREEN only.
+// blind spots, revealed edge weights. `safetyTruth` is the only truth selector and is for the END SCREEN only.
 import { AGENDAS, AGENDA_BY_ID } from '../../../data/v2/agendas';
 import { lineExpectedObserved } from './workPackage';
 import { FINDING_BY_ID } from '../../../data/v2/findings';
 import { TECHNIQUE_BY_ID } from '../../../data/v2/techniques';
-import { UMODE_BY_ID } from '../../../data/v2/umodes';
+import { BLIND_SPOT_BY_ID } from '../../../data/v2/blindSpots';
 import { internalVersion, measuredLOf } from '../models/labs';
-import type { AgendaId, FindingRecord, FindingType, GameStateV2, SafJobResult, Incident, TraitBelief, TraitId, UModeId } from '../types';
+import type { AgendaId, FindingRecord, FindingType, GameStateV2, SafJobResult, Incident, TraitBelief, TraitId, BlindSpotId } from '../types';
 import { versionById } from './common';
 import { deadEndTotal, lineCapacity, lineMult, lineResultsPerYear, lineTeams, posteriorBand, promisingIdle, safetyRe, type LineHealth } from './agendas';
 import { labMisalignment, misalignmentBand, misalignmentEstimate } from './traits';
@@ -116,7 +116,7 @@ export function validationPanel(s: GameStateV2) {
 
 /** Title of a result with no catalog row: a discovered failure mode, a tool validated by its project, or the kind. */
 function genericTitle(f: { id: string; agenda: AgendaId; type: FindingType; nodeId?: string }): string {
-  if (f.id.startsWith('DISC-')) return UMODE_BY_ID[f.id.slice(5, 8) as UModeId]?.name ?? 'Discovery';
+  if (f.id.startsWith('DISC-')) return BLIND_SPOT_BY_ID[/^DISC-(B-[A-Z]+)/.exec(f.id)?.[1] as BlindSpotId]?.name ?? 'Discovery';
   const line = AGENDA_BY_ID[f.agenda]?.name ?? f.agenda;
   const tech = f.nodeId ? PROJECT_BY_ID[f.nodeId]?.technique : undefined;
   if ((f.type === 'TECH' || f.type === 'EVAL') && tech && TECHNIQUE_BY_ID[tech]?.unlockedBy === 'generic') return `${TECHNIQUE_BY_ID[tech].name} validated`;
@@ -146,9 +146,9 @@ export function incidentRows(s: GameStateV2): Omit<Incident, 'trueSource'>[] {
   return s.player.safety.incidents.map(({ trueSource: _t, ...rest }) => rest);
 }
 
-/** Discovered U-mode cards. */
-export function uModeCards(s: GameStateV2): { id: UModeId; name: string; mapsTo: TraitId; source: string }[] {
-  return s.player.safety.discoveredUModes.map((u) => ({ id: u, name: UMODE_BY_ID[u].name, mapsTo: UMODE_BY_ID[u].mapsTo, source: UMODE_BY_ID[u].source }));
+/** Named blind-spot cards. */
+export function blindSpotCards(s: GameStateV2): { id: BlindSpotId; name: string; source: string }[] {
+  return s.player.safety.namedBlindSpots.map((u) => ({ id: u, name: BLIND_SPOT_BY_ID[u].name, source: BLIND_SPOT_BY_ID[u].source }));
 }
 
 /** What the safety department's people, compute and agents are doing right now (R8: science teams on research lines,
@@ -208,7 +208,7 @@ export function safetyView(s: GameStateV2) {
     findings: findingRows(s),
     investigations: s.player.safety.investigations,
     incidents: incidentRows(s),
-    uModes: uModeCards(s),
+    blindSpots: blindSpotCards(s),
     beliefs: beliefView(s),
     framework: s.player.safety.framework,
     utilisation: safetyUtilisation(s),
@@ -224,7 +224,7 @@ export function safetyTruth(s: GameStateV2) {
     links: s.hidden.links,
     efficacy: AGENDAS.map((a) => ({ id: a.id, e: s.hidden.agendaEfficacy[a.id], posterior: posteriorBand(s.player.safety.agendas[a.id]).mean })),
     internalTraits: alignOfMaybe(s, v?.id)?.traitsTrue,
-    internalUModes: alignOfMaybe(s, v?.id)?.uModes,
+    internalBlindSpots: alignOfMaybe(s, v?.id)?.blindSpots,
     misInternal: v ? misalignment(alignOf(s, v.id).traitsTrue) : 0,
     misByLab: Object.fromEntries(['player', ...s.rivals.map((r) => r.core.id), 'china'].map((id) => [id, labMisalignment(s, id)])),
     exfiltrationPerDay: exfiltrationHazard(s),

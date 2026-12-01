@@ -26,7 +26,7 @@ const YEAR = 365.25;
 const site = (o: Partial<Site> = {}): Site => ({ internal: true, scale: 1, autonomy: 0.75, afford: 1, rd: 0.2, ...o });
 /** Every trait any act reads. */
 const ACT_TRAITS = [...new Set(ACT_LIST.flatMap((a) => Object.keys(a.traits) as TraitId[]))];
-const misaligned = (s: GameStateV2, v: ModelVersion, x: number) => { for (const t of ACT_TRAITS) alignOf(s, v.id).traitsTrue[t] = x; alignOf(s, v.id).uModes = []; };
+const misaligned = (s: GameStateV2, v: ModelVersion, x: number) => { for (const t of ACT_TRAITS) alignOf(s, v.id).traitsTrue[t] = x; alignOf(s, v.id).blindSpots = []; };
 
 // ───────────── capability: rate rises with the act's domain level at fixed disposition ─────────────
 {
@@ -97,7 +97,7 @@ const misaligned = (s: GameStateV2, v: ModelVersion, x: number) => { for (const 
   atLevel(v, 12);
   let total = 0;
   forEachIncidentSite(s, (d, vv, u) => { for (const x of deploymentRows(s, d, vv, u)) if (x.source !== 'misuse') total += x.h; });
-  check(total === 0, 'disposition: zero traits and no U-modes → zero incident rate at L 12 on every deployment');
+  check(total === 0, 'disposition: zero traits and no blind spots → zero incident rate at L 12 on every deployment');
   alignOf(s, v.id).traitsTrue.POWER = 0.2;
   const a = rate(dangerOf(s, dep(s, 'internal'), v, 1), 'POWER');
   alignOf(s, v.id).traitsTrue.POWER = 0.4;

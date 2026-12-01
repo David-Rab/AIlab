@@ -12,7 +12,7 @@ import { COLUMN_LABEL } from '../../../data/v2/teams';
 import { SECTORS } from '../../../data/v2/sectors';
 import { TECH_BY_ID, WORLD_TECHS } from '../../../data/v2/techs';
 import { TRAITS_V2 } from '../../../data/v2/traits';
-import { UMODE_BY_ID } from '../../../data/v2/umodes';
+import { BLIND_SPOT_BY_ID } from '../../../data/v2/blindSpots';
 import * as F from '../fmt';
 import { LIMITS } from '../../../data/v2/limits';
 import { ACTION_DEFS, EVENT_DEFS, effortClassOf, effortOfNode } from '../../../engine/v2';
@@ -43,6 +43,8 @@ const TRAIT_NAME: Record<string, string> = Object.fromEntries(TRAITS_V2.map((t) 
 const AGENDA_NAME: Record<string, string> = Object.fromEntries(AGENDAS.map((a) => [a.id, a.name]));
 const D = (src?: string) => !!src && /\[D\]|design value/i.test(src);
 
+const READER_OF_KIND = { tests: 'behavioural tests', internals: 'internals readers', reasoning: 'reasoning readers' } as const;
+
 export function codexEntries(s: GameStateV2): CodexEntry[] {
   const out: CodexEntry[] = [];
   const dev = designerOverlay();
@@ -65,9 +67,9 @@ export function codexEntries(s: GameStateV2): CodexEntry[] {
   for (const e of EVENT_DEFS) {
     out.push({ id: `ev:${e.id}`, cat: 'Events', title: e.title, body: `${e.crisis ? 'Crisis decision. ' : ''}Choices: ${e.choices.map((c) => c.label).join(' · ')}. Deadline ${e.deadlineDays} d; default “${e.choices[e.defaultChoice]?.label}”.`, src: e.owner });
   }
-  for (const u of s.player.safety.discoveredUModes) {
-    const d = UMODE_BY_ID[u];
-    out.push({ id: `u:${u}`, cat: 'Failure modes', title: d.name, body: `Discovered. Incidents now show as ${d.mapsTo}.`, src: d.source });
+  for (const u of s.player.safety.namedBlindSpots) {
+    const d = BLIND_SPOT_BY_ID[u];
+    out.push({ id: `u:${u}`, cat: 'Blind spots', title: d.name, body: `Discovered. A line with it is read worse by ${READER_OF_KIND[d.kind]}.`, src: d.source });
   }
   return out;
 }

@@ -64,7 +64,7 @@ const item = (o: number, noise: number, pHat: number, sdP: number, source = 'sui
   const s = newGame(defaultSetupV2({ seed: 21, world: 'tl-central', alignment: 'medium' }));
   const v = s.player.models.versions[0];
   const al = alignOf(s, v.id);
-  al.uModes = [];
+  al.blindSpots = [];
   al.beliefs.EA = priorBelief(0, 'prior', al.traitsTrue.EA, 1e-6);
   let err = 0;
   for (const t of ['SCHEME', 'POWER', 'RH', 'SAND', 'EA'] as TraitId[]) for (const f of ['BB', 'WB', 'OR'] as const) err = Math.max(err, Math.abs(penaltyBelief(s, aligned(s, v), t, f, measuredOom(s, v)).p - familyPenalty(s, aligned(s, v), t, f)));
@@ -80,7 +80,7 @@ const item = (o: number, noise: number, pHat: number, sdP: number, source = 'sui
   const s = newGame(defaultSetupV2({ seed: 22, world: 'tl-central', alignment: 'medium' }));
   const v = s.player.models.versions[0];
   const al = alignOf(s, v.id);
-  al.uModes = [];
+  al.blindSpots = [];
   al.traitsTrue.SCHEME = 0.4;
   al.beliefs.EA = priorBelief(0, 'prior', 0.3, 0.15); // eval awareness known only to ±0.15
   const rng = new Rng(7);

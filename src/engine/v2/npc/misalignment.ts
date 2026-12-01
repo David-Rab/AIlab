@@ -27,7 +27,7 @@ export const MW_LEVEL_MAX = 15;
 
 const mean = (a: number[]) => a.reduce((p, q) => p + q, 0) / a.length;
 
-/** The reference lineage at capability G: Mis after each of its posts (no U-modes). */
+/** The reference lineage at capability G: Mis after each of its posts (no blind spots). */
 export function referenceLineage(h: HiddenWorld, G: number, extraMods?: Record<string, number>): number[] {
   const w = h.timeline;
   const tier = tierOfLevel(levelOfG(w, G));

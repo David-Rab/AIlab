@@ -8,7 +8,7 @@
 //
 // = the chance it shows a trait that is present. strength is the item's TRUTH (engine: its hidden per-project draw,
 // clamped at adoption; an item adopted on a rigged reading has its own weak truth, R6) or its EST (believed: the lab's estimate from
-// its tests, × the trust factor from validations). Penalties: TRUE = true EA / masks / OBF / undiscovered U-modes;
+// its tests, × the trust factor from validations). Penalties: TRUE = true EA / masks / OBF / blind spots;
 // BELIEVED = those the player knows of. Detection, validation, cases, the sight limit and the readouts all read this.
 import { SAFETY_ITEM_BY_ID, type SafetyItemDef } from '../../../data/v2/safetyItems';
 import { AG09_LATENT } from '../../../data/v2/agendas';

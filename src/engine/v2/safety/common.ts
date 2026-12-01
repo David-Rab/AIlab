@@ -65,7 +65,7 @@ export function copyRec<T extends object>(x: T): T {
   return JSON.parse(JSON.stringify(x)) as T;
 }
 
-/** The lab's capability tier input (lineage priors SA / EA, U-mode presence at SC, E15's CoT controllability): the
+/** The lab's capability tier input (lineage priors SA / EA, blind spot presence at SC, E15's CoT controllability): the
  *  display level λ(G) of its best live model (V0's G before any; L 5 at the start). Model v3 E18: was F3's
  *  pa-equivalent λ(G(V0) + B·(pa₀ − pm(V0)) + the stacks' G-equivalent), the old know-how readout written in G, which led
  *  the best model by +1.2 L at the start (6.2 vs 5.0) and lagged it after a new base (up to −1.3 L). */

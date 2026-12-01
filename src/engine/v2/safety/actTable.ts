@@ -13,7 +13,7 @@
 // The table reads its inputs through a SafetyView (safetyView.ts): BELIEF = what the player knows (belief estimates with
 // their 90% range, measured levels, believed tool strengths, known footholds), TRUTH = the hidden state (true traits,
 // levels and strengths); the covert rows are covert.ts's terms on the same view. dangerView builds its readouts on siteActs and actSite, so the believed
-// table and the old readouts cannot drift. U-modes are left out of both readings (the engine rolls them as extra rows
+// table and the old readouts cannot drift. blind spots are left out of both readings (the engine rolls them as extra rows
 // of their mapped act; the player does not know which model carries one).
 import { isRestricted, labControlSetting, restrictMult, safeguardLines, type SafeguardLine } from './safeguards';
 import { AGENT_USES } from '../../../data/v2/agents';

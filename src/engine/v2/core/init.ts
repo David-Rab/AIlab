@@ -49,7 +49,7 @@ import { lossThreshold } from '../safety/control';
 import { frameworkHighL } from '../../../data/v2/framework';
 import { initialSecurity } from '../security/security';
 import { sampleHidden } from '../world/hidden';
-import { drawLineageUModes } from '../safety/umodes';
+import { startBlindSpots } from '../safety/blindSpots';
 import { initSectorStart, initialWorld } from '../worldfx/sectors';
 import { initChatShare } from '../worldfx/mix';
 import type {
@@ -163,8 +163,8 @@ function buildPlayer(rng: Rng, s: Pick<GameStateV2, 'setup' | 'hidden'>, startDa
   const Lg = levelOfG(w, G0);
   const domains = domainsOf(w, G0, build);
   const lineage = 'L-player-1';
-  const uModes = drawLineageUModes(rng, false);
-  const align0 = startAlignment(rng, uModes);
+  const blindSpots = startBlindSpots(setup.seed);
+  const align0 = startAlignment(rng, blindSpots);
   const V0: ModelVersion = {
     id: 'V0', name: def.imported ? 'Open-weight import' : `${PLAYER_MODEL_FAMILY}-1.0`, baseId: 'B0', day: -20, variant: def.imported ? 'imported' : 'full', design: { ...REFERENCE_POST },
     G: G0, Lg, domains, monitorability: 0.9, fpt: sm.fpt,
@@ -174,7 +174,7 @@ function buildPlayer(rng: Rng, s: Pick<GameStateV2, 'setup' | 'hidden'>, startDa
   // RD-P01b (DD-01): the start lineup is real models. V0's distilled students at the lineup sizes (data/v2/serving.ts
   // LINEUP: 1/2.8, 1/5.7, 1/80 of its active parameters), each as a finished Distill a mini run makes it: the teacher's
   // build less the distillation gap at full teacher-output tokens (DISTILL_TPP × N_S), FLOP per token ∝ its size, the
-  // teacher's distilled-start traits, masks, U-modes and distilled beliefs (safety/traits.ts, E19, without the run's
+  // teacher's distilled-start traits, masks, blind spots and distilled beliefs (safety/traits.ts, E19, without the run's
   // step: no run happened in the game). Known since before the start, measured like V0.
   const nT = REFERENCE_BASE.params;
   const minis: ModelVersion[] = lineupSizes(nT).map((r, i) => {
@@ -223,7 +223,7 @@ function buildPlayer(rng: Rng, s: Pick<GameStateV2, 'setup' | 'hidden'>, startDa
         id: 'B0', name: def.imported ? 'Open-weight base (imported)' : `${PLAYER_MODEL_FAMILY}-1`, day: B0_DAY, startDay: B0_START_DAY, flop: sm.flop,
         params: REFERENCE_BASE.params, tokens: sm.tokens, gPre: sm.gPre, ePre: sm.ePre, epochs: sm.epochs,
         design: { ...REFERENCE_BASE, curation: { ...REFERENCE_BASE.curation } }, sD: {}, fpt: sm.fpt, monitorability: 1, signals: {},
-        lineage, traitsTrue: { ...TRAIT_START }, uModes: [...uModes],
+        lineage, traitsTrue: { ...TRAIT_START }, blindSpots: [...blindSpots],
       }],
       versions: [V0, ...minis],
       // A post-training run in flight on B0 (the spinout starts with none: its base is a download).
