@@ -196,7 +196,11 @@ check(bbTrain.S7 > ref.S7 && postSignals(s0, post({ rlFocus: ['mlResearch'] })).
   `ref ${ref.S7.toFixed(3)}, vs a BB detector ${bbTrain.S7.toFixed(3)}, ML focus ${postSignals(s0, post({ rlFocus: ['mlResearch'] })).S7.toFixed(3)}`);
 // E17: S7 split. S7 (capability RL, eval-like data) feeds only eval awareness (E11, Schoen); S9 (oversight-conditional
 // reward) feeds only alignment faking (E14, MATS/GDM) and is 0 unless the run trains against a behavioural detector.
-const bb2 = postSignals(s0, post({ methods: ['against:T-PROP', 'against:T-MO'] }));
+// Training against reads owned instruments (R5a): T-MO is no longer one (dropped, R1), so a second behavioural detector is
+// given to a clone of the start state (a copy of the owned T-PROP item under another behavioural instrument's id).
+const sTwo = game();
+sTwo.player.safety.items['T-HONEY'] = { ...sTwo.player.safety.items['T-PROP'], id: 'T-HONEY' };
+const bb2 = postSignals(sTwo, post({ methods: ['against:T-PROP', 'against:T-HONEY'] }));
 const heavyS9 = postSignals(s0, post({ rlBudget: 'heavy', rlFocus: ['mlResearch'] })).S9;
 const into = (sig: string) => EDGES.filter((e) => (e.from as string[]).includes(sig)).map((e) => `${e.id}→${e.to}`);
 check(ref.S9 === 0 && heavyS9 === 0 && near(bbTrain.S9, 0.3, 1e-9) && near(bb2.S9, 0.6, 1e-9) && cotTrain.S9 === 0
