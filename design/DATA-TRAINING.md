@@ -238,6 +238,9 @@ Primary sources only (memory: primary sources). One Sonnet-high agent, ~60 min, 
 | T5 stock | dt-stock | Opus high (b) | merged; web 100T mid-2024 × 1.07/yr (no crawl coverage), rephrasing lane K·(1 − e^(−G/K)) with K = 2 × real text (P10 +2 per unit), 8B rephraser at serving utilisation, usage = human turns (295/441) + replies to generated, U01 presence by synthetic share; start S 310T → 156T; note C:/tmp/dataspec/T5-stock.md |
 | T5b stock follow-ups | dt-stock2 | Sonnet high | done; rephrasings automatic and untracked (S = real x (1 + kappa), real = web + licensed + 0.2 x users' words), no synthetic split line, no generate-data job, writer = cheapest model, stream counts users' turns raw; note C:/tmp/dataspec/T5b.md |
 | T5b | dt-stock2 | Sonnet high | merged c91da348; S = real × (1+κ) × P21, start S 411T; writer = cheapest model; open: the reference synthetic compute share (21–28%) now idle; rephrasing cost display only (~100 H100e) |
-| T6–T8 | | | waiting (T6 after T5; T7 after T3 + T5; T8 last) |
+| split fold | dataspec (lead) | — | 98f24c13: synthetic share → experiments, DAY0_EXPERIMENT_SHARE 0.56 |
+| T6 Data panel | dt-ui | Sonnet high | running |
+| T7 RefBot | dt-bot | Sonnet high | running |
+| T8 cleanup, then checkpoint (ask designer) | | | waiting |
 
 Merge plan: each task branch merges into `dataspec`; one checkpoint run (asked first) before `dataspec` → master.
