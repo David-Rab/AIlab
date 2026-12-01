@@ -57,7 +57,7 @@ function ProductGuards({ s, d }: { s: GameStateV2; d: Deployment }) {
         ]}>Misuse protection: higher levels block more bio and cyber misuse and cost some skill.</TipCard>}><span className="k"><Term id="safeguards">Level</Term></span></Tip>
         <Seg testId={`pg-level.${d.id}`} value={n.safeguards} options={LEVELS.map((g) => ({ v: g, label: LEVEL_WORD[g], tip: LEVEL_SUB[g] }))} onChange={(g) => set({ safeguards: g })} />
         {kyc && <>
-          <Tip content={() => <TipCard title={<Term id="kyc">KYC</Term>}>Each level verifies ten times more of the anonymous buyers distillers hide among: the leak through this product falls by about a quarter; {F.pct(KYC_REFUSE, 0)} of those asked leave rather than verify (demand ×{F.num(kycDemandFactor(n), 3)}).</TipCard>}><span className="k"><Term id="kyc">KYC</Term></span></Tip>
+          <Tip content={() => <TipCard title={<Term id="kyc">KYC</Term>}>Each level leaves ten times fewer of the anonymous buyers distillers hide among: the leak through this product falls tenfold; {F.pct(KYC_REFUSE, 0)} of those asked leave rather than verify (demand ×{F.num(kycDemandFactor(n), 3)}).</TipCard>}><span className="k"><Term id="kyc">KYC</Term></span></Tip>
           <Seg testId={`pg-kyc.${d.id}`} value={n.kyc} options={[0, 1, 2, 3].map((k) => ({ v: k as Deployment['kyc'], label: String(k) }))} onChange={(k) => set({ kyc: k })} />
         </>}
       </div>
