@@ -17,7 +17,7 @@ import { priorBelief } from '../../src/engine/v2/safety/beliefs';
 import { unlockItem } from '../../src/engine/v2/safety/items';
 import { applyRunToTraits, believedRunView, predictBeliefs } from '../../src/engine/v2/safety/traits';
 import { linkKPrior } from '../../src/engine/v2/world/hidden';
-import { kalmanK, learnWorldK } from '../../src/engine/v2/safety/worldK';
+import { K_LN_SUPPORT, kalmanK, learnWorldK, worldKBelief, worldKRange } from '../../src/engine/v2/safety/worldK';
 import type { AlignDiffId, GameStateV2, ModelVersion, TraitId, TrainingRun } from '../../src/engine/v2/types';
 import { check, finish } from './lib';
 
@@ -79,7 +79,7 @@ const probeTraits = (s: GameStateV2, v: ModelVersion) => Object.keys(alignOf(s, 
     check(n >= 3 && !alignOf(s, nv.id).kProbe, `k̂ model ${i}: probe built on ${n} traits, consumed by the release evaluation`);
     parent = nv;
   }
-  check(Math.abs(mus[3] - LN14) < 0.03 && Math.abs(mus[3] - LN14) < Math.abs(mus[0] - LN14), `k̂ with exact readings in k = 1.4 converges to ln 1.4 = ${LN14.toFixed(3)} within 3 models`, `ln k̂ ${mus.map((m) => m.toFixed(3)).join(' -> ')}`);
+  check(Math.abs(mus[3] - LN14) < 0.03 && Math.abs(mus[3] - LN14) < Math.abs(mus[0] - LN14), `k̂ with exact readings in k = 1.4 converges to ln 1.4 = ${LN14.toFixed(3)} within 3 models (the stored belief; what the lab reads is that cut to the range)`, `ln k̂ ${mus.map((m) => m.toFixed(3)).join(' -> ')}`);
   check(vars[3] < vars[2] + 1e-12 && vars[2] < vars[1] + 1e-12 && vars[1] < vars[0] && vars[3] < 0.03&& s.player.safety.worldK.n === 3, `its variance shrinks with each model (${vars.map((v) => v.toFixed(4)).join(' -> ')}) and it counts 3 models`);
   const before = clone(s.player.safety.worldK);
   learnWorldK(s, parent.id, s.time.day);
@@ -104,7 +104,7 @@ const probeTraits = (s: GameStateV2, v: ModelVersion) => Object.keys(alignOf(s, 
   exactReadings(s, withM, (t) => !b.includes(t));
   learnWorldK(s, withM.id, s.time.day);
   check(same(wk, s.player.safety.worldK), 'a run whose read traits are all method-targeted moves nothing');
-  const all = Object.fromEntries(TRAIT_IDS.map((t) => [t, { r: 0.9, sd: 0.01 }]));
+  const all = Object.fromEntries(TRAIT_IDS.map((t) => [t, [{ o: 0.9, p: 1, sd: 0.01, sdP: 0 }]]));
   check(same(kalmanK(wk, wk.mu, {}, all), wk), 'a probe with no trait moves nothing, whatever was read');
 }
 
@@ -120,7 +120,7 @@ const probeTraits = (s: GameStateV2, v: ModelVersion) => Object.keys(alignOf(s, 
   check(same(a.probe, b.probe) && same(a.beliefs, b.beliefs) && same(s.player.safety.worldK, p.player.safety.worldK) && same(believedRunView(s, undefined), believedRunView(p, undefined)) && !same(a.truth, b.truth),
     "perturbing the world's links leaves k̂, the probe, the predicted beliefs and the believed run view unchanged (the truth step moves)");
   s.player.safety.worldK = { mu: -0.3, var: 0.1, n: 1 };
-  const w = believedRunView(s, undefined).w, ref = linkStrengths({ k: Math.exp(-0.3), w: {} });
+  const w = believedRunView(s, undefined).w, ref = linkStrengths({ k: Math.exp(worldKBelief(s).mu), w: {} });
   check(EDGES.every((e) => Math.abs(w[e.id] - ref[e.id]) < 1e-12) && EDGES.some((e) => LINK_K_EXP[e.id] > 0 && Math.abs(w[e.id] - e.wBar) > 1e-3), 'the believed run view is w̄ · k̂^a on every link');
   const spread = (var0: number) => {
     s.player.safety.worldK = { mu: 0, var: var0, n: 0 };
@@ -130,6 +130,35 @@ const probeTraits = (s: GameStateV2, v: ModelVersion) => Object.keys(alignOf(s, 
   const narrow = spread(1e-9), wide = spread(0.245);
   const widened = TRAIT_IDS.filter((t) => wide[t].prior.sd > narrow[t].prior.sd + 1e-9).length;
   check(widened >= 3 && TRAIT_IDS.every((t) => wide[t].prior.sd >= narrow[t].prior.sd - 1e-12), `the plan's prediction widens with what k̂ does not know (${widened} traits wider at var 0.245 than at 0)`);
+}
+
+// (vi) clamped readings are censored, not Gaussian; the belief stays inside the possible range of k.
+{
+  // A trait near 0 whose prediction is right (ln k = mu0): readings o = clamp01(x + ε), σ 0.25, from a fixed seed. Read as Gaussian
+  // they average above x and would push k̂ up; as censored values they leave it near the truth.
+  let seed = 12345;
+  const u = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
+  const normal = () => Math.sqrt(-2 * Math.log(1 - u())) * Math.cos(2 * Math.PI * u());
+  const x = 0.05, sd = 0.25, d = 0.3;
+  const reads = Array.from({ length: 200 }, () => ({ o: Math.min(1, Math.max(0, x + sd * normal())), p: 1, sd, sdP: 0 }));
+  const naive = reads.reduce((a, r) => a + r.o, 0) / reads.length - x;
+  const by = { AF: { p: x, d, s: 0.02 } };
+  const wk = { mu: 0, var: 0.245, n: 0 };
+  const got = kalmanK(wk, 0, by, { AF: reads });
+  check(naive > 0.05 && Math.abs(got.mu) < 0.15, `clamped readings of a near-zero trait (mean ${(naive + x).toFixed(3)} against x = ${x}) leave k̂ at the truth: ln k̂ ${got.mu.toFixed(3)} against 0`);
+  // Whatever the readings say, what the lab believes (and shows) lies inside the possible range of k.
+  const hi = K_LN_SUPPORT[1], lo = K_LN_SUPPORT[0];
+  const sw = world();
+  const read = (o: number, n: number) => ({ AF: Array.from({ length: n }, () => ({ o, p: 1, sd: 0.02, sdP: 0 })) });
+  sw.player.safety.worldK = kalmanK({ mu: hi - 0.05, var: 0.245, n: 0 }, 0, by, read(0.9, 6));
+  const up = worldKBelief(sw), upR = worldKRange(sw);
+  sw.player.safety.worldK = kalmanK({ mu: lo + 0.05, var: 0.245, n: 0 }, 0, by, read(0, 6));
+  const dn = worldKBelief(sw), dnR = worldKRange(sw);
+  check(up.mu <= hi && up.mu > lo && dn.mu >= lo && dn.mu < hi && up.var > 0 && dn.var > 0 && upR.hi <= Math.exp(hi) + 1e-9 && dnR.lo >= Math.exp(lo) - 1e-9,
+    `k̂ stays inside the possible range of k (ln ${lo.toFixed(2)} .. ${hi.toFixed(2)}) whatever it reads: readings far above the prediction give ln k̂ ${up.mu.toFixed(3)}, far below ${dn.mu.toFixed(3)}`);
+  sw.player.safety.worldK = { mu: 2, var: 0.1, n: 0 };
+  const out = worldKBelief(sw);
+  check(out.mu <= hi && out.mu > lo && out.var > 0, `a belief wholly outside the range is cut to it (ln k̂ 2 -> ${out.mu.toFixed(3)})`);
 }
 
 finish('worldK');

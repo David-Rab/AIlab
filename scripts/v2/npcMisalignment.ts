@@ -19,7 +19,8 @@ import { playerEnv, postHack, postSignals } from '../../src/engine/v2/safety/tra
 import { basePrior, misalignment, stepTraits, zeroSignals, S5_AI, K_S5G, G_S5_0, RHO_REF } from '../../src/engine/v2/core/traitGraph';
 import type { GameStateV2, TraitVector } from '../../src/engine/v2/types';
 import { alignOf } from '../../src/engine/v2/safety/align';
-import { DIFFICULTY_RANGE, K_LOG_SCALE } from '../../src/engine/v2/world/hidden';
+import { DIFFICULTY_RANGE } from '../../src/data/v2/edges';
+import { K_LOG_SCALE } from '../../src/engine/v2/world/hidden';
 
 const arg = (k: string, d: string) => { const i = process.argv.indexOf(`--${k}`); return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : d; };
 const N = Number(arg('seeds', '12'));

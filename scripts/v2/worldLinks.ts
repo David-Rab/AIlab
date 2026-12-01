@@ -20,7 +20,8 @@ import {
 import { internalVersion } from '../../src/engine/v2/models/labs';
 import { aligned } from '../../src/engine/v2/safety/align';
 import { playerEnv } from '../../src/engine/v2/safety/traits';
-import { DIFFICULTY_RANGE, DIFFICULTY_SCALE, drawLinkK, sampleHidden } from '../../src/engine/v2/world/hidden';
+import { DIFFICULTY_RANGE, DIFFICULTY_SCALE } from '../../src/data/v2/edges';
+import { drawLinkK, sampleHidden } from '../../src/engine/v2/world/hidden';
 import { Rng } from '../../src/engine/rng';
 import type { AlignDiffId, TraitVector } from '../../src/engine/v2/types';
 import { check, finish } from './lib';
