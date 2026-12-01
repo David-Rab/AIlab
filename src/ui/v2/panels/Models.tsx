@@ -420,8 +420,8 @@ function ActionsDrawer({ s, v }: { s: GameStateV2; v: ModelVersion }) {
       <div className="act-group"><span className="tip-cap">Check</span>
         <ActBtn id="safety.lookNow" testId="lookNow" params={{ versionId: v.id }} label="Look into this now" block={lookNowRefusal(s, { versionId: v.id })} reason />
       </div>
-      <div className="act-group"><span className="tip-cap">Retire</span>
-        <ActBtn id="safety.respond" testId="rollback" params={{ kind: 'rollback', versionId: v.id }} label="Roll back" />
+      <div className="act-group"><span className="tip-cap"><Term id="stopUsing">Stop</Term></span>
+        <ActBtn id="safety.stopModel" testId="stopModel" params={{ versionId: v.id }} label="Stop using" />
         <ActBtn id="retireVersion" params={{ versionId: v.id }} block={internal ? 'Runs or watches AI staff' : v.status === 'retired' ? 'Already retired' : undefined} />
       </div>
     </div>

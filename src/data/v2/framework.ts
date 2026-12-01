@@ -52,7 +52,7 @@ export const defaultFrameworkRules = (highL: number = FRAMEWORK_HIGH_L): readonl
 
 /** The default framework: full capability assessment before release, no mandatory external review; High at `highL`. */
 export function defaultFramework(evalDepth: EvalDepth | 'none' = 'full', externalReview = false, highL: number = FRAMEWORK_HIGH_L): SafetyFramework {
-  return { evalDepth, externalReview, rules: defaultFrameworkRules(highL).map((r) => ({ ...r, trigger: { ...r.trigger }, safeguards: [...r.safeguards], evidence: [...r.evidence] })), overrides: [], holds: [] };
+  return { evalDepth, externalReview, rules: defaultFrameworkRules(highL).map((r) => ({ ...r, trigger: { ...r.trigger }, safeguards: [...r.safeguards], evidence: [...r.evidence] })), overrides: [], holds: [], playerPause: false };
 }
 
 /** Edit limits [D]: a capability threshold may move at most this far from its default (L), a belief threshold this far
