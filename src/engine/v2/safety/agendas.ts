@@ -18,7 +18,7 @@ import { initialItems } from './items';
 import { initialValidation } from './validation';
 import { linkKPrior } from '../world/hidden';
 import { noSabotageOdds } from './covert';
-import { initialStaffRestraint } from '../core/restraint';
+import { emptyRestraintOut, initialStaffRestraint } from '../core/restraint';
 import { initialRealism } from './realism';
 
 /** Player safety department at game start (lines are idle until teams work their projects; models/tree.ts puts the
@@ -31,6 +31,7 @@ export function initialSafetyDept(highL?: number, models: Record<string, ModelAl
     cursors: { runs: 0, evals: 0, adopted: 0, finished: 0, tamper: 0 },
     staff: initialStaffRestraint(),
     watch: { jobs: {}, products: {} },
+    restraintOut: emptyRestraintOut(),
     sabotageOdds: noSabotageOdds(),
     worldK: linkKPrior(alignment),
     realism: initialRealism(),

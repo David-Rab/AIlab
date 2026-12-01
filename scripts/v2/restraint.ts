@@ -8,18 +8,36 @@
 // (4) the stop function's restraint builders read the resolved items (control, review, lockdown, spot-checks, product
 // control, product watcher) and the engine charges follow them (a Locked down product keeps usage × RESTRICT × the defer-20%
 // usefulness);
-// (5) the writers: the old verbs write edits (lockdown refused until owned; spot-checks; product level and watcher).
-// Cost: a handful of calls on one newGame (about 5 CPU-seconds, mostly the start). Tier: quick and full.
+// (5) the writers: the old verbs write edits (lockdown refused until owned; spot-checks; product level and watcher);
+// L3 (SPEC-HARM §2.11 O2, SPEC-LEVERS §3.2, CHOICES §E), the restraint output slot safety's step writes:
+// (6) Strict on the AI staff (defer 10%, a 1/10-cost watcher far below the watched model, 10% budget): the job's outputs
+//     are work kept 93% (the stated 7% slowdown), watcher 10% and control 1% of its compute, and workfit gives exactly
+//     that: the job's compute × 0.89 and its AI team-equivalents × 0.89 × 0.93 against no restraint;
+// (7) a Strict and a Locked down product: the preview's outputs and revenue (its hypothetical state) equal the applied
+//     state's after safety's step; Strict keeps all usage, Locked down keeps RESTRICT × the defer-20% usefulness; the
+//     capability cost is the misuse filter's only (no control-layer cost, CHOICES §E);
+// (8) guard: no file outside safety/ and core/restraint.ts, core/safeguards.ts resolves restraint items (they read the
+//     slot: core/restraint.ts jobOut, productOut).
+// Cost: a handful of calls on one newGame and a grep of src/ (about 6 CPU-seconds, mostly the start). Tier: quick and full.
 import { CONTROL, ITEM_ORDER, LOCKDOWN, MISUSE, MONITOR_BUDGET, RESTRAINT_LEVELS, RESTRICT_ON, REVIEW, SPOT } from '../../src/data/v2/restraint';
 import { defaultSetupV2, newGame } from '../../src/engine/v2/core/init';
 import { act } from '../../src/engine/v2/core/loop';
 import { fleetRestraint, laneRestraint, productRestraint } from '../../src/engine/v2/safety/acts';
 import { needServed } from '../../src/engine/v2/safety/lineProjects';
-import { CONTROL_SETTINGS, RESTRICT, addSafeguard, productUsageMult, removeSafeguard } from '../../src/engine/v2/core/safeguards';
-import { deploymentLevel, newProductRestraint, productItems, restraintItems, staffItems } from '../../src/engine/v2/core/restraint';
+import { CONTROL_SETTINGS, RESTRICT, addSafeguard, removeSafeguard } from '../../src/engine/v2/core/safeguards';
+import { deploymentLevel, jobOut, newProductRestraint, productItems, productOut, restraintItems, setStaffWatcher, staffItems } from '../../src/engine/v2/core/restraint';
+import { writeRestraintOut } from '../../src/engine/v2/safety/restraintOut';
+import { agentSplitShare, agentVersion } from '../../src/engine/v2/departments/agents';
+import { workContext } from '../../src/engine/v2/departments/workfit';
+import { previewEdit } from '../../src/engine/v2/models/productOps';
+import { hypothetical, marketBase, previewDeployments } from '../../src/engine/v2/worldfx/productView';
+import { settingsDG } from '../../src/engine/v2/worldfx/serving';
+import { SAFEGUARD_DG } from '../../src/data/v2/serving';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
 import { spotShare } from '../../src/engine/v2/safety/workPackage';
 import type { Deployment, GameStateV2, ProductItems, RestraintLevel, StaffItems } from '../../src/engine/v2/types';
-import { check, finish } from './lib';
+import { HERE, check, finish, pushVersionCopy } from './lib';
 
 const proto = newGame(defaultSetupV2({ seed: 11, world: 'tl-central', alignment: 'medium', tutorial: false }));
 const fresh = (): GameStateV2 => structuredClone(proto);
@@ -108,8 +126,9 @@ const label = (s: GameStateV2) => deploymentLevel(dep(s, 'internal'), s)!.label;
   const pr = productRestraint(s3, p);
   check(pr.control === 'defer20', '(4) productRestraint reads Locked down: control defer 20%', String(pr.control));
   const expect = RESTRICT * CONTROL_SETTINGS.defer20.usefulness;
-  check(near(productUsageMult(s3, p), expect), '(4) a Locked down product keeps usage × RESTRICT × the defer-20% usefulness', `${productUsageMult(s3, p).toFixed(4)} vs ${expect.toFixed(4)}`);
-  check(productUsageMult(s3, dep(s3, 'consumer')) === 1, '(4) a Standard product keeps all its usage');
+  writeRestraintOut(s3); // safety's step: the charges are its restraint outputs
+  check(near(productOut(s3, p).usageKept, expect), '(4) a Locked down product keeps usage × RESTRICT × the defer-20% usefulness', `${productOut(s3, p).usageKept.toFixed(4)} vs ${expect.toFixed(4)}`);
+  check(productOut(s3, dep(s3, 'consumer')).usageKept === 1, '(4) a Standard product keeps all its usage');
 }
 
 // (5) The writers: the old verbs write edits.
@@ -126,6 +145,62 @@ const label = (s: GameStateV2) => deploymentLevel(dep(s, 'internal'), s)!.label;
   check(!err && api.restraint?.level === 'strict' && api.restraint.edits.watcher === s.player.models.versions[0].id && productItems(s, api.restraint).misuse === 'hardened',
     '(5) product.update level and monitor write the product restraint (Strict: hardened filter; the monitor is its watcher edit)', err ?? '');
   check(!act(s, 'agents.set', { use: 'eng', monitorId: s.player.models.versions[0].id }) && staffItems(s).watchers.eng === s.player.models.versions[0].id, '(5) agents.set monitorId writes the AI staff watcher edit');
+}
+
+// (6) Strict on the AI staff: the stated slowdown in workfit.
+{
+  const s = staffAt(fresh(), 'strict');
+  const v = agentVersion(s, 'capRoutine')!;
+  const w = { ...structuredClone(v), id: 'WFAR', name: 'WFAR', status: 'ready', fpt: v.fpt * 0.1, Lg: v.Lg - 6 } as typeof v;
+  w.evals = { ...w.evals, measuredL: w.Lg };
+  pushVersionCopy(s, w, v.id);
+  setStaffWatcher(s, 'capRoutine', w.id);
+  const none = staffAt(structuredClone(s), 'light', { monitorBudget: 0 });
+  writeRestraintOut(s);
+  writeRestraintOut(none);
+  const o = jobOut(s, 'capRoutine');
+  const keep = CONTROL_SETTINGS.defer10.usefulness; // a watcher 1 OOM or more below: the full loss, 7%
+  check(staffItems(s).control === 'defer10' && near(o.workKept, keep) && near(o.monitorSpend, 0.1) && near(o.controlSpend, 0.01) && near(o.coverage, 1),
+    "(6) Strict, a 1/10-cost watcher far below: work kept 93% (7% slowdown), watcher 10% and control 1% of the job's compute, every action watched", JSON.stringify(o));
+  const a = workContext(s).slots.EXP;
+  const b = workContext(none).slots.EXP;
+  const h = s.player.computeOnline * agentSplitShare(s, 'capRoutine');
+  check(b.h100e > 0 && near(a.h100e, h * 0.89, 1e-6 * h) && near(b.h100e, h, 1e-6 * h), "(6) workfit: the job's work compute is its compute less the watcher's 10% and control's 1%", `${a.h100e.toFixed(0)} vs ${b.h100e.toFixed(0)} H100e`);
+  check(near(a.aiFte / b.aiFte, 0.89 * keep, 1e-9), "(6) workfit: the job's AI team-equivalents fall by the compute taken and the 7% control slowdown", (a.aiFte / b.aiFte).toFixed(6));
+}
+
+// (7) A Strict and a Locked down product: the preview's outputs and revenue are the applied state's after safety's step.
+for (const level of ['strict', 'locked'] as const) {
+  const s = fresh();
+  const p = dep(s, 'api');
+  const pv = previewEdit(s, p, { level }, undefined, 0);
+  const deps = s.player.deployments.map((x) => (x.id === p.id ? { ...x, restraint: newProductRestraint(level) } : x));
+  const hypoOut = productOut(hypothetical(s, deps), p);
+  const err = act(s, 'product.update', { id: p.id, level });
+  writeRestraintOut(s); // safety's next step
+  const got = productOut(s, p);
+  const now = previewDeployments(s, s.player.deployments, p.id, {}, marketBase(s), 0).before;
+  const usage = level === 'locked' ? RESTRICT * CONTROL_SETTINGS.defer20.usefulness : 1;
+  check(!err && JSON.stringify(hypoOut) === JSON.stringify(got) && near(got.usageKept, usage), `(7) ${level}: the preview's restraint outputs are the applied state's next-day ones; usage kept ${usage.toFixed(3)}`, `${JSON.stringify(hypoOut)} vs ${JSON.stringify(got)}`);
+  check(!!pv.after && !!now && near(pv.after.revenue, now.revenue, 1e-9 * Math.max(1, now.revenue)), `(7) ${level}: the preview's revenue (usage cut, serving overhead, capability cost) is the applied state's`, `${pv.after?.revenue} vs ${now?.revenue}`);
+  check(settingsDG(s, p) === SAFEGUARD_DG.hardened, `(7) ${level}: the capability cost is the hardened filter's only (a control protocol costs usage, not capability)`, String(settingsDG(s, p)));
+}
+
+// (8) Guard: only safety resolves restraint items.
+{
+  const RESOLVERS = /\b(restraintItems|staffItems|productItems|productLevelItems|staffLevelItems|controlOf|controlOn|reviewOn|isRestricted|lockdownOnDep|lockdownOn|restrictMult|labControlSetting|staffControlOn|labReviewOn|safeguardLines|totalSlowdown)\s*\(/;
+  const src = join(HERE, '..', '..', 'src');
+  const allowed = (f: string) => f.startsWith('engine/v2/safety/') || f === 'engine/v2/core/restraint.ts' || f === 'engine/v2/core/safeguards.ts';
+  const bad: string[] = [];
+  const walk = (dir: string) => {
+    for (const n of readdirSync(dir)) {
+      const f = join(dir, n);
+      if (statSync(f).isDirectory()) walk(f);
+      else if (/\.tsx?$/.test(n) && !allowed(relative(src, f).replace(/\\/g, '/')) && RESOLVERS.test(readFileSync(f, 'utf8'))) bad.push(relative(src, f));
+    }
+  };
+  walk(src);
+  check(bad.length === 0, '(8) no file outside safety/ and core/restraint.ts, core/safeguards.ts resolves restraint items (readers read the slot)', bad.join(', '));
 }
 
 finish('restraint');

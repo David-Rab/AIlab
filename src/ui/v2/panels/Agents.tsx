@@ -8,7 +8,6 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Pencil, X } from 'lucide-react';
 import { SPOT_SHARES, believedSpotCatch, spotCheckChosen, spotCheckFte, spotShare } from '../../../engine/v2/safety/workPackage';
 import { safetyAgentVersion } from '../../../engine/v2/safety/agents';
-import { staffControlOn } from '../../../engine/v2/core/safeguards';
 import { staffWatcher } from '../../../engine/v2/core/restraint';
 import { AGENT_USES, AGENT_USE_DEF, isSafetyUse } from '../../../data/v2/agents';
 import { INTERNAL_TOOLS } from '../../../data/v2/features';
@@ -229,8 +228,8 @@ function JobCard({ s, v, w, ws, use, danger, draft, setDraft }: { s: GameStateV2
 
 /** The five AI staff jobs (Engineering · Experiments · Ideas · Safety engineers · Safety scientists) with the totals and the links to their other homes. */
 export function AIStaffJobs({ s }: { s: GameStateV2 }) {
-  const v = useMemo(() => agentsView(s), [s, s.time.day, JSON.stringify(s.player.agents), (s.player.tooling ?? []).join(','), s.player.policies.trustedToAI, JSON.stringify(s.player.split), staffControlOn(s)]);
-  const danger = useMemo(() => dangerView(s).lanes, [s, s.time.day, JSON.stringify(s.player.agents), JSON.stringify(s.player.split), staffControlOn(s)]);
+  const v = useMemo(() => agentsView(s), [s, s.time.day, JSON.stringify(s.player.agents), (s.player.tooling ?? []).join(','), s.player.policies.trustedToAI, JSON.stringify(s.player.split), JSON.stringify(s.player.safety.staff)]);
+  const danger = useMemo(() => dangerView(s).lanes, [s, s.time.day, JSON.stringify(s.player.agents), JSON.stringify(s.player.split), JSON.stringify(s.player.safety.staff)]);
   const wts = useMemo(() => workTypeViews(s), [s, s.time.day, JSON.stringify(s.player.agents), JSON.stringify(s.player.split), s.player.policies.trustedToAI]);
   const [drafts, setDrafts] = useState<Partial<Record<AgentUse, AgentChange>>>({});
   const setDraft = (u: AgentUse) => (c: AgentChange | null) => setDrafts((d) => { const n = { ...d }; if (c) n[u] = c; else delete n[u]; return n; });

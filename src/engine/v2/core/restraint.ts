@@ -12,7 +12,8 @@
 // shown as that level, marked "edited" when the resolved items differ from it (a watcher pick is not on the ladder).
 // Open weights carry no restraint (undefined).
 import { CONTROL, CONTROL_UPGRADE, ITEM_ORDER, LEVEL_LABEL, LOCKDOWN, LOCKDOWN_ITEM, MISUSE, MONITOR_BUDGET, RESTRAINT_LEVELS, RESTRICT_ON, REVIEW, SPOT, type RestraintKind } from '../../../data/v2/restraint';
-import type { AgentUse, ControlItem, Deployment, GameStateV2, ProductItems, Restraint, RestraintLevel, StaffItems } from '../types';
+import { AGENT_USES } from '../../../data/v2/agents';
+import type { AgentUse, ControlItem, Deployment, GameStateV2, JobRestraintOut, ProductItems, ProductRestraintOut, Restraint, RestraintLevel, RestraintOut, StaffItems } from '../types';
 
 const owns = (s: GameStateV2, id: string) => !!s.player.safety.items[id];
 
@@ -58,6 +59,25 @@ export function restraintItems(d: Deployment, s: GameStateV2): ProductItems | St
   if (d.channel === 'open') return undefined;
   return productItems(s, d.restraint ?? { level: 'standard', edits: {} });
 }
+
+// ───────────────────────────── the output slot (read side) ─────────────────────────────
+// Safety's daily step writes what each restraint costs and watches (safety/restraintOut.ts, SPEC-HARM §2.11 O2); every
+// reader outside safety reads it here and never resolves the items itself (scripts/v2/restraint.ts guards it).
+
+/** No restraint: everything kept, nothing spent, nothing watched. */
+export const NO_JOB_OUT: JobRestraintOut = { workKept: 1, monitorSpend: 0, controlSpend: 0, coverage: 0 };
+/** A product without outputs yet (launched since safety's last step; open weights): no restraint until the next step. */
+export const NO_PRODUCT_OUT: ProductRestraintOut = { usageKept: 1, restrictKept: 1, monitorSpend: 0, controlSpend: 0, coverage: 0, dG: 0 };
+/** The output slot before safety's first write. */
+export function emptyRestraintOut(): RestraintOut {
+  const jobs = {} as Record<AgentUse, JobRestraintOut>;
+  for (const u of AGENT_USES) jobs[u] = { ...NO_JOB_OUT };
+  return { jobs, products: {}, reviewStaff: 0, spotStaff: 0 };
+}
+/** An AI staff job's restraint outputs as safety last wrote them. */
+export const jobOut = (s: GameStateV2, use: AgentUse): JobRestraintOut => s.player.safety.restraintOut.jobs[use] ?? NO_JOB_OUT;
+/** A product's restraint outputs as safety last wrote them (none yet: no restraint). */
+export const productOut = (s: GameStateV2, d: Pick<Deployment, 'id'>): ProductRestraintOut => s.player.safety.restraintOut.products[d.id] ?? NO_PRODUCT_OUT;
 
 // ───────────────────────────── the highest level met ─────────────────────────────
 

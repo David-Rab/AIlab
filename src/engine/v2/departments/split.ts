@@ -11,7 +11,7 @@
 // Before RD-A05a the split was nested (training ⊃ data; research ⊃ experiments / agents ⊃ routine / frontier; safety ⊃
 // monitors → safety agents → cases → lines). Every reader reads this one allocation (allocOf / poolsOf).
 // The other labs use the same shape (their engineering and safety AI staff are 0). Monitors have no line: each job's
-// watcher is paid out of the job's own compute (SPEC-LEVERS §3.3, departments/agents.ts jobMonitor).
+// watcher is paid out of the job's own compute (SPEC-LEVERS §3.3, safety/restraintOut.ts writes what it takes).
 // AI 2027's usage table has no security compute line (research/11 #25): security is a $-spend lever only.
 import { FRONTIER_RUN_SHARE, SHARE_REF } from '../../../data/v2/calibration';
 import { ENG_REF_SHARE, REF_AGENT_SHARES } from '../../../data/v2/agents';

@@ -9,7 +9,8 @@ import { TOOL_LAG_DAYS, enablerNeed, type WorkScope } from '../../../data/v2/fea
 import { PRODUCT_TOOL_BY_ID, type ProductToolDef, type ProductToolId } from '../../../data/v2/tools';
 import { REGIONS, SECTORS } from '../../../data/v2/sectors';
 import { WORK_TYPES, type WorkTypeId } from '../../../data/v2/workTypes';
-import { monitorOverhead, productMonitor } from '../models/products';
+import { productOut } from '../core/restraint';
+import { withRestraintOut } from '../safety/restraintOut';
 import { monitorRead } from '../safety/actTable';
 import { featureUpkeepTW } from '../departments/build';
 import { versionById } from '../models/labs';
@@ -375,8 +376,8 @@ export function productReadouts(s: GameStateV2, mix: WorldMix = worldMix(s), rd:
       cost: d.channel === 'consumer' ? x.subCost ?? 0 : x.costPerHour, price: d.channel === 'consumer' ? x.subPrice ?? 0 : x.pricePerHour,
       margin: (d.channel === 'consumer' ? x.subPrice ?? 0 : x.pricePerHour) > 0 ? 1 - (d.channel === 'consumer' ? (x.subCost ?? 0) / (x.subPrice ?? 1) : x.costPerHour / x.pricePerHour) : 0,
       valueCapped: x.valueCapped, hours: x.hours, served: x.served, ...(x.users !== undefined ? { users: x.users, subs: x.subs } : {}),
-      monitorOverhead: monitorOverhead(s, d),
-      catchRate: productMonitor(s, d).coverage > 0 ? monitorRead(s, { deploymentId: d.id }).flag : 0,
+      monitorOverhead: productOut(s, d).monitorSpend,
+      catchRate: productOut(s, d).coverage > 0 ? monitorRead(s, { deploymentId: d.id }).flag : 0,
       markup: x.costPerHour > 0 ? x.pricePerHour / x.costPerHour : 1, econ: econOf(x, going, playerGap(mix, pi)),
       cust: d.channel === 'consumer' && pi >= 0 ? { ...seg.cust, users: x.users ?? 0, usersTarget: usersAtTarget(s, mix, pi, x.users ?? 0) } : seg.cust,
       ...(d.channel !== 'consumer' ? { lineup: lineupRows(s, d, x) } : {}),
@@ -385,7 +386,8 @@ export function productReadouts(s: GameStateV2, mix: WorldMix = worldMix(s), rd:
   return out;
 }
 
-/** A copy of the state whose player has these deployments, features and policies (read-only use). */
+/** A copy of the state whose player has these deployments, features and policies (read-only use), its restraint outputs
+ *  refreshed for them (what safety's next step writes: safety/restraintOut.ts). */
 export function hypothetical(s: GameStateV2, deps: Deployment[], over: { features?: string[]; policies?: Partial<GameStateV2['player']['policies']> } = {}): GameStateV2 {
   // A model swapped into a product lists at the price stock of the one it replaces (the tick's applyEdit does the same).
   let going = s.world.fx.going;
@@ -393,7 +395,7 @@ export function hypothetical(s: GameStateV2, deps: Deployment[], over: { feature
     const was = s.player.deployments.find((x) => x.id === d.id);
     if (was && (was.versionId !== d.versionId || was.lineup !== d.lineup)) going = inheritGoing(going, was, d) ?? going;
   }
-  return {
+  return withRestraintOut({
     ...s,
     ...(going !== s.world.fx.going ? { world: { ...s.world, fx: { ...s.world.fx, going } } } : {}),
     player: {
@@ -401,7 +403,7 @@ export function hypothetical(s: GameStateV2, deps: Deployment[], over: { feature
       ...(over.features ? { features: over.features } : {}),
       ...(over.policies ? { policies: { ...s.player.policies, ...over.policies } } : {}),
     },
-  };
+  });
 }
 
 export interface EditPreview {

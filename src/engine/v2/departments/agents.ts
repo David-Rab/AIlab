@@ -16,15 +16,13 @@
 //
 // The default package (initialAgents): routine research on the start model, the other uses on the newest internal
 // model (RD-A06: named in the UI, no hidden "as routine" fallback), the reference compute shares (DEFAULT_CAP_SHARES).
-import { flopPerToken } from './workfit';
 import {
   AGENT_USES, CAP_USES, DEFAULT_CAP_SHARES, RISK_FAMILIES, RISK_UNSEEN_CLARITY, RISK_WATCH_EST,
   type CapUse,
 } from '../../../data/v2/agents';
 import { versionById } from '../models/labs';
 import { researchAgents } from './split';
-import { controlComputeShare, labControlSetting, staffControlOn } from '../core/safeguards';
-import { staffItems, staffWatcher, watchTerms } from '../core/restraint';
+import { jobOut, staffWatcher } from '../core/restraint';
 import type { AgentPackage, AgentUse, ComputeSplit, GameStateV2, ModelVersion } from '../types';
 
 export function initialAgents(versionId = 'V0'): Record<AgentUse, AgentPackage> {
@@ -96,30 +94,12 @@ export function agentSplitShare(s: GameStateV2, use: AgentUse): number {
 /** H100e running a use. */
 export const agentCompute = (s: GameStateV2, use: AgentUse) => s.player.computeOnline * agentSplitShare(s, use);
 
-/** Cost ratio of a job's watcher: its FLOP per token ÷ the watched model's (one watcher forward pass per watched forward
- *  pass; AI 2027 fn 51's "10% of the cost"). 0 with no watcher. */
-export function monitorCostRatio(s: GameStateV2, use: AgentUse): number {
-  const mon = monitorVersion(s, use);
-  const v = agentVersion(s, use);
-  if (!mon || !v) return 0;
-  return flopPerToken(s, mon) / Math.max(1e-6, flopPerToken(s, v));
-}
+/** H100e the monitor on one job runs on (out of the job's own compute; safety's restraint outputs, core/restraint.ts jobOut). */
+export const monitorH100e = (s: GameStateV2, use: AgentUse) => agentCompute(s, use) * jobOut(s, use).monitorSpend;
 
-/** A job's monitor (SPEC-LEVERS §3.3): its watched share and the share of the job's own compute it uses, at the AI staff
- *  level's monitor budget (restraint.ts watchTerms). Nothing with no watcher. */
-export function jobMonitor(s: GameStateV2, use: AgentUse): { coverage: number; spend: number } {
-  return watchTerms(staffItems(s).monitorBudget, monitorCostRatio(s, use));
-}
-
-/** H100e the monitor on one job runs on (out of the job's own compute). */
-export const monitorH100e = (s: GameStateV2, use: AgentUse) => agentCompute(s, use) * jobMonitor(s, use).spend;
-
-/** SR-13b: the control protocol's trusted-model compute on each AI staff job, as a share of the job's own compute
- *  (deferred share × the trusted cost ratio, safeguards.ts controlComputeShare); 0 with no protocol. */
-export const jobControlShare = (s: GameStateV2) => (staffControlOn(s) ? controlComputeShare(labControlSetting(s)) : 0);
-
-/** The share of a job's compute left for its work after its monitor and the control protocol. */
-export const jobWorkShare = (s: GameStateV2, use: AgentUse) => Math.max(0, 1 - jobMonitor(s, use).spend - jobControlShare(s));
+/** The share of a job's compute left for its work after its monitor and the control protocol's trusted model (SR-13b,
+ *  SPEC-LEVERS §3.3: both paid by the job; safety's restraint outputs). */
+export const jobWorkShare = (s: GameStateV2, use: AgentUse) => Math.max(0, 1 - jobOut(s, use).monitorSpend - jobOut(s, use).controlSpend);
 
 /** H100e of all AI staff jobs' compute on their watchers and on the control protocol (paid by the jobs). */
 export function staffSafeguardH100e(s: GameStateV2): { monitors: number; control: number } {
@@ -127,7 +107,7 @@ export function staffSafeguardH100e(s: GameStateV2): { monitors: number; control
   let control = 0;
   for (const u of AGENT_USES) {
     monitors += monitorH100e(s, u);
-    control += agentCompute(s, u) * jobControlShare(s);
+    control += agentCompute(s, u) * jobOut(s, u).controlSpend;
   }
   return { monitors, control };
 }

@@ -1,6 +1,6 @@
 // Read-only views of the limits the player can hit (STRUCTURE R11, data/v2/limits.ts): the live reading of each cap,
 // floor or gate where the UI shows it. Pure selectors; nothing here changes state or reads hidden truth.
-import { RESTRICT, controlOn, isRestricted, productUsageMult, restrictMult } from './safeguards';
+import { productOut } from './restraint';
 import { SITE_MIN_MW, SOURCES, type SiteSource } from '../../../data/v2/deals';
 import { decimalYear } from './time';
 import { diffusionPerDay } from '../production/production';
@@ -94,8 +94,10 @@ export function demandModifiers(s: GameStateV2, d: Deployment): { label: string;
     }
     for (const [e, names] of by) out.push({ label: `Tools in ${names.join(', ')} (coverage in the buyers' choice)`, mult: e });
   }
-  if (isRestricted(s, d)) out.push({ label: 'Restricted', mult: RESTRICT });
-  if (controlOn(s, d)) out.push({ label: 'Control protocol (Slowdown)', mult: productUsageMult(s, d) / restrictMult(s, d) });
+  // Its restraint's usage kept (safety's restraint outputs): the restriction and the control protocol's Slowdown.
+  const r = productOut(s, d);
+  if (r.restrictKept < 1) out.push({ label: 'Restricted', mult: r.restrictKept });
+  if (r.usageKept < r.restrictKept) out.push({ label: 'Control protocol (Slowdown)', mult: r.usageKept / r.restrictKept });
   if (d.usagePolicy.noDropInReplacement) out.push({ label: 'No drop-in agents', mult: NaN });
   return out;
 }

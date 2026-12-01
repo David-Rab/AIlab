@@ -33,14 +33,13 @@
 // ×(1 + X): the partner's cloud customers, X × its own on each model, ranked in the queue at what they earn the lab after
 // the partner's fee. They stay out of rationing and the buyer shares.
 // Gov and trusted contract lump sums arrive through events/actions (WS4), not here.
-import { productSafeguardOverhead, productUsageMult } from '../core/safeguards';
+import { productOut } from '../core/restraint';
 import { REGIONS, SECTORS } from '../../../data/v2/sectors';
 import { CHAT_BETA, CONSUMER_MKT } from '../../../data/v2/serving';
 import { CHIP_HOURS_PER_YEAR } from '../../../data/v2/workTypes';
 import type { Channel, Deployment, EngineSystem, GameStateV2, LabId, Money, RegionId, SectorId, SystemCtx } from '../types';
 import { BUYER_GROUP_IDS, advanceStocks, marketSeg, paidDeployments, rerunChoice, worldMix, type BuyerGroupId, type MarketMix, type ServedTargets, type WorldMix } from './mix';
 import type { Choice } from './choice';
-import { monitorOverhead } from '../models/products';
 import { CHINA_ID, versionById } from '../models/labs';
 import { shareRefAt } from '../departments/split';
 import { decimalYear } from '../core/time';
@@ -340,10 +339,15 @@ export function idleServing(s: GameStateV2): number {
 
 // ───────────────────────────── the player's buyers ─────────────────────────────
 
-/** The share of a product's buyers it keeps: RD-P09 anonymous buyers asked to verify who refuse are lost; SR-13b
- *  restriction and the control protocol's Slowdown. RD-P07 (DD-03): its tools act inside its offer (coverage,
- *  worldfx/serving.ts offerOf), so they reach the work-hours only through the buyers' choice; no multiplier here. */
-const keptShareOf = (s: GameStateV2, d: Deployment) => kycDemandFactor(d) * productUsageMult(s, d);
+/** Usage a product's restraint keeps (safety's restraint outputs: the restriction and the control protocol's Slowdown);
+ *  none while the Safety framework holds it (SR-19: it serves nobody until released or overridden). */
+const usageKept = (s: GameStateV2, d: Deployment) => (d.held ? 0 : productOut(s, d).usageKept);
+/** The share of a product's buyers it keeps: RD-P09 anonymous buyers asked to verify who refuse are lost; its restraint's
+ *  usage kept. RD-P07 (DD-03): its tools act inside its offer (coverage, worldfx/serving.ts offerOf), so they reach the
+ *  work-hours only through the buyers' choice; no multiplier here. */
+const keptShareOf = (s: GameStateV2, d: Deployment) => kycDemandFactor(d) * usageKept(s, d);
+/** × on a product's serving need from its restraint: its watcher's and the control protocol's compute (SR-12, SR-13b). */
+export const servingOverhead = (s: GameStateV2, d: Pick<Deployment, 'id'>) => 1 + productOut(s, d).monitorSpend + productOut(s, d).controlSpend;
 
 /** A sector product's buyers in one sector × region (its market there): its own buyers' work-hours (`own`) and those of
  *  buyers who came because a rival was full (`inH`), on its lineup (`line`, at this region's prices) by its buyers' tier
@@ -386,7 +390,7 @@ function chatProductOf(s: GameStateV2, d: Deployment, uses: ReturnType<typeof pr
  *  market of each sector × region (MarketMix.work × the share of buyers it keeps), per Chat product its users per region. */
 function playerBuyers(s: GameStateV2, mix: WorldMix, pi: number, deps: Deployment[], offers?: Map<string, Offer>): Map<string, Prod> {
   const prods = new Map<string, Prod>();
-  for (const d of deps) prods.set(d.id, { d, mon: 1 + monitorOverhead(s, d) + productSafeguardOverhead(s, d), cells: [], away: noneAway() }); // SR-13b: control compute billed to serving
+  for (const d of deps) prods.set(d.id, { d, mon: servingOverhead(s, d), cells: [], away: noneAway() }); // SR-13b: watcher and control compute billed to serving
   if (pi < 0) return prods;
   for (const r of REGIONS) for (const def of SECTORS) {
     const m = mix.sec[r][def.id];
@@ -415,7 +419,7 @@ function playerChatUsers(s: GameStateV2, mix: WorldMix, pi: number, deps: Deploy
     const users = (cm.share[pi] ?? 0) * consumerUsers(s, r);
     offs.forEach((x, i) => {
       // RD-B11 (B14) / RD-P07: Chat's tools act once, in the users' app choice (worldfx/mix.ts appeal), not again here.
-      const u = ((users * ws[i]) / wsum) * productUsageMult(s, x.d); // SR-13b: restriction and the control protocol's Slowdown
+      const u = ((users * ws[i]) / wsum) * usageKept(s, x.d); // SR-13b: restriction and the control protocol's Slowdown
       const subs = u * cm.paid[pi];
       const p = prods.get(x.d.id)!;
       p.chat ??= { price: x.price, cost: x.cost, sd: x.sd, fd: x.fd, freeId: x.freeId, paidTarget: 0, cells: [] };

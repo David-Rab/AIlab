@@ -29,7 +29,6 @@ import { believedProd } from '../production/believed';
 import { trainNow } from '../models/stacks';
 import type { AgendaId, GameStateV2, SafReNeed } from '../types';
 import type { SciTaste } from '../models/research';
-import { spotCheckFte } from './workPackage';
 import { labReviewOn, reviewStaff } from '../core/safeguards';
 import { aiRdShare } from './acts';
 import { aarAuto, aarFindingOom } from './ideas';
@@ -45,8 +44,8 @@ export function safetyReHeads(s: GameStateV2): number {
   return h;
 }
 
-/** SR-13b: safety research engineers the safeguards need (the "safeguards" line of the safety needs list): human review
- *  on the lab's internal work takes reviewStaff(human share of R&D), the people cost its safeguard line shows. */
+/** SR-13b: safety research engineers human review on the lab's internal work takes: reviewStaff(human share of R&D), the
+ *  people cost its safeguard line shows (the needs list reads it from the restraint outputs, restraintOut.ts). */
 export function safeguardFte(s: GameStateV2): number {
   return labReviewOn(s) ? reviewStaff(1 - aiRdShare(s)) : 0;
 }
@@ -219,8 +218,10 @@ export function safAllocation(s: GameStateV2, extra?: string, extraLooks = 0): S
   const mSaf = evalM(s);
   // SR-21: one needs list; human review (SR-13b's pre-commit) and eval suites (the capability engineers' 'evals' need)
   // are needs in it; eval staff are safety engineers (heads = team-equivalents × RE_UNIT_HEADS).
+  // L3: the AI staff level's people (review, spot-checks) are safety's restraint outputs (restraintOut.ts), as stored.
+  const out = s.player.safety.restraintOut;
   const demand: Record<SafReNeed, number> = {
-    review: safeguardFte(s), spotCheck: spotCheckFte(s), cases: (openLookCount(s) + extraLooks) * DEEP_LOOK.engineers, validation: validationDemand(s), evals: evalReDemand(s, mSaf) * RE_UNIT_HEADS,
+    review: out.reviewStaff, spotCheck: out.spotStaff, cases: (openLookCount(s) + extraLooks) * DEEP_LOOK.engineers, validation: validationDemand(s), evals: evalReDemand(s, mSaf) * RE_UNIT_HEADS,
     removal: removalFte(s), safExp: askSum / mSaf, // people: the base needs (effective) / m_SAF_EXP
   };
   const order = s.player.research.safRe ?? DEFAULT_SAF_RE_ALLOC;

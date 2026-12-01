@@ -3,27 +3,25 @@
 // through worldfx's previewDeployments; the internal deployment's control compute, review staff and Slowdown), so it sits
 // above the safety unit and the product views it reads. The package itself (steps, apply) is safety/packages.ts.
 import { AGENT_USES } from '../../../data/v2/agents';
-import { agentCompute, agentVersion, monitorVersion, staffSafeguardH100e } from '../departments/agents';
+import { agentCompute, agentVersion, staffSafeguardH100e } from '../departments/agents';
 import { hypothetical, previewDeployments } from '../worldfx/productView';
 import { actTable, type ActTarget } from '../safety/actTable';
 import { BELIEF } from '../safety/safetyView';
-import { safeguardFte } from '../safety/lineProjects';
-import { useControl } from '../core/oversight';
+import { jobControl, writeRestraintOut } from '../safety/restraintOut';
 import { PACKAGE_LABEL, isInternal, packageMeets, packageSteps } from '../safety/packages';
-import { staffControlOn } from './safeguards';
 import type { Deployment, GameStateV2 } from '../types';
 
-/** What the engine charges for a deployment's safeguards in a state. Internal: control compute (H100e, out of the jobs'
- *  own), review staff (safety engineers), Slowdown (share of the agents' work lost, compute-weighted). Product: its
- *  revenue and serving need are read by previewDeployments (deltas only). */
+/** What the engine charges for a deployment's safeguards in a state (its restraint outputs refreshed). Internal: control
+ *  compute (H100e, out of the jobs' own), review staff (safety engineers), Slowdown (share of the agents' work lost on the
+ *  believed gaps, compute-weighted). Product: its revenue and serving need are read by previewDeployments (deltas only). */
 function internalCharges(s: GameStateV2) {
   let c = 0, lost = 0;
   for (const u of AGENT_USES) {
     const h = agentCompute(s, u);
     c += h;
-    lost += h * (1 - useControl(s, agentVersion(s, u), monitorVersion(s, u), staffControlOn(s), true).usefulness);
+    lost += h * (1 - jobControl(s, u, true).usefulness);
   }
-  return { computeH100e: staffSafeguardH100e(s).control, people: safeguardFte(s), slowdown: c > 0 ? lost / c : 0 };
+  return { computeH100e: staffSafeguardH100e(s).control, people: s.player.safety.restraintOut.reviewStaff, slowdown: c > 0 ? lost / c : 0 };
 }
 
 export interface PackagePartLine {
@@ -56,10 +54,12 @@ export function previewPackage(s: GameStateV2, d: Deployment): PackagePreview {
   const parts: PackagePartLine[] = [];
   const zero = { computeH100e: 0, people: 0, slowdown: 0, revenue: 0, servingH100e: 0 };
   let cur: GameStateV2 = structuredClone(s);
+  writeRestraintOut(cur);
   for (const st of packageSteps(s, d)) {
     const next: GameStateV2 = structuredClone(cur);
     const nd = next.player.deployments.find((x) => x.id === d.id)!;
     st.run(next, nd);
+    writeRestraintOut(next); // what safety's next step writes for the changed restraint
     const line: PackagePartLine = { label: st.label, ...zero };
     if (isInternal(d)) {
       const a = internalCharges(cur), b = internalCharges(next);

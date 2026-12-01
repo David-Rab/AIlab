@@ -8,6 +8,7 @@
 // Guards: safety/stop.ts, incidents.ts restraint builders. Cost: no sim; one newGame cloned + 3 world newGames for the
 // level map, < 3 CPU-s; tier quick.
 import { publishLanes } from '../../src/engine/v2/departments/staffLanes';
+import { writeRestraintOut } from '../../src/engine/v2/safety/restraintOut';
 import { setStaffControl } from '../../src/engine/v2/core/safeguards';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -40,7 +41,7 @@ function cloneVersion(s: GameStateV2, from: ModelVersion, id: string, over: Part
   pushVersionCopy(s, v, from.id);
   return v;
 }
-const reset = (s: GameStateV2) => { publishLanes(s); };
+const reset = (s: GameStateV2) => { writeRestraintOut(s); publishLanes(s); }; // safety's next step, then today's lanes
 
 /** H4: the stop function at a constructed internal place: a view with given inputs (levels true; legibility, probe,
  *  containment, reach as stated), one monitor watching `watched` of the work, no humans, no spot-checks. */
@@ -225,7 +226,7 @@ const mon = (s: GameStateV2, v: ModelVersion, m: ModelVersion, o: StopCase = {})
   // A weaker trusted monitor: the per-deferral loss grows with the gap.
   const mini = cloneVersion(s, v, 'VMINI', { baseId: 'B-mini' });
   mini.evals.measuredL = (v.evals.measuredL ?? v.Lg) - 1;
-  const c1 = useControl(s, v, mini, true, false);
+  const c1 = useControl(s, v, mini, 'defer10', false);
   check(c1.tax > 0.03 && c1.tax <= 0.07 + 1e-12, 'control tax: grows with the gap to the trusted model (between 3% and 7%)', `${c1.gapOom.toFixed(2)} OOM: ${(c1.tax * 100).toFixed(1)}%`);
   setStaffControl(s, 'off');
   reset(s);

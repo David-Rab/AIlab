@@ -601,7 +601,7 @@ export const MECHANISMS: Mechanism[] = [
     id: 'monitors', label: 'Monitoring and control buy oversight', cadence: 'daily',
     what: 'Each job is watched at its restraint level’s monitor budget (a share of its own compute): coverage = budget ÷ the watcher’s cost ratio; the watcher rule picks the trusted model leaving the least believed harm; control and human review add oversight, taxing AI labour.',
     inputs: ['poolAgents', 'chControl', 'versions', 'chTrusted'], outputs: ['poolMonitors', 'oversight', 'aiLabour'],
-    spec: 'design/MODEL-V3.md §11.3 (oversight), §11.6 (control tax)', code: `${E}departments/agents.ts (jobMonitor: monitors paid by the watched job), ${E}safety/watchers.ts (the watcher rule); ${E}safety/control.ts:controlTerms`,
+    spec: 'design/MODEL-V3.md §11.3 (oversight), §11.6 (control tax)', code: `${E}safety/restraintOut.ts (the restraint outputs: monitors and control paid by the watched job), ${E}safety/watchers.ts (the watcher rule); ${E}safety/control.ts:controlTerms`,
   },
   {
     id: 'incidents', label: 'Danger formula makes incidents', cadence: 'daily',

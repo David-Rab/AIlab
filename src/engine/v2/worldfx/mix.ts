@@ -416,7 +416,7 @@ const versionMap = (s: GameStateV2) => {
 
 /** RD-P04: a model's domain G vector (DOMAIN_IDS order; OOM on the general λ scale) plus a ΔG (a product's settings). */
 const gvecOf = (s: GameStateV2, m: Pick<ModelVersion, 'G' | 'build'>, dG = 0) => DOMAIN_IDS.map((d) => domainScaleG(s.hidden.timeline, m, d) + dG);
-/** RD-P04: a player product's domain G vector: its model's, plus the settings ΔG its offer has (safeguards, control layer;
+/** RD-P04: a player product's domain G vector: its model's, plus the settings ΔG its offer has (its misuse filter;
  *  worldfx/serving.ts settingsDG, as in productOffer). */
 export const productGVec = (s: GameStateV2, d: Deployment, mv: Pick<ModelVersion, 'G' | 'build'>) => gvecOf(s, mv, settingsDG(s, d));
 

@@ -29,6 +29,7 @@ import { learnRealism } from './realism';
 import { readFinishedRuns, traitsDay } from './traits';
 import { validationStep } from './validation';
 import { pickWatchers } from './watchers';
+import { writeRestraintOut } from './restraintOut';
 
 /** 1. Read inputs: the snapshot (safety/inputs.ts) is built per read from state; here the staffing memos are dropped (an
  *  earlier system's read today may hold a stale answer: safety's step is a function of the state it finds, which is what the
@@ -113,10 +114,12 @@ export function tellTheWorld(s: GameStateV2, ctx: SystemCtx): void {
   tickTimers(s, ctx);
 }
 
-/** 9. Outputs: the end check (takeover exposure per candidate) and today's control, true and believed; the hidden compute
- *  the compute system subtracts tomorrow; tomorrow's sabotage odds for research's tests. */
+/** 9. Outputs: the end check (takeover exposure per candidate) and today's control, true and believed; the restraint
+ *  outputs (per deployment usage and work kept, compute, coverage, people; restraintOut.ts) the other systems read until
+ *  tomorrow's step; the hidden compute the compute system subtracts tomorrow; tomorrow's sabotage odds for research's tests. */
 export function outputs(s: GameStateV2): void {
   storeControl(s);
+  writeRestraintOut(s);
   s.player.safety.hiddenH100e = hiddenComputeH(s);
   writeSabotageOdds(s);
 }

@@ -5,7 +5,7 @@
 //              believed trait (the upper end of a red-flag trait's 90% range, RF-S1) → required safeguards and evidence.
 //   hold       a rule whose trigger is met and whose requirements are not, and that the player has not overridden for
 //              that version. Deploy holds: an external launch or swap of the version is refused (deployGate) and a live
-//              external deployment serves nobody while held (productUsageMult 0). Training holds: frontier (base / post)
+//              external deployment serves nobody while held (worldfx/revenue.ts usageKept 0). Training holds: frontier (base / post)
 //              runs cannot start and running ones pause (models/runs.frontierPaused); research experiments keep their
 //              compute (HOLD, designer decision 2026-11-23).
 //   package    RF-S13: before the holds are refreshed each day (safety's daily step, safety/daily.ts rulesAndRestraint),

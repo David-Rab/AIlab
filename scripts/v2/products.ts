@@ -34,7 +34,9 @@ import { act, makeCtx, tick } from '../../src/engine/v2/core/loop';
 import { deserialize, serialize, stateHash } from '../../src/engine/v2/core/save';
 import { deployGate } from '../../src/engine/v2/models/deployments';
 import { previewEdit } from '../../src/engine/v2/models/productOps';
-import { monitorOverhead, productMonitor } from '../../src/engine/v2/models/products';
+import { jobMonitor, productMonitor } from '../../src/engine/v2/safety/acts';
+import { writeRestraintOut } from '../../src/engine/v2/safety/restraintOut';
+import { productOut } from '../../src/engine/v2/core/restraint';
 import { AGENT_USES } from '../../src/data/v2/agents';
 import { COLLUSION_TRAITS } from '../../src/data/v2/features';
 import { catchOf, deploymentRows, rollSiteActs } from '../../src/engine/v2/safety/incidents';
@@ -48,7 +50,7 @@ import { FIXTURE_DIR, check, finish, pushVersionCopy } from './lib';
 import { safetyAgents } from '../../src/engine/v2/departments/split';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { agentSplitShare, agentVersion, internalFleets, jobMonitor, staffSafeguardH100e } from '../../src/engine/v2/departments/agents';
+import { agentSplitShare, agentVersion, internalFleets, staffSafeguardH100e } from '../../src/engine/v2/departments/agents';
 /** A product monitor's watcher part at full watch (the one stop function, TRUTH). */
 const productFlag = (s: GameStateV2, v: ModelVersion, m: ModelVersion) => stop(s, { kind: 'misbehaviour', trait: 'RH' }, { internal: false, humanShare: 0 }, v, { ...NO_RESTRAINT, monitors: [{ m, watched: 1 }] }, TRUTH).watchers[0];
 const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
@@ -101,7 +103,7 @@ function cloneVersion(s: GameStateV2, from: ModelVersion, id: string, over: Part
   const v0 = s.player.models.versions[0];
   const g0 = domainScaleGs(s.hidden.timeline, v0);
   check(ext.every((d) => productGVec(s, d, v0).every((x, i) => Math.abs(x - g0[DOMAIN_IDS[i]] - settingsDG(s, d)) < 1e-12)), 'P2 a plain product\'s domain G is its model\'s plus its settings ΔG (neutral)');
-  check(ext.every((d) => monitorOverhead(s, d) === 0), 'P2 no monitor, no overhead');
+  check(ext.every((d) => productOut(s, d).monitorSpend === 0), 'P2 no monitor, no overhead');
 }
 
 // ───────── P3 live edit ─────────
@@ -136,7 +138,7 @@ function cloneVersion(s: GameStateV2, from: ModelVersion, id: string, over: Part
   const mini = cloneVersion(s, v0, 'VM', { variant: 'mini', fpt: v0.fpt * 0.25 });
   const api = prod(s, 'api');
   api.restraint = newProductRestraint('standard', { watcher: mini.id, monitorBudget: 0.1 });
-  check(Math.abs(monitorOverhead(s, api) - 0.1) < 1e-9 && Math.abs(productMonitor(s, api).coverage - 0.4) < 1e-9, 'P4 SPEC-LEVERS §3.3: a quarter-size mini on a 10% monitor budget costs 10% of serving need and watches 0.1 ÷ 0.25 = 40% of the traffic', `${monitorOverhead(s, api).toFixed(4)} · ${productMonitor(s, api).coverage.toFixed(3)}`);
+  check(Math.abs(productMonitor(s, api).spend - 0.1) < 1e-9 && Math.abs(productMonitor(s, api).coverage - 0.4) < 1e-9, 'P4 SPEC-LEVERS §3.3: a quarter-size mini on a 10% monitor budget costs 10% of serving need and watches 0.1 ÷ 0.25 = 40% of the traffic', `${productMonitor(s, api).spend.toFixed(4)} · ${productMonitor(s, api).coverage.toFixed(3)}`);
   // Late-game levels (M grows with level; at the start every model has M ≈ 1, so there is no gap yet).
   // CP3 rewrite (SR-12): the real catch reads the true levels (Lg); measured levels only feed the believed rate.
   const hi = cloneVersion(s, v0, 'VH', {});
@@ -387,6 +389,7 @@ function cloneVersion(s: GameStateV2, from: ModelVersion, id: string, over: Part
   act(s, 'agents.set', { use: 'capRoutine', monitorId: '' });
   act(s, 'agents.set', { use: 'capFrontier', monitorId: '' });
   s.player.safety.watch = { jobs: {}, products: {} };
+  writeRestraintOut(s); // safety's next step
   check(staffSafeguardH100e(s).monitors === 0 && watchStrength(s, iv) === 0, 'A6 no watchers (no pick, none trusted): no monitor compute taken from the jobs and no monitoring of the fleet', JSON.stringify(staffSafeguardH100e(s)));
   const t0 = s.player.policies.trustedToAI;
   const r = act(s, 'agents.trusted', { share: 0.9 });

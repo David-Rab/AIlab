@@ -17,7 +17,7 @@
 //   safety     SAF_EXP / SAF_IDEAS on the safety package through the same functions; Trusted to AI t is the share of
 //              the work handed to AI (handedLabour: A = t·a; t = 1 is the capabilities case exactly; model v3 E2)
 // Nothing here reads pm, the level bridge, the knot tables or a reference path.
-import { LOCKDOWN_SLOWDOWN, lockdownOn, staffControlOn } from '../core/safeguards';
+import { jobOut } from '../core/restraint';
 import {
   ASSIST, CHIP_HOURS_PER_YEAR, COGNITIVE_WORK, COPY_TOKENS_PER_S, COVER, FTE_HOURS_PER_YEAR, H80_OVER_H50, HORIZON_BETA,
   MILESTONE_COVER, PEAK_FLOPS, refDelta, SPEED_CAP, S_WIN, TASTE_LIMIT_MEDIAN, INTERNAL_TOKENS_PER_WORK_HOUR, TOP_SD,
@@ -39,8 +39,7 @@ import { REF_RL_PROFILE } from '../models/effective';
 import { decimalYear } from '../core/time';
 import { internalFx, tokEff } from '../worldfx/serving';
 import { decodeUtilNow } from '../models/stacks';
-import { agentSplitShare, agentVersion, jobWorkShare, monitorVersion } from './agents';
-import { useControl } from '../core/oversight';
+import { agentSplitShare, agentVersion, jobWorkShare } from './agents';
 import type { DomainId, GameStateV2, ModelVersion, ProdParams, TimelineWorld, VersionBuild } from '../types';
 
 const LIVE = (v: ModelVersion) => v.status !== 'retired' && v.status !== 'rolledBack';
@@ -299,9 +298,10 @@ export interface WorkContext {
   sAI: number;
 }
 
-/** Agent compute (H100e) of a use and the control tax under the AG07 control layer (model v3 E6, Greenblatt et al. 2023:
- *  the usefulness of trusted monitoring with deferral, 93–97% by the gap to the use's trusted monitor). RD-E01b: no
- *  flat paradigm multipliers; P05 orchestration is a typed scaffold (internalFx), P20 is deleted. */
+/** Agent compute (H100e) of a use and the share of its work its restraint keeps (safety's restraint outputs,
+ *  core/restraint.ts jobOut: the control protocol's usefulness, model v3 E6, Greenblatt et al. 2023, 93–97% by the gap to
+ *  the job's trusted watcher; the comms lockdown). RD-E01b: no flat paradigm multipliers; P05 orchestration is a typed
+ *  scaffold (internalFx), P20 is deleted. */
 function useLabour(s: GameStateV2, slot: LabourSlot): { v?: ModelVersion; h100e: number; mult: number } {
   const p = s.player;
   const off = (s.player.safety.agentsOffUntil ?? -1) > s.time.day;
@@ -312,10 +312,7 @@ function useLabour(s: GameStateV2, slot: LabourSlot): { v?: ModelVersion; h100e:
     // SPEC-LEVERS §3.3, SR-13b: the job's watcher and the control protocol's trusted model run on the job's own compute.
     h100e = p.computeOnline * agentSplitShare(s, use) * jobWorkShare(s, use);
   }
-  let mult = useControl(s, v, monitorVersion(s, use), staffControlOn(s), false).usefulness;
-  // SR-13: the comms-lockdown safeguard's Slowdown on internal work.
-  if (lockdownOn(s)) mult *= 1 - LOCKDOWN_SLOWDOWN;
-  return { v, h100e, mult };
+  return { v, h100e, mult: jobOut(s, use).workKept };
 }
 
 /** RD-A07: the research modifiers as the physical thing each stands for; one helper read by both departments

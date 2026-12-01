@@ -1177,6 +1177,10 @@ export interface SafetyDept {
    *  by safety's daily step (safety/watchers.ts, SPEC-LEVERS §3.3). A player's watcher edit overrides it (readers:
    *  departments/agents.ts monitorVersion, models/products.ts productMonitorVersion). */
   watch: WatchState;
+  /** The restraint outputs (SPEC-HARM §2.11 O2, safety rework L3): what each deployment's restraint costs and watches,
+   *  written by safety's daily step (sub-step outputs) and at game start. Readers outside safety (workfit, products,
+   *  serving, revenue, the needs list, the LAB and product views) read these and never resolve restraint items. */
+  restraintOut: RestraintOut;
   /** The results log: finished projects and their side finds, oldest first. */
   results: ResultRecord[];
   /** Deep looks (SPEC-LEVERS §4, safety/deepLooks.ts): open ones in no order (served in the needs order each day) and
@@ -2880,3 +2884,36 @@ export interface StaffItems { monitorBudget: number; control: ControlItem; revie
 export interface Restraint<I = ProductItems | StaffItems> { level: RestraintLevel; edits: Partial<I> }
 /** The watcher rule's picks (SafetyDept.watch): per AI staff job and per product (deployment id), a model id. */
 export interface WatchState { jobs: Partial<Record<AgentUse, string>>; products: Record<string, string> }
+/** One AI staff job's restraint outputs (SafetyDept.restraintOut). Shares of the job's own compute and work. */
+export interface JobRestraintOut {
+  /** Share of the job's AI work kept: the control protocol's usefulness at its watcher's gap × the comms lockdown's. */
+  workKept: number;
+  /** Shares of the job's compute its watcher and the control protocol's trusted model run on (out of the job's own). */
+  monitorSpend: number;
+  controlSpend: number;
+  /** Share of the job's actions its watcher reads. */
+  coverage: number;
+}
+/** One product's restraint outputs (SafetyDept.restraintOut). */
+export interface ProductRestraintOut {
+  /** Share of its buyers' usage kept: the restriction's × the control protocol's usefulness. */
+  usageKept: number;
+  /** The restriction's part of usageKept (1 when unrestricted). */
+  restrictKept: number;
+  /** Shares of the product's serving need added for its watcher and the control protocol's trusted model. */
+  monitorSpend: number;
+  controlSpend: number;
+  /** Share of its traffic its watcher reads. */
+  coverage: number;
+  /** Capability cost of its misuse filter (OOM of effective compute, ≤ 0). */
+  dG: number;
+}
+/** The restraint output slot (SPEC-HARM §2.11 O2): per AI staff job, per live product (deployment id; absent = none yet,
+ *  read as no restraint), and the people the AI staff level asks of the safety engineers' needs list. */
+export interface RestraintOut {
+  jobs: Record<AgentUse, JobRestraintOut>;
+  products: Record<string, ProductRestraintOut>;
+  /** Safety research engineers for human review of the work humans still do, and for spot-checks of AI safety work. */
+  reviewStaff: number;
+  spotStaff: number;
+}
