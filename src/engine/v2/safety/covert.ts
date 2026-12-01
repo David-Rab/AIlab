@@ -2,9 +2,9 @@
 //
 // With automated R&D a misaligned model can act against the lab through the work it does (data/v2/danger.ts
 // COVERT_ACTS has the terms and their sources). Every act runs through E5's danger formula at the internal site and is
-// judged against the lab's internal oversight (E6's internalOversight: containment blocks, monitors and tools on the
-// capability gap, human review of the work humans still do and control deferral catch):
-//   attempts a = κ · D · C · O,   oversight = 1 − (1 − block)(1 − catch)
+// judged against the one stop function (stop.ts, SPEC-HARM §2.3) on a view (TRUTH for the rolls, BELIEF for the act
+// table and previews):
+//   attempts a = κ · D · C · O,   oversight = stop = 1 − (1 − block)(1 − catch)
 // One uniform u decides an attempt's fate: none (u ≥ a), blocked (no trace), caught (an internal incident the player
 // sees, the act fails) or uncaught (the consequence lands; the player sees only symptoms):
 //   SAFSAB    per safety result (findings.ts) and per investigation: uncaught → a FALSE finding (F49: a masking
@@ -26,41 +26,41 @@
 // Draws are hashes of (seed, day, act, key) except in findings and investigations (the safety stream, as E2's draws),
 // so no other RNG stream moves. Caught counts and STEER's steered stock live in flags (`ws2.covert.<act>.*`, engine
 // only); every other uncaught act is a foothold (state).
-import { controlOn } from './safeguards';
 import { CHANNEL_AFFORD, COVERT_ACTS, COVERT_IDS, drawSeverity, STEER_S4, type CovertActDef, type CovertActId } from '../../../data/v2/danger';
 import { AGENDA_BY_ID } from '../../../data/v2/agendas';
 import { TRAITS_V2 } from '../../../data/v2/traits';
 import { PROJECT_BY_ID } from '../../../data/v2/tree';
-import type { AgendaId } from '../types';
+import type { AgendaId, AgentUse, ToolFamily } from '../types';
 import { believedEfficacy } from './common';
-import { WORK_TYPES, type WorkTypeId } from '../../../data/v2/workTypes';
+import { WORK_TYPES } from '../../../data/v2/workTypes';
 import { hash32 } from '../core/rng';
 import { markRead, safetyInputs } from './inputs';
-import { internalFleets } from '../departments/agents';
-import { workContext, type CapSlot } from '../departments/workfit';
+import { agentVersion, internalFleets } from '../departments/agents';
+import type { CapSlot } from '../departments/workfit';
 import type { GameStateV2, ModelVersion, SystemCtx, TraitId } from '../types';
 import { clamp01, flagNum, setFlag, versionById } from './common';
-import { actCapability, autonomyOf, dispositionOf, recordInternalIncident, siteOf } from './incidents';
-import { internalOversight, TRUTH } from './safetyView';
-import { containment } from './techniques';
-import { versionOom } from './oversight';
+import { actCapability, autonomyOf, dispositionOf, fleetRestraint, laneRestraint, recordInternalIncident, siteOf, type Site } from './incidents';
+import { BELIEF, range, TRUTH, type SafetyView } from './safetyView';
+import { placeStop, stopAt, type PlaceStop, type StopParts } from './stop';
 import { safetyAgentVersion, safetyFleet } from './agents';
-import { spotCatch } from './workPackage';
-import { ACT_FOOTHOLD, backdoorReach, footholdFromAct, footholdsOf, lineageOf, sweepOnCaught } from './footholds';
+import { ACT_FOOTHOLD, footholdFromAct, footholdsOf, lineageOf, sweepOnCaught } from './footholds';
 import type { Foothold } from '../types';
 import { alignOf } from './align';
 
-/** One covert act's terms for one model at one opportunity (tests; E11's danger view). Engine only. */
+/** One covert act's terms for one model at one opportunity, on a view (engine rolls: TRUTH; act table: either). */
 export interface CovertTerms {
   act: CovertActId;
   versionId: string;
-  /** Trait an incident shows (the act's largest weighted trait in this model). */
+  /** Trait an incident shows (the act's largest weighted trait in this model, as the view reads it). */
   apparent: TraitId;
+  /** The weighted trait value x, its Would-try range (lo = hi on the truth) and the level the act reads. */
+  x: number; wouldTryLo: number; wouldTryHi: number; level: number;
   disposition: number;
   capability: number;
   opportunity: number;
   /** Attempt probability per item, or per day. */
   attempts: number;
+  /** The stop function's block and caught (after the reach) and stop = 1 − (1 − block)(1 − catch). */
   block: number;
   catch: number;
   oversight: number;
@@ -68,83 +68,80 @@ export interface CovertTerms {
   rate: number;
   /** Severity before rounding (floor + span · capability · A·F). */
   sev: number;
+  /** The stop's parts (watchers; L2's detail). */
+  parts?: StopParts;
 }
 
-/** Disposition x of an act in model v (clamped weighted sum of its traits) and the trait
- *  that carries most of it. */
-export function covertDisposition(s: GameStateV2, v: ModelVersion, def: CovertActDef): { x: number; apparent: TraitId } {
+/** Disposition x of an act in model v on a view (clamped weighted sum of its traits), its combined sd and the trait that
+ *  carries most of it. */
+export function covertDisposition(s: GameStateV2, v: ModelVersion, def: CovertActDef, view: SafetyView = TRUTH): { x: number; sd: number; apparent: TraitId } {
   let x = 0;
+  let varSum = 0;
   let apparent = Object.keys(def.traits)[0] as TraitId;
   let best = -1;
   for (const [t, w] of Object.entries(def.traits) as [TraitId, number][]) {
-    const c = w * alignOf(s, v.id).traitsTrue[t];
+    const c = w * view.trait(s, v, t);
     x += c;
+    varSum += (w * view.traitSd(s, v, t)) ** 2;
     if (c > best) { best = c; apparent = t; }
   }
-  return { x: clamp01(x), apparent };
+  return { x: clamp01(x), sd: Math.sqrt(varSum), apparent };
 }
 
-/** Containment on model v's internal work (AG07 control layer × the best contain tool): blocks every act. */
-function internalContain(s: GameStateV2, v: ModelVersion): number {
-  const dep = s.player.deployments.find((d) => d.channel === 'internal' && d.versionId === v.id && d.status !== 'withdrawn')
-    ?? s.player.deployments.find((d) => d.channel === 'internal' && d.status !== 'withdrawn');
-  return dep ? containment(s, versionOom(s, v), !!controlOn(dep), false) : 0;
+/** The models doing R&D work type k run on these AI staff jobs (their restraint watches the work). */
+export const SLOT_USE: Record<CapSlot, AgentUse> = { SWE: 'eng', EXP: 'capRoutine', IDEAS: 'capFrontier' };
+const slotHours = (k: CapSlot) => WORK_TYPES[k].H;
+
+function termsOf(s: GameStateV2, v: ModelVersion, act: CovertActId, view: SafetyView) {
+  const def = COVERT_ACTS[act];
+  const { x, sd, apparent } = covertDisposition(s, v, def, view);
+  const level = view.domainLevel(s, v, def.domain);
+  const [wouldTryLo, wouldTryHi] = range(x, sd, dispositionOf);
+  return { def, apparent, x, wouldTryLo, wouldTryHi, level, disposition: dispositionOf(x), capability: actCapability(s.hidden.timeline, level, def) };
 }
+
+/** Fill the stop terms (with the catch skipped, `catch` is 0 and `oversight` the block alone). */
+function withStop(t: Omit<CovertTerms, 'block' | 'catch' | 'oversight' | 'rate'>, p: StopParts): CovertTerms {
+  return { ...t, block: p.block, catch: p.caught, oversight: p.stop, rate: t.attempts * (1 - p.stop), parts: p };
+}
+
+/** Options of a per-item act: the AI staff job doing the work (its restraint watches it; default: safety engineers for
+ *  SAFSAB, else the R&D job running the model), the view, `withCatch` false to skip the watchers (rolls need them only
+ *  for an attempt), the instrument kind of AI-done safety work (spot-checks watch it). */
+export interface ItemOpts { use?: AgentUse; view?: SafetyView; withCatch?: boolean; work?: ToolFamily }
+/** The R&D job running model v (routine research when none does). */
+const rdUseOf = (s: GameStateV2, v: ModelVersion): AgentUse => (['eng', 'capRoutine', 'capFrontier'] as const).find((u) => agentVersion(s, u)?.id === v.id) ?? 'capRoutine';
 
 /**
- * Terms of a per-item act: model v does `share` of the work item (its AI-done share) at task horizon `hours`. Human
- * review covers the rest of that work (`share` is also internalOversight's AI share). `withCatch` false skips the
- * oversight terms (rolls need them only for an attempt: withOversight).
+ * Terms of a per-item act: model v does `share` of the work item (its AI-done share) at task horizon `hours` (human
+ * review covers the rest of the work), on the options' job, view and work kind.
  */
-export function itemTerms(s: GameStateV2, v: ModelVersion, act: CovertActId, share: number, hours: number, withCatch = true): CovertTerms {
-  const def = COVERT_ACTS[act];
-  const { x, apparent } = covertDisposition(s, v, def);
-  const disposition = dispositionOf(x);
-  const capability = actCapability(s.hidden.timeline, v.domains[def.domain], def);
+export function itemTerms(s: GameStateV2, v: ModelVersion, act: CovertActId, share: number, hours: number, o: ItemOpts = {}): CovertTerms {
+  const view = o.view ?? TRUTH;
+  const use = o.use ?? (act === 'SAFSAB' ? 'safetyRe' : rdUseOf(s, v));
+  const { def, ...k } = termsOf(s, v, act, view);
   const af = autonomyOf(hours) * CHANNEL_AFFORD.internal;
   const opportunity = (1 - def.alpha + def.alpha * af) * clamp01(share);
-  const attempts = clamp01(def.kappa * disposition * capability * opportunity);
-  const sev = def.floor + def.span * capability * af;
-  if (attempts <= 0 || !withCatch) return { act, versionId: v.id, apparent, disposition, capability, opportunity, attempts, block: 0, catch: 0, oversight: 0, rate: attempts, sev };
-  return withOversight(s, v, { act, versionId: v.id, apparent, disposition, capability, opportunity, attempts, block: 0, catch: 0, oversight: 0, rate: 0, sev }, share);
+  const attempts = clamp01(def.kappa * k.disposition * k.capability * opportunity);
+  const sev = def.floor + def.span * k.capability * af;
+  const ps = placeStop(s, v, { internal: true, humanShare: 1 - clamp01(share), work: o.work }, laneRestraint(s, use), view);
+  return withStop({ act, versionId: v.id, ...k, opportunity, attempts, sev }, stopAt(ps, { kind: 'covert', trait: k.apparent, security: def.security }, o.withCatch ?? true));
 }
-
-/** Fill a per-item act's oversight terms (block, catch at AI share `share` of the work, oversight, rate). */
-export function withOversight(s: GameStateV2, v: ModelVersion, t: CovertTerms, share: number): CovertTerms {
-  const o = internalOversight(s, TRUTH, v, t.apparent, clamp01(share));
-  const open = oversightOpen(s, v);
-  const block = o.block * open;
-  const c = o.catch * open;
-  const oversight = 1 - (1 - block) * (1 - c);
-  return { ...t, block, catch: c, oversight, rate: t.attempts * (1 - oversight) };
-}
-
-/** Model v3 E8: the share of the lab's oversight (block and catch) that model v's covert acts still face: 1 − the reach
- *  of its lineage's active backdoors (safety/footholds.ts). */
-export const oversightOpen = (s: GameStateV2, v: ModelVersion) => 1 - backdoorReach(s, lineageOf(s, v));
 
 /** Terms of a per-day act of the internal fleet running model v at `usage` of the internal agent compute (E5's site:
- *  scale N with every internal copy, the fleet's autonomy, affordances, AI share of R&D; weight security blocks
- *  escape-like acts). */
-export function dayTerms(s: GameStateV2, v: ModelVersion, act: CovertActId, usage: number, withCatch = true): CovertTerms {
-  const def = COVERT_ACTS[act];
-  const { x, apparent } = covertDisposition(s, v, def);
-  const disposition = dispositionOf(x);
-  const capability = actCapability(s.hidden.timeline, v.domains[def.domain], def);
+ *  scale N with every internal copy, the fleet's autonomy, affordances, AI share of R&D as the view reads it; the stop
+ *  at the fleet's restraint). `at`: another internal site and its stop parts (the act table's lanes and previews). */
+export function dayTerms(s: GameStateV2, v: ModelVersion, act: CovertActId, usage: number, view: SafetyView = TRUTH, withCatch = true, at?: { site: Site; ps: PlaceStop }): CovertTerms {
+  const { def, ...k } = termsOf(s, v, act, view);
   const dep = s.player.deployments.find((d) => d.channel === 'internal' && d.status !== 'withdrawn');
-  const zero = { act, versionId: v.id, apparent, disposition, capability, opportunity: 0, attempts: 0, block: 0, catch: 0, oversight: 0, rate: 0, sev: def.floor };
-  if (!dep || disposition <= 0) return zero;
-  const site = siteOf(s, dep, v, usage);
+  if (!dep) return { act, versionId: v.id, ...k, opportunity: 0, attempts: 0, block: 0, catch: 0, oversight: 0, rate: 0, sev: def.floor };
+  const site = at?.site ?? siteOf(s, dep, v, usage, view);
   const af = site.autonomy * site.afford;
   const opportunity = site.scale * (1 - def.alpha + def.alpha * af) * site.rd;
-  const open = oversightOpen(s, v);
-  const block = (1 - (1 - site.contain) * (1 - (def.security ? (def.security * site.wsl) / 5 : 0))) * open;
-  const attempts = Math.min(0.5, def.kappa * disposition * capability * opportunity);
-  const sev = def.floor + def.span * capability * af;
-  if (attempts <= 0 || !withCatch) return { ...zero, opportunity, attempts, block, sev };
-  const c = internalOversight(s, TRUTH, v, apparent).catch * open;
-  const oversight = 1 - (1 - block) * (1 - c);
-  return { act, versionId: v.id, apparent, disposition, capability, opportunity, attempts, block, catch: c, oversight, rate: attempts * (1 - oversight), sev };
+  const attempts = Math.min(0.5, def.kappa * k.disposition * k.capability * opportunity);
+  const sev = def.floor + def.span * k.capability * af;
+  const ps = at?.ps ?? placeStop(s, v, { internal: true, humanShare: 1 - site.rd }, fleetRestraint(s, v), view);
+  return withStop({ act, versionId: v.id, ...k, opportunity, attempts, sev }, stopAt(ps, { kind: 'covert', trait: k.apparent, security: def.security }, withCatch));
 }
 
 export type CovertOutcome = 'none' | 'blocked' | 'caught' | 'uncaught';
@@ -239,33 +236,27 @@ export function lineThreat(s: GameStateV2, ag: AgendaId, v: ModelVersion | undef
 
 /** The safety agents' model and SAF_EXP horizon: the terms of sabotaging one safety work item of which AI does `share`
  *  (E2's A: Trusted to AI × coverage × the line's automation factor) and which would expose `threat` of the model's
- *  misaligned tendencies (SAFMECH; 1 = the anchor's item). Undefined with no safety agents. */
-export function safetySabotage(s: GameStateV2, share: number, threat = 1): CovertTerms | undefined {
+ *  misaligned tendencies (SAFMECH; 1 = the anchor's item). The stop at the safety engineers' job: its monitor, human
+ *  review of the human share, and SR-22's spot-checks of AI-done work of instrument kind `work` (tests by default).
+ *  Undefined with no safety agents. */
+export function safetySabotage(s: GameStateV2, share: number, threat = 1, work: ToolFamily = 'BB', view: SafetyView = TRUTH): CovertTerms | undefined {
   const v = safetyAgentVersion(s, 'safetyRe');
   if (!v || share <= 0) return undefined;
-  const t0 = itemTerms(s, v, 'SAFSAB', share, WORK_TYPES.SAF_EXP.H);
-  // SR-22: the package's human spot-checks re-check a share of the AI-done work: catch = 1 − (1 − catch)(1 − spot).
-  const spot = t0.attempts > 0 ? spotCatch(s, v) * oversightOpen(s, v) : 0;
-  const c = 1 - (1 - t0.catch) * (1 - spot);
-  const o = 1 - (1 - t0.block) * (1 - c);
-  const t = spot > 0 ? { ...t0, catch: c, oversight: o, rate: t0.attempts * (1 - o) } : t0;
+  const t = itemTerms(s, v, 'SAFSAB', share, WORK_TYPES.SAF_EXP.H, { view, work });
   const k = clamp01(threat);
   return k === 1 ? t : { ...t, attempts: t.attempts * k, rate: t.rate * k };
 }
 
-/** Share of the safety agents' own labour on agenda `ag`'s line they sandbag (attempts on their work that containment
- *  does not stop): their AI labour on the line × (1 − this). SAFMECH: × the line's threat to them, so lines that would
- *  expose them stall and the rest run at full speed. Containment only (cheap; called per line). */
+/** Share of the safety agents' own labour on agenda `ag`'s line they sandbag (attempts on their work that the block does
+ *  not stop): their AI labour on the line × (1 − this). SAFMECH: × the line's threat to them, so lines that would
+ *  expose them stall and the rest run at full speed. The block only (cheap; called per line). */
 export function safetySandbag(s: GameStateV2, ag?: AgendaId): number {
   const v = safetyAgentVersion(s, 'safetyRe');
   if (!v) return 0;
-  const def = COVERT_ACTS.SAFSAB;
-  const d = dispositionOf(covertDisposition(s, v, def).x);
-  if (d <= 0) return 0;
   const threat = ag ? lineThreat(s, ag, v) : 1;
   if (threat <= 0) return 0;
-  const af = autonomyOf(WORK_TYPES.SAF_EXP.H) * CHANNEL_AFFORD.internal;
-  return clamp01(def.kappa * d * actCapability(s.hidden.timeline, v.domains[def.domain], def) * (1 - def.alpha + def.alpha * af)) * (1 - internalContain(s, v)) * threat;
+  const t = itemTerms(s, v, 'SAFSAB', 1, WORK_TYPES.SAF_EXP.H, { withCatch: false });
+  return t.attempts * (1 - t.block) * threat;
 }
 
 /** Book an uncaught sandbag of a result (SAFMECH: an on-track discovery or cross-check reads as a dead end): a hidden
@@ -277,27 +268,9 @@ export function noteSandbagged(s: GameStateV2): void {
 
 // ───────────────────────────── R&D parts (STEER, SUCCSTEER) ─────────────────────────────
 
-const SLOT_WORK: Record<CapSlot, WorkTypeId> = { SWE: 'SWE', EXP: 'EXP', IDEAS: 'IDEAS' };
-/** The models doing the lab's R&D and their shares of it (E4's r_k: work type k's AI labour ÷ the lab's R&D labour over
- *  SWE, EXP, IDEAS; Σ = aiRdShare). */
-export function rdParts(s: GameStateV2): { slot: CapSlot; v: ModelVersion; share: number }[] {
-  const w = workContext(s).slots;
-  let L = 0;
-  for (const k of ['SWE', 'EXP', 'IDEAS'] as const) L += Math.max(w[k].H, w[k].L);
-  const out: { slot: CapSlot; v: ModelVersion; share: number }[] = [];
-  if (L <= 1e-12) return out;
-  for (const k of ['SWE', 'EXP', 'IDEAS'] as const) {
-    const sl = w[k];
-    const v = sl.versionId ? versionById(s, sl.versionId) : undefined;
-    const share = (Math.max(sl.H, sl.L) - sl.H) / L;
-    if (v && share > 0) out.push({ slot: k, v, share });
-  }
-  return out;
-}
-
-/** STEER terms per R&D part: each model steers the work it does. */
-export function steerTerms(s: GameStateV2, withCatch = true): CovertTerms[] {
-  return rdParts(s).map((p) => itemTerms(s, p.v, 'STEER', p.share, WORK_TYPES[SLOT_WORK[p.slot]].H, withCatch));
+/** STEER / SUCCSTEER terms per R&D part on a view: each model steers the work it does. */
+export function partTerms(s: GameStateV2, act: 'STEER' | 'SUCCSTEER', view: SafetyView = TRUTH, withCatch = true): CovertTerms[] {
+  return view.rdParts(s).map((p) => itemTerms(s, p.v, act, p.share, slotHours(p.slot), { use: SLOT_USE[p.slot], view, withCatch }));
 }
 
 /** Roll several parts with one uniform: part i owns [Σ_{j<i} a_j, Σ_{j≤i} a_j). Returns the part hit and its outcome. */
@@ -317,15 +290,15 @@ function rollParts(ts: CovertTerms[], u: number): { i: number; outcome: CovertOu
  * steered stock. Returns whether it was steered.
  */
 function steerAdoption(s: GameStateV2, ctx: SystemCtx, k: string, oom: number): boolean {
-  const parts = rdParts(s);
+  const parts = TRUTH.rdParts(s);
   if (!parts.length) return false;
   setFlag(s, key('STEER', 'oom'), flagNum(s, key('STEER', 'oom')) + Math.abs(oom));
-  const ts = parts.map((p) => itemTerms(s, p.v, 'STEER', p.share, WORK_TYPES[SLOT_WORK[p.slot]].H, false));
+  const ts = partTerms(s, 'STEER', TRUTH, false);
   const u = covertDraw(s, `STEER:${k}`);
   const hit = rollParts(ts, u);
   if (hit.i < 0) return false;
   const p = parts[hit.i];
-  const t = withOversight(s, p.v, ts[hit.i], p.share);
+  const t = itemTerms(s, p.v, 'STEER', p.share, slotHours(p.slot), { use: SLOT_USE[p.slot] });
   const r = rollParts(ts.map((x, i) => (i === hit.i ? t : x)), u);
   const v = p.v;
   noteCovert(s, ctx, v, t, r.outcome, covertDraw(s, `STEER:${k}:sev`));
@@ -369,7 +342,7 @@ export function steerSuccessor<P extends PullLike>(s: GameStateV2, ctx: SystemCt
   for (const p of parts) {
     const v = versionById(s, p.versionId);
     if (!v) continue;
-    const t = itemTerms(s, v, 'SUCCSTEER', p.share, WORK_TYPES[SLOT_WORK[p.slot]].H);
+    const t = itemTerms(s, v, 'SUCCSTEER', p.share, slotHours(p.slot), { use: SLOT_USE[p.slot] });
     if (t.attempts <= 0) continue;
     const outcome = covertOutcome(t, covertDraw(s, `SUCC:${k}:${p.slot}`));
     const fh = noteCovert(s, ctx, v, t, outcome, covertDraw(s, `SUCC:${k}:${p.slot}:sev`), k);
@@ -395,22 +368,25 @@ export function fleetCovertTerms(s: GameStateV2, withCatch = true): CovertTerms[
   if (!s.player.deployments.some((d) => d.channel === 'internal' && d.status !== 'withdrawn')) return out;
   for (const f of internalFleets(s)) {
     if (f.v.status === 'retired' || f.usage <= 0) continue;
-    for (const act of DAILY) out.push(dayTerms(s, f.v, act, f.usage, withCatch));
+    for (const act of DAILY) out.push(dayTerms(s, f.v, act, f.usage, TRUTH, withCatch));
   }
   return out;
 }
 
 /** One day of the internal fleets' backdoors and hidden compute (called by the incidents system). */
 export function rollFleetCovert(s: GameStateV2, ctx: SystemCtx): void {
-  for (const t0 of fleetCovertTerms(s, false)) {
-    if (t0.attempts <= 0) continue;
-    const k = `${t0.act}:${ctx.day}:${t0.versionId}`;
-    const u = covertDraw(s, k);
-    if (!(u < t0.attempts)) continue;
-    const v = versionById(s, t0.versionId);
-    if (!v) continue;
-    const t = { ...t0, catch: internalOversight(s, TRUTH, v, t0.apparent).catch * oversightOpen(s, v) };
-    noteCovert(s, ctx, v, t, covertOutcome(t, u), covertDraw(s, `${k}:sev`));
+  if (!s.player.deployments.some((d) => d.channel === 'internal' && d.status !== 'withdrawn')) return;
+  for (const f of internalFleets(s)) {
+    if (f.v.status === 'retired' || f.usage <= 0) continue;
+    for (const act of DAILY) {
+      const t0 = dayTerms(s, f.v, act, f.usage, TRUTH, false);
+      if (t0.attempts <= 0) continue;
+      const k = `${act}:${ctx.day}:${f.v.id}`;
+      const u = covertDraw(s, k);
+      if (!(u < t0.attempts)) continue;
+      const t = dayTerms(s, f.v, act, f.usage);
+      noteCovert(s, ctx, f.v, t, covertOutcome(t, u), covertDraw(s, `${k}:sev`));
+    }
   }
 }
 
@@ -418,21 +394,16 @@ export function rollFleetCovert(s: GameStateV2, ctx: SystemCtx): void {
  *  and successor steering per R&D part, the fleets' daily acts. Engine only. */
 export function covertDanger(s: GameStateV2): CovertTerms[] {
   const saf = safetySabotage(s, safetyFleet(s, 'safetyRe').aiShare);
-  const succ = rdParts(s).map((p) => itemTerms(s, p.v, 'SUCCSTEER', p.share, WORK_TYPES[SLOT_WORK[p.slot]].H));
-  return [...(saf ? [saf] : []), ...steerTerms(s), ...succ, ...fleetCovertTerms(s)];
+  return [...(saf ? [saf] : []), ...partTerms(s, 'STEER'), ...partTerms(s, 'SUCCSTEER'), ...fleetCovertTerms(s)];
 }
 
 /** The lab's estimate of SAFSAB attempts per safety work item of which AI does `share` (previews: Trusted to AI,
- *  Investigate): the same formula on what the player knows: believed SAND + SCHEME (beliefs), the measured general level
- *  for capability, no oversight term (unknown to the lab), × `threat` (SAFMECH: the believed threat of the work, from
- *  the lab's estimates: believedResultThreat, believedCaseThreat). Never reads truth. */
+ *  Investigate): the same terms on the belief view, × `threat` (SAFMECH: the believed threat of the work, from the
+ *  lab's estimates: believedResultThreat, believedCaseThreat). */
 export function believedSabotage(s: GameStateV2, share: number, threat = 1): number {
   const v = safetyAgentVersion(s, 'safetyRe');
   if (!v || share <= 0) return 0;
-  const def = COVERT_ACTS.SAFSAB;
-  const x = clamp01((alignOf(s, v.id).beliefs.SAND?.est ?? 0) + (alignOf(s, v.id).beliefs.SCHEME?.est ?? 0));
-  const af = autonomyOf(WORK_TYPES.SAF_EXP.H) * CHANNEL_AFFORD.internal;
-  return clamp01(def.kappa * dispositionOf(x) * actCapability(s.hidden.timeline, v.evals.measuredL ?? 0, def) * (1 - def.alpha + def.alpha * af) * clamp01(share)) * clamp01(threat);
+  return itemTerms(s, v, 'SAFSAB', share, WORK_TYPES.SAF_EXP.H, { view: BELIEF, withCatch: false }).attempts * clamp01(threat);
 }
 
 /** SAFMECH: the lab's estimate of the share of its next safety results a sabotaging safety model would act on: over the

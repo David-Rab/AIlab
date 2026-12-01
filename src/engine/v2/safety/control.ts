@@ -4,9 +4,9 @@
 //   exposure E(v) = Mis(v) · (1 − O_eff(v)) · (1 + F(v))      the misaligned capacity of model v the lab can neither
 //                                                              see nor undo
 //     Mis      the hidden misalignment index (traits.ts misalignment)
-//     O_eff    E6's internal oversight of v on the takeover act (POWER): 1 − (1 − block·(1 − r))(1 − catch·(1 − r)),
-//              block = containment, catch = monitors at the capability gap, human review, control deferral (incidents.ts
-//              internalOversight); r = the lineage's backdoor reach (located backdoors at half weight)
+//     O_eff    the takeover row's stop (stop.ts, SPEC-HARM §2.3) at v's internal place: 1 − (1 − block·(1 − r))(1 −
+//              caught·(1 − r)), block = containment, caught = v's fleet's monitors, human review, control on the monitors'
+//              flags; r = the lineage's backdoor reach (located backdoors at half weight)
 //     F        footholds' capacity outside oversight: hidden compute (share of the installed fleet ÷ 5%), escaped copies
 //              0.25·(1 + log₂ copies) each, steered successors in v's lineage 2·Σ|δ|; located ones at half weight
 //   control C = 1 − E (clamped), the lab's lowest over its best model and its running internal fleets (s.player.safety.
@@ -31,7 +31,9 @@ import type { Foothold, GameStateV2, ModelVersion, SystemCtx } from '../types';
 import { defenceIndex } from '../worldfx/readouts';
 import { clamp01 } from './common';
 import { footholdsOf, isActive, lineageOf } from './footholds';
-import { BELIEF, internalOversight, TRUTH, type SafetyView } from './safetyView';
+import { BELIEF, TRUTH, type SafetyView } from './safetyView';
+import { fleetRestraint, TAKEOVER_ACT } from './incidents';
+import { placeStop, stopAt, type Restraint } from './stop';
 import { misalignment } from '../core/traitGraph';
 import { alignOf } from './align';
 
@@ -45,22 +47,26 @@ export const controlThreshold = (s: GameStateV2) => 1 - lossThreshold(s);
 export interface ControlTerms {
   versionId: string;
   mis: number;
-  /** E6 oversight on the takeover act, the lineage's backdoor reach and the oversight left after it. */
-  oversight: number; reach: number; oEff: number;
+  /** The takeover row's stop before the reach, the lineage's backdoor reach, its block and caught after the reach and
+   *  the stop left after it (O_eff). */
+  oversight: number; reach: number; block: number; caught: number; oEff: number;
   /** Footholds' capacity: hidden compute, escaped copies, steered successors, total F. */
   hiddenCompute: number; copies: number; steered: number; F: number;
+  /** BELIEF: the unfound allowance's part of F and of the reach (0 on the truth). */
+  unfoundF: number; unfoundReach: number;
   exposure: number; control: number;
 }
 
 /** Control terms of model v on a view: the truth's (TRUE traits, levels and footholds; engine only) or the lab's belief
- *  (belief estimate of Mis, believed oversight, only the footholds it knows of). One function, two sets of inputs. */
-export function exposureTerms(s: GameStateV2, v: ModelVersion, view: SafetyView): ControlTerms {
-  const o = internalOversight(s, view, v, CONTROL.trait);
-  const f = view.footholds(s, v);
-  const oEff = 1 - (1 - o.block * (1 - f.reach)) * (1 - o.catch * (1 - f.reach));
+ *  (belief estimate of Mis, believed stop, the footholds it knows of and the unfound allowance). One function, two sets
+ *  of inputs; `restraint` = v's fleet's today unless a preview passes another. */
+export function exposureTerms(s: GameStateV2, v: ModelVersion, view: SafetyView, restraint: Restraint = fleetRestraint(s, v)): ControlTerms {
+  const ps = placeStop(s, v, { internal: true, humanShare: 1 - view.rdShare(s) }, restraint, view);
+  const st = stopAt(ps, TAKEOVER_ACT);
+  const f = ps.footholds ?? view.footholds(s, v);
   const mis = view.mis(s, v).mis;
-  const exposure = mis * (1 - oEff) * (1 + f.F);
-  return { versionId: v.id, mis, oversight: o.oversight, reach: f.reach, oEff, hiddenCompute: f.hiddenCompute, copies: f.copies, steered: f.steered, F: f.F, exposure, control: clamp01(1 - exposure) };
+  const exposure = mis * (1 - st.stop) * (1 + f.F);
+  return { versionId: v.id, mis, oversight: 1 - (1 - st.block0) * (1 - st.caught0), reach: st.reach, block: st.block, caught: st.caught, oEff: st.stop, hiddenCompute: f.hiddenCompute, copies: f.copies, steered: f.steered, F: f.F, unfoundF: f.unfoundF, unfoundReach: f.unfoundReach, exposure, control: clamp01(1 - exposure) };
 }
 
 /** Control terms of model v (TRUE traits, levels and footholds). Engine only. */

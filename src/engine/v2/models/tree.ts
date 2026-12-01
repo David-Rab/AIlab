@@ -9,13 +9,17 @@
 // priority assignment of models/research.ts (planAssignment); safety science teams by the same planner (RD-R03).
 // Capacity = Σ heads/40 × 1.5 in the team's specialty column. RD-R04: there is no rolled path; every safety
 // node has a research line (P27 is a project of line AG17).
-//  - Safety nodes (a node with a programme; SPEC-RESEARCH R3): the research lifecycle of models/research.ts
+//  - Safety nodes (a node with a programme; SPEC-RESEARCH R3, R4): the research lifecycle of models/research.ts
 //    (safResearchDay) at inputs gathered on the safety side (safety/lineProjects.ts safProjectInputs: science taste, AI
 //    labour, the engineers and compute of the safety needs list). A finished project or a give-up goes to research's
-//    finished-results log; safety's daily step adopts it. When a node becomes known its teams move on to the line's
-//    next open node, else the line's follow-up project.
+//    finished-results log; safety's daily step adopts it. The player ranks PROGRAMMES (research.programmeOrder); each
+//    programme's current project is derived every day (safTargets): its first open idea, else its version project (when it
+//    owns an item), else a retry of a failed idea, else nothing (exhausted). Scientists leave a project in its tests and
+//    start the programme's next (pipelining); programmes the player has not ranked are auto and take spare teams by value.
 // Product-feature nodes wait for live products (R6).
-import { AG17_MIN_L, SERIOUS_CAP } from '../../../data/v2/agendas';
+import { AG17_MIN_L, PROGRAMMES, SERIOUS_CAP } from '../../../data/v2/agendas';
+import { programmeMainItem } from '../../../data/v2/safetyItems';
+import { PICK_AT, SPECULATIVE } from '../../../data/v2/research';
 import { positionOf } from '../../../data/v2/starts';
 import {
   CAPACITY_UNIT, OPTION_NODE, PROJECT_BY_ID, TREE, isLineNode, lineNodeId,
@@ -23,17 +27,17 @@ import {
 } from '../../../data/v2/tree';
 import { COLUMN_DEPT } from '../../../data/v2/teams';
 import { teamCapacity } from '../departments/capacity';
-import type { AgendaId, Column, EngineSystem, GameStateV2, ResearchState, SetupV2, SystemCtx, Team, TeamDept, TreeNodeState } from '../types';
+import type { AgendaId, Column, EngineSystem, GameStateV2, ProgrammeId, ResearchState, SetupV2, SystemCtx, Team, TeamDept, TreeNodeState } from '../types';
 import { PARADIGM_BY_ID } from './paradigms';
 import { lineLabourMult, lineCycleDays, lineEtaDays, resetSafAllocation, safAllocation, safProjectInputs } from '../safety/lineProjects';
 import { queueBuild } from '../departments/build';
 import { researchMods } from '../departments/workfit';
 import {
-  assignCapTeams, attemptOdds, capEta, capResearchDay, effortOfNode, isCapProject, isSafetyProject, openMidGameLines, planAssignment, believedSciOn,
-  safResearchDay, sciWorkRate, takesTeams, type ProjectValueFn,
+  assignCapTeams, attemptOdds, capEta, capResearchDay, ideaTaste, isCapProject, isSafetyProject, openMidGameLines, planAssignment, believedSciOn,
+  priorMean, releasesTeams, reopenProject, safResearchDay, safetyPub, sciWorkRate, stagesOf, takesTeams, type ProjectValueFn,
 } from './research';
 import { safetyAgentL } from '../safety/agents';
-import { DEFAULT_LINES, DEFAULT_TEAMS_WANTED, DEFAULT_RE_ALLOC, DEFAULT_SAF_RE_ALLOC, SAF_LINE_WEIGHT } from '../../../data/v2/research';
+import { DEFAULT_LINES, DEFAULT_TEAMS_WANTED, DEFAULT_RE_ALLOC, DEFAULT_SAF_RE_ALLOC } from '../../../data/v2/research';
 import { initialStacks } from './stacks';
 
 export type NodeStatus = 'known' | 'active' | 'queued' | 'open' | 'locked' | 'failed' | 'soon';
@@ -50,22 +54,21 @@ export function initialTree(setup: Pick<SetupV2, 'labKind' | 'custom'>): Record<
   return out;
 }
 
-/** Projects the start's safety science teams work on, by specialty (a 2025 frontier lab's portfolio: training-signal
+/** The programmes the start's safety science teams are ranked on, by specialty (a 2025 frontier lab's portfolio: training-signal
  *  design, applied interpretability, model organisms; the pre-R8 start funding) [D]. */
-export const START_SAFETY_PROJECTS: Partial<Record<Column, string>> = { alignment: 'T-CONFESS', interp: 'T-DECEPT', evals: 'T-HONEY' };
+export const START_PROGRAMMES: Partial<Record<Column, ProgrammeId>> = { alignment: 'AG18', interp: 'AG02', evals: 'AG08' };
 
-/** Start research state: the start safety teams on their projects (queued in that order), then the default capability
+/** Start research state: the start's programmes ranked in the order of its safety teams' specialties (the assignment places
+ *  the teams on each programme's current project), then the default capability
  *  lines (DEFAULT_LINES) with teams wanted in proportion to their shares of the capability science teams (V4.0: a new
  *  game no longer starts with idle capability scientists). Every start type gets the same lines; the starts' earlier
  *  work is their known nodes (data/v2/starts.ts), so no idea is in flight on day 0. */
 export function initialResearch(teams: Team[] = []): ResearchState {
   const queue: string[] = [];
+  const programmeOrder: ProgrammeId[] = [];
   for (const t of teams) {
-    if (t.role !== 'sci' || t.dept !== 'saf' || !t.specialty) continue;
-    const id = START_SAFETY_PROJECTS[t.specialty];
-    if (!id) continue;
-    t.projectId = id;
-    if (!queue.includes(id)) queue.push(id);
+    const ag = t.role === 'sci' && t.dept === 'saf' && t.specialty ? START_PROGRAMMES[t.specialty] : undefined;
+    if (ag && !programmeOrder.includes(ag)) programmeOrder.push(ag);
   }
   const cap = initialCapResearch();
   const sci = teams.filter((t) => t.role === 'sci' && t.dept === 'cap').length;
@@ -76,7 +79,7 @@ export function initialResearch(teams: Team[] = []): ResearchState {
     queue.push(l.id);
     cap.want[l.id] = Math.max(DEFAULT_TEAMS_WANTED, Math.round((l.w / wSum) * sci));
   }
-  return { queue, ...cap };
+  return { queue, programmeOrder, ...cap };
 }
 
 /** Re-run the capability science assignment now (V4.0): the priority list's actions (queue, start, drop, reorder, teams
@@ -85,6 +88,7 @@ export function initialResearch(teams: Team[] = []): ResearchState {
 export function assignCapNow(s: GameStateV2) {
   const ready = s.player.research.queue.filter((id) => isCapProject(node(id)) && s.player.tree[id]?.status !== 'failed' && projectReady(s, id) === true);
   assignCapTeams(s, ready);
+  assignSafTeams(s);
 }
 
 /** Model v3 V2 research fields (stacks from initialStacks; the start lag is applied by core/init). The software-rate
@@ -127,7 +131,8 @@ export function nodeStatus(s: GameStateV2, id: string): NodeStatus {
   const st = s.player.tree[id];
   if (st?.cap?.stage === 'adopting') return 'active';
   if (st?.status === 'failed') return 'failed';
-  const queued = s.player.research.queue.includes(id);
+  // A safety node is "queued" while it is in progress (its programme's derivation picks it, safTargets), not by a list entry.
+  const queued = isSafetyProject(n) ? st?.status === 'researching' && !!st.cap : s.player.research.queue.includes(id);
   if (queued) return teamsOn(s, id).length > 0 ? 'active' : 'queued';
   return missingNeeds(s, id).length ? 'locked' : 'open';
 }
@@ -221,6 +226,7 @@ export function projectReady(s: GameStateV2, id: string): true | string {
 export function queueNode(s: GameStateV2, id: string, at?: number): string | undefined {
   const n = node(id);
   if (!n) return 'Unknown idea';
+  if (isSafetyProject(n)) return rankProgramme(s, n.agenda as ProgrammeId, at);
   if (nodeKnown(s, id)) return 'Already known';
   if (!isProject(n)) return projectReady(s, id) as string;
   const chain: string[] = [];
@@ -248,6 +254,8 @@ export function queueNode(s: GameStateV2, id: string, at?: number): string | und
 
 /** Remove a project from the queue; its teams go idle (progress is kept). */
 export function dequeueNode(s: GameStateV2, id: string): string | undefined {
+  const n = node(id);
+  if (n && isSafetyProject(n)) return unrankProgramme(s, n.agenda as ProgrammeId);
   const q = s.player.research.queue;
   const i = q.indexOf(id);
   if (i < 0) return 'Not queued';
@@ -262,6 +270,8 @@ export function dequeueNode(s: GameStateV2, id: string): string | undefined {
 
 /** Move a queued project to position `to` (0 = top priority). */
 export function moveInQueue(s: GameStateV2, id: string, to: number): string | undefined {
+  const n = node(id);
+  if (n && isSafetyProject(n)) return rankProgramme(s, n.agenda as ProgrammeId, to);
   const q = s.player.research.queue;
   const i = q.indexOf(id);
   if (i < 0) return 'Not queued';
@@ -310,61 +320,152 @@ export function unassignTeam(s: GameStateV2, teamId: string): string | undefined
 /** Idle science teams (no project), of both departments or one. */
 export const idleTeams = (s: GameStateV2, dept?: TeamDept): Team[] => projectTeams(s, dept).filter((t) => !t.projectId);
 
-/** A research line's next project: its first open idea (tree order), else its follow-up; undefined if neither can run
- *  (AG17 without its model). */
-export function nextLineProject(s: GameStateV2, ag: AgendaId): string | undefined {
-  for (const n of TREE) if (n.agenda === ag && isLineNode(n) && !n.star && projectReady(s, n.id) === true) return n.id;
-  const f = lineNodeId(ag);
-  return projectReady(s, f) === true ? f : undefined;
+// ───────────────────────────── safety programmes (SPEC-RESEARCH §2.4) ─────────────────────────────
+
+/** Rank a programme at place `at` of the player's order (default: last); a ranked programme moves. */
+export function rankProgramme(s: GameStateV2, ag: ProgrammeId, at?: number): string | undefined {
+  if (!PROGRAMME_BY_ID[ag]) return 'Unknown programme';
+  const o = s.player.research.programmeOrder;
+  const i = o.indexOf(ag);
+  if (i >= 0 && at === undefined) return undefined;
+  if (i >= 0) o.splice(i, 1);
+  o.splice(at === undefined ? o.length : Math.max(0, Math.min(o.length, Math.round(at))), 0, ag);
+  return undefined;
 }
 
-/** RD-R03: a safety project's term in the science-team planner (models/research.ts planAssignment), the value proxy
- *  [D]: the science part of its results per day ((m_ideas × C ÷ SERIOUS_CAP)^λ × speed ÷ 30, sciWorkRate as safetyRates, over
- *  a clean pass's work, T₁) × the chance it works (nodeOdds: the programme's odds, × ½ per retry) × the line's
- *  weight (SAF_LINE_WEIGHT, default 1). Square-root returns per team, so spares spread. */
+/** Take a programme off the player's order: it becomes auto (spare teams by value). */
+export function unrankProgramme(s: GameStateV2, ag: ProgrammeId): string | undefined {
+  const o = s.player.research.programmeOrder;
+  const i = o.indexOf(ag);
+  if (i < 0) return 'Not ranked';
+  o.splice(i, 1);
+  return undefined;
+}
+
+const PROGRAMME_BY_ID = Object.fromEntries(PROGRAMMES.map((p) => [p.id, p]));
+/** Each programme's ideas in tree order (★ nodes are known to every lab). */
+const PROGRAMME_NODES: Record<string, TreeNodeDef[]> = {};
+for (const n of TREE) if (isSafetyProject(n)) (PROGRAMME_NODES[n.agenda as string] ??= []).push(n);
+
+/** An item of the programme the lab owns (the one a version project improves), or undefined. */
+const mainItem = (s: GameStateV2, ag: ProgrammeId) => programmeMainItem(ag, (id) => !!s.player.safety.items[id] || !!s.player.safety.techniques[id]?.unlocked);
+
+/** A programme's projects in the order it takes them (SPEC-RESEARCH §2.4): its open ideas in tree order (in progress or not
+ *  yet tried; needs known), then its version project if it owns an item to improve, else its failed ideas (retries). */
+export function programmeProjects(s: GameStateV2, ag: ProgrammeId): string[] {
+  const open: string[] = [];
+  const retries: string[] = [];
+  for (const n of PROGRAMME_NODES[ag] ?? []) {
+    if (nodeKnown(s, n.id) || projectReady(s, n.id) !== true) continue;
+    (s.player.tree[n.id]?.status === 'failed' ? retries : open).push(n.id);
+  }
+  const f = lineNodeId(ag);
+  return [...open, ...(mainItem(s, ag) && projectReady(s, f) === true ? [f] : retries)];
+}
+
+/** A programme's current project: the first of its projects not in its tests (its scientists are free for it); a project in
+ *  its tests has released them, so the programme offers the next one (pipelining). Undefined: exhausted. */
+export function programmeCurrent(s: GameStateV2, ag: ProgrammeId): string | undefined {
+  return programmeProjects(s, ag).find((id) => !releasesTeams(node(id), s.player.tree[id]?.cap));
+}
+
+/** The projects the safety science teams are planned on (priority order): the ranked programmes' current projects in the
+ *  player's order, then the unranked programmes' (`auto`: they take spare teams by value, choice C6 / A6). */
+export function safTargets(s: GameStateV2): { ready: string[]; auto: Set<string> } {
+  const ranked = s.player.research.programmeOrder;
+  const ready: string[] = [];
+  const auto = new Set<string>();
+  for (const p of PROGRAMMES) {
+    const id = programmeCurrent(s, p.id);
+    if (id && !ranked.includes(p.id)) auto.add(id);
+  }
+  for (const ag of [...ranked, ...PROGRAMMES.map((p) => p.id).filter((a) => !ranked.includes(a))]) {
+    const id = programmeCurrent(s, ag);
+    if (id) ready.push(id);
+  }
+  return { ready, auto };
+}
+
+/** A research line's next project: its current project (undefined if exhausted, or AG17 without its model). */
+export const nextLineProject = (s: GameStateV2, ag: AgendaId): string | undefined => programmeCurrent(s, ag);
+
+/** RD-R03: a safety project's term in the science-team planner, the value proxy [D] (SPEC-RESEARCH §2.5): results per day of
+ *  its ideation (the science part, (m_ideas × C ÷ SERIOUS_CAP)^λ × speed ÷ 30 over one result's ideation work, PICK_AT
+ *  candidates) × the chance it works (nodeOdds: the programme's odds, × ½ per retry) × taste's lift on the prior mean
+ *  (ideaTaste) × the expected effect in its 0–1 unit; every kind weighs the same [D]. A version project's effect is the line law's Δ
+ *  (logit) converted at the main item's level (Δ·p(1 − p)). Square-root returns per team, so spares spread. */
 export function safProjectValue(s: GameStateV2, id: string): ProjectValueFn {
   const n = node(id);
-  if (!n || !isLineNode(n)) return () => 0;
+  if (!n || !isSafetyProject(n)) return () => 0;
   const ag = n.agenda as AgendaId;
   const lam = s.hidden.timeline.prod.lam;
   const m = lineLabourMult(s, ag, false).ideas;
   const speed = researchMods(s).speed;
-  const e = effortOfNode(n);
-  const need = Math.max(1e-9, e.sci + e.exp); // T₁: a clean pass at reference inputs
-  const v = (nodeOdds(s, id) * (SAF_LINE_WEIGHT[ag] ?? 1)) / need;
-  return (cap) => sciWorkRate(lam, m, { cap: cap / SERIOUS_CAP }, speed) * v;
+  const spec = s.player.tree[id]?.cap?.spec ?? 0;
+  const p = Math.min(0.95, Math.max(0.05, mainItem(s, ag)?.s0 ?? 0.5));
+  const pub = n.followUp ? priorMean(s, n, { q: 1 }) * p * (1 - p) : safetyPub(n) * Math.pow(SPECULATIVE.mean, spec);
+  const v = (nodeOdds(s, id) * pub) / (stagesOf(n).idea * PICK_AT);
+  return (cap, q) => sciWorkRate(lam, m, { cap: cap / SERIOUS_CAP }, speed) * v * ideaTaste(q);
 }
 
-/** Ready safety projects on the priority list, in priority order. */
-export const safReady = (s: GameStateV2): string[] =>
-  s.player.research.queue.filter((id) => {
-    const n = node(id);
-    return !!n && nodeDept(n) === 'saf' && projectReady(s, id) === true;
-  });
+/** The safety science teams' plan (RD-R03): the same planner as capability, over the programmes' current projects (ranked
+ *  first, in the player's order, then the auto ones); teams go down the list by teams wanted, swaps and spares by value. */
+export const planSafAssignment = (s: GameStateV2) => {
+  const t = safTargets(s);
+  return planAssignment(s, t.ready, 'saf', (id) => safProjectValue(s, id), t.auto);
+};
 
-/** The safety science teams' plan (RD-R03): the same planner as capability (priority list, teams wanted, spares by
- *  value). With nothing ready the teams stay idle (no line is ever staffed or queued for the player, SAF-23). */
-export const planSafAssignment = (s: GameStateV2) => planAssignment(s, safReady(s), 'saf', (id) => safProjectValue(s, id));
-
-/** Apply the plan to the safety science teams. */
+/** Apply the plan to the safety science teams. A programme's retry (a failed idea it has nothing better than) is reopened as
+ *  speculative first. */
 export function assignSafTeams(s: GameStateV2) {
+  for (const id of safTargets(s).ready) if (s.player.tree[id]?.status === 'failed') reopenProject(s, id);
   const plan = planSafAssignment(s);
   for (const t of projectTeams(s, 'saf')) {
     const x = plan.get(t.id);
     if (!x) continue;
+    if (x.p !== t.projectId) delete t.manual;
     if (x.p) t.projectId = x.p;
     else delete t.projectId;
     t.why = x.why;
   }
 }
 
-/** The readout flag for idle safety science teams, or undefined: "2 safety teams idle — add projects to the priority
- *  list" (nothing ready) or the planner's reason. */
+/** The readout flag for idle safety science teams, or undefined: "2 safety teams idle" with the planner's reason (they
+ *  idle only when every programme is exhausted or already at its most teams). */
 export function safIdleFlag(s: GameStateV2): string | undefined {
   const idle = idleTeams(s, 'saf');
   if (!idle.length) return undefined;
-  const head = `${idle.length} safety team${idle.length === 1 ? '' : 's'} idle`;
-  return safReady(s).length ? `${head}: ${(idle[0].why ?? 'Idle').replace(/^Idle: /, '')}` : `${head} — add projects to the priority list`;
+  return `${idle.length} safety team${idle.length === 1 ? '' : 's'} idle: ${(idle[0].why ?? 'Idle').replace(/^Idle: /, '')}`;
+}
+
+/** Safety projects the lifecycle runs today: those with scientists on them or in progress (in tests without scientists). */
+const SAFETY_PROJECT_IDS = Object.values(PROJECT_BY_ID).filter((n) => isSafetyProject(n)).map((n) => n.id);
+const safRunning = (s: GameStateV2): string[] => SAFETY_PROJECT_IDS.filter((id) => {
+  const ts = s.player.tree[id];
+  if (ts?.status === 'known' || ts?.status === 'failed' || ts?.cap?.stage === 'failed') return false;
+  return !!ts?.cap?.test || projectCapacity(s, id) > 0;
+});
+
+/** One day of safety research: the programmes' teams are planned, every running project steps its lifecycle at the inputs the
+ *  safety side gathers, and the teams are planned again when a project finished, gave up or went into its tests (so no team
+ *  idles overnight while a programme has a next project). */
+function safetyDay(s: GameStateV2, ctx: SystemCtx) {
+  const p = s.player;
+  assignSafTeams(s);
+  // Safety projects (SPEC-RESEARCH R3): today's safety research engineers and compute for the projects in their tests (a test
+  // that starts today gets its engineers and FLOP from tomorrow's allocation, as capability projects).
+  resetSafAllocation(s);
+  const salloc = safAllocation(s);
+  const before = safTargets(s).ready.join(',');
+  const ids = SAFETY_PROJECT_IDS.filter((id) => projectCapacity(s, id) > 0 && projectReady(s, id) === true);
+  for (const id of ids) {
+    const st = (p.tree[id] ??= { status: 'researching', progress: 0, attempts: 1 });
+    let tm = 0;
+    for (const t of p.teams) if (t.projectId === id) tm += t.heads / CAPACITY_UNIT / 30;
+    st.tm = (st.tm ?? 0) + tm;
+  }
+  safResearchDay(s, ctx, safRunning(s), (id) => safProjectInputs(s, id, salloc));
+  if (safTargets(s).ready.join(',') !== before) assignSafTeams(s);
 }
 
 /** One day of research projects: drop teams from projects that cannot run, plan both departments' teams, progress, resolve. */
@@ -378,7 +479,8 @@ export function researchDay(s: GameStateV2, ctx: SystemCtx) {
   for (const t of p.teams) {
     if (!t.projectId) continue;
     const n = node(t.projectId);
-    if (t.role !== 'sci' || !n || t.dept !== nodeDept(n) || !q.includes(t.projectId) || projectReady(s, t.projectId) !== true) {
+    // Safety teams are placed by the programmes' plan (safetyDay); the rest need their project on the list.
+    if (t.role !== 'sci' || !n || t.dept !== nodeDept(n) || (!isSafetyProject(n) && !q.includes(t.projectId)) || projectReady(s, t.projectId) !== true) {
       delete t.projectId;
       delete t.manual;
     }
@@ -387,30 +489,7 @@ export function researchDay(s: GameStateV2, ctx: SystemCtx) {
   for (let i = q.length - 1; i >= 0; i--) if (isCapProject(node(q[i])) && p.tree[q[i]]?.status === 'failed') q.splice(i, 1);
   const capReady = q.filter((id) => isCapProject(node(id)) && projectReady(s, id) === true);
   capResearchDay(s, ctx, capReady, (id, tw) => queueBuild(s, 'adopt', id, tw));
-  assignSafTeams(s);
-  // Safety projects (SPEC-RESEARCH R3): today's safety research engineers and compute for the projects in their tests (a test
-  // that starts today gets its engineers and FLOP from tomorrow's allocation, as capability projects); the lifecycle runs in
-  // models/research.ts at the inputs the safety side gathers.
-  resetSafAllocation(s);
-  const salloc = safAllocation(s);
-  const safIds = q.filter((id) => isSafetyProject(node(id)) && projectCapacity(s, id) > 0);
-  for (const id of safIds) {
-    const st = (p.tree[id] ??= { status: 'researching', progress: 0, attempts: 1 });
-    let tm = 0;
-    for (const t of p.teams) if (t.projectId === id) tm += t.heads / CAPACITY_UNIT / 30;
-    st.tm = (st.tm ?? 0) + tm;
-  }
-  safResearchDay(s, ctx, safIds, (id) => safProjectInputs(s, id, salloc));
-  for (const id of safIds) {
-    if (p.tree[id]?.status !== 'known') continue;
-    q.splice(q.indexOf(id), 1);
-    // RD-R03: the teams are free; tomorrow's plan places them (the line's next project only if the player queues it).
-    for (const t of p.teams) {
-      if (t.projectId !== id) continue;
-      delete t.projectId;
-      delete t.manual;
-    }
-  }
+  safetyDay(s, ctx);
 }
 
 /** research (35, daily): tree projects (capability and safety). */

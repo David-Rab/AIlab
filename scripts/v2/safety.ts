@@ -20,7 +20,8 @@ import { sampleHidden } from '../../src/engine/v2/world/hidden';
 import { Rng } from '../../src/engine/rng';
 import type { GameStateV2, TraitId } from '../../src/engine/v2/types';
 import { check, finish, FIXTURE_DIR, setSafetyAgents } from './lib';
-import { rdParts, readAdoptedResults } from '../../src/engine/v2/safety/covert';
+import { readAdoptedResults } from '../../src/engine/v2/safety/covert';
+import { TRUTH } from '../../src/engine/v2/safety/safetyView';
 import { markRead, safetyInputs } from '../../src/engine/v2/safety/inputs';
 import { staffLanesOf } from '../../src/engine/v2/departments/staffLanes';
 import { safetyLabour, workContext } from '../../src/engine/v2/departments/workfit';
@@ -362,7 +363,7 @@ const day900 = () => deserialize(readFileSync(join(FIXTURE_DIR, 'day900.json'), 
   readAdoptedResults(s, ctx);
   const once = flagNum(s, 'covert.STEER.oom');
   readAdoptedResults(s, ctx);
-  const parts = rdParts(s).length > 0;
+  const parts = TRUTH.rdParts(s).length > 0;
   check(s.player.safety.cursors.adopted === 1 && flagNum(s, 'covert.STEER.oom') === once && (!parts || Math.abs(once - before - 0.5) < 1e-12),
     'H2 an adopted result is read once (cursor 1; the STEER stock grows by its OOM once, not twice)', `${before} -> ${once}, R&D parts ${parts}`);
 }

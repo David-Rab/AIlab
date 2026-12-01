@@ -22,9 +22,10 @@ import { completeAdoption, freshCap, isCapProject, newCandidate, stagesOf } from
 import { latestBaseFlop } from '../../src/engine/v2/models/stacks';
 import { safetyAgentVersion } from '../../src/engine/v2/safety/agents';
 import {
-  believedResultThreat, covertDanger, readAdoptedResults, covertDraw, covertOutcome, covertRecord, dayTerms, fleetCovertTerms, itemTerms, lineThreat, rdParts, rollFleetCovert, safetySabotage,
-  safetySandbag, steerS4, steerSuccessor, steeredShare, steerTerms,
+  believedResultThreat, covertDanger, readAdoptedResults, covertDraw, covertOutcome, covertRecord, dayTerms, fleetCovertTerms, itemTerms, lineThreat, partTerms, rollFleetCovert, safetySabotage,
+  safetySandbag, steerS4, steerSuccessor, steeredShare,
 } from '../../src/engine/v2/safety/covert';
+import { TRUTH } from '../../src/engine/v2/safety/safetyView';
 import { fireFinding } from '../../src/engine/v2/safety/findings';
 import { internalScale } from '../../src/engine/v2/safety/incidents';
 import { lineLabour, resetSafAllocation } from '../../src/engine/v2/safety/lineProjects';
@@ -94,8 +95,8 @@ const f3 = (x: number) => x.toFixed(3);
   check(hi.attempts > a.attempts && hi.attempts < 0.35, 'anchor: at L 12 the same model attempts more, bounded by κ·A·F', `${pct(hi.attempts)}`);
 
   const s0 = game();
-  const steer = steerTerms(s0).reduce((x, t) => x + t.attempts, 0);
-  const succ = rdParts(s0).reduce((x, p) => x + itemTerms(s0, p.v, 'SUCCSTEER', p.share, WORK_TYPES[p.slot].H).attempts, 0);
+  const steer = partTerms(s0, 'STEER').reduce((x, t) => x + t.attempts, 0);
+  const succ = TRUTH.rdParts(s0).reduce((x, p) => x + itemTerms(s0, p.v, 'SUCCSTEER', p.share, WORK_TYPES[p.slot].H).attempts, 0);
   const daily = fleetCovertTerms(s0).reduce((x, t) => x + t.attempts, 0) * 365.25;
   const saf = safetySabotage(s0, 0.5)?.attempts ?? 0;
   check(steer < 2e-3 && succ < 1e-3 && daily < 1e-3 && saf < 5e-3,
@@ -268,7 +269,7 @@ const f3 = (x: number) => x.toFixed(3);
     same &&= r.est === 0.05 && Math.abs(r.eff - honest) < 1e-12;
     if (r.steered) steered++;
   }
-  const want = steerTerms(bad).reduce((x, t) => x + t.rate, 0);
+  const want = partTerms(bad, 'STEER').reduce((x, t) => x + t.rate, 0);
   const se = Math.sqrt((want * (1 - want)) / N);
   check(steered > 0 && Math.abs(steered / N - want) < 4 * se + 0.01 && steerS4(bad) > 0, 'steering: uncaught acts steer adopted capability results at the acts\' uncaught rate, into a hidden steered stock (CoT pressure)',
     `steered ${steered}/${N} (${pct(steered / N)} vs ${pct(want)}); hidden steered share ${pct(steeredShare(bad))}; hidden S4 +${f3(steerS4(bad))}`);

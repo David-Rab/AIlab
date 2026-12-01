@@ -4,7 +4,7 @@
 // model for a formal instrument, which has no per-model penalty); (3) validation measures truth: on forced planted cases
 // (a stratified draw, human-run) the count follows the item's truth, not its estimate; (4) an instrument result in research's
 // finished-results log is adopted once into an owned item, its truth clamped to [0, ITEM_MAX]; a second result for the
-// same item is its next version.
+// same item is its next version; a version result (R4: a Δ in logit units) moves the programme's main instrument.
 // Cost: one newGame, a handful of reliability calls and two validations; well under a CPU-second. Tier: quick and full.
 import { publishedStrength } from '../../src/data/v2/safetyItems';
 import { VAL_N } from '../../src/data/v2/agendas';
@@ -98,6 +98,15 @@ const near = (a: number, b: number, tol = 1e-12) => Math.abs(a - b) <= tol;
   adoptFinishedResults(s, ctx);
   const t2 = s.player.safety.items['T-HONEY'];
   check(t2.version === 2 && t2.truth === 0.7 && t2.est === 0.75 && !t2.measured, '(4) a second result for the same instrument is its next version (new truth and estimate, not yet validated)', `v${t2.version} truth ${t2.truth}`);
+  // R4's version result: a Δ in logit units on the programme's main item (AG08: Propensity evals, owned at the start).
+  const p0 = { ...s.player.safety.items['T-PROP'] };
+  log.push({ id: log.length + 1, node: 'line:AG08', programme: 'AG08', kind: 'version', outcome: 'result', est: 0.2, estSd: 0.1, truth: 0.3, odds: 1, teamMonths: 3, day: s.time.day });
+  adoptFinishedResults(s, ctx);
+  const p1 = s.player.safety.items['T-PROP'];
+  const lg = (x: number) => Math.log(x / (1 - x));
+  check(p1.version === p0.version + 1 && near(lg(p1.est) - lg(p0.est), 0.2, 1e-9) && near(lg(p1.truth) - lg(p0.truth), 0.3, 1e-9) && p1.estSd > p0.estSd * p1.est * (1 - p1.est) / (p0.est * (1 - p0.est)),
+    "(4) a version result moves the main instrument's estimate and truth by its Δ in logit units (a new version; the estimate's range widens by the Δ's)",
+    `est ${p0.est.toFixed(3)} → ${p1.est.toFixed(3)}, truth ${p0.truth.toFixed(3)} → ${p1.truth.toFixed(3)}, v${p1.version}`);
 }
 
 finish('instrumentitems');

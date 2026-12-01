@@ -41,8 +41,9 @@ import { REF_ROLE_SHARE, SAF_ROLE_SHARE, TEAM_SIZE } from '../../../data/v2/team
 import type { BotPolicy, DomainId, ComputeSplit, EngineApi, GameStateV2, ModelVersion, PendingDecision, TeamKey, TeamRole, TrainingRun } from '../types';
 import { roleOfKey } from '../departments/teams';
 import { bestMeasuredL, internalVersion, versionById } from '../models/labs';
-import { BELIEF, internalOversight } from '../safety/safetyView';
-import { believedResultThreat, believedSabotage } from '../safety/covert';
+import { BELIEF } from '../safety/safetyView';
+import { believedResultThreat, believedSabotage, itemTerms } from '../safety/covert';
+import { WORK_TYPES } from '../../../data/v2/workTypes';
 import { safetyAgentVersion } from '../safety/agents';
 import { footholdView } from '../safety/footholdDetection';
 import { caseRoom } from '../safety/investigations';
@@ -122,9 +123,8 @@ export const SAFE_TREE_EXTRA: TreeGoal[] = [
 /** Passive/RefBot safety programme (§7.4): safety compute sized to AI 2027's alignment share (S5R: refSafetyShare, the
  *  safety agents mixed like the capabilities research pool: refSafetyAgents) and, since R8, one safety science team on each
  *  of AG18, AG02, AG08 and AG07 (≈ the pre-R8 Seed funding of those four: data/v2/agendas.ts SERIOUS_CAP). It starts
- *  with two teams and hires two more. Each line works the ideas RefBot uses in the pre-R8 catalog order (training-signal
- *  design: honesty, then anti-scheming; applied interp: deception probe, verbalizer; evals: honeypots, auditing agents;
- *  control: resampling, control evals, comms lockdown), then the line's follow-up. */
+ *  with two teams and hires two more. Each programme works its own current project (SPEC-RESEARCH §2.4: its next open idea in
+ *  tree order, then its version project). */
 export const REF_LINES: LinePlan[] = DEFAULT_REF.lines;
 /** (settings.safetySciTeams, 4 standard teams = 8 teams of 20 since L15) */
 
@@ -743,7 +743,7 @@ export function refTrusted(s: GameStateV2, api: EngineApi, c: RefBotSettings = D
   if (s.time.day % 30 !== 20) return;
   const v = safetyAgentVersion(s, 'safetyRe') ?? internalVersion(s);
   if (!v || v.evals.measuredL === undefined) return;
-  const o = internalOversight(s, BELIEF, v).oversight;
+  const o = itemTerms(s, v, 'SAFSAB', 1, WORK_TYPES.SAF_EXP.H, { view: BELIEF }).oversight; // the believed stop on AI-done safety work
   const [lo, hi] = c.trustOversight;
   const k = Math.round(1 / c.trustStep); // steps per unit share (10 at the default step 0.1)
   let t = Math.round(k * Math.max(0, Math.min(1, (o - lo) / (hi - lo)))) / k;

@@ -30,15 +30,16 @@
 // unlocks and taste has changed only which approaches were tested. A clean pass at unit inputs takes the node's effortTM.
 // Safety projects (SPEC-RESEARCH §2.1–2.3) run the same lifecycle. The node's output kind fixes the effect's unit:
 // instrument (reliability 0–1), method (strength relative to the published effect), safeguard (stop rate 0–1); unlocks and
-// (until R4's version projects) a programme's follow-up are binary like capability unlocks. The prior is the published
+// a programme's version project (its follow-up: a Δ in logit units of its main item, the line law with the programme's r and n₀,
+// as a capability line) is not. The prior is the published
 // value `pub` (safetyPub: s0 × the programme's prior mean for instruments and safeguards, 1 otherwise), the direction works
 // at the programme's odds, and each project draws its own "how well" (no programme efficacy). Stages are sequential and in
 // months of work at reference inputs (T₁ split by SAF_STAGES: a clean pass at reference inputs takes T₁); their rates
 // (safetyRates) come from inputs the wiring passes (safety's science taste, AI labour, engineers and compute per project:
 // research does not call safety). The frontier test reads the effect itself (it is defined on the model it is built on).
 // A finished project goes to the finished-results log (research.finished, append-only; safety reads it through its
-// cursor); a give-up too, and
-// the project retries at once as speculative (until R4's programme order).
+// cursor); a give-up too, and the node is failed: its programme (models/tree.ts safTargets) moves to its next project and reopens
+// it as speculative only when it has nothing better. A project in its tests releases its scientists (releasesTeams).
 // Lines repeat. Each line is a pool with returns r (V3 notes, derivation 1): the result that brings research input q (its
 // team's taste × the ideas it batches) to a pool at state R has prior mean r_l·log₁₀((R + q)/R), so the line's stack is
 // r_l·log₁₀ of its cumulative research input (AI Futures' SE = r·log₁₀ RS).
@@ -57,7 +58,7 @@ import {
 } from '../../../data/v2/research';
 import { PHI_FLOP_PER_H100E_DAY } from '../../../data/v2/calibration';
 import { C_UNIT_FLOP_PER_DAY, RE_LABOUR_UNIT, RE_UNIT_HEADS } from '../../../data/v2/workTypes';
-import { EFFORT_TM, PROJECT_BY_ID, TREE, type EffortClass, type TreeNodeDef } from '../../../data/v2/tree';
+import { EFFORT_TM, PROJECT_BY_ID, TREE, lineNodeId, type EffortClass, type TreeNodeDef } from '../../../data/v2/tree';
 import { PROGRAMMES, SAF_RE_ASK, SAF_STAGES, SERIOUS_CAP, type ProgrammeDef } from '../../../data/v2/agendas';
 import { publishedStrength } from '../../../data/v2/safetyItems';
 import { COLUMN_DEPT } from '../../../data/v2/teams';
@@ -85,16 +86,23 @@ export const isSafetyProject = (n: TreeNodeDef | undefined): boolean => !!n && !
 const PROGRAMME_BY_ID = Object.fromEntries(PROGRAMMES.map((p) => [p.id, p])) as Record<string, ProgrammeDef>;
 /** The programme a safety node belongs to. */
 const programmeOf = (n: TreeNodeDef): ProgrammeDef => PROGRAMME_BY_ID[n.agenda as string];
-/** What a safety project produces: its node's output, a follow-up's next result ('version', until R4). */
+/** What a safety project produces: its node's output, a follow-up's next result ('version': a Δ on the programme's main item). */
 export const safetyKind = (n: TreeNodeDef): SafetyOutputKind => (n.followUp ? 'version' : n.output?.kind ?? 'unlock');
 /** A project that repeats (never gives up, a result starts its next generation): capability lines, safety follow-ups. */
 const repeats = (n: TreeNodeDef) => n.kind === 'line' || !!n.followUp;
+/** A project whose ideas come from a pool with diminishing returns (the line law): capability lines and a programme's
+ *  version projects. */
+const isPooled = (n: TreeNodeDef) => n.kind === 'line' || !!n.followUp;
+/** A programme's version pool (SPEC-RESEARCH §2.4): the capability line's law with the programme's r and n₀ (logit units). */
+const versionPool = (n: TreeNodeDef): { r: number; n0: number } => ({ r: programmeOf(n).r, n0: programmeOf(n).n0 });
+/** The pool a pooled project reads: a capability line's world pool, or a programme's version pool. */
+const poolOf = (s: Pick<GameStateV2, 'hidden' | 'player'>, n: TreeNodeDef) => (n.followUp ? versionPool(n) : linePool(s, n));
 /** The published value of a safety project's effect, in its output kind's unit (SPEC-RESEARCH §2.2): instrument and safeguard
  *  s0 × the programme's prior mean (its odds a/(a+b), the old efficacy prior's mean, so the mean world is unchanged);
- *  method 1 (the published effect); unlock and follow-up 1 (works as designed). */
+ *  method 1 (the published effect); unlock 1 (works as designed). A version project's prior is the line law (priorMean). */
 export function safetyPub(n: TreeNodeDef): number {
   const o = n.output;
-  if (n.followUp || !o || o.kind === 'unlock' || o.kind === 'method') return 1;
+  if (!o || o.kind === 'unlock' || o.kind === 'method') return 1;
   return publishedStrength(o.item);
 }
 
@@ -192,7 +200,7 @@ export const ideaTaste = (q: number) => 1 + TASTE_MEAN * (1 - 1 / Math.max(0.2, 
 /** Public prior mean of a candidate's small-scale effect per idea (project unit): lines read their pool at the candidate's
  *  position (default: the line's pool now) with its taste and batch; ideas and axes their prior × taste's lift. */
 export function priorMean(s: GameStateV2, n: TreeNodeDef, c: Partial<Pick<Candidate, 'at' | 'q' | 'b'>> = {}, spec = 0): number {
-  if (n.kind === 'line') return poolMean(linePool(s, n), c.at ?? s.player.tree[n.id]?.cap?.pool ?? 0, c.q ?? 1, c.b ?? 1);
+  if (isPooled(n)) return poolMean(poolOf(s, n), c.at ?? s.player.tree[n.id]?.cap?.pool ?? 0, c.q ?? 1, c.b ?? 1);
   // An unlock's x is "works as designed" = 1: taste sharpens which approach is picked, it does not make the effect bigger.
   const pub = isSafetyProject(n) ? safetyPub(n) : (n.effect?.mean ?? 1);
   return pub * Math.pow(SPECULATIVE.mean, spec) * (isBinaryProject(n) ? 1 : ideaTaste(c.q ?? 1));
@@ -397,10 +405,10 @@ export const takesTeams = (st: CapProjectState | undefined) => !st || st.stage =
 /** An unlock project (an idea or axis without a typed effect: RL focus nodes, options, features' nodes): its candidates are
  *  approaches that work or do not (binary adoption, no effect band); one test stage of the small and scale work together. */
 export const isUnlockProject = (n: TreeNodeDef | undefined): boolean => !!n && isCapProject(n) && n.kind !== 'line' && !hasTypedEffect(n);
-/** A project whose result is binary (works as designed or not; one test stage, no effect band): capability unlocks, safety
- *  unlocks and (until R4) safety follow-ups. */
+/** A project whose result is binary (works as designed or not; one test stage, no effect band): capability and safety
+ *  unlocks. */
 export const isBinaryProject = (n: TreeNodeDef | undefined): boolean =>
-  isUnlockProject(n) || (!!n && isSafetyProject(n) && (safetyKind(n) === 'unlock' || safetyKind(n) === 'version'));
+  isUnlockProject(n) || (!!n && isSafetyProject(n) && safetyKind(n) === 'unlock');
 /** Science teams' work per day on a project (team-months at unit inputs: (m_IDEAS × capacity)^λ × speed / 30; taste sets
  *  quality, not how fast the work goes). */
 export const sciWorkRate = (lam: number, mIdeas: number, sci: { cap: number }, speed: number) =>
@@ -443,16 +451,19 @@ export function safetyEta(n: TreeNodeDef, st: CapProjectState | undefined, r: Pi
 }
 // ───────────────────────────── allocation: scientists (V2.5) ─────────────────────────────
 
+/** The id a project's teams wanted (and auto flag) are kept under: a safety project's is its programme's follow-up node. */
+export const wantKey = (id: string): string => { const n = node(id); return n && isSafetyProject(n) ? lineNodeId(n.agenda as NonNullable<TreeNodeDef['agenda']>) : id; };
 /** B4: whether a project's teams wanted is "auto". */
 export const wantIsAuto = (s: GameStateV2, id: string) => !!s.player.research.wantAuto?.includes(id);
 /** Teams wanted for a project (default 1; an auto project asks for 1 in the first pass and takes spare teams after). */
 export const teamsWanted = (s: GameStateV2, id: string) => Math.max(0, Math.min(PROJECT_MAX_TEAMS, Math.round(s.player.research.want[id] ?? DEFAULT_TEAMS_WANTED)));
 
 /** RD-A03 (CAP-08): a one-off idea (typed effect, not a line) in its small or big test releases its science teams: new
- *  candidates only matter after a drop, so the teams go elsewhere (lines keep ideating). An unlock project does the same.
- *  Safety projects keep their teams through their tests until R4 (pipelining: the programme offers its next project). */
+ *  candidates only matter after a drop, so the teams go elsewhere (lines keep ideating). An unlock project does the same,
+ *  and so does a safety project (pipelining, SPEC-RESEARCH §2.4: the programme offers its next project); a programme's
+ *  version project keeps ideating like a line. */
 export const releasesTeams = (n: TreeNodeDef | undefined, st: CapProjectState | undefined): boolean =>
-  !!n && n.kind !== 'line' && !isSafetyProject(n) && (st?.stage === 'small' || st?.stage === 'scale');
+  !!n && !isPooled(n) && (st?.stage === 'small' || st?.stage === 'scale');
 
 /** Lab-wide inputs of the planner's value (read once per plan): m_IDEAS, research speed and the unit throughput X (a line's
  *  batch). */
@@ -540,8 +551,12 @@ export type ProjectValueFn = (cap: number, q: number) => number;
  *  decides the swaps and the spare teams. A one-off idea in its tests releases its teams (releasesTeams).
  *  RD-R03: safety science teams use the same planner (`dept` 'saf') with the caller's value proxy (models/tree.ts
  *  safProjectValue: chance it works × the line's weight); with nothing ready they stay idle. */
-export function planAssignment(s: GameStateV2, ready: string[], dept: TeamDept = 'cap', valueOf?: (id: string) => ProjectValueFn): Map<string, { p?: string; why: string }> {
+export function planAssignment(s: GameStateV2, ready: string[], dept: TeamDept = 'cap', valueOf?: (id: string) => ProjectValueFn, autoIds?: ReadonlySet<string>): Map<string, { p?: string; why: string }> {
   const out = new Map<string, { p?: string; why: string }>();
+  // A safety project's teams wanted and auto flag are its programme's (kept under the follow-up node's id); programmes the
+  // player has not ranked are auto (autoIds).
+  const isAuto = (id: string) => !!autoIds?.has(id) || wantIsAuto(s, wantKey(id));
+  const wantOf = (id: string) => teamsWanted(s, wantKey(id));
   const all = dept === 'cap' ? capSciTeams(s) : s.player.teams.filter((t) => t.role === 'sci' && t.dept === dept);
   const manual = all.filter((t) => t.manual && t.projectId && ready.includes(t.projectId));
   for (const t of manual) out.set(t.id, { p: t.projectId, why: 'Placed by hand' });
@@ -555,13 +570,13 @@ export function planAssignment(s: GameStateV2, ready: string[], dept: TeamDept =
   ready.forEach((id, rank) => {
     if (released.has(id)) return;
     const n = node(id) as TreeNodeDef;
-    const auto = wantIsAuto(s, id);
-    let need = (auto ? DEFAULT_TEAMS_WANTED : teamsWanted(s, id)) - (count.get(id) ?? 0);
+    const auto = isAuto(id);
+    let need = (auto ? DEFAULT_TEAMS_WANTED : wantOf(id)) - (count.get(id) ?? 0);
     while (need > 0 && left.length) {
       left.sort((a, b) => teamCapacity(b, n.column) - teamCapacity(a, n.column) || (a.id < b.id ? -1 : 1));
       const t = left.shift() as Team;
       out.set(t.id, { p: id, why: '' });
-      kind.set(t.id, `Priority ${rank + 1}: ${n.name} ${auto ? 'is on auto (first team)' : `wants ${teamsWanted(s, id)} team${teamsWanted(s, id) === 1 ? '' : 's'}`}`);
+      kind.set(t.id, `Priority ${rank + 1}: ${n.name} ${auto ? 'is on auto (first team)' : `wants ${wantOf(id)} team${wantOf(id) === 1 ? '' : 's'}`}`);
       count.set(id, (count.get(id) ?? 0) + 1);
       need--;
     }
@@ -629,7 +644,7 @@ export function planAssignment(s: GameStateV2, ready: string[], dept: TeamDept =
     let bestGain = 0;
     for (const autosFirst of [true, false]) {
       for (const r of capRows) {
-        if (wantIsAuto(s, r.id) !== autosFirst || released.has(r.id) || (count.get(r.id) ?? 0) >= PROJECT_MAX_TEAMS) continue;
+        if (isAuto(r.id) !== autosFirst || released.has(r.id) || (count.get(r.id) ?? 0) >= PROJECT_MAX_TEAMS) continue;
         const x = sums(r);
         const c1 = x.cap + r.cap[k];
         const gain = (r.f(c1, c1 > 0 ? (x.cap * x.q + r.cap[k] * tq[k]) / c1 : 1) - r.f(x.cap, x.q)) * AUTO_RANK_W ** ready.indexOf(r.id);
@@ -648,7 +663,7 @@ export function planAssignment(s: GameStateV2, ready: string[], dept: TeamDept =
     ents[k] = e;
     const name = node(best.id)?.name;
     const rank = ready.indexOf(best.id) + 1;
-    kind.set(t.id, wantIsAuto(s, best.id) ? `Auto: ${name} (priority ${rank}) gains the most from it` : `Spare: every project has its teams wanted; ${name} (priority ${rank}) gains the most from it`);
+    kind.set(t.id, isAuto(best.id) ? `Auto: ${name} (priority ${rank}) gains the most from it` : `Spare: every project has its teams wanted; ${name} (priority ${rank}) gains the most from it`);
   }
   // Why here, in player language: what the team adds to its project's expected yearly gain.
   for (let k = 0; k < all.length; k++) {
@@ -660,7 +675,7 @@ export function planAssignment(s: GameStateV2, ready: string[], dept: TeamDept =
     const spec = t.specialty === node(e.p)?.column ? ' (its specialty)' : '';
     e.why = row ? `${pre}${spec}; ${gainText(term(row), term(row, k))}` : `${pre}${spec}`;
   }
-  if (!ready.length) for (const t of pool) out.set(t.id, { why: dept === 'cap' ? 'Idle: no capability project is ready (rank one on Research)' : 'Idle: no safety project on the priority list (add one on Research)' });
+  if (!ready.length) for (const t of pool) out.set(t.id, { why: dept === 'cap' ? 'Idle: no capability project is ready (rank one on Research)' : 'Idle: every safety programme is exhausted' });
   return out;
 }
 
@@ -844,7 +859,7 @@ export function newCandidate(s: GameStateV2, n: TreeNodeDef, st: CapProjectState
   const nov = U(s, `nov:${n.id}:${spec}:${k}`);
   const mix = !!src && src.qa !== undefined && src.qh !== undefined && (src.s ?? 0) > 0;
   const cq = mix ? (U(s, `src:${n.id}:${spec}:${k}`) < (src!.s as number) ? (src!.qa as number) : (src!.qh as number)) : q;
-  const c: Candidate = { k, gen: st.gen, nov, b, q: cq, mu: 0, sd: 1, muS: n.effect?.s?.[0] ?? 0, sdS: n.effect?.s?.[1] ?? 0, muK: kappaMean(n.effect?.par), sdK: n.effect?.par ? KAPPA_MAX / 2 : 0, ...(n.kind === 'line' ? { at: st.pool ?? 0 } : {}) };
+  const c: Candidate = { k, gen: st.gen, nov, b, q: cq, mu: 0, sd: 1, muS: n.effect?.s?.[0] ?? 0, sdS: n.effect?.s?.[1] ?? 0, muK: kappaMean(n.effect?.par), sdK: n.effect?.par ? KAPPA_MAX / 2 : 0, ...(isPooled(n) ? { at: st.pool ?? 0 } : {}) };
   const truth = candidateTruth(s, n, st, c);
   const pub = priorMean(s, n, c, spec);
   // The mixture taste narrows the belief noise ÷ T [D; V2a: ÷ quality², but AI taste reaches T ≈ 30–200].
@@ -857,7 +872,7 @@ export function newCandidate(s: GameStateV2, n: TreeNodeDef, st: CapProjectState
 /** A line candidate picked for testing reads its pool at today's state (results since it was found made ideas harder);
  *  its belief scales with the prior. */
 function repool(s: GameStateV2, n: TreeNodeDef, st: CapProjectState, c: Candidate) {
-  if (n.kind !== 'line') return;
+  if (!isPooled(n)) return;
   const now = st.pool ?? 0;
   if ((c.at ?? 0) === now) return;
   const before = priorMean(s, n, c, st.spec ?? 0);
@@ -1362,8 +1377,13 @@ function fileSafetyResult(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, st: Ca
   logFinished(s, ctx, n, st, 'result', r);
   const ts = s.player.tree[n.id];
   ts.tm = 0;
+  const c = st.test?.c;
   delete st.test;
   if (repeats(n)) {
+    // A version's true gain advances the programme's pool as a capability line's (the line law: R <- R * 10^(delta / r)).
+    const pl = versionPool(n);
+    st.pool = (pl.n0 + (st.pool ?? 0)) * Math.pow(10, Math.max(0, r.truth) / pl.r) - pl.n0;
+    st.input = (st.input ?? 0) + (c ? c.b * c.q : 1);
     st.gen += 1;
     st.drops = 0;
     st.stage = 'ideation';
@@ -1376,15 +1396,17 @@ function fileSafetyResult(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, st: Ca
   return false;
 }
 
-/** A safety project gave up after MAX_DROPS weak candidates: the give-up goes to the log (safety records the dead end)
- *  and, until R4's programme order, the project retries at once as speculative (odds × ½, a lower and wider prior). */
+/** A safety project gave up after MAX_DROPS weak candidates: the give-up goes to the log (safety records the dead end) and the
+ *  node is failed; its programme moves on (models/tree.ts safTargets) and reopens it as speculative only when it has nothing
+ *  better (reopenProject: odds × ½, a lower and wider prior). */
 function safetyGaveUp(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, st: CapProjectState): void {
   logFinished(s, ctx, n, st, 'gaveUp', { est: 0, estSd: 0, truth: 0 });
   const ts = s.player.tree[n.id];
   ts.tm = 0;
   ts.progress = 0;
-  ts.attempts = (ts.attempts ?? 1) + 1;
-  ts.cap = freshCap((st.spec ?? 0) + 1);
+  ts.status = 'failed';
+  ts.day = ctx.day;
+  st.stage = 'failed';
 }
 
 /** One day of safety research (SPEC-RESEARCH §2.3): each project in `ids` runs its lifecycle at the stage rates of its
@@ -1486,11 +1508,12 @@ export function capResearchDay(s: GameStateV2, ctx: SystemCtx, ready: string[], 
 }
 const r3 = (x: number) => Math.round(x * 1000) / 1000;
 
-/** Reopen a failed project as speculative: half the odds, a lower and wider prior (each time). */
+/** Reopen a failed project as speculative: half the odds, a lower and wider prior (each time). A capability idea or axis, or a
+ *  safety node (its programme's retry, SPEC-RESEARCH §2.4). */
 export function reopenProject(s: GameStateV2, id: string): string | undefined {
   const n = node(id);
   const ts = s.player.tree[id];
-  if (!n || !isCapProject(n) || n.kind === 'line') return 'Only ideas and axes can be reopened';
+  if (!n || !(isCapProject(n) || isSafetyProject(n)) || repeats(n)) return 'Only ideas and axes can be reopened';
   if (!ts || ts.status !== 'failed') return 'Only a failed project can be reopened';
   const spec = (ts.cap?.spec ?? 0) + 1;
   ts.status = 'researching';

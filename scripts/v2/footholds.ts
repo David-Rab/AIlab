@@ -17,7 +17,8 @@ import { ACTION_BY_ID } from '../../src/engine/v2/core/registry';
 import { deserialize, serialize } from '../../src/engine/v2/core/save';
 import { resetWorkContext } from '../../src/engine/v2/departments/workfit';
 import { securitySystem } from '../../src/engine/v2/security/security';
-import { covertOutcome, covertRecord, internalFleetCompute, dayTerms, fleetCovertTerms, itemTerms, noteCovert, rdParts, rollFleetCovert, safetySabotage, steerSuccessor } from '../../src/engine/v2/safety/covert';
+import { covertOutcome, covertRecord, internalFleetCompute, dayTerms, fleetCovertTerms, itemTerms, noteCovert, rollFleetCovert, safetySabotage, steerSuccessor } from '../../src/engine/v2/safety/covert';
+import { TRUTH } from '../../src/engine/v2/safety/safetyView';
 import { caseOdds, caseOnModel, footholdView, footholdsStep, removalPreview, suspicionRate } from '../../src/engine/v2/safety/footholdDetection';
 import { backdoorReach, escapeResolved, footholdsOf, hiddenComputeH, lineageOf, removalFte } from '../../src/engine/v2/safety/footholds';
 import { fireFinding, revealFalse } from '../../src/engine/v2/safety/findings';
@@ -360,7 +361,7 @@ function suspicionTrial(s: GameStateV2, f: Foothold, K: number, days: number) {
 {
   const s = newGame(defaultSetupV2({ world: 'tl-central', alignment: 'medium', seed: 2027, tutorial: false }));
   const daily = fleetCovertTerms(s).reduce((x, t) => x + t.rate, 0) * 365.25;
-  const succ = rdParts(s).reduce((x, p) => x + itemTerms(s, p.v, 'SUCCSTEER', p.share, WORK_TYPES[p.slot].H).rate, 0) * 12;
+  const succ = TRUTH.rdParts(s).reduce((x, p) => x + itemTerms(s, p.v, 'SUCCSTEER', p.share, WORK_TYPES[p.slot].H).rate, 0) * 12;
   const saf = (safetySabotage(s, lineLabour(s, 'AG08').aiShare)?.rate ?? 0) * 20;
   check(daily + succ + saf < 1e-3, '2025 start: expected new footholds per lab-year ≈ 0 (backdoors and hidden compute, successor steering at 12 runs/yr, sabotage at 20 results/yr)', `${(daily + succ + saf).toExponential(1)} per year`);
   void covertOutcome;

@@ -11,7 +11,7 @@ import { F44_AAR, P14_STEER, P15_OVERSIGHT, P27_AAR } from '../../../data/v2/saf
 import { TRAIT_ORDER } from '../../../data/v2/traits';
 import { safetyLabour } from '../departments/workfit';
 import { internalVersion } from '../models/labs';
-import { sameLineage } from '../models/products';
+import { sameLineage } from './stop';
 import type { AgendaId, GameStateV2, ModelAlign, OwnedItem, TraitId } from '../types';
 import { adopted, clamp01, flag } from './common';
 import { combineTools, familyPenalty } from './detection';

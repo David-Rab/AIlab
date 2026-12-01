@@ -11,8 +11,8 @@
 // RD-A05a: every use runs on its own line of the flat compute allocation (split.engineering / routine / frontier /
 // safetyRe / safetySci, shares of total compute; departments/split.ts). Monitors watch internal uses on their own line
 // (split.monitors, the monitoring budget, SAFMECH)
-// buys coverage = budget ÷ (watched compute × the monitor's cost ratio) (AI 2027 fn 51). A monitor's strength = coverage × min(1, catch ÷ 85%): a monitor as capable as the
-// watched model, fully funded, is today's runtime monitoring exactly (strength 1).
+// buys coverage = budget ÷ (watched compute × the monitor's cost ratio) (AI 2027 fn 51): the watched share the one stop
+// function reads (safety/incidents.ts laneRestraint, fleetRestraint).
 //
 // The default package (initialAgents): routine research on the start model, the other uses on the newest internal
 // model (RD-A06: named in the UI, no hidden "as routine" fallback), control off per package, monitors 'auto' (SR-20: the most capable trusted model) on routine and frontier research,
@@ -23,11 +23,10 @@ import {
   type CapUse,
 } from '../../../data/v2/agents';
 import { versionById } from '../models/labs';
-import { collusionTrait, monitorStop, type MonitorStop } from '../models/products';
 import { researchAgents } from './split';
 import { controlComputeShare, controlOn, labControlSetting, setControl } from '../safety/safeguards';
 import { autoWatcher } from '../safety/trusted';
-import type { AgentPackage, AgentUse, ComputeSplit, GameStateV2, ModelVersion, TraitId } from '../types';
+import type { AgentPackage, AgentUse, ComputeSplit, GameStateV2, ModelVersion } from '../types';
 
 export function initialAgents(versionId = 'V0'): Record<AgentUse, AgentPackage> {
   return {
@@ -156,7 +155,7 @@ export function monitorCoverage(budget: number, watched: number, costRatio: numb
  * Monitors on internal uses run on their own allocation line (RD-A05a: split.monitors, a share of total compute; before,
  * a budget inside the safety pool). SAFMECH: the monitors watch the share of the fleets' forward passes that line pays
  * for (monitorCoverage) at each monitor's cost ratio, so a distilled mini watches several times more than a copy of the
- * watched model. Coverage multiplies every monitor's catch and strength (monitorStrength). Budget beyond full coverage
+ * watched model. Coverage multiplies every monitor's catch (the stop function's watched share). Budget beyond full coverage
  * is not spent: it shows as unused (`budget − used`, DD-19), never moved to another use.
  */
 export function monitorBudget(s: GameStateV2): MonitorBudget {
@@ -183,24 +182,6 @@ export function monitorH100e(s: GameStateV2, use: AgentUse, b = monitorBudget(s)
   return b.need > 0 ? (s.player.computeOnline * monUsed(b) * monitorNeedShare(s, use)) / b.need : 0;
 }
 
-/** SR-12: a use's monitor through the one monitor formula (models/products.ts monitorStop): monitor compute = the use's
- *  part of the monitors' used allocation (monitorH100e's share), watched compute = the use's compute, at the monitor's
- *  cost ratio, so its watched share is the pooled coverage (AI 2027 fn 51). */
-export function useMonitor(s: GameStateV2, use: AgentUse, b: ReturnType<typeof monitorBudget> | undefined, believed: boolean): MonitorStop {
-  const budget = b ?? monitorBudget(s);
-  const need = monitorNeedShare(s, use);
-  const mine = budget.need > 0 ? (monUsed(budget) * need) / budget.need : 0;
-  return monitorStop(s, agentVersion(s, use), monitorVersion(s, use), mine, agentSplitShare(s, use), monitorCostRatio(s, use), false, believed);
-}
-
-/** A use's monitor (SR-12 useMonitor): its stop contribution (`catch` = watched share × flag rate × acted-on) and its
- *  strength (watched share × min(1, flag ÷ 85%)). Strength 1 = today's runtime monitoring; 0 = no monitor. */
-export function monitorStrength(s: GameStateV2, use: AgentUse, budget: ReturnType<typeof monitorBudget> | undefined, believed: boolean): { catch: number; strength: number; gap: number; copy: boolean; catchColl: number; strengthColl: number; watched: number } {
-  if (!monitorVersion(s, use) || !agentVersion(s, use)) return { catch: 0, strength: 0, gap: 0, copy: false, catchColl: 0, strengthColl: 0, watched: 0 };
-  const m = useMonitor(s, use, budget, believed);
-  return { catch: m.stop, strength: m.strength, gap: m.c.gap, copy: m.c.copy, catchColl: m.stopColl, strengthColl: m.strengthColl, watched: m.watched };
-}
-
 /** Uses in fleet order (routine research first: the old internal agent's fleet). */
 const FLEET_ORDER: AgentUse[] = ['capRoutine', 'capFrontier', 'eng', 'safetyRe', 'safetySci'];
 
@@ -221,26 +202,6 @@ export function internalFleets(s: GameStateV2): { v: ModelVersion; usage: number
     f.w += w;
   }
   return out.map((f) => ({ v: f.v, usage: total > 0 ? f.w / total : 0 }));
-}
-
-/** Monitor strength on the fleet running version `v`: the strongest monitor on an internal use running it (0 when none).
- *  With `trait` (an incident's source): a same-lineage monitor's lower strength on collusion-relevant traits (J2 AG1). */
-export function fleetMonitor(s: GameStateV2, v: ModelVersion, trait: TraitId | undefined, believed: boolean): number {
-  let best = 0;
-  let budget: MonitorBudget | undefined;
-  const coll = collusionTrait(trait);
-  for (const u of AGENT_USES) {
-    if (!s.player.agents[u].monitorId || agentSplitShare(s, u) <= 0 || agentVersion(s, u)?.id !== v.id) continue;
-    const m = monitorStrength(s, u, (budget ??= monitorBudget(s)), believed);
-    best = Math.max(best, coll ? m.strengthColl : m.strength);
-  }
-  return best;
-}
-
-/** Monitor strength on the routine-research fleet (the lab's main internal fleet; E14 and product traffic sampling). */
-export function routineMonitor(s: GameStateV2): number {
-  const v = routineVersion(s);
-  return v ? fleetMonitor(s, v, undefined, false) : 0;
 }
 
 /** Uses with a monitor (and compute): the Safety summary's "monitors on N of 4 uses". */

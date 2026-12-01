@@ -14,7 +14,7 @@ import { AGENDA_BY_ID } from '../../../data/v2/agendas';
 import { FINDINGS, FINDING_BY_ID, type FindingDef } from '../../../data/v2/findings';
 import { OOM_PER_HALVING } from '../../../data/v2/oversight';
 import { TECHNIQUES, TECHNIQUE_BY_ID } from '../../../data/v2/techniques';
-import { SAFETY_ITEMS } from '../../../data/v2/safetyItems';
+import { SAFETY_ITEMS, programmeMainItem } from '../../../data/v2/safetyItems';
 import { PROJECT_BY_ID, TREE, type TreeNodeDef } from '../../../data/v2/tree';
 import { markRead, safetyInputs } from './inputs';
 import { MAX_DROPS } from '../../../data/v2/research';
@@ -27,7 +27,7 @@ import { versionOom } from './oversight';
 import { observeVersion } from './detection';
 import { addOwnInsight } from '../models/stacks';
 import * as shock from '../npc/shocks';
-import { instrumentKind, instrumentName, instruments, programmeOf } from './instruments';
+import { instrumentKind, instrumentName, instruments, ownedInstrument, programmeOf } from './instruments';
 import { decayOom } from '../core/capScale';
 import { unlockTechnique } from './techniques';
 import { ITEM_MAX, adoptItem, publishedResult } from './items';
@@ -157,13 +157,7 @@ function genericPositive(s: GameStateV2, ctx: SystemCtx, ag: AgendaId, type: 'TE
     }
     const ts = agendaTechniques(s, ag).filter((t) => t.unlocked);
     for (const t of ts) t.s0 = clamp01(t.s0 * 1.1);
-    // Until R4's version projects: the programme's owned instruments sharpen too (truth and estimate, as the old s0).
-    const its = instruments(s).filter((t) => programmeOf(t) === ag && !t.rigged);
-    for (const t of its) {
-      t.truth = Math.min(ITEM_MAX, t.truth * 1.1);
-      t.est = Math.min(ITEM_MAX, t.est * 1.1);
-    }
-    return ts.length || its.length ? 'Tools sharpened (+10% strength)' : 'Incremental progress';
+    return ts.length ? 'Tools sharpened (+10% strength)' : 'Incremental progress';
   }
   const cov = AGENDA_BY_ID[ag].coverage.filter((t) => t !== 'CORRIG');
   clarityBoost(s, ctx, ag, cov.length ? cov : ['SYC'], 0.05);
@@ -465,7 +459,7 @@ function nodeGaveUp(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, teamMonths: 
  *  the node's own catalog row (until R9's results log). Sabotage as nodeTestResult (until R6): uncaught → the item is
  *  adopted rigged at the reported estimate (it reads nothing and masks its kind; a corrupted-tool foothold); caught → an
  *  incident and the honest result stands. */
-function instrumentResult(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, r: FinishedSafetyResult & { item: string }): FindingRecord {
+function instrumentResult(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, r: Pick<FinishedSafetyResult, 'est' | 'estSd' | 'truth'> & { item: string }): FindingRecord {
   const agenda = n.agenda as AgendaId;
   const rng = ctx.rng('safety');
   const exp0 = believedEfficacy(s, agenda); // SR-22: expected (beliefs before this result)
@@ -486,17 +480,43 @@ function instrumentResult(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, r: Fin
   return record(s, ctx, agenda, id, shown, shown, own && id === own.id ? own.title : `${name} validated`, n.id, exp0);
 }
 
+const logit = (p: number) => Math.log(p / (1 - p));
+const sigmoid = (z: number) => 1 / (1 + Math.exp(-z));
+const P_MIN = 1e-3;
+
+/** A version result (R4: a Δ in logit units of the programme's main item) applied to an owned instrument: its next
+ *  version's estimate and truth are the current ones moved by the result's Δ in logit units, the estimate's sd adding
+ *  in logit units (delta method). Adopted as an instrument result (instrumentResult: clamp, sabotage, record). */
+function instrumentVersion(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, t: OwnedItem, r: FinishedSafetyResult): FindingRecord {
+  const p = (x: number) => Math.min(ITEM_MAX, Math.max(P_MIN, x));
+  const e0 = p(t.est);
+  const est = sigmoid(logit(e0) + r.est);
+  const estSd = est * (1 - est) * Math.hypot(t.estSd / (e0 * (1 - e0)), r.estSd);
+  return instrumentResult(s, ctx, n, { item: t.id, est, estSd, truth: sigmoid(logit(p(t.truth)) + r.truth) });
+}
+
 /** Safety's daily step reads the new entries of research's finished-results log (its cursor, safety/inputs.ts,
- *  SPEC-RESEARCH §2.6, interface I5). An instrument result becomes an owned item (instrumentResult); until R5b / R5c / R9
- *  a method, safeguard or unlock result goes through today's findings path (nodeTestResult), a follow-up's result is the
- *  line's next finding (fireFinding) and a give-up is a dead end. */
+ *  SPEC-RESEARCH §2.6, interface I5). An instrument result, or a version result whose programme's main item is an owned
+ *  instrument, becomes an owned item (its next version); until R5b / R5c / R9 a method, safeguard or unlock result goes
+ *  through today's findings path (nodeTestResult), any other version result is the line's next finding (fireFinding) and
+ *  a give-up is a dead end. */
+/** A version result: the next version of the programme's main item when it is an owned instrument, else (until R5b /
+ *  R5c) the line's next finding. */
+function versionResult(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, r: FinishedSafetyResult): void {
+  const items = s.player.safety.items;
+  const main = programmeMainItem(r.programme, (id) => !!items[id] || !!s.player.safety.techniques[id]?.unlocked);
+  const t = main ? ownedInstrument(s, main.id) : undefined;
+  if (t) instrumentVersion(s, ctx, n, t, r);
+  else fireFinding(s, ctx, r.programme, n.id);
+}
+
 export function adoptFinishedResults(s: GameStateV2, ctx: SystemCtx): void {
   const inp = safetyInputs(s);
   for (const r of inp.newFinished) {
     const n = PROJECT_BY_ID[r.node];
     if (!n) continue;
     if (r.outcome === 'gaveUp') nodeGaveUp(s, ctx, n, r.teamMonths);
-    else if (r.kind === 'version') fireFinding(s, ctx, r.programme, n.id);
+    else if (r.kind === 'version') versionResult(s, ctx, n, r);
     else if (r.kind === 'instrument' && r.item) instrumentResult(s, ctx, n, { ...r, item: r.item });
     else nodeTestResult(s, ctx, n);
   }

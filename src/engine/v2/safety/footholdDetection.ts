@@ -2,8 +2,8 @@
 //
 // A foothold moves hidden → suspected → detected (located) → removed (data/v2/danger.ts FOOTHOLD has every value):
 //   suspected  daily, per hidden foothold: P = 1 − exp(−λ), λ = Σ of its symptom channels:
-//                monitors    trace rate of the kind × the fleet's monitor catch on the act's main trait for the lineage's
-//                            running models (E6's overseer-gap rule × tool strength: detection.ts monitoringCatch)
+//                monitors    trace rate of the kind × the monitors' catch on the act's main trait at the lineage's running
+//                            fleets (the stop function's monitor watchers, safety/stop.ts monitorCaught)
 //                accounting  hidden compute: (its share of the installed fleet ÷ accounting noise) per 90 days
 //                evals       steered successor: Σ_t |δ_t| · the stack's detection of t on the successor ÷ 0.1 per 30 days
 //                traffic     an escaped copy security missed (model v3 E9): copyTrace × WSL/5 per day
@@ -24,7 +24,10 @@ import { computeOnlineOf } from '../compute/power';
 import { internalFleets } from '../departments/agents';
 import type { CostLine, Foothold, FootholdKind, GameStateV2, ModelVersion, SystemCtx, TraitId } from '../types';
 import { clamp01, flagNum, setFlag, versionById } from './common';
-import { monitoringCatch, stackDetectionMap } from './detection';
+import { stackDetectionMap } from './detection';
+import { siteStop } from './incidents';
+import { monitorCaught, stopAt } from './stop';
+import { TRUTH } from './safetyView';
 import { revealFalse } from './findings';
 import { FOOTHOLD_ACT, FOOTHOLD_NAME, footholdsOf, lineageOf } from './footholds';
 import { needRoom, resetSafAllocation } from './lineProjects';
@@ -68,6 +71,15 @@ export interface SuspicionTerms {
 }
 
 /** Today's suspicion rate of a foothold (engine only: reads the foothold and true detection). */
+/** The monitors' catch on acts of `trait` at the lineage's running internal fleets (the stop function's monitor
+ *  watchers, TRUTH), the best of them. */
+function lineageMonitorCatch(s: GameStateV2, lineage: string, trait: TraitId): number {
+  const d = s.player.deployments.find((x) => x.channel === 'internal' && x.status !== 'withdrawn');
+  let c = 0;
+  if (d) for (const fl of internalFleets(s)) if (fl.usage > 0 && fl.v.status !== 'retired' && lineageOf(s, fl.v) === lineage) c = Math.max(c, monitorCaught(stopAt(siteStop(s, d, fl.v, TRUTH), { kind: 'covert', trait })));
+  return c;
+}
+
 export function suspicionRate(s: GameStateV2, f: Foothold): SuspicionTerms {
   const out: SuspicionTerms = { monitors: 0, accounting: 0, evals: 0, traffic: 0, total: 0 };
   if (f.status === 'removed') return out;
@@ -79,9 +91,7 @@ export function suspicionRate(s: GameStateV2, f: Foothold): SuspicionTerms {
   const trace = FOOTHOLD.trace[f.kind];
   if (trace > 0) {
     const trait = mainTrait(f);
-    let c = 0;
-    for (const fl of internalFleets(s)) if (fl.usage > 0 && fl.v.status !== 'retired' && lineageOf(s, fl.v) === f.lineage) c = Math.max(c, monitoringCatch(s, aligned(s, fl.v), trait));
-    out.monitors = trace * c;
+    out.monitors = trace * lineageMonitorCatch(s, f.lineage, trait);
   }
   if (f.kind === 'hiddenCompute') {
     const installed = computeOnlineOf(s);

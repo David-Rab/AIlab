@@ -87,6 +87,11 @@ export const SAFETY_ITEMS: SafetyItemDef[] = [
 
 export const SAFETY_ITEM_BY_ID = Object.fromEntries(SAFETY_ITEMS.map((i) => [i.id, i])) as Record<ItemId, SafetyItemDef>;
 
+/** The item a programme's version project improves (SPEC-RESEARCH §2.4): its first item (data order) the lab owns. */
+export function programmeMainItem(programme: ProgrammeId, owns: (id: ItemId) => boolean): SafetyItemDef | undefined {
+  return SAFETY_ITEMS.find((i) => i.programme === programme && owns(i.id));
+}
+
 /** The published value of an instrument's or safeguard's effect (SPEC-RESEARCH §2.2): s0 × its programme's odds (the old
  *  efficacy prior's mean a/(a+b)), so the mean world is the old one. */
 export function publishedStrength(id: ItemId): number {

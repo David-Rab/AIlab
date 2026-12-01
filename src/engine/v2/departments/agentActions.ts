@@ -21,13 +21,14 @@ import { evalProduction, labInputs, tcoPerH100eYear } from '../production/produc
 import { Phi } from '../production/ces';
 import { safetyFleet } from '../safety/agents';
 import { believedResultThreat, believedSabotage } from '../safety/covert';
+import { monitorRead } from '../safety/actTable';
 import { resultsPerYearAt } from '../safety/agendas';
 import { underControl, useControl, type ControlReadout } from '../safety/oversight';
 import { autoWatcher } from '../safety/trusted';
 import { locksOf, safetyAgents } from './split';
 import type { ComputeSplit, ActionDef, AgentPackage, AgentUse, CostLine, GameStateV2, SystemCtx, ModelVersion, ProductionReadout } from '../types';
 import {
-  agentSplitShare, agentVersion, capShare, monitorBudget, syncInternalControl, monitorH100e, monitorStrength, monitorVersion, riskBadges, type MonitorBudget,
+  agentSplitShare, agentVersion, capShare, monitorBudget, syncInternalControl, monitorH100e, monitorVersion, riskBadges, type MonitorBudget,
   type RiskBadge,
 } from './agents';
 import { buildCapacity } from './teams';
@@ -208,7 +209,7 @@ function computeAgentsView(s: GameStateV2): AgentsView {
   for (const u of AGENT_USES) {
     const v = agentVersion(s, u);
     const mon = monitorVersion(s, u);
-    const ms = monitorStrength(s, u, budget, true);
+    const ms = monitorRead(s, { use: u });
     const compute = s.player.computeOnline * agentSplitShare(s, u);
     const monH = monitorH100e(s, u, budget);
     // Model v3 V2b: engineers' AI share is the AI part of the labour margin (1 − humans' share), as for research engineers;
@@ -218,7 +219,7 @@ function computeAgentsView(s: GameStateV2): AgentsView {
       use: u, version: v, L: measuredLOf(s, v).L, newest: u !== 'capRoutine' && !live(versionById(s, s.player.agents[u].versionId)),
       monitor: mon, monitorSame: s.player.agents[u].monitorId === MONITOR_SAME || (s.player.agents[u].monitorId === MONITOR_AUTO && !!mon && mon.id === v?.id),
       monitorAuto: s.player.agents[u].monitorId === MONITOR_AUTO, monitorReason: s.player.agents[u].monitorId === MONITOR_AUTO ? autoWatcher(s, v).reason : undefined,
-      catch: ms.catch, strength: ms.strength, gap: ms.gap, copy: ms.copy, catchColl: ms.catchColl, control: useControl(s, v, mon, !!s.player.agents[u].control, true),
+      catch: ms.stop, strength: ms.strength, gap: ms.gap, copy: ms.copy, catchColl: ms.stopColl, control: useControl(s, v, mon, !!s.player.agents[u].control, true),
       compute, share: isSafetyUse(u) ? s.player.split[u] : capShare(s, u as CapUse),
       copies: v ? copiesOf(compute, agentFpt(s, v)) : 0, speed,
       aiShare, margins: marginsOf(s, u), cost: compute * tco, monitorCost: monH * tco, monitorH100e: monH, risk: riskBadges(s, v),

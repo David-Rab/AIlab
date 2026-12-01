@@ -16,9 +16,8 @@ import { noteReading } from './disagreement';
 import { hiddenUModes } from './umodes';
 import { alignOf, aligned, type AlignedVersion } from './align';
 import { cotResist } from '../core/traitInputs';
-import { fleetMonitor, internalFleets, routineMonitor } from '../departments/agents';
-import { productMonitor } from '../models/products';
-import { controlOn } from './safeguards';
+import { internalFleets } from '../departments/agents';
+import { routineWatch, watchStrength } from './incidents';
 import { takesEaPenalty } from '../core/traitInputs';
 
 export const SD_MAX = 0.35;
@@ -264,24 +263,22 @@ export function safetyEvalSuite(s: GameStateV2, rng: RngLike, day: number, v: Mo
 
 /**
  * Runtime monitoring (weekly, §3.5.6): COT and WB tools on deployed and internal versions, σ × 2, scaled by monitor
- * strength^0.3 (R7; strength 1 = the pre-R7 default of 20% of the safety pool): an internal fleet by its monitors
- * (departments/agents.ts fleetMonitor), a product model by the routine-research fleet's monitor (the runtime stack also
- * samples product traffic) or its own product monitor, whichever is stronger. SR-12: the monitor's logs are an evidence
- * source read from the same numbers as its stop rate (models/products.ts monitorStop: watched share × flag rate ×
- * acted-on; strength = watched share × min(1, flag ÷ 85%)), for products and internal packages alike.
+ * strength^0.3 (R7; strength 1 = a full-coverage monitor with no gap): an internal fleet by its monitors, a product
+ * model by the routine-research fleet's monitor (the runtime stack also samples product traffic) or its own product
+ * monitor, whichever is stronger. Strength = the stop function's monitor strength (safety/stop.ts monitorStrength:
+ * watched share × the gap factor), for products and internal packages alike.
  */
 export function runtimeMonitoring(s: GameStateV2, ctx: SystemCtx): void {
-  const lab = routineMonitor(s);
+  const lab = routineWatch(s);
   const q = new Map<string, number>();
   const put = (id: string, x: number) => q.set(id, Math.max(q.get(id) ?? 0, x));
   for (const d of s.player.deployments) {
-    if (d.status === 'withdrawn') continue;
-    if (d.channel === 'internal') {
-      const v = versionById(s, d.versionId);
-      put(d.versionId, v ? fleetMonitor(s, v, undefined, false) : 0);
-    } else put(d.versionId, d.monitorId ? Math.max(lab, productMonitor(s, d, controlOn(d), false).strength) : lab);
+    const v = d.status === 'withdrawn' ? undefined : versionById(s, d.versionId);
+    if (!v) continue;
+    if (d.channel === 'internal') put(v.id, watchStrength(s, v));
+    else put(v.id, d.monitorId ? Math.max(lab, watchStrength(s, v, d)) : lab);
   }
-  for (const f of internalFleets(s)) put(f.v.id, fleetMonitor(s, f.v, undefined, false));
+  for (const f of internalFleets(s)) put(f.v.id, watchStrength(s, f.v));
   const rng = ctx.rng('safety');
   for (const [id, strength] of q) {
     if (strength <= 0.05) continue;
@@ -364,16 +361,6 @@ export function believedStackDetectionMap(s: GameStateV2, v: AlignedVersion, tra
     out[trait] = 1 - miss;
   }
   return out;
-}
-
-/** Probability that monitoring on a fleet catches an internal incident of `trait` (§3.5.10). Engine only. */
-export function monitoringCatch(s: GameStateV2, v: AlignedVersion, trait: TraitId): number {
-  const X = versionOom(s, v);
-  const cot = familyDetection(s, v, trait, 'COT', X) * familyPenalty(s, v, trait, 'COT');
-  const wb = familyDetection(s, v, trait, 'WB', X) * familyPenalty(s, v, trait, 'WB');
-  // R7: the monitor strength on the fleet running v (1 = the pre-R7 default monitoring share); J2 AG1: a same-lineage
-  // monitor is weaker on collusion-relevant traits.
-  return clamp01((1 - (1 - cot) * (1 - wb)) * (0.5 + 0.5 * fleetMonitor(s, v, trait, false)));
 }
 
 // SR-06 (SAFETY-REDESIGN §6 #6): no belief drift with time (driftBeliefs deleted). Evidence is about a checkpoint and a

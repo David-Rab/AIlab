@@ -4,7 +4,7 @@
 import { SAF_STAGES } from '../../../data/v2/agendas';
 import { AGENT_USES } from '../../../data/v2/agents';
 import { HUMAN_REVIEW_L } from '../../../data/v2/oversight';
-import { PROJECT_BY_ID, isLineNode } from '../../../data/v2/tree';
+import { PROJECT_BY_ID } from '../../../data/v2/tree';
 import { chanceCertainty, isUnknown, type Certainty } from '../core/certainty';
 import { agentVersion, internalFleets, monitorVersion, usesOf } from '../departments/agents';
 import { PRODUCT_DEFS } from '../../../data/v2/features';
@@ -49,9 +49,8 @@ export interface SafetyProgramme {
 }
 export function safetyProgrammes(s: GameStateV2): SafetyProgramme[] {
   const rows = lineRows(s);
-  const q = s.player.research.queue;
   const qPos = (id: AgendaId) => {
-    const i = q.findIndex((x) => { const n = PROJECT_BY_ID[x]; return !!n && isLineNode(n) && n.agenda === id; });
+    const i = s.player.research.programmeOrder.indexOf(id);
     return i < 0 ? Infinity : i;
   };
   const items = rows.map((r) => {

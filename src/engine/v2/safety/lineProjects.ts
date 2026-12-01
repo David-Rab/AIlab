@@ -14,13 +14,13 @@
 // the SAF_IDEAS / SAF_EXP work types (lineLabour, model v3 E2). Taste (safSciOn: the capabilities' human/AI mixture,
 // models/research.ts sciTasteOf, on the safety model's SAF_IDEAS fit) is a readout here; no safety rate reads it.
 import { HUMAN_REVIEW } from '../../../data/v2/danger';
-import { AGENDA_BY_ID, LINE_MULT_MAX, SAF_RE_ASK, SAF_STAGES, SERIOUS_CAP } from '../../../data/v2/agendas';
+import { AGENDA_BY_ID, SAF_RE_ASK, SAF_STAGES } from '../../../data/v2/agendas';
 import { RE_UNIT_HEADS } from '../../../data/v2/workTypes';
 import { PHI_FLOP_PER_H100E_DAY } from '../../../data/v2/calibration';
 import { DEFAULT_SAF_RE_ALLOC, SAF_RE_NEEDS } from '../../../data/v2/research';
 import { evalH100eAsk, evalM, evalReDemand } from '../models/evals';
 import { removalFte } from './footholds';
-import { HEADS_PER_LABOUR_UNIT, allocate, safetyEta, safetyRates, sciTasteOf, type SafProjectInputs, type SafRates } from '../models/research';
+import { HEADS_PER_LABOUR_UNIT, allocate, isSafetyProject, safetyEta, safetyRates, sciTasteOf, type SafProjectInputs, type SafRates } from '../models/research';
 import { jobComputeNeed, jobStaffing, liveJobs, validationDemand } from './validation';
 import { PROJECT_BY_ID, isLineNode, type TreeNodeDef } from '../../../data/v2/tree';
 import { aiIdeasShare, handedLabour, measuredLabour, researchMods, resetSafetyLabour, safetyLabour, sdAIOf, shiftFit, tasteLimitOf, type LabourOf } from '../departments/workfit';
@@ -100,20 +100,18 @@ export function lineLabourMult(s: GameStateV2, ag: AgendaId, truth = true): { id
   return { ideas: l.ideas, exp: l.exp };
 }
 
-/** Safety projects in a test stage (priority order; R3: ideation takes no engineers), optionally counting `extra` as one
- *  (previews). */
+const SAFETY_PROJECTS = Object.values(PROJECT_BY_ID).filter((n) => isSafetyProject(n));
+
+/** Safety projects in a test stage, in their programmes' priority order (ranked programmes first, then tree order; R4: a
+ *  project in tests keeps its engineers after its scientists have moved on to the programme's next project; ideation takes
+ *  no engineers), optionally counting `extra` as one (previews). */
 function experimenting(s: GameStateV2, extra?: string): string[] {
-  const out: string[] = [];
-  for (const id of s.player.research.queue) {
-    const n = node(id);
-    if (!n || !isLineNode(n)) continue;
-    const st = s.player.tree[id];
-    if (id !== extra && (st?.status !== 'researching' || !st.cap?.test)) continue;
-    if (!s.player.teams.some((t) => t.projectId === id && t.role === 'sci')) continue;
-    out.push(id);
-  }
-  if (extra && !out.includes(extra) && node(extra)) out.push(extra);
-  return out;
+  const order = s.player.research.programmeOrder;
+  const rank = (n: TreeNodeDef) => { const i = order.indexOf(n.agenda as AgendaId); return i < 0 ? Infinity : i; };
+  return SAFETY_PROJECTS
+    .filter((n) => n.id === extra || (s.player.tree[n.id]?.status === 'researching' && !!s.player.tree[n.id]?.cap?.test))
+    .sort((a, b) => rank(a) - rank(b))
+    .map((n) => n.id);
 }
 
 /** H100e left for validation jobs and line experiments (the safety line after cases and eval suites; a readout). */
@@ -184,28 +182,26 @@ export const resetSafAllocation = (s: GameStateV2) => {
   allocMemo.delete(s);
   resetSafetyLabour(s); // the safety agents' labour reads the same inputs (teams, Trusted to AI, the package)
 };
-export function safAllocation(s: GameStateV2, extra?: string, extraCap?: number): SafAlloc {
+export function safAllocation(s: GameStateV2, extra?: string): SafAlloc {
   if (extra === undefined) {
     const hit = allocMemo.get(s);
     if (hit && hit.day === s.time.day) return hit.a;
   }
   const heads = safetyReHeads(s);
   const ids = experimenting(s, extra);
-  // L6 (LABOUR-ROUND §3.2): the line experiments' engineers are one POOL, as the capability engineers' (L5). A project's
-  // BASE need is its ask: engineers in proportion to its science staffing (a serious programme: SAF_RE_ASK labour units; at
-  // most the old Major level), in EFFECTIVE heads (x quality, AI labour included). The pool is the people the needs list
+  // L6 (LABOUR-ROUND §3.2): the line experiments' engineers are one POOL, as the capability engineers' (L5). A project in
+  // tests asks a fixed SAF_RE_ASK labour units (R4: no longer scaled by its science staffing, its scientists leave during the
+  // tests; as a capability project's RE_FULL_PROJECT), in EFFECTIVE heads (x quality, AI labour included). The pool is the people the needs list
   // gives line experiments x the safety slot's m (the needs list is in people, as every other need); the base needs are
   // served in priority order, the last one partial, and what is left is spread evenly over the programmes in experiments.
-  // A project's compute need is the ask x its agenda's computeNeed (capability C_UNITs).
+  // A project's compute need is its agenda's computeNeed (capability C_UNITs).
   const ask = new Map<string, number>();
   const need = new Map<string, number>();
   let askSum = 0;
   let needSum = 0;
   for (const id of ids) {
-    const m = (id === extra && extraCap !== undefined ? extraCap : safSciOn(s, id).cap) / SERIOUS_CAP;
-    const units = SAF_RE_ASK * Math.min(LINE_MULT_MAX, m);
-    const x = units * HEADS_PER_LABOUR_UNIT;
-    const k = (units / SAF_RE_ASK) * AGENDA_BY_ID[agendaOf(node(id) as TreeNodeDef)].computeNeed;
+    const x = SAF_RE_ASK * HEADS_PER_LABOUR_UNIT;
+    const k = AGENDA_BY_ID[agendaOf(node(id) as TreeNodeDef)].computeNeed;
     ask.set(id, x);
     need.set(id, k);
     askSum += x;
@@ -313,7 +309,7 @@ export function lineEtaDays(s: GameStateV2, id: string, cap?: number): number {
   const n = node(id);
   if (!n || !isLineNode(n)) return Infinity;
   const ts = s.player.tree[id];
-  return safetyEta(n, ts?.status === 'researching' ? ts.cap : undefined, safProjectRates(s, id, safAllocation(s, id, cap), cap, false));
+  return safetyEta(n, ts?.status === 'researching' ? ts.cap : undefined, safProjectRates(s, id, safAllocation(s, id), cap, false));
 }
 
 /** Days of a clean pass of a project (its ideation, then its tests, no drops) at today's inputs: the days between results
@@ -321,7 +317,7 @@ export function lineEtaDays(s: GameStateV2, id: string, cap?: number): number {
 export function lineCycleDays(s: GameStateV2, id: string, cap?: number): number {
   const n = node(id);
   if (!n || !isLineNode(n)) return Infinity;
-  return safetyEta(n, undefined, safProjectRates(s, id, safAllocation(s, id, cap), cap, false));
+  return safetyEta(n, undefined, safProjectRates(s, id, safAllocation(s, id), cap, false));
 }
 
 /** The line projects teams work on, with their science teams. */

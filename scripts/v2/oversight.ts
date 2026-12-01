@@ -1,9 +1,13 @@
 // E6: oversight measured in capability gaps (OOM of effective compute between the overseen model and its overseer), not
 // in the research multiplier M (MODEL-V3 §11.5–11.6, research/20 F4). Monitor catch vs the Engels et al. 2025 anchor,
-// same-lineage collusion, tool decay above the validated capability, the control tax (Greenblatt et al. 2023), human
-// review, and a lint: no safety module reads M.
-// Cost: no sim; one newGame cloned + 3 world newGames for the level map; tier quick.
-import { addSafeguard, setControl } from '../../src/engine/v2/safety/safeguards';
+// tool decay above the validated capability, the control tax (Greenblatt et al. 2023), human review, and a lint: no
+// safety module reads M. H4 (SPEC-HARM §2.3, CHOICES B1): constructed cases of the one stop function (safety/stop.ts):
+// coverage 0 adds nothing, same-lineage collusion ×0.6, legible vs unreadable reasoning 95 / 60, the probe route, control
+// on the watched part, backdoor reach on internal acts only, truth and belief views with equal inputs give equal stops,
+// a restraint passed as an argument changes the stop without touching state.
+// Guards: safety/stop.ts, incidents.ts restraint builders. Cost: no sim; one newGame cloned + 3 world newGames for the
+// level map, < 3 CPU-s; tier quick.
+import { setControl } from '../../src/engine/v2/safety/safeguards';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { AG05_OVERSIGHT, ENGELS_400, MONITOR_CATCH_BASE, OOM_PER_400_ELO } from '../../src/data/v2/oversight';
@@ -12,8 +16,10 @@ import { defaultSetupV2, newGame } from '../../src/engine/v2/core/init';
 import { labourOf, resetSafetyLabour, resetWorkContext } from '../../src/engine/v2/departments/workfit';
 import { agentsView } from '../../src/engine/v2/departments/agentActions';
 import { gOfLevel, gV0, levelKnotsG, levelOfG } from '../../src/engine/v2/core/capScale';
-import { catchRate } from '../../src/engine/v2/models/products';
-import { controlProtocol, humanReviewFactor, oversightGap, useControl, versionOom } from '../../src/engine/v2/safety/oversight';
+import { controlProtocol, oversightGap, useControl, versionOom } from '../../src/engine/v2/safety/oversight';
+import { NO_RESTRAINT, stop, type Restraint, type StopParts, type WatcherPart } from '../../src/engine/v2/safety/stop';
+import { BELIEF, TRUTH, type SafetyView } from '../../src/engine/v2/safety/safetyView';
+import { HUMAN_REVIEW } from '../../src/data/v2/danger';
 import { gapFactor, monitorCatchAt } from '../../src/engine/v2/core/traitInputs';
 import { decayOom, levelOfOom, oomOfLevel } from '../../src/engine/v2/core/capScale';
 import { decayAt, instrumentStrength, itemDef } from '../../src/engine/v2/safety/instruments';
@@ -34,6 +40,23 @@ function cloneVersion(s: GameStateV2, from: ModelVersion, id: string, over: Part
   return v;
 }
 const reset = (s: GameStateV2) => { resetWorkContext(s); resetSafetyLabour(s); };
+
+/** H4: the stop function at a constructed internal place: a view with given inputs (levels true; legibility, probe,
+ *  containment, reach as stated), one monitor watching `watched` of the work, no humans, no spot-checks. */
+interface StopCase { trait?: TraitId; legible?: number; probe?: number; contain?: number; reach?: number; watched?: number; control?: boolean; lockdown?: boolean; product?: boolean }
+function caseView(base: SafetyView, o: StopCase): SafetyView {
+  return {
+    ...base, level: (_s, v) => v.Lg, legible: () => o.legible ?? 1, probe: () => o.probe ?? 0, contain: () => o.contain ?? 0, gate: () => false,
+    footholds: () => ({ hiddenCompute: 0, copies: 0, steered: 0, suspected: 0, unfoundF: 0, unfoundReach: 0, F: 0, reach: o.reach ?? 0 }),
+  };
+}
+function stopOf(s: GameStateV2, v: ModelVersion, m: ModelVersion, o: StopCase, base: SafetyView = TRUTH): StopParts {
+  const r: Restraint = { ...NO_RESTRAINT, lockdown: !!o.lockdown, control: o.control || o.contain ? 'defer10' : undefined, monitors: [{ m, watched: o.watched ?? 1 }] };
+  // Containment needs a control protocol in force (stop.ts): a case with containment runs under one.
+  return stop(s, { kind: 'misbehaviour', trait: o.trait ?? 'RH' }, o.product ? { internal: false, humanShare: 0 } : { internal: true, humanShare: 0 }, v, r, caseView(base, o));
+}
+/** The monitor watcher's part (watched 1). */
+const mon = (s: GameStateV2, v: ModelVersion, m: ModelVersion, o: StopCase = {}): WatcherPart => stopOf(s, v, m, { ...o, watched: 1 }).watchers.find((x) => x.who === 'monitor')!;
 
 // ───────────── the level ↔ OOM map ─────────────
 {
@@ -75,43 +98,68 @@ const reset = (s: GameStateV2) => { resetWorkContext(s); resetSafetyLabour(s); }
   check(monitorCatchAt(OOM_PER_400_ELO) >= 0.09 && monitorCatchAt(OOM_PER_400_ELO) <= 0.52, 'catch: within Engels\' 9–52% band at 400 Elo');
   check(Math.abs(monitorCatchAt(1) - 0.62) < 0.01, 'catch: a monitor ≈ 1 OOM weaker catches ≈ 62% (Greenblatt et al. 2023: GPT-3.5 trusted monitoring GPT-4)', monitorCatchAt(1).toFixed(3));
 
-  // On real versions: levels → gap in OOM → catch; a weaker monitor catches less.
-  // CP3 rewrite (SR-12 / RD-UI0a): the real catch reads the true level (Lg); the measured one only for the believed rate.
+  // On real versions: levels → gap in OOM → the monitor watcher's flag in the one stop function (safety/stop.ts).
   const s = fresh();
   const w = s.hidden.timeline;
   const v0 = s.player.models.versions[0];
   const hi = cloneVersion(s, v0, 'VH', { baseId: 'B-hi' });
   hi.Lg = 12;
   const mons = [12, 11, 10, 8, 5].map((L, i) => { const m = cloneVersion(s, v0, `VM${i}`, { baseId: `B-m${i}` }); m.Lg = L; return m; });
-  const rates = mons.map((m) => catchRate(s, hi, m, false, false));
-  check(rates.every((r, i) => i === 0 || r.rate < rates[i - 1].rate) && rates[0].gap === 0,
-    'catch: on versions, the catch rate falls as the monitor\'s level drops below the watched model\'s (L 12 watched by L 12 → 5)',
-    rates.map((r) => `${r.rate.toFixed(2)} (${r.gap.toFixed(1)} OOM)`).join(', '));
+  const rates = mons.map((m) => mon(s, hi, m));
+  check(rates.every((r, i) => i === 0 || r.flagged < rates[i - 1].flagged) && rates[0].gapOom === 0,
+    'catch: on versions, the monitor\'s flag falls as its level drops below the watched model\'s (L 12 watched by L 12 → 5)',
+    rates.map((r) => `${r.flagged.toFixed(2)} (${r.gapOom.toFixed(1)} OOM)`).join(', '));
   const g = oversightGap(w, 12, 10);
-  check(near(rates[2].gap, g.oom) && near(rates[2].base, monitorCatchAt(g.oom)) && near(g.elo, (g.oom * 400) / OOM_PER_400_ELO) && g.levels === 2,
-    'catch: catchRate reads the gap in OOM (levels and Elo as readouts)', `L12 vs L10: ${g.oom.toFixed(2)} OOM, ${g.levels} levels, ${Math.round(g.elo)} Elo`);
-  // Find the mapped 400-Elo gap on the level map and check the anchor there.
+  check(near(rates[2].gapOom, g.oom) && near(rates[2].flagged, monitorCatchAt(g.oom)) && near(g.elo, (g.oom * 400) / OOM_PER_400_ELO) && g.levels === 2,
+    'catch: the flag reads the gap in OOM (levels and Elo as readouts); fully legible reasoning, no probe: flag = catchAt(gap)', `L12 vs L10: ${g.oom.toFixed(2)} OOM, ${g.levels} levels, ${Math.round(g.elo)} Elo`);
   const xHi = oomOfLevel(w, 15);
   const L400 = levelOfOom(w, xHi - OOM_PER_400_ELO);
   const m400 = cloneVersion(s, v0, 'V400', { baseId: 'B-400' });
   m400.Lg = L400;
   const top = cloneVersion(s, v0, 'VT', { baseId: 'B-top' });
   top.Lg = 14.9999;
-  const r400 = catchRate(s, top, m400, false, false);
-  check(Math.abs(r400.base - ENGELS_400.backdoorCode) < 0.002, 'catch: a monitor 400 Elo (6.8 OOM) below an ASI-level model catches 10% before control tools', `monitor L ${L400.toFixed(2)}: ${r400.base.toFixed(4)}`);
+  check(Math.abs(mon(s, top, m400).flagged - ENGELS_400.backdoorCode) < 0.002, 'catch: a monitor 400 Elo (6.8 OOM) below an ASI-level model flags 10%', `monitor L ${L400.toFixed(2)}`);
 
-  // (a) same-lineage collusion kept.
+  // H4 (SPEC-HARM §2.3, CHOICES B1): constructed cases of the one stop function.
   const copy = cloneVersion(s, hi, 'VC', {});
-  const cc = catchRate(s, hi, copy, false, false);
-  check(cc.copy && cc.gap === 0 && near(cc.collusion, cc.rate * 0.6), 'collusion: a same-lineage monitor (no gap) catches collusion-relevant acts ×0.6', `${cc.rate.toFixed(3)} → ${cc.collusion.toFixed(3)}`);
-  // CP3 rewrite (SR-13): the comms lockdown is a safeguard item on the internal deployment (replaces owning T-LOCK).
-  const lock = s.player.safety.techniques['T-LOCK'];
-  lock.unlocked = true;
-  lock.active = true;
-  const lockWhy = addSafeguard(s, s.player.deployments.find((d) => d.channel === 'internal' && d.status === 'live')!, 'lockdown');
-  const cl = catchRate(s, hi, copy, false, false);
-  check(!lockWhy && near(cl.collusion, cl.rate * 0.8), 'collusion: comms lockdown (safeguard item) halves the same-lineage penalty (×0.8)', lockWhy ?? `${cl.rate.toFixed(3)} → ${cl.collusion.toFixed(3)}`);
-  check(!catchRate(s, hi, mons[2], false, false).copy && near(catchRate(s, hi, mons[2], false, false).collusion, catchRate(s, hi, mons[2], false, false).rate), 'collusion: a monitor from another base has no penalty');
+  const coll = mon(s, hi, copy, { trait: 'SCHEME' });
+  const plain = mon(s, hi, copy, { trait: 'RH' });
+  check(coll.copy && plain.gapOom === 0 && near(coll.flagged, plain.flagged * 0.6), 'H4 collusion: a same-lineage watcher flags collusion-relevant acts ×0.6 (Greenblatt Table 6)', `${plain.flagged.toFixed(3)} → ${coll.flagged.toFixed(3)}`);
+  check(near(mon(s, hi, copy, { trait: 'SCHEME', lockdown: true }).flagged, plain.flagged * 0.8), 'H4 collusion: comms lockdown halves the same-lineage penalty (×0.8)');
+  check(near(mon(s, hi, mons[2], { trait: 'SCHEME' }).flagged, mon(s, hi, mons[2], { trait: 'RH' }).flagged), 'H4 collusion: a watcher from another base has no penalty');
+  const leg = mon(s, hi, mons[2], { legible: 1 }).flagged;
+  const unr = mon(s, hi, mons[2], { legible: 0 }).flagged;
+  check(near(leg / unr, 0.95 / 0.6), 'H4 B1: legible vs unreadable reasoning: the watcher\'s catch in the ratio 95 / 60 (Baker et al. 2025)', `${leg.toFixed(3)} / ${unr.toFixed(3)} = ${(leg / unr).toFixed(4)}`);
+  const pr = mon(s, hi, mons[2], { probe: 0.5 }).flagged;
+  check(near(pr, 1 - (1 - leg) * 0.5), 'H4 B1: an owned internals instrument adds a probe route: flag = 1 − (1 − catchAt·legible)(1 − probe)');
+  const p0 = stopOf(s, hi, mons[2], { watched: 0, probe: 0.5 });
+  const p1 = stopOf(s, hi, mons[2], { watched: 0.4 });
+  check(p0.caught === 0 && p0.stop === 0 && near(p1.caught, 0.4 * leg), 'H4 coverage: a monitor watching nothing adds nothing (probe, control and all); caught = watched × flagged × acted on',
+    `watched 0: ${p0.caught}; watched 0.4: ${p1.caught.toFixed(3)}`);
+  const pc = stopOf(s, hi, mons[2], { watched: 0, control: true });
+  check(pc.caught === 0, 'H4 coverage: a control protocol with nothing watched stops nothing (it acts on the monitors\' flags)');
+  const c1 = stopOf(s, hi, mons[2], { watched: 1, control: true });
+  check(near(c1.caught, 1 - (1 - leg) * (0.17 / 0.38)), 'H4 control: on the watched part, flags × Greenblatt\'s miss multiplier (0.17 / 0.38)', c1.caught.toFixed(4));
+  const r0 = stopOf(s, hi, mons[2], { watched: 1, contain: 0.5 });
+  const r1 = stopOf(s, hi, mons[2], { watched: 1, contain: 0.5, reach: 0.4 });
+  check(near(r1.block, r0.block * 0.6) && near(r1.caught, r0.caught * 0.6) && r0.block === 0.5, 'H4 reach: a backdoor\'s reach 0.4 bypasses 40% of the block and of the catch on an internal act',
+    `block ${r0.block.toFixed(3)} → ${r1.block.toFixed(3)}, caught ${r0.caught.toFixed(3)} → ${r1.caught.toFixed(3)}`);
+  const prod = stopOf(s, hi, mons[2], { watched: 1, contain: 0.5, reach: 0.4, product: true });
+  check(near(prod.block, 0.5) && near(prod.caught, r0.caught), 'H4 reach: none on a product');
+  // Truth and belief views with equal inputs give equal stops; restraint as an argument, no state touched.
+  const inputs = { legible: 0.7, probe: 0.2, contain: 0.3, reach: 0.1 };
+  const before = JSON.stringify(s);
+  let same = true;
+  for (const ctl of [false, true]) for (const watched of [0, 0.3, 1]) for (const trait of ['RH', 'SCHEME', 'POWER'] as TraitId[]) {
+    const a = stopOf(s, hi, copy, { ...inputs, watched, control: ctl, trait }, TRUTH);
+    const b = stopOf(s, hi, copy, { ...inputs, watched, control: ctl, trait }, BELIEF);
+    same &&= JSON.stringify(a) === JSON.stringify(b);
+  }
+  check(same, 'H4 views: the truth and the belief view with equal inputs give equal stops (one code path)');
+  const rA = stopOf(s, hi, mons[2], { watched: 0.2 });
+  const rB = stopOf(s, hi, mons[2], { watched: 0.9, control: true });
+  check(rB.stop > rA.stop && JSON.stringify(s) === before, 'H4 restraint: a hypothetical restraint passed as an argument changes the stop and leaves the state untouched',
+    `${rA.stop.toFixed(3)} → ${rB.stop.toFixed(3)}`);
 }
 
 // ───────────── (b) instrument decay above the validated capability ─────────────
@@ -152,7 +200,8 @@ const reset = (s: GameStateV2) => { resetWorkContext(s); resetSafetyLabour(s); }
 {
   const s = fresh();
   const v = s.player.models.versions[0];
-  const f = [5, 10, 11, 12, 13.5, 15].map((L) => { v.Lg = L; return humanReviewFactor(s, v); });
+  const human = () => stop(s, { kind: 'misbehaviour', trait: 'RH' }, { internal: true, humanShare: 1 }, v, { ...NO_RESTRAINT, review: 1 }, caseView(TRUTH, {})).watchers.find((x) => x.who === 'human')!.flagged / HUMAN_REVIEW;
+  const f = [5, 10, 11, 12, 13.5, 15].map((L) => { v.Lg = L; return human(); });
   check(f[0] === 1 && f[1] === 1 && f.slice(1).every((x, i) => i === 0 || x < f[i]), 'human review: full below expert-human level (L 10), then falls with the gap',
     f.map((x) => x.toFixed(3)).join(' '));
   check(near(gapFactor(OOM_PER_400_ELO), ENGELS_400.backdoorCode / MONITOR_CATCH_BASE), 'human review: the monitor rule as a factor');

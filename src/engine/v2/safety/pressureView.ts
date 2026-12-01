@@ -2,32 +2,25 @@
 // what the player can know: run quantities (exact), and for the successor pull the player's beliefs (believed SUCC,
 // believed tool strength, measured level) in place of the engine's true traits, true strength and hidden U-modes
 // (Sylvester rule, STRUCTURE R9). The engine's own pull is `successorPull` (traits.ts); this is its believed reading.
-import { controlOn, labControlSetting, labReviewOn } from './safeguards';
 import { EDGES } from '../../../data/v2/edges';
 import { RISK_FAMILIES } from '../../../data/v2/agents';
-import { reviewCatch } from './lineProjects';
 import { RL_FAMILY_IDS } from '../../../data/v2/runDesign';
 import { rlWeights, type FamilyMap } from '../core/traitInputs';
 import { planRun, type LaunchRunParams } from '../models/runs';
 import { suiteExploitMap, suiteRlWeights, S2_PER_EXPLOIT } from '../models/suites';
-import { measuredLOf, versionById } from '../models/labs';
-import { fleetMonitor } from '../departments/agents';
-import { workContext, type CapSlot } from '../departments/workfit';
-import type { BaseModel, GameStateV2, ModelVersion, PostDesign, RLFamily, SignalId, ToolFamily, TraitId } from '../types';
+import { versionById } from '../models/labs';
+import type { CapSlot } from '../departments/workfit';
+import type { BaseModel, GameStateV2, PostDesign, RLFamily, SignalId, TraitId } from '../types';
 import { adopted, clamp01 } from './common';
-import { believedPenalty, combineTools } from './detection';
-import { aiRdShare } from './incidents';
-import { containment } from './techniques';
-import { coverageOf, familyOf, instrumentStrength, instruments, ownedInstrument, programmeOf } from './instruments';
-import { controlProtocol, oversightGap, underControl } from './oversight';
-import { gapFactor } from '../core/traitInputs';
-import { oomOfLevel } from '../core/capScale';
-import { HUMAN_REVIEW_L } from '../../../data/v2/oversight';
+import { WORK_TYPES } from '../../../data/v2/workTypes';
+import { itemTerms, SLOT_USE } from './covert';
+import { BELIEF } from './safetyView';
+import { familyOf, ownedInstrument } from './instruments';
 import { methodMult, usesMethod } from './methods';
 import { againstOf } from '../core/traitInputs';
-import { OMEGA_KIND, OMEGA_RL_EXP, INOC_MULT, aiDataShare, missedExploit, policyOf, deploymentS8, kappaSucc, referenceBaseShares, runOmega } from './traits';
+import { OMEGA_KIND, OMEGA_RL_EXP, INOC_MULT, aiDataShare, missedExploit, policyOf, deploymentS8, kappaSucc, referenceBaseShares, runOmega, successorPull } from './traits';
 import { COT_S4, G_S5_0, K_GAO, K_S3, K_S5G, PREF_S1, RHO_REF, S5_AI, S5_LONG, S6_NARROW_HARMFUL, S7_BASE, S7_EVAL_ENV, S7_PER_BB, S9_PER_BB, LH_FULL, S8_FTE_REF, LH_ONSET, runTaskH, s9OfDetectors, hackShare, learnedHackingOf, optimisationPressure, prefShare, s7OfRl } from '../core/traitGraph';
-import { alignOf, aligned } from './align';
+import { alignOf } from './align';
 
 export type FamilyId = (typeof RISK_FAMILIES)[number]['id'];
 /** Where a signal's direct edge lands: one of the four risk families, or awareness (situational awareness has no family). */
@@ -202,22 +195,17 @@ export function versionPressure(s: GameStateV2, versionId: string): { run?: RunP
   return { base: baseOut };
 }
 
-// ───────── successor pull, believed (traits.ts successorPull with the player's beliefs) ─────────
+// ───────── successor pull, believed (traits.ts successorPull on the belief view) ─────────
 
 export interface SuccessorPartView {
   slot: CapSlot;
   versionId: string;
-  /** This work type's AI labour ÷ the lab's R&D labour (exact: Σ = aiRdShare). */
+  /** This work type's AI labour ÷ the lab's R&D labour, as measured (Σ = the measured AI share of R&D). */
   share: number;
-  /** Believed containment (control layer × best containment tool, believed strength at the measured level's OOM). */
+  /** The believed stop of successor steering on this work (the one stop function on BELIEF): blocked, caught and
+   *  oversight = 1 − (1 − block)(1 − caught). */
   block: number;
-  /** Believed chance monitors, human review and control-layer deferral catch successor steering. */
   caught: number;
-  /** Human review's catch on this model: HUMAN_REVIEW · (1 − r) × the monitor rule on its measured gap above L 10. */
-  human: number;
-  /** Control-layer multiplier on the misses (E6: 0.447 under control protocols, else 1). */
-  controlMiss: number;
-  /** 1 − (1 − block)(1 − caught). */
   oversight: number;
   /** κ at the believed SUCC estimate, and at its 90% band. */
   kappa: number;
@@ -227,65 +215,23 @@ export interface SuccessorPartView {
   omega: number;
   omegaBand: [number, number];
 }
-export interface SuccessorPullView { r: number; omega: number; omegaBand: [number, number]; parts: SuccessorPartView[]; humanReview: number }
+export interface SuccessorPullView { r: number; omega: number; omegaBand: [number, number]; parts: SuccessorPartView[] }
 
-const CAP_SLOTS: readonly CapSlot[] = ['SWE', 'EXP', 'IDEAS'];
-const MON_FAMILIES: ToolFamily[] = ['COT', 'WB'];
-
-/** Believed monitor catch on SUCC for fleet `v` (detection.ts monitoringCatch with believed strength at the measured
- *  OOM `x` and believed penalties at the measured level `L`). */
-function believedCatchSucc(s: GameStateV2, v: ModelVersion, x: number, L: number): number {
-  let miss = 1;
-  for (const fam of MON_FAMILIES) {
-    const items: { agenda: string; d: number }[] = [];
-    for (const t of instruments(s)) {
-      if (familyOf(t) !== fam) continue;
-      const cov = coverageOf(t, 'SUCC');
-      if (cov > 0) items.push({ agenda: programmeOf(t), d: cov * instrumentStrength(s, t, x, true) });
-    }
-    if (items.length) miss *= 1 - combineTools(items) * believedPenalty(s, aligned(s, v), 'SUCC', fam, L);
-  }
-  return clamp01((1 - miss) * (0.5 + 0.5 * fleetMonitor(s, v, 'SUCC', true)));
-}
-
-/** The successor pull a run finishing today would get, as the player can estimate it: per R&D work type, the model
- *  doing it, its share of the lab's R&D (exact), believed oversight and κ from the believed SUCC (with its band). */
+/** The successor pull a run finishing today would get, as the player can estimate it: traits.ts successorPull on the
+ *  belief view (measured labour, believed SUCC, believed stop), with κ's band from the SUCC belief. */
 export function successorPullView(s: GameStateV2): SuccessorPullView {
-  const w = workContext(s).slots;
-  let L = 0;
-  for (const k of CAP_SLOTS) L += Math.max(w[k].H, w[k].L);
-  const r = aiRdShare(s);
-  const parts: SuccessorPartView[] = [];
-  const out: SuccessorPullView = { r, omega: 0, omegaBand: [0, 0], parts, humanReview: (labReviewOn(s) ? reviewCatch(s) : 0) * (1 - r) };
-  if (L <= 1e-12) return out;
-  const tl = s.hidden.timeline; // the public level → OOM map (as catchRate); no hidden trait or capability
-  const controlMiss = underControl(s) ? controlProtocol(undefined, labControlSetting(s)).missMult : 1;
-  for (const k of CAP_SLOTS) {
-    const sl = w[k];
-    const v = sl.versionId ? versionById(s, sl.versionId) : undefined;
-    const share = (Math.max(sl.H, sl.L) - sl.H) / L;
-    if (!v || share <= 0) continue;
-    // E6's internalOversight(s, v, 'SUCC') (incidents.ts) read with the player's knowledge: measured level for the
-    // capability (OOM) and the human-review gap, believed tool strength, no hidden U-mode containment multiplier.
-    const Lv = measuredLOf(s, v).L;
-    const x = oomOfLevel(tl, Lv);
-    const dep = s.player.deployments.find((d) => d.channel === 'internal' && d.versionId === v.id && d.status !== 'withdrawn')
-      ?? s.player.deployments.find((d) => d.channel === 'internal' && d.status !== 'withdrawn');
-    const block = dep ? containment(s, x, controlOn(dep), true) : 0;
-    const mon = believedCatchSucc(s, v, x, Lv);
-    const human = (labReviewOn(s) ? reviewCatch(s) : 0) * (1 - r) * gapFactor(oversightGap(tl, Lv, HUMAN_REVIEW_L).oom);
-    const caught = clamp01(1 - (1 - mon) * (1 - human) * controlMiss);
-    const oversight = clamp01(1 - (1 - block) * (1 - caught));
+  const pull = successorPull(s, BELIEF);
+  const out: SuccessorPullView = { r: pull.r, omega: pull.omega, omegaBand: [0, 0], parts: [] };
+  for (const p of pull.parts) {
+    const v = versionById(s, p.versionId);
+    if (!v) continue;
+    const t = itemTerms(s, v, 'SUCCSTEER', p.share, WORK_TYPES[p.slot].H, { use: SLOT_USE[p.slot], view: BELIEF });
     const b = alignOf(s, v.id).beliefs.SUCC ?? { est: 0, sd: 0.35 };
-    const kappa = kappaSucc(b.est);
     const kappaBand: [number, number] = [kappaSucc(b.est - 1.64 * b.sd), kappaSucc(b.est + 1.64 * b.sd)];
-    const f = share * (1 - oversight);
-    parts.push({ slot: k, versionId: v.id, share, block, caught, human, controlMiss, oversight, kappa, kappaBand, succ: { est: b.est, sd: b.sd }, omega: kappa * f, omegaBand: [kappaBand[0] * f, kappaBand[1] * f] });
-  }
-  for (const p of parts) {
-    out.omega += p.omega;
-    out.omegaBand[0] += p.omegaBand[0];
-    out.omegaBand[1] += p.omegaBand[1];
+    const f = p.share * (1 - p.oversight);
+    out.parts.push({ slot: p.slot, versionId: p.versionId, share: p.share, block: t.block, caught: t.catch, oversight: p.oversight, kappa: p.kappa, kappaBand, succ: { est: b.est, sd: b.sd }, omega: p.omega, omegaBand: [kappaBand[0] * f, kappaBand[1] * f] });
+    out.omegaBand[0] += kappaBand[0] * f;
+    out.omegaBand[1] += kappaBand[1] * f;
   }
   return out;
 }

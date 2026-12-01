@@ -7,7 +7,7 @@
     ]
   },
   "cycles": {
-    "cycleFiles": 83,
+    "cycleFiles": 82,
     "mutualPairs": [
       "actors<->compute",
       "actors<->core",
@@ -117,7 +117,6 @@
       "src/engine/v2/models/runs.ts::planPretrain": 21,
       "src/engine/v2/models/runs.ts::planRl": 22,
       "src/engine/v2/models/runs.ts::planRun": 17,
-      "src/engine/v2/models/tree.ts::researchDay": 22,
       "src/engine/v2/models/treeActions.ts::capLines": 26,
       "src/engine/v2/models/treeActions.ts::safLines": 18,
       "src/engine/v2/npc/lab.ts::castOf": 21,
@@ -130,14 +129,13 @@
       "src/engine/v2/safety/findings.ts::applyEffects": 22,
       "src/engine/v2/safety/findings.ts::fireFinding": 38,
       "src/engine/v2/safety/footholdDetection.ts::removeFoothold": 17,
-      "src/engine/v2/safety/footholdDetection.ts::suspicionRate": 25,
+      "src/engine/v2/safety/footholdDetection.ts::suspicionRate": 21,
       "src/engine/v2/safety/framework.ts::refreshFramework": 24,
       "src/engine/v2/safety/incidents.ts::fireIncident": 19,
       "src/engine/v2/safety/incidents.ts::forEachIncidentSite": 16,
       "src/engine/v2/safety/investigations.ts::openInvestigation": 18,
       "src/engine/v2/safety/investigations.ts::resolveInvestigation": 53,
-      "src/engine/v2/safety/lineProjects.ts::safAllocation": 37,
-      "src/engine/v2/safety/lossRisk.ts::knownFootholds": 20,
+      "src/engine/v2/safety/lineProjects.ts::safAllocation": 35,
       "src/engine/v2/safety/packages.ts::applyFrameworkParts": 19,
       "src/engine/v2/safety/pressureView.ts::plannedPressure": 16,
       "src/engine/v2/safety/pressureView.ts::versionPressure": 21,
