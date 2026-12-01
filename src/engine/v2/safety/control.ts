@@ -21,11 +21,10 @@
 //   · an escaped copy acquires compute: size × 2 per 30 d · (Mis/0.4) · D_w · (1 − cyber defence), ≤ 16 copies;
 //   · a hidden compute reservation grows 1/60 of itself per day × its lineage's exposure × D_w, ≤ the agent pool;
 //   · a backdoor raises exfiltration odds: its reach bypasses weight security and containment (incidents.ts);
-//   · an escape goes unnoticed with P = 1 − C of the escaping model: a hidden copy (no alert, no hunt); its outbound
-//     traffic makes it suspected at 1/180 per day × WSL/5 (footholdDetection.ts).
+//   · an uncaught escape is a hidden copy (outcomes.ts); its outbound traffic gives it away at 1/180 per day × WSL/5 and
+//     starts the hunt (footholdDetection.ts).
 import { CONTROL } from '../../../data/v2/danger';
 import { actRow, type ActTerms } from './acts';
-import { hash32 } from '../core/rng';
 import { internalFleets } from '../departments/agents';
 import { bestPlayerVersion } from '../models/labs';
 import type { Foothold, GameStateV2, ModelVersion, SystemCtx } from '../types';
@@ -130,12 +129,6 @@ export function rogueCopy(s: GameStateV2): Foothold | undefined {
   if (s.player.milestoneDays[4] === undefined) return undefined; // RD-L05: the SAR milestone predicate (was λ ≥ 12)
   const thr = lossThreshold(s);
   return footholdsOf(s).find((f) => f.kind === 'exfiltratedCopy' && isActive(f) && f.size >= CONTROL.copyActs && copyExposure(s, f) > thr);
-}
-
-/** Does security notice an escape of model v today? P = the lab's control of v (hash draw; no named stream moves). */
-export function escapeNoticed(s: GameStateV2, v: ModelVersion, day: number): boolean {
-  const u = hash32(s.setup.seed, `control:escape:${v.id}:${day}`) / 4294967296;
-  return u < controlTerms(s, v).control;
 }
 
 // ───────────────────────────── the player's estimate ─────────────────────────────

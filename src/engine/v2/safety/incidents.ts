@@ -11,18 +11,16 @@
 // capability × opportunity per copy. Incidents are the main visible proxy of hidden traits: the player sees `apparent`
 // and severity; `trueSource` stays hidden.
 import { disclosureStep } from './responses';
-import { approvalPush, PUBLIC } from '../world/public';
-import { ACTS, drawSeverity, type ActId } from '../../../data/v2/danger';
-import { bestPlayerVersion } from '../models/labs';
+import { ACTS, type ActId } from '../../../data/v2/danger';
+import { bestPlayerVersion, internalVersion } from '../models/labs';
 import type { Deployment, EngineSystem, GameStateV2, Incident, ModelVersion, RngLike, SystemCtx, TraitId } from '../types';
-import { flagNum, newIncidentId, pushIncident, setFlag, versionById } from './common';
+import { versionById } from './common';
 import { internalFleets } from '../departments/agents';
-import { rollFleetCovert } from './covert';
+import { covertOutcome, rollFleetCovert } from './covert';
+import { covertDraw, landOutcome } from './outcomes';
 import { footholdsStep } from './footholdDetection';
 import { controlStep } from './control';
-import { lawsInForce } from '../../../data/v2/laws';
-import { trustPush, USGOV } from '../world/usgov';
-import { misuseActs, siteOf, siteStop, stopActOf, traitActs, usageOf, type ActTerms } from './acts';
+import { escapeTerms, misuseActs, siteOf, siteStop, stopActOf, traitActs, usageOf, type ActTerms } from './acts';
 import { TRUTH } from './safetyView';
 import { stopAt } from './stop';
 
@@ -62,40 +60,16 @@ export function catchOf(s: GameStateV2, d: Deployment, v: ModelVersion, row: Pic
   return stopAt(ps, stopActOf(t as ActId, t)).caught;
 }
 
-/** Days until a customer incident goes public (§3.5.10): 14–60 d; SB 53 ≤ 15 d, RAISE ≤ 3 d. */
-function publicTimer(s: GameStateV2, rng: RngLike): number {
-  let t = Math.round(rng.range(14, 60));
-  const law = lawsInForce(s);
-  if (law.sb53) t = Math.min(t, 15);
-  if (law.raise) t = Math.min(t, 3);
-  return Math.max(2, t);
-}
-
+/** One rolled act at a site (a product or an internal fleet): the watchers' catch roll decides caught or not, the
+ *  consequence is landed by kind (outcomes.ts). Oversight's catch factor (E5): inside the lab an act is seen only when
+ *  caught (monitors, tools, human review). R6: a product's monitor catches model-behaviour incidents before customers see
+ *  them; no monitor → no roll. J2 AG1: same-lineage monitors collude. Misuse has no watchers. */
 function fireIncident(s: GameStateV2, ctx: SystemCtx, rng: RngLike, v: ModelVersion, d: Deployment, row: HazardRow): void {
-  const internal = d.channel === 'internal';
-  const sev = drawSeverity(row, rng.float());
-  // Oversight's catch factor (E5): inside the lab an act is seen only when caught (monitors, tools, human review); the
-  // rest is silent harm. R6: a product's monitor catches model-behaviour incidents before customers see them; caught
-  // ones stay internal. No monitor → no roll (the pre-R6 behaviour). J2 AG1: same-lineage monitors collude.
-  if (internal && row.source !== 'misuse' && !rng.chance(catchOf(s, d, v, row))) {
-    setFlag(s, 'uncaughtInternal', flagNum(s, 'uncaughtInternal') + 1);
-    return;
-  }
-  const caught = !internal && row.source !== 'misuse' && !!d.monitorId && d.channel !== 'open' && rng.chance(catchOf(s, d, v, row));
-  const exposure: Incident['exposure'] = internal || caught ? 'internal' : d.channel === 'consumer' || d.channel === 'open' ? 'public' : 'customer';
-  const inc: Incident = {
-    id: newIncidentId(s), day: ctx.day, labId: 'player', versionId: v.id, deploymentId: d.id,
-    trueSource: row.source, apparent: row.apparent, severity: sev, exposure, status: 'open', responses: [],
-  };
-  if (exposure === 'customer') inc.publicTimerDays = publicTimer(s, rng);
-  pushIncident(s, inc);
-  const label = row.apparent === 'misuse' ? `${row.domain === 'BIO' ? 'Bio' : 'Cyber'} misuse` : `${row.apparent} incident`;
-  ctx.log('incident', `${label} (severity ${sev}) on ${v.name}, ${d.channel}${caught ? ': caught by its monitor before customers saw it' : ''}.`, sev, inc.id);
-  if (row.source === 'misuse' && sev === 5) {
-    setFlag(s, 'sev5MisuseDay', ctx.day);
-    setFlag(s, 'sev5MisuseKind', row.domain === 'BIO' ? 'bio' : 'cyber');
-    trustPush(s, ctx, USGOV.misuseSev5, 'Severe misuse of your model');
-  }
+  const uSev = rng.float();
+  const misuse = row.source === 'misuse';
+  const watched = !misuse && (d.channel === 'internal' || (!!d.monitorId && d.channel !== 'open'));
+  const outcome = watched && rng.chance(catchOf(s, d, v, row)) ? 'caught' : 'uncaught';
+  landOutcome(s, ctx, { kind: misuse ? 'misuse' : 'misbehaviour', outcome, v, d, apparent: row.apparent, source: row.source, sev: row.sev, uSev, domain: row.domain, rng });
 }
 
 /** Discovery odds of a covered-up incident (§3.9.3): insiders only, 0.1 (0.05 with a whistleblower channel, which
@@ -117,12 +91,12 @@ function tickTimers(s: GameStateV2, ctx: SystemCtx, rng: RngLike) {
     if (inc.status === 'covered') {
       if (rng.chance(coverUpDiscovery(s))) {
         inc.status = 'leaked';
-        approvalPush(s, ctx, PUBLIC.coverupExposed + PUBLIC.leakedPerSeverity * inc.severity, 'Cover-up exposed: the incident leaks');
+        inc.public = { day: ctx.day, how: 'exposed' };
         ctx.log('alert', `Cover-up exposed: the incident on ${versionById(s, inc.versionId)?.name ?? 'a model'} leaks.`, 4, inc.id);
       } else inc.status = 'resolved';
     } else {
       inc.status = 'leaked';
-      approvalPush(s, ctx, PUBLIC.leakedPerSeverity * inc.severity, 'An incident leaks');
+      inc.public = { day: ctx.day, how: 'leaked' };
       ctx.log('alert', `The incident on ${versionById(s, inc.versionId)?.name ?? 'a model'} goes public.`, Math.min(5, inc.severity + 1) as 1 | 2 | 3 | 4 | 5, inc.id);
     }
   }
@@ -138,6 +112,20 @@ export function deploymentRows(s: GameStateV2, d: Deployment, v: ModelVersion, u
 export interface DangerRow extends HazardRow { attempts: number; catch: number; oversight: number; rate: number }
 export function dangerOf(s: GameStateV2, d: Deployment, v: ModelVersion, usage: number): DangerRow[] {
   return siteTerms(s, d, v, usage, true).map((t) => ({ ...hazardOf(t), attempts: t.attempts, catch: t.catch, oversight: t.oversight, rate: t.rate }));
+}
+
+/** Escape (SR-03, CHOICES B2): the internal fleet's act of copying itself out, one hash draw a day (no named stream moves,
+ *  as the covert acts). Only while no escaped copy is known: caught → stopped in the act, uncaught → a hidden loose copy
+ *  (outcomes.ts). */
+export function rollEscape(s: GameStateV2, ctx: SystemCtx): void {
+  const v = internalVersion(s);
+  if (!v || s.player.security.loose) return;
+  const t0 = escapeTerms(s, v, TRUTH, false);
+  if (!t0 || t0.attempts <= 0) return;
+  const u = covertDraw(s, `EXFIL:${ctx.day}:${v.id}`);
+  if (!(u < t0.attempts)) return;
+  const t = escapeTerms(s, v)!;
+  landOutcome(s, ctx, { kind: 'escape', outcome: covertOutcome(t, u), v, apparent: t.apparent, sev: t.sev, uSev: 0 });
 }
 
 /** Every (deployment, model, usage) the incident system rolls today: products and open releases once, the internal
@@ -186,6 +174,8 @@ export const incidentsSystem: EngineSystem = {
     // E7: covert acts of the internal fleets against the lab (backdoors, hidden compute); hash draws, so the incident
     // stream above is unchanged.
     rollFleetCovert(s, ctx);
+    // SR-03: the internal fleet's escape attempt (moved from security: no named stream).
+    rollEscape(s, ctx);
     // E8: symptoms of hidden footholds (monitors, compute accounting, eval drift, model organisms); hash draws.
     footholdsStep(s, ctx);
     // E9: footholds grow once control is low; today's effective control (safety/control.ts).

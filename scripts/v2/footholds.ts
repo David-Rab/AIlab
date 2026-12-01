@@ -16,7 +16,13 @@ import { makeCtx } from '../../src/engine/v2/core/loop';
 import { ACTION_BY_ID } from '../../src/engine/v2/core/registry';
 import { deserialize, serialize } from '../../src/engine/v2/core/save';
 import { resetWorkContext } from '../../src/engine/v2/departments/workfit';
-import { securitySystem } from '../../src/engine/v2/security/security';
+import { escapeTerms } from '../../src/engine/v2/safety/acts';
+import { incidentsSystem, rollEscape } from '../../src/engine/v2/safety/incidents';
+import { landOutcome } from '../../src/engine/v2/safety/outcomes';
+import { readPublicIncidents } from '../../src/engine/v2/world/public';
+import { stepUsgov } from '../../src/engine/v2/world/usgov';
+import { EVENT_BY_ID } from '../../src/engine/v2/core/registry';
+import { internalVersion } from '../../src/engine/v2/models/labs';
 import { covertOutcome, covertRecord, internalFleetCompute, dayTerms, fleetCovertTerms, itemTerms, noteCovert, rollFleetCovert, safetySabotage, steerSuccessor } from '../../src/engine/v2/safety/covert';
 import { TRUTH } from '../../src/engine/v2/safety/safetyView';
 import { caseOdds, caseOnModel, footholdView, footholdsStep, removalPreview, suspicionRate } from '../../src/engine/v2/safety/footholdDetection';
@@ -25,7 +31,7 @@ import { fireFinding, revealFalse } from '../../src/engine/v2/safety/findings';
 import { resolveInvestigation, safetyReHeads } from '../../src/engine/v2/safety/investigations';
 import { resetSafAllocation, lineLabour } from '../../src/engine/v2/safety/lineProjects';
 import { pulledTraits, successorPull } from '../../src/engine/v2/safety/traits';
-import type { DomainId, Foothold, GameStateV2, Investigation, ModelVersion } from '../../src/engine/v2/types';
+import type { DomainId, Foothold, GameStateV2, Incident, Investigation, ModelVersion } from '../../src/engine/v2/types';
 import { FIXTURE_DIR, check, finish, setSafetyAgents } from './lib';
 import { alignOf } from '../../src/engine/v2/safety/align';
 
@@ -127,28 +133,112 @@ const uncaught = (s: GameStateV2, act: 'BACKDOOR' | 'HIDCOMP', v: ModelVersion, 
   }
 }
 {
-  // Exfiltration (security system, E25): the escaped copy is a located foothold; the hunt removes it, "went quiet" leaves it suspected.
+  // Escape (outcomes.ts, CHOICES B2): caught → stopped in the act (internal severity-5 incident, no copy); uncaught → a
+  // hidden loose copy that only its outbound traffic gives away, which starts the hunt (E25).
   const s = scheming(15);
   s.player.security.wsl = 1;
+  const v = internalVersion(s)!;
   const ctx = makeCtx(s);
-  let d = 0;
-  // The escape is a rare event (about 2000 days at the real rate): its odds forced, kappa x 1000 (as control.ts does).
+  const esc = (st: GameStateV2, outcome: 'caught' | 'uncaught') => landOutcome(st, makeCtx(st), { kind: 'escape', outcome, v, apparent: 'POWER', sev: 5, uSev: 0.5 });
+  const c = clone(s);
+  const nInc = c.player.safety.incidents.length;
+  esc(c, 'caught');
+  const ci = c.player.safety.incidents.slice(nInc);
+  check(ci.length === 1 && ci[0].severity === 5 && ci[0].exposure === 'internal' && footholdsOf(c).every((x) => x.kind !== 'exfiltratedCopy') && !c.player.security.loose && !c.events.requests.length,
+    'outcome: a caught escape is stopped in the act: one internal severity-5 incident, no copy, no hunt', `${ci.length} incident(s), sev ${ci[0]?.severity}`);
+  const u = clone(s);
+  const nU = u.player.safety.incidents.length;
+  esc(u, 'uncaught');
+  const cp = footholdsOf(u).filter((x) => x.kind === 'exfiltratedCopy');
+  check(cp.length === 1 && cp[0].status === 'hidden' && cp[0].size === 1 && !u.player.security.loose && u.player.safety.incidents.length === nU && !u.events.requests.length && !EVENT_BY_ID.get('E25')!.when(u),
+    'outcome: an uncaught escape is a hidden loose copy: no alert, no incident, no loose record, no hunt', cp[0] ? `${cp[0].id} ${cp[0].status}` : 'none');
+  // Noticed only through the outbound-traffic symptom: it locates the copy and starts the hunt (traffic rate forced).
+  const ct = FOOTHOLD.copyTrace;
+  FOOTHOLD.copyTrace = 1e6;
+  try { footholdsStep(u, makeCtx(u)); } finally { FOOTHOLD.copyTrace = ct; }
+  const hunt = EVENT_BY_ID.get('E25')!.when(u);
+  check(cp[0].status === 'detected' && u.player.security.loose?.versionId === v.id && !u.player.security.hunt && !!hunt, 'outcome: the outbound-traffic symptom locates the copy and starts the hunt (the E25 decision reads the loose record)', `${cp[0].status}, loose ${u.player.security.loose?.versionId}`);
+  u.player.security.hunt = 'loud';
+  check(!EVENT_BY_ID.get('E25')!.when(u), 'outcome: once a hunt is chosen the decision does not return');
+  // The roll: forced odds, each day lands exactly one of nothing / a stopped escape / a hidden copy (never a loose record).
   const kx = ACTS.EXFIL.kappa;
-  ACTS.EXFIL.kappa *= 1000;
-  try { while (d++ < 2000 && !s.player.security.loose) { s.time.day += 1; securitySystem.run(s, ctx); } } finally { ACTS.EXFIL.kappa = kx; }
-  // The escape that set `loose` (an earlier escape security did not notice is a hidden copy, E9: not this one).
-  const f = footholdsOf(s).find((x) => x.kind === 'exfiltratedCopy' && x.day === s.player.security.loose?.day);
-  check(!!s.player.security.loose && !!f && f.status === 'detected' && f.versionId === s.player.security.loose?.versionId, 'creation: an escape (the security system\'s exfiltration roll) leaves a located exfiltrated-copy foothold', f ? `after ${d} days: ${f.id}` : `none in ${d} days`);
-  const g = clone(s);
-  escapeResolved(s, s.time.day, 'captured');
+  ACTS.EXFIL.kappa *= 0.9 / escapeTerms(s, v, TRUTH, false)!.attempts; // about one attempt a day
+  let stopped = 0;
+  let hid = 0;
+  let bad = 0;
+  try {
+    for (let d = 0; d < 300 && (!stopped || !hid); d++) {
+      s.time.day += 1;
+      const i0 = s.player.safety.incidents.length;
+      const f0 = footholdsOf(s).length;
+      rollEscape(s, ctx);
+      const di = s.player.safety.incidents.length - i0;
+      const df = footholdsOf(s).length - f0;
+      if (di + df > 1 || s.player.security.loose) bad++;
+      stopped += di;
+      hid += df;
+    }
+  } finally { ACTS.EXFIL.kappa = kx; }
+  check(bad === 0 && stopped > 0 && hid > 0, 'outcome: the escape roll (safety\'s incident system, hash draws) lands a stopped escape or a hidden copy, one per roll', `${stopped} stopped, ${hid} hidden`);
+  check(!readFileSync(join(process.cwd(), 'src', 'engine', 'v2', 'security', 'security.ts'), 'utf8').includes('/safety/'), 'outcome: security/ imports nothing of safety/ (the escape roll moved into safety)');
+  const g = clone(u);
+  const f = footholdsOf(u).find((x) => x.kind === 'exfiltratedCopy')!;
+  escapeResolved(u, u.time.day, 'captured');
   escapeResolved(g, g.time.day, 'quiet');
-  check(f?.status === 'removed' && footholdsOf(g).find((x) => x.id === f.id)?.status === 'suspected', 'creation: the hunt removes the copy; a copy that went quiet stays suspected (location unknown)');
-  if (f) {
+  check(f.status === 'removed' && footholdsOf(g).find((x) => x.id === f.id)?.status === 'suspected', 'creation: the hunt removes the copy; a copy that went quiet stays suspected (location unknown)');
+  {
     const h = clone(g);
     const ff = footholdsOf(h).find((x) => x.kind === 'exfiltratedCopy')!;
     ff.status = 'detected';
     check(!!ACTION_BY_ID.get('safety.respond') && (ACTION_BY_ID.get('safety.respond')!.apply(h, makeCtx(h), { kind: 'removeFoothold', footholdId: ff.id }), ff.status === 'detected'), 'removal: an escaped copy cannot be removed from the Respond menu (outside the lab: the hunt)');
   }
+}
+
+{
+  // The other kinds (misbehaviour, misuse, covert day): each outcome lands its consequence; the world reads public incidents.
+  const s = scheming(12);
+  const v = internalVersion(s)!;
+  const internal = s.player.deployments.find((d) => d.channel === 'internal')!;
+  const product = (ch: 'consumer' | 'api') => ({ ...internal, id: `T-${ch}`, channel: ch, monitorId: undefined }) as typeof internal;
+  const land = (st: GameStateV2, kind: 'misbehaviour' | 'misuse', outcome: 'caught' | 'uncaught', d: typeof internal, sev = 3) => {
+    const ctx = makeCtx(st);
+    return landOutcome(st, ctx, { kind, outcome, v, d, apparent: kind === 'misuse' ? 'misuse' : 'SCHEME', source: kind === 'misuse' ? 'misuse' : 'SCHEME', sev, uSev: 0, domain: 'BIO', rng: ctx.rng('incidents') });
+  };
+  const a = clone(s);
+  const unseen0 = Number(a.flags['ws2.uncaughtInternal'] ?? 0);
+  const none = land(a, 'misbehaviour', 'uncaught', internal);
+  check(!none && Number(a.flags['ws2.uncaughtInternal'] ?? 0) === unseen0 + 1, 'outcome: uncaught misbehaviour inside the lab leaves no incident (counted, hidden)');
+  const cau = land(a, 'misbehaviour', 'caught', product('api')) as Incident;
+  check(cau.exposure === 'internal' && cau.publicTimerDays === undefined, 'outcome: caught misbehaviour on a product is an internal incident (the monitor saw it before customers)');
+  const cus = land(a, 'misbehaviour', 'uncaught', product('api')) as Incident;
+  check(cus.exposure === 'customer' && (cus.publicTimerDays ?? 0) >= 2, 'outcome: uncaught misbehaviour on an API product is a customer incident with a public timer', `timer ${cus.publicTimerDays} d`);
+  const pub = land(a, 'misbehaviour', 'uncaught', product('consumer')) as Incident;
+  check(pub.exposure === 'public' && pub.publicTimerDays === undefined, 'outcome: uncaught misbehaviour on Chat is public at once');
+  // Misuse severity 5: the flag, and the US government's trust (usgov.ts reads the incident; safety pushes nothing).
+  const m = clone(s);
+  const trust0 = m.usgov.trust;
+  const mi = land(m, 'misuse', 'uncaught', product('api'), 5) as Incident;
+  check(mi.severity === 5 && m.usgov.trust === trust0 && m.flags['ws2.sev5MisuseKind'] === 'bio', 'outcome: severe misuse lands a customer incident and the flag; safety itself moves no trust');
+  stepUsgov(m, makeCtx(m));
+  check(m.usgov.trust < trust0, 'world: the US government reads today\'s severity-5 misuse incident and trust falls', `${trust0.toFixed(2)} → ${m.usgov.trust.toFixed(2)}`);
+  // Leaks and disclosures: safety marks the incident public; the world moves approval once.
+  const w = clone(s);
+  const inc = land(w, 'misbehaviour', 'uncaught', product('api'), 2) as Incident;
+  const appr0 = w.public.approval;
+  inc.publicTimerDays = 1;
+  inc.disclose = 'no';
+  incidentsSystem.run(w, makeCtx(w));
+  check(inc.status === 'leaked' && inc.public?.how === 'leaked' && w.public.approval === appr0, 'world: a leaking incident is marked public by safety and approval has not moved yet');
+  readPublicIncidents(w, makeCtx(w));
+  const appr1 = w.public.approval;
+  readPublicIncidents(w, makeCtx(w));
+  check(appr1 < appr0 && w.public.approval === appr1, 'world: the world reads the public incident once and approval falls', `${appr0.toFixed(2)} → ${appr1.toFixed(2)}`);
+  // Covert, day: caught → an internal incident; uncaught → a foothold (the creation checks above cover each kind).
+  const cv = clone(s);
+  const n0 = cv.player.safety.incidents.length;
+  noteCovert(cv, makeCtx(cv), v, dayTerms(cv, v, 'BACKDOOR', 1), 'caught', 0.3);
+  const bd = noteCovert(cv, makeCtx(cv), v, dayTerms(cv, v, 'BACKDOOR', 1), 'uncaught', 0.3);
+  check(cv.player.safety.incidents.length === n0 + 1 && bd?.kind === 'backdoor', 'outcome: a caught covert day act is an internal incident, an uncaught one a foothold');
 }
 
 // ───────────── effects ─────────────

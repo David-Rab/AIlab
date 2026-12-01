@@ -626,16 +626,15 @@ export const MECHANISMS: Mechanism[] = [
   },
   {
     id: 'exfil', label: 'Capable schemers can escape', cadence: 'daily',
-    what: 'Daily escape odds from power-seeking and scheming, CYBER level, the fleet\'s opportunity, weight security and containment; a noticed escape starts the hunt, an unnoticed one is a hidden foothold.',
+    what: 'Daily escape odds from power-seeking and scheming, CYBER level, the fleet\'s opportunity, weight security and containment; a caught escape is stopped in the act, an uncaught one is a hidden loose copy whose outbound traffic starts the hunt.',
     inputs: ['traits', 'domainLevels', 'wsl', 'oversight'], outputs: ['escape', 'footholds'],
-    spec: 'design/V2-SPEC.md §3.5.10 (exfiltration); design/MODEL-V3.md §11.4', code: `${E}safety/incidents.ts:exfiltrationHazard; ${E}security/security.ts:securitySystem; ${E}safety/control.ts:escapeNoticed`,
+    spec: 'design/V2-SPEC.md §3.5.10 (exfiltration); design/MODEL-V3.md §11.4', code: `${E}safety/acts.ts:exfiltrationHazard; ${E}safety/incidents.ts:rollEscape; ${E}safety/outcomes.ts:landOutcome`,
   },
   {
     id: 'leaks', label: 'Incidents reach the public', cadence: 'daily',
     what: 'The disclosure policy and reporting laws decide what is disclosed; an undisclosed customer incident leaks when its public timer ends, a cover-up may be exposed; each moves approval.',
     inputs: ['incidents', 'chDisclosure', 'laws'], outputs: ['publicIncidents', 'approval'],
-    spec: 'design/V2-SPEC.md §3.5.10 (detection and exposure); design/world/OUTSIDE-WORLD.md §8.1, §6.3', code: `${E}safety/responses.ts:disclosureStep / discloseIncident; ${E}safety/incidents.ts:tickTimers`,
-    note: 'The lab pushes the public\'s approval directly (approvalPush); under the INPUT-REVIEW principle the public would apply it.',
+    spec: 'design/V2-SPEC.md §3.5.10 (detection and exposure); design/world/OUTSIDE-WORLD.md §8.1, §6.3', code: `${E}safety/responses.ts:disclosureStep / discloseIncident; ${E}safety/incidents.ts:tickTimers; ${E}world/public.ts:readPublicIncidents`,
   },
   {
     id: 'responses', label: 'Responses patch, retrain or restrict', cadence: 'on action',

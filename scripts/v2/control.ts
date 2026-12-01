@@ -2,14 +2,14 @@
 // Guards: E9 control (falls with footholds and the gap, recovery, E15 believed control reads no hidden truth, endings resolve). Cost: ~30 ticks, 2 fixtures x few, ~25 CPU-s (endings: ~7 newGame). Tier: quick, full.
 //   Effective control C = 1 − E, exposure E = Mis · (1 − O_eff) · (1 + F): it falls with undetected footholds and the
 //   capability gap and recovers with removal and oversight; footholds grow once control is low (escaped copies acquire
-//   compute, hidden compute launches more jobs, a backdoor raises exfiltration odds, an escape can go unnoticed); loss of
+//   compute, hidden compute launches more jobs, a backdoor raises exfiltration odds); loss of
 //   control comes only from the process (E above the world's tolerance θ_w = doomThreshold + ε_w while the AI can act),
 //   never from a roll; a lab with strong oversight and no footholds keeps control through ASI; difficulty shifts the
 //   threshold; the endings still resolve.
 import { setControl, controlOn } from '../../src/engine/v2/safety/safeguards';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { ACTS, CONTROL } from '../../src/data/v2/danger';
+import { CONTROL } from '../../src/data/v2/danger';
 import { LEVEL_KNOTS } from '../../src/data/v2/calibration';
 import { TRAIT_IDS, TRAIT_START } from '../../src/data/v2/traits';
 import { defaultSetupV2, newGame } from '../../src/engine/v2/core/init';
@@ -19,14 +19,13 @@ import { resetWorkContext } from '../../src/engine/v2/departments/workfit';
 import { resolveAsi } from '../../src/engine/v2/endings/epilogue';
 import { bestPlayerVersion, internalVersion } from '../../src/engine/v2/models/labs';
 import {
-  asiControl, controlStep, controlTerms, controlThreshold, controlView, copyExposure, copyGrowthRate, escapeNoticed, labControl, lossThreshold, rogueCopy,
+  asiControl, controlStep, controlTerms, controlThreshold, controlView, copyExposure, copyGrowthRate, labControl, lossThreshold, rogueCopy,
 } from '../../src/engine/v2/safety/control';
 import { footholdFromEscape, footholdsOf, lineageOf } from '../../src/engine/v2/safety/footholds';
 import { controlDangerDelta, controlReadout } from '../../src/engine/v2/safety/dangerView';
 import { applyResponse } from '../../src/engine/v2/safety/responses';
 import { ACTION_BY_ID } from '../../src/engine/v2/core/registry';
 import { exfiltrationHazard } from '../../src/engine/v2/safety/acts';
-import { securitySystem } from '../../src/engine/v2/security/security';
 import { misalignment } from '../../src/engine/v2/core/traitGraph';
 import { gOfLevel } from '../../src/engine/v2/core/capScale';
 import { toleranceNoiseOf } from '../../src/engine/v2/world/hidden';
@@ -191,35 +190,6 @@ for (const fx of ['day400.json', 'day900.json']) {
   plant(x, 'backdoor', xv, 0.5);
   const p1 = exfiltrationHazard(x);
   check(p0 > 0 && p1 > p0 * 1.2, 'growth: a backdoor raises the exfiltration hazard (reach bypasses weight security and containment)', `${p0.toExponential(2)} → ${p1.toExponential(2)} per day`);
-  // Unnoticed escape: security notices with P = C (hash draws over many days).
-  const u = lab(12);
-  const uv = routine(u);
-  const cu = controlTerms(u, uv).control;
-  let seen = 0;
-  const N = 4000;
-  for (let d = 0; d < N; d++) if (escapeNoticed(u, uv, d)) seen++;
-  check(Math.abs(seen / N - cu) < 0.03, 'growth: an escape goes unnoticed with P = 1 − C (a hidden copy: no alert, no hunt)', `noticed ${f3(seen / N)} vs C ${f3(cu)}`);
-  // Integration: the security system books an unnoticed escape as a hidden copy (no loose record, no E25).
-  // (κ × 1000 so escapes happen every few days; restored after.)
-  const w = lab(14);
-  for (const y of w.player.models.versions) alignOf(w, y.id).traitsTrue = { ...alignOf(w, y.id).traitsTrue, SCHEME: 0.7, POWER: 0.7, AF: 0.5, SUCC: 0.5 };
-  const kappa = ACTS.EXFIL.kappa;
-  ACTS.EXFIL.kappa *= 1000;
-  let hidden = 0;
-  let loud = 0;
-  for (let k = 0; k < 400 && (hidden === 0 || loud === 0); k++) {
-    w.time.day += 1;
-    const before = footholdsOf(w).length;
-    securitySystem.run(w, makeCtx(w));
-    for (const f of footholdsOf(w).slice(before)) {
-      if (f.kind !== 'exfiltratedCopy') continue;
-      if (f.status === 'hidden' && !w.player.security.loose) hidden++;
-      if (f.status === 'detected' && w.player.security.loose?.day === w.time.day) loud++;
-    }
-    delete w.player.security.loose;
-  }
-  ACTS.EXFIL.kappa = kappa;
-  check(hidden > 0 && loud > 0, 'growth: escapes split into noticed (located, the hunt) and unnoticed (hidden, no alert) copies', `${loud} noticed, ${hidden} unnoticed`);
 }
 
 // ───────────── loss of control only through the process ─────────────
