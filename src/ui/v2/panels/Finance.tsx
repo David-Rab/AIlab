@@ -4,7 +4,7 @@
 // live in the top strip (L0) and are never repeated here.
 import { useState, type ReactNode } from 'react';
 import {
-  actionView, conditionWords, dealControlAfter, followOnTerms, holdingsOf, partnerTerms, dependence, divisionView, interestWord, issueControlAfter, partnerOwed, rescuePartner, followOnBlocker, interestWords, partnerInterest, dealCutProjections, distributionProjection, type CutProjection, partnerStakeAfter, partnerStakeAll, dateOf, dayOfQuarter, dealWith, debtHeadroom, leadEstimate, partnerCosts, partnerOffers, partnersNow, termsEquity, type PartnerChoice, debtRatePct, fmtDate, fmtMonth, incidentBoardHit, interestPerYear, ledgerDue, leaseRate, liveLedger, newDebtRatePct, ratingTerms,
+  actionCheck, conditionWords, dealControlAfter, followOnTerms, holdingsOf, partnerTerms, dependence, divisionView, interestWord, issueControlAfter, partnerOwed, rescuePartner, followOnBlocker, interestWords, partnerInterest, dealCutProjections, distributionProjection, type CutProjection, partnerStakeAfter, partnerStakeAll, dateOf, dayOfQuarter, dealWith, debtHeadroom, leadEstimate, partnerCosts, partnerOffers, partnersNow, termsEquity, type PartnerChoice, debtRatePct, fmtDate, fmtMonth, incidentBoardHit, interestPerYear, ledgerDue, leaseRate, liveLedger, newDebtRatePct, ratingTerms,
   payrollOf, qOf, runwayOf, totalDebt, RUNWAY_CAP,
   describeTarget, fmtMetric, isListed, LARGE_ROUND, roundSplit, makeThesis, MILESTONES, PITCH, PITCHES, pitchAvailable, PROMISE_RESULT, promiseDeadline, raiseQuote, raiseTerms, trendOf,
   BC_ANCHOR, BC_CLEAR, BC_REVERT_Q, BC_WARN, canonicalKey, CRITICS, criticsSide, OUSTER, INCIDENT_BC, INCIDENT_BC_CAP_Q, MOOD_BASE, MOOD_LABEL, MOOD_SOURCE_OF, MOOD_SOURCES, MOOD_WEIGHTS, moodWeight,
@@ -256,7 +256,7 @@ function RaiseCard({ s }: { s: GameStateV2 }) {
   const due = promiseDeadline(s, close);
   const typeOpts = MILESTONES.map((m) => { const t = trendOf(s, m); return { v: m, label: MILESTONE_UI[m].label, ...(t.blocked ? { locked: t.blocked } : {}) }; });
   const pitchOpts = PITCHES.map((p) => { const ok = pitchAvailable(s, p); return { v: p, label: `${p[0].toUpperCase()}${p.slice(1)} ×${PITCH[p].price}`, ...(ok !== true ? { locked: ok } : {}) }; });
-  const ipoView = actionView(s, 'fin.ipo', { dualClass: dual });
+  const ipoView = actionCheck(s, 'fin.ipo');
   const ipoControl = isListed(s) ? undefined : issueControlAfter(s, raiseQuote(s, Number.POSITIVE_INFINITY, { ipo: true }).dilution, 'public', dual || !!f.dualClass);
   const rescueWho = f.state === 'distress' ? rescuePartner(s) : undefined;
   const rescueControl = rescueWho ? dealControlAfter(s, partnerTerms(s, rescueWho, { rescue: true })) : undefined;

@@ -42,10 +42,10 @@ export const actionDef = (id: string): ActionDef | undefined => REG_ACTION_BY_ID
 export const eventDef = (id: string): EventDefV2 | undefined => REG_EVENT_BY_ID.get(id);
 
 export interface ActionView { id: string; title: string; ok: true | string; costs: CostLine[]; gains: CostLine[]; exposure: CostLine[] }
-/** Availability plus cost/gain/exposure preview of an action with `params` (never throws). */
-export function actionView(s: GameStateV2, id: string, params: Record<string, number | string | boolean> = {}): ActionView {
+/** Title and availability of an action (cheap: never runs the preview; never throws). */
+export function actionCheck(s: GameStateV2, id: string): Pick<ActionView, 'id' | 'title' | 'ok'> {
   const a = REG_ACTION_BY_ID.get(id);
-  if (!a) return { id, title: id, ok: 'unknown action', costs: [], gains: [], exposure: [] };
+  if (!a) return { id, title: id, ok: 'unknown action' };
   let ok: true | string;
   if (s.ending) ok = GAME_OVER;
   else try {
@@ -54,10 +54,18 @@ export function actionView(s: GameStateV2, id: string, params: Record<string, nu
   } catch (e) {
     ok = e instanceof Error ? e.message : 'Unavailable';
   }
+  return { id, title: a.title, ok };
+}
+/** Availability plus cost/gain/exposure preview of an action with `params` (never throws). The preview can be a
+ *  full year-ahead calculation: callers that only need the title and availability use `actionCheck`. */
+export function actionView(s: GameStateV2, id: string, params: Record<string, number | string | boolean> = {}): ActionView {
+  const c = actionCheck(s, id);
+  const a = REG_ACTION_BY_ID.get(id);
+  if (!a) return { ...c, costs: [], gains: [], exposure: [] };
   try {
-    return { id, title: a.title, ok, ...a.preview(s, params) };
+    return { ...c, ...a.preview(s, params) };
   } catch {
-    return { id, title: a.title, ok, costs: [], gains: [], exposure: [] };
+    return { ...c, costs: [], gains: [], exposure: [] };
   }
 }
 

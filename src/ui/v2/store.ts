@@ -48,6 +48,8 @@ class StoreV2 {
   lastSpeed = 2;
   ff: FfTarget | undefined;
   version = 0;
+  /** Counts moves that change the game outside a tick (actions, decisions, new or loaded games): memos of previews key on it. */
+  changes = 0;
   panel = 'overview';
   /** After the ending: the end screen ('ending') or the game panels, read-only with time frozen ('world'). */
   endView: 'ending' | 'world' = 'ending';
@@ -105,6 +107,7 @@ class StoreV2 {
 
   start(setup: SetupV2) {
     this.state = newGame(setup);
+    this.changes++;
     this.enter();
   }
 
@@ -170,6 +173,7 @@ class StoreV2 {
   importJson(json: string): string | undefined {
     try {
       this.state = deserialize(json);
+      this.changes++;
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       this.say(`Load failed: ${msg}`, 'neg');
@@ -316,6 +320,7 @@ class StoreV2 {
     const log = this.state.log;
     const lastBefore = log[log.length - 1];
     const err = engineAct(this.state, id, params);
+    this.changes++;
     this.needsOn = undefined;
     if (err) {
       this.say(err, 'neg');
@@ -329,6 +334,7 @@ class StoreV2 {
   resolve(instance: string, choice: number): string | undefined {
     if (!this.state) return 'No game';
     const err = engineResolve(this.state, instance, choice);
+    this.changes++;
     this.needsOn = undefined;
     if (err) this.say(err, 'neg');
     if (!err && this.modal === instance) this.modal = undefined;
