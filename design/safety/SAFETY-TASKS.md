@@ -17,7 +17,7 @@ schema, no migrations); architecture brief paragraph (ARCHITECTURE.md "For agent
 
 | ID | Task | Model | Status |
 |---|---|---|---|
-| S0a | Capability scale (level ↔ G, V0, horizon growth, domain levels; safety's OOM ↔ level) moved to a shared basic below models and safety; fixtures byte-identical | Sonnet high | |
+| S0a | Capability scale (level ↔ G, V0, horizon growth, domain levels; safety's OOM ↔ level) moved to a shared basic below models and safety; fixtures byte-identical | Sonnet high | **merged** (core/capScale.ts; domainsOf, h50Of stay in models: not pure); cycle files 90 → 85, baseline locked |
 | S0b | Delete the 7 "unused" safety readouts | Sonnet medium | **dropped**: premise wrong (they feed `safetyView`; the UI reads 4 of its 13 fields). Folded into M12: trim `safetyView` to sightLimit, validation, findings, framework and delete lineBadges, techniqueRows, incidentRows, uModeCards, beliefView, lineRows/safetyUtilisation if then unused |
 
 ## Phase 1: specs (design, read-only on code)

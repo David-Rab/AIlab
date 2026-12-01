@@ -7,7 +7,7 @@
     ]
   },
   "cycles": {
-    "cycleFiles": 90,
+    "cycleFiles": 85,
     "mutualPairs": [
       "actors<->compute",
       "actors<->core",
