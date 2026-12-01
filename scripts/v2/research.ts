@@ -93,7 +93,7 @@ const act = (s: GameStateV2, id: string, p: Record<string, string | number | boo
 
 // ---------- R2 unlock projects run the candidate lifecycle (SPEC-RESEARCH §2.1): approaches, binary adoption ----------
 // Constructed cases: stepProject called directly on a built state with fixed inputs (no played games). The node is a copy of
-// scienceData with its odds set (1: every direction works; 0: none can), so the per-world draw is the case's, not the seed's.
+// multimodal with its odds set (1: every direction works; 0: none can), so the per-world draw is the case's, not the seed's.
 const REF_FLOP = C_UNIT_FLOP_PER_DAY;
 /** Engineers (team-equivalents) at which the experiment CES at one unit of compute does one team-month per 30 days. */
 const refRe = (s: GameStateV2): number => {
@@ -125,10 +125,10 @@ function runUnlock(s: GameStateV2, n: TreeNodeDef, maxDays: number): { days: num
 }
 {
   const unlocks = Object.values(TREE_BY_ID).filter((n) => isUnlockProject(n));
-  check(unlocks.length === 19 && unlocks.every((n) => !hasTypedEffect(n) && n.kind !== 'line') && !isUnlockProject(TREE_BY_ID.elastic), 'R2 unlock projects are the ideas / axes without a typed effect (19 nodes)', `${unlocks.length}: ${unlocks.map((n) => n.id).slice(0, 12).join(', ')}…`);
+  check(unlocks.length === 18 && unlocks.every((n) => !hasTypedEffect(n) && n.kind !== 'line') && !isUnlockProject(TREE_BY_ID.elastic), 'R2 unlock projects are the ideas / axes without a typed effect (18 nodes)', `${unlocks.length}: ${unlocks.map((n) => n.id).slice(0, 12).join(', ')}…`);
   check(Math.abs(experimentRate(mk(7), { speed: 1 }, refRe(mk(7)), REF_FLOP) * 30 - 1) < 1e-6, 'R2 reference inputs: engineers and compute that do one team-month per 30 days exist', `${refRe(mk(7)).toFixed(3)} team-equivalents`);
   // (a) odds 1 and a first pair of approaches that work: one clean pass takes the node's effortTM, then the lever is built in.
-  const base = TREE_BY_ID.scienceData;
+  const base = TREE_BY_ID.multimodal;
   const n1: TreeNodeDef = { ...base, odds: 1 };
   let seed = 0;
   let s = mk(7);

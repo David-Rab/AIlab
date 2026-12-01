@@ -100,7 +100,9 @@ export function lineLabourMult(s: GameStateV2, ag: AgendaId, truth = true): { id
   return { ideas: l.ideas, exp: l.exp };
 }
 
-const SAFETY_PROJECTS = Object.values(PROJECT_BY_ID).filter((n) => isSafetyProject(n));
+/** The safety projects in tree order, built on first use (not at load: models/research.ts may still be loading in an import cycle). */
+let safetyProjects: TreeNodeDef[] | undefined;
+const SAFETY_PROJECTS = () => (safetyProjects ??= Object.values(PROJECT_BY_ID).filter((n) => isSafetyProject(n)));
 
 /** Safety projects in a test stage, in their programmes' priority order (ranked programmes first, then tree order; R4: a
  *  project in tests keeps its engineers after its scientists have moved on to the programme's next project; ideation takes
@@ -108,7 +110,7 @@ const SAFETY_PROJECTS = Object.values(PROJECT_BY_ID).filter((n) => isSafetyProje
 function experimenting(s: GameStateV2, extra?: string): string[] {
   const order = s.player.research.programmeOrder;
   const rank = (n: TreeNodeDef) => { const i = order.indexOf(n.agenda as AgendaId); return i < 0 ? Infinity : i; };
-  return SAFETY_PROJECTS
+  return SAFETY_PROJECTS()
     .filter((n) => n.id === extra || (s.player.tree[n.id]?.status === 'researching' && !!s.player.tree[n.id]?.cap?.test))
     .sort((a, b) => rank(a) - rank(b))
     .map((n) => n.id);

@@ -339,9 +339,16 @@ export function unrankProgramme(s: GameStateV2, ag: ProgrammeId): string | undef
 }
 
 const PROGRAMME_BY_ID = Object.fromEntries(PROGRAMMES.map((p) => [p.id, p]));
-/** Each programme's ideas in tree order (★ nodes are known to every lab). */
-const PROGRAMME_NODES: Record<string, TreeNodeDef[]> = {};
-for (const n of TREE) if (isSafetyProject(n)) (PROGRAMME_NODES[n.agenda as string] ??= []).push(n);
+let programmeNodes: Record<string, TreeNodeDef[]> | undefined;
+/** Each programme's ideas in tree order (★ nodes are known to every lab); built on first use, not at load (models/research.ts
+ *  may still be loading in an import cycle). */
+function programmeNodesOf(ag: ProgrammeId): TreeNodeDef[] {
+  if (!programmeNodes) {
+    programmeNodes = {};
+    for (const n of TREE) if (isSafetyProject(n)) (programmeNodes[n.agenda as string] ??= []).push(n);
+  }
+  return programmeNodes[ag] ?? [];
+}
 
 /** An item of the programme the lab owns (the one a version project improves), or undefined. */
 const mainItem = (s: GameStateV2, ag: ProgrammeId) => programmeMainItem(ag, (id) => !!s.player.safety.items[id] || !!s.player.safety.techniques[id]?.unlocked);
@@ -351,7 +358,7 @@ const mainItem = (s: GameStateV2, ag: ProgrammeId) => programmeMainItem(ag, (id)
 export function programmeProjects(s: GameStateV2, ag: ProgrammeId): string[] {
   const open: string[] = [];
   const retries: string[] = [];
-  for (const n of PROGRAMME_NODES[ag] ?? []) {
+  for (const n of programmeNodesOf(ag)) {
     if (nodeKnown(s, n.id) || projectReady(s, n.id) !== true) continue;
     (s.player.tree[n.id]?.status === 'failed' ? retries : open).push(n.id);
   }
@@ -434,9 +441,11 @@ export function safIdleFlag(s: GameStateV2): string | undefined {
   return `${idle.length} safety team${idle.length === 1 ? '' : 's'} idle: ${(idle[0].why ?? 'Idle').replace(/^Idle: /, '')}`;
 }
 
+let safetyProjectIds: string[] | undefined;
+/** The safety projects' ids, built on first use (not at load: models/research.ts may still be loading in an import cycle). */
+const SAFETY_PROJECT_IDS = () => (safetyProjectIds ??= Object.values(PROJECT_BY_ID).filter((n) => isSafetyProject(n)).map((n) => n.id));
 /** Safety projects the lifecycle runs today: those with scientists on them or in progress (in tests without scientists). */
-const SAFETY_PROJECT_IDS = Object.values(PROJECT_BY_ID).filter((n) => isSafetyProject(n)).map((n) => n.id);
-const safRunning = (s: GameStateV2): string[] => SAFETY_PROJECT_IDS.filter((id) => {
+const safRunning = (s: GameStateV2): string[] => SAFETY_PROJECT_IDS().filter((id) => {
   const ts = s.player.tree[id];
   if (ts?.status === 'known' || ts?.status === 'failed' || ts?.cap?.stage === 'failed') return false;
   return !!ts?.cap?.test || projectCapacity(s, id) > 0;
@@ -453,7 +462,7 @@ function safetyDay(s: GameStateV2, ctx: SystemCtx) {
   resetSafAllocation(s);
   const salloc = safAllocation(s);
   const before = safTargets(s).ready.join(',');
-  const ids = SAFETY_PROJECT_IDS.filter((id) => projectCapacity(s, id) > 0 && projectReady(s, id) === true);
+  const ids = SAFETY_PROJECT_IDS().filter((id) => projectCapacity(s, id) > 0 && projectReady(s, id) === true);
   for (const id of ids) {
     const st = (p.tree[id] ??= { status: 'researching', progress: 0, attempts: 1 });
     let tm = 0;
