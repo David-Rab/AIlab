@@ -18,7 +18,6 @@ import type { CaseChange, GameStateV2, Incident, Investigation, ModelVersion, Ow
 import { clamp01, flag, versionById } from './common';
 import { versionOom } from './oversight';
 import { combineTools, familyPenalty, takeReading, withEvidence } from './detection';
-import { revealFalse } from './findings';
 import { coverageOf, familyOf, instrumentName, instrumentStrength, instruments, itemDef, ownedInstrument, programmeOf } from './instruments';
 import { discoverUMode, isDiscovered } from './umodes';
 import { caseThreat, safetySabotage } from './covert';
@@ -306,14 +305,6 @@ export function resolveInvestigation(s: GameStateV2, ctx: SystemCtx, inv: Invest
   // finds nothing.
   const fhBefore = located(s);
   if (!corrupted) caseOnModel(s, ctx, v, traits, c, inv.id, `a case on ${v.name}`);
-  // Independent-family cross-check exposes rigged instruments used in the case (§3.5.3; until R6).
-  const exposed: string[] = [];
-  for (const t of tools) {
-    if (t.rigged && [...fams].some((f) => f !== familyOf(t))) {
-      revealFalse(s, ctx, t.id);
-      exposed.push(instrumentName(t));
-    }
-  }
   // SR-17: the verdict says what changed: believed values only (the case's opening beliefs → now) and the evidence
   // the case added. Nothing here reads the truth beyond what the evidence already put into beliefs.
   detail.changes = caseChanges(s, inv, v);
@@ -323,7 +314,6 @@ export function resolveInvestigation(s: GameStateV2, ctx: SystemCtx, inv: Invest
   if (outcome === 'discovery' && uMode) ev.push(`failure mode found: ${UMODE_BY_ID[uMode]?.name ?? uMode}`);
   const fh = located(s) - fhBefore;
   if (fh > 0) ev.push(`${fh} foothold${fh === 1 ? '' : 's'} located or suspected`);
-  for (const n of exposed) ev.push(`instrument shown false by an independent family: ${n}`);
   if (!ev.length) ev.push('no new evidence');
   detail.evidence = ev;
   const pc = (x: number) => `${Math.round(Math.max(0, Math.min(1, x)) * 100)}%`;

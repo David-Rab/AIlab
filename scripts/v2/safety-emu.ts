@@ -101,9 +101,8 @@ export const REF_HALF_STAFF: BotPolicy = {
  *  internal model reasons in neuralese (cot 'latent': AI 2027's Agent-3/4; S5's opaque-reasoning check). */
 /** SAFMECH: uLo / uHi = believed U's 80% range (understandingBand: the lab's posterior spread).
  *  M11 (S5's restated sabotage check): uTrue = true U (trueUnderstanding), so believed − true U is the overconfidence;
- *  rigged = rigged tools still in use (F49 FALSE techniques not yet exposed: falseValidated and unlocked), sandbagged =
- *  on-track results sandbagged into hidden dead ends (covert.SAFSAB.sandbagged), caught = caught sabotage acts
- *  (covert.SAFSAB.caught: an incident, the result discarded); misBel / misTrue = the internal model's believed and true
+ *  rigged = owned items adopted on a rigged reading (R6), sandbagged = AI-proposed duds (covert.SAFSAB.sandbagged),
+ *  caught = caught sabotage acts (covert.SAFSAB.caught: an incident, the honest result stands); misBel / misTrue = the internal model's believed and true
  *  misalignment (misalignmentEstimate, misalignment). Hidden quantities: test readouts only. */
 export interface SarRead { u: number; margin: number; trueGap: number; marginLatent: number; trueGapLatent: number; uLo: number; uHi: number; uTrue: number; rigged: number; sandbagged: number; caught: number; misBel: number; misTrue: number }
 export interface Outcome { mis: number; pmis: number; uAtSar?: number; lAtSar?: number; sar?: SarRead; minMarginToSar: number; asiDay?: number; jsonOk: boolean }

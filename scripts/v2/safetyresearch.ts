@@ -1,11 +1,11 @@
 // GUARDS: safety projects on the research lifecycle (R3, design/safety/SPEC-RESEARCH.md §2.1–2.3, §2.6) and the programmes
 // that run them (R4, §2.4–2.5: current project order, no idle teams, the version line law, unranked programmes, pipelining):
 // T₁ pacing of a clean pass, the per-project draw's mean, taste's effect on drops and adopted truth, the finished-results log; E1 inputs
-// (engineers, compute, capacity) and E2 AI labour from the SAF_* work types; sabotage weight. Cost: no game ticks; one
+// (engineers, compute, capacity) and E2 AI labour from the SAF_* work types (sabotage: scripts/v2/sabotage.ts). Cost: no game ticks; one
 // newGame per seed (cloned per case), projects stepped day by day on a few constructed cases, quadrature and forced-reading
-// grids for the expectations (no seed sweeps), 4x1200 finding draws. About 25 CPU-s. Tier: quick.
+// grids for the expectations (no seed sweeps). About 20 CPU-s. Tier: quick.
 // Model v3 E2 (§5b): AI labour from the SAF_EXP / SAF_IDEAS work types through the capabilities labour function, the
-// Trusted-to-AI share, parity with capability work, sabotage ∝ the work AI does (design/archive/notes/E2.md).
+// Trusted-to-AI share, parity with capability work (design/archive/notes/E2.md).
 import { AGENDA_BY_ID, PROGRAMMES, SAF_RE_ASK, SERIOUS_CAP } from '../../src/data/v2/agendas';
 import { DROP_FRAC, EXP_NOISE, MAX_DROPS, PICK_AT, PROJECT_SD, SURVIVE_FRAC, TEST_READ_SD } from '../../src/data/v2/research';
 import { SAFETY_ITEM_BY_ID } from '../../src/data/v2/safetyItems';
@@ -18,7 +18,7 @@ import { assignSafTeams, idleTeams, nodeKnown, programmeCurrent, programmeProjec
 import { defaultSetupV2, newGame } from '../../src/engine/v2/core/init';
 import { makeCtx } from '../../src/engine/v2/core/loop';
 import { deserialize, serialize } from '../../src/engine/v2/core/save';
-import { adoptFinishedResults, fireFinding } from '../../src/engine/v2/safety/findings';
+import { adoptFinishedResults } from '../../src/engine/v2/safety/findings';
 import {
   HEADS_PER_LABOUR_UNIT, beliefSd, candidateScore, candidateX, dropRule, ideaTaste, isSafetyProject, pickCandidate, priorMean, projectDraw,
   candidateTruth, capState, freshCap, newCandidate, readBelief, safResearchDay, safetyEta, safetyPub, safetyRates,
@@ -37,7 +37,6 @@ import type { AgendaId, FinishedSafetyResult, GameStateV2, ModelVersion, Team } 
 import { check, finish, setSafetyAgents } from './lib';
 import { RE_LABOUR_UNIT } from '../../src/data/v2/workTypes';
 import { RE_UNIT_HEADS } from '../../src/data/v2/workTypes';
-import { alignOf } from '../../src/engine/v2/safety/align';
 
 /** A forced standard-normal reading k of case i (Box–Muller on fixed hashes: the same readings for every taste). */
 const forcedZ = (i: number, k: number) => {
@@ -139,7 +138,7 @@ function untilTest(s: GameStateV2, id: string, maxDays = 2000) {
 // research speed 1), so a clean pass (no drops) takes T₁ months.
 const programme = (n: TreeNodeDef) => PROGRAMMES.find((p) => p.id === n.agenda) as (typeof PROGRAMMES)[number];
 const refInputs = (n: TreeNodeDef) => ({
-  sci: { cap: SERIOUS_CAP, q: 1 }, mIdeas: 1, kLine: 1, re: SAF_RE_ASK * HEADS_PER_LABOUR_UNIT, flop: programme(n).computeNeed * C_UNIT_FLOP_PER_DAY,
+  sci: { cap: SERIOUS_CAP, q: 1 }, mIdeas: 1, kLine: 1, re: SAF_RE_ASK * HEADS_PER_LABOUR_UNIT, flop: programme(n).computeNeed * C_UNIT_FLOP_PER_DAY, aiRe: 0,
 });
 /** Step one safety project at reference inputs until its first finished-results log entry (a result or a give-up). */
 function refRun(s: GameStateV2, n: TreeNodeDef, maxDays = 3000): { days: number; rec?: FinishedSafetyResult; drops: number } {
@@ -475,38 +474,11 @@ function aiLab(ag: AgendaId, o: { t: number; pkg?: number; dg?: number; seed?: n
   const wc = workContext(s);
   check(sl.exp.fit.a < wc.slots.EXP.fit.a && sl.ideas.fit.a < wc.slots.IDEAS.fit.a, 'E2 with the V3 data safety work is covered later than capability work (lower verifiability v, 80 h ideas tasks)', `same model +2 OOM: SAF_EXP ${sl.exp.fit.a.toFixed(3)} vs EXP ${wc.slots.EXP.fit.a.toFixed(3)}; SAF_IDEAS ${sl.ideas.fit.a.toFixed(3)} vs IDEAS ${wc.slots.IDEAS.fit.a.toFixed(3)}`);
 }
-{
-  // Sabotage (F49): FALSE results ∝ the share of the line's work AI does × the safety model's hidden SAND + SCHEME.
-  const rate = (t: number, sand: number) => {
-    const { s } = aiLab('AG08', { t, dg: 6, seed: 6 });
-    const v = safetyAgentVersion(s, 'safetyRe') as ModelVersion;
-    alignOf(s, v.id).uModes = [];
-    alignOf(s, v.id).traitsTrue.SAND = sand;
-    alignOf(s, v.id).traitsTrue.SCHEME = 0;
-    s.player.policies.publishSafety = 'none';
-    const share = lineLabour(s, 'AG08').aiShare;
-    const snap = JSON.stringify(s.player.safety);
-    const ctx = makeCtx(s);
-    let f = 0;
-    const N = 1200;
-    for (let i = 0; i < N; i++) {
-      if (fireFinding(s, ctx, 'AG08')?.trueType === 'FALSE') f++;
-      s.player.safety = JSON.parse(snap);
-    }
-    return { f: f / N, share };
-  };
-  const z = rate(0, 0.8);
-  const a = rate(0.5, 0.2);
-  const b = rate(0.5, 0.8);
-  const c = rate(1, 0.8);
-  check(z.f === 0 && a.f < b.f && b.f < c.f, "E2 sabotage: FALSE results rise with the safety model's hidden SAND and with the work AI does (none with nothing trusted)", `FALSE share: t 0 → ${(z.f * 100).toFixed(1)}%; t .5 SAND .2 → ${(a.f * 100).toFixed(1)}%; t .5 SAND .8 → ${(b.f * 100).toFixed(1)}%; t 1 SAND .8 → ${(c.f * 100).toFixed(1)}% (work AI does ${(b.share * 100).toFixed(0)}% / ${(c.share * 100).toFixed(0)}%)`);
-}
-
 // ───────────────────────────── 6. state ─────────────────────────────
 {
   const { s, id } = lab('AG18');
   untilTest(s, id);
-  s.player.research.finished = [{ id: 1, node: id, programme: 'AG18', kind: 'version', outcome: 'result', est: 1, estSd: 0, truth: 1, odds: 1, teamMonths: 2, day: 1 }];
+  s.player.research.finished = [{ id: 1, node: id, programme: 'AG18', kind: 'version', outcome: 'result', est: 1, estSd: 0, truth: 1, odds: 1, teamMonths: 2, day: 1, tested: { ai: 0, human: 1 } }];
   const back = deserialize(serialize(s));
   check(!!s.player.tree[id].cap?.test && JSON.stringify(back.player.tree[id].cap) === JSON.stringify(s.player.tree[id].cap) && JSON.stringify(back.player.research.finished) === JSON.stringify(s.player.research.finished), 'R3 a safety project in its test and the finished-results log round-trip through save');
 }

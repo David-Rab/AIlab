@@ -688,13 +688,6 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
     evidence: 'no tag; detection.ts:153-154 "combine as d1 + 0.3·d2·(1 − d1) + …" (§3.5.6 spec pointer)',
   },
   {
-    id: 'sfe.detection.falseMask',
-    ref: { kind: 'inline', file: DET, anchor: 'coverageOf(t, trait) > 0) return 0.5;' },
-    value: 0.5, unit: 'fraction (masked share)',
-    area: 'safety', layer: 'world', kind: 'untagged',
-    evidence: 'no tag; detection.ts:217 "they mask (×0.5) instead of detecting"',
-  },
-  {
     id: 'sfe.detection.obsSigma',
     ref: { kind: 'inline', file: DET, anchor: 'export const SIGMA0 = 0.12;' },
     value: [0.12, 0.1], unit: 'reading noise at base 1, depth 1; base floor',

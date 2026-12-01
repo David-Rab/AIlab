@@ -1,7 +1,7 @@
 // WS2 acceptance tests S1–S6 (V2-SPEC §8.3) plus safety-state hygiene. Owner: WS2. Tier: quick (--smoke) and full.
 //
 // Constructed cases only (TESTING.md §0): S1 agenda draws, S2/S3 formulas, S5 mechanism (neuralese deepens the lag, on the
-// day-900 fixture), the S5 sabotage pair, S6, B3, SAFMECH, and S4's direction check (paired arms from the day-400 fixture).
+// day-900 fixture), the S5 rigged-instrument case (the act: sabotage.ts), B3, SAFMECH, and S4's direction check (paired arms from the day-400 fixture).
 // The played S4/S5 targets (RefBot / safe-only P_mis at ASI, Mixed sight limit, half staffing) and the RefBot-game rates
 // moved to scripts/v2/calreport/safety.ts, the calibration report.
 // H2 (safety inputs): the snapshot equals the direct reads and each owner's log (runs, evaluations, adopted results) is
@@ -47,7 +47,6 @@ import { EVENT_BY_ID } from '../../src/engine/v2/core/registry';
 import { engine } from '../../src/engine/v2/index';
 import { pMis } from '../../src/engine/v2/safety/traits';
 import { misalignment } from '../../src/engine/v2/core/traitGraph';
-import { ACTS } from '../../src/data/v2/danger';
 import { flagNum } from '../../src/engine/v2/safety/common';
 import { alignOf, aligned } from '../../src/engine/v2/safety/align';
 import { coverageOf, familyOf, instruments } from '../../src/engine/v2/safety/instruments';
@@ -185,100 +184,22 @@ const day900 = () => deserialize(readFileSync(join(FIXTURE_DIR, 'day900.json'), 
     `Mis ${b.mis.toFixed(3)} vs ${a.mis.toFixed(3)}, P_mis ${b.pmis.toFixed(4)} vs ${a.pmis.toFixed(4)}`);
 }
 
-// ──────────── S5 sabotage (M11), constructed: the act's odds on / off, and what a rigged tool does to believed vs true U ────────────
+// ──────────── S5 sabotage (M11), constructed: what an item adopted on a rigged reading does to believed vs true U ────────────
+// R6: the act itself (rigged readings, sandbagged ideas, at forced odds) is checked in scripts/v2/sabotage.ts.
 {
-  // (a) The odds: the same safety lab (a safety model covering the work, all of it handed to AI, a saboteur's traits), the
-  // act's rate kappa on vs x0 (what the played pair varied), 300 findings on AG08 each. On: rigged tools (FALSE findings,
-  // which a lab validates into tools) and sandbagged results appear; off: none. Both arms must also produce honest tools
-  // (else the on arm's count means nothing).
-  const base = newGame(defaultSetupV2({ seed: 6, alignment: 'medium' }));
-  const arm = (kappaMult: number) => {
-    const s = JSON.parse(JSON.stringify(base)) as GameStateV2;
-    const v = s.player.models.versions[0];
-    alignOf(s, v.id).uModes = [];
-    alignOf(s, v.id).traitsTrue.SAND = 0.5;
-    alignOf(s, v.id).traitsTrue.SCHEME = 0.5;
-    s.player.policies.trustedToAI = 1;
-    if (v.build) v.build.dg += 6;
-    setSafetyAgents(s.player.split, 0.3);
-    resetSafAllocation(s);
-    s.player.policies.publishSafety = 'none';
-    const snap = JSON.stringify(s.player.safety);
-    const flags0 = JSON.stringify(s.flags);
-    const ctx = makeCtx(s);
-    const k0 = ACTS.SAFSAB.kappa;
-    ACTS.SAFSAB.kappa = k0 * kappaMult;
-    let rigged = 0, honest = 0, sandbagged = 0;
-    try {
-      for (let i = 0; i < 300; i++) {
-        const rec = fireFinding(s, ctx, 'AG08');
-        if (rec?.trueType === 'FALSE') rigged++;
-        if (rec?.trueType === 'TECH') honest++;
-        sandbagged += flagNum(s, 'covert.SAFSAB.sandbagged');
-        s.player.safety = JSON.parse(snap);
-        s.flags = JSON.parse(flags0);
-      }
-    } finally { ACTS.SAFSAB.kappa = k0; }
-    return { rigged, honest, sandbagged };
-  };
-  const on = arm(1), off = arm(0);
-  check(on.honest > 0 && off.honest > 0 && on.rigged > 0 && on.sandbagged > 0 && off.rigged === 0 && off.sandbagged === 0,
-    'S5 mechanism (M11): targeted sabotage leaves rigged tools and hidden dead ends (act on vs off, constructed, 300 results each)',
-    `on: ${on.rigged} rigged, ${on.sandbagged} sandbagged, ${on.honest} honest tools; off: ${off.rigged} rigged, ${off.sandbagged} sandbagged, ${off.honest} honest tools`);
-  // (b) A rigged tool masks (x0.5) the trait it covers (detection.ts falseMask) while the lab still believes in it: what its
-  // family reads of the trait halves, the lab's believed U (beliefs only) does not move, and true U cannot rise. (Played
-  // SAR states had true U 0 at the start of the sample, so believed - true U is read as the pieces: reading, belief, true U.)
+  // (b) An instrument adopted on a rigged reading keeps the estimate its research reported while its truth is a dud's: the
+  // lab's believed sight limit (beliefs only) does not move, the true one falls (the overconfidence SABREAD asked about).
   const lab = deserialize(readFileSync(join(FIXTURE_DIR, 'day400.json'), 'utf8'));
   const v = lab.player.models.versions.find((x) => x.id === internalVersion(lab)?.id) ?? lab.player.models.versions[0];
   alignOf(lab, v.id).traitsTrue.SCHEME = 0.5;
   alignOf(lab, v.id).uModes = [];
   const tool = instruments(lab).find((x) => coverageOf(x, 'SCHEME') > 0 && familyOf(x) !== 'BB');
-  const fam = tool ? familyOf(tool) : 'BB';
   const rig = JSON.parse(JSON.stringify(lab)) as GameStateV2;
   const rigTool = tool ? rig.player.safety.items[tool.id] : undefined;
-  if (rigTool) Object.assign(rigTool, { rigged: true, truth: 0 }); // as adopted from a rigged test (until R6)
-  const vr = rig.player.models.versions.find((x) => x.id === v.id)!;
-  const obs0 = tool ? expectedObservation(lab, aligned(lab, v), 'SCHEME', fam) : NaN;
-  const obs1 = tool ? expectedObservation(rig, aligned(rig, vr), 'SCHEME', fam) : NaN;
-  check(!!tool && obs0 > 0 && Math.abs(obs1 / obs0 - 0.5) < 1e-9 && sightLimit(rig).L === sightLimit(lab).L && trueSightLimit(rig).L < trueSightLimit(lab).L,
-    'S5 mechanism (M11): a rigged tool reads half of the trait it covers while the lab still believes it: believed U unchanged, true U lower',
-    tool ? `${tool.id} (${fam}) reads ${obs0.toFixed(3)} -> ${obs1.toFixed(3)}; believed U ${sightLimit(lab).L} vs ${sightLimit(rig).L}; true U ${trueSightLimit(lab).L} vs ${trueSightLimit(rig).L}` : 'no active tool covers SCHEME');
-}
-
-// ──────────── S6: FALSE findings rise with Trusted to AI × sabotage (R7: one policy; E2: ∝ the work AI does) ────────────
-{
-  const base = newGame(defaultSetupV2({ seed: 6, alignment: 'medium' }));
-  const rate = (ai: number, sab: number) => {
-    const s = JSON.parse(JSON.stringify(base)) as GameStateV2;
-    const v = s.player.models.versions[0];
-    alignOf(s, v.id).uModes = [];
-    alignOf(s, v.id).traitsTrue.SAND = sab / 2;
-    alignOf(s, v.id).traitsTrue.SCHEME = sab / 2;
-    s.player.policies.trustedToAI = ai;
-    // E2: a safety model that covers safety work (+6 OOM) and a running fleet, so AI does about t of the work.
-    if (v.build) v.build.dg += 6;
-    setSafetyAgents(s.player.split, 0.3);
-    resetSafAllocation(s);
-    s.player.policies.publishSafety = 'none';
-    const snap = JSON.stringify(s.player.safety);
-    const ctx = makeCtx(s);
-    let falses = 0;
-    const N = 1500;
-    for (let i = 0; i < N; i++) {
-      const rec = fireFinding(s, ctx, 'AG08');
-      if (rec?.trueType === 'FALSE') falses++;
-      s.player.safety = JSON.parse(snap);
-    }
-    return falses / N;
-  };
-  const r00 = rate(0, 0.8);
-  const rLo = rate(0.5, 0.1);
-  const rMid = rate(0.5, 0.8);
-  const rHi = rate(1, 0.8);
-  const rHiHi = rate(1, 1.6);
-  console.log(`      FALSE share: ai 0 → ${pct(r00)}; ai .5·sab .1 → ${pct(rLo)}; ai .5·sab .8 → ${pct(rMid)}; ai 1·sab .8 → ${pct(rHi)}; ai 1·sab 1.6 → ${pct(rHiHi)}`);
-  check(r00 === 0, 'S6 no FALSE findings without AI labour');
-  check(rLo < rMid && rMid < rHi && rHi < rHiHi, 'S6 FALSE finding rate rises with Trusted to AI × hidden sabotage');
+  if (rigTool) Object.assign(rigTool, { rigged: true, truth: 0.02 }); // a dud passed on rigged readings (est as reported)
+  check(!!tool && sightLimit(rig).L === sightLimit(lab).L && trueSightLimit(rig).L < trueSightLimit(lab).L,
+    'S5 mechanism (M11, R6): an instrument adopted on a rigged reading leaves believed U unchanged and true U lower',
+    tool ? `${tool.id} est ${tool.est.toFixed(2)}, truth ${tool.truth.toFixed(2)} -> 0.02; believed U ${sightLimit(lab).L} vs ${sightLimit(rig).L}; true U ${trueSightLimit(lab).L} vs ${trueSightLimit(rig).L}` : 'no active tool covers SCHEME');
 }
 
 // ───────── B3 (E2): no level gate on safety AI labour: the safety model's SAF coverage gates it ─────────

@@ -11,10 +11,10 @@
 //              and at once when a caught act of the same kind by the same lineage prompts a sweep (footholds.ts).
 //   detected   a case (an investigation at its resolution) on a model of the foothold's
 //              lineage (or its steered successor) at clarity c, trait relevance ρ: a suspected foothold is located with
-//              c·ρ, a hidden one with c·ρ/2 (and made suspected with another c·ρ/2). A corrupted tool (a rigged
-//              instrument, until R6) is located and removed by the existing cross-checks (an AG02/AG08 NEG result, a case
-//              with an independent tool family); a human-run validation measures what it really reads. (Model organisms
-//              are the means of validation, not an instrument: the old T-MO recall channel is gone, SPEC-RESEARCH §2.11.)
+//              c·ρ, a hidden one with c·ρ/2 (and made suspected with another c·ρ/2). A corrupted tool (an item adopted
+//              on a rigged reading, R6) shows as a symptom: a human-run validation measures it far below what its
+//              research reported. (Model organisms are the means of validation, not an instrument: the old T-MO recall
+//              channel is gone, SPEC-RESEARCH §2.11.)
 //   removed    the Respond menu's "Remove foothold" on a located one: safety research engineers for some days, internal
 //              agents off for the downtime, a progress penalty (steered successor); the effect ends (preview = effect).
 // Draws are hashes of (seed, foothold, day or case), so no named RNG stream moves. The player sees only suspected,
@@ -29,7 +29,6 @@ import { stackDetectionMap } from './detection';
 import { siteStop } from './acts';
 import { monitorCaught, stopAt } from './stop';
 import { TRUTH } from './safetyView';
-import { revealFalse } from './findings';
 import { FOOTHOLD_ACT, FOOTHOLD_NAME, footholdsOf, lineageOf } from './footholds';
 import { needRoom, resetSafAllocation } from './lineProjects';
 import { alignOf, aligned } from './align';
@@ -254,7 +253,8 @@ export function removeFoothold(s: GameStateV2, ctx: SystemCtx, id: string): stri
     if (base) strip(base.traitsTrue);
     for (const v of targets) strip(alignOf(s, v.id).traitsTrue);
   }
-  if (f.kind === 'corruptedTool' && f.ref && s.player.safety.items[f.ref]?.rigged) revealFalse(s, ctx, f.ref);
+  // A located corrupted tool is withdrawn (the version adopted on the rigged reading; a later honest version stays).
+  if (f.kind === 'corruptedTool' && f.ref && s.player.safety.items[f.ref]?.rigged) delete s.player.safety.items[f.ref];
   if (c.downtime > 0) s.player.safety.agentsOffUntil = Math.max(s.player.safety.agentsOffUntil ?? -1, ctx.day + c.downtime);
   if (c.progress > 0) setFlag(s, 'runPenalty', flagNum(s, 'runPenalty') + c.progress);
   f.status = 'removed';

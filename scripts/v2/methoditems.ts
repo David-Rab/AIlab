@@ -87,7 +87,7 @@ const give = (s: GameStateV2, id: string, est: number, truth: number) => {
   check(t2.version === 2 && t2.truth === 0.9 && t2.est === 0.95 && !t2.measured, '(4) a second result for the same method is its next version (not yet validated)', `v${t2.version}`);
   // R4's version result on AG18: its main item is the owned Safety training method; Δ in log units.
   const p0 = { ...s.player.safety.items['T-SPEC'] };
-  log.push({ id: log.length + 1, node: 'line:AG18', programme: 'AG18', kind: 'version', outcome: 'result', est: 0.2, estSd: 0.1, truth: 0.3, odds: 1, teamMonths: 3, day: s.time.day });
+  log.push({ id: log.length + 1, node: 'line:AG18', programme: 'AG18', kind: 'version', outcome: 'result', est: 0.2, estSd: 0.1, truth: 0.3, odds: 1, teamMonths: 3, day: s.time.day, tested: { ai: 0, human: 1 } });
   adoptFinishedResults(s, ctx);
   const p1 = s.player.safety.items['T-SPEC'];
   check(p1.version === p0.version + 1 && near(Math.log(p1.est / p0.est), 0.2, 1e-9) && near(Math.log(p1.truth / p0.truth), 0.3, 1e-9),
