@@ -20,7 +20,6 @@ import { poolsOf } from '../../src/engine/v2/compute/power';
 import { measureBench, measuredSd, runEvalSuite } from '../../src/engine/v2/models/benchmarks';
 import {
   evalCost, evalDaysEstimate, evalsDay, openEval, policyModels, queueEval,
-  evalStaffToday,
 } from '../../src/engine/v2/models/evals';
 import { capReCapacity, expPoolH100e } from '../../src/engine/v2/models/research';
 import type { EvalTask, GameStateV2, ModelVersion } from '../../src/engine/v2/types';
@@ -291,13 +290,17 @@ function daysUntil(s: GameStateV2, done: (s: GameStateV2) => boolean, max = 400)
 }
 
 // ───────── EV9 the reference lab's eval cost ─────────
-// Quick: read the reference lab's states off the day-400 / day-900 fixtures (no year of RefBot play): its evals need is a
-// few % of its research engineers and a sliver of the experiments pool, and the day-0 estimate grows with the depth.
+// Quick: read the reference lab's states off the day-400 / day-900 fixtures (no year of RefBot play): what its evals have
+// cost so far is a few % of its research engineers' time and a sliver of the experiments pool, and the day-0 estimate
+// grows with the depth. Cumulative (evalSpent over the days played at today's capacity, an upper bound on capacity, so a
+// lower bound on the share), not today's snapshot: since evals are ordinary work (DATA-TRAINING §1) a suite finishes in
+// days, so on a given day none may be running.
 for (const f of ['day400.json', 'day900.json']) {
   const s = deserialize(readFileSync(join(FIXTURE_DIR, f), 'utf8'));
   const sp = s.player.models.evalSpent;
-  const reShare = evalStaffToday(s).re / capReCapacity(s);
-  const cShare = evalStaffToday(s).h100e / expPoolH100e(s);
+  const days = Math.max(1, s.time.day);
+  const reShare = sp.reTW / ((capReCapacity(s) * days) / 7);
+  const cShare = sp.h100eDays / (expPoolH100e(s) * days);
   check(sp.suites > 0 && reShare > 0 && reShare < 0.03, `EV9 ${f}: the reference lab's evals take a few % of its research engineers at most`, `${(reShare * 100).toFixed(2)}% (${sp.suites} suites so far, ${r2(sp.reTW)} RE team-weeks)`);
   check(cShare > 0 && cShare < 0.01, `EV9 ${f}: eval compute is a sliver of the experiments pool`, `${(cShare * 100).toFixed(4)}% (${Math.round(sp.h100eDays)} H100e-days so far)`);
 }
