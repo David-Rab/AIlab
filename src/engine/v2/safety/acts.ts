@@ -23,7 +23,7 @@ import { productHazardMult, productMonitorVersion, productSiteTerms } from '../m
 import type { AgentUse, Deployment, DomainId, GameStateV2, ModelVersion, TimelineWorld, TraitId } from '../types';
 import { clamp01, flagNum } from './common';
 import { needServed } from './lineProjects';
-import { methodMult, usesMethod } from './methods';
+import { methodMult, ownedMethod, usesMethod } from './methods';
 import { measuredOom, underControl, versionOom } from './oversight';
 import { guardOf, labControlSetting, labReviewOn, lockdownOn, restrictMult } from './safeguards';
 import { range, TRUTH, Z90, type SafetyView } from './safetyView';
@@ -138,7 +138,7 @@ function wouldTry(s: GameStateV2, v: ModelVersion, spec: ActSpec, view: SafetyVi
  *  fine-tuning (Lee et al. 2025, "distillation robustifies unlearning"); × s0·e at the model's capability (believed: posterior
  *  e, q̄, the measured level). 1 without it. */
 function undoMult(s: GameStateV2, v: ModelVersion, view: SafetyView): number {
-  if (!usesMethod(v.design, 'T-UNDO') || !s.player.safety.techniques['T-UNDO']?.unlocked) return 1;
+  if (!usesMethod(v.design, 'T-UNDO') || !ownedMethod(s, 'T-UNDO')) return 1;
   return view.believed ? methodMult(s, 'T-UNDO', UNDO_MISUSE_MULT, 'believed', measuredOom(s, v)) : methodMult(s, 'T-UNDO', UNDO_MISUSE_MULT, 'true', versionOom(s, v));
 }
 
