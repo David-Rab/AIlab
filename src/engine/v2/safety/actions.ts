@@ -29,6 +29,7 @@ import { canValidate, humanRun, isMethod, jobEngineers, queueValidation, sampleR
 import { instrumentName, instruments, ownedInstrument } from './instruments';
 import { believedSpotCatch, spotCheckChosen, spotCheckFte } from './workPackage';
 import { safetyAgentVersion } from './agents';
+import { LOOK_NOW } from './lookNow';
 
 type P = Record<string, number | string | boolean>;
 type Preview = { costs: CostLine[]; gains: CostLine[]; exposure: CostLine[] };
@@ -516,6 +517,6 @@ const WHISTLEBLOWER_CHANNEL: ActionDef = simpleAction({
   },
 });
 
-export const SAFETY_ACTIONS: ActionDef[] = [DISCLOSE, DISCLOSURE_POLICY, PUBLISH, POLICY, PLEDGE, PAUSE_TRAINING, STOP_MODEL, FRAMEWORK_EVALS, FRAMEWORK_RULE, FRAMEWORK_OVERRIDE, SAFEGUARD_PACKAGE, CONTROL_SETTING, VALIDATE, VALIDATION_POLICY, SPOT_CHECK, PREDEPLOY_TESTING, PUBLISH_FRAMEWORK, WHISTLEBLOWER_CHANNEL];
+export const SAFETY_ACTIONS: ActionDef[] = [LOOK_NOW, DISCLOSE, DISCLOSURE_POLICY, PUBLISH, POLICY, PLEDGE, PAUSE_TRAINING, STOP_MODEL, FRAMEWORK_EVALS, FRAMEWORK_RULE, FRAMEWORK_OVERRIDE, SAFEGUARD_PACKAGE, CONTROL_SETTING, VALIDATE, VALIDATION_POLICY, SPOT_CHECK, PREDEPLOY_TESTING, PUBLISH_FRAMEWORK, WHISTLEBLOWER_CHANNEL];
 
 

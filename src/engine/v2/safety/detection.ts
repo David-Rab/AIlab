@@ -14,7 +14,7 @@ import { measuredOom, versionOom } from './oversight';
 import { oomOfLevel } from '../core/capScale';
 import { INSTRUMENT_KIND_OF_FAMILY, believedMask, believedMaskRelSd, coverageOf, familyOf, instrumentStrength, instruments, ownedInstrument, programmeOf, reliability } from './instruments';
 import { noteReading } from './disagreement';
-import { blindSpotFactor } from './blindSpots';
+import { blindSpotFactor, foundFactor, lineRisk } from './blindSpots';
 import { alignOf, aligned, type AlignedVersion } from './align';
 import { cotResist } from '../core/traitInputs';
 import { internalFleets } from '../departments/agents';
@@ -74,8 +74,9 @@ export function familyPenalty(s: GameStateV2, v: AlignedVersion, trait: TraitId,
 /** SR-08: the BELIEVED penalty's parts, each a factor in [0, 1] (product = believedPenalty): `tests` = the eval-awareness
  *  factor on behavioural tests (believed EA, or `ea` = an already-suppressed override), `legible` = reasoning legibility
  *  on reasoning reading (CoT controllability at x, believed OBF or `obf`, 0 on latent reasoning), `mask` = what the player's own
- *  training against the family hides. */
-export function believedPenaltyParts(s: GameStateV2, v: AlignedVersion, trait: TraitId, family: ToolFamily, x: number, o: { ea?: number; obf?: number } = {}): { tests: number; legible: number; mask: number } {
+ *  training against the family hides, `blind` = the blind spots found on the line (exact; named-unchecked ones are a risk in the
+ *  belief, beliefs.ts ChannelRisk). */
+export function believedPenaltyParts(s: GameStateV2, v: AlignedVersion, trait: TraitId, family: ToolFamily, x: number, o: { ea?: number; obf?: number } = {}): { tests: number; legible: number; mask: number; blind: number } {
   const pressured = v.design.cot === 'pressured';
   const mask = believedMask(s, family, pressured && (trait === 'RH' || trait === 'CONCEAL'));
   let tests = 1;
@@ -87,13 +88,13 @@ export function believedPenaltyParts(s: GameStateV2, v: AlignedVersion, trait: T
     const obf = o.obf ?? cotObfuscation(v.beliefs.OBF?.est ?? 0);
     legible = v.design.cot === 'latent' ? 0 : Math.max(0, v.monitorability * (1 - Math.max(cotControllability(x) * (1 - cotResist(v.design?.cot)), obf)));
   }
-  return { tests, legible, mask: family === 'OR' ? 0 : mask };
+  return { tests, legible, mask: family === 'OR' ? 0 : mask, blind: foundFactor(s, v, family) };
 }
 
 /** BELIEVED family penalty (for U): believed EA, the player's own training-against history, the known latent-reasoning rule. */
 export function believedPenalty(s: GameStateV2, v: AlignedVersion, trait: TraitId, family: ToolFamily, L: number): number {
   const p = believedPenaltyParts(s, v, trait, family, oomOfLevel(s.hidden.timeline, L));
-  return Math.max(0, p.tests * p.legible * (1 - p.mask));
+  return Math.max(0, p.tests * p.legible * (1 - p.mask) * p.blind);
 }
 
 /** The believed eval-awareness factor of behavioural tests on `trait` at a believed (unsuppressed) eval awareness `ea`. */
@@ -115,7 +116,7 @@ export function penaltyBelief(s: GameStateV2, v: AlignedVersion, trait: TraitId,
     return { mid, rel: mid > 1e-9 ? Math.abs(f(clamp01(est + sd)) - f(clamp01(est - sd))) / 2 / mid : 0 };
   };
   let rel2 = believedMaskRelSd(s, family) ** 2;
-  let p = parts.legible * (1 - parts.mask);
+  let p = parts.legible * (1 - parts.mask) * parts.blind;
   if (family === 'BB') {
     const t = band(v.beliefs.EA, tests);
     p *= t.mid;
@@ -237,7 +238,7 @@ export function storeReading(s: GameStateV2, v: ModelVersion, trait: TraitId, e:
   const al = alignOf(s, v.id);
   const b = al.beliefs[trait] ?? priorBelief(e.day, 'prior', 0.2, SD_MAX);
   noteReading(s, v, trait, e, b.evidence);
-  al.beliefs[trait] = withReading(b, e);
+  al.beliefs[trait] = withReading(b, e, lineRisk(s, v));
 }
 
 /** True when every owned instrument of `family` that reads `trait` is validated on the model: its stored noise is then in
@@ -247,13 +248,19 @@ export function validatedKind(s: GameStateV2, v: ModelVersion, trait: TraitId, f
   return reading.length > 0 && reading.every((t) => t.trust?.byModel[v.id] !== undefined);
 }
 
-/** One reading, stored: `read` at the true reliability, kept with what the player believes about it (σ at the believed
- *  reliability, the believed penalty and its sd: penaltyBelief at the measured capability). The evidence source is
- *  "<occasion>/<family>"; `shift` as in `read`. Returns the observed value. */
+/** A reading as the player holds it: the observed value `o` kept with what the player believes about it (σ at the believed
+ *  reliability `believed`, the believed penalty and its sd: penaltyBelief at the measured capability). The evidence source
+ *  is "<occasion>/<family>". Reads no truth. */
+export function readingEvidence(s: GameStateV2, day: number, v: ModelVersion, trait: TraitId, family: ToolFamily, o: number, believed: number, depth: number, occasion: ReadOccasion): BeliefEvidence {
+  const pen = penaltyBelief(s, aligned(s, v), trait, family, measuredOom(s, v));
+  return { day, source: `${occasion}/${family}`, reading: o, noise: readingSigma(believed, depth, occasion), pHat: pen.p, sdP: pen.sd, ...(validatedKind(s, v, trait, family) ? { r0: realismMean(s) } : {}) };
+}
+
+/** One reading, stored: `read` at the true reliability, kept as `readingEvidence`; `shift` as in `read`. Returns the
+ *  observed value. */
 export function takeReading(s: GameStateV2, rng: RngLike, day: number, v: ModelVersion, trait: TraitId, family: ToolFamily, base: KindBase, depth: number, occasion: ReadOccasion, shift = 0): number {
   const { o } = read(s, rng, v, trait, family, base.truth, depth, occasion, shift);
-  const pen = penaltyBelief(s, aligned(s, v), trait, family, measuredOom(s, v));
-  storeReading(s, v, trait, { day, source: `${occasion}/${family}`, reading: o, noise: readingSigma(base.believed, depth, occasion), pHat: pen.p, sdP: pen.sd, ...(validatedKind(s, v, trait, family) ? { r0: realismMean(s) } : {}) });
+  storeReading(s, v, trait, readingEvidence(s, day, v, trait, family, o, base.believed, depth, occasion));
   return o;
 }
 

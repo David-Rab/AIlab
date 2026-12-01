@@ -14,6 +14,7 @@ import {
   MILESTONE_NAMES, baseLabel, benchName, dateOf, deployGate, namingChoice, flopPerToken, fmtDate, internalVersion, measuredDomains, measuredSd, milestoneMarks, skillMarksOf, tokEff,
   useHourCost, usesOf, versionById, versionPressure,
 } from '../../../engine/v2';
+import { lookNowRefusal } from '../../../engine/v2/safety/lookNow';
 import type { DomainId, GameStateV2, ModelVersion } from '../../../engine/v2';
 import { store, useV2 } from '../store';
 import { ActBtn, Term, Tip, TipCard } from '../ui';
@@ -415,6 +416,9 @@ function ActionsDrawer({ s, v }: { s: GameStateV2; v: ModelVersion }) {
       <div className="act-group"><span className="tip-cap"><Term id="openRelease">Release</Term></span>
         <ActBtn id="releaseOpen" testId="releaseOpen" params={{ versionId: v.id }} label="Release open weights" block={og === true ? undefined : og} reason />
         <ActBtn id="launchDistill" params={{ teacherVersionId: v.id }} label="Distil a smaller model" />
+      </div>
+      <div className="act-group"><span className="tip-cap">Check</span>
+        <ActBtn id="safety.lookNow" testId="lookNow" params={{ versionId: v.id }} label="Look into this now" block={lookNowRefusal(s, { versionId: v.id })} reason />
       </div>
       <div className="act-group"><span className="tip-cap"><Term id="stopUsing">Stop</Term></span>
         <ActBtn id="safety.stopModel" testId="stopModel" params={{ versionId: v.id }} label="Stop using" />

@@ -212,7 +212,7 @@ export function actionVote(s: GameStateV2, id: string, params: Record<string, nu
 
 // ───────────── End screen (the one hidden-reading selector; src/ui/v2/end only) ─────────────
 export { endingView, lagText } from './endings/view';
-export type { EndingView, EndStep, FutureHolder, EndTone, PowerDomain, ScoreView, RaceLab, WhyView, HiddenLab, AgendaTruth, CompanyStatus, AsiOutcome, LabKind, LabStatusView, LabShare } from './endings/view';
+export type { EndingView, EndStep, FutureHolder, EndTone, PowerDomain, ScoreView, RaceLab, WhyView, HiddenLab, TruthBand, LineSpot, WorldTruth, CompanyStatus, AsiOutcome, LabKind, LabStatusView, LabShare } from './endings/view';
 export type { ScoreKey, ScoreTerm } from './endings/scoring';
 export * from './compute/waits';
 

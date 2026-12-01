@@ -24,6 +24,7 @@ import { instruments } from '../../src/engine/v2/safety/instruments';
 import { realUseRange } from '../../src/engine/v2/safety/validation';
 import { instrumentRange } from '../../src/engine/v2/safety/readoutsInstruments';
 import { methodQRange, ownedMethods } from '../../src/engine/v2/safety/methods';
+import { LOOK_NOW } from '../../src/engine/v2/safety/lookNow';
 import { setStaffControl } from '../../src/engine/v2/safety/safeguards';
 import type { DomainId, FootholdKind, GameStateV2, ModelVersion } from '../../src/engine/v2/types';
 import { FIXTURE_DIR, check, finish } from './lib';
@@ -124,6 +125,11 @@ for (const fx of ['day400.json', 'day900.json']) {
   check(json(r0) === json(r1) && !!r0, `${label}: the loss-of-control risk readout is unchanged (p ${r0?.p.toFixed(4)} -> ${r1?.p.toFixed(4)}, range ${r0?.lo.toFixed(4)}-${r0?.hi.toFixed(4)})`);
   check(json([c0.mis, c0.oversight, c0.F, c0.exposure, unstoppedHarmPerYear(s)]) === json([c1.mis, c1.oversight, c1.F, c1.exposure, unstoppedHarmPerYear(p)]),
     `${label}: the control readout and the unstopped harm per year are unchanged`);
+  // L7: the "look into this now" preview (queue, days, expected range after) reads beliefs and the lab's own queue only.
+  const live = s.player.models.versions.filter((v) => v.status !== 'retired').slice(0, 3);
+  const lp0 = json(live.map((v) => LOOK_NOW.preview(s, { versionId: v.id })));
+  const lp1 = json(live.map((v) => LOOK_NOW.preview(p, { versionId: v.id })));
+  check(lp0 === lp1 && live.length > 0, `${label}: the look-into-this-now preview is unchanged by every hidden value`, lp0 === lp1 ? `${lp0.length} chars compared` : firstDiff(lp0, lp1));
   // The check can fail: the truth view moves under the same perturbation (exposure, the truth act tables).
   const t0 = readings(s, TRUTH);
   const t1 = readings(p, TRUTH);
