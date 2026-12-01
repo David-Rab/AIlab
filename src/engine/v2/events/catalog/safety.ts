@@ -52,7 +52,7 @@ export const SAFETY_EVENTS: EventDefV2[] = [
         if (ctx.rng('events').chance(clamp(0.5 + 0.1 * (s.player.security.wsl - 3), 0.2, 0.9))) {
           delete s.player.security.loose;
           s.player.security.huntEnd = 'captured'; // safety's next step resolves the copy's foothold
-          ctx.log('alert', 'The escaped copy was found and shut down.', 4);
+          ctx.log('incident', 'The escaped copy was found and shut down.', 4);
         }
       }),
       ch('Hunt quietly', ['quiet', 'secrecy'], (s) => pv([], [], [L('alignment', -0.3, 'recapture odds lower'), exposed(s, COVERUP_DISCOVERY_ODDS + 0.2)]), (s, ctx) => {

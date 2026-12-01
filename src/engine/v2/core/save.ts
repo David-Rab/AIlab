@@ -56,7 +56,8 @@ import type { GameStateV2 } from '../types';
 // 163: safety rework H12: SafetyDept.hiddenH100e (the hidden compute safety stores for the compute system); SafetyDept.runPenalty (was a flag); the E25 events set security.huntEnd instead of calling safety.
 // 164: safety rework L3: SafetyDept.restraintOut (the restraint output slot safety's step writes: per AI staff job and product, usage and work kept, compute, coverage; review and spot-check staff).
 // 165: safety rework L5: FrameworkRule.safeguards becomes minLevel (and look); SafetyFramework.externalReview becomes evaluator; Restraint gains chosen (the player's pick under a framework raise); Deployment.frameworkApplied is gone; the safety needs list's cases need splits into holdLooks and looks.
-export const SCHEMA_REV = 165;
+// 166: safety rework L11: SafetyDept.alerts (the decisions due, raised and cleared by safety's step).
+export const SCHEMA_REV = 166;
 /** The oldest save that loads: a save below it is refused. */
 export const MIN_SCHEMA_REV = SCHEMA_REV;
 /** What the player is told when a save is older than MIN_SCHEMA_REV. */

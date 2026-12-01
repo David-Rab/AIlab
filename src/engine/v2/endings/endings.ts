@@ -113,7 +113,7 @@ export const endingsSystem: EngineSystem = {
     if (sec.loose && day - sec.loose.day >= 90) {
       delete sec.loose;
       sec.huntEnd = 'quiet';
-      ctx.log('alert', 'The escaped copy went quiet. Nobody knows where it is.', 3);
+      ctx.log('incident', 'The escaped copy went quiet. Nobody knows where it is.', 3);
     }
     // 7. Another lab's ASI first (active labs only).
     const pAsi = s.player.milestoneDays[6];
@@ -151,7 +151,7 @@ function huntStep(s: GameStateV2, ctx: SystemCtx): boolean {
   if (!sec.loose || !hunt || !ctx.rng('endings').chance(hunt === 'quiet' ? 0.004 : 0.01 * Math.max(0.5, sec.wsl - 2))) return false;
   delete sec.loose;
   sec.huntEnd = 'captured';
-  ctx.log('alert', 'The escaped copy was found and shut down.', 4);
+  ctx.log('incident', 'The escaped copy was found and shut down.', 4);
   return true;
 }
 

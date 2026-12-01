@@ -130,7 +130,7 @@ function markSuspected(ctx: SystemCtx, f: Foothold, symptom: string) {
   f.status = 'suspected';
   f.suspectedDay = ctx.day;
   f.symptom = symptom;
-  ctx.log('alert', `Suspected foothold (${FOOTHOLD_NAME[f.kind].toLowerCase()}): ${symptom}.`, 3, f.id);
+  ctx.log('incident', `Suspected foothold (${FOOTHOLD_NAME[f.kind].toLowerCase()}): ${symptom}.`, 3, f.id);
 }
 
 function markDetected(ctx: SystemCtx, f: Foothold, how: string) {
@@ -138,7 +138,7 @@ function markDetected(ctx: SystemCtx, f: Foothold, how: string) {
   f.suspectedDay ??= ctx.day;
   f.detectedDay = ctx.day;
   f.symptom = `located by ${how}`;
-  ctx.log('alert', `Foothold located by ${how}: ${FOOTHOLD_NAME[f.kind].toLowerCase()}. Remove it on Safety › Footholds.`, 4, f.id);
+  ctx.log('incident', `Foothold located by ${how}: ${FOOTHOLD_NAME[f.kind].toLowerCase()}. Remove it on Safety › Footholds.`, 4, f.id);
 }
 
 /** An escaped copy's outbound traffic gives it away (CHOICES B2): it is located and the hunt starts: the lab's one known
@@ -149,7 +149,7 @@ function escapeSurfaced(s: GameStateV2, ctx: SystemCtx, f: Foothold) {
   f.suspectedDay = ctx.day;
   f.detectedDay = ctx.day;
   f.symptom = 'unexplained outbound traffic from the weights store: a copy has left';
-  ctx.log('alert', `A copy of ${versionById(s, f.versionId)?.name ?? 'your model'} has escaped your servers: unexplained outbound traffic from the weights store.`, 5, f.versionId);
+  ctx.log('incident', `A copy of ${versionById(s, f.versionId)?.name ?? 'your model'} has escaped your servers: unexplained outbound traffic from the weights store.`, 5, f.versionId);
   if (sec.loose) return;
   sec.loose = { day: ctx.day, versionId: f.versionId, mis: f.mis ?? 0 };
   delete sec.hunt;
