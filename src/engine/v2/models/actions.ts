@@ -81,31 +81,36 @@ export function postFromParams(p: Params, s?: GameStateV2): PostDesign {
   };
 }
 
+/** A post-training run's params: the design, its base and (P18) the teacher grader, which trains on the teacher's base. */
+function postParams(s: GameStateV2, p: Params, lp: LaunchRunParams) {
+  lp.post = postFromParams(p, s);
+  let b = str(p, 'baseId', latestBase(s)?.id ?? '');
+  // Grader choice (P18): the teacher grades (iterated distillation & amplification); it is the run's start version, on its base.
+  if (p.grader === 'teacher') {
+    lp.grader = 'teacher';
+    lp.teacherVersionId = str(p, 'teacherVersionId', latestFull(s)?.id ?? '');
+    b = versionById(s, lp.teacherVersionId)?.baseId ?? b;
+  }
+  lp.baseId = b;
+  if (latestBase(s)?.design.shape === 'latent' && p.cot === undefined && b === latestBase(s)?.id) lp.post.cot = 'latent';
+}
+
+/** A distillation's params: the teacher and the student's size (given, or A5: sized to hold another version's capability,
+ *  the cheapestAt rule on this teacher: the smallest model a cheap tier or a free tier can be at that level). */
+function distillParams(s: GameStateV2, p: Params, lp: LaunchRunParams) {
+  lp.teacherVersionId = str(p, 'teacherVersionId', latestFull(s)?.id ?? '');
+  if (typeof p.studentParams === 'number') lp.studentParams = num(p, 'studentParams', 0);
+  const t = versionById(s, lp.teacherVersionId);
+  const hold = typeof p.holdVersionId === 'string' ? versionById(s, p.holdVersionId) : undefined;
+  if (t && hold) lp.studentParams = studentToHold(s, t, hold);
+}
+
 function runParams(s: GameStateV2, kind: LaunchRunParams['kind'], p: Params): LaunchRunParams {
   const lp: LaunchRunParams = { kind };
   if (p.poolShare !== undefined) lp.poolShare = num(p, 'poolShare', 0.5);
-  if (kind === 'base') {
-    lp.base = baseFromParams(p); // RD-B01: a base takes no teacher; its synthetic tokens carry their own (base.teacherData)
-  } else if (kind === 'post') {
-    lp.post = postFromParams(p, s);
-    let b = str(p, 'baseId', latestBase(s)?.id ?? '');
-    // Grader choice (P18): the teacher grades (iterated distillation & amplification); it is the run's start version, on its base.
-    if (p.grader === 'teacher') {
-      lp.grader = 'teacher';
-      lp.teacherVersionId = str(p, 'teacherVersionId', latestFull(s)?.id ?? '');
-      b = versionById(s, lp.teacherVersionId)?.baseId ?? b;
-    }
-    lp.baseId = b;
-    if (latestBase(s)?.design.shape === 'latent' && p.cot === undefined && b === latestBase(s)?.id) lp.post.cot = 'latent';
-  } else if (kind === 'distill') {
-    lp.teacherVersionId = str(p, 'teacherVersionId', latestFull(s)?.id ?? '');
-    if (typeof p.studentParams === 'number') lp.studentParams = num(p, 'studentParams', 0);
-    // A5: size the student to hold another version's capability (the cheapestAt rule on this teacher): the smallest
-    // model a cheap tier or a free tier can be at that level.
-    const t = versionById(s, lp.teacherVersionId);
-    const hold = typeof p.holdVersionId === 'string' ? versionById(s, p.holdVersionId) : undefined;
-    if (t && hold) lp.studentParams = studentToHold(s, t, hold);
-  }
+  if (kind === 'base') lp.base = baseFromParams(p); // RD-B01: a base takes no teacher; its synthetic tokens carry their own (base.teacherData)
+  else if (kind === 'post') postParams(s, p, lp);
+  else if (kind === 'distill') distillParams(s, p, lp);
   else lp.baseId = str(p, 'baseId', latestBase(s)?.id ?? '');
   return lp;
 }

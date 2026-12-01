@@ -693,16 +693,23 @@ function planPretrain(s: GameStateV2, p: LaunchRunParams, rate: number): ActPlan
   };
 }
 
+/** An RL run's start (rlStartOf) with the amplify rules: a teacher-graded run needs P18 and a full model to start from
+ *  (MODEL-NAMING §5: a distilled student is not amplified). Returns the start or the reason it can't run. */
+function rlStartChecked(s: GameStateV2, base: BaseModel, p: LaunchRunParams): NonNullable<ReturnType<typeof rlStartOf>> | string {
+  const start = rlStartOf(base, p.grader, versionById(s, p.teacherVersionId));
+  if (!start) return 'Pick a version to amplify';
+  if (p.grader === 'teacher' && !adopted(s, 'P18')) return 'Needs the discovery Iterated distillation & amplification';
+  if (start.on === 'version' && start.version.variant === 'mini') return 'Amplify needs a full model, not a distilled student';
+  return start;
+}
+
 function planRl(s: GameStateV2, p: LaunchRunParams): ActPlan | string {
   const base = p.baseId ? s.player.models.bases.find((b) => b.id === p.baseId) : undefined;
   if (!base) return 'Pick a base';
   const d = p.post;
   if (!d) return 'No design';
-  const start = rlStartOf(base, p.grader, versionById(s, p.teacherVersionId));
-  if (!start) return 'Pick a version to amplify';
-  if (p.grader === 'teacher' && !adopted(s, 'P18')) return 'Needs the discovery Iterated distillation & amplification';
-  // MODEL-NAMING §5: amplify works on a full model; a distilled student is not amplified.
-  if (start.on === 'version' && start.version.variant === 'mini') return 'Amplify needs a full model, not a distilled student';
+  const start = rlStartChecked(s, base, p);
+  if (typeof start === 'string') return start;
   // Model v3 D5: a family with no environment suite cannot be focused (checked first: no environments, no RL).
   let reason: string | undefined;
   if (d.rlFocus !== 'broad') for (const f of d.rlFocus) if (!suiteOf(s, f)) reason ??= `No ${RL_FAMILY_LABEL[f]} environment suite yet`;
