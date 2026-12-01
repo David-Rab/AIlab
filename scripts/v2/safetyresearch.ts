@@ -3,7 +3,7 @@
 // T₁ pacing of a clean pass, the per-project draw's mean, taste's effect on drops and adopted truth, the finished-results log; E1 inputs
 // (engineers, compute, capacity) and E2 AI labour from the SAF_* work types (sabotage: scripts/v2/sabotage.ts). Cost: no game ticks; one
 // newGame per seed (cloned per case), projects stepped day by day on a few constructed cases, quadrature and forced-reading
-// grids for the expectations (no seed sweeps). About 20 CPU-s. Tier: quick.
+// grids for the expectations (no seed sweeps). About 7 CPU-s. Tier: quick. Sabotage symptoms (rigged readings, sandbagged ideas, caught acts) are checked in sabotage.ts.
 // Model v3 E2 (§5b): AI labour from the SAF_EXP / SAF_IDEAS work types through the capabilities labour function, the
 // Trusted-to-AI share, parity with capability work (design/archive/notes/E2.md).
 import { publishLanes } from '../../src/engine/v2/departments/staffLanes';

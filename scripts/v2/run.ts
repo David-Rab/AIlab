@@ -66,7 +66,7 @@ const JOBS: Job[] = [
   { id: 'successor', script: 'successor.ts', budget: { quick: 15, full: 45 }, ...S(ALL, 30) } as Job,
   { id: 'research', script: 'research.ts', budget: { quick: 30, full: 30 }, ...S(ALL, 35) } as Job,
   { id: 'evals', script: 'evals.ts', args: { quick: SMOKE }, mode: { quick: 'SMOKE' }, budget: { quick: 25, full: 30 }, ...S(ALL, 30) } as Job,
-  { id: 'safetyresearch', script: 'safetyresearch.ts', budget: { quick: 20, full: 20 }, ...S(ALL, 25) } as Job,
+  { id: 'safetyresearch', script: 'safetyresearch.ts', budget: { quick: 10, full: 10 }, ...S(ALL, 25) } as Job,
   { id: 'worktypes', script: 'worktypes.ts', args: { quick: SMOKE }, mode: { quick: 'SMOKE' }, budget: { quick: 25, full: 70 }, ...S(ALL, 60) } as Job,
   { id: 'fixtures', script: 'fixtures.ts', budget: { quick: 5, full: 5 }, ...S(ALL, 120) } as Job,
   { id: 'hygiene', script: 'hygiene.ts', args: { quick: ['--no-perf'], full: ['--no-perf', '--deep'], perf: ['--perf-only'] }, mode: { quick: 'no perf', full: 'no perf, deep sweeps', perf: 'perf only' }, budget: { quick: 45, full: 100 }, ...S(['quick', 'full', 'perf'], 120) } as Job,

@@ -31,7 +31,7 @@ import { internalVersion } from '../../src/engine/v2/models/labs';
 import { planRun } from '../../src/engine/v2/models/runs';
 import { completeSuiteWork, exploitFloor, hardenCut, suiteWorkCost, suiteWorkEffect } from '../../src/engine/v2/models/suites';
 import { cotControllability, familyDetection, familyPenalty } from '../../src/engine/v2/safety/detection';
-import { versionOom } from '../../src/engine/v2/safety/oversight';
+import { versionOom } from '../../src/engine/v2/core/oversight';
 import { oomOfLevel } from '../../src/engine/v2/core/capScale';
 import { unlockItem } from '../../src/engine/v2/safety/items';
 import { aarAuto, aarFindingOom, aiOversight, probeSteer, steerGrowth } from '../../src/engine/v2/safety/ideas';
