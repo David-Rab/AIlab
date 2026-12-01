@@ -23,6 +23,11 @@
   the tests your change breaks in the same change; classify any other red (stale / test bug / bug / calibration) in
   your report, don't loosen thresholds. One test process at a time; nothing over ~1 CPU-min without asking the lead.
 - **Calibration.** Say "moves calibration: yes / no / maybe" with one line why.
+- **Before reporting, merge the current `saf` into your branch** (`git merge saf` in your worktree), resolve any
+  conflicts keeping both sides' intent (other tasks merge while you work), bump the schema rev above `saf`'s if both
+  changed it, regenerate fixtures if either side changed state, re-run your checks, then report the merged head.
+- **Known on `saf` (not yours to fix):** `npm run metrics` escapes line nonNull 254/251 (from master);
+  `npcMisalignment` M-at-ASI, `safety` S5 neuralese, `danger` start incident rate, `hygiene` timing.
 - **Commit** on your task branch; message ends with `Co-Authored-By: Claude <model> 5.5 <noreply@anthropic.com>`.
 - **Stop and ask** (report back) on any judgement call the spec doesn't settle, any premise that doesn't match the
   code, or at your time budget.
