@@ -12,10 +12,8 @@
 import { REFERENCE_POST } from '../../../data/v2/runDesign';
 import { H50_V0_MIN } from '../../../data/v2/workTypes';
 import { gOfLevel, gV0, h50Growth, levelOfG } from '../core/capScale';
-import {
-  basePrior, G_S5_0, K_S5G, misalignment, postHackOf, postSignalsOf, referenceEnv, referenceSignalLab, RHO_REF, S5_AI, stepTraits, zeroSignals,
-} from '../safety/traits';
-import { tierOfLevel } from '../safety/common';
+import { basePrior, G_S5_0, K_S5G, misalignment, postHackOf, postSignalsOf, referenceEnv, referenceSignalLab, RHO_REF, S5_AI, stepTraits, zeroSignals } from '../core/traitGraph';
+import { tierOfLevel } from '../core/capScale';
 import type { GameStateV2, HiddenWorld, TraitVector } from '../types';
 
 /** Post-trainings per base: 12 months of base cycle ÷ 56 days. */

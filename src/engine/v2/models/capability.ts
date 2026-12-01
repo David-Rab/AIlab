@@ -11,7 +11,8 @@ import { LEVEL_AT, domainRefShift, gOfLevel, gV0, h50Growth, levelKnotsG, levelO
 import { npcServeFpt } from '../npc/model';
 import type { BaseDesign, Day, DomainId, EngineSystem, GameStateV2, LabId, MilestoneIdx, ModelVersion, RivalLab, SystemCtx, TimelineWorld, VersionBuild } from '../types';
 import { PLAYER_ID, bestG, labCore, otherLabs, publicG } from './labs';
-import { REF_RL_PROFILE, flopOfDesign, gPreOf, rlFamiliesAvailable, rlGains, rlWeights } from './effective';
+import { REF_RL_PROFILE, flopOfDesign, gPreOf, rlFamiliesAvailable, rlGains } from './effective';
+import { rlWeights } from '../core/traitInputs';
 
 /** In-game milestone names (no canon tags, §3.1.6). */
 export const MILESTONE_NAMES = ['Agent', 'Reliable agent', 'Research agent', 'Superhuman coder', 'Superhuman AI researcher', 'Superintelligent AI researcher', 'Superintelligence'];

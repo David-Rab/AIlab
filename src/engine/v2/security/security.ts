@@ -6,7 +6,7 @@ import { exfiltrationHazard } from '../safety/incidents';
 import { distillationLeak } from '../models/deployments';
 /** RD-X04 [D]: the old sustained-distillation line (0.00048 OOM a day) over an 8-week post-training interval. */
 const DISTILL_SUSTAINED_OOM = 0.00048 * 56;
-import { misalignment } from '../safety/traits';
+import { misalignment } from '../core/traitGraph';
 import { footholdFromEscape } from '../safety/footholds';
 import { escapeNoticed } from '../safety/control';
 import type { EngineSystem, GameStateV2, SecurityState, StaffByRole } from '../types';

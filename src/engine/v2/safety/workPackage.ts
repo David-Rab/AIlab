@@ -21,7 +21,8 @@ import { WORK_TYPES } from '../../../data/v2/workTypes';
 import { safetyLabour } from '../departments/workfit';
 import { clamp01 } from './common';
 import { lineLabour, needServed } from './lineProjects';
-import { gapFactor, humanReviewFactor, oversightGap } from './oversight';
+import { humanReviewFactor, oversightGap } from './oversight';
+import { gapFactor } from '../core/traitInputs';
 import { HUMAN_REVIEW_L } from '../../../data/v2/oversight';
 
 /** The spot-check choices (share of AI-done safety work humans re-check). */

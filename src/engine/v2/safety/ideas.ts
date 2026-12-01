@@ -7,12 +7,12 @@
 //   AG17's harness (workfit.ts ag17HarnessOom, E14)  the safety package's SAF_* fit from AG17's science teams
 import { LOCKDOWN_COLLUSION_MULT, lockdownOn } from './safeguards';
 import { COPY_COLLUSION } from '../../../data/v2/features';
-import { F44_AAR, FAITHFUL_COT, P14_STEER, P15_OVERSIGHT, P27_AAR } from '../../../data/v2/safetyIdeas';
+import { F44_AAR, P14_STEER, P15_OVERSIGHT, P27_AAR } from '../../../data/v2/safetyIdeas';
 import { TRAIT_ORDER } from '../../../data/v2/traits';
 import { safetyLabour } from '../departments/workfit';
 import { internalVersion } from '../models/labs';
 import { sameLineage } from '../models/products';
-import type { AgendaId, GameStateV2, ModelVersion, PostDesign, TechniqueState, TraitId } from '../types';
+import type { AgendaId, GameStateV2, ModelVersion, TechniqueState, TraitId } from '../types';
 import { adopted, clamp01, flag } from './common';
 import { combineTools, familyPenalty } from './detection';
 import { measuredOom, versionOom } from './oversight';
@@ -98,11 +98,6 @@ export function aiOversight(s: GameStateV2): AiOversight {
 }
 
 // ───────────────────────────── P23 faithful-CoT architecture ─────────────────────────────
-
-/** P23: share of CoT pressure and CoT controllability a design's reasoning resists (faithful-by-construction: 0.5). */
-export function cotResist(cot: PostDesign['cot'] | undefined): number {
-  return cot === 'faithful' ? FAITHFUL_COT.resist : 0;
-}
 
 // ───────────────────────────── P27 automated alignment research at scale ─────────────────────────────
 

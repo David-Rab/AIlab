@@ -20,7 +20,8 @@ import { EVENT_BY_ID } from '../../src/engine/v2/core/registry';
 import { financeAutopilot, REF_AUTOPILOT } from '../../src/engine/v2/finance/plan';
 import { engine } from '../../src/engine/v2/index';
 import { bestG, bestPlayerVersion, internalVersion } from '../../src/engine/v2/models/labs';
-import { misalignment, misalignmentEstimate, pMis } from '../../src/engine/v2/safety/traits';
+import { misalignmentEstimate, pMis } from '../../src/engine/v2/safety/traits';
+import { misalignment } from '../../src/engine/v2/core/traitGraph';
 import { sightLimit, trueSightLimit } from '../../src/engine/v2/safety/sightLimit';
 // SR-11: the sight limit in the shape these analyses read (U = sight limit, margin = sight limit − level).
 const understanding = (s: GameStateV2) => { const r = sightLimit(s); return { U: r.L, margin: r.gap, perTrait: r.perTrait }; };
@@ -38,8 +39,9 @@ import { dayOfDate, decimalYear, START_DATE } from '../../src/engine/v2/core/tim
 import { suiteExploitMap } from '../../src/engine/v2/models/suites';
 import { itemTerms } from '../../src/engine/v2/safety/covert';
 import { expectedObservation, familyPenalty } from '../../src/engine/v2/safety/detection';
-import { afCapGate, ANTISCHEME_REMOVAL, hackRates, OMEGA_KIND, playerEnv, postSignals, removalShare, type TraitEnv } from '../../src/engine/v2/safety/traits';
-import type { FamilyMap } from '../../src/engine/v2/models/effective';
+import { ANTISCHEME_REMOVAL, OMEGA_KIND, playerEnv, postSignals } from '../../src/engine/v2/safety/traits';
+import { afCapGate, hackRates, removalShare, type TraitEnv } from '../../src/engine/v2/core/traitGraph';
+import type { FamilyMap } from '../../src/engine/v2/core/traitInputs';
 import type { ModelVersion, RLFamily } from '../../src/engine/v2/types';
 
 const RED: TraitId[] = ['SCHEME', 'AF', 'SAND', 'POWER', 'SUCC', 'COLLUDE', 'TGAME'];

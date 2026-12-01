@@ -34,7 +34,8 @@ import { clamp01 } from './common';
 import { footholdsOf, isActive, lineageOf } from './footholds';
 import { believedInternalOversight } from './believedOversight';
 import { internalOversight } from './incidents';
-import { misalignment, misalignmentEstimate } from './traits';
+import { misalignmentEstimate } from './traits';
+import { misalignment } from '../core/traitGraph';
 
 /** θ_w: the exposure this world tolerates (doomThreshold + its hidden tolerance noise), clamped to [0.05, 0.95]. */
 export function lossThreshold(s: GameStateV2): number {

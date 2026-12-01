@@ -3,7 +3,8 @@
 // UI code imports from here (or src/engine/v2/index.ts) only. Selectors return what the PLAYER knows: measured
 // levels, beliefs, intel. `selectHidden` is for the end screen only (scripts/v2/lint-hidden.ts enforces this).
 import { bestLg, internalVersion, measuredLOf, PLAYER_ID } from '../models/labs';
-import { misalignment, predictBeliefs, runHack, runOmega, type Signals } from '../safety/traits';
+import { predictBeliefs, runHack, runOmega } from '../safety/traits';
+import { misalignment, type Signals } from './traitGraph';
 import { sightLimitPoint } from '../safety/sightLimit';
 import { levelOfOom, oomOfLevel } from './capScale';
 import { strengthBelieved } from '../safety/techniques';
@@ -43,7 +44,8 @@ export { teamGain } from '../departments/teamActions';
 export { aiShareByRole, buildCapacity, fillWeeks, fullTeamPayroll, keyOf, payrollOf, playerH, teamLabel, teamPayroll, teamsOfKey } from '../departments/teams';
 export { labHeads, marketWage, offerOf, openPositions, outsideHeads, weeklyHires } from '../departments/market';
 export { RUN_PARAM_DEFAULTS, baseFromParams, postFromParams } from '../models/actions';
-export { AGAINST, FOLDED_METHODS, METHOD_BY_ID, METHODS, againstOptions, defaultMethods, methodPolicyOn, ownedMethods } from '../safety/methods';
+export { AGAINST, monitorCatchAt } from './traitInputs';
+export { FOLDED_METHODS, METHOD_BY_ID, METHODS, againstOptions, defaultMethods, methodPolicyOn, ownedMethods } from '../safety/methods';
 export { plannedSightLimit, sightGrid, sightLimit } from '../safety/sightLimit';
 export { leadDays, riskLevers, riskSources, RISK_LEVERS } from '../actors/intel';
 export { raiseCeiling } from '../finance/equity';
@@ -161,7 +163,7 @@ export type { ProductRead, ProductEcon, EditPreview, MarketBase, CustomerView, C
 export { editBlock, editedProduct, previewEdit } from '../models/productOps';
 export type { ProductChanges } from '../models/productOps';
 export { activeFeatures, catchRate, collusionTrait, sameLineage, featureBuildBlock, featureToggleBlock, isProduct, measuredHorizonH, monitorOverhead } from '../models/products';
-export { monitorCatchAt, type ControlReadout } from '../safety/oversight';
+export { type ControlReadout } from '../safety/oversight';
 export { idleServing, servingPool } from '../worldfx/revenue';
 // Model v3 V2b research UI: projects, recipe stacks, allocations, AI labour per work type, milestones, research speed.
 export {

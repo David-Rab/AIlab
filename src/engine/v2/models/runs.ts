@@ -44,10 +44,8 @@ import { distillLift } from '../production/diffusion';
 import { ePreAt, playerRecipeG, recipeG, rlCeilNow, rlMidNow, serveFlopOomOf, serveNow, trainNow } from './stacks';
 import { stackRate } from './research';
 import { DOMAIN_IDS } from '../../../data/v2/calibration';
-import {
-  continueFData, continueGPre, daysFor, distillFlop, distillGap, fDataEff, flopOfDesign, gPreOf, longTasksHorizonMult, rlGains, rlWeights, fptOfDesign,
-  servingFlop, type FamilyMap, type GPreParts, type RlGains,
-} from './effective';
+import { continueFData, continueGPre, daysFor, distillFlop, distillGap, fDataEff, flopOfDesign, gPreOf, longTasksHorizonMult, rlGains, fptOfDesign, servingFlop, type GPreParts, type RlGains } from './effective';
+import { rlWeights, type FamilyMap } from '../core/traitInputs';
 import { internalVersion, uniqueVersionName, versionById } from './labs';
 import { baseLabel, continuedName, nextMinor, reserveBaseName, studentName, versionLabel } from './naming';
 import { measuredSd } from './benchmarks';

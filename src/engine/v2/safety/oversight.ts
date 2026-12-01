@@ -14,12 +14,13 @@ import { controlTerms, labControlSetting } from './safeguards';
 import type { ControlSetting } from '../types';
 
 import {
-  CONTROL_GAP_FULL, ELO_PER_OOM, GREENBLATT_TM, HUMAN_REVIEW_L, MONITOR_ANCHOR, MONITOR_CATCH_BASE, OOM_PER_400_ELO,
+  CONTROL_GAP_FULL, ELO_PER_OOM, GREENBLATT_TM, HUMAN_REVIEW_L,
 } from '../../../data/v2/oversight';
 import { gV0, oomOfLevel } from '../core/capScale';
 import { measuredLOf } from '../models/labs';
 import { AGENT_USES } from '../../../data/v2/agents';
 import type { GameStateV2, ModelVersion, TimelineWorld } from '../types';
+import { gapFactor } from '../core/traitInputs';
 
 /** TRUE capability of a version in OOM above V0: its true G − G_V0 (RD-U02: reads G instead of λ⁻¹(λ(G)), which capped
  *  every model past the ASI knot at one value). Equal to the old value on λ ∈ [0, 15). Engine only. */
@@ -47,14 +48,6 @@ export function oversightGap(w: TimelineWorld, overseenL: number, overseerL: num
   const oom = Math.max(0, oomOfLevel(w, overseenL) - oomOfLevel(w, overseerL));
   return { oom, levels: Math.max(0, overseenL - overseerL), elo: oom * ELO_PER_OOM };
 }
-
-/** Catch rate of a monitor at a capability gap (OOM): log-linear from MONITOR_CATCH_BASE at no gap to Engels' Backdoor
- *  Code rate (10%) at a 400-Elo gap: 0.85 · (0.10/0.85)^(gap ÷ 6.8). */
-export function monitorCatchAt(gapOom: number): number {
-  return MONITOR_CATCH_BASE * Math.pow(MONITOR_ANCHOR / MONITOR_CATCH_BASE, Math.max(0, gapOom) / OOM_PER_400_ELO);
-}
-/** The same rule as a factor (1 at no gap): how much of an overseer's no-gap catch survives the gap. */
-export const gapFactor = (gapOom: number) => monitorCatchAt(gapOom) / MONITOR_CATCH_BASE;
 
 /** Human review's factor on model v (TRUE level): 1 while the model is no more capable than expert humans (L 10), then
  *  the monitor rule on the gap. */

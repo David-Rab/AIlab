@@ -11,7 +11,7 @@
 // to player levers, so every bot reaches the same milestones on the same days.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { bestPlayerVersion } from '../../src/engine/v2/models/labs';
-import { misalignment } from '../../src/engine/v2/safety/traits';
+import { misalignment } from '../../src/engine/v2/core/traitGraph';
 import type { AlignDiffId, EndingId, EndingV2, GameStateV2, LabKindId, TraitId, WorldPresetId } from '../../src/engine/v2/types';
 import { ALL, newBotGame, playBot } from './botgame';
 

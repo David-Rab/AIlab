@@ -14,9 +14,8 @@ import { postEffect } from '../../src/engine/v2/models/design';
 import { domainG, fitOf } from '../../src/engine/v2/departments/workfit';
 import { clamp } from '../../src/engine/rng';
 import { PRE_GAME_G_PER_YEAR } from '../../src/data/v2/runDesign';
-import {
-  REF_RL_PROFILE, continueGPre, distillGap, effectiveTokens, fData, fOver, flopOfDesign, rlCeiling, rlFamiliesAvailable, rlGains, rlWeights, trainFlop,
-} from '../../src/engine/v2/models/effective';
+import { REF_RL_PROFILE, continueGPre, distillGap, effectiveTokens, fData, fOver, flopOfDesign, rlCeiling, rlFamiliesAvailable, rlGains, trainFlop } from '../../src/engine/v2/models/effective';
+import { rlWeights } from '../../src/engine/v2/core/traitInputs';
 import { planRun } from '../../src/engine/v2/models/runs';
 import { positionOf } from '../../src/data/v2/starts';
 import type { DomainId, GameStateV2, ModelVersion } from '../../src/engine/v2/types';
