@@ -36,7 +36,8 @@ import type { FootholdTerms, SafetyView } from './safetyView';
  *  hacks, one reading the actions only 60%. CHOICES B1: unreadable reasoning cuts a watcher's catch to 60/95 of itself. */
 export const BAKER_COT_RECALL = 0.95;
 export const BAKER_ACTION_RECALL = 0.6;
-/** [D] Escape's formally verified gatekeeper (T-GATE) blocks half the attempts (today's ×0.5). */
+/** [D] Escape's formally verified gatekeeper (T-GATE) blocks half the attempts at its published strength (today's ×0.5); the
+ *  owned item's strength scales it (view.gate: relative to the published value). */
 export const GATE_BLOCK = 0.5;
 /** [D, today's table] A product's misuse safeguards by level; classifiers add up to half again at full strength 0.4;
  *  an open release keeps only the base run's hazard-data filter. */
@@ -114,8 +115,8 @@ export const sameLineage = (a: Pick<ModelVersion, 'baseId'>, b: Pick<ModelVersio
  *  run's hazard-data filter only. Classifier strength through the view. */
 export function productGuard(s: GameStateV2, v: ModelVersion, d: Deployment, view: SafetyView): number {
   if (d.channel === 'open') return s.player.models.bases.find((b) => b.id === v.baseId)?.design.curation.hazard ? HAZARD_FILTER : 0;
-  const cls = s.player.safety.techniques['T-CCLASS'];
-  const boost = cls?.unlocked && d.safeguards !== 'minimal' ? 0.5 + 0.5 * Math.min(1, view.classifier(s, v, cls) / 0.4) : 1;
+  const cls = view.classifier(s, v);
+  const boost = cls !== undefined && d.safeguards !== 'minimal' ? 0.5 + 0.5 * Math.min(1, cls / 0.4) : 1;
   return clamp01(SAFEGUARD[d.safeguards] * boost);
 }
 
@@ -132,7 +133,7 @@ export function placeStop(s: GameStateV2, v: ModelVersion, place: StopPlace, res
     contain: restraint.control ? view.contain(s, v) : 0,
     wsl: place.internal ? s.player.security.wsl : 0,
     reach: footholds?.reach ?? 0, footholds,
-    gate: view.gate(s) ? GATE_BLOCK : 0,
+    gate: Math.min(1, GATE_BLOCK * view.gate(s)),
     miss: controlMissMult(restraint.control),
     monitors,
     ...(humanW > 0 ? { human: { watched: humanW, flagged: HUMAN_REVIEW * gapFactor(gh), gapOom: gh } } : {}),

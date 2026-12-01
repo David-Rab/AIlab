@@ -16,7 +16,7 @@ import { computeOnlineOf } from '../compute/power';
 import { internalFleets } from '../departments/agents';
 import { believedRdShare, measuredLabour, workContext, type CapSlot } from '../departments/workfit';
 import { measuredDomainOf, measuredLOf } from '../models/labs';
-import type { Deployment, DomainId, Foothold, GameStateV2, ModelVersion, TechniqueState, TraitId } from '../types';
+import type { Deployment, DomainId, Foothold, GameStateV2, ModelVersion, TraitId } from '../types';
 import { alignOf, aligned } from './align';
 import { clamp01, versionById } from './common';
 import { dayTerms } from './covert';
@@ -25,7 +25,7 @@ import { footholdsOf, isActive, lineageOf } from './footholds';
 import { aiRdShare, usageOf } from './acts';
 import { coverageOf, familyOf, instruments, programmeOf, reliability } from './instruments';
 import { measuredOom, versionOom } from './oversight';
-import { containment, strengthBelieved, strengthTrue } from './techniques';
+import { classifierStrength, containment, gatekeeperRelative } from './safeguardItems';
 import { misalignmentBand, misalignmentEstimate } from './traits';
 import { misalignment } from '../core/traitGraph';
 
@@ -59,10 +59,10 @@ export interface SafetyView {
   legible(s: GameStateV2, v: ModelVersion, t: TraitId): number;
   /** The probe route: the owned internals instruments' combined reliability on trait t of v. */
   probe(s: GameStateV2, v: ModelVersion, t: TraitId): number;
-  /** A misuse classifier's strength on v. */
-  classifier(s: GameStateV2, v: ModelVersion, t: TechniqueState): number;
-  /** Escape's gatekeeper in force. */
-  gate(s: GameStateV2): boolean;
+  /** The owned misuse classifiers' strength on v (undefined = not owned). */
+  classifier(s: GameStateV2, v: ModelVersion): number | undefined;
+  /** Escape's gatekeeper relative to its published strength (0 = not owned). */
+  gate(s: GameStateV2): number;
   /** Served usage the site reads (an open release's is unobserved to the lab). */
   usage(s: GameStateV2, d: Deployment, v: ModelVersion): number;
   footholds(s: GameStateV2, v: ModelVersion): FootholdTerms;
@@ -186,8 +186,6 @@ function probeOf(s: GameStateV2, v: ModelVersion, t: TraitId, x: number, believe
   return items.length ? combineTools(items) : 0;
 }
 
-const gateActive = (s: GameStateV2) => !!s.player.safety.techniques['T-GATE']?.active;
-
 // ───────────────────────────── the two views ─────────────────────────────
 
 /** The hidden truth: engine rolls and the end check. */
@@ -204,8 +202,8 @@ export const TRUTH: SafetyView = {
   contain: (s, v) => containment(s, versionOom(s, v), true, false),
   legible: (s, v, t) => familyPenalty(s, aligned(s, v), t, 'COT'),
   probe: (s, v, t) => probeOf(s, v, t, versionOom(s, v), false),
-  classifier: (s, v, t) => strengthTrue(s, t, versionOom(s, v)),
-  gate: (s) => s.flags['ws2.gatekeeper'] !== undefined && gateActive(s),
+  classifier: (s, v) => classifierStrength(s, versionOom(s, v), false),
+  gate: (s) => gatekeeperRelative(s, false),
   usage: (s, d, v) => usageOf(s, d, v),
   footholds: (s, v) => truthFootholds(s, v),
 };
@@ -224,8 +222,8 @@ export const BELIEF: SafetyView = {
   contain: (s, v) => containment(s, measuredOom(s, v), true, true),
   legible: (s, v, t) => { const p = believedPenaltyParts(s, aligned(s, v), t, 'COT', measuredOom(s, v)); return Math.max(0, p.legible * (1 - p.mask)); },
   probe: (s, v, t) => probeOf(s, v, t, measuredOom(s, v), true),
-  classifier: (s, v, t) => strengthBelieved(s, t, measuredOom(s, v)),
-  gate: (s) => gateActive(s),
+  classifier: (s, v) => classifierStrength(s, measuredOom(s, v), true),
+  gate: (s) => gatekeeperRelative(s, true),
   usage: (s, d, v) => (d.channel === 'open' ? 1 : usageOf(s, d, v)),
   footholds: (s, v) => believedFootholds(s, v),
 };

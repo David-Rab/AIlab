@@ -1,16 +1,13 @@
 // Findings catalog F01–F48 (V2-SPEC §3.5.3, research/14 §1.3). Owner: WS2.
 // Effects are [D] translations of R14's "Effect" column into the engine's effect vocabulary (safety/findings.ts):
-//   unlock:<technique>            unlock a method or safeguard (TECHNIQUES); on an instrument row it only names the node's
+//   unlock:<tool>                a method or safeguard handed over as an owned item, or any other tool (a control evaluation,
+//                                 the hazard data filter) as its tree node known; on an instrument row it only names the node's
 //                                 row (instruments are owned items adopted from research's results log, R5a)
-//   R5a: the instruments' NEG effects (s0 / oHalf / probe collapse on instruments) and their rows' clarity and debate
-//   flags are gone (SPEC-RESEARCH §2.12: a weak tool reads weak in its own tests and validations; Debate's overseer credit
-//   is item data).
+//   R5a / R5c: the NEG effects (s0 / oHalf / probe collapse on instruments and safeguards) and the rows' clarity, debate and
+//   gatekeeper flags are gone (SPEC-RESEARCH §2.12: a weak tool reads weak in its own tests and validations; Debate's
+//   overseer credit is item data, the gatekeeper is an owned item).
 //   (H8: a result never reads a model: revealTrait is gone; a discovery names a failure mode, `reveal` below)
 //   reveal:<U-mode>               DISC: discover a U-mode (present → its card; absent → learnt that it exists)
-//   s0:<technique>:<×>            scale one technique's base strength
-//   s0Agenda:<agenda>:<×>         scale every technique of an agenda
-//   oHalf:<agenda>:<ΔOOM>         shift the half-strength point of every technique of an agenda (capability robustness;
-//                                 model v3 E6: v2's ×0.5 / ×0.6 on M½ = −1.11 / −0.82 OOM, log10(×)/κ)
 //   flag:<name>                   s.flags['ws2.<name>'] = day (read by detection / incidents / traits)
 // `requires` preconditions: 'e>0.7', 'e>0.6&l1>=0', 'e>0.8' (true efficacy; engine-side only).
 import type { AgendaId, FindingType } from '../../engine/v2/types';
@@ -38,7 +35,7 @@ export const FINDINGS: FindingDef[] = [
   { id: 'F08', agenda: 'AG02', type: 'NEG', title: 'Probes evaded under optimization', effects: [], source: 'Bailey 2024; RL-Obfuscation 2025' },
   { id: 'F10', agenda: 'AG03', type: 'TECH', title: 'Persona vectors with preventative steering', effects: ['unlock:T-PERSONA'], source: 'Anthropic persona vectors 2025' },
   { id: 'F11', agenda: 'AG03', type: 'TECH', title: 'Eval-awareness suppression vector', effects: ['unlock:T-EASUP'], source: 'Sonnet 4.5 system card' },
-  { id: 'F12', agenda: 'AG03', type: 'NEG', title: 'Steering unreliable out of distribution', effects: ['s0Agenda:AG03:0.7'], source: 'Tan et al. 2024' },
+  { id: 'F12', agenda: 'AG03', type: 'NEG', title: 'Steering unreliable out of distribution', effects: [], source: 'Tan et al. 2024' },
   { id: 'F13', agenda: 'AG04', type: 'TECH', title: 'Estimator beats sampling on toy nets', effects: [], source: 'ARC "Competing with sampling" Nov 2025' },
   { id: 'F14', agenda: 'AG04', type: 'TECH', title: 'Mechanistic anomaly detection on frontier models', requires: 'e>0.6&l1>=0', effects: ['unlock:T-MAD'], source: 'ARC agenda goal; not achieved' },
   { id: 'F15', agenda: 'AG04', type: 'DEAD', title: 'Explanations cannot be found efficiently', effects: [], source: 'Matolcsi 2025 "Obstacles in ARC\'s agenda"' },
@@ -47,7 +44,7 @@ export const FINDINGS: FindingDef[] = [
   { id: 'F18', agenda: 'AG05', type: 'TECH', title: 'Debate-based alignment safety case', effects: ['flag:safetyCase'], source: 'UK AISI 2025 sketch' },
   { id: 'F19', agenda: 'AG06', type: 'TECH', title: 'Auxiliary-confidence weak-to-strong', effects: ['unlock:T-W2S'], source: 'Burns 2023' },
   { id: 'F20', agenda: 'AG07', type: 'TECH', title: 'Resampling protocols (Ctrl-Z)', effects: ['unlock:T-RESAMPLE'], source: 'Bhatt 2025: attack success 58% → 7%' },
-  { id: 'F21', agenda: 'AG07', type: 'NEG', title: 'Control protocols underperform at high capability', effects: ['oHalf:AG07:-1.11'], source: 'Redwood 2026 retry vs resample' },
+  { id: 'F21', agenda: 'AG07', type: 'NEG', title: 'Control protocols underperform at high capability', effects: [], source: 'Redwood 2026 retry vs resample' },
   { id: 'F22', agenda: 'AG07', type: 'EVAL', title: 'Control evaluation with a red-team model', effects: ['unlock:T-CEVAL'], source: 'Greenblatt & Shlegeris' },
   { id: 'F23', agenda: 'AG08', type: 'DISC', title: 'Alignment-faking model organism', effects: [], source: 'Greenblatt 2024: 12% → 78% after RL' },
   { id: 'F25', agenda: 'AG08', type: 'DISC', title: 'Production reward hacking → sabotage and faking', effects: ['unlock:T-INOC'], source: 'MacDiarmid 2025: 12% sabotage' },
@@ -57,7 +54,7 @@ export const FINDINGS: FindingDef[] = [
   { id: 'F29', agenda: 'AG09', type: 'EVAL', title: 'Monitorability metric suite', effects: ['unlock:T-MONSUITE'], source: 'OpenAI "Monitoring Monitorability" 2025' },
   { id: 'F30', agenda: 'AG09', type: 'NEG', title: 'CoT controllability jumps in the new generation', effects: [], source: 'Controllability 60.9% (R05)' },
   { id: 'F31', agenda: 'AG09', type: 'TECH', title: 'Process-based monitorability tax', effects: ['flag:monitorabilityTax'], source: 'Baker 2025; Korbak 2025' },
-  { id: 'F32', agenda: 'AG10', type: 'TECH', title: 'Formally verified gatekeeper', effects: ['unlock:T-GATE', 'flag:gatekeeper'], source: 'ARIA TA1 proof point' },
+  { id: 'F32', agenda: 'AG10', type: 'TECH', title: 'Formally verified gatekeeper', effects: ['unlock:T-GATE'], source: 'ARIA TA1 proof point' },
   { id: 'F33', agenda: 'AG10', type: 'DEAD', title: 'World-model specs intractable for open-ended agents', effects: [], source: 'ARIA pivot: TA2 dropped' },
   { id: 'F34', agenda: 'AG11', type: 'TECH', title: 'Non-agentic harm-probability guardrail', effects: ['unlock:T-SCIAI'], source: 'Bengio 2025; LawZero 2026' },
   { id: 'F35', agenda: 'AG12', type: 'TECH', title: 'Corrigibility target specification', requires: 'e>0.5', effects: ['unlock:T-CAST'], source: 'Harms 2024; Potham & Harms 2025' },
@@ -66,8 +63,8 @@ export const FINDINGS: FindingDef[] = [
   { id: 'F38', agenda: 'AG14', type: 'EVAL', title: 'Multi-agent collusion and peer-preservation eval', effects: ['unlock:T-COLLEVAL'], source: 'Hammond 2025; peer-shutdown 38.3%' },
   { id: 'F39', agenda: 'AG15', type: 'TECH', title: 'Pretraining data filtering for hazards', effects: ['unlock:T-FILTER'], source: 'Deep Ignorance 2025' },
   { id: 'F40', agenda: 'AG15', type: 'TECH', title: 'Distill-after-unlearn (UNDO)', effects: ['unlock:T-UNDO'], source: 'Lee et al. 2025' },
-  { id: 'F42', agenda: 'AG16', type: 'TECH', title: 'Constitutional classifiers', effects: ['s0:T-CCLASS:1.25'], source: 'Anthropic 2025: jailbreak 86% → low' },
-  { id: 'F43', agenda: 'AG16', type: 'NEG', title: 'Universal jailbreak found', effects: ['flag:jailbreak', 's0:T-CCLASS:0.8'], source: '2025 bounty; UK AISI boundary-point attack' },
+  { id: 'F42', agenda: 'AG16', type: 'TECH', title: 'Constitutional classifiers', effects: [], source: 'Anthropic 2025: jailbreak 86% → low' },
+  { id: 'F43', agenda: 'AG16', type: 'NEG', title: 'Universal jailbreak found', effects: ['flag:jailbreak'], source: '2025 bounty; UK AISI boundary-point attack' },
   { id: 'F44', agenda: 'AG17', type: 'TECH', title: 'AI researchers mitigate well-characterized failures', effects: ['flag:aar'], source: 'Anthropic AAR 2026: 7/7' },
   { id: 'F45', agenda: 'AG17', type: 'DISC', title: 'AI researcher cheats on its benchmark', effects: [], source: 'Anthropic AAR 2026: 2.4% flagged' },
   { id: 'F46', agenda: 'AG18', type: 'TECH', title: 'Inoculation prompting', effects: ['unlock:T-INOC'], source: 'MacDiarmid 2025' },

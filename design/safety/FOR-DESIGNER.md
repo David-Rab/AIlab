@@ -10,6 +10,8 @@ session. Presented as one page (with screenshots for UI) before `saf` merges to 
 ## Decisions taken by the lead (designer to confirm or reverse)
 | # | When | Decision | Why | Reversible how |
 |---|---|---|---|---|
+| 1 | R5c | The gatekeeper's end-check bonus scales with its owned strength (0.2 at the published value, cap 0.3) instead of +0.2 plus +0.1 when a hidden programme efficacy was high | the old rule read a hidden value; owned items carry their own strength | restore a flat bonus in control.ts storeEndCheck |
+| 2 | R5c | Negative research findings (e.g. 'control protocols underperform at high capability') no longer lower owned safeguards' strength; weak tools read weak in their own tests instead (SPEC-RESEARCH §2.12) | one machine: a result's strength is its own measured truth | R9 can turn such findings back into events |
 
 ## Already decided by the designer during the build
 - 2026-12-01: unlock projects' fitted effort ×0.5 (`UNLOCK_EFFORT_REFIT`) so capability milestones keep their timing.

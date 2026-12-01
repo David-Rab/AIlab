@@ -9,24 +9,21 @@
 import { noteRiggedAdoption } from './covert';
 import { AGENDA_BY_ID } from '../../../data/v2/agendas';
 import { FINDINGS, FINDING_BY_ID, type FindingDef } from '../../../data/v2/findings';
-import { OOM_PER_HALVING } from '../../../data/v2/oversight';
-import { TECHNIQUES, TECHNIQUE_BY_ID } from '../../../data/v2/techniques';
+import { TECHNIQUES } from '../../../data/v2/techniques';
 import { SAFETY_ITEM_BY_ID, programmeMainItem } from '../../../data/v2/safetyItems';
 import { PROJECT_BY_ID, TREE, type TreeNodeDef } from '../../../data/v2/tree';
 import { markRead, safetyInputs } from './inputs';
 import { MAX_DROPS } from '../../../data/v2/research';
 import { UMODE_BY_ID, UMODES } from '../../../data/v2/umodes';
 import { CHINA_ID, internalVersion } from '../models/labs';
-import type { AgendaId, FindingRecord, FindingType, FinishedSafetyResult, GameStateV2, OwnedItem, SystemCtx, TechniqueState, UModeId } from '../types';
-import { believedEfficacy, clamp01, setFlag, trueEfficacy } from './common';
+import type { AgendaId, FindingRecord, FindingType, FinishedSafetyResult, GameStateV2, OwnedItem, SystemCtx, UModeId } from '../types';
+import { believedEfficacy, setFlag, trueEfficacy } from './common';
 import { jobAiShare, jobRecord } from './workPackage';
 import { versionOom } from './oversight';
 import { addOwnInsight } from '../models/stacks';
 import * as shock from '../npc/shocks';
 import { instrumentKind, instrumentName } from './instruments';
-import { decayOom } from '../core/capScale';
-import { isItemId, unlockTechnique } from './techniques';
-import { ITEM_MAX, METHOD_MAX, adoptItem, unlockMethod } from './items';
+import { ITEM_MAX, METHOD_MAX, adoptItem, unlockItem } from './items';
 import { discoverUMode, isDiscovered } from './umodes';
 import { alignOf, alignOfMaybe } from './align';
 
@@ -74,41 +71,25 @@ function revealableUModes(s: GameStateV2, ag: AgendaId): { present: UModeId[]; a
   return { present, absent };
 }
 
-function agendaTechniques(s: GameStateV2, ag: AgendaId): TechniqueState[] {
-  return Object.values(s.player.safety.techniques).filter((t) => t.agenda === ag);
+/** Unlock a catalog find's tool: an item (method, safeguard) is owned on the published estimate (items.ts unlockItem); any
+ *  other (a control evaluation, the base run's hazard filter) is its tree node, known. */
+function unlockOwned(s: GameStateV2, id: string): boolean {
+  if (SAFETY_ITEM_BY_ID[id]) return unlockItem(s, id);
+  if (s.player.tree[id]?.status === 'known') return false;
+  s.player.tree[id] = { status: 'known', progress: 1 };
+  return true;
 }
-
-/** An active safeguard of this agenda that the overseen model has outgrown (strength factor < ½; NEG precondition, §3.5.3). */
-function decayedTechnique(s: GameStateV2, ag: AgendaId, X: number): TechniqueState | undefined {
-  return agendaTechniques(s, ag).find((t) => t.unlocked && t.active && t.k > 0 && decayOom(Math.max(0, X - t.validatedOom), t.oHalf, t.k) < 0.5);
-}
-
-
-/** Unlock a catalog find's item: a method is owned on the published estimate (items.ts unlockMethod), a safeguard is technique state. */
-const unlockOwned = (s: GameStateV2, id: string): boolean => (SAFETY_ITEM_BY_ID[id]?.kind === 'method' ? unlockMethod(s, id) : unlockTechnique(s, id));
 
 /** Apply a catalog row's effect list (data/v2/findings.ts vocabulary). */
 export function applyEffects(s: GameStateV2, ctx: SystemCtx, effects: readonly string[]): void {
-  const dept = s.player.safety;
   for (const eff of effects) {
-    const [kind, a, b] = eff.split(':');
+    const [kind, a] = eff.split(':');
     switch (kind) {
       case 'unlock':
         if (unlockOwned(s, a)) ctx.log('research', `New tool: ${TECHNIQUES.find((t) => t.id === a)?.name ?? a}.`, 2, a);
         break;
       case 'reveal':
         discoverUMode(s, ctx, a as UModeId);
-        break;
-      case 's0': {
-        const t = dept.techniques[a];
-        if (t) t.s0 = clamp01(t.s0 * Number(b));
-        break;
-      }
-      case 's0Agenda':
-        for (const t of agendaTechniques(s, a as AgendaId)) t.s0 = clamp01(t.s0 * Number(b));
-        break;
-      case 'oHalf':
-        for (const t of agendaTechniques(s, a as AgendaId)) if (t.k > 0 && t.oHalf < 1e8) t.oHalf = Math.max(0, t.oHalf + Number(b));
         break;
       case 'flag':
         setFlag(s, a, ctx.day);
@@ -119,17 +100,13 @@ export function applyEffects(s: GameStateV2, ctx: SystemCtx, effects: readonly s
 
 /** Generic upgrade when the catalog is exhausted (§3.5.3 "Content selection"). */
 function genericPositive(s: GameStateV2, ag: AgendaId, type: 'TECH' | 'EVAL'): string {
-  const dept = s.player.safety;
   if (type === 'TECH') {
-    // Instruments come from their own nodes' projects (owned items); a generic upgrade unlocks methods and safeguards.
-    const gen = TECHNIQUES.find((t) => t.agenda === ag && !isItemId(t.id) && t.unlockedBy === 'generic' && !dept.techniques[t.id]?.unlocked);
+    // Instruments and methods come from their own nodes' projects (owned items); a generic upgrade unlocks a safeguard.
+    const gen = TECHNIQUES.find((t) => t.agenda === ag && SAFETY_ITEM_BY_ID[t.id]?.kind === 'safeguard' && t.unlockedBy === 'generic' && !s.player.safety.items[t.id]);
     if (gen) {
-      unlockTechnique(s, gen.id);
+      unlockItem(s, gen.id);
       return `${gen.name} validated`;
     }
-    const ts = agendaTechniques(s, ag).filter((t) => t.unlocked);
-    for (const t of ts) t.s0 = clamp01(t.s0 * 1.1);
-    return ts.length ? 'Tools sharpened (+10% strength)' : 'Incremental progress';
   }
   return 'Incremental progress';
 }
@@ -141,13 +118,11 @@ function nextId(s: GameStateV2, base: string): string {
   return `${base}-${n}`;
 }
 
-
 /** RD-R02b: a node's own catalog row (its finding, or the row that unlocks its technique), if any. */
 export const ownRow = (n: TreeNodeDef): FindingDef | undefined =>
   FINDINGS.find((r) => r.id === n.finding || (!!n.technique && r.effects.includes(`unlock:${n.technique}`)));
 /** Catalog rows a safety node owns: an open study never fires them (SAF-08: a result unlocks only its own node). */
 const NODE_ROWS = new Set(TREE.filter((n) => n.agenda && !n.followUp).map((n) => ownRow(n)?.id).filter((x): x is string => !!x));
-
 
 /** An item adopted today is built on the internal model (its true OOM: the decay's origin, engine state). */
 const builtNow = (s: GameStateV2): OwnedItem['built'] => {
@@ -171,32 +146,20 @@ function record(s: GameStateV2, ctx: SystemCtx, agenda: AgendaId, id: string, ty
   return rec;
 }
 
-/** R6: a result adopted on a rigged reading leaves the engineers' corrupted-tool foothold on what it handed over. */
-function noteRigged(s: GameStateV2, ctx: SystemCtx, r: FinishedSafetyResult, ref: string, size: number): void {
-  if (r.rigged) noteRiggedAdoption(s, ctx, ref, size, `${r.node}:${r.id}`);
-}
-
-/** The result of a method, safeguard or unlock node's project (R3: the research lifecycle found a working candidate; until
- *  R5b / R5c / R9 it is applied as today's finding): the node's own technique or finding (its catalog row's effects, its
- *  generic tool, or the idea itself), posterior a + 1. A row already fired ends as a dead end. A result adopted on a
- *  rigged reading (R6) unlocks as usual (until R5c a safeguard ignores the truth) and leaves a corrupted-tool foothold on
- *  the node's technique. Never another node's row and never past `needs`. */
+/** The result of an unlock node's project (R3: the research lifecycle found a working candidate; until R9 it is applied as
+ *  today's finding): the node's own catalog row's effects, or the idea itself, posterior a + 1. A row already fired ends as
+ *  a dead end. An unlock reads no trait, so it is never sabotaged (R6). Never another node's row and never past `needs`. */
 export function nodeTestResult(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, r: FinishedSafetyResult): FindingRecord {
   const agenda = n.agenda as AgendaId;
   const st = s.player.safety.agendas[agenda];
   const exp0 = believedEfficacy(s, agenda); // SR-22: expected (beliefs before this result)
   const own = ownRow(n);
-  const tech = n.technique;
-  const generic = !!tech && TECHNIQUE_BY_ID[tech]?.unlockedBy === 'generic';
-  const ok = own ? !fired(s, own.id) : generic || (!tech && !n.finding);
+  const ok = own ? !fired(s, own.id) : !n.technique && !n.finding;
   if (!ok) {
     st.posterior.b += 1;
     return record(s, ctx, agenda, nextId(s, `${agenda}-DEAD`), 'DEAD', `${n.name}: does not work on this attempt`, n.id, exp0, r);
   }
   st.posterior.a += 1;
-  noteRigged(s, ctx, r, tech ?? n.id, r.est);
-  const fam = AGENDA_BY_ID[agenda].family;
-  const shownTool: FindingType = own?.type ?? (fam === 'BB' || fam === 'BB+' ? 'EVAL' : 'TECH');
   const markKnown = () => {
     const t = (s.player.tree[n.id] ??= { status: 'known', progress: 1 });
     t.status = 'known';
@@ -205,11 +168,6 @@ export function nodeTestResult(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, r
   if (own) {
     applyEffects(s, ctx, own.effects);
     return record(s, ctx, agenda, own.id, own.type, own.title, n.id, exp0, r);
-  }
-  if (tech) {
-    unlockTechnique(s, tech);
-    ctx.log('research', `New tool: ${TECHNIQUE_BY_ID[tech].name}.`, 2, tech);
-    return record(s, ctx, agenda, nextId(s, `${agenda}-${shownTool}`), shownTool, `${TECHNIQUE_BY_ID[tech].name} validated`, n.id, exp0, r);
   }
   markKnown();
   return record(s, ctx, agenda, nextId(s, `${agenda}-TECH`), 'TECH', `${n.name} works`, n.id, exp0, r);
@@ -226,18 +184,16 @@ export function fireFinding(s: GameStateV2, ctx: SystemCtx, agenda: AgendaId, no
   const rng = ctx.rng('safety');
   const exp0 = believedEfficacy(s, agenda); // SR-22: expected (beliefs before this result)
   const e = trueEfficacy(s, agenda);
-  const iv = internalVersion(s);
-  const X = versionOom(s, iv);
   const uRev = revealableUModes(s, agenda);
   const discRows = candidates(s, agenda, ['DISC']).filter((f) => !f.effects.some((x) => x.startsWith('reveal:')));
   const weights: { item: FindingType; weight: number }[] = [
     { item: 'TECH', weight: e },
     { item: 'DEAD', weight: 0.5 * (1 - e) },
-    { item: 'NEG', weight: decayedTechnique(s, agenda, X) || candidates(s, agenda, ['NEG']).length ? 0.3 : 0 },
+    { item: 'NEG', weight: candidates(s, agenda, ['NEG']).length ? 0.3 : 0 },
     { item: 'DISC', weight: 0.15 * uRev.present.length + 0.05 * uRev.absent.length + 0.1 * discRows.length },
     { item: 'SPILL', weight: WB_AGENDAS.includes(agenda) ? 0.1 : 0 },
   ];
-  // Sabotage happened in the project's own tests (R6, models/research.ts), not here.
+  // Sabotage happens in the project's own tests (R6, models/research.ts), not here.
   const type = rng.weighted(weights.filter((w) => w.weight > 0));
 
   let id = '';
@@ -270,16 +226,9 @@ export function fireFinding(s: GameStateV2, ctx: SystemCtx, agenda: AgendaId, no
     }
     case 'NEG': {
       const row = candidates(s, agenda, ['NEG'])[0];
-      if (row) {
-        id = row.id;
-        title = row.title;
-        applyEffects(s, ctx, row.effects);
-      } else {
-        const t = decayedTechnique(s, agenda, X);
-        id = nextId(s, `${agenda}-NEG`);
-        title = t ? `${t.id} weaker than thought on current models` : 'Negative result';
-        if (t) t.oHalf = Math.max(0, t.oHalf - OOM_PER_HALVING);
-      }
+      id = row?.id ?? nextId(s, `${agenda}-NEG`);
+      title = row?.title ?? 'Negative result';
+      if (row) applyEffects(s, ctx, row.effects);
       st.posterior.b += 1;
       break;
     }
@@ -330,7 +279,7 @@ function nodeGaveUp(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, r: FinishedS
   record(s, ctx, agenda, nextId(s, `${agenda}-DEAD`), 'DEAD', `${n.name}: nothing found after ${MAX_DROPS} weak candidates`, n.id, exp0, r);
 }
 
-/** R5a / R5b (SPEC-RESEARCH §2.6): an instrument or method result (or its next version) becomes an owned item: the frontier
+/** R5a / R5b / R5c (SPEC-RESEARCH §2.6): an instrument, method or safeguard result (or its next version) becomes an owned item: the frontier
  *  test's estimate, the candidate's truth (clamped at adoption), built on today's internal model, posterior a + 1, recorded
  *  under the node's own catalog row (until R9's results log). R6: a result adopted on a rigged reading is owned `rigged`
  *  (its estimate above what its truth reads) and leaves a corrupted-tool foothold on the item. */
@@ -339,13 +288,13 @@ function itemResult(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, fin: Finishe
   const exp0 = believedEfficacy(s, agenda); // SR-22: expected (beliefs before this result)
   s.player.safety.agendas[agenda].posterior.a += 1;
   const own = ownRow(n);
-  const method = SAFETY_ITEM_BY_ID[r.item]?.kind === 'method';
-  const shown: FindingType = own?.type ?? (!method && instrumentKind({ id: r.item }) === 'tests' ? 'EVAL' : 'TECH');
+  const kind = SAFETY_ITEM_BY_ID[r.item].kind;
+  const shown: FindingType = own?.type ?? (kind === 'instrument' && instrumentKind({ id: r.item }) === 'tests' ? 'EVAL' : 'TECH');
   const job = { ...jobRecord(s, jobAiShare(s, 'line', { agenda }), exp0), observed: 1 };
-  const t = adoptItem(s, r.item, r, { day: ctx.day, built: builtNow(s), tested: job, rigged: !!fin.rigged });
-  noteRigged(s, ctx, fin, t.id, t.est);
+  const t = adoptItem(s, r.item, r, { day: ctx.day, built: builtNow(s), tested: job, ...(fin.rigged ? { rigged: true } : {}) });
+  if (fin.rigged) noteRiggedAdoption(s, ctx, t.id, t.est, `${fin.node}:${fin.id}`);
   const name = instrumentName(t);
-  ctx.log('research', `New ${method ? 'method' : 'instrument'}: ${name}${t.version > 1 ? ` (version ${t.version})` : ''}.`, 2, t.id);
+  ctx.log('research', `New ${kind}: ${name}${t.version > 1 ? ` (version ${t.version})` : ''}.`, 2, t.id);
   const id = own && !fired(s, own.id) ? own.id : nextId(s, `${agenda}-${shown}`);
   return record(s, ctx, agenda, id, shown, own && id === own.id ? own.title : `${name} validated`, n.id, exp0, fin);
 }
@@ -371,20 +320,20 @@ function itemVersion(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, t: OwnedIte
   return itemResult(s, ctx, n, r, { item: t.id, est, estSd, truth: sigmoid(logit(p(t.truth)) + r.truth) });
 }
 
-/** A version result: the next version of the programme's main item when it is an owned instrument or method, else (until
- *  R5c) the line's next finding. */
+/** A version result: the next version of the programme's main item when the lab owns one, else (until R9) the line's next
+ *  finding. */
 function versionResult(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, r: FinishedSafetyResult): void {
   const items = s.player.safety.items;
-  const main = programmeMainItem(r.programme, (id) => !!items[id] || !!s.player.safety.techniques[id]?.unlocked);
-  const t = main && main.kind !== 'safeguard' ? items[main.id] : undefined;
+  const main = programmeMainItem(r.programme, (id) => !!items[id]);
+  const t = main ? items[main.id] : undefined;
   if (t) itemVersion(s, ctx, n, t, r);
   else fireFinding(s, ctx, r.programme, n.id);
 }
 
 /** Safety's daily step reads the new entries of research's finished-results log (its cursor, safety/inputs.ts,
- *  SPEC-RESEARCH §2.6, interface I5). An instrument or method result, or a version result whose programme's main item is an
- *  owned instrument or method, becomes an owned item (its next version); until R5c / R9 a safeguard or unlock result goes
- *  through today's findings path (nodeTestResult), any other version result is the line's next finding (fireFinding) and
+ *  SPEC-RESEARCH §2.6, interface I5). An instrument, method or safeguard result, or a version result whose programme has an
+ *  owned item, becomes an owned item (its next version); until R9 an unlock result goes through today's findings path
+ *  (nodeTestResult), any other version result is the line's next finding (fireFinding) and
  *  a give-up is a dead end. */
 export function adoptFinishedResults(s: GameStateV2, ctx: SystemCtx): void {
   const inp = safetyInputs(s);
@@ -393,7 +342,7 @@ export function adoptFinishedResults(s: GameStateV2, ctx: SystemCtx): void {
     if (!n) continue;
     if (r.outcome === 'gaveUp') nodeGaveUp(s, ctx, n, r);
     else if (r.kind === 'version') versionResult(s, ctx, n, r);
-    else if ((r.kind === 'instrument' || r.kind === 'method') && r.item) itemResult(s, ctx, n, r, { ...r, item: r.item });
+    else if ((r.kind === 'instrument' || r.kind === 'method' || r.kind === 'safeguard') && r.item) itemResult(s, ctx, n, r, { ...r, item: r.item });
     else nodeTestResult(s, ctx, n, r);
   }
   markRead(s, inp, 'finished');

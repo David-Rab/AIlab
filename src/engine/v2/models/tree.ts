@@ -110,7 +110,7 @@ export function nodeKnown(s: GameStateV2, id: string): boolean {
   if (s.player.tree[id]?.status === 'known') return true;
   const n = node(id);
   if (!n || n.followUp) return false;
-  if (n.technique) return !!s.player.safety.items[n.technique] || !!s.player.safety.techniques[n.technique]?.unlocked;
+  if (n.technique) return !!s.player.safety.items[n.technique];
   if (n.finding) return s.player.safety.findings.some((f) => f.id === n.finding);
   return false;
 }
@@ -351,7 +351,7 @@ function programmeNodesOf(ag: ProgrammeId): TreeNodeDef[] {
 }
 
 /** An item of the programme the lab owns (the one a version project improves), or undefined. */
-const mainItem = (s: GameStateV2, ag: ProgrammeId) => programmeMainItem(ag, (id) => !!s.player.safety.items[id] || !!s.player.safety.techniques[id]?.unlocked);
+const mainItem = (s: GameStateV2, ag: ProgrammeId) => programmeMainItem(ag, (id) => !!s.player.safety.items[id]);
 
 /** A programme's projects in the order it takes them (SPEC-RESEARCH §2.4): its open ideas in tree order (in progress or not
  *  yet tried; needs known), then its version project if it owns an item to improve, else its failed ideas (retries). */

@@ -1,7 +1,7 @@
 // Owned items (safety rework R5a; SPEC-RESEARCH §2.2, §2.6, §2.10; CHOICES A5). Safety owns SafetyDept.items: the start
 // items at game start and the items adopted from research's finished-results log (safety's daily step, findings.ts
 // adoptFinishedResults). R5a: instruments; R5b: methods (strength relative to the published effect, 1 = as published);
-// safeguards follow in R5c.
+// R5c: safeguards (strength = stop contribution, safeguardItems.ts).
 //  - Start items (owned on day 0: the data's `start` instruments and the start position's known ones): truth is a hidden
 //    per-world draw around the published value, T = pub · exp(σ·Z − σ²/2) with σ = PROJECT_SD (the per-project draw of
 //    research, §2.2), so the mean world is unchanged; the lab's estimate is pub with sd pub·σ (the stated range), and
@@ -32,7 +32,7 @@ export function startTruth(seed: number, id: ItemId): number {
 }
 
 /** A version-1 item the lab holds on the published estimate (stated range) with the world's hidden truth, owned from `day`
- *  (start items; a method a catalog find hands over). */
+ *  (start items; a method or safeguard a catalog find hands over). */
 function publishedItem(seed: number, id: ItemId, day: Day): OwnedItem {
   const pub = publishedStrength(id);
   return {
@@ -41,22 +41,22 @@ function publishedItem(seed: number, id: ItemId, day: Day): OwnedItem {
   };
 }
 
-/** The owned items at game start: the data's start instruments and methods and the start position's known ones. */
+/** The owned items at game start: the data's start items (instruments, methods, safeguards) and the start position's known ones. */
 export function initialItems(seed: number, known: readonly string[] = []): Record<ItemId, OwnedItem> {
   const out: Record<ItemId, OwnedItem> = {};
-  for (const d of SAFETY_ITEMS) if (d.kind !== 'safeguard' && (d.start || known.includes(d.id))) out[d.id] = publishedItem(seed, d.id, 0);
+  for (const d of SAFETY_ITEMS) if (d.start || known.includes(d.id)) out[d.id] = publishedItem(seed, d.id, 0);
   return out;
 }
 
-/** A method a catalog find unlocks (not a research result): owned on the published estimate with the world's hidden truth.
- *  False when already owned. */
-export function unlockMethod(s: GameStateV2, id: ItemId): boolean {
+/** A method or safeguard a catalog find unlocks (not a research result): owned on the published estimate with the world's
+ *  hidden truth. False when already owned. */
+export function unlockItem(s: GameStateV2, id: ItemId): boolean {
   if (s.player.safety.items[id]) return false;
   s.player.safety.items[id] = publishedItem(s.setup.seed, id, s.time.day);
   return true;
 }
 
-/** Adopt an instrument or method result (or its next version) into the owned items: est and truth clamped, built on `at.built` (the
+/** Adopt an instrument, method or safeguard result (or its next version) into the owned items: est and truth clamped, built on `at.built` (the
  *  internal model of the day). `rigged` (R6): the result passed on a rigged reading (engine-only mark; its truth is the
  *  candidate's own, its est too high). A new version keeps the training pressure against the instrument and is not yet
  *  validated. */
@@ -71,8 +71,8 @@ export function adoptItem(s: GameStateV2, id: ItemId, r: { est: number; estSd: n
   return item;
 }
 
-/** The published value as a result: an item handed over without a research result (est = pub with the stated range;
- *  previews of an item not yet owned). */
+/** The published value as a result: an item handed over without a research result (est = pub with the stated range: a
+ *  method or safeguard a catalog find unlocks; previews of an item not yet owned). */
 export const publishedResult = (id: ItemId) => {
   const pub = publishedStrength(id);
   return { est: pub, estSd: pub * PROJECT_SD, truth: pub };

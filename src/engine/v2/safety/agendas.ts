@@ -18,7 +18,6 @@ import { clamp01, versionById } from './common';
 import { lineCycleDays, lineProjectsOf, safAllocation } from './lineProjects';
 import { releaseReadings, runtimeMonitoring } from './detection';
 import { investigationsStep, safetyReHeads } from './investigations';
-import { initialTechniques } from './techniques';
 import { initialItems } from './items';
 import { initialValidation, validationStep } from './validation';
 import { adoptFinishedResults } from './findings';
@@ -36,7 +35,6 @@ export function initialSafetyDept(highL?: number, models: Record<string, ModelAl
     models,
     agendas,
     items: initialItems(seed, known),
-    techniques: initialTechniques(),
     findings: [],
     investigations: [],
     deepLooks: [],
