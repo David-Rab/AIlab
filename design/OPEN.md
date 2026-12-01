@@ -132,7 +132,8 @@ From design/safety/FOR-DESIGNER.md "For the calibration session"; tools: design/
 |---|---|---|
 | Framework (L5): a triggered misalignment or AI-R&D rule puts AI staff at Strict (about 7% slowdown) and training waits for a concluded deep look (C5); training pauses will appear | Safety calibration | FOR-DESIGNER |
 | Restrain costs: a product at Standard pays x0.91 capability for misuse classifiers; Locked down cuts 75% of usage. Check against the source | Safety calibration | FOR-DESIGNER (restrain.png) |
-| Monitor upkeep 0.4 team-weeks/week at a 5% budget leaves the small breakaway start short of engineers in its first quarter | Safety calibration | FOR-DESIGNER; L14 |
+| ~~Monitor upkeep leaves the breakaway start short of engineers~~ fixed in L14 (upkeep scales with the monitor's spend) | Done | design/safety/SAFETY-TASKS.md |
+| Residual leak: an instrument's `built.oom` is set from the true capability at validation and feeds the believed reliability of unmeasured models (small) | Bug (safety, small) | design/safety/SAFETY-TASKS.md (cleanup B) |
 | Safety research pace (A1) and the version law (r = 0.25, first-version mean 0.15 logit: two design values) | Safety calibration | FOR-DESIGNER; R4 |
 | Beliefs (H9): ranges at day 400; RefBot's monitor coverage and what live monitoring tells you | Safety calibration | FOR-DESIGNER |
 | Sabotage (R6): rates and visibility changed; give-ups no longer lower believed programme odds | Safety calibration | FOR-DESIGNER |
