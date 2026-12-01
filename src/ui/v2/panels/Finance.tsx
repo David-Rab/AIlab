@@ -7,7 +7,7 @@ import {
   actionCheck, conditionWords, dealControlAfter, followOnTerms, holdingsOf, partnerTerms, dependence, divisionView, interestWord, issueControlAfter, partnerOwed, rescuePartner, followOnBlocker, interestWords, partnerInterest, dealCutProjections, distributionProjection, type CutProjection, partnerStakeAfter, partnerStakeAll, dateOf, dayOfQuarter, dealWith, debtHeadroom, leadEstimate, partnerCosts, partnerOffers, partnersNow, termsEquity, type PartnerChoice, debtRatePct, fmtDate, fmtMonth, incidentBoardHit, interestPerYear, ledgerDue, leaseRate, liveLedger, newDebtRatePct, ratingTerms,
   payrollOf, qOf, runwayOf, totalDebt, RUNWAY_CAP,
   describeTarget, fmtMetric, isListed, LARGE_ROUND, roundSplit, makeThesis, MILESTONES, PITCH, PITCHES, pitchAvailable, PROMISE_RESULT, promiseDeadline, raiseQuote, raiseTerms, trendOf,
-  BC_ANCHOR, BC_CLEAR, BC_REVERT_Q, BC_WARN, canonicalKey, CRITICS, criticsSide, OUSTER, INCIDENT_BC, INCIDENT_BC_CAP_Q, MOOD_BASE, MOOD_LABEL, MOOD_SOURCE_OF, MOOD_SOURCES, MOOD_WEIGHTS, moodWeight,
+  BC_ANCHOR, BC_CLEAR, BC_REVERT_Q, BC_WARN, canonicalKey, CRITICS, criticsSide, INCIDENT_BC, INCIDENT_BC_CAP_Q, MOOD_BASE, MOOD_LABEL, MOOD_SOURCE_OF, MOOD_SOURCES, MOOD_WEIGHTS, moodWeight,
 } from '../../../engine/v2';
 import { boardReview } from '../shell/selectors';
 import { boardSeats, missionPowers, OUSTER_NOTICE_D, ownerFunded } from '../../../engine/v2';
@@ -78,7 +78,7 @@ function Waterfall({ s }: { s: GameStateV2 }) {
   const parentQ = Math.max(0, -p.funding);
   const steps = [
     division
-      ? { id: 'parent', label: 'Parent budget', term: 'parentBudget', icon: ICON.revenue, v: parentQ, rows: [{ label: 'Per quarter (next 4 q, average)', value: F.money(parentQ) }, { label: <Term id="revenueRun">Revenue</Term>, value: `${F.money(pl.finance.revenueRun, { perYear: true })} to the parent` }], body: 'The parent pays your budget at each quarter start and covers any shortfall.' }
+      ? { id: 'parent', label: 'Parent budget', term: 'ownerBudget', icon: ICON.revenue, v: parentQ, rows: [{ label: 'Per quarter (next 4 q, average)', value: F.money(parentQ) }, { label: <Term id="revenueRun">Revenue</Term>, value: `${F.money(pl.finance.revenueRun, { perYear: true })} to the parent` }], body: 'The parent pays your budget at each quarter start and covers any shortfall.' }
       : { id: 'revenue', label: 'Revenue', term: 'revenueRun', icon: ICON.revenue, v: rev, rows: [{ label: <Term id="revenueRun">Run-rate</Term>, value: F.money(pl.finance.revenueRun, { perYear: true }) }, { label: 'Per quarter', value: F.money(rev) }], body: 'Revenue from your deployments this quarter.' },
     { id: 'operating', label: 'Payroll & ops', term: 'opex', icon: ICON.staff, v: -p.operating, body: 'Running costs that are not contracts.', rows: [
       { label: <Term id="payroll">Payroll</Term>, value: F.money(payQ) }, { label: 'Security spend', value: F.money(secQ) },
@@ -126,7 +126,7 @@ function Waterfall({ s }: { s: GameStateV2 }) {
           </Tip>
         );
       })}
-      <Tip as="g" content={() => <TipCard title={<Term id={division ? 'parentBudget' : 'netBurn'}>{netLabel}</Term>} value={F.money(net, { signed: true, perQ: true })} rows={[{ label: division ? 'Parent budget' : 'Revenue', value: F.money(division ? parentQ : rev) }, { label: 'Spending', value: F.money(-spend) }]}>{division ? 'This quarter\x27s budget payment minus every category of spending. Whether the year is over budget is on the Parent budget card.' : 'Revenue minus every category of spending this quarter. Runway in the top strip divides your liquidity by this.'}</TipCard>}>
+      <Tip as="g" content={() => <TipCard title={<Term id={division ? 'ownerBudget' : 'netBurn'}>{netLabel}</Term>} value={F.money(net, { signed: true, perQ: true })} rows={[{ label: division ? 'Parent budget' : 'Revenue', value: F.money(division ? parentQ : rev) }, { label: 'Spending', value: F.money(-spend) }]}>{division ? 'This quarter\x27s budget payment minus every category of spending. Whether the year is over budget is on the Parent budget card.' : 'Revenue minus every category of spending this quarter. Runway in the top strip divides your liquidity by this.'}</TipCard>}>
         <g className="wf2-bar" data-home="netBurn">
           <rect x={X(5)} y={Math.min(Y(0), Y(net))} width={bw} height={Math.max(1.5, Math.abs(Y(net) - Y(0)))} rx={3} fill={net < 0 ? (division ? C.watch : C.bad) : C.good} />
           <text x={X(5) + bw / 2} y={Math.min(Y(0), Y(net)) - 6} textAnchor="middle" className={`wf2-val ${net < 0 ? (division ? 'warn' : 'neg') : 'pos'}`}>{F.money(net, { signed: true })}</text>
@@ -314,7 +314,7 @@ function RaiseCard({ s }: { s: GameStateV2 }) {
             { label: <Term id="dilution">Stake sold</Term>, value: `${stake.toFixed(1)}% of the company` },
             { label: 'Price (pre-money)', value: F.money(q.pre) },
             { label: 'Closes', value: fmtDate(dateOf(s, close)) },
-          ]}>{split.tranche ? `Rounds of ${F.money(LARGE_ROUND.min)} or more pay half at the close (the next quarter start); the other half is a tranche that lands ${fmtDate(dateOf(s, split.tranche.dueDay))} if its condition is met by ${fmtDate(dateOf(s, split.tranche.deadline))}, otherwise it lapses and the shares for it are cancelled. Runway counts only the cash at the close.` : 'The money lands at the next quarter start.'} The odds of closing fall when you ask above the ceiling.</TipCard>}>
+          ]}>{split.tranche ? `Rounds of ${F.money(LARGE_ROUND.min)} or more pay half at the close; the rest is a [[trancheCondition|tranche]] that lands only if its condition is met. Runway counts only the cash at the close.` : 'The money lands at the next quarter start.'}</TipCard>}>
             <div className="fin-ba small" data-test="raise-preview">
               <span className="dim">cash at the close</span> <span className="num">{F.money(f.cash)} → <b>{F.money(f.cash + split.now)}</b></span>
               {split.tranche && <span className="tone-warn" data-test="raise-tranche">+ {F.money(split.tranche.amount)} <Term id="trancheCondition">tranche</Term> if {trWords}</span>}
@@ -511,7 +511,7 @@ function OusterReview({ s }: { s: GameStateV2 }) {
         { label: 'Next review', value: fmtDate(br.date) },
         { label: <Term id="boardConf">Confidence</Term>, value: `${F.idx(br.bc)} · a vote needs under ${br.line} and a warning ${OUSTER_NOTICE_D} d old`, tone: br.bc < br.line ? 'neg' : 'neutral' },
         { label: 'Grievance (last 12 months)', value: `too slow ${pct(g.slow)} · too reckless ${pct(g.reckless)} · burning cash ${pct(g.burn)}` },
-        { label: 'Reluctance', value: `${v.reluctance.toFixed(1)}${v.reluctance < OUSTER.reluctance ? ' (nonprofit board: removes a CEO more easily)' : ''}` },
+        { label: 'Reluctance', value: v.reluctance.toFixed(1) },
         ...v.seats.map((x) => ({ label: `${x.holder} · ${SEAT_KIND_LABEL[x.kind]}${x.weight > 1 ? ` · ${x.weight} votes` : ''}`, value: `${x.yes ? 'yes' : 'no'} today · ${x.turnsBelow === undefined ? 'never turns' : x.turnsBelow >= br.line ? 'turns once a vote is held' : `turns below ${Math.round(x.turnsBelow)}`}`, tone: x.yes ? 'neg' as const : 'pos' as const })),
         { label: 'Passes', value: br.passesBelow === undefined ? 'never on this board and grievance' : `below confidence ${Math.round(br.passesBelow)}`, tone: br.passesBelow !== undefined && br.bc < br.passesBelow ? 'neg' : 'neutral' },
       ]} footer="Dashed red chip: votes to remove you. More than half the votes ends the game; your seat does not vote. No dice: this is the vote the board will cast.">
@@ -908,7 +908,7 @@ function Partners({ s }: { s: GameStateV2 }) {
   const n = partnersNow(s).length;
   const max = PARTNER_TERMS.strings.maxPartners;
   return (
-    <Card title={<Term id="deal">Partners</Term>} home="partners" right={<Tip content={() => <TipCard title="Partners" value={`${n} of ${max}`}>{`At most ${max} partners at once; a deal counts from signing (stakes from before the start do not). One deep partner (exclusivity: ${F.pct(PARTNER_TERMS.strings.exclusiveBump)} more money, its competitor blocked) or several shallow ones (independence, less money each). Hyperscalers: non-voting equity (stake ≤ 15%) and cloud or custom chips for a take-or-pay commitment. Chip vendors: equity per GW you deploy for buying their chips.`}</TipCard>}><span className="dim small" data-test="partner-count">{n} of {max} partners</span></Tip>}>
+    <Card title={<Term id="deal">Partners</Term>} home="partners" right={<Tip content={() => <TipCard title="Partners" value={`${n} of ${max}`}>{`Up to ${max} partners at once; only deals you sign count. One [[exclusivity|exclusive]] partner pays ${F.pct(PARTNER_TERMS.strings.exclusiveBump)} more but blocks its competitor; several keep you independent.`}</TipCard>}><span className="dim small" data-test="partner-count">{n} of {max} partners</span></Tip>}>
       <Gate s={s} k="deals">
         {offers.map((o) => <PartnerRow key={o.partner} s={s} o={o} open={open === o.partner} onToggle={() => setOpen(open === o.partner ? undefined : o.partner)} choice={choice[o.partner] ?? {}} setChoice={(c) => setChoiceMap({ ...choice, [o.partner]: c })} />)}
       </Gate>

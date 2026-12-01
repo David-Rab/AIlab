@@ -66,7 +66,7 @@ const REQUIRED = [
   'raiseCeiling', 'valuation', 'boardConf', 'rdmult', 'misalign', 'agenda', 'technique', 'finding', 'traitGraph', 'evidenceGrade', 'safetyFramework',
   'channel', 'servingShare', 'capacityBound', 'kyc', 'leverage', 'sector', 'commitment', 'watch',
   // R10: the tycoon-restructure vocabulary (STRUCTURE, TECH-TREE, mockups-v3 *-IA.md glossary lists).
-  'coreLoop', 'takeoffLoop', 'verbSet', 'limit', 'startType', 'parentBudget', 'revenueRun',
+  'coreLoop', 'takeoffLoop', 'verbSet', 'limit', 'startType', 'ownerBudget', 'revenueRun',
   'team', 'roleEng', 'roleRE', 'roleSci', 'specialty', 'specialtyBonus', 'keepHiring', 'talentPull', 'payroll', 'morale', 'buildCapacity',
   'techTree', 'knowHow', 'trainedIn', 'depth', 'layer', 'layerBackbone', 'layerTraining', 'layerScaffold', 'layerLab', 'effortClass', 'teamMonth', 'odds',
   'researchLine', 'lineHealth', 'diminishingReturns', 'projectQueue', 'autoAssign', 'diffusion',
@@ -147,7 +147,7 @@ ok(`Required terms present (${REQUIRED.length})`, req.length === 0, req.join(', 
 // ── 5. finance glossary numbers follow the engine's constants (FIN6c: the FIN6a refit left four entries stale; the
 //    glossary is plain data and cannot import the engine, so this check keeps them in step) ──
 {
-  const body = (id: string) => GLOSSARY_V2[id]?.body ?? '';
+  const body = (id: string) => [GLOSSARY_V2[id]?.body ?? '', ...(GLOSSARY_V2[id]?.details ?? []).map((d) => `${d.label} ${d.value}`)].join(' ');
   const w = STORY.weights;
   const want: [string, string][] = [
     ['marketMood', `× ${STORY.bust} during a [[bubble|bust]]`],
@@ -157,12 +157,19 @@ ok(`Required terms present (${REQUIRED.length})`, req.length === 0, req.join(', 
     ['sectorValue', `^${STORY.alpha}`],
     ['sectorValue', `÷ ${STORY.phiRef})^${STORY.phi}`],
     ['investorPool', `${Math.round(STORY.pi * 100)}% of the [[sectorValue|sector value]]`],
-    ['valuationCap', `$${RIVAL.team}B of team value`],
-    ['valuationCap', `${RIVAL.multiple}× at ×${RIVAL.capGrowthRef} a year × (growth ÷ ${RIVAL.capGrowthRef})^${RIVAL.capGrowthExp}`],
-    ['valuationCap', `×${STORY.growth[0]}–×${STORY.growth[1]}`],
+    ['valuationCap', `Floor $${RIVAL.team}B`],
+    ['valuationCap', `${RIVAL.multiple}× at ×${RIVAL.capGrowthRef} growth a year`],
   ];
   const stale = want.filter(([id, text]) => !body(id).includes(text));
   ok(`Finance glossary numbers match the engine (${want.length})`, stale.length === 0, stale.map(([id, text]) => `${id}: "${text}"`).join(' | '));
+}
+
+// ── 6. Length (style rules, top of glossary.ts): a body over 35 words or more than 5 details rows is reported, not failed,
+//    while the older entries are still being rewritten. ──
+{
+  const words = (x: string) => x.replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2').replace(/\[\[([^\]]+)\]\]/g, '$1').split(/\s+/).filter(Boolean).length;
+  const long = Object.entries(GLOSSARY_V2).filter(([, t]) => words(t.body) > 35 || (t.details?.length ?? 0) > 5).map(([id]) => id);
+  console.log(`WARN ${long.length} of ${Object.keys(GLOSSARY_V2).length} glossary entries are over 35 words or 5 details rows${long.length ? `: ${long.slice(0, 8).join(', ')}…` : ''}`);
 }
 
 // `--doc`: regenerate design/ux/GLOSSARY.md, the coverage list (every term → its tooltip text).

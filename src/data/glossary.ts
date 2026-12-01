@@ -2,6 +2,8 @@
 export interface Term {
   title: string;
   body: string;
+  /** Optional planning rows (thresholds, caps, rates); label and value may carry [[links]]. */
+  details?: { label: string; value: string }[];
   src?: string;
 }
 
