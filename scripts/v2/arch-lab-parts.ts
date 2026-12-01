@@ -12,7 +12,7 @@ const s = (x: string) => x.split(/\s+/).filter(Boolean);
 export const GROUPINGS: Grouping[] = [
   { id: 'A', label: 'By function', idea: 'One part per job a lab has, like departments.', parts: [
     { id: 'compute', label: 'Compute', what: 'sites, chips, rentals, compute online, the split', mechanisms: s('siteBuild siteOpposition siteUnblock buyChips deliverChips installChips rentCompute computeOnline computeSplit autoSplit') },
-    { id: 'research', label: 'Research', what: 'ideas, experiments, adoption, data', mechanisms: s('diffusion assignScientists reNeeds ideation experiments ideaPools adopt licenseData synthData usageData copyright') },
+    { id: 'research', label: 'Research', what: 'ideas, experiments, adoption, data', mechanisms: s('diffusion assignScientists reNeeds ideation experiments ideaPools adopt licenseData usageData copyright') },
     { id: 'models', label: 'Models', what: 'design, training, levels, suites, evals, milestones', mechanisms: s('baseDesign postDesign derive trainRuns completeRun levels stream suites evals milestones') },
     { id: 'people', label: 'People', what: 'hiring, teams, stars, AI labour, the build queue', mechanisms: s('openPositions hires teamMoves stars poach aiLabour buildQueue') },
     { id: 'products', label: 'Products', what: 'launches, tools, serving, revenue, open weights', mechanisms: s('launch tools productPolicies serving revenueRun openWeights distillLeak') },
@@ -25,7 +25,7 @@ export const GROUPINGS: Grouping[] = [
   { id: 'B', label: 'By flow loop', idea: 'Follow what flows: assets and their money, where compute and people go, ideas, building and shipping, alignment, exposure.', parts: [
     { id: 'capital', label: 'Capital', what: 'compute assets and the money that pays for them', mechanisms: s('siteBuild siteOpposition siteUnblock buyChips deliverChips installChips rentCompute computeOnline runningCosts contracts debt rating runway distressMoves partner') },
     { id: 'allocation', label: 'Allocation', what: 'where compute and people go: the split, teams, AI labour, payroll', mechanisms: s('computeSplit autoSplit assignScientists reNeeds aiLabour monitors safAlloc openPositions hires teamMoves stars poach payroll') },
-    { id: 'research', label: 'Research', what: 'ideas, experiments, adoption, data', mechanisms: s('diffusion ideation experiments ideaPools adopt licenseData synthData usageData copyright') },
+    { id: 'research', label: 'Research', what: 'ideas, experiments, adoption, data', mechanisms: s('diffusion ideation experiments ideaPools adopt licenseData usageData copyright') },
     { id: 'building', label: 'Building', what: 'models from design to launch, and the products that sell them', mechanisms: s('baseDesign postDesign derive trainRuns completeRun levels stream suites buildQueue evals milestones launch tools productPolicies serving revenueRun openWeights distillLeak') },
     { id: 'alignment', label: 'Alignment', what: 'hidden traits, methods, detection, footholds, responses, the framework', mechanisms: s('signals traitPressure methods traitDrift safetyLines detection validation investigations covert footholds exfil responses framework publish') },
     { id: 'exposure', label: 'Exposure', what: 'incidents and what leaks out: spies, theft, whistle-blowers', mechanisms: s('incidents leaks whistle wsl spies secretsLeak theft') },
@@ -34,7 +34,7 @@ export const GROUPINGS: Grouping[] = [
   ] },
   { id: 'C', label: 'Five big parts', idea: 'Few, large parts: what you have, what you can do, how you earn, what can go wrong, what you give the world.', parts: [
     { id: 'resources', label: 'Resources', what: 'compute, people, the split and their running costs', mechanisms: s('siteBuild siteOpposition siteUnblock buyChips deliverChips installChips rentCompute computeOnline computeSplit autoSplit assignScientists reNeeds aiLabour openPositions hires teamMoves stars poach payroll runningCosts contracts') },
-    { id: 'capability', label: 'Capability', what: 'research and models', mechanisms: s('diffusion ideation experiments ideaPools adopt licenseData synthData usageData copyright baseDesign postDesign derive trainRuns completeRun levels stream suites buildQueue evals milestones') },
+    { id: 'capability', label: 'Capability', what: 'research and models', mechanisms: s('diffusion ideation experiments ideaPools adopt licenseData usageData copyright baseDesign postDesign derive trainRuns completeRun levels stream suites buildQueue evals milestones') },
     { id: 'business', label: 'Business', what: 'products, revenue, finance and control', mechanisms: s('launch tools productPolicies serving revenueRun openWeights distillLeak raise promises debt rating partner distressMoves ipo runway recap control boardMood ouster ownerBudget') },
     { id: 'safetySecurity', label: 'Safety & security', what: 'alignment, incidents, control, security', mechanisms: s('signals traitPressure methods traitDrift safAlloc safetyLines detection validation investigations monitors incidents covert footholds exfil leaks responses framework publish wsl spies secretsLeak theft whistle') },
     { id: 'outreach', label: 'Outreach', what: 'briefing, pledges, transition fund, moonshots', mechanisms: s('briefing pledges transitionFund moonshot') },

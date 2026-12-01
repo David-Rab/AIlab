@@ -1,7 +1,7 @@
 // TRAINING (UB-7; UI-IA §1 TRAINING ★3, approved mockup design/ux/mockups/rd/training.png): Next run · Data ·
 // Environments · Runs. Next run = the Prediction (the next run's predicted skill bars over your newest measured model,
 // the milestone axis, "would meet …, ready <date>", know-how waiting chip, the instruments' reading at the run's level),
-// the Run plan in two stages (Pretraining: start from, size, data mix, model design; Post-training: focus, budget,
+// the Run plan in two stages (Pretraining: start from, size, model design, data filter; Post-training: focus, budget,
 // reasoning, preference, safety training, methods, environments; every option previews Skill · Time · Cost · Serving ·
 // Risk on hover, the start-from table shows them for each start), Pushes (details L2), the Limits strip and Launch.
 // HOME of: the planned run's prediction, its options, limits and pushes (runPressure); the run queue (Runs tab). Evals
@@ -14,18 +14,17 @@ import { Crown, Gamepad2, Ghost, ThumbsUp } from 'lucide-react';
 import { TRAIT_BY_ID } from '../../../data/v2/traits';
 import { TECHNIQUE_BY_ID } from '../../../data/v2/techniques';
 import { OPTION_NODE, TREE_BY_ID } from '../../../data/v2/tree';
-import { SPEC_CAP } from '../../../data/v2/dataAssets';
 import {
   AGAINST, METHOD_BY_ID, PARAM_RANGE, PARAM_SNAPS, RUN_PARAM_DEFAULTS, RUN_POOL_DEFAULT, REF_TPP, STUDENT_DEFAULT, TPP_SNAPS,
-  againstOptions, baseFromParams, drawByDomain, mixTargetOf, dateOf, evalDaysFor, fmtDate, internalVersion, knowHowAreas, liveCommitments,
+  againstOptions, baseFromParams, dateOf, evalDaysFor, fmtDate, internalVersion, knowHowAreas, liveCommitments,
   measuredSd, methodPolicyOn, paramsOfVersion, milestoneMarks, nodeStatus, optionLocked, ownedMethods, planMilestone, plannedPressure, postDaysAfterBase,
   postFromParams, reAllocView, runCard, runTraitPressure, sightCurve, skillGains, skillMarksOf,
   successorPullView, suitesView, tppLabel, versionById,
 } from '../../../engine/v2';
 import type { DomainId, GameStateV2, LaunchRunParams, RunPressure, TraitId } from '../../../engine/v2';
 import { store, useV2 } from '../store';
-import { ActBtn, Limit, Term, Tip, TipCard, unlocked, type Params } from '../ui';
-import { Card, DOMAIN_WORD, domainWord, effX, PanelHead, Ref, tabOf, Tabs } from '../kit';
+import { ActBtn, Term, Tip, TipCard, unlocked, type Params } from '../ui';
+import { Card, DOMAIN_WORD, PanelHead, Ref, tabOf, Tabs } from '../kit';
 import * as F from '../fmt';
 import { DOMAIN_ICON, ICON } from '../icons';
 import { arrows } from './runEffects';
@@ -45,12 +44,11 @@ const ACTION: Record<Kind, string> = { base: 'launchBase', post: 'launchPost', d
 const KIND_WORD: Record<Kind, string> = { base: 'new base model', post: 'post-training', distill: 'distil', continue: 'continued pretraining' };
 const DOMS: DomainId[] = ['CODE', 'RSCH', 'REASON', 'AGENCY', 'SOCIAL', 'MEDIA', 'CYBER', 'BIO', 'PHYS'];
 const SHAPE_WORD: Record<string, string> = { moe: 'Mixture of experts', dense: 'Dense', latent: 'Latent reasoning' };
-const MIX_WORD: Record<string, string> = { balanced: 'Balanced', codeMath: 'Code & math', science: 'Science', synthetic: 'Synthetic-heavy', multimodal: 'Multimodal', natural: 'Natural' };
 const TECH_NAME: Record<string, string> = Object.fromEntries(Object.values(TECHNIQUE_BY_ID).map((d) => [d.id, d.name]));
 const STUDENT_WORDS = ({ 0.5: 'half', 0.25: 'a quarter', 0.125: 'an eighth' } as Record<number, string>)[STUDENT_DEFAULT] ?? `${F.pct(STUDENT_DEFAULT)} of`;
 /** The student sizes a distil offers, as fractions of the teacher's parameters. */
-const STUDENT_FRACTIONS = [1 / 2, 1 / 4, 1 / 8, 1 / 16];
-const FRACTION_LABEL: Record<number, string> = { 0.5: '½', 0.25: '¼', 0.125: '⅛', 0.0625: '1/16' };
+const STUDENT_FRACTIONS = [1 / 2, 1 / 4, 1 / 8, 1 / 16, 1 / 32, 1 / 64];
+const FRACTION_LABEL: Record<number, string> = { 0.5: '½', 0.25: '¼', 0.125: '⅛', 0.0625: '1/16', 0.03125: '1/32', 0.015625: '1/64' };
 /** Compute as H100e-days (UB-4: never FLOP). */
 const hd = (flop: number) => { const d = flop / PHI_FLOP_PER_H100E_DAY; return d >= 1e6 ? `${(d / 1e6).toFixed(1)}M H100e-days` : d >= 1e3 ? `${(d / 1e3).toFixed(1)}k H100e-days` : `${d.toFixed(0)} H100e-days`; };
 /** A run longer than this reads "long" on the Compute limit [D: the reference base runs take 4–7 months]. */
@@ -69,9 +67,8 @@ const FAMILIES: { id: string; label: string; icon: LucideIcon; traits: TraitId[]
 interface Opt { v: Val; label: string }
 interface Slot { field: string; label: string; term: string; lockSlot: string; opts: Opt[]; multi?: 'focus' | 'toggle' }
 const PRE_SLOTS: Slot[] = [
-  { field: 'data', label: 'Data mix', term: 'dataMix', lockSlot: 'data', opts: [{ v: 'balanced', label: 'Balanced' }, { v: 'codeMath', label: 'Code & math' }, { v: 'science', label: 'Science' }, { v: 'synthetic', label: 'Synthetic-heavy' }, { v: 'multimodal', label: 'Multimodal' }] },
   { field: 'shape', label: 'Model design', term: 'shape', lockSlot: 'shape', opts: [{ v: 'moe', label: 'Mixture of experts' }, { v: 'dense', label: 'Dense' }, { v: 'latent', label: 'Latent reasoning' }] },
-  { field: 'filter', label: 'Data filter', term: 'hazardFilter', lockSlot: 'curation', multi: 'toggle', opts: [{ v: 'quality', label: 'Quality' }, { v: 'hazard', label: 'Hazard' }, { v: 'safetyPretrain', label: 'Safety pretraining' }] },
+  { field: 'filter', label: 'Data filter', term: 'hazardFilter', lockSlot: 'curation', multi: 'toggle', opts: [{ v: 'hazard', label: 'Hazard' }, { v: 'safetyPretrain', label: 'Safety pretraining' }] },
 ];
 const POST_SLOTS: Slot[] = [
   { field: 'rlFocus', label: 'Focus', term: 'rlFocus', lockSlot: 'rlFocus', multi: 'focus', opts: [
@@ -104,15 +101,40 @@ const bestTeacher = (s: GameStateV2) => {
   const full = s.player.models.versions.filter((v) => v.variant === 'full' && v.status !== 'retired' && v.status !== 'rolledBack');
   return [...full].sort((a, b) => (b.evals.measuredL ?? -1) - (a.evals.measuredL ?? -1))[0]?.id ?? full.slice(-1)[0]?.id ?? '';
 };
+/** The model that grades a teacher-graded run on this base: its best full (not distilled) version (null: none). */
+const graderTeacher = (s: GameStateV2, baseId: string) => {
+  const full = s.player.models.versions.filter((v) => v.baseId === baseId && v.variant === 'full' && v.status !== 'retired' && v.status !== 'rolledBack');
+  return [...full].sort((a, b) => (b.evals.measuredL ?? -1) - (a.evals.measuredL ?? -1))[0];
+};
+/** Why the teacher cannot grade this run (undefined: it can). */
+const teacherBlock = (s: GameStateV2, baseId: string) =>
+  nodeStatus(s, 'P18') !== 'known' ? 'Needs the discovery Iterated distillation & amplification' : graderTeacher(s, baseId) ? undefined : 'Needs a full model (not a distilled student) on this base';
+/** The student's active parameters: the chosen fraction of the teacher's, kept within the allowed range. The preview and
+ *  the launch both take it from here. */
+export function studentParamsOf(s: GameStateV2, teacherId: string, frac: unknown): number | undefined {
+  const t = versionById(s, teacherId);
+  if (!t || !frac) return undefined;
+  const nT = paramsOfVersion(s, t);
+  return Math.max(PARAM_RANGE[0], Math.min(nT, Number(frac) * nT));
+}
+/** The form's parameters as the launch action takes them: a distil's teacher and student size filled in. */
+function launchParamsOf(s: GameStateV2, kind: Kind, p: Params): Params {
+  if (kind === 'post' && p.grader === 'teacher') return { ...p, teacherVersionId: toLP(s, kind, p).teacherVersionId ?? '' };
+  if (kind !== 'distill') return { ...p };
+  const { teacherVersionId, studentParams } = toLP(s, kind, p);
+  return { ...p, teacherVersionId: String(teacherVersionId), ...(studentParams !== undefined ? { studentParams } : {}) };
+}
 function toLP(s: GameStateV2, kind: Kind, p: Params): LaunchRunParams {
   const lp: LaunchRunParams = { kind, poolShare: Number(p.poolShare) };
   if (kind === 'base') lp.base = baseFromParams(p);
-  if (kind === 'post') { lp.post = postFromParams(p, s); lp.baseId = String(p.baseId); }
+  if (kind === 'post') {
+    lp.post = postFromParams(p, s); lp.baseId = String(p.baseId);
+    if (p.grader === 'teacher') { lp.grader = 'teacher'; lp.teacherVersionId = graderTeacher(s, lp.baseId)?.id ?? ''; }
+  }
   if (kind === 'continue') lp.baseId = String(p.baseId);
   if (kind === 'distill') {
     lp.teacherVersionId = String(p.teacherVersionId || bestTeacher(s));
-    const t = versionById(s, lp.teacherVersionId);
-    if (t && p.studentFrac) { const nT = paramsOfVersion(s, t); lp.studentParams = Math.max(PARAM_RANGE[0], Math.min(nT, Number(p.studentFrac) * nT)); }
+    lp.studentParams = studentParamsOf(s, lp.teacherVersionId, p.studentFrac);
   }
   return lp;
 }
@@ -205,7 +227,7 @@ function NextRun({ s }: { s: GameStateV2 }) {
   const warn: string[] = [];
   if (pledged && ((kind === 'base' && p.shape === 'latent') || (kind === 'post' && (p.cot === 'latent' || p.cot === 'pressured')))) warn.push('Breaks your monitorability pledge');
   if (kind === 'base' && s.player.dataPortfolio.assets.some((a) => a.kind === 'public' && !a.licensed)) warn.push('Unlicensed web crawl: copyright-suit risk');
-  const launchParams: Params = { ...p, ...(kind === 'distill' ? { teacherVersionId: String(p.teacherVersionId || bestTeacher(s)) } : {}) };
+  const launchParams = launchParamsOf(s, kind, p);
   return (
     <div className="tr-main">
       <div className="tr-grid">
@@ -216,7 +238,7 @@ function NextRun({ s }: { s: GameStateV2 }) {
             <StartFrom s={s} kind={kind} p={p} card={card} onStart={start} />
             {kind === 'base' && <>
               <SizeRow s={s} p={p} onPick={set} />
-              {PRE_SLOTS.map((sl) => <SlotRow key={sl.field} s={s} kind={kind} sl={sl} p={p} onPick={set} extra={sl.field === 'data' && card?.limits ? () => <DrawRow s={s} card={card} preset={String(p.data)} /> : undefined} />)}
+              {PRE_SLOTS.map((sl) => <SlotRow key={sl.field} s={s} kind={kind} sl={sl} p={p} onPick={set} />)}
             </>}
             {(kind === 'post' || kind === 'continue') && <BaseFacts s={s} p={p} kind={kind} />}
             {kind === 'distill' && <DistilRows s={s} p={launchParams} onPick={set} />}
@@ -224,6 +246,7 @@ function NextRun({ s }: { s: GameStateV2 }) {
           <Stage n={2} title="Post-training" days={kind === 'post' ? card?.etaDays : kind === 'base' && card ? postDaysAfterBase(s, card.flop) : undefined} test="stage-post">
             {kind === 'post' ? <>
               {POST_SLOTS.map((sl) => <SlotRow key={sl.field} s={s} kind={kind} sl={sl} p={p} onPick={set} />)}
+              <GraderRow s={s} p={p} onPick={set} />
               <MethodsRow s={s} p={p} onPick={set} />
               <SuitesRow s={s} p={p} />
             </> : (
@@ -256,6 +279,14 @@ function Stage({ n, title, days, children, test }: { n: number; title: string; d
 }
 
 // ───────── Prediction (L1) ─────────
+/** The run's expected capability as text, with the reference model's measured one before it; none without a forecast. */
+const levelTexts = (mid: number | undefined, was: number | undefined) => (mid === undefined ? undefined : { was: was === undefined ? undefined : F.num(was, 1), now: `~${F.num(mid, 1)}` });
+/** The run's expected capability beside the reference model's measured one. */
+function PredLevel({ lv }: { lv: ReturnType<typeof levelTexts> }) {
+  if (!lv) return null;
+  return <><span className="dim">·</span><span data-test="pred-level"><Term id="L">capability</Term> {lv.was !== undefined && <><b>{lv.was}</b> → </>}<b>{lv.now}</b></span></>;
+}
+
 function Prediction({ s, kind, card, err, gains }: { s: GameStateV2; kind: Kind; card?: Card_; err?: string; gains: ReturnType<typeof skillGains> }) {
   const mid = midOf(card);
   const ref = s.player.models.versions.find((v) => v.name === gains.ref);
@@ -277,7 +308,7 @@ function Prediction({ s, kind, card, err, gains }: { s: GameStateV2; kind: Kind;
           { label: `${refName} today`, value: standing(g.now, mk) },
           { label: 'This run (best guess)', value: standing(g.mid, mk) },
           { label: 'This run, 90% range', value: `${F.dLevel(g.next[0] - g.now)} to ${F.dLevel(g.next[1] - g.now)} levels` },
-          { label: 'Measured on', value: `${mk.test}${mk.standIn ? ' (stand-in)' : ''}` },
+          { label: 'Measured on', value: mk.test },
         ] : []} footer={<>{mk.fact}. Bars sit on the job scale: the median expert and the best human doing this job.{g && !g.measured ? ` ${refName} has no own fit in this skill yet: its nearest measured relative's.` : ''}</>}>
           What this run should give in {DOMAIN_WORD[d]}, from what you believe about your know-how and what your evals measured.
         </TipCard>
@@ -303,6 +334,7 @@ function Prediction({ s, kind, card, err, gains }: { s: GameStateV2; kind: Kind;
           {mid === undefined ? <span className="dim">{err ?? (gains.reason ?? 'No forecast')}</span>
             : pm.meets ? <span>Would meet <b>{pm.meets.name}</b></span>
             : <span>No new milestone{pm.next ? <> · next: <b>{pm.next.name}</b></> : null}</span>}
+          <PredLevel lv={levelTexts(mid, ref?.evals.measuredL)} />
           <span className="dim">·</span><span>ready <b data-test="bp-ready">{ready}</b></span>
           <span className="sp" />
           {wait?.waiting && (
@@ -338,10 +370,10 @@ function startOptions(s: GameStateV2): StartOpt[] {
   const m = s.player.models;
   const canBase = unlocked(s, 'baseRuns');
   const bases = [...m.bases].reverse().slice(0, 2);
-  const out: StartOpt[] = [{ id: 'new', label: 'New base', kind: 'base', patch: {}, ...(canBase ? {} : { locked: 'New base models unlock later in the game (Act 2)' }) }];
+  const out: StartOpt[] = [{ id: 'new', label: 'New base', kind: 'base', patch: {}, ...(canBase ? {} : { locked: 'New base models unlock later in the game' }) }];
   for (const b of bases) out.push({ id: `post:${b.id}`, label: `Use ${b.name} (pretrained ${shortDate(s, b.day)})`, kind: 'post', patch: { baseId: b.id } });
   const lb = m.bases[m.bases.length - 1];
-  out.push({ id: 'continue', label: 'Continue', kind: 'continue', patch: { baseId: lb?.id ?? '' }, ...(canBase && lb ? {} : { locked: canBase ? 'No base model to continue' : 'Continued pretraining unlocks with new base models (Act 2)' }) });
+  out.push({ id: 'continue', label: 'Continue', kind: 'continue', patch: { baseId: lb?.id ?? '' }, ...(canBase && lb ? {} : { locked: canBase ? 'No base model to continue' : 'Continued pretraining unlocks with new base models' }) });
   out.push({ id: 'distill', label: 'Distil', kind: 'distill', patch: {}, ...(bestTeacher(s) ? {} : { locked: 'No model to distil from' }) });
   return out;
 }
@@ -433,10 +465,8 @@ function SizeTip({ s, p, v }: { s: GameStateV2; p: Params; v: number }) {
   );
 }
 
-function SlotRow({ s, kind, sl, p, onPick, extra }: { s: GameStateV2; kind: Kind; sl: Slot; p: Params; onPick: (p: Params) => void; extra?: (open: boolean, toggle: ReactNode) => ReactNode }) {
+function SlotRow({ s, kind, sl, p, onPick }: { s: GameStateV2; kind: Kind; sl: Slot; p: Params; onPick: (p: Params) => void }) {
   const [more, setMore] = useState(false);
-  const [open, setOpen] = useState(false);
-  const toggle = extra ? <button className="tr-more small" data-test="bp-draw-open" onClick={() => setOpen(!open)}>drawn mix {open ? '▴' : '▾'}</button> : null;
   const shown = more ? sl.opts : sl.opts.filter((o, i) => i < 4 || isOn(sl, p, o.v));
   return (
     <div className="tr-opt" data-line={sl.field}>
@@ -444,9 +474,7 @@ function SlotRow({ s, kind, sl, p, onPick, extra }: { s: GameStateV2; kind: Kind
       <span className="v">
         {shown.map((o) => <OptPill key={String(o.v)} s={s} kind={kind} sl={sl} o={o} p={p} onPick={onPick} />)}
         {shown.length < sl.opts.length && <button className="tr-more small" data-test="bp-more" onClick={() => setMore(true)}>+{sl.opts.length - shown.length}</button>}
-        {toggle}
       </span>
-      {extra && open ? extra(open, toggle) : null}
     </div>
   );
 }
@@ -491,6 +519,22 @@ function OptPreview({ s, kind, label, p, np }: { s: GameStateV2; kind: Kind; lab
   );
 }
 
+/** The grader choice of a post-training run: the standard graders, or your best model (Amplify, discovery P18). */
+function GraderRow({ s, p, onPick }: { s: GameStateV2; p: Params; onPick: (p: Params) => void }) {
+  const why = teacherBlock(s, String(p.baseId));
+  const on = p.grader === 'teacher';
+  return (
+    <div className="tr-opt" data-line="grader">
+      <span className="k"><Term id="idaCycle">Graders</Term></span>
+      <span className="v">
+        <button className={`tr-pill ${on ? '' : 'on'}`} data-opt="grader:standard" onClick={() => onPick({ ...p, grader: 'standard' })}>Standard</button>
+        <Tip content={() => <TipCard title="Amplify" value={why ? <span className="tag2">locked</span> : undefined}>{why ?? 'Your best model on this base grades the run, which post-trains it again at the budget chosen above. Misaligned traits compound each cycle.'}</TipCard>}>
+          <button className={`tr-pill ${on ? 'on' : ''} ${why ? 'lk' : ''}`} data-opt="grader:teacher" disabled={!!why} onClick={() => onPick({ ...p, grader: 'teacher' })}>{why ? <Lock size={11} /> : null}Teacher (Amplify)</button>
+        </Tip>
+      </span>
+    </div>
+  );
+}
 function BaseFacts({ s, p, kind }: { s: GameStateV2; p: Params; kind: Kind }) {
   const m = s.player.models;
   const b = m.bases.find((x) => x.id === p.baseId);
@@ -500,7 +544,7 @@ function BaseFacts({ s, p, kind }: { s: GameStateV2; p: Params; kind: Kind }) {
         <span className="k"><Term id="base">Base model</Term></span>
         <span className="v">
           {b && <b data-test="bp-base">{b.name}</b>}
-          {b && <span className="dim small">{fmtParams(b.params)} parameters · {MIX_WORD[b.design.data] ?? b.design.data} · {SHAPE_WORD[b.design.shape] ?? b.design.shape}{b.design.curation.hazard ? ' · hazard filter' : ''}</span>}
+          {b && <span className="dim small">{fmtParams(b.params)} parameters · {SHAPE_WORD[b.design.shape] ?? b.design.shape}{b.design.curation.hazard ? ' · hazard filter' : ''}</span>}
         </span>
       </div>
       {kind === 'continue' && <div className="tr-opt tr-note"><span className="k">Plan</span><span className="v small"><Term id="continueRun">Continued pretraining</Term> on {b?.name ?? 'the base'} with today&apos;s know-how.</span></div>}
@@ -585,70 +629,8 @@ function SuitesRow({ s, p }: { s: GameStateV2; p: Params }) {
   );
 }
 
-// ───────── drawn mix (L2 under the Data mix row) ─────────
-const PRESET_LABEL = MIX_WORD;
-/** Effective-compute change in player units (+10%, ×2.5): never OOM. */
-const fmtOom = (x: number) => effX(x);
 /** Tokens: 50T, 800B. */
 const fmtTok = (n: number) => (n >= 1e12 ? `${n >= 1e14 ? Math.round(n / 1e12) : +(n / 1e12).toFixed(1)}T` : `${Math.round(n / 1e9)}B`);
-/** The base's draw from the data portfolio (model v3 D4): drawn (effective) share per domain against the standard share,
- *  the specialisation per domain with its cap, and repetition. */
-/** The base's draw from the data portfolio (model v3 D4): drawn (effective) share per domain against the reference
- *  share, the specialisation per domain with its ±1.3 OOM cap, and repetition (unique tokens this mix can use vs the
- *  base's tokens, the most-repeated domain's epochs). The portfolio and its natural mix live on Models › Data. */
-function DrawRow({ s, card, preset }: { s: GameStateV2; card: Card_; preset: string }) {
-  const L = card.limits!;
-  const { rows, most } = drawByDomain(s, L.draw);
-  const t = mixTargetOf(preset);
-  const max = Math.sqrt(Math.max(0.05, ...rows.map((r) => Math.max(r.effShare, r.ref))));
-  const h = (x: number) => `${Math.min(1, Math.sqrt(Math.max(0, x)) / max) * 100}%`;
-  const tilts = t ? Object.entries(t.weights).map(([d, x]) => `${domainWord(d)} ×${x}`).concat(Object.entries(t.kinds).map(([k, x]) => `${k} ×${x}`)).join(', ') : '';
-  const presetTip = () => (
-    <TipCard title={<Term id="drawnMix">Data mix</Term>} value={PRESET_LABEL[preset] ?? preset} rows={[
-      { label: 'Starts from', value: 'your natural mix' }, { label: 'Weights', value: tilts || 'none' },
-      { label: <Term id="dataQuality">Mean quality drawn</Term>, value: L.draw.quality.toFixed(2) },
-      ...(Object.entries(L.draw.byKind) as [string, number][]).map(([k, x]) => ({ label: `Tokens from ${k}`, value: fmtTok(x) })),
-    ]} footer="The portfolio and its natural mix: Training › Data.">What this base model draws from your [[dataPortfolio|data]] by domain.</TipCard>
-  );
-  const repTip = () => (
-    <TipCard title={<Term id="domainEpochs">Most re-read domain</Term>} value={most ? `${domainWord(most.domain)} re-read ×${most.epochs.toFixed(2)}` : '–'} rows={[...rows].sort((a, b) => b.epochs - a.epochs).slice(0, 4).map((r) => ({ label: domainWord(r.domain), value: `×${r.epochs.toFixed(2)}` }))}
-      footer="Re-reading up to about 4 times is nearly free. Tokens vs the unique tokens this mix can use, and the compute kept: the Data limit below.">A mix tilted toward a short domain re-reads it first.</TipCard>
-  );
-  return (
-    <div className="bp-drawline" data-line="draw">
-      <div className="bp-draw" data-test="bp-draw">
-        <span className="bp-draw-k small dim"><Term id="drawnMix">drawn</Term> vs <Term id="refShare">standard</Term> · <Term id="dataSpec">specialisation</Term></span>
-        <span className="bp-draw-cols">
-          {rows.map((r) => {
-            const I = DOMAIN_ICON[r.domain];
-            const sBase = L.sD[r.domain] ?? 0;
-            const capped = Math.abs(r.s) >= SPEC_CAP - 1e-6;
-            return (
-              <Tip key={r.domain} content={() => <TipCard title={<><Term id="drawnMix">Drawn</Term> · {domainWord(r.domain)}</>} value={F.pct(r.effShare, 1)} rows={[
-                { label: 'Drawn share', value: F.pct(r.share, 1) }, { label: 'Effective share (after re-reads)', value: F.pct(r.effShare, 1) },
-                { label: <Term id="refShare">Standard share</Term>, value: F.pct(r.ref, 1) },
-                { label: <Term id="dataSpec">Specialisation from the mix</Term>, value: `${fmtOom(r.s)}${capped ? ' (cap)' : ''}` },
-                ...(Math.abs(sBase - r.s) > 0.005 ? [{ label: 'With curation (hazard filter)', value: `${fmtOom(sBase)}` }] : []),
-                { label: <Term id="domainEpochs">Re-reads</Term>, value: `×${r.epochs.toFixed(2)}` },
-              ]} footer={`Ten times the standard share gives ${fmtOom(1.5)} effective compute in the domain, at most ${fmtOom(SPEC_CAP)}.`}>This base model&apos;s share of {domainWord(r.domain)} tokens.</TipCard>}>
-                <span className="bp-dcol" data-dom={r.domain} data-share={r.effShare.toFixed(4)} data-s={r.s.toFixed(3)}>
-                  <I size={11} />
-                  <span className="bp-dtrack"><i style={{ height: h(r.effShare) }} className={r.s > 0.005 ? 'pos' : r.s < -0.005 ? 'neg' : ''} /><b style={{ bottom: h(r.ref) }} /></span>
-                  <span className={`bp-ds ${r.s > 0.005 ? 'tone-pos' : r.s < -0.005 ? 'tone-neg' : 'dim'}${capped ? ' cap' : ''}`}>{Math.abs(r.s) < 0.005 ? '0' : fmtOom(r.s)}</span>
-                </span>
-              </Tip>
-            );
-          })}
-        </span>
-        <Tip content={repTip}>
-          <span className="bp-draw-rep small" data-test="bp-draw-rep"><span className="dim"><Term id="domainEpochs">most re-read</Term></span><span>{most ? domainWord(most.domain) : '–'} <b className="num">{most ? `×${most.epochs.toFixed(2)}` : '–'}</b></span></span>
-        </Tip>
-        <Tip content={presetTip}><span className="dch" data-test="bp-draw-q"><span className="k">quality</span><b>{L.draw.quality.toFixed(2)}</b></span></Tip>
-        <button className="btn btn-sm btn-ghost" data-test="bp-to-data" onClick={() => store.goto('blueprint', { tab: 'data' })}>Data ›</button>
-      </div>
-    </div>
-  );
-}
 
 // ───────── Pushes (summary L1, details L2) ─────────
 function Pushes({ s, cur, pr, open, setOpen }: { s: GameStateV2; cur: Eval; pr?: RunPressure; open: boolean; setOpen: (b: boolean) => void }) {
@@ -718,14 +700,15 @@ function LimitsStrip({ s, kind, card, p, setShare, children }: { s: GameStateV2;
       tip: () => <TipCard title="Ready" value={fmtDate(dateOf(s, day + rp.total))} rows={[{ label: 'Run', value: F.days(run) }, ...(rp.post ? [{ label: 'Standard post-training', value: F.days(rp.post) }] : []), { label: <Term id="evals">Evals</Term>, value: F.days(rp.evals) }]} footer="Chips on order shorten it.">When the new model can be used.</TipCard>,
     });
     if (L) {
-      const reads = L.tokens / Math.max(1, L.tokensUnique);
+      const reads = L.tokens / Math.max(1, L.stock);
+      const lost = 1 - L.fData;
       lims.push({
-        id: 'data', icon: ICON.data, label: <Term id="dataTokens">Data</Term>, v: F.num(reads, 2), u: 'reads per token', word: L.fData < 0.99 ? 'Short' : 'Enough', tone: L.fData < 0.99 ? 'short' : 'ok',
-        sub: <>{reads <= 1 ? 'no token read twice' : `re-reading costs ${effX(Math.log10(L.fData))}`} <Limit id="model.dataSpec" tone="quiet">mix ≤ {effX(SPEC_CAP)}</Limit> <button className="tr-link" data-test="bp-to-data" onClick={() => store.goto('blueprint', { tab: 'data' })}>data <ChevronRight size={11} /></button></>,
-        tip: () => <TipCard title={<Term id="dataTokens">Data</Term>} value={`${F.num(reads, 2)} reads per token`} rows={[
-          { label: 'Tokens of this base model', value: `${F.short(L.tokens / 1e12)}T` }, { label: <Term id="uniqueTokens">Unique tokens for this mix</Term>, value: `${F.short(L.tokensUnique / 1e12)}T` },
-          { label: <Term id="dataWall">Effective compute kept</Term>, value: F.pct(L.fData) }, { label: <Term id="dataQuality">Mean quality drawn</Term>, value: F.num(L.draw.quality, 2) },
-        ]} footer="Re-reading up to about 4 times costs almost nothing.">How many times the base model reads each unique token its data mix can use.</TipCard>,
+        id: 'data', icon: ICON.data, label: <Term id="dataTokens">Data</Term>, v: <>uses {fmtTok(L.tokens)} of {fmtTok(L.stock)}</>, u: `(${F.num(reads, 1)} passes)`, word: L.fData < 0.99 ? 'Short' : 'Enough', tone: L.fData < 0.99 ? 'short' : 'ok',
+        sub: <><span data-test="bp-draw-lost">capability lost <Tip content={() => <TipCard title={<Term id="dataWall">Capability lost</Term>} value={F.pct(lost)}>Effective compute the base model loses to passes over text it has already read.</TipCard>}><b className="num">{F.pct(lost)}</b></Tip></span> <button className="tr-link" data-test="bp-to-data" onClick={() => store.goto('blueprint', { tab: 'data' })}>data <ChevronRight size={11} /></button></>,
+        tip: () => <TipCard title={<Term id="dataTokens">Data</Term>} value={`${F.num(reads, 2)} passes`} rows={[
+          { label: 'Tokens this base model uses', value: fmtTok(L.tokens) }, { label: <Term id="uniqueTokens">Text stock</Term>, value: fmtTok(L.stock) },
+          { label: <Term id="dataWall">Capability lost</Term>, value: F.pct(lost) }
+        ]} footer="Up to about 4 passes costs almost nothing. The stock and where it comes from are on the Data tab.">How many times the base model reads each token of your text stock.</TipCard>,
       });
     } else {
       lims.push({ id: 'data', icon: ICON.data, label: <Term id="dataTokens">Data</Term>, v: '—', u: 'no new tokens', word: 'Enough', tone: 'ok', sub: <>{KIND_WORD[kind]} reads no new pretraining data</>, tip: () => <TipCard title={<Term id="dataTokens">Data</Term>}>Only a new base model draws pretraining tokens.</TipCard> });
@@ -734,7 +717,7 @@ function LimitsStrip({ s, kind, card, p, setShare, children }: { s: GameStateV2;
     lims.push({
       id: 'cash', icon: ICON.cash, label: <Term id="cash">Cash</Term>, v: F.money(card.cash), u: 'at launch', word: card.cash > cash ? 'Short' : 'Enough', tone: card.cash > cash ? 'short' : 'ok',
       sub: <>compute you own{L ? <> (worth {F.money(L.computeCost)})</> : null}</>,
-      tip: () => <TipCard title="Cash at launch" value={F.money(card.cash)} rows={[{ label: 'Your cash', value: F.money(cash) }, ...(L ? [{ label: 'Compute-equivalent cost', value: F.money(L.computeCost) }] : [])]} footer="Only the science-journals data mix costs cash at launch; the compute is your training compute, already paid for.">Committed when you launch.</TipCard>,
+      tip: () => <TipCard title="Cash at launch" value={F.money(card.cash)} rows={[{ label: 'Your cash', value: F.money(cash) }, ...(L ? [{ label: 'Compute-equivalent cost', value: F.money(L.computeCost) }] : [])]} footer="No run costs cash at launch (licences are paid when signed); the compute is your training compute, already paid for.">Committed when you launch.</TipCard>,
     });
     const re = reAllocView(s);
     const opsNeed = re.needs.find((n) => n.k === 'ops');

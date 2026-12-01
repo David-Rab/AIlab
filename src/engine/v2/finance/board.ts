@@ -7,8 +7,7 @@
 // voted on. Board confidence moves only on named sources, each weighted by the kinds of seat on the board, and drifts
 // back toward 60.
 import { positionOf } from '../../../data/v2/starts';
-import { leadDays } from '../actors/intel';
-import { activeRivals } from '../models/labs';
+import { rivalLeads } from '../actors/intel';
 import type { BoardSeat, BoardVote, EngineSystem, GameStateV2, MajorDecision, OusterSeatVote, OusterVote, SeatVote, SystemCtx } from '../types';
 import { boardSeats, overrideAvailable, ownerFunded, SEAT_STANCE } from './control';
 import { ensureWs3, yearStats } from './ext';
@@ -354,11 +353,11 @@ export function giveCriticsSeat(s: GameStateV2, ctx: SystemCtx): string | undefi
   return undefined;
 }
 
-/** Behind the best rival this quarter (intel estimate, never truth): more than the start type's expected lag. */
+/** Behind the best rival this quarter (intel estimate, never truth): more than the start type's expected lag. Only labs
+ *  with an estimate count: with no public model on either side the board sees nothing to compare. */
 export function behindRival(s: GameStateV2): boolean {
-  const rivals = activeRivals(s);
   const expected = (positionOf(s).lagMonths * 365) / 12;
-  return rivals.length > 0 && Math.min(...rivals.map((r) => leadDays(s, r.core.id).est)) < -expected;
+  return rivalLeads(s).some((l) => l.est < -expected);
 }
 
 /** boardQ (430, quarterly): board confidence and its sources, runway state machine, the ouster vote (§3.7.5, FIN3b). */

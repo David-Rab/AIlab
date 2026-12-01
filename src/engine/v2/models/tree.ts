@@ -17,7 +17,7 @@
 //    owns an item), else a retry of a failed idea, else nothing (exhausted). Scientists leave a project in its tests and
 //    start the programme's next (pipelining); programmes the player has not ranked are auto and take spare teams by value.
 // Product-feature nodes wait for live products (R6).
-import { AG17_MIN_L, PROGRAMMES, SERIOUS_CAP } from '../../../data/v2/agendas';
+import { PROGRAMMES, SERIOUS_CAP } from '../../../data/v2/agendas';
 import { programmeMainItem } from '../../../data/v2/safetyItems';
 import { PICK_AT, SPECULATIVE } from '../../../data/v2/research';
 import { positionOf } from '../../../data/v2/starts';
@@ -36,11 +36,10 @@ import {
   assignCapTeams, attemptOdds, capEta, capResearchDay, ideaTaste, isCapProject, isSafetyProject, openMidGameLines, planAssignment, believedSciOn,
   priorMean, releasesTeams, reopenProject, safResearchDay, safetyPub, sciWorkRate, stagesOf, takesTeams, type ProjectValueFn,
 } from './research';
-import { safetyAgentL } from '../safety/agents';
 import { DEFAULT_LINES, DEFAULT_TEAMS_WANTED, DEFAULT_RE_ALLOC, DEFAULT_SAF_RE_ALLOC } from '../../../data/v2/research';
 import { initialStacks } from './stacks';
 
-export type NodeStatus = 'known' | 'active' | 'queued' | 'open' | 'locked' | 'failed' | 'soon';
+export type NodeStatus = 'known' | 'active' | 'queued' | 'open' | 'locked' | 'failed';
 
 const node = (id: string): TreeNodeDef | undefined => PROJECT_BY_ID[id];
 /** Department whose science teams work a node. */
@@ -103,7 +102,7 @@ export function initialCapResearch(): Pick<ResearchState, 'want' | 'wantAuto' | 
 }
 
 /** Whether the player can run a project on this node now (kind of node, not its prerequisites). */
-export const isProject = (n: TreeNodeDef) => !n.soon && !n.star;
+export const isProject = (n: TreeNodeDef) => !n.star;
 
 /** Whether a node is known: done on the tree, or (safety nodes) its technique or its catalog finding came from any
  *  result. A line's follow-up is never known. */
@@ -127,7 +126,6 @@ export function nodeStatus(s: GameStateV2, id: string): NodeStatus {
   const n = node(id);
   if (!n) return 'locked';
   if (nodeKnown(s, id)) return 'known';
-  if (n.soon) return 'soon';
   const st = s.player.tree[id];
   if (st?.cap?.stage === 'adopting') return 'active';
   if (st?.status === 'failed') return 'failed';
@@ -210,11 +208,9 @@ export function projectReady(s: GameStateV2, id: string): true | string {
   const n = node(id);
   if (!n) return 'Unknown idea';
   if (nodeKnown(s, id)) return 'Already known';
-  if (n.soon) return 'A product feature: opens with live products';
   if (n.star) return 'Known by every lab';
   const miss = missingNeeds(s, id);
   if (miss.length) return `Needs ${miss.map((m) => node(m)?.name ?? m).join(', ')}`;
-  if (n.agenda === 'AG17' && isLineNode(n) && Math.max(safetyAgentL(s, 'safetyRe'), safetyAgentL(s, 'safetySci')) < AG17_MIN_L) return `Needs a safety-research model at measured level ≥ ${AG17_MIN_L}`;
   const st = s.player.tree[id];
   if (isCapProject(n) && st?.status === 'failed') return 'Failed: reopen it as a speculative project';
   if (isCapProject(n) && !takesTeams(st?.cap)) return 'Finished: the engineers are building it in';
@@ -386,7 +382,7 @@ export function safTargets(s: GameStateV2): { ready: string[]; auto: Set<string>
   return { ready, auto };
 }
 
-/** A research line's next project: its current project (undefined if exhausted, or AG17 without its model). */
+/** A research line's next project: its current project (undefined if exhausted). */
 export const nextLineProject = (s: GameStateV2, ag: AgendaId): string | undefined => programmeCurrent(s, ag);
 
 /** RD-R03: a safety project's term in the science-team planner, the value proxy [D] (SPEC-RESEARCH §2.5): results per day of

@@ -209,7 +209,7 @@ function respondPreview(s: GameStateV2, kind: ResponseKind, versionId: string | 
       const already = methodPolicyOn(s) || (s.player.safety.requiredMethods ?? []).includes(m);
       const cost = METHOD_BY_ID[m]?.cost;
       return {
-        costs: [{ currency: 'progress', amount: 0, target: `none now; the method's own cost shows on each run plan that lists it${cost ? ` (${cost})` : ''}` }],
+        costs: [{ currency: 'progress', amount: 0, target: `no cost here; the method's own cost shows on each run plan that lists it${cost ? ` (${cost})` : ''}` }],
         gains: [{ currency: 'alignment', amount: already ? 0 : 1, unit: 'method', target: already ? `${name} is already in every default run plan${methodPolicyOn(s) ? ' (Use all known methods is on)' : ''}: no change` : `${name} in every later default run plan: ${METHOD_BY_ID[m]?.effect ?? ''}; shows in the next run's predicted traits, not in ${v?.name ?? 'this model'}` }],
         exposure: [],
       };
@@ -265,7 +265,7 @@ function respondPreview(s: GameStateV2, kind: ResponseKind, versionId: string | 
       const dd = v ? controlDangerDelta(s, v.id, false) : { now: 0, after: 0, sites: 0 };
       const fmt = (x: number) => (x >= 10 ? x.toFixed(0) : x >= 1 ? x.toFixed(1) : x.toFixed(2));
       return {
-        costs: [{ currency: 'security', amount: -r2(1 - c.missMult), target: `monitors miss more (×${(1 / Math.max(1e-9, c.missMult)).toFixed(2)}); risky actions no longer blocked` }],
+        costs: [{ currency: 'security', amount: -r2(1 - c.missMult), target: `monitors miss more (×${(1 / Math.max(1e-9, c.missMult)).toFixed(2)}); risky actions are not blocked` }],
         gains: [{ currency: 'progress', amount: internal ? Math.round(c.tax * 100) : 0, unit: '%', target: internal ? 'of AI staff work back at most (slowdown ends)' : 'no AI staff slowdown on this model' }],
         exposure: dd.sites > 0 ? [{ currency: 'alignment', amount: -r2(dd.after - dd.now), probability: 1, target: `believed harmful acts ${fmt(dd.now)} → ${fmt(dd.after)} / yr at ${dd.sites} site${dd.sites === 1 ? '' : 's'}`, unit: 'acts/yr' }] : [],
       };
@@ -410,7 +410,7 @@ const POLICY: ActionDef = {
     const costs: CostLine[] = [];
     if (pol === 'all') {
       const perYear = (Object.keys(s.player.safety.agendas) as AgendaId[]).reduce((a, ag) => a + lineResultsPerYear(s, ag), 0);
-      const pace = perYear > 0 ? `about ${perYear.toFixed(1)} results a year at today's staffing` : 'no line is producing results now';
+      const pace = perYear > 0 ? `about ${perYear.toFixed(1)} results a year at today's staffing` : 'no line is producing results';
       costs.push({ currency: 'alignment', amount: 0, target: `each new result is published when it lands (${pace}); rivals learn it too: shared safety know-how +0.02 per instrument or eval, +0.04 per discovery` });
     } else {
       costs.push({ currency: 'alignment', amount: 0, target: pol === 'none' ? 'nothing is published unless you press Publish on a result' : 'you choose each result to publish (Publish on the result)' });
@@ -474,7 +474,7 @@ const FRAMEWORK_EVALS: ActionDef = {
     else if (d < 0) gains.push(wait);
     else costs.push({ ...wait, target: 'no change in how long external launches wait' });
     if (ext !== fw.externalReview) {
-      costs.push({ currency: 'progress', amount: ext ? 1 : -1, unit: 'release check', target: ext ? 'every external launch needs an external evaluation of its version' : 'external launches no longer need an external evaluation' });
+      costs.push({ currency: 'progress', amount: ext ? 1 : -1, unit: 'release check', target: ext ? 'every external launch needs an external evaluation of its version' : 'external launches need no external evaluation' });
     }
     if (ownedInstrument(s, 'T-PROP') && (fw.evalDepth === 'none') !== (to === 'none')) {
       const line: CostLine = { currency: 'alignment', amount: 1, unit: 'training pressure', target: `reward hacking → persona drift in training: weight ${to === 'none' ? '×0.7 → ×1' : '×1 → ×0.7'} (with propensity evals)` };
@@ -617,7 +617,7 @@ const CONTROL_SETTING: ActionDef = {
   },
   apply(s, ctx, p) {
     const k = str(p, 'setting') as ControlSetting | undefined;
-    if (!k || !CONTROL_SETTING_IDS.includes(k)) return 'Control setting: defer10, defer20 or resample.';
+    if (!k || !CONTROL_SETTING_IDS.includes(k)) return 'Pick a control setting: Defer 10% to trusted, Defer 20% to trusted or Resample suspicious actions.';
     const deps = controlDeps(s);
     if (!deps.length) return 'No control protocol runs: add one first.';
     for (const d of deps) {
@@ -662,7 +662,7 @@ const VALIDATE: ActionDef = {
     // the result narrows how strong the lab believes the method is on this model and larger ones (methods.ts methodQRange).
     if (methods) {
       const q0 = methodQRange(s, tools[0]);
-      return { costs, gains: [{ currency: 'alignment', amount: tools.length, unit: 'methods', target: `tested on ${v.name}: the trait planted in a test copy, trained with the method, planted cases removed counted from ${VAL_N} (e.g. ${instrumentName(tools[0])}: how well it holds at scale now anywhere from ${Math.round(q0.lo * 100)}% to ${Math.round(q0.hi * 100)}% of its tested strength; after: a narrower range on ${v.name}, widening again on larger models)` }], exposure: [] };
+      return { costs, gains: [{ currency: 'alignment', amount: tools.length, unit: 'methods', target: `tested on ${v.name}: a trait is planted in a test copy and the method trained against it, counting the planted cases it removes (${VAL_N}). ${instrumentName(tools[0])} holds at ${Math.round(q0.lo * 100)}–${Math.round(q0.hi * 100)}% of its tested strength at this scale; after, a narrower range that widens again on larger models` }], exposure: [] };
     }
     const first = ownedInstrument(s, tools[0]);
     if (!first) return { costs, gains: [], exposure: [] };
@@ -670,7 +670,7 @@ const VALIDATE: ActionDef = {
     const sr = sampleRange(Math.round(r0.value * VAL_N), VAL_N);
     return {
       costs,
-      gains: [{ currency: 'alignment', amount: tools.length, unit: 'instruments', target: `validated on ${v.name}: reliability measured from ${VAL_N} planted cases (e.g. ${instrumentName(tools[0])} now ${Math.round(r0.lo * 100)}–${Math.round(r0.hi * 100)}%, ${r0.basis}; after: about ±${Math.round(sr.half * 100)} points)` }],
+      gains: [{ currency: 'alignment', amount: tools.length, unit: 'instruments', target: `validated on ${v.name}: reliability measured on ${VAL_N} planted cases. ${instrumentName(tools[0])} is ${Math.round(r0.lo * 100)}–${Math.round(r0.hi * 100)}% (${r0.basis}); after, about ±${Math.round(sr.half * 100)} points` }],
       exposure: [],
     };
   },

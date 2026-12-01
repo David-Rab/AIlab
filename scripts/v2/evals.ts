@@ -1,15 +1,17 @@
 // GUARDS: eval suites as work (cost by depth, noise, staffing, gate, independent evaluators). Cost: a few 60-day ticked games,
-// fixtures for EV9; the 365-day RefBot year only in the full tier. Tier: quick (smoke skips the year).
+// constructed twin states for the EV3 work-over-capacity cases (no played days), fixtures for EV9; the 365-day RefBot year
+// only in the full tier. Tier: quick (smoke skips the year).
 // Model v3 D7 evaluations as work (MODEL-V3 §10; src/engine/v2/models/evals.ts, src/data/v2/evals.ts). Owner: WS1.
 //   EV1 deeper suites cost more work and compute; EV2 and measure with lower noise (RF-R2: the pooled band narrows with
-//   every suite); EV3 no fixed days: more research engineers on evals finish a suite faster; EV4 evals draw their
+//   every suite); EV3 no fixed days: more research engineers on evals, or more AI labour (m), finish a suite faster, and the
+//   rollouts' tokens grow with the model's believed time horizon (an external suite does not depend on the lab's m); EV4 evals draw their
 //   compute from the experiments pool (not serving), as far as the pool goes; EV5 the standing policy queues suites
 //   (release gate at its depth, re-runs when a model changed or on the cadence, off = none); EV6 a version waits in
 //   evaluation until its suite's work is done, and the gate 'none' releases it at once; EV7 independent evaluators keep
 //   their extra elicitation (and work with their own staff); EV9 the reference lab's eval cost is
 //   modest (a few % of its research engineers at most, a sliver of its experiment compute).
 import { BENCHMARKS, ELICITATION } from '../../src/data/v2/benchmarks';
-import { EVAL_DEPTHS, REEVAL_DAYS, REEVAL_DG } from '../../src/data/v2/evals';
+import { REEVAL_DAYS, REEVAL_DG } from '../../src/data/v2/evals';
 import { inPlaceRecipe } from '../../src/engine/v2/models/stacks';
 import { defaultSetupV2, newGame } from '../../src/engine/v2/core/init';
 import { act, makeCtx, tick } from '../../src/engine/v2/core/loop';
@@ -18,20 +20,22 @@ import { poolsOf } from '../../src/engine/v2/compute/power';
 import { measureBench, measuredSd, runEvalSuite } from '../../src/engine/v2/models/benchmarks';
 import {
   evalCost, evalDaysEstimate, evalsDay, openEval, policyModels, queueEval,
-  evalStaffToday,
 } from '../../src/engine/v2/models/evals';
 import { capReCapacity, expPoolH100e } from '../../src/engine/v2/models/research';
 import type { EvalTask, GameStateV2, ModelVersion } from '../../src/engine/v2/types';
 import { FIXTURE_DIR, KNOWN, SMOKE, check, finish, refGame, runRef } from './lib';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { deserialize } from '../../src/engine/v2/core/save';
+import { deserialize, serialize } from '../../src/engine/v2/core/save';
 import { ACTION_BY_ID } from '../../src/engine/v2/core/registry';
 import { RE_UNIT_HEADS } from '../../src/data/v2/workTypes';
 
 const previewOf = (s: GameStateV2, id: string, p: Record<string, string | number | boolean>) => ACTION_BY_ID.get(id)!.preview(s, p);
 
 const game = (seed = 2027) => newGame(defaultSetupV2({ seed, world: 'tl-central', alignment: 'medium', tutorial: false }));
+/** A fresh copy of one shared day-0 game (cheaper than a newGame per constructed case). */
+let baseJson: string | undefined;
+const fresh = () => deserialize((baseJson ??= serialize(game())));
 const run = (s: GameStateV2, n: number) => {
   for (let i = 0; i < n; i++) tick(s, { skip: ['endings'] });
 };
@@ -48,7 +52,7 @@ function daysUntil(s: GameStateV2, done: (s: GameStateV2) => boolean, max = 400)
 
 // ───────── EV1 cost by depth ─────────
 {
-  const s = game();
+  const s = fresh();
   const v = v0(s);
   const [b, f, d] = (['basic', 'full', 'deep'] as const).map((k) => evalCost(s, v, k));
   check(b.reTW < f.reTW && f.reTW < d.reTW && b.engTW < f.engTW && f.engTW < d.engTW && b.h100eDays < f.h100eDays && f.h100eDays < d.h100eDays,
@@ -101,8 +105,8 @@ function daysUntil(s: GameStateV2, done: (s: GameStateV2) => boolean, max = 400)
 {
   const days: number[] = [];
   const est: number[] = [];
-  for (const cap of [0.03, 0.1]) {
-    const s = game();
+  for (const cap of [0.07, 0.14]) {
+    const s = fresh();
     // No training run in flight: no release suite joins the queue while the ordered one runs.
     s.player.models.runs = [];
     s.player.build.queue = [];
@@ -119,20 +123,53 @@ function daysUntil(s: GameStateV2, done: (s: GameStateV2) => boolean, max = 400)
     days.push(daysUntil(s, () => !s.player.models.evals.some((x) => x.id === t.id)));
   }
   check(days[1] < days[0] && days[0] >= 2 * days[1], 'EV3 more research engineers on evals finish a suite faster (no fixed days)',
-    `evals capped at 0.03 team-eq: ${days[0]} days (estimate ${est[0]}); 0.1 team-eq (the full suite's 10 staff): ${days[1]} days (estimate ${est[1]})`);
+    `evals capped at 0.07 team-eq: ${days[0]} days (estimate ${est[0]}); 0.14 team-eq: ${days[1]} days (estimate ${est[1]})`);
   check(days.every((d, i) => Math.abs(d - est[i]) <= 2), 'EV3 the ready-date estimate matches the work ÷ capacity', `${days.join(', ')} vs ${est.join(', ')}`);
   // With the evals need put last, the suite gets what the needs above leave (RD-E03: no routine tuning; the start has
   // research engineers to spare); with experiments taking every research engineer it gets nothing.
-  const s = game();
+  const s = fresh();
   act(s, 'research.safReAlloc', { order: 'review,spotCheck,cases,validation,removal,safExp,evals' });
   const idleLast = evalDaysEstimate(s, 'full');
   act(s, 'research.safReAlloc', { need: 'evals', max: 0 });
   const capped = evalDaysEstimate(s, 'full');
   check(capped === Infinity && Number.isFinite(idleLast), 'EV3 the player\'s order and caps apply: evals last get what the needs above leave; capped at 0, nothing',
     `${idleLast} days last in the order; ${capped} capped at 0`);
-  // AI labour in experiments multiplies the research engineers' eval work: a deep suite with a ×2 multiplier.
-  const deepDays = EVAL_DEPTHS.deep.staffWeeks / EVAL_DEPTHS.deep.staff * 7;
-  check(Math.abs(evalDaysEstimate(game(), 'deep') - deepDays) <= deepDays * 0.25, 'EV3 a deep suite at full staffing takes ≈ its staff-weeks ÷ staff (3 weeks at the start)', `${evalDaysEstimate(game(), 'deep')} d vs ${deepDays.toFixed(0)}`);
+}
+
+// ───────── EV3 constructed: work ÷ (humans × m), no staff cap, tokens by believed horizon, external suites ─────────
+{
+  /** Days a suite of `depth` by `by` takes in a twin state when the lab gives it `re` human team-equivalents, AI multiplier `m`. */
+  const daysAt = (depth: 'basic' | 'full' | 'deep', by: 'self' | 'evalIndep', re: number, m: number) => {
+    const s = fresh();
+    s.player.models.runs = [];
+    const t = queueEval(s, v0(s), depth, by, 'order') as EvalTask;
+    const ctx = makeCtx(s);
+    let d = 0;
+    while (t.progress < 1 && d < 2000) { evalsDay(s, ctx, re, m, Infinity); d++; }
+    return d;
+  };
+  const slow = daysAt('full', 'self', 0.1, 1);
+  const fast = daysAt('full', 'self', 0.1, 2);
+  check(slow > fast && Math.abs(slow / fast - 2) < 0.25, "EV3 a suite's days fall when AI labour m rises (same state, same humans: work ÷ (humans × m))", `m 1: ${slow} d, m 2: ${fast} d`);
+  // No per-suite staff cap and no floor: given enough people the whole suite is one day's work, at every depth.
+  const oneDay = (['basic', 'full', 'deep'] as const).map((k) => daysAt(k, 'self', 50, 1));
+  check(oneDay.every((d) => d === 1), 'EV3 a suite has no staff cap: with enough research engineers any depth finishes in a day', oneDay.join(' / '));
+  // The ready-date estimate follows the same law (no 7 / 14 / 21 day floor).
+  const sE = fresh();
+  const est = (['basic', 'full', 'deep'] as const).map((k) => evalDaysEstimate(sE, k));
+  check(est[0] <= est[1] && est[1] <= est[2] && est.every((d) => d >= 1), "EV3 the ready-date estimate grows with the suite's work and is at least a day", est.join(' / '));
+  // Tokens per rollout follow the evaluated model's believed horizon: doubling it above one hour doubles the tokens.
+  const sT = fresh();
+  const withH = (min: number): ModelVersion => ({ ...v0(sT), evals: { ...v0(sT).evals, bench: { ...v0(sT).evals.bench, horizon: { score: min, sd: 0, day: 0, by: 'self' } } } });
+  const tok = (min: number) => evalCost(sT, withH(min), 'full');
+  const [a2, a4, a8, a05] = [tok(120), tok(240), tok(480), tok(30)];
+  check(Math.abs(a4.tokens / a2.tokens - 2) < 1e-9 && Math.abs(a8.tokens / a4.tokens - 2) < 1e-9 && Math.abs(a4.h100eDays / a2.h100eDays - 2) < 1e-9,
+    'EV3 tokens per rollout (and compute) double when the believed time horizon doubles above one hour', `2 h ${a2.tokens.toExponential(2)}, 4 h ${a4.tokens.toExponential(2)}, 8 h ${a8.tokens.toExponential(2)}`);
+  check(Math.abs(a05.tokens - tok(60).tokens) < 1e-9, 'EV3 a rollout is at least an hour long: a 30-minute horizon costs the same as a 1-hour one', `${a05.tokens.toExponential(2)}`);
+  // An external suite runs on the evaluator's own fixed staff: the lab's AI labour does not change its days.
+  const ext1 = daysAt('full', 'evalIndep', 0, 1);
+  const ext3 = daysAt('full', 'evalIndep', 0, 3);
+  check(ext1 === ext3 && ext1 > 0 && ext1 < 2000, "EV3 an external suite's days do not depend on the lab's AI labour m", `m 1: ${ext1} d, m 3: ${ext3} d`);
 }
 
 // ───────── EV4 compute from the experiments pool ─────────
@@ -253,21 +290,24 @@ function daysUntil(s: GameStateV2, done: (s: GameStateV2) => boolean, max = 400)
 }
 
 // ───────── EV9 the reference lab's eval cost ─────────
-// Quick: read the reference lab's states off the day-400 / day-900 fixtures (no year of RefBot play): its evals need is a
-// few % of its research engineers and a sliver of the experiments pool, and at full staffing a suite takes the documented
-// 7 / 14 / ~21 days (models/evals.ts evalDaysEstimate: basic 7, full 14, deep 21).
+// Quick: read the reference lab's states off the day-400 / day-900 fixtures (no year of RefBot play): what its evals have
+// cost so far is a few % of its research engineers' time and a sliver of the experiments pool, and the day-0 estimate
+// grows with the depth. Cumulative (evalSpent over the days played at today's capacity, an upper bound on capacity, so a
+// lower bound on the share), not today's snapshot: since evals are ordinary work (DATA-TRAINING §1) a suite finishes in
+// days, so on a given day none may be running.
 for (const f of ['day400.json', 'day900.json']) {
   const s = deserialize(readFileSync(join(FIXTURE_DIR, f), 'utf8'));
   const sp = s.player.models.evalSpent;
-  const reShare = evalStaffToday(s).re / capReCapacity(s);
-  const cShare = evalStaffToday(s).h100e / expPoolH100e(s);
+  const days = Math.max(1, s.time.day);
+  const reShare = sp.reTW / ((capReCapacity(s) * days) / 7);
+  const cShare = sp.h100eDays / (expPoolH100e(s) * days);
   check(sp.suites > 0 && reShare > 0 && reShare < 0.03, `EV9 ${f}: the reference lab's evals take a few % of its research engineers at most`, `${(reShare * 100).toFixed(2)}% (${sp.suites} suites so far, ${r2(sp.reTW)} RE team-weeks)`);
   check(cShare > 0 && cShare < 0.01, `EV9 ${f}: eval compute is a sliver of the experiments pool`, `${(cShare * 100).toFixed(4)}% (${Math.round(sp.h100eDays)} H100e-days so far)`);
 }
 {
   const s0 = deserialize(readFileSync(join(FIXTURE_DIR, 'day0.json'), 'utf8'));
-  const d = (['basic', 'full'] as const).map((k) => evalDaysEstimate(s0, k));
-  check(d[0] === 7 && d[1] === 14, 'EV9 at full staffing (day 0, no other safety need) a basic suite takes 7 days and a full suite 14 (the depth staffing weeks over the depth staff)', `basic ${d[0]}, full ${d[1]} days`);
+  const d = (['basic', 'full', 'deep'] as const).map((k) => evalDaysEstimate(s0, k));
+  check(d.every((x) => Number.isFinite(x) && x >= 1) && d[0] <= d[1] && d[1] <= d[2], 'EV9 at day 0 (no other safety need) the ready-date estimate of a suite is finite and grows with depth (work over the staff on evals)', `basic ${d[0]}, full ${d[1]}, deep ${d[2]} days`);
 }
 // Full only: the year of RefBot play (365 days ≈ 5 CPU-s) for the release suites' actual waits.
 if (!SMOKE) {
@@ -281,7 +321,7 @@ if (!SMOKE) {
       else if (v.status !== 'evaluating' && (since.get(v.id) ?? -1) >= 0) { releaseDays.push(d - (since.get(v.id) as number)); since.set(v.id, -1); }
     }
   }
-  const label = "EV9 the reference lab's release suites take about two weeks or less at the documented staffing (a full suite is 14 days at full staffing)";
+  const label = "EV9 the reference lab's release suites take about two weeks or less";
   KNOWN[label] = 'OPEN.md § Finance and model: RefBot release suites wait 29-89 d in a year (the ready-date preview says 14-24 d): staffing/queue question (evals EV9)';
   check(releaseDays.length > 3 && Math.max(...releaseDays) <= 16, label, releaseDays.join(', '));
 }

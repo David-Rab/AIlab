@@ -317,7 +317,7 @@ export const PARAMS_CORE = defineParams([
   {
     id: 'bots.ref.askShare',
     ref: { kind: 'export', module: 'src/engine/v2/bots/settings.ts', symbol: 'DEFAULT_REF', path: ['askShares'] },
-    value: { base: 0.6, post: 0.5, postTeacher: 0.3, distill: 0.1, other: 0.3 }, unit: 'fraction of the training pool', ...BOT, kind: 'untagged',
+    value: { base: 0.6, post: 0.5, distill: 0.1, other: 0.3 }, unit: 'fraction of the training pool', ...BOT, kind: 'untagged',
     evidence: 'no tag; ref.ts:644-646 "Pool share each kind of run asks for (RefBot\'s launch shares ...)"',
   },
   {
@@ -892,7 +892,7 @@ export const PARAMS_CORE = defineParams([
   },
   {
     id: 'core.endings.overtakenLagDays',
-    ref: { kind: 'inline', file: 'src/engine/v2/endings/endings.ts', anchor: "lagDays(s, 'player', id) >= 365" },
+    ref: { kind: 'inline', file: 'src/engine/v2/endings/endings.ts', anchor: "lagDaysOrLevel(s, 'player', id) >= 365" },
     value: 365, unit: 'days behind a rival that has the SC milestone', area: 'core', layer: 'world', kind: 'untagged',
     evidence: 'no tag; endings.ts:119 "9. Overtaken."',
   },

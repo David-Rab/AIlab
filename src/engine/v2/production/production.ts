@@ -22,7 +22,7 @@ import { PLAYER_ID, labCore } from '../models/labs';
 import { ownKnowhowG, raiseDiffused, trainNow } from '../models/stacks';
 import { lentTrainingH100e } from '../models/runs';
 import { poolsOf } from '../compute/power';
-import { deliverData, syntheticAccrual, usageAccrual } from './data';
+import { deliverData, usageAccrual } from './data';
 import { Xces } from './ces';
 import { believedProd, believedWorld, elasticitiesAt } from './believed';
 import { believedTasteInputs, effLabour, measuredLabour, researchMods, speedOfCopy, humanTasteMean, tasteLimitOf, teamTaste, workContext } from '../departments/workfit';
@@ -292,7 +292,6 @@ export const productionSystem: EngineSystem = {
     if (r) {
       ctx.memo.set('WS1:production:player', r);
       deliverData(s, ctx);
-      syntheticAccrual(s);
       usageAccrual(s);
     }
   },

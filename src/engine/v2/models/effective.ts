@@ -67,10 +67,9 @@ export function fData(N: number, D: number, U: number): number {
   if (D <= U) return 1;
   return fDataEff(N, D, effectiveTokens(D, U));
 }
-/** fData from a run's effective tokens directly (model v3 D3: the draw sums Muennighoff per slice of the portfolio):
- *  the compute-optimal compute matching L(N, D_eff) over the one matching L(N, D). Model v3 D11: D_eff also carries the
- *  drawn tokens' quality (production/data.ts drawData), so it can exceed D, and the fraction then exceeds 1 (better
- *  tokens at the same N are worth more compute). Exactly 1 when D_eff = D (to 1e-9). */
+/** fData from a run's effective tokens directly (production/data.ts drawData: Muennighoff of the base's tokens against
+ *  the text stock S): the compute-optimal compute matching L(N, D_eff) over the one matching L(N, D). Exactly 1 when
+ *  D_eff = D (to 1e-9). */
 export function fDataEff(N: number, D: number, dEff: number): number {
   if (!(D > 0) || Math.abs(dEff / D - 1) < 1e-9) return 1;
   const a = log10ComputeForLoss(lossOf(N, Math.max(1, dEff)));
@@ -80,27 +79,25 @@ export function fDataEff(N: number, D: number, dEff: number): number {
 }
 
 /** Breakdown of a base's pretraining G (OOM). `recipe` is the recipe efficiency at launch (E_START + e_stack); `data`
- *  the repetition of the drawn tokens (≤ 0, from fData) and `quality` their quality against the 2025 reference draw
- *  (model v3 D11, from fQual; 0 for the reference recipe at the start). */
-export interface GPreParts { flop: number; recipe: number; shape: number; over: number; data: number; quality: number; design: number; total: number }
-export function gPreOf(x: { flop: number; tpp: number; recipe: number; shape: BaseDesign['shape']; fData: number; fQual?: number; designDg: number }): GPreParts {
+ *  the repetition of its tokens against the text stock (≤ 0, from fData; the only data term, DATA-TRAINING §4). */
+export interface GPreParts { flop: number; recipe: number; shape: number; over: number; data: number; design: number; total: number }
+export function gPreOf(x: { flop: number; tpp: number; recipe: number; shape: BaseDesign['shape']; fData: number; designDg: number }): GPreParts {
   const flop = Math.log10(Math.max(1, x.flop));
   const shape = SHAPE[x.shape].e;
   const over = Math.log10(fOver(x.tpp));
   const data = Math.log10(Math.max(1e-6, x.fData));
-  const quality = Math.log10(Math.max(1e-6, x.fQual ?? 1));
-  return { flop, recipe: x.recipe, shape, over, data, quality, design: x.designDg, total: flop + x.recipe + shape + over + data + quality + x.designDg };
+  return { flop, recipe: x.recipe, shape, over, data, design: x.designDg, total: flop + x.recipe + shape + over + data + x.designDg };
 }
 
 /** Continued pretraining (§3.4): effective compute adds, G_new = log₁₀(10^G_old + FLOP_cont × f_add × 10^(recipe_now + shape)).
- *  Only the added part embodies today's recipe and its data (`fAdd`, continueFData: repetition and quality of the added
- *  tokens, RD-T02; 1 = reference data). No κ. */
+ *  Only the added part embodies today's recipe and its data (`fAdd`, continueFData: repetition of the added tokens,
+ *  RD-T02; 1 = no repetition). No κ. */
 export const continueGPre = (gOld: number, flopCont: number, recipeNow: number, shape: BaseDesign['shape'], fAdd = 1) =>
   Math.log10(Math.pow(10, gOld) + Math.max(0, flopCont) * Math.max(0, fAdd) * Math.pow(10, recipeNow + SHAPE[shape].e));
 /** Data factor of a continue run's added tokens (RD-T02, TRN-07). Effective compute adds, so the added part is worth the
  *  from-scratch effective compute of the cumulative draw (N, D_prev + D_add, its D_eff) minus that of the parent's tokens
- *  on the same portfolio (D_prev, `prevDEff`), per added token: 1 when both draws are the 2025 reference data, below 1
- *  when the added tokens repeat slices the parent already used, above 1 for better data. Never below 0. */
+ *  on the same portfolio (D_prev, `prevDEff`), per added token: 1 while nothing repeats, below 1 when the cumulative
+ *  tokens exceed the stock. Never below 0. */
 export function continueFData(N: number, prevTokens: number, addTokens: number, dEffTot: number, prevDEff: number): number {
   if (!(addTokens > 0)) return 1;
   const tot = prevTokens + addTokens;

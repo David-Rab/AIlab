@@ -174,8 +174,6 @@ const MODELS: Param[] = [
     evidence: 'no tag; runs.ts:72 "Default pool share per run kind (RD-B01: the Blueprint reads these too)."', notes: 'Player default (A10). Array order = base, post, distill, continue.' }),
   ex(MD + 'runs.ts', 'POOL_SHARE_RANGE', [], [0.02, 1], 'share of training pool', { ...CAP, kind: 'untagged',
     evidence: 'no tag; runs.ts:74 "Share of the training pool a run can take (LIMITS: one range for the engine and the run designer slider)."', notes: 'Array order = lowest, highest.' }),
-  inl('mod.runs.idaPoolShare', MD + 'runs.ts', "p.grader === 'teacher' ? 0.3 : RUN_POOL_DEFAULT[p.kind]", 0.3, 'share of training pool', { ...CAP, kind: 'untagged', layer: 'policy', actor: 'player', notes: 'Player default (A10).',
-    evidence: 'no tag; runs.ts:741 (RunParams doc :63 "Default RUN_POOL_DEFAULT (IDA 0.3)")' }),
   inl('mod.runs.newVersionMonitorability', MD + 'runs.ts', 'monitorability: 0.9, fpt: base.fpt', 0.9, 'fraction (0..1)', { ...SAF, actor: 'model', kind: 'untagged',
     evidence: 'no tag; runs.ts:855 (starting monitorability of every new model version)' }),
   inl('mod.runs.blankBeliefPrior', MD + 'runs.ts', '{ est: 0.2, sd: 0.3, clarity: 1 - 0.3 / 0.35, evidence: [] }', [0.2, 0.3, 0.35], 'trait belief (estimate, sd, sd cap)', { ...SAF, kind: 'stand-in',

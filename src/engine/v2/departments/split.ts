@@ -2,7 +2,7 @@
 //
 // ONE flat allocation of the lab's compute to its uses, each a share of total compute; the shares sum to 1, the explicit
 // `idle` line included (DD-19: nothing is silently rerouted; what no use takes is shown as idle):
-//   training      training runs                       synthetic     data generation (synthetic data)
+//   training      training runs
 //   experiments   research experiments                serving       products (inference for customers)
 //   engineering   engineering agents (build queue)    routine       routine research agents
 //   frontier      frontier research agents            safetyRe / safetySci  safety engineers / scientists
@@ -18,18 +18,18 @@ import { ENG_REF_SHARE, MONITOR_STD_POOL_SHARE, REF_AGENT_SHARES } from '../../.
 import type { ComputeSplit, GameStateV2, LabId, PlayerPolicies } from '../types';
 
 export const SPLIT_KEYS: (keyof ComputeSplit)[] = [
-  'training', 'synthetic', 'experiments', 'routine', 'frontier', 'engineering', 'safetyRe', 'safetySci', 'monitors', 'safety', 'serving', 'idle',
+  'training', 'experiments', 'routine', 'frontier', 'engineering', 'safetyRe', 'safetySci', 'monitors', 'safety', 'serving', 'idle',
 ];
 
 /** Player-language name of each use (the Split panel's rows). */
 export const SPLIT_LABEL: Record<keyof ComputeSplit, string> = {
-  training: 'Training', synthetic: 'Data generation', experiments: 'Research experiments', routine: 'AI staff: experiments',
+  training: 'Training', experiments: 'Research experiments', routine: 'AI staff: experiments',
   frontier: 'AI staff: ideas', engineering: 'AI staff: engineering', safetyRe: 'AI staff: safety engineers', safetySci: 'AI staff: safety scientists', monitors: 'Safeguards',
   safety: 'Safety work', serving: 'Products', idle: 'Idle',
 };
 
 export const emptySplit = (): ComputeSplit => ({
-  training: 0, synthetic: 0, experiments: 0, routine: 0, frontier: 0, engineering: 0, safetyRe: 0, safetySci: 0, monitors: 0, safety: 0, serving: 0, idle: 0,
+  training: 0, experiments: 0, routine: 0, frontier: 0, engineering: 0, safetyRe: 0, safetySci: 0, monitors: 0, safety: 0, serving: 0, idle: 0,
 });
 
 /** Safety AI staff's compute (engineers + scientists). */
@@ -63,7 +63,7 @@ export function shareRefAt(year: number): ComputeSplit {
         const b = t[i + 1].share;
         row = {
           training: a.training + f * (b.training - a.training), experiments: a.experiments + f * (b.experiments - a.experiments),
-          agents: a.agents + f * (b.agents - a.agents), synthetic: a.synthetic + f * (b.synthetic - a.synthetic),
+          agents: a.agents + f * (b.agents - a.agents),
           serving: a.serving + f * (b.serving - a.serving), safety: a.safety + f * (b.safety - a.safety),
         };
         break;
@@ -71,7 +71,7 @@ export function shareRefAt(year: number): ComputeSplit {
     }
   }
   return {
-    ...emptySplit(), training: row.training, synthetic: row.synthetic, experiments: row.experiments, serving: row.serving, safety: row.safety,
+    ...emptySplit(), training: row.training, experiments: row.experiments, serving: row.serving, safety: row.safety,
     routine: row.agents * ROUTINE_OF_RESEARCH, frontier: row.agents * (1 - ROUTINE_OF_RESEARCH),
   };
 }
@@ -133,7 +133,7 @@ const NO_LOCKS: SplitLocks = { lines: [], group: false };
 export const locksOf = (pol: PlayerPolicies): SplitLocks => pol.splitLocks ?? NO_LOCKS;
 /** A top-level editor row: a use outside the group, or the group as one. */
 export type SplitUnit = Exclude<keyof ComputeSplit, (typeof GROUP_TUPLE)[number]> | 'group';
-export const SPLIT_TOP: SplitUnit[] = ['training', 'synthetic', 'experiments', 'group', 'serving', 'idle'];
+export const SPLIT_TOP: SplitUnit[] = ['training', 'experiments', 'group', 'serving', 'idle'];
 
 /** Is this line locked for the editor? Safeguards (monitors) always is: it is set on Safety › Safeguards. */
 export const lineLocked = (l: SplitLocks, k: keyof ComputeSplit) => k === 'monitors' || l.lines.includes(k);
@@ -218,7 +218,7 @@ export type SplitPreset = (typeof SPLIT_PRESETS)[number];
 /** Preset arithmetic only (not state): the uses grouped as AI 2027's table groups them. Presets set the group totals
  *  and keep the player's proportions within each group. */
 const GROUPS = {
-  training: ['training', 'synthetic'], research: ['experiments', 'routine', 'frontier'], engineering: ['engineering'],
+  training: ['training'], research: ['experiments', 'routine', 'frontier'], engineering: ['engineering'],
   serving: ['serving'], safety: ['safetyRe', 'safetySci', 'monitors', 'safety'],
 } as const satisfies Record<string, readonly (keyof ComputeSplit)[]>;
 type Group = keyof typeof GROUPS;

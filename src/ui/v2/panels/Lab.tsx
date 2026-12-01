@@ -26,9 +26,9 @@ import './lab.css';
 type Key = keyof ComputeSplit;
 type Group = 'cap' | 'saf' | 'prod' | 'idle';
 /** Bar order (mockup): capability uses, AI staff by job, safety, products, then the unallocated line. */
-const ORDER: Key[] = ['training', 'synthetic', 'experiments', 'engineering', 'routine', 'frontier', 'safetyRe', 'safetySci', 'safety', 'monitors', 'serving', 'idle'];
+const ORDER: Key[] = ['training', 'experiments', 'engineering', 'routine', 'frontier', 'safetyRe', 'safetySci', 'safety', 'monitors', 'serving', 'idle'];
 const GROUP: Record<Key, Group> = {
-  training: 'cap', synthetic: 'cap', experiments: 'cap', engineering: 'cap', routine: 'cap', frontier: 'cap',
+  training: 'cap', experiments: 'cap', engineering: 'cap', routine: 'cap', frontier: 'cap',
   safetyRe: 'saf', safetySci: 'saf', safety: 'saf', monitors: 'saf', serving: 'prod', idle: 'idle',
 };
 const AI: Partial<Record<Key, string>> = { engineering: 'Engineering', routine: 'Experiments', frontier: 'Ideas', safetyRe: 'Safety engineers', safetySci: 'Safety scientists' };
@@ -37,7 +37,7 @@ const inGroup = (k: Key) => SPLIT_GROUP.includes(k);
 const SHORT: Partial<Record<Key, string>> = { experiments: 'Experiments', idle: 'Not allocated' };
 const LABEL = (k: Key) => (k === 'idle' ? 'Not allocated' : SPLIT_LABEL[k]);
 const TERM: Record<Key, string> = {
-  training: 'poolTraining', synthetic: 'poolSynthetic', experiments: 'poolExperiments', routine: 'poolAgents', frontier: 'aiScience',
+  training: 'poolTraining', experiments: 'poolExperiments', routine: 'poolAgents', frontier: 'aiScience',
   engineering: 'engAgents', safetyRe: 'safetyRe', safetySci: 'safetySci', monitors: 'agentMonitor', safety: 'poolSafety', serving: 'poolServing', idle: 'idleCompute',
 };
 const SHADES: Record<Group, string[]> = { cap: ['#9b6be0', '#8558cc', '#7a52b8', '#b48cf0', '#a07ce6', '#9470dc'], saf: ['#2fb3a3', '#22a394', '#1a8a7d'], prod: ['#b08e1a'], idle: ['#6b7c91'] };
@@ -46,7 +46,7 @@ const COLOR: Record<Key, string> = (() => {
   return Object.fromEntries(ORDER.map((k) => [k, SHADES[GROUP[k]][n[GROUP[k]]++ % SHADES[GROUP[k]].length]])) as Record<Key, string>;
 })();
 const WHAT: Record<Key, string> = {
-  training: 'Compute your training runs draw on.', synthetic: 'Compute your models spend writing training data.', experiments: "Compute for your teams' small and big tests.",
+  training: 'Compute your training runs draw on.', experiments: "Compute for your teams' small and big tests.",
   routine: 'Compute for your AI staff running experiments.', frontier: 'Compute for your AI staff working on research ideas.',
   engineering: 'Compute for your AI staff working through the build queue.', safetyRe: 'Compute for your AI staff doing safety experiments, validations, cases and evals.', safetySci: 'Compute for your AI staff coming up with safety research ideas.',
   monitors: "Safeguards: compute spent watching your AI staff's actions. Set on Safety › Safeguards.",
@@ -276,7 +276,7 @@ function AllocEditor({ s, focus, close }: { s: GameStateV2; focus: Key | 'auto';
   return (
     <div className="lab-editor" data-test="alloc-editor">
       <div className="lab-ed-rows">
-        {(['training', 'synthetic', 'experiments'] as Key[]).map((k) => row(k))}
+        {(['training', 'experiments'] as Key[]).map((k) => row(k))}
         {row('group')}
         {open && <div className="lab-ed-sub">{SPLIT_GROUP.map((k) => row(k, true))}</div>}
         {row('serving')}
@@ -597,7 +597,7 @@ function BestMoves({ s }: { s: GameStateV2 }) {
   const { cards, wont } = useMemo(() => bestMoves(s), [s, s.time.day, JSON.stringify(s.player.split), s.player.teams.length, JSON.stringify(s.player.hiring.progress), JSON.stringify(s.player.hiring.targets), s.player.policies.lendTraining]);
   return (
     <Card id="ctl-bestMoves" className="lab-moves" home="bestMoves" title={<span className="row-i"><ICON.revenue size={16} /><Term id="bestMoves">Best moves</Term></span>}
-      right={<Tip content={() => <TipCard title="From your estimates">Gains come from what your lab believes about how compute and people turn into results, not from the truth. Ranked by days of progress a year: a move that raises a rate by a share f of today's gives f × 365 more days of today's progress each year.</TipCard>}><span className="dim small">from your estimates</span></Tip>}>
+      right={<Tip content={() => <TipCard title="From your estimates">Gains come from what your lab believes, not the truth. Moves are ranked by the days of today's progress they add each year.</TipCard>}><span className="dim small">from your estimates</span></Tip>}>
       {cards.length === 0 && <div className="dim small lab-mv-none">No move helps now.</div>}
       {cards.map((m, i) => (
         <div key={m.id} className={`lab-mv ${i === 0 ? 'top' : ''}`} data-move={m.id}>

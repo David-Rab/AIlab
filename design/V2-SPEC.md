@@ -724,27 +724,8 @@ Observation rule: `observed = true·(1 − 0.8·EA)·(1 − mask_BB) + N(0, σ_t
 
 #### 3.3.5 Variants and deployments
 
-| Channel | Variant | Revenue driver (§3.11.3) | Exposure / side effects | Distillation leak (per 30 d live) |
-|---|---|---|---|---|
-| consumer | full or mini | consumer demand × appeal | S1 feedback if engagement-tuned; companion share; highest public visibility of incidents | 0.3·gap·DA |
-| api | full or mini | sector demand | misuse; **distillation** | 1.0·gap·DA |
-| agents | full | sector demand at the agentic price (×4 tokens) | needs h50 ≥ task length; overreach incidents; usage data | 0.5·gap·DA |
-| enterprise | full + sector products | sector demand in focus sectors (+0.5 L) | certification lowers R_s | 0.2·gap·DA |
-| gov | gov | contract lump sums | relaxed refusals; defense side effects; Access rung | 0 |
-| trusted | trusted | premium × small volume | partner misuse/leak; regulator goodwill | 0.05 |
-| internal | any | none; drives `p_dep`, agents pool | least oversight; exfiltration hazard; S8 | 0 |
-| open | open | none; goodwill and ecosystem | **irreversible**: rivals and China absorb `pm` (§3.10.3); only the hazard filter survives fine-tuning | full |
-
-- **gap** = max(0, pm_deployed − pa_X − pc_X) for the receiving lab X.
-- **DA** = that lab's distillation access: `distillationAccess/60` for China; 0.3 for rivals.
-- **Distillation** adds `leak × 0.5 × 1/365` per day to pa_X. Calibration: R10, where distillation recovers about 50% of the gap.
-- **KYC levels 1–3** each cut DA by 0.25 and API/agent demand by 2%.
-
-**Pre-deployment gate.** External channels require an eval suite no older than 30 days on that version, at `evalGate` depth:
-- `full` = 14 days;
-- `fullPlusExternal` = +14–30 days with evalGov or evalIndep.
-
-Live commitments can block a deployment (§3.9.4).
+Products and markets live in design/MARKET-V4.md.
+Model kinds (full, mini, open weights) live in design/MODEL-V3.md.
 
 ### 3.4 Departments: people and compute (WS1; projects owned by WS1, WS2, WS4, WS5)
 

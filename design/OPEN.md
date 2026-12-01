@@ -50,7 +50,7 @@ Owner: the balance session. Its live list is [bal/RECAP-2026-11-27.md](bal/RECAP
 | Taste effects for unlock and safety projects; full safety candidate lifecycle (~700 lines) | Later (parked mechanism) | bal/SAFETY-UNIFY.md |
 | Release lumps (fix D) | Check (M4) | RECAP §2 |
 | Small-model size ceiling (M3), with the SCALE-DIAG S1–S4 settings | Later (own session; designer 2026-11-28: probably not crucial). Late students beat the loss-law floor by up to 3 OOM | bal/SCALE-DIAG.md §5 |
-| Data wall: synthetic data grows the token stock 310T → 18,700T by 2029, so data never limits pretraining; the synthetic volume and quality (SYN_Q untagged, SYN_OVERGEN fitted) have no source | Later (own session; designer: probably not crucial) | AI27-bal/.scratch/size/SIZE.md; bal/SOFTWARE-SHARES.md §6 |
+| Data wall: synthetic data grows the token stock 310T → 18,700T by 2029, so data never limits pretraining | Being rebuilt: DATA-TRAINING.md §4 (synthetic saturation, web growth, R1 sources) | DATA-TRAINING.md; AI27-bal/.scratch/size/SIZE.md |
 | Bot training share in forced runs: base training FLOP grows faster than the forced fleet (the bot's training share rises 0.11 → 0.20), so software sits ~0.1–0.5 OOM below S_ref before SC while compute makes up the sum. Decide whether forced runs follow the AIFM's own compute-by-use split | Stage 1 follow-up | bal/BAL-TASKS.md; AI27-bal/.scratch/s1b/S1B.md; MIX1 swpaired tables |
 | Stage 1 confirmation on tl-fast and tl-slow (central is fitted: MIX1), plus observer runs, on the final code | Stage 1 follow-up | bal/HANDOFF-CALIBRATION.md §2 |
 | World: the lead NPC lab shows a research agent (milestone 2) by mid-2026 in ~half the seeds on every timeline, so US stage 1 / concern / China's collective fire before Nov 2026. Cause: the per-draw coverage curve (covS, covTop; workfit.ts:85-91, :568) puts coverage near 0.5 at the start. Place the curve so start coverage = the AIFM's 2025 automation fraction | Stage 1 follow-up (world) | AI27-bal/.scratch/w1a/W1A.md |
@@ -60,6 +60,13 @@ Owner: the balance session. Its live list is [bal/RECAP-2026-11-27.md](bal/RECAP
 | Per-timeline horizon law (built, unused) | Parked (raise only if M4 shows it blocks calibration) | bal/FIXC-TRANSLATION.md §6 |
 | Idea diminishing returns within a project (R2.4 option D) | Parked (raise only if M4 shows it blocks calibration) | BAL-TASKS.md; bal/STAGE1-DESIGN.md |
 | Registry housekeeping: 9 comment/code mismatches (§B), 12 duplicated constants (§C), closure-held effects (§D), target re-triage (§E), one-offs (§F); the B6 target discussion | Parked | bal/B5-QUESTIONS.md; bal/B6-PREP.md |
+| Data and training calibration movers (DATA-TRAINING, calibration session; measure before judging): (1) eval timing without the 7/14/21-day floor and with tokens scaled by the model's horizon, RefBot SC dates were a knife edge; (2) the stream's pool share = its useful cap (about 9-20%, was a fixed 15%); (3) the fQ drag is gone: RefBot bases from 2026 gain +0.08 to +0.11 OOM; (4) the reference compute split's synthetic share folded into experiments (56%, was 35%); (5) copyright exposure now priced on the true web (about 107T, not 270T); (6) does the data wall bind in the 2030s with the 100T web growing 7%/yr and kappa 2 | Later (calibration) | DATA-TRAINING.md §9–10; data/R1-sources.md |
+| Licence price per token ($2B per T tokens, placeholder), below the about $22B/T implied by the Bartz settlement (a damages figure) | Decide [D] | DATA-TRAINING.md §9 (R1 c); data/R1-sources.md |
+| kappa = 2 (synthetic rephrasings per unit of real text; P10 adds 2 per unit), users' words weight 0.2 and web growth 7%/yr (Epoch range 0-10%) | Decide [D] (kappa); the others sourced | DATA-TRAINING.md §9 (R1 b); data/R1-sources.md |
+| Physical-world data (robots, wet labs) for PHYS and BIO: the post-ASI bottleneck, grows at physical rates, cannot be synthesised | Later | DATA-TRAINING.md §9 |
+| Rephrasing compute (about 100 H100e at the start) is neither charged nor shown as a line; the stock's tooltip mentions it. Charge it if it ever matters | Parked | DATA-TRAINING.md §9 (T5b leftovers) |
+| RefBot is ousted before ASI on the first CAL seed in every timeline: fast 2029.0, central 2028.3, slow 2028.3 (dataspec e803cac6, 2026-12-01); the same on master before the data rebuild (central 2028.5, slow 2028.25). BOTS-RESULTS had 1 ousted in 10 seeds, so ousting looks far more common since (corporate-structure work?). It also hides everything after 2029 from bot measurements (data wall, continual learning) | Later (designer 2026-12-01) | design/data/DATAWALL-AFTER.md, design/data/DATAWALL-BEFORE.md |
+| Games ~15–25% slower after the data/evals/stream rebuild (SIMCACHE off, same load: finance 120 vs 106 CPU-s, directorEndings 67 vs 54 against master bf10bb32). Suspects: new daily work (RefBot's stream cap and data-wall checks, fresh tokens, the text stock). Count the work with coarse timers, not profiles | Later (designer merged first, 2026-12-01) | DATA-TRAINING.md §10 |
 
 ## NPC labs
 
@@ -98,6 +105,7 @@ Spec [MARKET-V4.md](MARKET-V4.md) (the old [archive/MARKET.md](archive/MARKET.md
 | Vetted "Usage terms" link and an explicit Chat free-tier picker are not on the screen | Later | archive/MARKET.md |
 | Buyers turned away by a full rival who re-choose a player product join its queue on its models in the mix of its own work (MarketMix.depTierW), so a model new to the lineup gets none of them until its own work grows, and a better offer wins more of them at once, on the cheaper tiers (day-622 save, Aedile-1.0 into Enterprise's main slot: own work unchanged the next day, buyers from full rivals 1.03B → 3.05B work-hours a year, next-day revenue +$9.6B). Decide whether they buy by the offer's tier mix (the choice's) instead: some would then sit on a big low-margin model, low in the queue, and adding such a model could lower the next day's earnings (queueRules Q2) | Decide | MARKET-V4.md "Serving", task S; worldfx/revenue.ts playerBuyers |
 | Calibration list from the market-v4 dashboard (master eb2167fd, 2026-12-01; 5 RefBot games: tl-central seeds 2027/7/42, fast, slow). Suggested order: (1) **the start depends on the seed**: day-0 business spend $4.7B / $0.27B / $0.07B (seeds 2027/7/42) because the sector coverage threshold sits on the per-game superhuman-coder draw (gSC 31.8–41.4) on a steep curve (COVER.s 0.8) — anchor it to the start / sourced 2025 coverage; (2) **adoption lag**: business AI work trails its target by 30–40% (TAU_WORK 0.4 y) — US share of work mid-2026 1.56% vs 1.7–2.7%, world business spend mid-2026 $19B, mid-2027 $112B, leading lab 2026 $11.6B vs F7 36–67, 2027 $20.4B vs F11 98–182; (3) **markups and serving cost**: flagship lists at ~Sonnet's price ($6.6/M out end-2026 vs $40/$20/$10 tiers), rival margins 34–56% vs reported 60–85%, player at the price floor from 2028 (GOING_MARKUP, U_DECODE); (4) **open-weight hosts have no capacity limit**: they take 44–90% of turned-away work in 2028 and up to 56% of US AI work (design decision); (5) **Chat**: biggest app 701M → 423M users by end-2026 (vs ~900M), subscribers at their limit 22–43% end-2026 and 74–95% by 2029 (source < 5%); (6) US unemployment flat at 4.3% until 2028 (layoffs inside attrition); engineers' capacity below product upkeep days 10–240 in seed 2027; RefBot never opens Vetted (~$1–4B/yr forgone) | Later (calibration session with the designer) | [MARKET-V4-CAL.md](MARKET-V4-CAL.md) (item rows with causes and candidate knobs), dashboard diagrams/MV4-cal-eb2167fd.png; MARKET-V4.md "Calibration (minimal)" |
+| Product and lineup popovers freeze the UI 2–7 s per open at day 900 (playtest 2026-12-01): each option runs a year-ahead `editDelta` (1–3 s) against the shared `marketBase`; the "before" year is recomputed per option and the adoption-by-level step (`meanCohorts`/`stepCohorts`, 98 markets × 365 days) dominates. Target well under 1 s with identical results. The UI side (previews only on hover, cached per day) is done | Speed (market owner) | measurements C:/tmp/playtest-1201/perf/FINDINGS.md (pre task S) |
 | 2027 revenue $73B vs ≈ $140B sourced (F11) | Check (after M4) | bal/B6-PREP.md |
 | Sector value per $ of revenue rises in the game, falls in the sources (VAL) | Check | archive/V3-TASKS.md |
 
@@ -107,6 +115,7 @@ The **safety session started 2026-12-01**: plan design/safety/MECHANICS.md (appr
 
 | Item | Kind | Detail |
 |---|---|---|
+| `player.safety.disagreements` has two writers (system:research and system:safetyResearch both reach the disagreement note; recorded in the flow baseline 2026-12-01 when regenerated fixtures first exercised the safety-research path; it exists on master dabb199f too). Give the list one owner | Safety session | design/ARCHITECTURE.md (lab cross-writes); safety/disagreement.ts |
 | Over-confident beliefs | Safety session | archive/RD-AUDIT/REVIEW-FIXES.md |
 | S5 option (a): instruments get harder with capability (sourced) | Safety session | archive/RD-AUDIT/REVIEW-FIXES.md |
 | S4 re-judge; the S4 band 0.55–0.85 has no source | Safety session | archive/RD-AUDIT/REVIEW-FIXES.md; archive/PROGRESS.md |
@@ -155,6 +164,7 @@ From the R&D UI phase follow-ups (archive/RD-AUDIT/UI-BUILD.md) unless noted.
 | Medium vision (build target): US labs only, 2023 start, first post-ASI stages, setup cleanup | Later | vision/MEDIUM.md |
 | Far vision: play any actor, start 2015–2023, play past ASI, configurable worlds | Later | vision/README.md, ACTORS.md, TIME.md, WORLDS.md |
 | Endings: post-ending play; a 2015–2025 prelude | Later | memory ai27-endings-direction |
+| Physical-world data (robots, wet labs) for PHYS and BIO: the post-ASI bottleneck, grows at physical rates, can't be synthesised | Later (designer 2026-12-01) | DATA-TRAINING.md §4.6 |
 
 ## Housekeeping
 
@@ -175,6 +185,8 @@ tests: [TESTING.md](TESTING.md).
 
 | Item | Kind | Detail |
 |---|---|---|
+| Full tier ran 57.8 cpu-min vs its 18 budget on 2026-12-01 (pt branch, machine load 93%): finance 440/140 s, hygiene 281/100, worktypes 194/70, directorEndings 166/60, sanity 430/300. Load or a real slowdown (market store, per-market rival lines, weekly history)? Settle with a same-time A/B of one or two scripts vs master, cache off, on a quiet machine | Check (designer: open) | .simcache/last-run.json on the pt worktree |
+| distribution S2 "partner customers get serving only once the product's own are served" fails on master dabb199f too (api partner 0.08, enterprise 0.09 served) | Check | scripts/v2/distribution.ts |
 | The day-400 fixture has no safety scientist staffed on a line (safetyideas F44 had to staff one) | Check | test-audit/G2-report.md |
 | One `cloneGame(setup)` helper in lib.ts to replace the local build-once-and-clone copies in ~10 scripts | Parked (cleanup) | test-audit/G1, G3 reports |
 | The reference-path lint (worktypes: no player mechanism reads frontierFlop, hRef, shareRefAt …) and the other rule-guard greps belong in a lint-* script | Parked (cleanup) | test-audit/P1c, G2 reports |

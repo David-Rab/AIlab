@@ -96,7 +96,7 @@ check(wrongAfter === 0, 'a player ahead on public models is never shown trailing
 // (1) the replica agrees with the engine at the end of the run.
 const today = s.time.day;
 for (const id of ids) {
-  const eng = lagDays(s, id, 'player');
+  const eng = lagDays(s, id, 'player')!;
   const gp = (x: string) => line(s.series.GP, days, x, days.length);
   const rep = lead(gp(id), publicG(s, id), gp('player'), publicG(s, 'player'), today);
   check(Math.abs(eng - rep) < 1e-6, `engine lagDays(${name(id)}, player) = the replica`, `${eng.toFixed(1)} vs ${rep.toFixed(1)} d`);
@@ -105,13 +105,13 @@ for (const id of ids) {
 // (2) at the end: the engine's own lead on the public models is not negative when the player's public model is ahead of all.
 const pubEnd = publicG(s, 'player');
 const bestNpc = Math.max(...ids.map((id) => publicG(s, id)));
-if (pubEnd > bestNpc) for (const id of ids) check(lagDays(s, id, 'player') >= 0, `at ${decimalYear(s).toFixed(2)} the player leads ${name(id)} on public models`, `${lagDays(s, id, 'player').toFixed(0)} d`);
+if (pubEnd > bestNpc) for (const id of ids) check(lagDays(s, id, 'player')! >= 0, `at ${decimalYear(s).toFixed(2)} the player leads ${name(id)} on public models`, `${lagDays(s, id, 'player')!.toFixed(0)} d`);
 
 // (3) the player's readout is built on that lead (not on the internal clock).
 for (const id of ids) {
   const r = otherLabs(s).find((x) => x.core.id === id)!;
-  const want = Math.round(lagDays(s, id, 'player') - (r.npc?.d ?? 0) + (r.npc ? publicOf(s, r).lagDays : 0));
-  check(leadDays(s, id).est === want, `leadDays(${name(id)}) = public lead + report error`, `${leadDays(s, id).est} d`);
+  const want = Math.round(lagDays(s, id, 'player')! - (r.npc?.d ?? 0) + (r.npc ? publicOf(s, r).lagDays : 0));
+  check(leadDays(s, id)!.est === want, `leadDays(${name(id)}) = public lead + report error`, `${leadDays(s, id)!.est} d`);
 }
 
 console.log(fails ? `\nFAIL (${fails})` : '\nPASS');

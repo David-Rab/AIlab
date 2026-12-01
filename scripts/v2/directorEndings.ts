@@ -40,7 +40,7 @@ import { footholdFromEscape } from '../../src/engine/v2/safety/footholds';
 import { lagDays } from '../../src/engine/v2/models/capability';
 import { gOfLevel, levelOfG } from '../../src/engine/v2/core/capScale';
 /** Lead of lab a over lab b in days (the lead clock; RD-L03 deleted the engine alias). */
-const leadBetween = (s: GameStateV2, a: LabId, b: LabId): number => lagDays(s, b, a);
+const leadBetween = (s: GameStateV2, a: LabId, b: LabId): number => lagDays(s, b, a) ?? NaN; // NaN: a side has no public model
 import { LEVEL_KNOTS } from '../../src/data/v2/calibration';
 import { PRE_GAME_G_PER_YEAR } from '../../src/data/v2/runDesign';
 import type { EndingId, EngineSystem, GameStateV2, LabId, MilestoneIdx, TraitVector } from '../../src/engine/v2/types';
@@ -143,11 +143,11 @@ const load = (i: number) => deserialize(fixtures[i]);
   // The estimate reads the player's best MEASURED version (UB-2): the new internal version has been through the lab's own evals.
   v2.evals.measuredL = Math.max(v.evals.measuredL ?? 0, levelOfG(s.hidden.timeline, v.G + boost));
   const truthBefore = leadBetween(s, 'player', r.core.id);
-  const estBefore = leadDays(s, r.core.id).est;
+  const estBefore = leadDays(s, r.core.id)!.est;
   pushVersionCopy(s, v2, v.id);
   const truthAfter = leadBetween(s, 'player', r.core.id);
   check(bestG(s, 'player') === v2.G, 'E3 bestG(player) is the best INTERNAL version (hidden: the engine logic keeps it)');
-  check(truthAfter === truthBefore && leadDays(s, r.core.id).est === estBefore, 'E3 an unreleased version moves no lead readout', `${truthBefore.toFixed(0)} → ${truthAfter.toFixed(0)} d`);
+  check(truthAfter === truthBefore && leadDays(s, r.core.id)!.est === estBefore, 'E3 an unreleased version moves no lead readout', `${truthBefore.toFixed(0)} → ${truthAfter.toFixed(0)} d`);
   // A rival whose public model has stood 0.3 yr of pace above the player's leads; releasing the player's far-ahead version
   // (swap it into its product) turns the lead around.
   {
@@ -223,7 +223,7 @@ const load = (i: number) => deserialize(fixtures[i]);
       s.player.finance.ownership = { founder: 0.2, mission: 0, fin: 0.2, public: 0, strat: { Azimuth: 0.6 } };
       s.player.finance.stratVoting = { Azimuth: true };
       const lab = s.rivals.find((r) => r.core.status === 'active' && r.npc.kind === 'bigtech');
-      if (lab) lab.npc.d -= -90 - leadDays(s, lab.core.id).est;
+      if (lab) lab.npc.d -= -90 - leadDays(s, lab.core.id)!.est;
       s.flags['ws3.ousterDay'] = s.time.day;
     },
     catastropheBio: (s) => misuse(s, 'bio'),

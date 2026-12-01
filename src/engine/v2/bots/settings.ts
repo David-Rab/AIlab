@@ -11,7 +11,7 @@ import { RE_TEAMS_PER_UNIT, SCI_TEAMS_PER_STD } from '../../../data/v2/research'
 export type GateKey = 'L65' | 'L7' | 'L85' | 'L95';
 
 /** Launch-share each kind of run asks for in RefBot's pool-share sync. */
-export interface AskShares { base: number; post: number; postTeacher: number; distill: number; other: number }
+export interface AskShares { base: number; post: number; distill: number; other: number }
 
 export interface RefBotSettings {
   /** bots.ref.REF_RETRY_DAYS: days after a failure before a failed idea is reopened as speculative. */
@@ -36,6 +36,8 @@ export interface RefBotSettings {
   followerMaxBaseDays: number;
   /** bots.ref.FOLLOWER_GROW_Q: runway (quarters) a follower start needs before it hires. */
   followerGrowQ: number;
+  /** bots.ref.DATA_LICENCE_RUNWAY_Q: runway (quarters) needed to buy that licence (the safe bot's "paid levers only with runway to spare": 5). */
+  dataLicenceRunwayQ: number;
   /** bots.ref.REF_STUDENT: distilled mini size as a fraction of the teacher's active parameters. */
   student: number;
   /** bots.ref.CHEAP_MAX: the cheap API tier's largest size as a fraction of the internal model (cheapTier option only). */
@@ -130,6 +132,7 @@ export const DEFAULT_REF: RefBotSettings = {
   baseDays: 121,
   followerMaxBaseDays: 200,
   followerGrowQ: 6,
+  dataLicenceRunwayQ: 5,
   student: 0.5,
   cheapMax: 0.25,
   postEvery: 42,
@@ -169,7 +172,7 @@ export const DEFAULT_REF: RefBotSettings = {
   releaseCheaper: 0.8,
   releaseEvery: 7,
   miniMinDays: 30,
-  askShares: { base: 0.6, post: 0.5, postTeacher: 0.3, distill: 0.1, other: 0.3 },
+  askShares: { base: 0.6, post: 0.5, distill: 0.1, other: 0.3 },
   trustOversight: [0.4, 0.8],
   trustSabMax: 0.1,
   trustStep: 0.1,

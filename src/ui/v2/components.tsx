@@ -39,19 +39,6 @@ export function Bipolar({ value, width = 80 }: { value: number; width?: number }
   );
 }
 
-export function Spark({ data, color = 'var(--accent)', w = 120, h = 28, log = false }: { data: number[]; color?: string; w?: number; h?: number; log?: boolean }) {
-  if (data.length < 2) return <svg width={w} height={h} />;
-  const vals = log ? data.map((d) => Math.log10(Math.max(1e-6, d))) : data;
-  const lo = Math.min(...vals);
-  const hi = Math.max(...vals);
-  const pts = vals.map((v, i) => `${(i / (vals.length - 1)) * w},${h - 2 - ((v - lo) / (hi - lo || 1)) * (h - 4)}`).join(' ');
-  return (
-    <svg width={w} height={h} className="spark">
-      <polyline points={pts} fill="none" stroke={color} strokeWidth={1.5} />
-    </svg>
-  );
-}
-
 export function Slider({ value, min, max, step, onChange, width = 120 }: { value: number; min: number; max: number; step: number; onChange: (v: number) => void; width?: number }) {
   return <input className="slider" type="range" min={min} max={max} step={step} value={value} style={{ width }} onChange={(e) => onChange(Number(e.target.value))} />;
 }

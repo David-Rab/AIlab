@@ -60,7 +60,7 @@ export function StartScreen() {
         <button className="btn" onClick={() => file.current?.click()}>Import</button>
         <input ref={file} type="file" accept=".json,application/json" style={{ display: 'none' }} data-test="import" onChange={async (e) => { const f = e.target.files?.[0]; if (f) st.importJson(await f.text()); }} />
       </div>
-      {v1 && <div className="small tone-warn">v1 save found: v2 cannot load it. Start a new game.</div>}
+      {v1 && <div className="small tone-warn">An old save was found. It can't be loaded; start a new game.</div>}
       <div className="menu-foot dim">
         To come: <Soon label="multiplayer" /> <Soon label="scenario editor" /> <Soon label="allies detail (EU/UK/Gulf)" /> <Soon label="start in Nov 2026" />
       </div>

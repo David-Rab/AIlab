@@ -104,7 +104,7 @@ export function ControlRow({ s }: { s: GameStateV2 }) {
 export function ControlAfter({ c }: { c: ControlChange | undefined }) {
   if (!c) return null;
   return (
-    <Tip as="div" content={() => <TipCard title={<Term id="controller">Control after</Term>}>{"The board and controller once this has gone through, on today's cap table. See [[votes]]."}</TipCard>}>
+    <Tip as="div" content={() => <TipCard title={<Term id="controller">Control after</Term>}>{"Who holds the votes and the board once this goes through. See [[votes]]."}</TipCard>}>
       <div className="ctl-after small" data-test="control-after">{c.line}</div>
     </Tip>
   );
@@ -145,7 +145,7 @@ export function OwnerBudget({ s, v }: { s: GameStateV2; v: DivisionView }) {
   const last = v.last;
   const govGoals = gov && d?.govGoals ? d.govGoals.map((id) => ({ id, ...govGoalCheck(s, id, d.govGoalsDay ?? 0) })) : [];
   return (
-    <div className="ctl-owner" data-test="owner-budget" data-home="parentBudget">
+    <div className="ctl-owner" data-test="owner-budget" data-home="ownerBudget">
       <Tip as="div" content={() => (
         <TipCard title={<><Term id="ownerBudget">Budget</Term> {yearLabel(s, v)}</>} value={F.money(v.budget)} rows={[
           { label: gov ? "The government's plan" : "Parent's plan", value: F.money(v.plan) },

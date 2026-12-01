@@ -349,7 +349,7 @@ export interface StaffByRole { cap: number; saf: number; }
 /** RD-A05a: ONE flat allocation of a lab's compute to its uses, each a share of total compute, summing to 1 with
  *  `idle` (departments/split.ts). The other labs' engineering, safety AI staff and monitors are 0. */
 export interface ComputeSplit {
-  training: number; synthetic: number; experiments: number;
+  training: number; experiments: number;
   /** Routine and frontier research agents. */
   routine: number; frontier: number;
   /** Engineering agents (coding for the build queue). */
@@ -396,6 +396,9 @@ export interface ModelsState {
     versionId: string; startedDay: Day; lastAuditDay: Day;
     periodDay?: Day;
     flop?: number;
+    /** Share of the training pool the player sets for the stream (STREAM_SHARE_DEFAULT when absent); it takes at most
+     *  what its fresh tokens can use (models/runs.ts streamCapFlopPerDay). */
+    poolShare?: number;
   };
   nextName: number; // naming counter
   /** Model naming (design/MODEL-NAMING.md): the chosen rung theme and tier words (absent: Agent-n, generic) and the last
@@ -471,9 +474,9 @@ export interface BaseModel {
   design: BaseDesign;
   /** Day the run started (the recipe is frozen here). Absent = `day`. */
   startDay?: Day;
-  /** Data-mix specialisation per domain (OOM, MODEL-V3 §2.3 s_d,data). */
+  /** Domain offsets of the base design (OOM: the hazard filter's BIO and CYBER cost, design.ts baseEffect). */
   sD?: Partial<Record<DomainId, number>>;
-  /** Data repetition at training: epochs over the unique tokens. */
+  /** Data repetition at training: epochs over the text stock S (tokens ÷ S). */
   epochs?: number;
   /** Serving FLOP per token of the base (2·N_active × the shape's token multiplier; model v3 V4), set when it is made. */
   fpt: number;
@@ -563,7 +566,7 @@ export interface VersionBuild {
   dgRLd: Partial<Record<DomainId, number>>;
   /** Other design effects (preference, reasoning, alignment, run penalties, distillation gap), OOM. */
   dg: number;
-  /** Data-mix specialisation per domain (OOM, from the base). */
+  /** Domain offsets (OOM): the base's (its hazard filter) plus adopted ideas' domain effects (models/runs.ts withDomainG). */
   sD: Partial<Record<DomainId, number>>;
   /** Design domain ΔG (OOM of the domain's effective compute: preference; RD-U01, was level offsets). Part of
    *  gOfDomain, so the fit and the displayed domain level λ(G_d) both read it. */
@@ -574,7 +577,7 @@ export interface VersionBuild {
   signals: Partial<Record<SignalId, number>>;
 }
 
-/** 'imported' (D6, spinout start): an open-weight model brought in from outside; post-trainable, internal use only. */
+/** 'imported' (D6, spinout start): an open-weight model brought in from outside; post-trainable and sellable like any model, except it cannot be released as open weights (already open). */
 export type Variant = 'full' | 'mini' | 'imported';
 
 export type TraitVector = Record<TraitId, number>; // 0..1 propensity strength
@@ -696,12 +699,8 @@ export interface BaseDesign {
   /** Training tokens per active parameter (20 = compute-optimal; more = overtrained: cheaper to serve, weaker per FLOP). */
   tpp: number;
   shape: 'dense' | 'moe' | 'latent';
-  /** Data-mix preset: a named per-domain weight target for the draw (data/v2/runDesign.ts BASE_DATA). */
-  data: 'balanced' | 'codeMath' | 'science' | 'synthetic' | 'multimodal';
-  /** RD-T08: explicit target domain shares for the draw, in place of the portfolio's own mix (RefBot's fixed 2025
-   *  shares, bots/ref.ts REFBOT_DATA_SHARES); the preset's weights apply on top. */
-  mixShares?: Partial<Record<DomainId, number>>;
-  curation: { quality: boolean; hazard: boolean; safetyPretrain: boolean };
+  /** Hazard filter (BIO and CYBER domain cost, open-weights safeguard) and safety pretraining (design.ts baseEffect). */
+  curation: { hazard: boolean; safetyPretrain: boolean };
 }
 
 export interface PostDesign {
@@ -720,10 +719,12 @@ export interface PostDesign {
 export type RLFamily = 'math' | 'swe' | 'computerUse' | 'mlResearch' | 'longHorizon' | 'cyber' | 'bio';
 
 /** An RL environment suite (model v3 D5, MODEL-V3 §4.3; models/suites.ts): one per RL family. Fidelity = f(live tasks ×
- *  grader quality) (RD-T07); the expert data its builds bought stays on the family's `expert:<family>` asset. */
+ *  grader quality) (RD-T07); it holds the expert data its builds bought (`expertT`). */
 export interface EnvSuite {
   /** Exploitability: share of the suite's tasks whose grader a policy can game (0–1); S2 reads it. */
   exploit: number;
+  /** Expert human data built into the suite (T tokens; bought only by its builds, DD-07). */
+  expertT: number;
   /** Live tasks (RD-T07): the builds' expert tokens ÷ TASK_TOKENS_T, less those gone stale for lack of upkeep. */
   tasks: number;
   /** Builds (expert data built in) and hardening passes finished. */
@@ -815,8 +816,9 @@ export interface Deployment {
    *  tier), as far as the serving split serves it, at the model's own FLOP per token. Spare compute is not usage. Misuse
    *  exposure and product incident sites read it (safety/incidents.ts), never servingShare (an allocation only). */
   servedBy?: Record<string, number>;
-  /** Revenue run-rate at each 30-day mark, last 12 (product card chart). */
-  hist?: number[];
+  /** Weekly history of the product ($B/yr; aligned to series.day from the end): revenue, profit (revenue − serving cost) and
+   *  its volume, weekly users (Chat) or work-hours served a year (business). Read by the sparks next to the card's numbers. */
+  hist?: { rev: number[]; profit: number[]; vol: number[] };
 }
 
 // ───────────────────────────── Paradigms (§3.3.5) ─────────────────────────────
@@ -1015,9 +1017,10 @@ export interface ResearchState {
   diffused: number;
   /** Adopted domain effects for versions trained after them (OOM per domain: test-time training, self-play, robotics). */
   domainG: Partial<Record<DomainId, number>>;
-  /** Model v3 D9: adopted data-efficiency effects (MODEL-V3 §5.2): synQMax = raise of the synthetic-quality ceiling (q;
-   *  P10), worthOom = OOM more effective tokens per drawn token in the loss law (P21). Absent = none adopted. */
-  dataFx?: { synQMax?: number; worthOom?: number };
+  /** Model v3 D9: adopted data-efficiency effects (MODEL-V3 §5.2): synKappa = raise of the synthetic cap's κ (P10,
+   *  production/data.ts synKappa), worthOom = OOM more effective tokens per drawn token in the loss law (P21). Absent =
+   *  none adopted. */
+  dataFx?: { synKappa?: number; worthOom?: number };
   /** Last adopted ideas (newest last, ≤ 30) for the readout. */
   adopted: AdoptedIdea[];
   /** Append-only log of adopted capability results (safety reads it through `SafetyDept.cursors.adopted`). */
@@ -1474,60 +1477,40 @@ export interface PlayerLab extends LabCore {
 
 // ───────────────────────────── Data portfolio (model v3 D1, MODEL-V3 §9) ─────────────────────────────
 
-export type DataKind = 'public' | 'licensed' | 'usage' | 'synthetic' | 'expert';
+export type DataKind = 'public' | 'licensed' | 'usage' | 'synthetic';
 
-/** The lab's use of the public web (data/v2/dataAssets.ts PUBLIC_WEB): shared by every lab and finite, so the lab holds
- *  only its crawl `coverage` (≤ 1) of the one world stock; tokens, mix and quality are the world's. */
+/** The lab's use of the public web (data/v2/dataAssets.ts PUBLIC_WEB): one world stock, the same for every lab and
+ *  growing with time; tokens and worth are the world's (production/data.ts webStockT). */
 export interface PublicWebUse {
   id: 'public';
   kind: 'public';
-  coverage: number;
   /** Covered by a licence on the crawl (action data.license, domain 'web'): no copyright litigation on it. */
   licensed: boolean;
 }
 
-/** An owned data asset: tokens (trillions), a domain mix (shares summing to 1) and a quality factor (1 = the web). */
+/** An owned pretraining source: tokens (trillions). Licensed text and usage (the users' own turns, counted at the
+ *  web's quality adjustment) are real text; the rephrasings of it are not stored (production/data.ts stockParts). */
 export interface OwnedDataAsset {
   id: string;
-  kind: 'licensed' | 'usage' | 'synthetic' | 'expert';
+  kind: 'licensed' | 'usage';
   tokensT: number;
-  mix: Partial<Record<DomainId, number>>;
-  quality: number;
-  /** Day acquired or first generated (absent: before the game). */
+  /** Day of the last licence delivery (absent: before the game). */
   day?: Day;
-  /** Licensed / expert deals by domain (D2): the domain bought (absent: broad). */
-  domain?: DomainId;
-  /** Expert data built into an RL environment suite (model v3 D5): its family. */
-  family?: RLFamily;
-  /** Synthetic: the teacher version that generated it (absent: before the game), its G at generation, and whether a
-   *  base trained on it inherits the teacher's traits (subliminal learning, research/20 F3). */
-  teacherId?: string;
-  teacherG?: number;
-  inheritsTraits?: boolean;
 }
 
 export type DataAsset = PublicWebUse | OwnedDataAsset;
 
-/** A data deal not yet delivered (model v3 D2: licences and expert data): the asset it adds on `due`. */
+/** A licence not yet delivered (model v3 D2): the asset it adds on `due`. */
 export interface PendingData {
   asset: OwnedDataAsset;
   due: Day;
 }
-/** A synthetic generation job (model v3 D2): `share` of the synthetic pool generates with `teacherId` until `until`. */
-export interface SynJob {
-  teacherId: string;
-  share: number;
-  until: Day;
-}
-
 export interface DataPortfolio {
   assets: DataAsset[];
   /** Data policy (action data.usagePolicy, USAGE_LEVELS): share of eligible product output tokens kept as usage data. */
   usageShare: number;
   /** Deals paid and waiting for delivery (model v3 D2). */
   pending: PendingData[];
-  /** The synthetic pool's job with a chosen teacher (absent: the whole pool uses the internal research model). */
-  synJob?: SynJob;
 }
 
 /** Internal uses of the lab's own models (R7): engineering, capabilities routine and frontier research, safety engineers and safety scientists. */
@@ -1573,6 +1556,8 @@ export interface BuildItem {
   /** kind 'launch': the product settings; kind 'feature': ref = the product tool (data/v2/tools.ts); kind 'adopt': ref =
    *  the project (tree node) whose result is built into the stack (model v3 V2). */
   launch?: PendingLaunch;
+  /** kind 'feature': the products to switch the tool on for when it is built. */
+  onFor?: string[];
 }
 export interface BuildState {
   queue: BuildItem[];
@@ -2536,7 +2521,7 @@ export interface PendingDecision {
 }
 
 export interface DecisionRecord { day: Day; eventId?: string; actionId?: string; choice: string; tags: string[]; snapshot: DecisionSnapshot; }
-export interface DecisionSnapshot { L: number; U: number; cash: Money; leadRival: number; leadChina: number; misTrue: number; }
+export interface DecisionSnapshot { L: number; U: number; cash: Money; misTrue: number; }
 
 export type LogKind = 'news' | 'incident' | 'milestone' | 'gov' | 'china' | 'public' | 'rival' | 'company' | 'research' | 'finance' | 'world' | 'alert';
 /** `tag`: id of a catalog "new" tag type (ui/v2/shell/tags.ts), set at the call site; the UI lists the entry as a new item on
@@ -2559,11 +2544,16 @@ export interface SeriesV2 {
   Lmeasured: number[]; U: number[]; M: number[]; cash: number[]; revenue: number[]; valuation: number[];
   compute: number[]; gdpG: number[]; unemp: number[];
   misTrue: number[]; misEst: number[];
+  /** Weekly, aligned to day from the end: profit from products ($B/yr, the Products strip) and the quarter's net cash flow
+   *  ($B per quarter, Finance's net burn / inflow; a division: budget − spend). */
+  profit: number[]; net: number[];
   /** UB-2: Research speed (× the leading lab in July 2025, labSpeedRel) and the part of it the lab credits to AI staff
    *  (production.ts aiStaffSpeedPart), weekly; absent on saves before UB-2 (the history starts then). */
   speed?: number[]; speedAI?: number[];
   /** W8b-3: US work done by AI (automationShare), AI companies' share of US income and robots built a month; weekly, aligned to day from the end. */
   aiWork?: number[]; aiIncome?: number[]; robots?: number[];
+  /** Weekly, aligned to day from the end: the LEAD chip's value, the nearest lab's estimated lead in days; null = no estimate. */
+  leadNearest: (number | null)[];
 }
 
 export interface TutorialState { act: 1 | 2 | 3 | 4; unlocked: string[]; seen: string[]; }
@@ -2711,7 +2701,7 @@ export interface EngineApi {
   /** SR-11: the sight limit (believed; level L with its range) of the internal model, its measured level and the gap. */
   sightLimit(s: GameStateV2): { none: boolean; L: number; lo: number; hi: number; level: number; gap: number; versionId?: string; perTrait: Partial<Record<TraitId, number>> };
   riskSources(s: GameStateV2): RiskSource[];
-  leadDays(s: GameStateV2, other: LabId): { est: number; sd: number };
+  leadDays(s: GameStateV2, other: LabId): { est: number; sd: number } | undefined;
   raiseCeiling(s: GameStateV2): { max: Money; bound: 'pool' | 'dilution' | 'ask'; parts: Record<string, Money> };
 }
 

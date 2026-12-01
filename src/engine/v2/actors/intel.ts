@@ -13,18 +13,30 @@ import { chinaWarOdds } from '../world/chinagov';
 import { theftYearOdds } from '../security/theft';
 import { playerAttention } from '../world/usgov';
 
-/** EngineApi.leadDays: the player's estimate of its lead over `other` (days, positive = player ahead) and its sd. The player
- *  knows its own position; the lab's is its public months behind (npc/public.ts), the error of the last report held until
- *  the next one: est = the lead on the two public models (lagDays, F7: both stepped) − the lab's true lag + its reported
- *  lag. sd = the public months-behind sigma (China x2).
- *  Inactive labs return {0, 0}. */
-export function leadDays(s: GameStateV2, other: LabId): { est: number; sd: number } {
+/** The player's estimate of its lead over a lab: days (positive = player ahead) and the sd of the estimate. */
+export interface Lead { est: number; sd: number }
+
+/** EngineApi.leadDays: the player's estimate of its lead over `other`. The player knows its own position; the lab's is its
+ *  public months behind (npc/public.ts), the error of the last report held until the next one: est = the lead on the two
+ *  public models (lagDays, F7: both stepped) − the lab's true lag + its reported lag. sd = the public months-behind sigma
+ *  (China x2). Undefined (no estimate) when the lab is inactive or either side has no public model: a lead compares
+ *  public models, so there is nothing to compare. */
+export function leadDays(s: GameStateV2, other: LabId): Lead | undefined {
   const r = other === 'china' ? s.china.lab : s.rivals.find((x) => x.core.id === other);
-  if (!r || r.core.status !== 'active') return { est: 0, sd: 0 };
+  const lag = lagDays(s, other, 'player');
+  if (!r || r.core.status !== 'active' || lag === undefined) return undefined;
   const sd = Math.round(sigmaOf(r.core.id, 'monthsBehind') * DAYS_PER_MONTH);
-  if (!r.npc) return { est: Math.round(lagDays(s, other, 'player')), sd };
-  return { est: Math.round(lagDays(s, other, 'player') - r.npc.d + publicOf(s, r).lagDays), sd };
+  if (!r.npc) return { est: Math.round(lag), sd };
+  return { est: Math.round(lag - r.npc.d + publicOf(s, r).lagDays), sd };
 }
+
+const leadsOn = (s: GameStateV2, labs: readonly RivalLab[]): (Lead & { lab: RivalLab })[] => labs.flatMap((r) => { const l = leadDays(s, r.core.id); return l ? [{ lab: r, ...l }] : []; });
+
+/** Every active US rival the player has a lead estimate on, with it. */
+export const rivalLeads = (s: GameStateV2) => leadsOn(s, activeRivals(s));
+
+/** Every active lab (US rivals, then China) the player has a lead estimate on, with it. */
+export const knownLeads = (s: GameStateV2) => leadsOn(s, [...activeRivals(s), s.china.lab]);
 
 /** The player's public prior on a lab's misalignment, from its visible clause type and disclosed incidents only (research/17
  *  §1.6.4: the framework is the main observable). Nothing about the lab's true misalignment enters; it only turns "who is
@@ -64,10 +76,12 @@ export function riskSources(s: GameStateV2, m: RiskMods = {}): RiskSource[] {
   const v = internalVersion(s);
   const doom = 0.4; // the player does not know the world's threshold; uses the published-default 0.40
   const curve = (mis: number) => sigmoid((mis - doom) / 0.06);
-  // Who reaches ASI first (M4): one distribution over the player and every active lab, w ∝ exp(−days behind the
-  // estimated leader / 180) (the scoring epilogue's weights), so the lab rows no longer add up to more than 100%.
-  const labs: RivalLab[] = [...activeRivals(s), ...(s.china.lab.core.status === 'active' ? [s.china.lab] : [])];
-  const behind = labs.map((r) => leadDays(s, r.core.id).est + (m.leadDays ?? 0)); // > 0: the player leads that lab
+  // Who reaches ASI first (M4): one distribution over the player and every lab with a lead estimate, w ∝ exp(−days
+  // behind the estimated leader / 180) (the scoring epilogue's weights), so the lab rows add up to at most 100%. A lab
+  // with no estimate (no public model on either side) has no row: there is no public basis for its chance.
+  const known = knownLeads(s);
+  const labs = known.map((l) => l.lab);
+  const behind = known.map((l) => l.est + (m.leadDays ?? 0)); // > 0: the player leads that lab
   const lead = Math.max(0, ...behind.map((b) => -b)); // days the best lab is ahead of the player
   const wPlayer = Math.exp(-lead / 180);
   const wLab = behind.map((b) => Math.exp(-(lead + b) / 180));
@@ -99,8 +113,7 @@ export function riskSources(s: GameStateV2, m: RiskMods = {}): RiskSource[] {
       drivers: [{ label: 'Chance they get there first', share: 0.5 }, { label: 'Their stated safety posture', share: 0.5 }],
     };
   };
-  for (const r of activeRivals(s)) out.push(labRow(r, 'rival'));
-  if (s.china.lab.core.status === 'active') out.push(labRow(s.china.lab, 'china'));
+  for (const r of labs) out.push(labRow(r, r.core.kind === 'china' ? 'china' : 'rival'));
   const loose = s.player.security.loose;
   const misuseLevel = m.noFlags ? 0 : Math.max(0, ...(v ? [v.flags.bioUplift ? 0.3 : 0, v.flags.cyberOffense ? 0.25 : 0] : [0]));
   // M4 recalibration: the flags give the chance of a severity-5 misuse incident; it turns civilisation-scale only
@@ -114,7 +127,8 @@ export function riskSources(s: GameStateV2, m: RiskMods = {}): RiskSource[] {
   // Theft: P(a weight theft within a year) times what it adds to China's row (a stolen frontier puts DeepCent in the race) [D, M4].
   // The probability follows security/theft.ts exactly (theftYearOdds: attempts only from tension CHINAGOV.theftRung, on a lab outsiders
   // pay attention to, holding a model more than 90 days ahead of China, against the weight security level), seen with what the player believes.
-  const th = theftYearOdds(s, { lead: leadDays(s, 'china').est + (m.leadDays ?? 0), attention: playerAttention(s), wsl: m.wsl ?? 0 });
+  // No estimate reads as level (0): the engine's own test (lagDays) is 0 without a public model on both sides, so no attempt.
+  const th = theftYearOdds(s, { lead: (leadDays(s, 'china')?.est ?? 0) + (m.leadDays ?? 0), attention: playerAttention(s), wsl: m.wsl ?? 0 });
   const cnMid = s.china.lab.core.status === 'active' ? (publicBand(s.china.lab)[0] + publicBand(s.china.lab)[1]) / 2 : 0;
   const theftEst = clamp(th.p * 0.3 * curve(cnMid), 0, 1);
   out.push({ id: 'theft', label: 'Theft', kind: 'theft', estimate: theftEst, band: [clamp(theftEst / 2, 0, 1), clamp(th.p * 0.3 * curve(cnMid) * 2 + 0.01, 0, 1)], drivers: th.p > 0 ? [{ label: 'Weight security', share: 0.6 }, { label: 'China intent', share: 0.4 }] : [{ label: th.blocker, share: 1 }] });

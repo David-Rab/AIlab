@@ -729,11 +729,11 @@ function runUnlock(s: GameStateV2, n: TreeNodeDef, maxDays: number): { days: num
 {
   const typed = ['P10', 'P21'].map((id) => ({ id, n: TREE_BY_ID[id] }));
   const want: Record<string, (e: NonNullable<TreeNodeDef['effect']>) => boolean> = {
-    P10: (e) => (e.data?.synQMax ?? 0) > 0 && !e.data?.worthOom,
-    P21: (e) => (e.data?.worthOom ?? 0) > 0 && !e.data?.synQMax,
+    P10: (e) => (e.data?.synKappa ?? 0) > 0 && !e.data?.worthOom,
+    P21: (e) => (e.data?.worthOom ?? 0) > 0 && !e.data?.synKappa,
   };
   const bad = typed.filter(({ id, n }) => !n.kind || !n.effect || n.effect.stack || n.effect.domains || !want[id](n.effect) || !hasTypedEffect(n)).map((x) => x.id);
-  check(bad.length === 0, 'D9: P10, P12 and P21 are capability projects with typed effects (P10 synthetic-quality ceiling, P12 long-tasks expert data, P21 token worth); no stack, domain or cash-at-start flags',
+  check(bad.length === 0, 'D9: P10, P12 and P21 are capability projects with typed effects (P10 synthetic cap κ, P12 long-tasks expert data, P21 token worth); no stack, domain or cash-at-start flags',
     typed.map(({ id, n }) => `${id} ${n.kind} ${JSON.stringify(n.effect)}`).join('; '));
 }
 
@@ -765,7 +765,7 @@ function runUnlock(s: GameStateV2, n: TreeNodeDef, maxDays: number): { days: num
   const oth = otherEffectViews(s);
   const p09 = oth.find((x) => x.id === 'P09');
   const p10 = oth.find((x) => x.id === 'P10');
-  check(gs.every((g) => g.ideas.every((a) => a.stack === g.key)) && !gs.some((g) => g.ideas.some((a) => a.id === 'P09' || a.id === 'P10')) && !!p09 && p09.rows.every((r) => r.unit === 'OOM for new versions') && !!p10 && p10.rows[0]?.unit === 'web text = 1',
+  check(gs.every((g) => g.ideas.every((a) => a.stack === g.key)) && !gs.some((g) => g.ideas.some((a) => a.id === 'P09' || a.id === 'P10')) && !!p09 && p09.rows.every((r) => r.unit === 'OOM for new versions') && !!p10 && p10.rows[0]?.unit === '× your real text',
     'RD-B17 P09 is not under pretraining: domain and data effects are listed apart, in their own units', `P09 rows ${p09?.rows.map((r) => `${r.label} ${r.unit}`).join(', ')}; P10 ${p10?.rows.map((r) => `${r.label} ${r.unit}`).join(', ')}`);
   const keys = gs.map((g) => g.key);
   // CP4: the Recipe panel is gone (UB-8): RESEARCH › Know-how (KnowHow.tsx) is its home; it may count ideas, but no card

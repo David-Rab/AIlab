@@ -7,8 +7,7 @@
 // MK-11: the product features are gone; the 12 product tools of data/v2/tools.ts replace them and the sector
 // adaptations (built once lab-wide on the build queue, switched on per product). This file keeps the typed effect form
 // they share (FeatureFx, model v3 V4.3: a task enabler, a horizon extender, a scaffold), the internal tools of the
-// lab's own agents (RD-A06) and the rival lag rule's TOOL_LAG_DAYS. FeatureId stays as the old saves' feature ids
-// (save migration, tools.ts TOOL_FROM_FEATURE). [D] = design value.
+// lab's own agents (RD-A06) and the rival lag rule's TOOL_LAG_DAYS. [D] = design value.
 import type { Channel, SectorId, TraitId } from '../../engine/v2/types';
 import type { WorkTypeId } from './workTypes';
 
@@ -47,9 +46,6 @@ export { MONITOR_CATCH_BASE } from './oversight';
 export const COPY_COLLUSION = 0.4;
 export const COLLUSION_TRAITS: readonly TraitId[] = ['CONCEAL', 'POWER', 'AF', 'SAND', 'SCHEME', 'COLLUDE', 'SUCC'];
 
-/** The product feature ids of saves before MK-11 (core/save.ts 105 → 106 maps them to tools; INTERNAL_TOOLS.from). */
-export type FeatureId = 'memory' | 'computerUse' | 'voiceVision' | 'deepResearch' | 'codingAgent' | 'companion';
-
 /** Where a scaffold or horizon extender applies: 'all' work, or sectors, internal work types and consumer chat ('CHAT'). */
 export type WorkScope = 'all' | (SectorId | WorkTypeId | 'CHAT')[];
 /** Typed feature effects (V4.3). */
@@ -71,19 +67,18 @@ export type FeatureFx =
 export const P05_ORCHESTRATION: FeatureFx = { kind: 'scaffold', dG: 0.26, tokens: 3.75, work: ['SWE', 'EXP', 'IDEAS'] };
 /** RD-A06 (DD-03): internal tooling, owned on the research side and separate from the product tools (a product tool
  *  acts only inside its product's offer: Memory's horizon still lists 'all', which internalFx does not read). Each tool
- *  is the internal equivalent of one old product feature's typed effect on the lab's own agents (`from`, the old
- *  feature id): built by engineers on the build queue (team-weeks, cash, upkeep and idea gate), and the lab has it only
+ *  is the internal equivalent of a product tool's typed effect on the lab's own agents: built by engineers on the build queue (team-weeks, cash, upkeep and idea gate), and the lab has it only
  *  once built. */
 export type ToolId = 'codingHarness' | 'researchHarness' | 'agentMemory';
-export interface ToolDef { id: ToolId; name: string; node?: string; buildTW: number; cash: number; from: FeatureId; effect: string; fx: FeatureFx[] }
+export interface ToolDef { id: ToolId; name: string; node?: string; buildTW: number; cash: number; effect: string; fx: FeatureFx[] }
 export const INTERNAL_TOOLS: ToolDef[] = [
-  { id: 'codingHarness', name: 'Coding harness', buildTW: 12, cash: 0.1, from: 'codingAgent',
+  { id: 'codingHarness', name: 'Coding harness', buildTW: 12, cash: 0.1,
     effect: 'Engineering agents work in a coding harness: +0.3 OOM of fit on software engineering, at ×2 tokens',
     fx: [{ kind: 'scaffold', dG: 0.3, tokens: 2, work: ['SWE'] }] },
-  { id: 'researchHarness', name: 'Research harness', node: 'P05', buildTW: 8, cash: 0.05, from: 'deepResearch',
+  { id: 'researchHarness', name: 'Research harness', node: 'P05', buildTW: 8, cash: 0.05,
     effect: 'Frontier research agents run long literature and analysis passes: +0.3 OOM of fit on research ideas, at ×3 tokens',
     fx: [{ kind: 'scaffold', dG: 0.3, tokens: 3, work: ['IDEAS'] }] },
-  { id: 'agentMemory', name: 'Agent memory', node: 'P07', buildTW: 12, cash: 0.1, from: 'memory',
+  { id: 'agentMemory', name: 'Agent memory', node: 'P07', buildTW: 12, cash: 0.1,
     effect: 'Agents keep memory across tasks: time horizon ×1.3 on all internal work',
     fx: [{ kind: 'horizon', mult: 1.3, work: 'all' }] },
 ];

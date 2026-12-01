@@ -22,16 +22,16 @@ import { alignOf } from './align';
 const incModel = (s: GameStateV2, inc: Incident) => versionById(s, inc.versionId)?.name ?? 'a model';
 
 export const RESPONSE_INFO: Record<ResponseKind, { title: string; note: string }> = {
-  patchSignal: { title: 'Harden environments', note: 'Harden the post-training environments of one family (the Harden pass of Training › Environments): expert red-teamers close the loopholes in its graders, cutting them by 40% of what is left above the floor (10% of the family’s start) on every later run that trains on it. Costs cash and engineer time; in force when the pass is done.' },
-  addMethod: { title: 'Add method to later runs', note: 'Every later run plan that takes the default methods lists this owned safety method (persona vectors, anti-scheming, inoculation…); its effect shows in the next run\'s predicted traits, not in this model.' },
-  restrictContext: { title: 'Restrict context', note: 'Restricted products: usage, revenue, misuse reach and incident opportunity × 0.3.' },
-  liftRestriction: { title: 'Lift restriction', note: 'Remove the restriction safeguard: usage, revenue, misuse reach and incident opportunity back to full.' },
-  addControl: { title: 'Add control protocol', note: 'Control-protocol safeguard (trusted monitoring, the most suspicious 10% deferred to a trusted model): about 7% slowdown at a typical watcher gap; acts slipping past monitors ×0.45; risky actions blocked.' },
-  removeControl: { title: 'Remove control protocol', note: 'Remove the control-protocol safeguard: its slowdown ends; blocking and deferral end with it.' },
-  addLockdown: { title: 'Add comms lockdown', note: `Comms-lockdown safeguard on the model's AI staff (shared memory locked): copies of one model cover for each other half as much; ${Math.round(LOCKDOWN_SLOWDOWN * 100)}% slowdown of AI staff work.` },
-  removeLockdown: { title: 'Remove comms lockdown', note: 'Remove the comms-lockdown safeguard: its slowdown ends; copies cover for each other fully again.' },
+  patchSignal: { title: 'Harden environments', note: 'Red-teamers close loopholes in the training environments of one family, cutting what is left by 40% (down to a floor) on every later run that trains on it. Costs cash and engineer time.' },
+  addMethod: { title: 'Add method to later runs', note: 'Later run plans that take the default methods include this safety method. It shows in the next run\'s predicted traits, not in this model.' },
+  restrictContext: { title: 'Restrict context', note: 'Restricted products keep 30% of their usage, revenue, misuse and incident chances.' },
+  liftRestriction: { title: 'Lift restriction', note: 'Ends the restriction: usage, revenue, misuse and incident chances return to full.' },
+  addControl: { title: 'Add control protocol', note: 'A trusted model monitors the AI staff and the most suspicious 10% of actions go to it. Slows AI staff work by about 7%; fewer bad acts slip past, and risky actions are blocked.' },
+  removeControl: { title: 'Remove control protocol', note: 'Ends the control protocol: the slowdown stops, and so do blocking and deferral.' },
+  addLockdown: { title: 'Add comms lockdown', note: `Locks the AI staff's shared memory, so copies of one model cover for each other half as much. Slows AI staff work by ${Math.round(LOCKDOWN_SLOWDOWN * 100)}%.` },
+  removeLockdown: { title: 'Remove comms lockdown', note: 'Ends the comms lockdown: the slowdown stops and copies can cover for each other fully.' },
   rollback: { title: 'Roll back', note: 'Return to the earlier checkpoint; lose the newer model.' },
-  removeFoothold: { title: 'Remove foothold', note: 'A located foothold: safety research engineers busy while it runs, AI staff off for the downtime; its effect ends.' },
+  removeFoothold: { title: 'Remove foothold', note: 'Clears a located foothold. Safety engineers are busy while it runs and AI staff are offline for the downtime.' },
 };
 
 /** The family the environment-fix response hardens: the one asked for (if the lab has its environments), else the

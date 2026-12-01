@@ -1,7 +1,7 @@
 // Run design → design effects, signals, predictions (V2-SPEC §3.3.2; model v3 V1; data in src/data/v2/runDesign.ts).
 // Owner: WS1. Capability effects are in effective-compute OOMs (ΔG); size, tokens and RL compute are physical and
 // enter through models/effective.ts.
-import { POST_COT, POST_PREF, POST_SAFETY, SAFETY_PRETRAIN_DG, SHAPE, SIGNAL_IDS } from '../../../data/v2/runDesign';
+import { HAZARD_FILTER_DG, POST_COT, POST_PREF, POST_SAFETY, SAFETY_PRETRAIN_DG, SHAPE, SIGNAL_IDS } from '../../../data/v2/runDesign';
 import { DOMAIN_IDS } from '../../../data/v2/calibration';
 import type { BaseDesign, DomainId, PostDesign, SignalId } from '../types';
 
@@ -19,13 +19,13 @@ export const addSig = (a: Sig, b: Sig, k = 1): Sig => {
   return out;
 };
 
-/** Base-run design effects: safety pretraining's general ΔG (OOM, [D]) and the shape's monitorability. The quality and
- *  hazard filters, the data mix's domain specialisation and repetition all come from the draw (production/data.ts
- *  drawData, RD-T08), the training signals from the base's G and drawn data (safety/traits.ts baseSignals), not from
- *  here. */
-export interface BaseEffect { dg: number; monitorability: number }
+/** Base-run design effects: safety pretraining's general ΔG (OOM, [D]), the hazard filter's domain ΔG (BIO and CYBER,
+ *  HAZARD_FILTER_DG; the base's `sD`, carried by every version built on it) and the shape's monitorability. Repetition
+ *  comes from the data stock (production/data.ts drawData), the training signals from the base's G and drawn data
+ *  (safety/traits.ts baseSignals), not from here. */
+export interface BaseEffect { dg: number; dgD: Off; monitorability: number }
 export function baseEffect(b: BaseDesign): BaseEffect {
-  return { dg: b.curation.safetyPretrain ? SAFETY_PRETRAIN_DG : 0, monitorability: SHAPE[b.shape].monitorability ?? 1 };
+  return { dg: b.curation.safetyPretrain ? SAFETY_PRETRAIN_DG : 0, dgD: b.curation.hazard ? { ...HAZARD_FILTER_DG } : {}, monitorability: SHAPE[b.shape].monitorability ?? 1 };
 }
 
 /** Post-training design effects (choices D–H): ΔG (OOM), domain ΔG (preference, OOM), serving and monitorability of the

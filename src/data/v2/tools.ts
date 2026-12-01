@@ -26,7 +26,7 @@
 // [D] design value. Sources: research/MARKET-sources.md §5 (cited "§5"), design/archive/RD-AUDIT/BUILD-NOTES.md RF-P1 (vendor
 // pages, checked), research/CAL-products-sources.md (today's feature values).
 import type { Channel, SectorId, TraitId } from '../../engine/v2/types';
-import type { FeatureFx, FeatureId } from './features';
+import type { FeatureFx } from './features';
 
 /** Sectors with a certification for AI vendors [D: US federal FedRAMP (GOV, MIL: DoD impact levels), health data
  *  HITRUST (HEALTH; HIPAA itself has none: HHS "does not endorse or otherwise recognize private organizations'
@@ -93,8 +93,6 @@ export interface ProductToolDef {
   risk?: string;
   /** Launches of the analogue by mid-2025 (§5's table; RF-P1 where it checked a date). */
   shipped: Partial<Record<LabArchetype, ToolLaunch>>;
-  /** The FeatureId this tool continues (save migration, MK-11). */
-  from?: FeatureId;
 }
 
 /** ADAPT_COVER 0.15 at the reference coverage 0.5 as ΔG: 0.8 × logit(0.575) = 0.242 (see the header). */
@@ -103,7 +101,7 @@ export const ADAPT_EQUIV_DG = 0.24;
 export const PRODUCT_TOOLS: ProductToolDef[] = [
   // ───────────── harnesses ─────────────
   {
-    id: 'coding', name: 'Coding harness', kind: 'harness', analogue: 'Claude Code, Codex', from: 'codingAgent', npcHorizonMin: 60,
+    id: 'coding', name: 'Coding harness', kind: 'harness', analogue: 'Claude Code, Codex', npcHorizonMin: 60,
     products: ['api', 'enterprise', 'vetted'], sectors: ['SOFT', 'SCI'], buildTW: 12, cash: 0.1,
     // SOFT: today's Coding agent, +0.3 OOM at ×2 tokens, kept. §5 [P], same model: SWE-bench Verified standard →
     // high-compute scaffold 63.7 → 70.3 (Δℓ 0.30, ΔG 0.24), 72.5 → 79.4 (0.38, 0.30), 72.7 → 80.2 (0.42, 0.34);
@@ -120,7 +118,7 @@ export const PRODUCT_TOOLS: ProductToolDef[] = [
     },
   },
   {
-    id: 'research', name: 'Research agent', kind: 'harness', analogue: 'Deep research', from: 'deepResearch', node: 'P05', npcHorizonMin: 11,
+    id: 'research', name: 'Research agent', kind: 'harness', analogue: 'Deep research', node: 'P05', npcHorizonMin: 11,
     products: ['api', 'enterprise', 'vetted'], sectors: ['SCI', 'FIN', 'LEGAL'], buildTW: 8, cash: 0.05,
     // Today's Deep research, +0.3 OOM at ×3 tokens, kept. §5: BrowseComp GPT-4o 0.6 → 1.9 with browsing [P, same
     // model]: Δℓ 1.17, ΔG 0.93, from a near-zero base (an enabler-like gain, too large for a fit bonus); GAIA prior
@@ -233,7 +231,7 @@ export const PRODUCT_TOOLS: ProductToolDef[] = [
     },
   },
   {
-    id: 'computerUse', name: 'Computer use', kind: 'general', analogue: 'Operator, Claude computer use', from: 'computerUse', node: 'P06', npcHorizonMin: 20,
+    id: 'computerUse', name: 'Computer use', kind: 'general', analogue: 'Operator, Claude computer use', node: 'P06', npcHorizonMin: 20,
     products: ['api', 'enterprise', 'vetted'], sectors: ['OFFICE', 'FIN', 'LEGAL', 'GOV'], buildTW: 16, cash: 0.15,
     // Today's Computer use, kept: enabler share 0.15 [D stand-in, bounded by Eloundou et al. 2023's zeta − alpha 0.43–
     // 0.63; research/CAL-products-sources.md T1], afford +0.25. §5 OSWorld (Agent S2 over bare Claude 3.7 Sonnet,
@@ -248,7 +246,7 @@ export const PRODUCT_TOOLS: ProductToolDef[] = [
     },
   },
   {
-    id: 'memory', name: 'Memory', kind: 'general', analogue: 'ChatGPT memory', from: 'memory', node: 'P07',
+    id: 'memory', name: 'Memory', kind: 'general', analogue: 'ChatGPT memory', node: 'P07',
     products: ['consumer', 'api', 'enterprise', 'vetted'], sectors: [], buildTW: 12, cash: 0.1,
     // Today's Memory, kept: horizon ×1.3 [D stand-in, no measurement; research/CAL-products-sources.md T3]. §5
     // LongMemEval "about −30%" accuracy without memory design [P-analogue] is recall, not task length.
@@ -263,7 +261,7 @@ export const PRODUCT_TOOLS: ProductToolDef[] = [
     },
   },
   {
-    id: 'voiceVision', name: 'Voice & vision', kind: 'general', analogue: 'Advanced Voice, Gemini Live', from: 'voiceVision', node: 'multimodal',
+    id: 'voiceVision', name: 'Voice & vision', kind: 'general', analogue: 'Advanced Voice, Gemini Live', node: 'multimodal',
     // Chat only (designer, MK-11): no sector effect on the business products (no source), so API, Enterprise and Vetted
     // do not offer it; the save migration drops it there.
     products: ['consumer'], sectors: [], buildTW: 12, cash: 0.1,
@@ -282,7 +280,7 @@ export const PRODUCT_TOOLS: ProductToolDef[] = [
     },
   },
   {
-    id: 'companion', name: 'Companion', kind: 'general', analogue: 'AI Studio characters', from: 'companion', node: 'engagement',
+    id: 'companion', name: 'Companion', kind: 'general', analogue: 'AI Studio characters', node: 'engagement',
     products: ['consumer'], sectors: [], buildTW: 4, cash: 0.05,
     // Today's Companion mode, kept: appeal 0.025 [P] (NBER w34255: 2.4% of ChatGPT messages relationships, reflection,
     // role play; research/CAL-products-sources.md T4); sycophancy ×1.5 [D stand-in: longer personal conversations].
@@ -292,6 +290,9 @@ export const PRODUCT_TOOLS: ProductToolDef[] = [
     shipped: { openweights: { date: '2024-07-29', checked: true, what: 'AI Studio characters (RF-P1)' } },
   },
 ];
+/** Whether product tool `t` can be switched on for (or, for a rival, acts in) a product: the one rule for the player's
+ *  products and every rival's offers. */
+export const toolOffered = (t: Pick<ProductToolDef, 'products'>, ch: Channel) => (t.products as Channel[]).includes(ch);
 export const PRODUCT_TOOL_BY_ID = Object.fromEntries(PRODUCT_TOOLS.map((t) => [t.id, t])) as Record<ProductToolId, ProductToolDef>;
 
 /** M14: the sectors where a product carrying harness t is certified (after CERT_DAYS, at CERT_CASH each, cutting its
@@ -315,18 +316,3 @@ export function shippedBy(t: ProductToolDef, a: LabArchetype, cutoff = TOOL_STAR
 /** The tools each lab starts with (rivals and China at creation: actors/rivals.ts, npc/china.ts). */
 export const toolsAtStart = (a: LabArchetype, cutoff = TOOL_START_CUTOFF): ProductToolId[] =>
   PRODUCT_TOOLS.filter((t) => shippedBy(t, a, cutoff)).map((t) => t.id);
-
-/** Save migration (MK-11): the tool each of today's features continues. */
-export const TOOL_FROM_FEATURE: Record<FeatureId, ProductToolId> = {
-  memory: 'memory', computerUse: 'computerUse', voiceVision: 'voiceVision', deepResearch: 'research', codingAgent: 'coding', companion: 'companion',
-};
-/** Save migration (M14): the harness a sector adaptation on a product of channel `ch` moves to: the harness covering
- *  the sector that the product can carry (Military → Vetted's Defence & intelligence suite; Government on Vetted →
- *  the suite, on Enterprise → Back-office agent; Science → Research agent before Coding harness). */
-export function harnessForAdaptation(sector: SectorId, ch: Channel): ProductToolId | undefined {
-  const order: ProductToolId[] = ['defence', 'clinical', 'research', 'backOffice', 'operations', 'creative', 'coding'];
-  return order.find((id) => {
-    const t = PRODUCT_TOOL_BY_ID[id];
-    return t.sectors.includes(sector) && (t.products as Channel[]).includes(ch);
-  });
-}

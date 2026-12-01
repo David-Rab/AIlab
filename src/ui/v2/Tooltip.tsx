@@ -289,6 +289,13 @@ export function Tip({
   );
 }
 
+/** A row value that reads as words (two or more words, or one long word with no digits) rather than a number with a
+ *  unit: shown in the normal font. [[links]] count as their display text. */
+export const isPhrase = (v: string): boolean => {
+  const t = v.replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, '$1');
+  return /[A-Za-z]{3,}[^A-Za-z]+[A-Za-z]{3,}/.test(t) || (!/\d/.test(t) && /[A-Za-z]{4,}/.test(t));
+};
+
 /** Standard tooltip layout: title row, optional value, body, optional breakdown rows. */
 export function TipCard({
   title,
@@ -300,7 +307,7 @@ export function TipCard({
   title: ReactNode;
   value?: ReactNode;
   children?: ReactNode;
-  rows?: { label: ReactNode; value: ReactNode; tone?: 'pos' | 'neg' | 'neutral' }[];
+  rows?: { label: ReactNode; value: ReactNode; tone?: 'pos' | 'neg' | 'neutral'; text?: boolean }[];
   footer?: ReactNode;
 }) {
   return (
@@ -315,7 +322,7 @@ export function TipCard({
           {rows.map((r, i) => (
             <div key={i} className="tipcard-row">
               <span>{r.label}</span>
-              <span className={r.tone ? `tone-${r.tone}` : ''}>{r.value}</span>
+              <span className={`${r.tone ? `tone-${r.tone}` : ''} ${(r.text ?? (typeof r.value === 'string' && isPhrase(r.value))) ? 'tipcard-text' : ''}`.trim()}>{r.value}</span>
             </div>
           ))}
         </div>

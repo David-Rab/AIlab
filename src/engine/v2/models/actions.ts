@@ -1,7 +1,7 @@
 // Player actions in the Models and Departments spheres (ActionDef catalog, V2-SPEC §2.7, §3.3, §3.4). Owner: WS1.
 // Every preview shows what apply() does (§2.7, lint-tradeoffs). Previews must work with
 // empty params (defaults below). apply() throws on an invalid request; core/loop act() turns that into an error.
-import { REFERENCE_BASE, REFERENCE_POST, STREAM_PERIOD_DAYS, STREAM_POOL_SHARE } from '../../../data/v2/runDesign';
+import { REFERENCE_BASE, REFERENCE_POST, STREAM_PERIOD_DAYS, STREAM_SHARE_DEFAULT } from '../../../data/v2/runDesign';
 import { RE_OPS } from '../../../data/v2/research';
 import { decimalYear } from '../core/time';
 import { SPLIT_KEYS, SPLIT_LABEL, locksOf, presetSplitLocked, setSplit, type SplitPreset } from '../departments/split';
@@ -23,7 +23,7 @@ import { AGENT_ACTIONS } from '../departments/agentActions';
 import { PRODUCT_ACTIONS } from './productOps';
 import { internalVersion, versionById } from './labs';
 import { TREE_ACTIONS } from './treeActions';
-import { POOL_SHARE_RANGE, idleTrainingShare, launchRun, planRun, runForecast, startStream, streamPeriodGain, type LaunchRunParams } from './runs';
+import { POOL_SHARE_RANGE, idleTrainingShare, launchRun, planRun, runForecast, startStream, streamAskShare, streamPeriodGain, streamSetShare, streamUsefulShare, type LaunchRunParams } from './runs';
 import { AUTO_SPLIT_USES, autoSplitPlan, idleShares, type AutoSplitUse } from '../departments/autoSplit';
 import { poolsOf } from '../compute/power';
 import { RESPONSE_SCALES, responseCurves } from '../production/readout';
@@ -49,34 +49,20 @@ const evalDepthParam = (p: Params): EvalDepth => {
 const latestBase = (s: GameStateV2) => s.player.models.bases[s.player.models.bases.length - 1];
 const latestFull = (s: GameStateV2) => [...s.player.models.versions].reverse().find((v) => v.variant === 'full' && v.status !== 'retired');
 
-/** RD-T08: explicit draw shares (`mixShares`, a JSON object of domain → share; RefBot's fixed 2025 target, bots/ref.ts),
- *  or undefined when absent or malformed. */
-function mixSharesParam(p: Params): BaseDesign['mixShares'] {
-  if (typeof p.mixShares !== 'string') return undefined;
-  try {
-    const o = JSON.parse(p.mixShares) as Record<string, unknown>;
-    const out: NonNullable<BaseDesign['mixShares']> = {};
-    for (const [d, x] of Object.entries(o)) if (typeof x === 'number' && x >= 0 && Number.isFinite(x)) out[d as keyof typeof out] = x;
-    return Object.keys(out).length ? out : undefined;
-  } catch {
-    return undefined;
-  }
-}
 /** Base design from params (defaults = reference recipe). */
 export function baseFromParams(p: Params): BaseDesign {
   const r = REFERENCE_BASE;
-  const shares = mixSharesParam(p);
   return {
     params: num(p, 'params', r.params), tpp: num(p, 'tpp', r.tpp), shape: str(p, 'shape', r.shape) as BaseDesign['shape'],
-    data: str(p, 'data', r.data) as BaseDesign['data'], ...(shares ? { mixShares: shares } : {}),
-    curation: { quality: bool(p, 'quality', r.curation.quality), hazard: bool(p, 'hazard', r.curation.hazard), safetyPretrain: bool(p, 'safetyPretrain', r.curation.safetyPretrain) },  };
+    curation: { hazard: bool(p, 'hazard', r.curation.hazard), safetyPretrain: bool(p, 'safetyPretrain', r.curation.safetyPretrain) },
+  };
 }
 
 /** RD-B01 (B44): the one default design as flat params (the reference base and post recipes) — the Blueprint opens on
  *  these, and baseFromParams / postFromParams fall back to the same values. */
 export const RUN_PARAM_DEFAULTS: Readonly<Record<string, string | number | boolean>> = {
-  params: REFERENCE_BASE.params, tpp: REFERENCE_BASE.tpp, shape: REFERENCE_BASE.shape, data: REFERENCE_BASE.data,
-  quality: REFERENCE_BASE.curation.quality, hazard: REFERENCE_BASE.curation.hazard, safetyPretrain: REFERENCE_BASE.curation.safetyPretrain,
+  params: REFERENCE_BASE.params, tpp: REFERENCE_BASE.tpp, shape: REFERENCE_BASE.shape,
+  hazard: REFERENCE_BASE.curation.hazard, safetyPretrain: REFERENCE_BASE.curation.safetyPretrain,
   pref: REFERENCE_POST.pref, rlFocus: 'broad', rlBudget: REFERENCE_POST.rlBudget,
   cot: REFERENCE_POST.cot, safety: REFERENCE_POST.safety,
 };
@@ -95,25 +81,36 @@ export function postFromParams(p: Params, s?: GameStateV2): PostDesign {
   };
 }
 
+/** A post-training run's params: the design, its base and (P18) the teacher grader, which trains on the teacher's base. */
+function postParams(s: GameStateV2, p: Params, lp: LaunchRunParams) {
+  lp.post = postFromParams(p, s);
+  let b = str(p, 'baseId', latestBase(s)?.id ?? '');
+  // Grader choice (P18): the teacher grades (iterated distillation & amplification); it is the run's start version, on its base.
+  if (p.grader === 'teacher') {
+    lp.grader = 'teacher';
+    lp.teacherVersionId = str(p, 'teacherVersionId', latestFull(s)?.id ?? '');
+    b = versionById(s, lp.teacherVersionId)?.baseId ?? b;
+  }
+  lp.baseId = b;
+  if (latestBase(s)?.design.shape === 'latent' && p.cot === undefined && b === latestBase(s)?.id) lp.post.cot = 'latent';
+}
+
+/** A distillation's params: the teacher and the student's size (given, or A5: sized to hold another version's capability,
+ *  the cheapestAt rule on this teacher: the smallest model a cheap tier or a free tier can be at that level). */
+function distillParams(s: GameStateV2, p: Params, lp: LaunchRunParams) {
+  lp.teacherVersionId = str(p, 'teacherVersionId', latestFull(s)?.id ?? '');
+  if (typeof p.studentParams === 'number') lp.studentParams = num(p, 'studentParams', 0);
+  const t = versionById(s, lp.teacherVersionId);
+  const hold = typeof p.holdVersionId === 'string' ? versionById(s, p.holdVersionId) : undefined;
+  if (t && hold) lp.studentParams = studentToHold(s, t, hold);
+}
+
 function runParams(s: GameStateV2, kind: LaunchRunParams['kind'], p: Params): LaunchRunParams {
   const lp: LaunchRunParams = { kind };
   if (p.poolShare !== undefined) lp.poolShare = num(p, 'poolShare', 0.5);
-  if (kind === 'base') {
-    lp.base = baseFromParams(p); // RD-B01: a base takes no teacher; its synthetic tokens carry their own (base.teacherData)
-  } else if (kind === 'post') {
-    lp.post = postFromParams(p, s);
-    const b = str(p, 'baseId', latestBase(s)?.id ?? '');
-    lp.baseId = b;
-    if (latestBase(s)?.design.shape === 'latent' && p.cot === undefined && b === latestBase(s)?.id) lp.post.cot = 'latent';
-  } else if (kind === 'distill') {
-    lp.teacherVersionId = str(p, 'teacherVersionId', latestFull(s)?.id ?? '');
-    if (typeof p.studentParams === 'number') lp.studentParams = num(p, 'studentParams', 0);
-    // A5: size the student to hold another version's capability (the cheapestAt rule on this teacher): the smallest
-    // model a cheap tier or a free tier can be at that level.
-    const t = versionById(s, lp.teacherVersionId);
-    const hold = typeof p.holdVersionId === 'string' ? versionById(s, p.holdVersionId) : undefined;
-    if (t && hold) lp.studentParams = studentToHold(s, t, hold);
-  }
+  if (kind === 'base') lp.base = baseFromParams(p); // RD-B01: a base takes no teacher; its synthetic tokens carry their own (base.teacherData)
+  else if (kind === 'post') postParams(s, p, lp);
+  else if (kind === 'distill') distillParams(s, p, lp);
   else lp.baseId = str(p, 'baseId', latestBase(s)?.id ?? '');
   return lp;
 }
@@ -153,37 +150,19 @@ const runAction = (id: string, title: string, kind: LaunchRunParams['kind'], ext
   },
 });
 
-/** The IDA run on version `v` (P18): a post-train with the teacher in the loop. */
-const idaParams = (v: ModelVersion | undefined): LaunchRunParams => ({ kind: 'post', grader: 'teacher', baseId: v?.baseId, teacherVersionId: v?.id, post: v?.design ?? REFERENCE_POST });
-
-/** The stream's standing load (start: costs; stop: freed): its training pool share and the research engineers'
- *  operations (models/research.ts reDemand; RD-B09: engineers no longer keep runs or the stream going). */
-const streamCosts = (): CostLine[] => [
-  { currency: 'compute', amount: STREAM_POOL_SHARE, target: 'training pool share' },
+/** The stream's standing load (start: costs; stop: freed): the training pool share it takes (its share, at most what its
+ *  fresh tokens can use; a stream not yet started at its default share) and the research engineers' operations
+ *  (models/research.ts reDemand; RD-B09: engineers no longer keep runs or the stream going). */
+const streamCosts = (s: GameStateV2, versionId: string): CostLine[] => [
+  { currency: 'compute', amount: Math.round((s.player.models.stream ? streamAskShare(s) : Math.min(STREAM_SHARE_DEFAULT, streamUsefulShare(s, versionId))) * 1000) / 1000, target: 'training pool share' },
   { currency: 'staffTime', amount: RE_OPS.stream, unit: 'teams', target: 'research engineers on stream operations' },
 ];
-
-const p18 = (s: GameStateV2) => (adopted(s, 'P18') ? true : 'Needs the discovery Iterated distillation & amplification');
 
 const RUN_ACTIONS: ActionDef[] = [
   runAction('launchBase', 'Pretrain base', 'base'),
   runAction('launchPost', 'Post-train', 'post', (s) => (s.player.models.bases.length ? true : 'No base')),
   runAction('launchDistill', 'Distill mini', 'distill'),
   runAction('launchContinue', 'Continue base', 'continue', (s) => (s.player.models.bases.length ? true : 'No base')),
-  {
-    id: 'idaCycle', verb: 'train', system: 'models', sphere: 'models', owner: 'WS1', title: 'Amplify',
-    available: p18,
-    // RD-B19 (B37): the run's own plan, as launched (pool share, forecast gain over the teacher, training pressure).
-    preview: (s, p) => {
-      const v = versionById(s, str(p, 'versionId', latestFull(s)?.id ?? ''));
-      return runPreview(s, idaParams(v), v);
-    },
-    apply: (s, ctx, p) => {
-      const v = versionById(s, str(p, 'versionId', latestFull(s)?.id ?? ''));
-      const r = launchRun(s, ctx, idaParams(v));
-      if (typeof r === 'string') fail(r);
-    },
-  },
   {
     id: 'runs.setShare', verb: 'train', system: 'models', sphere: 'models', owner: 'WS1', title: 'Training share',
     available: (s) => (s.player.models.runs.some((r) => r.status === 'running') ? true : 'No running runs'),
@@ -226,12 +205,30 @@ const RUN_ACTIONS: ActionDef[] = [
       const v = versionById(s, str(p, 'versionId', internalVersion(s)?.id ?? ''));
       const g = v ? streamPeriodGain(s, v.id) : { dG: 0, flop: 0 };
       return {
-        costs: streamCosts(),
+        costs: streamCosts(s, v?.id ?? ''),
         gains: [{ currency: 'progress', amount: Math.round(g.dG * 1000) / 1000, unit: 'OOM', lagDays: STREAM_PERIOD_DAYS, target: `effective compute ${v?.name ?? 'the model'} gains each ${STREAM_PERIOD_DAYS} days from continued pretraining and post-training at today's training share` }],
         exposure: [],
       };
     },
     apply: (s, _ctx, p) => fail(startStream(s, str(p, 'versionId', internalVersion(s)?.id ?? ''))),
+  },
+  {
+    id: 'setStreamShare', verb: 'train', system: 'models', sphere: 'models', owner: 'WS1', title: 'Continual-learning share',
+    available: (s) => (s.player.models.stream ? true : 'No stream'),
+    preview: (s, p) => {
+      const share = clamp(num(p, 'share', streamSetShare(s)), POOL_SHARE_RANGE[0], POOL_SHARE_RANGE[1]);
+      const was = streamSetShare(s);
+      const useful = streamUsefulShare(s, s.player.models.stream?.versionId ?? '');
+      // What changes is what it takes: its share, at most what its fresh tokens can use.
+      const d = Math.round((Math.min(share, useful) - Math.min(was, useful)) * 1000) / 1000;
+      const line = { currency: 'compute' as const, amount: Math.abs(d), target: 'training pool share' };
+      return d >= 0 ? { costs: [line], gains: [], exposure: [] } : { costs: [], gains: [line], exposure: [] };
+    },
+    apply: (s, _ctx, p) => {
+      const st = s.player.models.stream;
+      if (!st) return fail('No stream');
+      st.poolShare = clamp(num(p, 'share', st.poolShare ?? STREAM_SHARE_DEFAULT), POOL_SHARE_RANGE[0], POOL_SHARE_RANGE[1]);
+    },
   },
   {
     id: 'stopStream', verb: 'train', system: 'models', sphere: 'models', owner: 'WS1', title: 'Stop stream',
@@ -242,7 +239,7 @@ const RUN_ACTIONS: ActionDef[] = [
       const g = streamPeriodGain(s, id);
       return {
         costs: [{ currency: 'progress', amount: -Math.round(g.dG * 1000) / 1000, unit: 'OOM', target: `effective compute ${versionById(s, id)?.name ?? 'the model'} no longer gains each ${STREAM_PERIOD_DAYS} days (it keeps what it has)` }],
-        gains: streamCosts(),
+        gains: streamCosts(s, id),
         exposure: [],
       };
     },
@@ -342,7 +339,7 @@ function splitPreview(s: GameStateV2, next: ComputeSplit): Preview {
   const costs: CostLine[] = [];
   const gains: CostLine[] = [];
   const cur2cur: Record<keyof ComputeSplit, CostLine['currency']> = {
-    training: 'progress', experiments: 'progress', routine: 'progress', frontier: 'progress', synthetic: 'progress', serving: 'revenue',
+    training: 'progress', experiments: 'progress', routine: 'progress', frontier: 'progress', serving: 'revenue',
     safety: 'alignment', safetyRe: 'alignment', safetySci: 'alignment', monitors: 'alignment', engineering: 'progress', idle: 'compute',
   };
   const agg: Partial<Record<CostLine['currency'], number>> = {};

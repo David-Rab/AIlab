@@ -8,7 +8,7 @@
 // of a product not launched. L2: the lineup popover (M13), the tools editor, the customers drawer. L3: tooltips.
 // One home per datum: the business-buyer share lives on the strip only; safeguards on SAFETY › Safeguards; the serving
 // split on LAB (the strip's Compute link).
-import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import {
   BadgeCheck, Blocks, Bot, Brain, BrainCircuit, Briefcase, Building2, CalendarClock, Check, ChevronRight, CircleCheck, Clock, Code, DoorOpen, DoorClosed, Eye, Gauge,
   Hammer, Lock, MessageCircle, MousePointer2, Palette, Plus, Rocket, Ruler, Server, Shield, ShieldCheck, SlidersHorizontal, SquareTerminal, Stethoscope,
@@ -16,23 +16,23 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { PRODUCT_DEFS } from '../../../data/v2/features';
-import { PRODUCT_TOOLS, type ProductToolDef, type ProductToolId } from '../../../data/v2/tools';
+import { PRODUCT_TOOLS, PRODUCT_TOOL_BY_ID, toolOffered, type ProductToolDef, type ProductToolId } from '../../../data/v2/tools';
 import { CONSUMER_MKT, WIN_SHARE_FRACTION } from '../../../data/v2/serving';
 import { SECTORS } from '../../../data/v2/sectors';
 import { TREE_BY_ID } from '../../../data/v2/tree';
 import {
-  CHANNEL_VARIANTS, buildEtas, deployGate, dateOf, editBlock, fmtDate, isProduct,
+  buildEtas, deployGate, dateOf, editBlock, fmtDate, isProduct,
   featureView, toolRivalsView, measuredLOf, nodeKnown, previewEdit, versionById,
   pendingLaunch, charterHolds, CERT_CASH, CERT_DAYS, CERT_FRICTION_CUT, CERT_SECTORS,
-  limitReason, demandModifiers, launchReady, winBack, marketBase, productCards, productsStrip, lineupSwapOptions, lineupAddOptions, lineupRemovePreview, stancePreview,
+  limitReason, demandModifiers, launchReady, winBack, marketBase, productCards, productsStrip, lineupSwapOptions, lineupAddOptions, lineupRemovePreview, toolAddOptions, toolRemovePreview, stancePreview, buildWaitNew, featureBuildBlock,
 } from '../../../engine/v2';
 import type {
   Channel, Deployment, FeatureKind, GameStateV2, ModelVersion, PriceStance, ProductChanges, ProductRead,
-  ProductCard, ProductsStrip, EditDelta, LineupOption, LineupCardRow, ToolOnProduct, MarketNumbers, ModelShort,
+  ProductCard, ProductsStrip, EditDelta, LineupOption, ToolOption, LineupCardRow, ToolOnProduct, MarketNumbers, ModelShort,
 } from '../../../engine/v2';
 import { store, useV2 } from '../store';
 import { ActBtn, Limit, Rich, Term, Tip, TipCard, type Params } from '../ui';
-import { PanelHead, Ref } from '../kit';
+import { PanelHead, Ref, Trend } from '../kit';
 import * as F from '../fmt';
 import { ICON } from '../icons';
 import './products.css';
@@ -76,9 +76,31 @@ function editParams(id: string, c: ProductChanges): Params {
 /** What the readouts depend on besides the day: the products as edited (so an edit re-reads the market at once). */
 const depKey = (s: GameStateV2) => JSON.stringify([s.player.policies.servingAuto, s.player.features, s.player.deployments.map((d) => [d.id, d.status, d.versionId, d.lineup, d.stance, d.features, d.servingShare, d.safeguards, d.monitorId, (d.certs ?? []).length])]);
 
-/** The lineup popover: swap a slot, or add a model (anchored beside the clicked row). */
-interface PopAt { id: string; mode: 'swap' | 'add'; slot?: string; x: number; y: number; arrowY: number; side: 'left' | 'right' }
-const POP_W = 690;
+/** The popover of a product's lineup or tools: swap or add a model, remove or add a tool (anchored beside the clicked row). */
+interface PopAt { id: string; mode: 'swap' | 'add' | 'tool' | 'toolAdd'; slot?: string; x: number; y: number; arrowY: number; side: 'left' | 'right' }
+type PopToggle = (id: string, mode: PopAt['mode'], slot: string | undefined, e: ReactMouseEvent<HTMLElement>) => void;
+/** Keep a popover inside the viewport: shift it up when it would run off the bottom, scroll inside when taller than the screen. */
+function usePopFit(at: PopAt) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    // The bounds are the nearest clipping ancestor (the panel area), not the window: the bottom bar sits below it.
+    let box = el.parentElement;
+    while (box && !/(auto|scroll|hidden)/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
+    const lim = box ? box.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
+    const [lo, hi] = [Math.max(0, lim.top) + 8, Math.min(window.innerHeight, lim.bottom) - 8];
+    el.style.top = `${at.y}px`;
+    el.style.maxHeight = `${hi - lo}px`;
+    el.style.overflowY = el.scrollHeight > hi - lo ? 'auto' : '';
+    const r = el.getBoundingClientRect();
+    const up = r.bottom > hi ? Math.min(r.bottom - hi, r.top - lo) : r.top < lo ? r.top - lo : 0;
+    el.style.top = `${at.y - up}px`;
+    el.style.setProperty('--ay', `${at.arrowY + up}px`);
+  });
+  return ref;
+}
+const popWidth = (mode: PopAt['mode']) => (mode === 'toolAdd' ? 780 : 690);
 
 export function Products({ s }: { s: GameStateV2 }) {
   useV2();
@@ -98,8 +120,9 @@ export function Products({ s }: { s: GameStateV2 }) {
     const r = e.currentTarget.getBoundingClientRect();
     const card = e.currentTarget.closest('.pcard')?.getBoundingClientRect() ?? r;
     if (!c) return;
-    const left = r.left - c.left - POP_W - 16 >= 0;
-    const x = left ? r.left - c.left - POP_W - 16 : card.right - c.left + 14;
+    const w = popWidth(mode);
+    const left = r.left - c.left - w - 16 >= 0;
+    const x = left ? r.left - c.left - w - 16 : card.right - c.left + 14;
     const y = Math.max(0, r.top - c.top - 60);
     setPop({ id, mode, slot, x, y, arrowY: r.top - c.top + r.height / 2 - y, side: left ? 'left' : 'right' });
   };
@@ -126,7 +149,7 @@ export function Products({ s }: { s: GameStateV2 }) {
           {held > 0 && <Ref id="charterHolds" to={{ panel: 'finance', tab: 'owners', anchor: 'board' }}><Lock size={11} /> Safety committee holds {held} model{held > 1 ? 's' : ''}</Ref>}
           <Policies s={s} live={live} />
         </span>} />
-      <Strip strip={strip} cards={cards} />
+      <Strip s={s} strip={strip} cards={cards} />
       <div className="prd-cards">
         {PRODUCT_ORDER.map((ch) => {
           const c = cards.find((x) => x.channel === ch);
@@ -136,7 +159,9 @@ export function Products({ s }: { s: GameStateV2 }) {
             : <LaunchCard key={ch} s={s} ch={ch} />;
         })}
       </div>
-      {pop && <LineupPop key={`${pop.id}:${pop.mode}:${pop.slot ?? ''}`} s={s} at={pop} base={base} close={() => setPop(null)} />}
+      {pop && (pop.mode === 'tool' || pop.mode === 'toolAdd'
+        ? <ToolPop key={`${pop.id}:${pop.mode}:${pop.slot ?? ''}`} s={s} at={pop} base={base} close={() => setPop(null)} />
+        : <LineupPop key={`${pop.id}:${pop.mode}:${pop.slot ?? ''}`} s={s} at={pop} base={base} close={() => setPop(null)} />)}
       <ProductDrawer s={s} base={base} openSwap={(id, slot) => {
         const row = root.current?.querySelector<HTMLElement>(`[data-lu="${id}:${slot}"]`);
         if (row) open(id, 'swap', slot, { currentTarget: row } as unknown as ReactMouseEvent<HTMLElement>);
@@ -189,7 +214,7 @@ function Policies({ s, live }: { s: GameStateV2; live: Deployment[] }) {
 }
 
 // ───────── L1 #1: the totals strip ─────────
-function Strip({ strip, cards }: { strip: ProductsStrip; cards: ProductCard[] }) {
+function Strip({ s, strip, cards }: { s: GameStateV2; strip: ProductsStrip; cards: ProductCard[] }) {
   const m = strip.money;
   const cp = strip.compute;
   const b = strip.business;
@@ -208,7 +233,7 @@ function Strip({ strip, cards }: { strip: ProductsStrip; cards: ProductCard[] })
   const computeTip = () => <TipCard title={<Term id="servingCompute">Serving compute</Term>} value={`${F.h100e(cp.need - cp.short)} of ${F.h100e(cp.need)} H100e`}
     rows={[{ label: 'Products\' compute', value: `${F.h100e(cp.pool)} H100e` }, { label: 'Needed by your buyers', value: `${F.h100e(cp.need)} H100e` }, { label: 'Short by', value: `${F.h100e(cp.short)} H100e`, tone: shortBy ? 'neg' : 'neutral' },
       ...cards.filter((c) => c.compute.short > 0.5).map((c) => ({ label: `${c.name} short by`, value: `${F.h100e(c.compute.short)} H100e` }))]}>
-    {'What your products\' buyers need against the compute the products get (your [[split|compute allocation]] on LAB). A product short of it keeps its price and serves only what it can: the rest of its buyers are [[turnedAway|turned away]].'}</TipCard>;
+    {'What your products\' buyers need against the compute the products get (your [[split|compute allocation]] on the Lab panel). A product short of it keeps its price and serves only what it can: the rest of its buyers are [[turnedAway|turned away]].'}</TipCard>;
   const awayTip = () => <TipCard title={<Term id="turnedAway">Buyers turned away</Term>} value={F.money(strip.turnedAway.dollars, { perYear: true })}
     rows={cards.filter((c) => c.turnedAway.dollars > 0.0005).map((c) => ({ label: c.name, value: F.money(c.turnedAway.dollars, { perYear: true }) }))}>
     At each product&apos;s list price, a year: buyers it could not serve for want of serving compute. They buy from their next choice: a rival with room, or no AI.</TipCard>;
@@ -222,7 +247,8 @@ function Strip({ strip, cards }: { strip: ProductsStrip; cards: ProductCard[] })
     <section className="card2 mk-strip" data-test="prod-strip">
       <div className="blk" data-home="productProfit">
         <div className="cap"><Term id="profit">Profit</Term> from products</div>
-        <Tip content={profitTip}><div className="big" data-test="prod-profit-total">{F.money(m.profit)}<span className="u">/yr</span></div></Tip>
+        <div className="row-i"><Tip content={profitTip}><div className="big" data-test="prod-profit-total">{F.money(m.profit)}<span className="u">/yr</span></div></Tip>
+          <Trend s={s} data={s.series.profit} fmt={(v) => F.money(v, { perYear: true })} w={110} h={26} /></div>
         <Tip content={profitTip}><div className="t3 sm">revenue <b className="n t2">{F.money(m.revenue)}</b> − <Term id="runCost">serving cost</Term> <b className="n t2">{F.money(m.servingCost)}</b></div></Tip>
       </div>
       <div className="blk" data-home="productServing">
@@ -255,7 +281,7 @@ function Strip({ strip, cards }: { strip: ProductsStrip; cards: ProductCard[] })
 }
 
 // ───────── L1 #2: the product card ─────────
-function PCard({ s, d, c, base, scale, pop, toggle }: { s: GameStateV2; d: Deployment; c: ProductCard; base: MarketBase; scale: number; pop: PopAt | null; toggle: (id: string, mode: PopAt['mode'], slot: string | undefined, e: ReactMouseEvent<HTMLElement>) => void }) {
+function PCard({ s, d, c, base, scale, pop, toggle }: { s: GameStateV2; d: Deployment; c: ProductCard; base: MarketBase; scale: number; pop: PopAt | null; toggle: PopToggle }) {
   const Icon = P_ICON[c.channel] ?? ICON.product;
   const chat = c.channel === 'consumer';
   const m = c.money;
@@ -281,18 +307,19 @@ function PCard({ s, d, c, base, scale, pop, toggle }: { s: GameStateV2; d: Deplo
       <div className="pf">
         <div className="row-i"><span className="cap"><Term id="profit">Profit</Term></span><span className="sp" />
           <Tip content={moneyTip}><span className="t3 sm"><Term id="profitMargin">margin</Term> <b className="n t2" data-test={`prod-margin.${d.id}`}>{F.pct(m.margin)}</b></span></Tip></div>
-        <Tip as="div" content={moneyTip}><div className={`pbig ${m.profit < 0 ? 'neg' : ''}`} data-test={`prod-profit.${d.id}`}>{F.money(m.profit)}<span className="u">/yr</span></div></Tip>
+        <div className="row-i"><Tip as="div" content={moneyTip}><div className={`pbig ${m.profit < 0 ? 'neg' : ''}`} data-test={`prod-profit.${d.id}`}>{F.money(m.profit)}<span className="u">/yr</span></div></Tip>
+          <Trend s={s} data={d.hist?.profit} fmt={(v) => F.money(v, { perYear: true })} w={90} h={26} /></div>
         <Tip as="div" content={moneyTip}>
           <div className="rbar"><i className="pr" style={{ width: `${w(m.profit)}%` }} /><i className="co" style={{ left: `${w(m.profit)}%`, width: `${Math.min(100 - w(m.profit), w(m.servingCost))}%` }} /></div>
           <div className="rlbl"><span><i className="sw pr" />revenue <b className="n t2">{F.money(m.revenue)}</b></span><span><i className="sw co" /><Term id="runCost">serving cost</Term> <b className="n t2">{F.money(m.servingCost)}</b></span></div>
         </Tip>
       </div>
 
-      <Tiles c={c} />
+      <Tiles s={s} d={d} c={c} />
       <ServingSec c={c} />
       <StanceSwitch s={s} d={d} base={base} />
       <LineupSec c={c} pop={pop} toggle={toggle} />
-      <ToolsSec s={s} d={d} c={c} />
+      <ToolsSec s={s} d={d} c={c} pop={pop} toggle={toggle} />
 
       <div className="pfoot">
         <button className="ref-chip" data-test={`prod-open.${d.id}`} onClick={() => store.setTab(DRAWER, drawerOpen ? '' : d.id)}><Users size={12} /> {chat ? 'Users' : 'Customers by sector'} <ChevronRight size={12} /></button>
@@ -303,25 +330,25 @@ function PCard({ s, d, c, base, scale, pop, toggle }: { s: GameStateV2; d: Deplo
 }
 
 /** Users (Chat) or Work sold (business), and the price. */
-function Tiles({ c }: { c: ProductCard }) {
+function Tiles({ s, d, c }: { s: GameStateV2; d: Deployment; c: ProductCard }) {
   if (c.chat) {
     const ch = c.chat;
     return (
       <div className="kv3">
         <Tip as="div" content={() => <TipCard title={<Term id="weeklyReach">Users</Term>} value={F.count(ch.users)} rows={[{ label: 'Weekly users', value: F.count(ch.users) }, { label: <Term id="paidShare">Paying users</Term>, value: `${F.count(ch.paying)} · ${F.pct(ch.users > 0 ? ch.paying / ch.users : 0, 1)}` }]}>People who use Chat at least once a week; most are on the free plan. Paying users bring its revenue.</TipCard>}>
-          <div className="k">Users</div><div className="v" data-test={`prod-users.${c.id}`}>{F.count(ch.users)}</div><div className="s">weekly users · {F.count(ch.paying)} pay</div>
+          <div className="k">Users</div><div className="row-i"><div className="v" data-test={`prod-users.${c.id}`}>{F.count(ch.users)}</div><Trend s={s} data={d.hist?.vol} fmt={(v) => `${F.count(v)} users`} w={70} h={22} /></div><div className="s">weekly users · {F.count(ch.paying)} pay</div>
         </Tip>
-        <Tip as="div" content={() => <TipCard title={<Term id="hourPrice">Plan price</Term>} value={`${usd(ch.price)} a month`} rows={[{ label: <Term id="goingPrice">Other apps' price</Term>, value: `${usd(ch.going)} a month` }, { label: <Term id="wtp">What people pay at most</Term>, value: `${usd(ch.cap)} a month` }]}>{`A flat monthly price: the going rate (what the other labs pay to serve a subscriber's month, marked up), never above what people pay for a plan (${usd(CONSUMER_MKT.wtpMonth)} a month) and never below your own cost of a month.`}</TipCard>}>
+        <Tip as="div" content={() => <TipCard title={<Term id="hourPrice">Plan price</Term>} value={`${usd(ch.price)} a month`} rows={[{ label: <Term id="goingPrice">Other apps' price</Term>, value: `${usd(ch.going)} a month` }, { label: <Term id="wtp">What people pay at most</Term>, value: `${usd(ch.cap)} a month` }]}>{`A flat monthly plan. It lists at the [[goingPrice|going price]], at most ${usd(CONSUMER_MKT.wtpMonth)} a month, what people will pay.`}</TipCard>}>
           <div className="k">Price</div><div className="v" data-test={`prod-price.${c.id}`}>{usd(ch.price)}</div><div className="s">per month{ch.atCap ? ' · at the cap' : ''}</div>
         </Tip>
         <div className="chat3" data-test={`prod-chat3.${c.id}`}>
-          <Tip content={() => <TipCard title={<Term id="freeTier">Free tier</Term>} value={`${F.count(Math.max(0, ch.users - ch.paying))} free users`} rows={[{ label: 'Free users get', value: ch.freeModel }, { label: 'Compute they need', value: `${F.h100e(ch.freeNeed)} H100e` }, { label: 'Cost to serve them', value: F.money(ch.freeCost, { perYear: true }) }, { label: <Term id="usageLimit">At their limit</Term>, value: F.pct(ch.freeAtLimit, 0) }]}>Free users get the cheapest model to serve in your lineup, so the lineup you keep chooses their model. A smaller model costs less to serve but does less of what people ask, and users pick the app whose free tier does most of it. Free users pay nothing, but their use is usage data for you and they are who subscribers come from.</TipCard>}>
+          <Tip content={() => <TipCard title={<Term id="freeTier">Free tier</Term>} value={`${F.count(Math.max(0, ch.users - ch.paying))} free users`} rows={[{ label: 'Free users get', value: ch.freeModel }, { label: 'Compute they need', value: `${F.h100e(ch.freeNeed)} H100e` }, { label: 'Cost to serve them', value: F.money(ch.freeCost, { perYear: true }) }, { label: <Term id="usageLimit">At their limit</Term>, value: F.pct(ch.freeAtLimit, 0) }]}>Free users get the cheapest model in your lineup. It costs less to serve but does less, and users pick the app whose free tier does most. They pay nothing, but some subscribe.</TipCard>}>
             <div><b>Free users get {ch.freeModel}</b> <span className="t3">(the cheapest model in your lineup); serving them costs {F.money(ch.freeCost)} a year. They pay nothing; they bring usage data and some subscribe.</span></div>
           </Tip>
           <Tip content={() => <TipCard title={<Term id="paidShare">Paid share</Term>} value={F.pct(ch.users > 0 ? ch.paying / ch.users : 0, 1)} rows={[{ label: 'Paid model over free tier', value: `${F.pct(ch.gap, 0)} more of what people ask` }, { label: <Term id="goingPrice">Other apps' price</Term>, value: `${usd(ch.going)} a month` }, { label: 'Your price', value: `${usd(ch.price)} a month` }]}>More users subscribe when your paid model does clearly more of what people ask than your free one, and fewer when your price is above other apps'.</TipCard>}>
             <div><b>Some users subscribe.</b> <span className="t3">{F.pct(ch.users > 0 ? ch.paying / ch.users : 0, 1)} pay: more when the paid model beats the free one, fewer when the price is above other apps'.</span></div>
           </Tip>
-          <Tip content={() => <TipCard title={<Term id="usageLimit">Usage limit</Term>} value={`${usd(ch.allowance)} of compute a month`} rows={[{ label: 'Subscribers at their limit', value: F.pct(ch.atLimit, 0) }, { label: 'Free users at their limit', value: F.pct(ch.freeAtLimit, 0) }]}>Automatic, nothing to set. A subscriber may use compute worth half their plan price a month, so they always cost less to serve than they pay; use above the limit is not served. Free users get a much smaller allowance. Use per person grows as models can do more.</TipCard>}>
+          <Tip content={() => <TipCard title={<Term id="usageLimit">Usage limit</Term>} value={`${usd(ch.allowance)} of compute a month`} rows={[{ label: 'Subscribers at their limit', value: F.pct(ch.atLimit, 0) }, { label: 'Free users at their limit', value: F.pct(ch.freeAtLimit, 0) }]}>Set automatically: a subscriber may use compute worth half their plan price a month, so they always cost less to serve than they pay. Free users get a much smaller allowance.</TipCard>}>
             <div><b>Subscribers pay a flat price.</b> <span className="t3">Their use is limited to {usd(ch.allowance)} of compute a month, so each costs less to serve than they pay; {F.pct(ch.atLimit, 0)} are at their limit.</span></div>
           </Tip>
         </div>
@@ -331,12 +358,12 @@ function Tiles({ c }: { c: ProductCard }) {
   const wk = c.work!;
   return (
     <div className="kv3">
-      <Tip as="div" content={() => <TipCard title={<Term id="productWork">Work done</Term>} value={`${F.count(wk.hours)} work-hours a year`}>{'Work-hours a year its buyers get done with it and pay for, served: labour-equivalent hours of work, however many of their own hours they spent directing it ([[workLeverage|work per hour using AI]]). Business buys nothing else, so this is the one quantity counted here.'}</TipCard>}>
-        <div className="k">Work done</div><div className="v" data-test={`prod-hours.${c.id}`}>{F.count(wk.hours)}</div><div className="s">work-hours a year, served</div>
+      <Tip as="div" content={() => <TipCard title={<Term id="productWork">Work done</Term>} value={`${F.count(wk.hours)} work-hours a year`}>{'Hours of work a year that buyers get done with this product and pay for, counted as hours a person would take ([[workLeverage|work per hour using AI]]). It is the one quantity business buys.'}</TipCard>}>
+        <div className="k">Work done</div><div className="row-i"><div className="v" data-test={`prod-hours.${c.id}`}>{F.count(wk.hours)}</div><Trend s={s} data={d.hist?.vol} fmt={(v) => `${F.count(v)} work-h`} w={70} h={22} /></div><div className="s">work-hours a year, served</div>
       </Tip>
       <Tip as="div" content={() => <TipCard title={<Term id="hourPrice">Price per work-hour</Term>} value={`${usd(wk.avgPrice)}/work-h`} rows={[
         ...wk.perModel.map((x) => ({ label: x.name, value: `${usd(x.price)}/work-h` })),
-      ]}>{'Revenue ÷ work-hours done, averaged over what its buyers take. Each model sells at its own serving cost plus a margin set by competition ([[priceTier|price stance]]), never above the wage, what a work-hour is worth to the buyer.'}</TipCard>}>
+      ]}>{'Revenue per work-hour done, averaged over what buyers take. Each model prices at the going rate for its work ([[markup|margin per hour]]); your [[priceTier|price stance]] sets how much margin you keep.'}</TipCard>}>
         <div className="k">Price</div><div className="v" data-test={`prod-price.${c.id}`}>{usd(wk.avgPrice)}</div><div className="s">per work-hour</div>
       </Tip>
     </div>
@@ -388,12 +415,12 @@ function StanceSwitch({ s, d, base }: { s: GameStateV2; d: Deployment; base: Mar
     ? 'Buyers move gradually, over the following months: your [[customerStock|share of users]] and the [[paidShare|paid share]] adjust as they do. The figure is the change in profit over the coming year, with that movement included.'
     : 'Buyers move gradually, over the following months: your [[customerStock|customer share]] adjusts as they do. The figure is the change in profit over the coming year, with that movement included.';
   const optTip = (t: PriceStance) => () => {
-    if (t === d.stance) return <TipCard title={<Term id={t === 'profit' ? 'bestProfit' : 'winShare'}>{STANCE_LABEL[t]}</Term>} value="current">{t === 'profit' ? 'Each model at its list price, the going rate for the work it does.' :`Each model at its serving cost plus ${F.pct(WIN_SHARE_FRACTION)} of its list price's margin over that cost.`}</TipCard>;
+    if (t === d.stance) return <TipCard title={<Term id={t === 'profit' ? 'bestProfit' : 'winShare'}>{STANCE_LABEL[t]}</Term>} value="current">{t === 'profit' ? 'Each model at the going rate for the work it does.' :`Each model keeps ${F.pct(WIN_SHARE_FRACTION)} of the margin the going rate allows.`}</TipCard>;
     const pv = stancePreview(s, d.id, base);
     const dl = pv?.delta;
     return <TipCard title={<><Term id={t === 'profit' ? 'bestProfit' : 'winShare'}>{STANCE_LABEL[t]}</Term> from {fmtDate(dateOf(s, s.time.day + 1))}</>} value={dl && !dl.blocked ? <span className={dl.all.profit < 0 ? 'tone-neg' : 'tone-pos'}>{F.money(dl.all.profit, { signed: true, perYear: true })}</span> : undefined}
       rows={dl && !dl.blocked ? [{ label: 'Profit, coming year', value: F.money(dl.all.profit, { signed: true, perYear: true }), tone: dl.all.profit < 0 ? 'neg' : 'pos' }] : dl?.blocked ? [{ label: 'Blocked', value: dl.blocked, tone: 'neg' }] : []}
-      footer="Over the coming year, as buyers move.">{`${t === 'share' ? `Prices drop to ${F.pct(WIN_SHARE_FRACTION)} of the margin over serving cost.` : 'Prices go back to the full margin over serving cost.'} ${later}`}</TipCard>;
+      footer="Over the coming year, as buyers move.">{`${t === 'share' ? `Prices drop to keep ${F.pct(WIN_SHARE_FRACTION)} of the margin.` : 'Prices go back to the full going-rate margin.'} ${later}`}</TipCard>;
   };
   return (
     <div className="setrow" data-test={`prod-stance.${d.id}`}>
@@ -414,7 +441,7 @@ function StanceSwitch({ s, d, base }: { s: GameStateV2; d: Deployment; base: Mar
 }
 
 /** Lineup rows: measured skill, share of hours or "sells nothing" (Chat: whom each serves); click to swap; add row. */
-function LineupSec({ c, pop, toggle }: { c: ProductCard; pop: PopAt | null; toggle: (id: string, mode: PopAt['mode'], slot: string | undefined, e: ReactMouseEvent<HTMLElement>) => void }) {
+function LineupSec({ c, pop, toggle }: { c: ProductCard; pop: PopAt | null; toggle: PopToggle }) {
   const chat = c.channel === 'consumer';
   const SERVES: Record<NonNullable<LineupCardRow['serves']>, string> = { paying: 'paying users', free: 'free users', 'paying and free': 'all users', nobody: 'serves nobody' };
   return (
@@ -455,32 +482,29 @@ function LineupSec({ c, pop, toggle }: { c: ProductCard; pop: PopAt | null; togg
   );
 }
 
-/** Tools as chips (with certification marks) and "+ Add a tool" (the tools editor). */
-function ToolsSec({ s, d, c }: { s: GameStateV2; d: Deployment; c: ProductCard }) {
-  const [add, setAdd] = useState(false);
-  const fits = PRODUCT_TOOLS.filter((f) => (f.products as Channel[]).includes(d.channel));
-  const etas = buildEtas(s).etas;
+/** Tools as chips (with certification marks; click one to remove it) and "+ Add a tool" (the tools popover). */
+function ToolsSec({ s, d, c, pop, toggle }: { s: GameStateV2; d: Deployment; c: ProductCard; pop: PopAt | null; toggle: PopToggle }) {
   const more = c.tools.more.length;
+  const adding = pop?.id === d.id && pop.mode === 'toolAdd';
   return (
     <div className="sec2" data-test={`prod-feats.${d.id}`}>
       <div className="sh"><span className="cap"><Term id="feature">Tools</Term></span></div>
       <div className="tools">
-        {c.tools.on.map((t) => <ToolChip key={t.id} s={s} d={d} t={t} />)}
+        {c.tools.on.map((t) => <ToolChip key={t.id} s={s} d={d} t={t} sel={pop?.id === d.id && pop.mode === 'tool' && pop.slot === t.id} toggle={toggle} />)}
         <Tip content={() => <TipCard title="Tools that fit" value={`${more} more`} rows={c.tools.more.map((x) => ({ label: x.name, value: x.built ? 'built: switch on' : 'build first' }))}>{'Tools this product could carry. Engineers build a tool once for the whole lab; then switch it on per product.'}</TipCard>}>
-          <button className={`tool add ${add ? 'on' : ''}`} data-test={`prod-tool-add.${d.id}`} onClick={() => setAdd(!add)}>{add ? <X size={14} /> : <Plus size={14} />} {add ? 'Close' : more ? 'Add a tool' : 'Tools'} {!add && more > 0 && <span className="t3">· {more} more fit</span>}</button>
+          <button className={`tool add ${adding ? 'sel' : ''}`} data-lu={`${d.id}:addtool`} data-test={`prod-tool-add.${d.id}`} disabled={!more} onClick={(e) => toggle(d.id, 'toolAdd', undefined, e)}>{more ? <Plus size={14} /> : <Check size={14} />} {more ? 'Add a tool' : 'All tools on'} {more > 0 && <span className="t3">· {more} more fit</span>}</button>
         </Tip>
       </div>
-      {add && <div className="prd-edit pc-feat">{fits.map((f) => <FeatureRow key={f.id} s={s} d={d} f={f} eta={etas.get(s.player.build.queue.find((it) => it.kind === 'feature' && it.ref === f.id)?.id ?? '')} />)}</div>}
     </div>
   );
 }
 
-function ToolChip({ s, d, t }: { s: GameStateV2; d: Deployment; t: ToolOnProduct }) {
+function ToolChip({ s, d, t, sel, toggle }: { s: GameStateV2; d: Deployment; t: ToolOnProduct; sel: boolean; toggle: PopToggle }) {
   const f = PRODUCT_TOOLS.find((x) => x.id === t.id)!;
   const I = TOOL_ICON[t.id] ?? Blocks;
   return (
     <Tip content={() => <FeatureTip s={s} d={d} f={f} certs={t} />}>
-      <span className="tool" data-tool={t.id}><I size={14} /><span>{t.name}</span>
+      <span className={`tool clk ${sel ? 'sel' : ''}`} role="button" data-tool={t.id} data-lu={`${d.id}:tool:${t.id}`} onClick={(e) => toggle(d.id, 'tool', t.id, e)}><I size={14} /><span>{t.name}</span>
         {t.certs.map((x) => (
           <span key={x.sector} className={`cert ${x.state}`} data-cert={x.sector}>
             {x.state === 'certified' ? <BadgeCheck size={12} /> : <Clock size={12} />}{x.name}{x.state === 'certifying' ? ` ${F.days(x.daysLeft)}` : ''}
@@ -494,10 +518,10 @@ function ToolChip({ s, d, t }: { s: GameStateV2; d: Deployment; t: ToolOnProduct
 // ───────── a product not launched: the launch card in its place ─────────
 function LaunchCard({ s, ch }: { s: GameStateV2; ch: Ch4 }) {
   const ready = useMemo(() => launchReady(s), [s, s.time.day]);
-  const vs = s.player.models.versions.filter((v) => usable(v) && CHANNEL_VARIANTS[ch].includes(v.variant)).sort((a, b) => mL(s, b) - mL(s, a));
+  const vs = s.player.models.versions.filter((v) => usable(v) ).sort((a, b) => mL(s, b) - mL(s, a));
   const v = vs[0];
-  // The launch gate (safety committee holds, missing variant): the button is blocked with its reason.
-  const gate = v ? deployGate(s, v, ch) : `${pname(ch)} needs a ${CHANNEL_VARIANTS[ch].join(' or ')} model: train one on Next run`;
+  // The launch gate (safety committee holds, no ready model): the button is blocked with its reason.
+  const gate = v ? deployGate(s, v, ch) : `${pname(ch)} needs a ready model: train one on Next run`;
   const Icon = P_ICON[ch] ?? ICON.product;
   const pend = pendingLaunch(s, ch);
   const eta = pend ? buildEtas(s).etas.get(pend.id) : undefined;
@@ -516,7 +540,7 @@ function LaunchCard({ s, ch }: { s: GameStateV2; ch: Ch4 }) {
         {pend
           ? <ActBtn id="build.cancel" testId={`product.launch.cancel.${ch}`} params={{ id: pend.id }} label="Cancel launch" />
           : <ActBtn id="product.launch" testId={`product.launch.${ch}`} params={{ channel: ch, ...(v ? { versionId: v.id } : {}) }} primary icon={Rocket} label={<>Launch {pname(ch)}</>} block={gate === true ? undefined : gate} reason />}
-        {!pend && <Tip content={() => <TipCard title="Time to launch" value={weeks(ready.weeks)}>Engineers build the launch: the time at today's spare engineering capacity. It goes live when built.</TipCard>}><span className="dim small">{weeks(ready.weeks)} of engineering</span></Tip>}
+        {!pend && <Tip content={() => <TipCard title="Time to launch" value={weeks(ready.weeks)}>Engineers build the launch; the time depends on their spare capacity. It goes live when built.</TipCard>}><span className="dim small">{weeks(ready.weeks)} of engineering</span></Tip>}
       </div>
     </section>
   );
@@ -525,8 +549,52 @@ function LaunchCard({ s, ch }: { s: GameStateV2; ch: Ch4 }) {
 /** A model whose buyers would need more serving compute than is available to them, in player words. */
 const shortWords = (x: ModelShort) => `${x.name}'s buyers would need ${F.h100e(x.need)} H100e; about ${F.h100e(x.available)} is available to them.`;
 
+/** The delta cells (profit, users or work-hours, compute need) of a popover row and the row's tooltip: shared by the lineup and tools popovers. */
+function deltaViews(s: GameStateV2, chat: boolean) {
+  const signed = (x: number, f: (v: number) => string) => (Math.abs(x) < 1e-9 ? '0' : f(x));
+  const cells = (dl: EditDelta) => {
+    const a = dl.all;
+    const tn = (x: number, goodUp = true) => (Math.abs(x) < 1e-6 ? 't2' : (x > 0) === goodUp ? 'good' : 'bad');
+    return <>
+      <span className={`n ${tn(a.profit)}`}>{signed(a.profit, (x) => F.money(x, { signed: true }))}</span>
+      <span className={`n ${tn(chat ? a.paying : a.hours)}`}>{chat ? signed(a.paying, (x) => F.count(x, true)) : signed(a.hours, (x) => F.count(x, true))}</span>
+      <span className={`n ${tn(a.need, false)}`}>{signed(a.need, (x) => F.count(x, true))}</span>
+    </>;
+  };
+  /** The year-ahead change rows of an edit and the notes under them (or why it is not allowed). */
+  const changeOf = (dl: EditDelta) => {
+    if (dl.blocked) return { blocked: dl.blocked, rows: [], footer: '', note: null };
+    const r = (label: ReactNode, x: (n: MarketNumbers) => number, f: (v: number) => string, goodUp = true) => {
+      const v = x(dl.all);
+      return { label, value: `${f(x(dl.product))} here · ${f(v)} all products`, tone: (Math.abs(v) < 1e-6 ? 'neutral' : (v > 0) === goodUp ? 'pos' : 'neg') as 'pos' | 'neg' | 'neutral' };
+    };
+    return {
+      blocked: undefined,
+      rows: [
+        r(<Term id="profit">Profit</Term>, (n) => n.profit, (v) => F.money(v, { signed: true })),
+        r('Revenue', (n) => n.revenue, (v) => F.money(v, { signed: true })),
+        chat ? r(<Term id="paidShare">Paying users</Term>, (n) => n.paying, (v) => F.count(v, true)) : r(<Term id="productWork">Work done</Term>, (n) => n.hours, (v) => `${F.count(v, true)} work-h`),
+        r(<Term id="servingCompute">Serving compute need</Term>, (n) => n.need, (v) => `${F.count(v, true)} H100e`, false),
+        r(<Term id="turnedAway">Buyers turned away</Term>, (n) => n.turnedAway, (v) => F.money(v, { signed: true }), false),
+      ],
+      footer: `The average of the year from ${fmtDate(dateOf(s, dl.fromDay))} with the change, against the average year without it.`,
+      note: <>
+        <Rich text={'Over the coming year as buyers move: your customers, paid share and prices drift toward where the change sends them. Your products share one [[servingCompute|serving compute]] queue, so "all products" is the change to your lab.'} />
+        {dl.short.map((x) => <div key={x.id} className="tone-neg"><Rich text={`${shortWords(x)} Your compute serves the buyers who pay most per H100e first; the rest are [[turnedAway|turned away]].`} /></div>)}
+      </>,
+    };
+  };
+  const rowTip = (title: ReactNode, dl: EditDelta) => () => {
+    const c = changeOf(dl);
+    if (c.blocked) return <TipCard title={title} value={<span className="tone-neg">not allowed</span>}>{c.blocked}</TipCard>;
+    return <TipCard title={title} value="change over the coming year" rows={c.rows} footer={c.footer}>{c.note}</TipCard>;
+  };
+  return { cells, rowTip, changeOf };
+}
+
 // ───────── L2: the lineup popover (M13) ─────────
 function LineupPop({ s, at, base, close }: { s: GameStateV2; at: PopAt; base: MarketBase; close: () => void }) {
+  const fit = usePopFit(at);
   const d = s.player.deployments.find((x) => x.id === at.id);
   const chat = d?.channel === 'consumer';
   const opts = useMemo<LineupOption[]>(() => (at.mode === 'swap' && at.slot ? lineupSwapOptions(s, at.id, at.slot, base) : lineupAddOptions(s, at.id, base)), [base, at.id, at.mode, at.slot]);
@@ -540,34 +608,9 @@ function LineupPop({ s, at, base, close }: { s: GameStateV2; at: PopAt; base: Ma
   if (!d) return null;
   const slotName = at.slot ? versionById(s, at.slot)?.name ?? at.slot : '';
   const apply = (c: ProductChanges) => { if (!store.act('product.update', editParams(d.id, c))) close(); };
-  const signed = (x: number, f: (v: number) => string) => (Math.abs(x) < 1e-9 ? '0' : f(x));
-  const cells = (dl: EditDelta) => {
-    const a = dl.all;
-    const tn = (x: number, goodUp = true) => (Math.abs(x) < 1e-6 ? 't2' : (x > 0) === goodUp ? 'good' : 'bad');
-    return <>
-      <span className={`n ${tn(a.profit)}`}>{signed(a.profit, (x) => F.money(x, { signed: true }))}</span>
-      <span className={`n ${tn(chat ? a.paying : a.hours)}`}>{chat ? signed(a.paying, (x) => F.count(x, true)) : signed(a.hours, (x) => F.count(x, true))}</span>
-      <span className={`n ${tn(a.need, false)}`}>{signed(a.need, (x) => F.count(x, true))}</span>
-    </>;
-  };
-  const rowTip = (title: ReactNode, dl: EditDelta) => () => {
-    if (dl.blocked) return <TipCard title={title} value={<span className="tone-neg">not allowed</span>}>{dl.blocked}</TipCard>;
-    const r = (label: ReactNode, x: (n: MarketNumbers) => number, f: (v: number) => string, goodUp = true) => {
-      const v = x(dl.all);
-      return { label, value: `${f(x(dl.product))} here · ${f(v)} all products`, tone: (Math.abs(v) < 1e-6 ? 'neutral' : (v > 0) === goodUp ? 'pos' : 'neg') as 'pos' | 'neg' | 'neutral' };
-    };
-    return <TipCard title={title} value="change over the coming year" rows={[
-      r(<Term id="profit">Profit</Term>, (n) => n.profit, (v) => F.money(v, { signed: true })),
-      r('Revenue', (n) => n.revenue, (v) => F.money(v, { signed: true })),
-      chat ? r(<Term id="paidShare">Paying users</Term>, (n) => n.paying, (v) => F.count(v, true)) : r(<Term id="productWork">Work done</Term>, (n) => n.hours, (v) => `${F.count(v, true)} work-h`),
-      r(<Term id="servingCompute">Serving compute need</Term>, (n) => n.need, (v) => `${F.count(v, true)} H100e`, false),
-      r(<Term id="turnedAway">Buyers turned away</Term>, (n) => n.turnedAway, (v) => F.money(v, { signed: true }), false),
-    ]} footer={`The average of the year from ${fmtDate(dateOf(s, dl.fromDay))} with the change, against the average year without it.`}>
-      <Rich text={'Over the coming year as buyers move: your share of buyers, the paid share and list prices each move toward where the change sends them, at their usual speed. Your products share one [[servingCompute|serving compute]] queue, so the others gain or lose compute too: "all products" is the change to your lab.'} />
-      {dl.short.map((x) => <div key={x.id} className="tone-neg"><Rich text={`${shortWords(x)} Your compute serves the buyers who pay most per H100e first; the rest are [[turnedAway|turned away]].`} /></div>)}</TipCard>;
-  };
+  const { cells, rowTip } = deltaViews(s, chat);
   return (
-    <div className={`lu-pop ${at.side}`} data-test="lu-pop" data-mode={at.mode} style={{ left: at.x, top: at.y, width: POP_W, ['--ay' as string]: `${at.arrowY}px` }}>
+    <div ref={fit} className={`lu-pop ${at.side}`} data-test="lu-pop" data-mode={at.mode} style={{ left: at.x, top: at.y, width: popWidth(at.mode), ['--ay' as string]: `${at.arrowY}px` }}>
       <div className="phd">
         <span className="w">{at.mode === 'swap' ? <>Replace {slotName}</> : <>Add a model to {pname(d.channel)}</>}</span><span className="sp" />
         <span className="t3 xs">change over the coming year</span>
@@ -712,8 +755,8 @@ function WinBackSec({ s, d, close, openSwap }: { s: GameStateV2; d: Deployment; 
             <span className="oi"><ShieldCheck size={18} /></span>
             <div><div className="ot">Certify {pname(d.channel)} for {o.name.split(/[ ,]/)[0]} with {o.toolName}</div><Tip as="div" className="os" content={() => <TipCard title="Certification" rows={[{ label: 'Harness', value: o.built ? `${o.toolName} (built)` : `build ${o.toolName}` }, { label: 'Then', value: `${CERT_DAYS} days · ${F.money(CERT_CASH)}` }, { label: 'Buyers there', value: `adoption friction −${CERT_FRICTION_CUT}` }]} />}>{o.built ? 'Switch it on' : `${weeks(o.weeks)} of engineering`}, then {CERT_DAYS} days and {F.money(CERT_CASH)} · your {o.name.split(/[ ,]/)[0]} buyers adopt more easily</Tip></div>
             {o.built
-              ? <ActBtn id="feature.toggle" testId={`prod-winback-cert.${d.id}`} params={{ product: d.id, feature: o.tool, on: true }} label="Switch on" />
-              : <ActBtn id="feature.build" testId={`prod-winback-cert.${d.id}`} params={{ id: o.tool }} label="Build" />}
+              ? <ActBtn id="product.update" testId={`prod-winback-cert.${d.id}`} params={{ id: d.id, features: [...d.features, o.tool].join(',') }} label="Switch on" />
+              : <ActBtn id="feature.build" testId={`prod-winback-cert.${d.id}`} params={{ id: o.tool, product: d.id }} label="Build" />}
           </div>
         );
       })}
@@ -739,7 +782,7 @@ const FT_TERM: Record<FeatureKind, string> = { enabler: 'featEnabler', horizon: 
 const FT_LABEL: Record<FeatureKind, string> = { enabler: 'enabler', horizon: 'horizon', scaffold: 'scaffold' };
 
 /** The feature's tooltip: typed effects with units, tokens, build cost, upkeep, on here, internal use, gate, risk. */
-function FeatureTip({ s, d, f, certs }: { s: GameStateV2; d: Deployment; f: ProductToolDef; certs?: ToolOnProduct }) {
+function FeatureTip({ s, d, f, certs, change }: { s: GameStateV2; d: Deployment; f: ProductToolDef; certs?: ToolOnProduct; change?: ReturnType<ReturnType<typeof deltaViews>['changeOf']> }) {
   const v = featureView(f, d.channel);
   const built = s.player.features.includes(f.id);
   const on = d.features.includes(f.id);
@@ -747,11 +790,11 @@ function FeatureTip({ s, d, f, certs }: { s: GameStateV2; d: Deployment; f: Prod
   const gate = f.node ? TREE_BY_ID[f.node]?.name ?? f.node : undefined;
   const rv = toolRivalsView(s, f.id);
   return <TipCard title={toolName(f)} value={v.kinds.map((k) => FT_LABEL[k]).join(' + ')} rows={[
-    ...v.lines.map((l) => ({ label: <><Term id={FT_TERM[l.kind]}>{FT_LABEL[l.kind]}</Term> <span className="dim">· {l.where}</span></>, value: `${l.effect}${l.tokens !== 1 ? ` · tokens ×${l.tokens}` : ''}${l.here ? '' : ' (not on this product)'}` })),
+    ...v.lines.map((l) => ({ label: <><Term id={FT_TERM[l.kind]}>{FT_LABEL[l.kind]}</Term> <span className="dim">· {l.where}</span></>, value: `${l.effect}${l.tokens !== 1 ? ` · serving cost ×${l.tokens}` : ''}${l.here ? '' : ' (not on this product)'}` })),
     { label: 'Build', value: `${f.buildTW} engineer team-weeks · ${F.money(f.cash)}` },
     { label: <Term id="productUpkeep">Upkeep</Term>, value: [
       ...(v.upkeepTW > 0 ? [`${v.upkeepTW.toFixed(2)} engineer team-wk/wk${v.idleTW < v.upkeepTW ? ` (${v.idleTW.toFixed(2)} while off everywhere)` : ''}`] : []),
-      ...(tok > 1 ? [`serving ×${tok} tokens`] : []),
+      ...(tok > 1 ? [`serving cost ×${tok}`] : []),
     ].join(' · ') || 'none' },
     { label: 'On this product', value: !built ? 'not built yet' : on ? 'on' : 'off', tone: (built && on ? 'pos' : 'neutral') as 'pos' | 'neutral' },
     { label: <Term id="agentPackage">Internal agents</Term>, value: v.internal.length ? `${built ? '' : 'once built: '}${v.internal.join(', ')}` : 'no effect' },
@@ -759,7 +802,8 @@ function FeatureTip({ s, d, f, certs }: { s: GameStateV2; d: Deployment; f: Prod
     ...(rv ? [{ label: 'Rivals', value: rv.have >= rv.of ? 'every rival has it' : `${rv.have} of ${rv.of} rivals have it; a rival adds it ${rv.lag} d after its model can use it` }] : []),
     ...(f.risk ? [{ label: 'Cost / risk', value: f.risk }] : []),
     ...(certs?.certs ?? []).map((x) => ({ label: <Term id="certification">{`Certified: ${x.name}`}</Term>, value: x.state === 'certified' ? 'certified' : x.state === 'certifying' ? `in ${F.days(x.daysLeft)}` : `starts tomorrow: ${CERT_DAYS} days, ${F.money(CERT_CASH)}`, tone: (x.state === 'certified' ? 'pos' : 'neutral') as 'pos' | 'neutral' })),
-  ]} footer={certs?.certs.length ? `Certified, this product's buyers in the sector adopt more easily (friction −${CERT_FRICTION_CUT}) while the harness stays on.` : undefined}>{f.effect}</TipCard>;
+    ...(change ? (change.blocked ? [{ label: 'Adding it', value: change.blocked, tone: 'neg' as const }] : [{ label: 'Over the coming year', value: '', tone: 'neutral' as const }, ...change.rows]) : []),
+  ]} footer={[certs?.certs.length ? `Certified, this product's buyers in the sector adopt more easily (friction −${CERT_FRICTION_CUT}) while the harness stays on.` : '', change && !change.blocked ? change.footer : ''].filter(Boolean).join(' ') || undefined}>{f.effect}</TipCard>;
 }
 
 /** The feature's type chips (icon + word). */
@@ -769,53 +813,101 @@ function FeatureKinds({ f, ch }: { f: ProductToolDef; ch: Channel }) {
 }
 
 /** Type chips and the short typed effect (second line of a feature row). */
-function FeatureFxLine({ f, ch, right }: { f: ProductToolDef; ch: Channel; right?: ReactNode }) {
+function FeatureFxLine({ f, ch }: { f: ProductToolDef; ch: Channel }) {
   const v = featureView(f, ch);
   return (
     <div className="ft-fx" data-test={`feature-fx.${f.id}`}>
       <FeatureKinds f={f} ch={ch} />
       <span className="ft-e">{v.short}</span>
       {v.internal.length > 0 && <Bot size={10} className="ft-int" data-test={`feature-internal.${f.id}`} />}
-      <span className="sp" />{right}
     </div>
   );
 }
 
-function FeatureRow({ s, d, f, eta }: { s: GameStateV2; d: Deployment; f: ProductToolDef; eta?: number }) {
-  const tip = () => <FeatureTip s={s} d={d} f={f} />;
-  const built = s.player.features.includes(f.id);
-  const on = d.features.includes(f.id);
-  const building = eta !== undefined;
-  const known = !f.node || nodeKnown(s, f.node);
-  const gate = f.node ? TREE_BY_ID[f.node]?.name ?? f.node : '';
-  if (built) return (
-    <div className="ft2" data-feature={f.id}><Tip as="div" content={tip}>
-      <div className="ft"><Check size={12} className="ok" /><span className="ft-n">{toolName(f)}</span><span className="sp" />
-        <ActBtn id="feature.toggle" testId={`feature.toggle.${d.id}.${f.id}`} params={{ product: d.id, feature: f.id, on: !on }} label={<span className={`sw ${on ? 'on' : ''}`}><i /></span>} />
-      </div>
-      <FeatureFxLine f={f} ch={d.channel} right={<span className={on ? 'ft-on' : 'dim'}>{on ? 'on' : 'off'}</span>} />
-    </Tip></div>
-  );
-  if (building) return (
-    <div className="ft2" data-feature={f.id}><Tip as="div" content={tip}>
-      <div className="ft dim"><Hammer size={12} /><span className="ft-n">{toolName(f)}</span><span className="sp" /><span className="ft-s">building · {F.days(eta!)}</span></div>
-      <FeatureFxLine f={f} ch={d.channel} />
-    </Tip></div>
-  );
-  if (known) return (
-    <div className="ft2" data-feature={f.id}><Tip as="div" content={tip}>
-      <div className="ft"><ICON.product size={12} className="dim" /><span className="ft-n dim">{toolName(f)}</span><span className="sp" />
-        <span className="ft-s dim">{F.money(f.cash)}</span><ActBtn id="feature.build" testId={`feature.build.${f.id}`} params={{ id: f.id }} label="Build" /></div>
-      <FeatureFxLine f={f} ch={d.channel} />
-    </Tip></div>
-  );
+// ───────── L2: the tools popover: remove a tool from a product, or add one (built, to build, or locked) ─────────
+/** A tool row whose build is queued: its build status, and a click switches it on for this product when built. */
+function QueuedToolRow({ tip, id, product, name, fx, marked, eta, close }: { tip: () => ReactNode; id: string; product: string; name: ReactNode; fx: ReactNode; marked: boolean; eta: number | undefined; close: () => void }) {
   return (
-    <div className="ft2" data-feature={f.id}><Tip as="div" content={tip}>
-      <button className="ft locked" data-node={f.node} onClick={() => { store.setTab('research.sel', f.node ?? ''); store.goto('research', { tab: 'tree' }); }}>
-        <Lock size={11} /><span className="ft-n">{toolName(f)}</span><span className="sp" /><FeatureKinds f={f} ch={d.channel} />
+    <Tip as="div" content={tip}>
+      <button className="po tl" data-feature={id} data-opt={id} disabled={marked} onClick={() => { if (!store.act('feature.build', { id, product })) close(); }}>
+        {name}{fx}<span className="n t2 span4">{marked ? 'building, then on here' : 'building'}{eta !== undefined && Number.isFinite(eta) ? ` · ${F.days(eta)}` : ''}{!marked && ' · click to switch it on here when built'}</span>
       </button>
-      <div className="ft-fx" data-test={`feature-gate.${f.id}`}><ICON.research size={10} /><span className="ft-e">needs {gate}</span></div>
-    </Tip></div>
+    </Tip>
   );
 }
 
+function ToolPop({ s, at, base, close }: { s: GameStateV2; at: PopAt; base: MarketBase; close: () => void }) {
+  const fit = usePopFit(at);
+  const d = s.player.deployments.find((x) => x.id === at.id);
+  const chat = d?.channel === 'consumer';
+  const adding = at.mode === 'toolAdd';
+  // One batch of previews per open, against the shared market base.
+  const opts = useMemo<ToolOption[]>(() => (adding ? toolAddOptions(s, at.id, base) : []), [base, at.id, adding]);
+  const rm = useMemo(() => (!adding && at.slot ? toolRemovePreview(s, at.id, at.slot, base) : undefined), [base, at.id, at.slot, adding]);
+  const { cells, rowTip, changeOf } = deltaViews(s, !!chat);
+  if (!d) return null;
+  const apply = (c: ProductChanges) => { if (!store.act('product.update', editParams(d.id, c))) close(); };
+  const queue = s.player.build.queue;
+  const etas = buildEtas(s).etas;
+  const head = <div className="po hd3 tl"><span>tool</span><span>what it does</span><span /><span><Term id="profit">profit</Term></span><span>{chat ? <Term id="paidShare">paying users</Term> : <Term id="productWork">work-hours</Term>}</span><span><Term id="servingCompute">compute need</Term></span></div>;
+  const fits = PRODUCT_TOOLS.filter((f) => toolOffered(f, d.channel) && !d.features.includes(f.id));
+  const rows = fits.map((f) => {
+    const name = <span className="mn">{(() => { const I = TOOL_ICON[f.id] ?? Blocks; return <I size={14} />; })()}{toolName(f)}</span>;
+    const fx = <FeatureFxLine f={f} ch={d.channel} />;
+    const tip = () => <FeatureTip s={s} d={d} f={f} />;
+    const built = s.player.features.includes(f.id);
+    const o = opts.find((x) => x.id === f.id);
+    if (built && o) return (
+      <Tip key={f.id} as="div" content={() => <FeatureTip s={s} d={d} f={f} change={changeOf(o.delta)} />}>
+        <button className={`po tl ${o.delta.blocked ? 'off' : ''}`} data-feature={f.id} data-opt={f.id} disabled={!!o.delta.blocked} onClick={() => apply(o.delta.changes)}>
+          {name}{fx}<span className="n t2">built</span>
+          {o.delta.blocked ? <span className="n bad span3">{o.delta.blocked}</span> : cells(o.delta)}
+        </button>
+      </Tip>
+    );
+    const item = queue.find((it) => it.kind === 'feature' && it.ref === f.id);
+    if (item) return <QueuedToolRow key={f.id} tip={tip} id={f.id} product={d.id} name={name} fx={fx} marked={!!item.onFor?.includes(d.id)} eta={etas.get(item.id)} close={close} />;
+    const why = featureBuildBlock(s, f.id);
+    const gate = f.node ? TREE_BY_ID[f.node]?.name ?? f.node : '';
+    if (f.node && !nodeKnown(s, f.node)) return (
+      <Tip key={f.id} as="div" content={tip}>
+        <div className="po tl locked" data-feature={f.id}>
+          {name}<span className="ft-fx"><FeatureKinds f={f} ch={d.channel} /></span>
+          <button className="n span4 lnk" data-test={`feature-gate.${f.id}`} data-node={f.node} onClick={() => { store.setTab('research.sel', f.node ?? ''); store.goto('research', { tab: 'tree' }); }}><Lock size={11} /> needs {gate}</button>
+        </div>
+      </Tip>
+    );
+    return (
+      <Tip key={f.id} as="div" content={tip}>
+        <button className="po tl" data-feature={f.id} data-opt={f.id} disabled={!!why} onClick={() => { if (!store.act('feature.build', { id: f.id, product: d.id })) close(); }}>
+          {name}{fx}
+          <span className={`n span4 ${why ? 'bad' : 't2'}`}>{why ?? `build: ${F.money(f.cash)} · ${F.days(buildWaitNew(s, f.buildTW))}, then on here`}</span>
+        </button>
+      </Tip>
+    );
+  });
+  return (
+    <div ref={fit} className={`lu-pop ${at.side}`} data-test="lu-pop" data-mode={at.mode} style={{ left: at.x, top: at.y, width: popWidth(at.mode), ['--ay' as string]: `${at.arrowY}px` }}>
+      <div className="phd">
+        <span className="w">{adding ? <>Add a tool to {pname(d.channel)}</> : <>{PRODUCT_TOOL_BY_ID[at.slot as ProductToolId]?.name ?? at.slot} on {pname(d.channel)}</>}</span><span className="sp" />
+        <span className="t3 xs">change over the coming year</span>
+        <button className="x" aria-label="Close" data-test="lu-pop-close" onClick={close}><X size={14} /></button>
+      </div>
+      {adding ? <>
+        {rows.length > 0 && head}
+        {rows.length === 0 && <div className="t3 sm pempty">Every tool that fits this product is on.</div>}
+        {rows}
+      </> : <>
+        <div className="po hd3"><span className="span3" /><span><Term id="profit">profit</Term></span><span>{chat ? <Term id="paidShare">paying users</Term> : <Term id="productWork">work-hours</Term>}</span><span><Term id="servingCompute">compute need</Term></span></div>
+        {rm && (
+          <Tip as="div" content={rowTip(`Remove ${PRODUCT_TOOL_BY_ID[at.slot as ProductToolId]?.name}`, rm)}>
+            <button className="po rm" data-opt="remove" data-test="lu-pop-remove" disabled={!!rm.blocked} onClick={() => apply(rm.changes)}>
+              <span className="mn span3"><Trash2 size={14} /> Remove {PRODUCT_TOOL_BY_ID[at.slot as ProductToolId]?.name} from {pname(d.channel)}</span>
+              {rm.blocked ? <span className="n bad span3">{rm.blocked}</span> : cells(rm)}
+            </button>
+          </Tip>
+        )}
+      </>}
+    </div>
+  );
+}
