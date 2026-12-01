@@ -151,37 +151,49 @@ export function HBar({ v, max = 1, color = C.und, w = 120, h = 6, mark }: { v: n
     </span>
   );
 }
-/** Sparkline over a series. With `label`, hovering a point marks it and reads its value (label(value, index)). */
-export function Spark2({ data, w = 80, h = 20, color = C.und, label }: { data: number[]; w?: number; h?: number; color?: string; label?: (v: number, i: number) => string }) {
+/** Sparkline over a series. A null sample is a gap (the line breaks). `zero` draws a faint line at 0 when the range spans it.
+ *  With `label`, hovering a point marks it and reads its value (label(value, index)). */
+export function Spark2({ data, w = 80, h = 20, color = C.und, label, zero }: { data: (number | null)[]; w?: number; h?: number; color?: string; label?: (v: number, i: number) => string; zero?: boolean }) {
   const [at, setAt] = useState<number | null>(null);
-  if (data.length < 2) return <svg width={w} height={h} />;
-  const mn = Math.min(...data);
-  const mx = Math.max(...data);
+  const vals = data.filter((v): v is number => v !== null && Number.isFinite(v));
+  if (data.length < 2 || vals.length < 1) return <svg width={w} height={h} />;
+  const mn = Math.min(...vals, ...(zero ? [0] : []));
+  const mx = Math.max(...vals, ...(zero ? [0] : []));
   const X = (i: number) => (i / (data.length - 1)) * w;
   const Y = (v: number) => h - 2 - ((v - mn) / Math.max(1e-9, mx - mn)) * (h - 4);
-  const pts = data.map((v, i) => `${X(i)},${Y(v)}`).join(' ');
-  if (!label) return <svg width={w} height={h} className="spark2"><polyline points={pts} fill="none" stroke={color} strokeWidth={1.5} /></svg>;
+  const runs: string[] = [];
+  let cur: string[] = [];
+  data.forEach((v, i) => { if (v === null || !Number.isFinite(v)) { if (cur.length) runs.push(cur.join(' ')); cur = []; } else cur.push(`${X(i)},${Y(v)}`); });
+  if (cur.length) runs.push(cur.join(' '));
+  const lines = (
+    <>
+      {zero && mn < 0 && mx > 0 && <line x1={0} x2={w} y1={Y(0)} y2={Y(0)} stroke={C.text2} strokeWidth={1} strokeDasharray="2 2" opacity={0.6} />}
+      {runs.map((p, k) => (p.includes(' ') ? <polyline key={k} points={p} fill="none" stroke={color} strokeWidth={1.5} /> : <circle key={k} cx={Number(p.split(',')[0])} cy={Number(p.split(',')[1])} r={1.2} fill={color} />))}
+    </>
+  );
+  if (!label) return <svg width={w} height={h} className="spark2">{lines}</svg>;
   const i = at === null ? null : Math.min(data.length - 1, Math.max(0, at));
+  const v = i === null ? null : data[i];
   return (
     <span className="spark2-w" onMouseLeave={() => setAt(null)}>
       <svg width={w} height={h} className="spark2" onMouseMove={(e) => setAt(Math.round(((e.clientX - e.currentTarget.getBoundingClientRect().left) / w) * (data.length - 1)))}>
-        <polyline points={pts} fill="none" stroke={color} strokeWidth={1.5} />
-        {i !== null && <circle cx={X(i)} cy={Y(data[i])} r={2.5} fill={color} />}
+        {lines}
+        {i !== null && v !== null && Number.isFinite(v) && <circle cx={X(i)} cy={Y(v)} r={2.5} fill={color} />}
         <rect x={0} y={0} width={w} height={h} fill="transparent" />
       </svg>
-      {i !== null && <span className="spark2-v num">{label(data[i], i)}</span>}
+      {i !== null && v !== null && Number.isFinite(v) && <span className="spark2-v num">{label(v, i)}</span>}
     </span>
   );
 }
 /** The last `weeks` weekly samples of a history series (aligned to the series' days from the end) as a sparkline; hover reads
- *  the date and value. Fewer than two samples draws nothing. */
-export function Trend({ s, data, fmt, w = 90, h = 20, weeks = 52, color }: { s: GameStateV2; data: number[] | undefined; fmt: (v: number) => string; w?: number; h?: number; weeks?: number; color?: string }) {
+ *  the date and value. Fewer than two samples draws nothing; null samples are gaps. */
+export function Trend({ s, data, fmt, w = 90, h = 20, weeks = 52, color, zero }: { s: GameStateV2; data: (number | null)[] | undefined; fmt: (v: number) => string; w?: number; h?: number; weeks?: number; color?: string; zero?: boolean }) {
   const days = s.series.day;
   const n = Math.min(data?.length ?? 0, days.length, weeks);
   if (!data || n < 2) return <svg width={w} height={h} />;
   const d = data.slice(data.length - n);
   const day = days.slice(days.length - n);
-  return <Spark2 data={d} w={w} h={h} color={color} label={(v, i) => `${fmtDate(dateOf(s, day[i]))} · ${fmt(v)}`} />;
+  return <Spark2 data={d} w={w} h={h} color={color} zero={zero} label={(v, i) => `${fmtDate(dateOf(s, day[i]))} · ${fmt(v)}`} />;
 }
 
 // ───────── option tiles (run designer, gates) ─────────

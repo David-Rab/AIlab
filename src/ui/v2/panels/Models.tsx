@@ -17,7 +17,7 @@ import {
 import type { DomainId, GameStateV2, ModelVersion } from '../../../engine/v2';
 import { store, useV2 } from '../store';
 import { ActBtn, Term, Tip, TipCard } from '../ui';
-import { Card, DOMAIN_LINE, DOMAIN_WORD, effX, PanelHead, STATUS_WORD, tabOf, Tabs } from '../kit';
+import { Card, DOMAIN_LINE, DOMAIN_WORD, effX, PanelHead, STATUS_WORD, tabOf, Tabs, Trend } from '../kit';
 import { OmegaChip, PressureRows, SIGNAL_LABEL } from './Pressure';
 import { Evals, openEvalQueue } from './Evals';
 import { standing } from './SkillBars';
@@ -281,6 +281,7 @@ export function ModelCard({ s, v }: { s: GameStateV2; v: ModelVersion }) {
                   {L !== undefined && <div className={L - cmpL >= 0 ? 'tone-pos' : 'tone-neg'}>{F.num(L - cmpL, 1, true)} levels</div>}
                 </div>
               )}
+              <div className="row-i small" data-test="card-cap-trend"><span className="dim">Your best model</span><Trend s={s} data={s.series.Lmeasured} fmt={(x) => `${F.num(x, 1)} levels`} w={90} h={22} /></div>
               <div className="md-key"><span><i className="lg-me" />{v.name}</span>{cmp && <span><i className="lg-cmp" />{cmp.name}</span>}</div>
               {(others.length > 0 || parent) && (
                 <label className="md-sel small">Compare with
