@@ -11,7 +11,7 @@
 //   takeover      no roll (the end check, endings)
 // Public incidents are state the world reads (world/public.ts reads `Incident.public`; usgov.ts each severity-5 misuse).
 import { drawSeverity, type ActId, type ActKind, type CovertActId } from '../../../data/v2/danger';
-import { lawsInForce } from '../../../data/v2/laws';
+import { reportDays } from '../../../data/v2/laws';
 import { hash32 } from '../core/rng';
 import { misalignment } from '../core/traitGraph';
 import type { Deployment, Foothold, GameStateV2, Incident, ModelVersion, RngLike, SystemCtx, TraitId } from '../types';
@@ -58,13 +58,10 @@ export function recordInternalIncident(s: GameStateV2, ctx: SystemCtx, v: ModelV
   return inc;
 }
 
-/** Days until a customer incident goes public (§3.5.10): 14–60 d; SB 53 ≤ 15 d, RAISE ≤ 3 d. */
+/** Days until a customer incident goes public (§3.5.10): 14–60 d; no longer than the legal report clock (SB 53 15 d, RAISE 3 d). */
 function publicTimer(s: GameStateV2, rng: RngLike): number {
-  let t = Math.round(rng.range(14, 60));
-  const law = lawsInForce(s);
-  if (law.sb53) t = Math.min(t, 15);
-  if (law.raise) t = Math.min(t, 3);
-  return Math.max(2, t);
+  const t = Math.round(rng.range(14, 60));
+  return Math.max(2, Math.min(t, reportDays(s) ?? t));
 }
 
 /** Misbehaviour and misuse: caught → internal (a product's monitor saw it before customers); uncaught → customers or the

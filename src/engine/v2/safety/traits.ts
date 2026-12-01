@@ -284,7 +284,6 @@ export function playerMods(s: GameStateV2, post: PostDesign | undefined, view: E
   if (ownedInstrument(s, 'T-HONEY')) mul('E10', 0.7);
   // SR-14 (SAF-04b): monitoring effects follow the monitor deployment, not AG07 staffing.
   if (s.player.safety.items['T-TMON'] && routineWatch(s) >= 0.5) mul('E14', 0.5); // R7: monitors at ≥ half today's default strength
-  if (dept.monitorabilityCommitment || s.flags['ws2.monitorabilityTax']) mul('E15', 0.5);
   meth('T-CONFESS', METHOD_MULT['T-CONFESS'], 'E17'); // SR-14b: no longer bundled in Heavy
   if (ownedInstrument(s, 'T-NOISE')) mul('E18', 0.6);
   meth('T-ANTISCHEME', 0.1, 'E19', 'E28');

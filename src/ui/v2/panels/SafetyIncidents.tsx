@@ -7,7 +7,7 @@ import { useState, type ReactNode } from 'react';
 import { Ban, ChevronDown, ChevronUp, CircleDot, FlaskConical, Hammer, History, Loader, Lock, Megaphone, Search, Shield, Siren } from 'lucide-react';
 import {
   DEEP_LOOK, DISCLOSURE_LABEL, DISCLOSURE_POLICIES, dateOf, disclosurePolicy,
-  fmtDate, incidentView, lookRows, mustReport, publicTimerRules, responseOptions, versionById, willDisclose,
+  fmtDate, incidentView, lookRows, mustReport, responseOptions, versionById, willDisclose,
 } from '../../../engine/v2';
 import { CONTROL_SETTINGS, LOCKDOWN_SLOWDOWN, controlOn, labControlSetting, lockdownOnDep } from '../../../engine/v2/safety/safeguards';
 import { methodChoice, restrictTargets } from '../../../engine/v2/safety/responses';
@@ -269,15 +269,15 @@ function IncidentLine({ s, id }: { s: GameStateV2; id: string }) {
   const live = inc.status === 'open';
   const pub = inc.status === 'disclosed' || inc.status === 'leaked';
   const yes = willDisclose(s, inc);
-  const must = mustReport(s, inc);
-  const pr = publicTimerRules(s);
+  const must = mustReport(inc);
   return (
     <div className="sfc-inc small" data-incident={inc.id}>
       <span className="sfc-dot sm" style={{ background: SC[inc.severity - 1] }} />
       <span className="t2">{short(s, inc.day)}</span>
       <Term id="severity">{SEV[inc.severity - 1]}</Term>
       <span className="t3">{inc.status === 'leaked' ? 'went public' : inc.status}{inc.responses.length ? ` · ${inc.responses.length} response${inc.responses.length > 1 ? 's' : ''}` : ''}</span>
-      {inc.publicTimerDays !== undefined && live && <Limit id="incident.publicTimer" tone="bind">public in {F.days(inc.publicTimerDays)}{pr.raise ? ' · report within 3 days (NY law)' : pr.sb53 ? ' · report within 15 days (California law)' : ''}</Limit>}
+      {inc.publicTimerDays !== undefined && live && <Limit id="incident.publicTimer" tone="bind">public in {F.days(inc.publicTimerDays)}</Limit>}
+      {inc.reportBy !== undefined && live && <span className="t3" data-test="inc-clock">report by {short(s, inc.reportBy)} ({F.days(Math.max(0, inc.reportBy - s.time.day))} left)</span>}
       <span className="sp" />
       {!pub && <span className="t3" data-test="inc-disclosure">{inc.disclose ? `your choice: ${inc.disclose === 'yes' ? 'disclose' : 'withhold'}` : yes ? 'reported by policy' : 'not reported'}{must ? <> · <Term id="mustReport">must report</Term></> : ''}</span>}
       <ActBtn id="safety.lookNow" params={{ incidentId: inc.id }} label="Look into this now" testId={`inc-look.${inc.id}`} block={lookNowRefusal(s, { incidentId: inc.id })} />
@@ -340,7 +340,7 @@ function LookCard({ x }: { x: LookRow }) {
 function Disclosure({ s }: { s: GameStateV2 }) {
   const incs = s.player.safety.incidents;
   const open = incs.filter((i) => i.status === 'open');
-  const must = open.filter((i) => mustReport(s, i)).length;
+  const must = open.filter((i) => mustReport(i)).length;
   const inside = open.every((i) => i.exposure === 'internal');
   const leaked = incs.filter((i) => i.status === 'leaked').length;
   const disclosed = incs.filter((i) => i.status === 'disclosed').length;

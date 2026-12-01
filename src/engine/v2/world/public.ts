@@ -87,11 +87,13 @@ export function stepPublic(s: GameStateV2, ctx?: SystemCtx): void {
 }
 
 /** The player's incidents that became public (Incident.public, set by safety) move approval once each: disclosed
- *  disclosedPerSeverity × severity, leaked leakedPerSeverity × severity, a cover-up exposed the leak plus coverupExposed. The
- *  world reads them as state; safety pushes nothing. */
+ *  disclosedPerSeverity × severity, leaked leakedPerSeverity × severity, a cover-up exposed the leak plus coverupExposed. A
+ *  disclosed item (a found blind spot, hidden-goal evidence: DisclosableItem.public) moves it by discloseChoice once. The world
+ *  reads them as state; safety pushes nothing. */
 export function readPublicIncidents(s: GameStateV2, ctx: SystemCtx): void {
   const incs = s.player.safety.incidents;
-  const read = (s.public.incidentsRead ??= []);
+  const read = (s.public.publicRead ??= []);
+  const items = s.player.safety.disclosable;
   for (const inc of incs) {
     if (!inc.public || read.includes(inc.id)) continue;
     read.push(inc.id);
@@ -100,7 +102,12 @@ export function readPublicIncidents(s: GameStateV2, ctx: SystemCtx): void {
     else if (how === 'leaked') approvalPush(s, ctx, PUBLIC.leakedPerSeverity * inc.severity, 'An incident leaks');
     else approvalPush(s, ctx, PUBLIC.coverupExposed + PUBLIC.leakedPerSeverity * inc.severity, 'Cover-up exposed: the incident leaks');
   }
-  s.public.incidentsRead = read.filter((id) => incs.some((i) => i.id === id)); // dropped incidents leave the list
+  for (const it of items) {
+    if (!it.public || read.includes(it.id)) continue;
+    read.push(it.id);
+    approvalPush(s, ctx, PUBLIC.discloseChoice, 'You disclosed');
+  }
+  s.public.publicRead = read.filter((id) => incs.some((i) => i.id === id) || items.some((i) => i.id === id)); // dropped incidents leave the list
 }
 
 export const publicDailySystem: EngineSystem = {

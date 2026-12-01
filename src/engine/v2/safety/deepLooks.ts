@@ -26,6 +26,7 @@
 import { ACTS, type ActId } from '../../../data/v2/danger';
 import { DEEP_LOOK, LOOK_DEPTH, LOOK_INCIDENT, LOOK_TAMPER_BETA } from '../../../data/v2/agendas';
 import { TRAIT_BY_ID } from '../../../data/v2/traits';
+import { noteHiddenGoal } from './tell';
 import type { BlindSpotId, DeepLook, FootholdKind, GameStateV2, Incident, InstrumentKind, LookChange, LookTrigger, LookWhy, ModelVersion, SystemCtx, ToolFamily, TraitId } from '../types';
 import { safetyLabour } from '../departments/workfit';
 import { internalFleets } from '../departments/agents';
@@ -265,6 +266,7 @@ function concludeLook(s: GameStateV2, ctx: SystemCtx, l: DeepLook, v: ModelVersi
   const tampered = d >= DEEP_LOOK.minDepth && lookTamper(s, ctx, v, l.traits, l.aiShare, l.id) === 'uncaught';
   const r = d >= DEEP_LOOK.minDepth ? lookReadings(s, ctx, l, v, d, tampered) : { n: 0, kinds: [] as InstrumentKind[] };
   const f = r.n > 0 && !tampered ? honestFinds(s, ctx, l, v, done, r.kinds) : { footholds: 0, found: [] as BlindSpotId[] };
+  if (r.n > 0 && !tampered) noteHiddenGoal(s, ctx, v.id);
   l.engineers = 0;
   const end = { day: ctx.day, depth: Math.round(d * 1000) / 1000, readings: r.n, footholds: f.footholds, found: f.found, changes: lookChanges(s, l) };
   l.end = end;

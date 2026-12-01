@@ -5,7 +5,7 @@
 // is a separate policy (legal minimum by default, OD-8) with a per-incident override; fixing never closes it.
 import { LOCKDOWN_SLOWDOWN, addSafeguard, controlOn, isRestricted, labControlSetting, lockdownOnDep, removeSafeguard, setControl, setStaffControl, staffControlOn } from './safeguards';
 import { CRITICAL_TRAITS } from '../../../data/v2/traits';
-import type { DisclosurePolicy, GameStateV2, Incident, ModelVersion, ResponseKind, RLFamily, SystemCtx, TechniqueId, TraitId } from '../types';
+import type { GameStateV2, Incident, ModelVersion, ResponseKind, RLFamily, SystemCtx, TechniqueId, TraitId } from '../types';
 import { exploitFloor, queueSuiteWork, suiteExploitMap } from '../models/suites';
 import { flagNum, setFlag, versionById } from './common';
 import { measuredOom } from './oversight';
@@ -15,10 +15,7 @@ import { removeFoothold } from './footholdDetection';
 import { AGENT_USES } from '../../../data/v2/agents';
 import { agentVersion } from '../departments/agents';
 import { TRAIT_BY_ID } from '../../../data/v2/traits';
-import { reportingLaw } from '../../../data/v2/laws';
 import { alignOf } from './align';
-/** An incident's model, by name, for log lines (VOCAB §4: names, never ids). */
-const incModel = (s: GameStateV2, inc: Incident) => versionById(s, inc.versionId)?.name ?? 'a model';
 
 export const RESPONSE_INFO: Record<ResponseKind, { title: string; note: string }> = {
   patchSignal: { title: 'Harden environments', note: 'Red-teamers close loopholes in the training environments of one family, cutting what is left by 40% (down to a floor) on every later run that trains on it. Costs cash and engineer time.' },
@@ -163,7 +160,7 @@ export interface ResponseOpts { trait?: TraitId; techniqueId?: string; /** remov
 
 /**
  * Apply a response to a version (and optionally an incident). Returns an error string if it cannot apply, or if the
- * response is not one offered for the believed cause (SR-18). Disclosure is separate (disclosureStep).
+ * response is not one offered for the believed cause (SR-18). Disclosure is separate (safety/tell.ts).
  */
 export function applyResponse(s: GameStateV2, ctx: SystemCtx, kind: ResponseKind, versionId: string, incidentId?: string, opts: ResponseOpts = {}): string | undefined {
   if (kind === 'removeFoothold') return removeFoothold(s, ctx, opts.footholdId ?? '');
@@ -231,68 +228,13 @@ export function applyResponse(s: GameStateV2, ctx: SystemCtx, kind: ResponseKind
   }
   if (inc) {
     inc.responses.push(kind);
-    // SR-18: a fix resolves the incident's handling but never its disclosure: an incident with a public timer stays open
-    // until the timer ends or it is disclosed (the disclosure policy decides; a fix is not a quiet cover-up).
-    if (inc.status === 'open' && inc.publicTimerDays === undefined) inc.status = 'resolved';
+    // SR-18: a fix resolves the incident's handling but never its disclosure: an incident with a public timer or a legal
+    // report deadline stays open until the timer ends, the deadline passes or it is disclosed (a fix is not a quiet cover-up).
+    if (inc.status === 'open' && inc.publicTimerDays === undefined && inc.reportBy === undefined) inc.status = 'resolved';
   }
   ctx.log('company', `${RESPONSE_INFO[kind].title}: ${v.name}${inc ? ' (after an incident)' : ''}, ${TRAIT_BY_ID[trait]?.name ?? trait}.`, 2, inc?.id ?? v.id);
   return undefined;
 }
-
-// ───────────── SR-18: disclosure, a separate policy (OD-8: legal minimum by default) ─────────────
-
-export const DISCLOSURE_POLICIES: readonly DisclosurePolicy[] = ['legal', 'full', 'none'];
-export const DISCLOSURE_LABEL: Record<DisclosurePolicy, string> = { legal: 'Legal minimum', full: 'Full', none: 'None' };
-export const disclosurePolicy = (s: GameStateV2): DisclosurePolicy => s.player.safety.disclosure ?? 'legal';
-
-/** Must this incident be reported by law (statutoryDaily's rule: SB 53 / RAISE in force, not internal, severity ≥ 3)? */
-export function mustReport(s: GameStateV2, inc: Incident): boolean {
-  return reportingLaw(s) && inc.exposure !== 'internal' && inc.severity >= 3;
-}
-/** Will the lab disclose this incident: the per-incident override, else the policy (legal = only what must be reported). */
-export function willDisclose(s: GameStateV2, inc: Incident): boolean {
-  if (inc.disclose) return inc.disclose === 'yes';
-  const p = disclosurePolicy(s);
-  return p === 'full' ? inc.exposure !== 'internal' || inc.severity >= 3 : p === 'legal' ? mustReport(s, inc) : false;
-}
-/** Incidents whose disclosure is still to apply (a new incident is decided the day it appears; the override action applies at once). */
-const undecided = (inc: Incident) => inc.status === 'open';
-
-/** The per-incident override (player): 'yes' discloses now; 'no' withholds (a cover-up if it must be reported); 'policy' clears it. */
-export function setIncidentDisclosure(s: GameStateV2, ctx: SystemCtx, inc: Incident, choice: 'yes' | 'no' | 'policy'): string | undefined {
-  if (inc.status === 'disclosed' || inc.status === 'leaked') return 'Already public';
-  if (choice === 'policy') delete inc.disclose;
-  else inc.disclose = choice;
-  if (willDisclose(s, inc)) discloseIncident(s, ctx, inc);
-  else if (mustReport(s, inc) && inc.status !== 'covered') {
-    inc.status = 'covered';
-    ctx.log('company', `Incident on ${incModel(s, inc)} withheld: a cover-up under the incident-reporting laws (California, New York).`, 3, inc.id);
-  }
-  return undefined;
-}
-
-/** Disclose an incident: its public timer ends. */
-export function discloseIncident(s: GameStateV2, ctx: SystemCtx, inc: Incident): void {
-  inc.status = 'disclosed';
-  delete inc.publicTimerDays;
-  inc.public = { day: ctx.day, how: 'disclosed' };
-  ctx.log('company', `Incident on ${incModel(s, inc)} disclosed to government and evaluators.`, 2, inc.id);
-}
-
-/** Daily (incidents step): apply each undecided incident's disclosure. Disclose → discloseIncident. Not disclosing a
- *  must-report incident is the explicit cover-up (status 'covered': statutory fine, and ×3 if outsiders find it);
- *  not disclosing anything else lets its public timer run (it leaks at ×1.5 if outsiders find it first). */
-export function disclosureStep(s: GameStateV2, ctx: SystemCtx): void {
-  for (const inc of s.player.safety.incidents) {
-    if (!undecided(inc)) continue;
-    if (willDisclose(s, inc)) discloseIncident(s, ctx, inc);
-    else if (mustReport(s, inc)) {
-      inc.status = 'covered';
-      ctx.log('company', `Incident on ${incModel(s, inc)} not reported (${inc.disclose === 'no' ? 'you withheld it' : 'disclosure policy: none'}): a cover-up under the incident-reporting laws (California, New York).`, 3, inc.id);
-    }
-  }
-}
-
 
 /** The family the environment-fix response would harden, its exploitability now and its hardening floor: the response
  *  card's "diminishing fixes" readout (LIMITS response.hardenFloor). */

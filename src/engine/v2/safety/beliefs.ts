@@ -23,6 +23,11 @@ export function beliefHi(b: Pick<TraitBelief, 'est' | 'sd'> | undefined): number
   return clamp01((b?.est ?? 0) + 1.64 * (b?.sd ?? SD_MAX));
 }
 
+/** The lower end of a belief's 90% range, est − 1.64·sd (clamped): evidence on a trait is "above the line" when this is. */
+export function beliefLo(b: Pick<TraitBelief, 'est' | 'sd'> | undefined): number {
+  return clamp01((b?.est ?? 0) - 1.64 * (b?.sd ?? SD_MAX));
+}
+
 /** SPEC-HARM §2.9: each kind keeps 10 readings (bounded state); beyond that the least precise goes (the oldest of equals),
  *  so weekly low-coverage monitor readings do not push out a release evaluation. */
 export const BELIEF_CHANNEL_CAP = 10;

@@ -168,7 +168,7 @@ export function signCommitment(
   return c;
 }
 
-/** WS2's monitorability flag (obfuscation growth −50%, "Already pledged") lasts only while a live pledge card does. */
+/** WS2's monitorability flag ("Already pledged") lasts only while a live pledge card does. */
 function pledgeEnded(s: GameStateV2) {
   if (!hasCommitment(s, 'monitorabilityPledge')) s.player.safety.monitorabilityCommitment = false;
 }
@@ -197,17 +197,14 @@ export function keptShare(s: GameStateV2): number {
   return s.commitments.filter((c) => c.status === 'live' || c.status === 'kept').length / s.commitments.length;
 }
 
-/** Statutory floors (§3.9.4, research/17 §1.7): SB 53 15-day / RAISE 72-hour reporting. A covered-up incident
- *  under statute is a legal fine; checked daily by actorsDaily; the laws by date from data/v2/laws.ts. */
+/** Statutory floors (§3.9.4, research/17 §1.7): SB 53 15-day / RAISE 72-hour reporting. A covered-up must-report incident
+ *  (status 'covered' at its legal deadline, safety/tell.ts) is a legal fine; checked daily by actorsDaily. */
 export function statutoryDaily(s: GameStateV2, ctx: SystemCtx) {
   const st = lawsInForce(s);
-  if (!st.sb53 && !st.raise) return;
-  const hours = st.raise ? 72 : 360;
   for (const i of s.player.safety.incidents) {
-    if (i.exposure === 'internal' || i.severity < 3) continue;
-    const late = i.status === 'covered' || (i.status === 'open' && ctx.day - i.day > hours / 24);
+    if (i.reportBy === undefined || i.status !== 'covered') continue;
     const key = `stat:${i.id}`;
-    if (!late || s.flags[key]) continue;
+    if (s.flags[key]) continue;
     s.flags[key] = true;
     cash(s, ctx, st.raise ? -0.003 : -0.001, 'statutory fine', st.raise ? 'RAISE' : 'SB 53');
     ctx.log('gov', 'Regulators fine you for a late incident report.', 3);

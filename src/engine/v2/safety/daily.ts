@@ -20,7 +20,7 @@ import { rollEscape, rollSiteActs, tickTimers } from './incidents';
 import { markRead, safetyInputs } from './inputs';
 import { deepLooksStep } from './deepLooks';
 import { autoApplyPackages } from './packages';
-import { disclosureStep } from './responses';
+import { disclosureStep } from './tell';
 import { learnRealism } from './realism';
 import { readFinishedRuns, traitsDay } from './traits';
 import { validationStep } from './validation';

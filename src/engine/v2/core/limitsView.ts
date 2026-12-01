@@ -15,7 +15,6 @@ import { SECTORS } from '../../../data/v2/sectors';
 import { idleChips } from '../compute/forecast';
 import { idleTeams } from '../models/tree';
 import type { Deployment, GameStateV2 } from '../types';
-import { lawsInForce } from '../../../data/v2/laws';
 
 export interface SpeedLimitLine {
   id: 'speed.diffusion';
@@ -64,12 +63,6 @@ export function incidentBoardHit(s: GameStateV2): { raw: number; capped: number;
   return { raw, capped, cap: INCIDENT_BC_CAP_Q, mult, hit: capped * mult };
 }
 
-/** Why an incident's public timer is what it is (LIMITS incident.publicTimer). */
-export function publicTimerRules(s: GameStateV2): { sb53: boolean; raise: boolean; maxDays: number } {
-  const { sb53, raise } = lawsInForce(s);
-  return { sb53, raise, maxDays: raise ? 3 : sb53 ? 15 : 60 };
-}
-
 /** Spot rental headroom this quarter (LIMITS rent.spotCap). */
 export function spotRentalView(s: GameStateV2, want: number): { cap: number; used: number; left: number; get: number } {
   const cap = spotRentalCap(s);
@@ -107,7 +100,8 @@ export function demandModifiers(s: GameStateV2, d: Deployment): { label: string;
   return out;
 }
 
-export { DISCLOSURE_LABEL, DISCLOSURE_POLICIES, RESPONSE_INFO, disclosurePolicy, hardenLevel, mustReport, responseOptions, willDisclose } from '../safety/responses';
+export { RESPONSE_INFO, hardenLevel, responseOptions } from '../safety/responses';
+export { DISCLOSURE_LABEL, DISCLOSURE_POLICIES, disclosurePolicy, mustReport, tellControls, willDisclose } from '../safety/tell';
 export { bestMeasuredVersion } from '../models/labs';
 
 // ───────── Idle stocks (STRUCTURE R5 and §8 idle test) ─────────
