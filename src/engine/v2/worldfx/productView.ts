@@ -178,7 +178,7 @@ export interface FeatureLine {
 export interface FeatureView {
   kinds: FeatureKind[];
   lines: FeatureLine[];
-  /** Short effect for the card row ("skill ×2.0 ×3 tok"): the effects that act on this product. */
+  /** Short effect for the card row ("skill ×2.0 · serving cost ×3"): the widest effect that acts on this product. */
   short: string;
   /** Internal agents' work types it also applies to once built (names); empty = none. */
   internal: string[];
@@ -203,26 +203,26 @@ const mult = (x: number) => `×${Number.isInteger(x) ? x : x.toFixed(1)}`;
  *  serving.ts). Chat sells only to consumers, the other products only to sectors. */
 export function featureView(f: ProductToolDef, channel?: Deployment['channel']): FeatureView {
   const lines: FeatureLine[] = [];
-  const short: string[] = [];
+  let short = { w: -1, text: '' };
   const internal = new Set<WorkTypeId>();
   const chat = channel === 'consumer';
   const scoped = (w: WorkScope) => !channel || w === 'all' || w.some((x) => (x === 'CHAT' ? chat : !isWt(x) && !chat));
-  const push = (l: Omit<FeatureLine, 'here'>, here: boolean, sh: string) => {
+  const push = (l: Omit<FeatureLine, 'here'>, here: boolean, sh: string, weight: number) => {
     lines.push({ ...l, here });
-    if (here) short.push(sh);
+    if (here && weight > short.w) short = { w: weight, text: sh };
   };
   for (const fx of f.fx) {
     if (fx.kind === 'scaffold') {
-      push({ kind: 'scaffold', effect: `skill ×${(10 ** fx.dG).toFixed(2)} effective compute`, tokens: fx.tokens, where: scopeText(fx.work) }, scoped(fx.work), `skill ×${(10 ** fx.dG).toFixed(1)} ${mult(fx.tokens)} tok`);
+      push({ kind: 'scaffold', effect: `skill ×${(10 ** fx.dG).toFixed(2)} effective compute`, tokens: fx.tokens, where: scopeText(fx.work) }, scoped(fx.work), `skill ×${(10 ** fx.dG).toFixed(1)}${fx.tokens !== 1 ? ` · serving cost ${mult(fx.tokens)}` : ''}`, fx.dG);
       for (const x of internalOf(fx.work)) internal.add(x);
     } else if (fx.kind === 'horizon') {
-      push({ kind: 'horizon', effect: `horizon ${mult(fx.mult)}`, tokens: 1, where: scopeText(fx.work) }, scoped(fx.work), `${mult(fx.mult)} longer tasks`);
+      push({ kind: 'horizon', effect: `horizon ${mult(fx.mult)}`, tokens: 1, where: scopeText(fx.work) }, scoped(fx.work), `${mult(fx.mult)} longer tasks`, Math.log10(fx.mult));
       for (const x of internalOf(fx.work)) internal.add(x);
     } else {
       // RD-P07: a tool: Chat appeal in the users' app choice; in the sectors it lists, the tasks needing it (coverage).
       const need = `${Math.round(enablerNeed(fx.share) * 100)}%`;
-      if (fx.consumer) push({ kind: 'enabler', effect: `Chat appeal ×${(1 + fx.share).toFixed(2)}`, tokens: 1, where: 'Chat' }, !channel || chat, `appeal ×${(1 + fx.share).toFixed(2)}`);
-      if (fx.sectors?.length) push({ kind: 'enabler', effect: `does the ${need} of tasks that need it (coverage ×${(1 + fx.share).toFixed(2)} vs without)`, tokens: 1, where: fx.sectors.map((x) => SECTOR_SHORT[x] ?? x).join(', ') }, !channel || !chat, `+${need} of tasks`);
+      if (fx.consumer) push({ kind: 'enabler', effect: `Chat appeal ×${(1 + fx.share).toFixed(2)}`, tokens: 1, where: 'Chat' }, !channel || chat, `appeal ×${(1 + fx.share).toFixed(2)}`, fx.share);
+      if (fx.sectors?.length) push({ kind: 'enabler', effect: `does the ${need} of tasks that need it (coverage ×${(1 + fx.share).toFixed(2)} vs without)`, tokens: 1, where: fx.sectors.map((x) => SECTOR_SHORT[x] ?? x).join(', ') }, !channel || !chat, `+${need} of tasks`, fx.share);
     }
   }
   const kinds = [...new Set((lines.some((l) => l.here) ? lines.filter((l) => l.here) : lines).map((l) => l.kind))];
@@ -230,7 +230,7 @@ export function featureView(f: ProductToolDef, channel?: Deployment['channel']):
   const idleTW = featureUpkeepTW(f, false);
   // RD-A06 (DD-03): a feature acts only inside its product's offer; internal agents get tools (Company › Agents).
   void internal;
-  return { kinds, lines, short: short.join(' · '), internal: [], upkeepTW, idleTW };
+  return { kinds, lines, short: short.text, internal: [], upkeepTW, idleTW };
 }
 
 /** RD-P07 (DD-03), RF-P1: rivals and a tool: how many of the active rival labs (and China) have it, and the build time
