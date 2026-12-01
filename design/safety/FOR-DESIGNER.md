@@ -24,6 +24,7 @@ session. Presented as one page (with screenshots for UI) before `saf` merges to 
 | 13 | L8 | Automatic environment hardening triggers on reward-hacking or proxy-gaming incidents only (not on 'notices tests'), at most once per 90 days per family | the spec's table; avoids repeated passes on one environment | add TGAME to ENV_FIX.traits |
 | 14 | L10 | Withholding a found blind spot or hidden-goal evidence costs nothing (only incidents have legal clocks and cover-ups); the old 'keep it quiet' event that added a cover-up is gone | the spec's policy 'None: nothing'; a default policy shouldn't punish every player | let withheld items risk exposure later |
 | 16 | L3 | A change of restraint level, model or watcher reaches AI work and revenue one day later (safety writes its outputs once a day; everything else reads them) | safety as one unit with outputs as state (approved M13) | none needed |
+| 17 | L5 | When a framework rule triggers, the deployment's restraint level is raised automatically to the rule's minimum and your own pick is restored when no rule asks; with evaluator 'none', a Critical rule still orders independent evaluators | approved §3.4; prevents a deadlock where nothing can provide the required evidence | change a rule's minimum level or override |
 | 15 | L10 | The monitorability pledge is now only a public promise; it no longer halves how fast models learn to obfuscate their reasoning | approved §E: training physics shouldn't depend on a promise | none |
 | 2 | R5c | Negative research findings (e.g. 'control protocols underperform at high capability') no longer lower owned safeguards' strength; weak tools read weak in their own tests instead (SPEC-RESEARCH §2.12) | one machine: a result's strength is its own measured truth | R9 can turn such findings back into events |
 
@@ -32,6 +33,7 @@ session. Presented as one page (with screenshots for UI) before `saf` merges to 
 - 2026-12-01: CPU time over budget deferred (not part of this rework).
 
 ## For the calibration session (after the merge)
+- Framework (L5): when the misalignment or AI-R&D rule triggers, your AI staff go to Strict (slowdown ~7%) and training waits for a concluded deep look (C5) — training pauses will appear.
 - Restrain (restrain.png): a product at Standard pays ×0.91 capability for its misuse classifiers; Locked down cuts 75% of usage. Check the classifier cost against its source.
 - Monitor upkeep: every watched AI staff job now carries a flat engineer upkeep line (0.4 team-weeks/week), which leaves the small breakaway start short of engineers in its first quarter (decided in L14; see SAFETY-TASKS).
 - RefBot staffs 1 safety science team against 26 capability teams at day 900 (research-day900.png) — bot behaviour to fix in L14 before judging safety research pace.

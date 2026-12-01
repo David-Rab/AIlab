@@ -6,7 +6,7 @@
     ]
   },
   "cycles": {
-    "cycleFiles": 77,
+    "cycleFiles": 75,
     "mutualPairs": [
       "actors<->compute",
       "actors<->core",
@@ -69,7 +69,6 @@
       "src/engine/v2/actors/rivals.ts::labDaily": 28,
       "src/engine/v2/bots/ref.ts::competeRelease": 17,
       "src/engine/v2/bots/ref.ts::refPlay": 159,
-      "src/engine/v2/bots/safe.ts::act": 18,
       "src/engine/v2/compute/forecast.ts::computeForecast": 35,
       "src/engine/v2/compute/forecast.ts::siteBars": 16,
       "src/engine/v2/compute/market.ts::clearMarket": 39,
@@ -98,7 +97,7 @@
       "src/engine/v2/finance/runway.ts::cashFlows": 46,
       "src/engine/v2/models/deployments.ts::deploy": 20,
       "src/engine/v2/models/evals.ts::cb#7": 29,
-      "src/engine/v2/models/productOps.ts::editBlock": 27,
+      "src/engine/v2/models/productOps.ts::editBlock": 22,
       "src/engine/v2/models/research.ts::capEta": 18,
       "src/engine/v2/models/research.ts::completeAdoption": 36,
       "src/engine/v2/models/research.ts::flowSim": 17,
@@ -137,7 +136,7 @@
       "src/engine/v2/worldfx/sectors.ts::updateRegion": 19,
       "src/ui/v2/end/EndScreen.tsx::Why": 19,
       "src/ui/v2/kit.tsx::lineAmt": 17,
-      "src/ui/v2/panels/Agents.tsx::JobCard": 35,
+      "src/ui/v2/panels/Agents.tsx::JobCard": 28,
       "src/ui/v2/panels/Codex.tsx::codexEntries": 45,
       "src/ui/v2/panels/Compute.tsx::BuildCard": 22,
       "src/ui/v2/panels/Compute.tsx::OrderCard": 24,
@@ -165,11 +164,8 @@
       "src/ui/v2/panels/Research.tsx::NodeDrawer": 49,
       "src/ui/v2/panels/Runs.tsx::RunDrawer": 28,
       "src/ui/v2/panels/Runs.tsx::RunningNow": 19,
-      "src/ui/v2/panels/SafetyIncidents.tsx::IncidentLine": 19,
-      "src/ui/v2/panels/SafetyProductGuards.tsx::GuardPreview": 17,
       "src/ui/v2/panels/SafetyRisks.tsx::ActRowView": 16,
       "src/ui/v2/panels/SafetyRisks.tsx::SightTile": 18,
-      "src/ui/v2/panels/SafetySafeguards.tsx::GridCard": 20,
       "src/ui/v2/panels/Training.tsx::EffRow": 26,
       "src/ui/v2/panels/Training.tsx::LimitsStrip": 16,
       "src/ui/v2/panels/Training.tsx::NextRun": 26,
@@ -181,9 +177,9 @@
     }
   },
   "escapes": {
-    "asUnknownAs": 8,
+    "asUnknownAs": 7,
     "any": 0,
-    "nonNull": 228,
+    "nonNull": 211,
     "tsDirectives": 0
   }
 }
