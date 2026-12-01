@@ -304,7 +304,6 @@ function suspicionTrial(s: GameStateV2, f: Foothold, K: number, days: number) {
   const noMon = clone(s2);
   for (const u of Object.values(noMon.player.agents)) delete (u as { monitorId?: string }).monitorId;
   noMon.player.safety.items = {};
-  for (const tt of Object.values(noMon.player.safety.techniques)) tt.active = false;
   resetWorkContext(noMon);
   const tbn = suspicionRate(noMon, footholdsOf(noMon).find((x) => x.id === b.id)!);
   check(tb.monitors > 0 && tb.accounting === 0 && tbn.monitors < tb.monitors, 'suspicion: a backdoor shows only to the monitors, and less without monitors and tools (overseer gap × tool strength)', `${tb.monitors.toExponential(2)} → ${tbn.monitors.toExponential(2)}/day`);

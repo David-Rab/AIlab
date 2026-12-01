@@ -248,7 +248,7 @@ export function controlSettingPreviews(s: GameStateV2, versionId: string | undef
   const out: (SafeguardPreview & { setting: ControlChoice; locked?: string })[] = [];
   for (const k of ['off', 'defer10', 'defer20', 'resample'] as const) {
     const p = previewOn(s, k === cur ? s : withStaffControl(s, k), versionId, actId, `control.${k}`, k === 'off' ? 'Off' : CONTROL_SETTINGS[k].label, k === cur, { before: c0, after: k === 'off' ? 0 : staffControlH100e(s, k) });
-    if (p) out.push({ ...p, setting: k, ...(k === 'resample' && !s.player.safety.techniques['T-RESAMPLE']?.unlocked ? { locked: 'Needs Resample protocols (AI control research)' } : {}) });
+    if (p) out.push({ ...p, setting: k, ...(k === 'resample' && !s.player.safety.items['T-RESAMPLE'] ? { locked: 'Needs Resample protocols (AI control research)' } : {}) });
   }
   return out;
 }
@@ -271,7 +271,7 @@ export function monitorFundPreview(s: GameStateV2, versionId: string | undefined
  *  work). Same units and basis as the other previews. */
 export function lockdownPreview(s: GameStateV2, versionId: string | undefined, actId?: string): SafeguardPreview | undefined {
   const d = liveInternal(s);
-  if (!d || lockdownOnDep(d) || !s.player.safety.techniques['T-LOCK']?.unlocked) return undefined;
+  if (!d || lockdownOnDep(d) || !s.player.safety.items['T-LOCK']) return undefined;
   const deployments = s.player.deployments.map((x) => (x.id === d.id ? { ...x, guards: [...(x.guards ?? []), { kind: 'lockdown' as const, since: s.time.day }] } : x));
   return previewOn(s, { ...s, player: { ...s.player, deployments } }, versionId, actId, 'lockdown', 'Comms lockdown', false, { before: 0, after: 0 });
 }

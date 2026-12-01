@@ -18,6 +18,8 @@
 // crises (check: > 50 in all); 3 seeds in full.
 import { setControl } from '../../src/engine/v2/safety/safeguards';
 import { storeEndCheck } from '../../src/engine/v2/safety/control';
+import { unlockItem } from '../../src/engine/v2/safety/items';
+import { publishedStrength } from '../../src/data/v2/safetyItems';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { TRAIT_IDS, TRAIT_START } from '../../src/data/v2/traits';
@@ -272,13 +274,10 @@ const load = (i: number) => deserialize(fixtures[i]);
     alignOf(s, v.id).traitsTrue = bad ? { ...BAD } : { ...TRAIT_START };
     s.player.milestoneDays[6] = 0;
     if (contain) {
-      // §5.2 Cont = Contain(2000) + 0.2·[F32 verified gatekeeper] + 0.1·[AG10 e > 0.6 adopted].
+      // §5.2 Cont = Contain(2000) + the owned verified gatekeeper (0.2 at its published strength, 0.3 at 1.5 x).
       for (const d of s.player.deployments) if (d.channel === 'internal') setControl(d, true); for (const a of Object.values(s.player.agents)) a.control = true;
-      s.flags['ws2.gatekeeper'] = s.time.day;
-      const gate = s.player.safety.techniques['T-GATE'];
-      if (gate) Object.assign(gate, { unlocked: true, active: true, falseValidated: false });
-      s.player.safety.agendas.AG10.status = 'active';
-      s.hidden.agendaEfficacy.AG10 = 0.9;
+      unlockItem(s, 'T-GATE');
+      s.player.safety.items['T-GATE'].truth = 1.5 * publishedStrength('T-GATE');
     }
     // Lost on every seed: θ_w at its floor (a takeover); for a contested ASI at 0.9 x the exposure, so the containment share
     // 1 − θ_w/E (resolveAsi) is one the lab's control can cover.

@@ -7,6 +7,8 @@
 //   never from a roll; a lab with strong oversight and no footholds keeps control through ASI; difficulty shifts the
 //   threshold; the endings still resolve.
 import { setControl, controlOn } from '../../src/engine/v2/safety/safeguards';
+import { unlockItem } from '../../src/engine/v2/safety/items';
+import { SAFETY_ITEMS, publishedStrength } from '../../src/data/v2/safetyItems';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { CONTROL } from '../../src/data/v2/danger';
@@ -59,14 +61,14 @@ function plant(s: GameStateV2, kind: FootholdKind, v: ModelVersion, size: number
   s.player.safety.footholds.push(f);
   return f;
 }
-/** Strong oversight: the control layer on every internal deployment and every AG07 containment safeguard at full
- *  strength at any capability (efficacy 1, no decay). */
+/** Strong oversight: the control layer on every internal deployment and every AG07 containment safeguard owned at its full
+ *  data strength at any capability (truth = estimate = s0, built far above any model: no decay). */
 function strongOversight(s: GameStateV2) {
   for (const d of s.player.deployments) if (d.channel === 'internal') setControl(d, true); for (const a of Object.values(s.player.agents)) a.control = true;
-  s.hidden.agendaEfficacy.AG07 = 1;
-  for (const t of Object.values(s.player.safety.techniques)) {
-    if (t.agenda !== 'AG07') continue;
-    Object.assign(t, { unlocked: true, active: true, oHalf: 99 });
+  for (const d of SAFETY_ITEMS) {
+    if (d.kind !== 'safeguard' || d.programme !== 'AG07') continue;
+    unlockItem(s, d.id);
+    Object.assign(s.player.safety.items[d.id], { truth: d.s0, est: d.s0, built: { on: null, oom: 1e3 } });
   }
 }
 
@@ -331,11 +333,8 @@ for (const fx of ['day400.json', 'day900.json']) {
     asiContested: (s) => {
       s.player.milestoneDays[6] = 0;
       for (const d of s.player.deployments) if (d.channel === 'internal') setControl(d, true); for (const a of Object.values(s.player.agents)) a.control = true;
-      s.flags['ws2.gatekeeper'] = s.time.day;
-      const gate = s.player.safety.techniques['T-GATE'];
-      if (gate) Object.assign(gate, { unlocked: true, active: true });
-      s.player.safety.agendas.AG10.status = 'active';
-      s.hidden.agendaEfficacy.AG10 = 0.9;
+      unlockItem(s, 'T-GATE'); // a gatekeeper 1.5 x its published strength: the end check's full +0.3
+      s.player.safety.items['T-GATE'].truth = 1.5 * publishedStrength('T-GATE');
       // Exposure just over the tolerance (1.1 θ_w): a narrow loss that containment can hold.
       const scale = (1.1 * lossThreshold(s)) / Math.max(1e-9, storeEndCheck(s)[0].exposure);
       for (const x of s.player.models.versions) for (const id of TRAIT_IDS) if (id !== 'HONEST' && id !== 'CORRIG') alignOf(s, x.id).traitsTrue[id] = Math.min(1, alignOf(s, x.id).traitsTrue[id] * scale);

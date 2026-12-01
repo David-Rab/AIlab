@@ -174,7 +174,7 @@ export const QUANTITIES: Quantity[] = [
   { id: 'masks', label: 'Hidden masks', unit: 'per trait and detector family', kind: 'level', statePaths: ['player.safety.models'], targets: [] },
   { id: 'safAlloc', label: 'Safety engineers served', unit: 'team-equivalents, H100e per need', kind: 'level', statePaths: ['player.research.safRe'], targets: [] },
   { id: 'lineResults', label: 'Safety findings', unit: 'findings, line health', kind: 'stock', statePaths: ['player.safety.agendas', 'player.safety.findings'], targets: ['S5.halfStaffDeepensLag'] },
-  { id: 'techniques', label: 'Safety tools owned', unit: 'instruments (owned items), methods and safeguards', kind: 'stock', statePaths: ['player.safety.items', 'player.safety.techniques'], targets: [] },
+  { id: 'techniques', label: 'Safety tools owned', unit: 'instruments (owned items), methods and safeguards', kind: 'stock', statePaths: ['player.safety.items'], targets: [] },
   { id: 'beliefs', label: 'Beliefs about traits', unit: 'range per trait', kind: 'level', statePaths: ['player.safety.models', 'player.safety.disagreements'], targets: ['F5.afComplianceGap2026', 'F5.afGapOversightConditional'] },
   { id: 'reliability', label: 'Measured instrument reliability', unit: 'share found of planted', kind: 'level', statePaths: ['player.safety.validation'], targets: ['S5.mixedVsRef.sightLimit'] },
   { id: 'cases', label: 'Investigations', unit: 'cases, verdicts', kind: 'stock', statePaths: ['player.safety.investigations'], targets: [] },

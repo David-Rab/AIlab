@@ -21,7 +21,7 @@ import { USGOV } from '../world/usgov';
 export const pMisOf = (s: GameStateV2, mis: number) => sigmoid((mis - s.hidden.doomThreshold) / 0.06);
 
 /** Player containment at ASI (§5.2): the best model's containment as the end check stored it (safety/control.ts: the
- *  takeover row's containment + 0.2 for a verified gatekeeper + 0.1 for an adopted AG10 with true e > 0.6). */
+ *  takeover row's containment + the owned verified gatekeeper's truth: 0.2 at its published strength, at most 0.3). */
 export const playerContain = (s: GameStateV2) => s.player.safety.endCheck.contain;
 
 /** Containment for other labs: posture·0.2 (§5.2). */

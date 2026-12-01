@@ -79,8 +79,8 @@ const give = (s: GameStateV2, id: string, est: number, truth: number) => {
   adoptFinishedResults(s, ctx);
   adoptFinishedResults(s, ctx);
   const t = s.player.safety.items['T-PERSONA'];
-  check(!!t && t.version === 1 && t.truth === METHOD_MAX && t.est === 1.1 && s.player.safety.findings.length === f0 + 1 && ownedMethods(s).includes('T-PERSONA') && !s.player.safety.techniques['T-PERSONA'],
-    '(4) a method result is adopted once into an owned item (truth 2.7 clamped to METHOD_MAX), not into technique state', t ? `v${t.version} truth ${t.truth} est ${t.est}` : 'not adopted');
+  check(!!t && t.version === 1 && t.truth === METHOD_MAX && t.est === 1.1 && s.player.safety.findings.length === f0 + 1 && ownedMethods(s).includes('T-PERSONA'),
+    '(4) a method result is adopted once into an owned item (truth 2.7 clamped to METHOD_MAX)', t ? `v${t.version} truth ${t.truth} est ${t.est}` : 'not adopted');
   push(0.9, 0.95);
   adoptFinishedResults(s, ctx);
   const t2 = s.player.safety.items['T-PERSONA'];
