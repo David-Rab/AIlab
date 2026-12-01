@@ -22,10 +22,11 @@ import { gOfLevel, gV0, h50Growth, tierOfLevel } from '../core/capScale';
 import { measuredOom, versionOom } from './oversight';
 import { AG05_OVERSIGHT } from '../../../data/v2/oversight';
 import { H50_V0_MIN, WORK_TYPES } from '../../../data/v2/workTypes';
-import { adopted, believedEfficacy, clamp01, copyRec, labLevel, setFlag, trueEfficacy, versionById } from './common';
+import { adopted, clamp01, copyRec, labLevel, setFlag, versionById } from './common';
 import { coverageOf, debateCredit, familyOf, instrumentReads, instruments, ownedInstrument, programmeOf } from './instruments';
 import { SD_MAX, believedStackDetectionMap, eaCoef, eaSuppression, stackDetectionMap, withEvidence } from './detection';
-import { METHOD_MULT, methodMult, methodRemoval, methodUntested, usesMethod } from './methods';
+import { METHOD_MULT, methodItemStrength, methodMult, methodRemoval, methodUntested, ownedMethod, usesMethod } from './methods';
+import { PROGRAMMES } from '../../../data/v2/agendas';
 import { aiOversight, probeGoodhart, probeSteer, steerGrowth } from './ideas';
 import { routineWatch } from './acts';
 import { TRUTH, type SafetyView } from './safetyView';
@@ -250,18 +251,14 @@ export const ANTISCHEME_REMOVAL = 0.95;
 
 // ───────────────────────────── Player environment ─────────────────────────────
 
-function tech(s: GameStateV2, id: string) {
-  const t = s.player.safety.techniques[id];
-  return t && t.unlocked ? t : undefined;
-}
 function techActive(s: GameStateV2, id: string) {
-  const t = tech(s, id);
-  return !!t && t.active;
+  const t = s.player.safety.techniques[id];
+  return !!t && t.unlocked && t.active;
 }
 /** SR-14: a method is in a run only when the run's plan lists it (PostDesign.methods) and the lab owns it; staffing its
  *  research line switches nothing (SAF-04a). */
 function inRun(s: GameStateV2, post: PostDesign | undefined, id: string) {
-  return !!post && usesMethod(post, id) && !!tech(s, id);
+  return !!post && usesMethod(post, id) && !!ownedMethod(s, id);
 }
 
 /** Edge moderators the player controls (§3.5.4 table "Moderators"). Lineage patches come from flags. SR-15: a run
@@ -316,10 +313,12 @@ export function runMemoryOn(s: GameStateV2, run?: Pick<TrainingRun, 'recipe'>) {
 
 /** SR-14: AG18 methods that add to healing, and the cap of 1 + their count (the old line-multiplier cap 2.5) [D]. */
 const HEAL_METHODS = ['T-CONFESS'];
+/** The healing strength of the published Safety training: AG18's prior mean a/(a+b) (the old efficacy's mean), so the mean world is unchanged. */
+const HEAL_E0 = PROGRAMMES.find((p) => p.id === 'AG18')!.odds;
+/** R5b: healing reads the owned Safety training method (T-SPEC): its truth (true) or estimate (believed) × the published strength. */
 export function healRate(s: GameStateV2, post: PostDesign, view: EffView = 'true'): number {
   const n = HEAL_METHODS.filter((id) => inRun(s, post, id)).length;
-  const e = view === 'true' ? trueEfficacy(s, 'AG18') : believedEfficacy(s, 'AG18');
-  return healRateOf(e, n, post);
+  return healRateOf(HEAL_E0 * methodItemStrength(s, 'T-SPEC', view), n, post);
 }
 
 export const trueRunView = (s: GameStateV2, post: PostDesign | undefined, v?: AlignedVersion): RunView => ({
@@ -389,7 +388,7 @@ export function predictBeliefs(s: GameStateV2, prior: Record<TraitId, TraitBelie
   // only as a range (RF-S14: each method's own, narrowed by its validation): the prediction at both ends of it, and its
   // uniform spread (range ÷ √12) adds to the noise.
   const oomT = gT - gV0(s.hidden.timeline);
-  const untested = !!post && post.methods.some((m) => methodUntested(m, oomT) > 0 && !!s.player.safety.techniques[m]?.unlocked);
+  const untested = !!post && post.methods.some((m) => methodUntested(m, oomT) > 0 && !!ownedMethod(s, m));
   const nLo = untested ? stepTraits(est, envAt('hi')) : undefined;
   const nHi = untested ? stepTraits(est, envAt('lo')) : undefined;
   const out = {} as Record<TraitId, TraitBelief>;

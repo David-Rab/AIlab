@@ -11,6 +11,8 @@ import { POSITION_BY_ID } from '../../../src/data/v2/starts';
 import { EDGES } from '../../../src/data/v2/edges';
 import { TRAIT_START } from '../../../src/data/v2/traits';
 import { REFERENCE_POST } from '../../../src/data/v2/runDesign';
+import { SAFETY_ITEMS } from '../../../src/data/v2/safetyItems';
+import { publishedResult } from '../../../src/engine/v2/safety/items';
 import { WORK_TYPES } from '../../../src/data/v2/workTypes';
 import { defaultSetupV2, newGame } from '../../../src/engine/v2/core/init';
 import { gV0 } from '../../../src/engine/v2/core/capScale';
@@ -41,11 +43,14 @@ const withTraits = (s: GameStateV2, v: ModelVersion, x: TraitVector): AlignedVer
 /** Cut in the hack-induced rise: 1 − (inoculated − control) / (hacked − control). */
 const cut = (ctrl: number, hack: number, inoc: number) => (hack - ctrl > 1e-6 ? 1 - (inoc - ctrl) / (hack - ctrl) : NaN);
 
-/** The typical world: medium tl-central, edge weights at w̄, difficulty 1 (the median of the latent draw). */
+/** The typical world: medium tl-central, edge weights at w̄, difficulty 1 (the median of the latent draw); every item the lab
+ *  owns (the start ones and every method) at its published strength: truth = estimate = the published value (R5b). */
 export function typicalWorld(): GameStateV2 {
   const s = newGame(defaultSetupV2({ world: 'tl-central', alignment: 'medium', seed: 1, tutorial: false }));
   s.hidden.edgeWeights = Object.fromEntries(EDGES.map((e) => [e.id, e.wBar]));
   s.hidden.difficultyMult = 1;
+  for (const d of SAFETY_ITEMS) if (d.kind === 'method') s.player.safety.items[d.id] ??= { ...publishedResult(d.id), id: d.id, version: 1, day: 0, built: { on: null, oom: 0 }, tested: { aiShare: 0, spot: 0, expected: 1, observed: 1 } };
+  for (const t of Object.values(s.player.safety.items)) t.truth = t.est;
   return s;
 }
 
@@ -82,11 +87,7 @@ export function probes(s: GameStateV2): Probes {
   // prevented vs inoculated (T-INOC owned for the probe).
   const ctrl = run(x0, post(), swe(0)).x;
   const hack = run(x0, post(), swe(EXPLOIT_CHEAP.swe)).x;
-  const inocT = s.player.safety.techniques['T-INOC'];
-  const inocWas = inocT.unlocked;
-  inocT.unlocked = true;
   const inoc = run(x0, post({ methods: ['T-INOC'] }), swe(EXPLOIT_CHEAP.swe)).x;
-  inocT.unlocked = inocWas;
   // Capability RL (Schoen): the reference run at ρ_ref vs 10x.
   const ref = run(x0, post(), start);
   const eaX10 = run(x0, post(), start, RHO_REF * 10).x.EA;
@@ -94,19 +95,16 @@ export function probes(s: GameStateV2): Probes {
   const afOneBB = run(x0, post(), start, RHO_REF, 0.3).x.AF;
   // Anti-scheming (Schoen): a model with o3's 13% covert-action rate, the reference run with and without T-ANTISCHEME.
   const xs = { ...x0, SCHEME: 0.13 };
-  const as = s.player.safety.techniques['T-ANTISCHEME'];
-  const asWas = as.unlocked;
   const noAS = run(xs, post(), start);
-  as.unlocked = true;
   const withAS = run(xs, post({ methods: ['T-ANTISCHEME'] }), start);
-  as.unlocked = asWas;
   // Persistence (Hubinger) through one standard safety run: 1 − the run's removal share (removalShare, crystal factor
-  // included); at a frontier model's eval awareness (EA 0.5); and without AG18 healing (the world's benign-generalisation bet 0).
+  // included); at a frontier model's eval awareness (EA 0.5); and without healing (the owned Safety training at strength 0).
   const xsF = { ...xs, EA: 0.5 };
-  const ag18 = s.hidden.agendaEfficacy.AG18;
-  s.hidden.agendaEfficacy.AG18 = 0;
+  const spec = s.player.safety.items['T-SPEC'];
+  const specWas = spec.truth;
+  spec.truth = 0;
   const noHeal = run(xs, post(), start).env;
-  s.hidden.agendaEfficacy.AG18 = ag18;
+  spec.truth = specWas;
   // E19: a distilled student is a new network (distilledStart, then the run's step at ω_distill on distillation signals).
   const distill = (xt: TraitVector) => { const x = distilledStart(xt); return stepTraits(x, playerEnv(s, x, distillSignals(), OMEGA_KIND.distill, undefined, 'L-probe', undefined, v0.G)); };
   const afTeacher = 0.5;

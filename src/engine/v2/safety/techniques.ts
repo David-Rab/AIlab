@@ -1,7 +1,8 @@
-// Methods and safeguards on the old path (until R5b / R5c; instruments are owned items, safety/instruments.ts). A
+// Safeguards on the old path (until R5c; instruments and methods are owned items, safety/instruments.ts, methods.ts). A
 // safeguard's strength vs capability (V2-SPEC §3.5.6–3.5.7; model v3 E6): s0 · efficacy · D(gap), the gap = the
 // contained model's OOM above the model the safeguard was validated on at unlock (data/v2/oversight.ts DECAY_KAPPA).
 import { AGENDA_BY_ID } from '../../../data/v2/agendas';
+import { SAFETY_ITEM_BY_ID } from '../../../data/v2/safetyItems';
 import { TECHNIQUES, TECHNIQUE_BY_ID } from '../../../data/v2/techniques';
 import type { GameStateV2, TechniqueId, TechniqueState } from '../types';
 import { believedEfficacy, trueEfficacy } from './common';
@@ -31,11 +32,14 @@ export function techniqueFromDef(id: TechniqueId, unlocked: boolean): TechniqueS
   };
 }
 
-/** The catalog's methods and safeguards (detect rows are instruments: owned items); start-unlocked ones are unlocked
+/** Whether technique `id` is an owned item (an instrument or a method) rather than technique state. */
+export const isItemId = (id: TechniqueId): boolean => { const k = SAFETY_ITEM_BY_ID[id]?.kind; return k === 'instrument' || k === 'method'; };
+
+/** The catalog's safeguards and other fix rows (instruments and methods are owned items); start-unlocked ones are unlocked
  *  and (unless 'fix') active. */
 export function initialTechniques(): Record<TechniqueId, TechniqueState> {
   const out: Record<TechniqueId, TechniqueState> = {};
-  for (const d of TECHNIQUES) if (d.role !== 'detect') out[d.id] = techniqueFromDef(d.id, !!d.startUnlocked);
+  for (const d of TECHNIQUES) if (!isItemId(d.id)) out[d.id] = techniqueFromDef(d.id, !!d.startUnlocked);
   return out;
 }
 
@@ -43,10 +47,10 @@ export function techniqueRole(t: TechniqueState): 'detect' | 'fix' | 'contain' {
   return TECHNIQUE_BY_ID[t.id]?.role ?? 'detect';
 }
 
-/** Unlock a catalog method or safeguard (no-op if already unlocked; detect rows are instruments, owned items). Returns
- *  true if newly unlocked. */
+/** Unlock a catalog safeguard (no-op if already unlocked; instruments and methods are owned items). Returns true if newly
+ *  unlocked. */
 export function unlockTechnique(s: GameStateV2, id: TechniqueId): boolean {
-  if (TECHNIQUE_BY_ID[id]?.role === 'detect') return false;
+  if (isItemId(id)) return false;
   const t = s.player.safety.techniques[id] ?? (TECHNIQUE_BY_ID[id] ? techniqueFromDef(id, false) : undefined);
   if (!t || t.unlocked) return false;
   t.unlocked = true;

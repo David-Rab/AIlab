@@ -23,18 +23,20 @@ import { organismRealismOf } from '../world/hidden';
 import { safetyLabour } from '../departments/workfit';
 import { jobAiShare, jobRecord } from './workPackage';
 import { internalVersion } from '../models/labs';
-import type { GameStateV2, ModelVersion, OwnedItem, RngLike, SafetyDept, SystemCtx, TechniqueId, TechniqueState, ValidationJob } from '../types';
+import type { GameStateV2, ModelVersion, OwnedItem, RngLike, SafetyDept, SystemCtx, TechniqueId, ValidationJob } from '../types';
 import { clamp01, versionById } from './common';
 import { instrumentName, instrumentReads, instruments, ownedInstrument, programmeOf, reliability } from './instruments';
 import { measuredOom, versionOom } from './oversight';
-import { METHOD_BY_ID, methodUntested, ownedMethods, plantedRemoval } from './methods';
+import { METHOD_BY_ID, methodUntested, ownedMethod, ownedMethods, plantedRemoval } from './methods';
 import { safAllocation } from './lineProjects';
 import { disagreementsOn, setTrust, trustOf } from './disagreement';
 
-/** Whether a job's tool is owned: an owned instrument (an item) or (RF-S14) an owned method (a technique). */
-const owned = (s: GameStateV2, tool: TechniqueId) => (isMethod(tool) ? ownedMethods(s).includes(tool) : !!ownedInstrument(s, tool));
+/** The owned item a job's tool is: an owned instrument or (RF-S14) an owned method. */
+const ownedTool = (s: GameStateV2, tool: TechniqueId): OwnedItem | undefined => (isMethod(tool) ? ownedMethod(s, tool) : ownedInstrument(s, tool));
+/** Whether a job's tool is owned. */
+const owned = (s: GameStateV2, tool: TechniqueId) => !!ownedTool(s, tool);
 /** A tool's last measurement: an owned instrument's or (RF-S14) an owned method's. */
-const lastMeasured = (s: GameStateV2, tool: TechniqueId) => (isMethod(tool) ? s.player.safety.techniques[tool] : ownedInstrument(s, tool))?.measured;
+const lastMeasured = (s: GameStateV2, tool: TechniqueId) => ownedTool(s, tool)?.measured;
 
 export const initialValidation = (): NonNullable<SafetyDept['validation']> => ({ jobs: [], autoNew: true, lastModel: null });
 
@@ -66,7 +68,7 @@ export const validationDemand = (s: GameStateV2) => liveJobs(s).reduce((a, j) =>
 /** A job's compute need, in the line projects' need units (shared by need with them): VAL_COMPUTE_FRAC of a serious
  *  project's on the instrument's line. */
 export const jobComputeNeed = (s: GameStateV2, j: ValidationJob) => {
-  const ag = isMethod(j.tool) ? s.player.safety.techniques[j.tool]?.agenda : ownedInstrument(s, j.tool) && programmeOf({ id: j.tool });
+  const ag = ownedTool(s, j.tool) && programmeOf({ id: j.tool });
   return VAL_COMPUTE_FRAC * (ag ? AGENDA_BY_ID[ag as keyof typeof AGENDA_BY_ID]?.computeNeed ?? 0 : 0);
 };
 
@@ -146,7 +148,7 @@ export function completeValidation(s: GameStateV2, rng: RngLike, day: number, j:
   const v = versionById(s, j.model);
   if (!v) return;
   if (isMethod(j.tool)) {
-    const m = s.player.safety.techniques[j.tool];
+    const m = ownedMethod(s, j.tool);
     if (m) completeMethodValidation(s, rng, day, j, m, v);
     return;
   }
@@ -175,7 +177,7 @@ export function completeValidation(s: GameStateV2, rng: RngLike, day: number, j:
 /** RF-S14: finish a method's job: k of VAL_N planted cases removed. True share = the method's true removal at the model's
  *  true capability ÷ organism realism (plantedRecall, the one rule); the expected share (SR-22 job record, the AI-run
  *  sabotage path) is the believed removal at its measured level before this result, ÷ the believed r. */
-function completeMethodValidation(s: GameStateV2, rng: RngLike, day: number, j: ValidationJob, t: TechniqueState, v: ModelVersion): void {
+function completeMethodValidation(s: GameStateV2, rng: RngLike, day: number, j: ValidationJob, t: OwnedItem, v: ModelVersion): void {
   const human = humanRun(s, j);
   const prior = t.measured;
   t.measured = null;

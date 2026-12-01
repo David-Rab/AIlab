@@ -99,10 +99,11 @@ const versionPool = (n: TreeNodeDef): { r: number; n0: number } => ({ r: program
 const poolOf = (s: Pick<GameStateV2, 'hidden' | 'player'>, n: TreeNodeDef) => (n.followUp ? versionPool(n) : linePool(s, n));
 /** The published value of a safety project's effect, in its output kind's unit (SPEC-RESEARCH §2.2): instrument and safeguard
  *  s0 × the programme's prior mean (its odds a/(a+b), the old efficacy prior's mean, so the mean world is unchanged);
- *  method 1 (the published effect); unlock 1 (works as designed). A version project's prior is the line law (priorMean). */
+ *  method 1 (the published effect, publishedStrength); unlock 1 (works as designed). A version project's prior is the line
+ *  law (priorMean). */
 export function safetyPub(n: TreeNodeDef): number {
   const o = n.output;
-  if (!o || o.kind === 'unlock' || o.kind === 'method') return 1;
+  if (!o || o.kind === 'unlock') return 1;
   return publishedStrength(o.item);
 }
 
