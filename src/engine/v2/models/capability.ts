@@ -318,7 +318,7 @@ export function frontierGAt(s: GameStateV2, lab: LabId, day: Day): number | unde
  *  product, an NPC lab's public model), both stepped, so a lead or a gap compares like with like; the labs' unreleased
  *  internal models enter no readout. Read from the weekly series.GP (record.ts) along the line's corners (as above, in G),
  *  linearly interpolated; today's public G closes the line when it is newer than the last sample. LeadTrack, RiskMap,
- *  trueLeadDays, intel and China's readouts read it.
+ *  intel and China's readouts read it.
  *  `follower` is a lab (its public G) or a G value (e.g. a released model).
  *  - Follower ahead of the leader (a lab): the lag the other way, negated: lagDays(f, l) = −lagDays(l, f). Level: 0.
  *  - Follower a G value above the leader's public G: −(gap ÷ the leader's frontier-G slope), i.e. how long until the
@@ -326,16 +326,17 @@ export function frontierGAt(s: GameStateV2, lab: LabId, day: Day): number | unde
  *  - History too short (the follower is below the leader's first sample, the first weeks of a game): the days since that
  *    sample plus the gap to it at the stated pre-game pace PRE_GAME_G_PER_YEAR (OOM/yr), the rate the start gaps in
  *    months are converted at (rivals.ts initialRival, core/init.ts), i.e. the leader's pre-history slope.
- *  - No record at all for the leader: the gap at the pre-game rate. A lab with no public model yet: 0. */
-export function lagDays(s: GameStateV2, follower: LabId | number, leader: LabId): number {
+ *  - No record at all for the leader: the gap at the pre-game rate.
+ *  Undefined when either lab has no public model yet: it is out of the comparison, neither level nor ahead nor behind. */
+export function lagDays(s: GameStateV2, follower: LabId | number, leader: LabId): number | undefined {
   const gL = publicG(s, leader);
   if (typeof follower === 'string') {
     if (follower === leader) return 0;
     const gF = publicG(s, follower);
-    if (!Number.isFinite(gF) || !Number.isFinite(gL)) return 0;
+    if (!Number.isFinite(gF) || !Number.isFinite(gL)) return undefined;
     return gL >= gF ? daysSinceG(s, leader, gF, gL) : -daysSinceG(s, follower, gL, gF);
   }
-  if (!Number.isFinite(follower) || !Number.isFinite(gL)) return 0;
+  if (!Number.isFinite(follower) || !Number.isFinite(gL)) return undefined;
   if (follower <= gL) return daysSinceG(s, leader, follower, gL);
   return -((follower - gL) / Math.max(0.06, frontierGPerYear(s, leader))) * 365;
 }
@@ -392,11 +393,6 @@ export function frontierGPerYear(s: GameStateV2, lab: LabId, windowDays = Infini
   const rise = xs.length ? top - xs[0] : 0;
   if (xs.length >= 2 && span > 0 && rise > 0) return (rise / span) * 365;
   return PRE_GAME_G_PER_YEAR;
-}
-
-/** Days a lab's latest public model lags the player's (positive = player ahead): lagDays(other, player). */
-export function trueLeadDays(s: GameStateV2, other: LabId): number {
-  return lagDays(s, other, PLAYER_ID);
 }
 
 // ───────────────────────────── milestones (§3.1.6) ─────────────────────────────

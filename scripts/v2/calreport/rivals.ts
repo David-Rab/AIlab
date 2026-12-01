@@ -22,7 +22,7 @@ export const area = 'rivals';
 
 const ME = [fileURLToPath(import.meta.url)];
 /** Lead of lab a over lab b in days (the lead clock). */
-const leadBetween = (s: GameStateV2, a: LabId, b: LabId): number => lagDays(s, b, a);
+const leadBetween = (s: GameStateV2, a: LabId, b: LabId): number => lagDays(s, b, a) ?? NaN; // NaN: a side has no public model
 const capSeeds = (dflt: number) => Math.min(dflt, Number(process.env.CALREPORT_SEEDS ?? dflt));
 
 /** Rival gaps at start in months over the fixture seed and `n` seeds (classic setup): every rival of every world. */

@@ -1,6 +1,6 @@
 // Five-axis scores and verdict (V2-SPEC §5.3). Owner: WS4. Non-judgemental: the verdict is for bots and statistics only.
 import { clamp } from '../../rng';
-import { publicG, otherLabs } from '../models/labs';
+import { hasPublicModel, publicG, otherLabs } from '../models/labs';
 import type { EndingV2, GameStateV2, LabId, PowerOutcome } from '../types';
 import { lagDays } from '../models/capability';
 import { pMisOf, projectedMisAtAsi } from './epilogue';
@@ -37,13 +37,14 @@ const PROSPERITY_POWER: Record<PowerOutcome, number> = { democratic: 10, treaty:
 export function epilogueSurvival(s: GameStateV2): number {
   const ids: LabId[] = [...otherLabs(s).filter((r) => r.core.status === 'active').map((r) => r.core.id)];
   if (s.player.status === 'active') ids.push('player');
-  if (!ids.length) return 50;
-  let leader = ids[0];
-  for (const id of ids) if (publicG(s, id) > publicG(s, leader)) leader = id;
+  const withModel = ids.filter((id) => hasPublicModel(s, id));
+  if (!withModel.length) return 50; // no public model anywhere: nothing to weigh
+  let leader = withModel[0];
+  for (const id of withModel) if (publicG(s, id) > publicG(s, leader)) leader = id;
   let wsum = 0;
   let acc = 0;
-  for (const id of ids) {
-    const behind = Math.max(0, lagDays(s, id, leader));
+  for (const id of withModel) { // a lab with no public model is out of the comparison
+    const behind = Math.max(0, lagDays(s, id, leader) ?? 0);
     const w = Math.exp(-behind / 180);
     wsum += w;
     acc += w * pMisOf(s, projectedMisAtAsi(s, id).mis);
@@ -109,7 +110,8 @@ export function scoreTerms(s: GameStateV2, id: EndingV2['id'], power: PowerOutco
   }
   // Geopolitics
   const leadChina = s.china.lab.core.status === 'active' ? lagDays(s, 'china', 'player') : 180;
-  const geopolitics: ScoreTerm[] = [{ label: 'Starting point', value: 50 }, { label: leadChina >= 0 ? 'Lead over China' : 'Behind China', value: clamp(leadChina / 6, -30, 30) }];
+  const geopolitics: ScoreTerm[] = [{ label: 'Starting point', value: 50 }];
+  if (leadChina !== undefined) geopolitics.push({ label: leadChina >= 0 ? 'Lead over China' : 'Behind China', value: clamp(leadChina / 6, -30, 30) });
   if (s.market.taiwanEver) geopolitics.push({ label: 'Taiwan crisis', value: -15 });
   return { survival, freedom, prosperity, company, geopolitics };
 }

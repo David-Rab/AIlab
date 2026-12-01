@@ -2,7 +2,7 @@
 // What the player knows of a lab is its public values (npc/public.ts: true x a log-normal error, redrawn when reported)
 // and the exact public facts (products, tools, disclosed incidents). Nobody sees a misalignment estimate (principle 4).
 import { clamp, sigmoid } from '../../rng';
-import { activeRivals, hasPublicModel, internalVersion, PLAYER_ID } from '../models/labs';
+import { activeRivals, internalVersion } from '../models/labs';
 import { lossOfControlRisk } from '../safety/lossRisk';
 import type { GameStateV2, LabId, RivalLab, RiskSource } from '../types';
 import { lagDays } from '../models/capability';
@@ -23,10 +23,11 @@ export interface Lead { est: number; sd: number }
  *  public models, so there is nothing to compare. */
 export function leadDays(s: GameStateV2, other: LabId): Lead | undefined {
   const r = other === 'china' ? s.china.lab : s.rivals.find((x) => x.core.id === other);
-  if (!r || r.core.status !== 'active' || !hasPublicModel(s, other) || !hasPublicModel(s, PLAYER_ID)) return undefined;
+  const lag = lagDays(s, other, 'player');
+  if (!r || r.core.status !== 'active' || lag === undefined) return undefined;
   const sd = Math.round(sigmaOf(r.core.id, 'monthsBehind') * DAYS_PER_MONTH);
-  if (!r.npc) return { est: Math.round(lagDays(s, other, 'player')), sd };
-  return { est: Math.round(lagDays(s, other, 'player') - r.npc.d + publicOf(s, r).lagDays), sd };
+  if (!r.npc) return { est: Math.round(lag), sd };
+  return { est: Math.round(lag - r.npc.d + publicOf(s, r).lagDays), sd };
 }
 
 /** Every active lab (US rivals, then China) the player has a lead estimate on, with it. */

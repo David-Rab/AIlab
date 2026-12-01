@@ -8,7 +8,6 @@ import { sightLimitPoint } from '../safety/sightLimit';
 import { levelOfOom, oomOfLevel } from '../safety/oversight';
 import { strengthBelieved } from '../safety/techniques';
 import { planRun, type LaunchRunParams } from '../models/runs';
-import { knownLeads, leadDays } from '../actors/intel';
 import type { DecisionSnapshot, GameStateV2, HiddenWorld, SignalId, TraitId } from '../types';
 
 export { production, responseCurves, RESPONSE_SCALES } from '../production/readout';
@@ -95,14 +94,10 @@ export function selectHidden(s: GameStateV2): HiddenWorld {
 /** Snapshot stored with each decision for the end-screen causal replay (§5.4). Mixes truth: engine use only. */
 export function decisionSnapshot(s: GameStateV2): DecisionSnapshot {
   const v = internalVersion(s);
-  const rivals = knownLeads(s).filter((l) => l.lab.core.kind !== 'china');
-  const leadRival = rivals.length ? Math.min(...rivals.map((l) => l.est)) : 0;
   return {
     L: v?.evals.measuredL ?? bestLg(s, PLAYER_ID),
     U: sightLimitPoint(s),
     cash: s.player.finance.cash,
-    leadRival,
-    leadChina: leadDays(s, 'china')?.est ?? 0,
     misTrue: v ? misalignment(v.traitsTrue, v.uModes) : 0,
   };
 }

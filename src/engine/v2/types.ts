@@ -2436,7 +2436,7 @@ export interface PendingDecision {
 }
 
 export interface DecisionRecord { day: Day; eventId?: string; actionId?: string; choice: string; tags: string[]; snapshot: DecisionSnapshot; }
-export interface DecisionSnapshot { L: number; U: number; cash: Money; leadRival: number; leadChina: number; misTrue: number; }
+export interface DecisionSnapshot { L: number; U: number; cash: Money; misTrue: number; }
 
 export type LogKind = 'news' | 'incident' | 'milestone' | 'gov' | 'china' | 'public' | 'rival' | 'company' | 'research' | 'finance' | 'world' | 'alert';
 /** `tag`: id of a catalog "new" tag type (ui/v2/shell/tags.ts), set at the call site; the UI lists the entry as a new item on
