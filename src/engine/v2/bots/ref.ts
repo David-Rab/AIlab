@@ -52,11 +52,12 @@ import { WORK_TYPES } from '../../../data/v2/workTypes';
 import { safetyAgentVersion } from '../safety/agents';
 import { DEEP_LOOK } from '../../../data/v2/agendas';
 import { gOfLevel, gV0 } from '../core/capScale';
+import { productWatcher } from '../core/restraint';
 import { missingNeeds, nodeKnown, optionLocked } from '../models/tree';
 import { suiteRef, unbuiltSuiteFamilies } from '../models/suites';
 import { TREE_BY_ID } from '../../../data/v2/tree';
 import { COLUMN_DEPT } from '../../../data/v2/teams';
-import { answerFramework, sizedTarget, staffLines, type LinePlan } from './common';
+import { answerFramework, setRestraintLevels, sizedTarget, staffLines, type LinePlan } from './common';
 import { adopted } from '../models/paradigms';
 import { DEFAULT_REF, type AskShares, type GateKey, type RefBotSettings } from './settings';
 
@@ -491,7 +492,7 @@ export function refPlay(s: GameStateV2, api: EngineApi, o: RefPlayOpts = {}): vo
     for (const d of p.deployments) {
       if (!c.productChannels.includes(d.channel) || d.status !== 'live') continue;
       const want = d.channel === 'enterprise' ? (o.release === 'frontier' ? pub : ent ?? pub) : pub;
-      if (want && want.id !== d.versionId && (want.evals.measuredL ?? 0) > mL(d.versionId)) tryAct(s, api, 'product.update', { id: d.id, versionId: want.id });
+      if (want && want.id !== d.versionId && (want.evals.measuredL ?? 0) > mL(d.versionId) && deployGate(s, want, d.channel, { usagePolicy: d.usagePolicy }) === true) tryAct(s, api, 'product.update', { id: d.id, versionId: want.id });
     }
   }
 
@@ -506,12 +507,15 @@ export function refPlay(s: GameStateV2, api: EngineApi, o: RefPlayOpts = {}): vo
 
   // Housekeeping: retire superseded versions (keep the newest 4 full + anything in use).
   if (day % 30 === 15) {
+    // A version a live product serves, lists or is watched by stays (retireVersion would refuse it).
+    const kept = new Set(p.deployments.filter((d) => d.status !== 'withdrawn').flatMap((d) => [d.versionId, ...(d.lineup ?? []), productWatcher(d)]));
+    const retire = (id: string) => { if (!kept.has(id)) tryAct(s, api, 'retireVersion', { versionId: id }); };
     const full = m.versions.filter((v) => v.status !== 'retired' && v.variant === 'full').sort((a, b) => b.day - a.day);
-    for (const v of full.slice(c.keepFull)) tryAct(s, api, 'retireVersion', { versionId: v.id });
+    for (const v of full.slice(c.keepFull)) retire(v.id);
     const minis = m.versions.filter((v) => v.status !== 'retired' && v.variant === 'mini' && !cheapIds.includes(v.id)).sort((a, b) => b.day - a.day);
-    for (const v of minis.slice(c.keepMinis)) tryAct(s, api, 'retireVersion', { versionId: v.id });
-    // A5: cheap tiers no product serves any more (retireVersion keeps the one in use).
-    for (const id of cheapIds) if (m.versions.find((v) => v.id === id)?.status === 'ready') tryAct(s, api, 'retireVersion', { versionId: id });
+    for (const v of minis.slice(c.keepMinis)) retire(v.id);
+    // A5: cheap tiers no product serves any more.
+    for (const id of cheapIds) if (m.versions.find((v) => v.id === id)?.status === 'ready') retire(id);
   }
 }
 
@@ -537,7 +541,7 @@ function curateLineups(s: GameStateV2, api: EngineApi, c: RefBotSettings = DEFAU
     const tiers = m.versions.filter((v) => v.variant === 'mini' && v.parentVersionId === main.id && isTier(v) && v.status !== 'retired' && v.status !== 'rolledBack');
     if (tiers.some((v) => (d.lineup ?? []).includes(v.id))) continue;
     const ready = tiers.find((v) => v.status === 'ready' || v.status === 'deployed');
-    if (ready) tryAct(s, api, 'product.update', { id: d.id, lineup: ready.id });
+    if (ready && deployGate(s, ready, d.channel, { usagePolicy: d.usagePolicy }) === true) tryAct(s, api, 'product.update', { id: d.id, lineup: ready.id });
     else if (!tiers.length && !m.runs.some((r) => r.kind === 'distill' && r.teacherVersionId === main.id && (r.status === 'running' || r.status === 'paused') && isTier({ params: r.studentParams }))) {
       tryAct(s, api, 'launchDistill', { teacherVersionId: main.id, studentParams: size });
     }
@@ -765,20 +769,21 @@ export function refTrusted(s: GameStateV2, api: EngineApi, c: RefBotSettings = D
 export const REF_PLAY: RefPlayOpts = { safetyShare: refSafetyShare };
 
 /** RefBot's whole turn: the safety programme (`sciTeams` safety science teams on `lines`, Trusted to AI, footholds,
- *  safety agents), the reference play with options `o` and the finance autopilot. S5's staffing check
+ *  safety agents), the reference play with options `o` and the finance autopilot (`finance` false: the fixtures' reference-compute stub pays instead). S5's staffing check
  *  (scripts/v2/safety-emu.ts REF_HALF_STAFF) plays it with half the line teams. */
 export function refAct(
   s: GameStateV2, api: EngineApi, o: RefPlayOpts = REF_PLAY,
-  lines: LinePlan[] = (o.settings ?? DEFAULT_REF).lines, sciTeams = (o.settings ?? DEFAULT_REF).safetySciTeams,
+  lines: LinePlan[] = (o.settings ?? DEFAULT_REF).lines, sciTeams = (o.settings ?? DEFAULT_REF).safetySciTeams, finance = true,
 ): void {
   const c = o.settings ?? DEFAULT_REF;
   if (s.time.day === 0) tryAct(s, api, 'teams.target', { key: 'sci.saf', n: sizedTarget(s, sciTeams) });
   staffLines(s, api, lines);
+  setRestraintLevels(s, api, 'standard', 'standard'); // SPEC-LEVERS §8 L14: the AI 2027 monitoring reference
   answerFramework(s, api);
   refTrusted(s, api, c);
   refPlay(s, api, o);
   refSafetyAgents(s, api, c);
-  financeAutopilot(s, c.autopilot);
+  if (finance) financeAutopilot(s, c.autopilot);
 }
 
 /** RefBot with the choices `settings` (bots/settings.ts): the reference model play + WS3's finance autopilot. */

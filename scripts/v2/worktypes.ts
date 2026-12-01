@@ -208,7 +208,6 @@ const mk = (seed = 21, world: 'tl-central' | 'tl-fast' = 'tl-central'): GameStat
     rows.push(`${start} ${cap.toFixed(1)} − ${up.toFixed(1)} tw/wk → ${spare.toFixed(1)} vs setup ${setup.toFixed(2)}`);
   }
   const label = 'engineering: every start type carries its upkeep plus a base run setup in its first quarter';
-  KNOWN[label] = 'OPEN.md § Safety: monitor upkeep of the automatic watchers (L2) leaves the breakaway start with negative engineering headroom in its first quarter (upkeep 1.4 vs capacity 1.0 tw/wk)';
   check(ok, label, rows.join('; '));
 }
 

@@ -4,7 +4,7 @@
 // as other workstreams add actions and events. All bots share WS1's reference model cadence (`refPlay`) and WS3's
 // finance autopilot with their own options.
 import { ACTION_BY_ID, EVENT_BY_ID } from '../core/registry';
-import type { AgendaId, EngineApi, GameStateV2, PendingDecision } from '../types';
+import type { AgendaId, EngineApi, GameStateV2, PendingDecision, RestraintLevel } from '../types';
 import { DEFAULT_TEAMS_WANTED } from '../../../data/v2/research';
 import { positionOf } from '../../../data/v2/starts';
 import { lineNodeId } from '../../../data/v2/tree';
@@ -101,6 +101,18 @@ export function answerFramework(s: GameStateV2, api: EngineApi) {
   for (const h of s.player.safety.framework?.holds ?? []) {
     if (h.target === 'training') tryAct(s, api, 'safety.frameworkOverride', { ruleId: h.ruleId, versionId: h.versionId });
   }
+}
+
+/** A bot's restraint levels (SPEC-LEVERS §3): the AI staff at `staff`, every live product at `products`, through the player's
+ *  `safety.restraint` action. A deployment the framework holds above the bot's pick (a triggered rule's minimum) is left to the
+ *  framework, which restores the pick when no rule asks. Run on day 0 and every 15 days (new products start at Standard). */
+export function setRestraintLevels(s: GameStateV2, api: EngineApi, staff: RestraintLevel, products: RestraintLevel) {
+  if (!every(s, 15)) return;
+  const pick = (deploymentId: string, now: { level: RestraintLevel; chosen?: unknown } | undefined, level: RestraintLevel) => {
+    if (now?.chosen === undefined && (now?.level ?? 'standard') !== level) tryAct(s, api, 'safety.restraint', { deploymentId, level });
+  };
+  pick('staff', s.player.safety.staff, staff);
+  for (const d of s.player.deployments) if (d.status === 'live' && d.channel !== 'internal' && d.channel !== 'open') pick(d.id, d.restraint, products);
 }
 
 /** Leader-start capabilities staff (data/v2/starts.ts leader teams: 6·100 + 21·50 + 14·20 = 1,930; L15, was 2,020). */

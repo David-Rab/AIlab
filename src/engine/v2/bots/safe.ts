@@ -8,7 +8,7 @@ import type { BotPolicy } from '../types';
 import { financeAutopilot, type AutopilotOpts } from '../finance/plan';
 import { runwayOf } from '../finance/runway';
 import { SCI_TEAMS_PER_STD } from '../../../data/v2/research';
-import { every, pickByTags, sizedTarget, staffLines, tryAct, type LinePlan } from './common';
+import { every, pickByTags, setRestraintLevels, sizedTarget, staffLines, tryAct, type LinePlan } from './common';
 import { REF_TREE, SAFE_TREE_EXTRA, refPlay, type RefPlayOpts } from './ref';
 
 /** R8: every line gets a team, the five major lines first (the safe recipe's: training-signal design, evals, applied
@@ -40,6 +40,7 @@ export const safeBot: BotPolicy = {
   act(s, api) {
     if (s.time.day === 0) tryAct(s, api, 'safety.frameworkEvals', { depth: 'deep', evaluator: 'government' });
     if (s.time.day === 0) tryAct(s, api, 'teams.target', { key: 'sci.saf', n: sizedTarget(s, SAFE_SCI_TEAMS) });
+    setRestraintLevels(s, api, 'strict', 'strict');
     staffLines(s, api, SAFE_LINES);
     refPlay(s, api, SAFE_PLAY);
     // Releases wait for the US government's external evaluation (the framework orders it itself when a version is ready); since R6 eval suites do not
