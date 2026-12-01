@@ -11,10 +11,9 @@
 import { AGENDA_IDS } from '../../src/data/v2/agendas';
 import { defaultSetupV2, newGame } from '../../src/engine/v2/core/init';
 import { act, makeCtx } from '../../src/engine/v2/core/loop';
-import { expectedObservation, familyDetection, familyPenalty, read, readingSigma, runtimeMonitoring, takeReading } from '../../src/engine/v2/safety/detection';
+import { expectedObservation, familyPenalty, kindBase, read, readingSigma, runtimeMonitoring, takeReading } from '../../src/engine/v2/safety/detection';
 import { safetyResearchSystem } from '../../src/engine/v2/safety/agendas';
 import { watchStrength } from '../../src/engine/v2/safety/acts';
-import { versionOom } from '../../src/engine/v2/safety/oversight';
 import { applyRunToTraits } from '../../src/engine/v2/safety/traits';
 import { TRAIT_BY_ID, TRAIT_IDS } from '../../src/data/v2/traits';
 import { fireFinding } from '../../src/engine/v2/safety/findings';
@@ -127,7 +126,7 @@ const pct = (x: number) => `${(x * 100).toFixed(0)}%`;
   alignOf(s, v.id).traitsTrue.SCHEME = 0.5;
   const rng = new Rng(99);
   const obs: number[] = [];
-  for (let i = 0; i < 4000; i++) obs.push(takeReading(s, rng, 1, v, 'SCHEME', 'BB', 1, 1, 'suite'));
+  for (let i = 0; i < 4000; i++) obs.push(takeReading(s, rng, 1, v, 'SCHEME', 'BB', { truth: 1, believed: 1 }, 1, 'suite'));
   const want = 0.5 * (1 - 0.8 * 0.4);
   check(Math.abs(mean(obs) - want) < 0.01, 'S3 mean BB observation of SCHEME ≈ true·(1 − 0.8·EA)', `${mean(obs).toFixed(3)} vs ${want.toFixed(3)}`);
   alignOf(s, v.id).traitsTrue.EA = 0.4;
@@ -318,7 +317,7 @@ const day900 = () => deserialize(readFileSync(join(FIXTURE_DIR, 'day900.json'), 
   const rm = read(s, rng, v, 'SCHEME', 'BB', 0.5, 1, 'monitor').sigma;
   check(Math.abs(r1 - 0.12 / 0.5) < 1e-12 && Math.abs(r4 - r1 / 2) < 1e-12 && Math.abs(rm - 2 * r1) < 1e-12, 'H8 σ = σ0·m_occ/(base·√depth): depth 4 halves it, a live monitor doubles it', `${r1} ${r4} ${rm}`);
   // Release evaluations: one reading per finished evaluation, from the log.
-  const traitBB = TRAIT_IDS.find((t) => familyDetection(s, v, t, 'BB', versionOom(s, v)) > 0.02);
+  const traitBB = TRAIT_IDS.find((t) => kindBase(s, v, t, 'BB').believed > 0.02);
   check(!!traitBB, 'H8 setup: an owned behavioural test reads some trait');
   const n = (src: string) => (alignOf(s, v.id).beliefs[traitBB!]?.evidence ?? []).filter((e) => e.source === src).length;
   const ctx = makeCtx(s);
@@ -336,12 +335,12 @@ const day900 = () => deserialize(readFileSync(join(FIXTURE_DIR, 'day900.json'), 
   const iv = internalVersion(s)!;
   const cov = watchStrength(s, iv);
   check(cov > 0.05, 'H8 setup: the internal fleet is watched', `${cov}`);
-  const trM = TRAIT_IDS.find((t) => TRAIT_BY_ID[t].layer !== 'P' && familyDetection(s, iv, t, 'WB', versionOom(s, iv)) > 0.05);
+  const trM = TRAIT_IDS.find((t) => TRAIT_BY_ID[t].layer !== 'P' && kindBase(s, iv, t, 'WB').believed > 0.05);
   if (trM) {
     runtimeMonitoring(s, ctx);
     const ev = [...(alignOf(s, iv.id).beliefs[trM]?.evidence ?? [])].reverse().find((e) => e.source === 'monitor/WB');
-    const want = readingSigma(familyDetection(s, iv, trM, 'WB', versionOom(s, iv)), cov, 'monitor');
-    check(!!ev && Math.abs(ev.noise - want) < 1e-3, 'H8 a monitor reading has depth = the watched coverage', `${ev?.noise} vs ${want}`);
+    const want = readingSigma(kindBase(s, iv, trM, 'WB').believed, cov, 'monitor');
+    check(!!ev && Math.abs(ev.noise - want) < 1e-3, 'H8 a monitor reading has depth = the watched coverage (stored σ at the believed reliability, H9)', `${ev?.noise} vs ${want}`);
   }
   // Latent reasoning: reasoning readers read 0 on that model (a known rule; no hidden λ2 since DL3).
   v.design = { ...v.design, cot: 'faithful' };

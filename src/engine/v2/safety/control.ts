@@ -133,7 +133,7 @@ function endCheckOf(s: GameStateV2, terms: ControlTerms[]): EndCheck {
   const sar = s.player.milestoneDays[4] !== undefined; // RD-L05: the SAR milestone predicate
   const rogue = sar ? footholdsOf(s).find((f) => f.kind === 'exfiltratedCopy' && isActive(f) && f.size >= CONTROL.copyActs && (copies.find((c) => c.id === f.id)?.exposure ?? 0) > theta) : undefined;
   const bonus = Math.min(GATE_CONTAIN_MAX, GATE_CONTAIN * gatekeeperRelative(s, false));
-  return { theta, rows, contain: rows.length ? clamp01(rows[0].contain + bonus) : 0, copies, rogue: rogue ? { versionId: rogue.versionId, day: rogue.day } : undefined };
+  return { theta, rows, contain: rows.length ? clamp01(rows[0].contain + bonus) : 0, copies, ...(rogue ? { rogue: { versionId: rogue.versionId, day: rogue.day } } : {}) }; // plain JSON: no undefined field
 }
 
 /** Store today's end check from the candidates' takeover rows (the daily step's last part; a check on a built state calls it

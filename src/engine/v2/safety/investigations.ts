@@ -17,7 +17,7 @@ import { BLIND_SPOT_BY_ID } from '../../../data/v2/blindSpots';
 import type { CaseChange, GameStateV2, Incident, Investigation, ModelVersion, OwnedItem, SystemCtx, ToolFamily, TraitId, BlindSpotId } from '../types';
 import { clamp01, flag, versionById } from './common';
 import { versionOom } from './oversight';
-import { combineTools, familyPenalty, takeReading, withEvidence } from './detection';
+import { combineTools, familyPenalty, kindBase, storeReading, takeReading } from './detection';
 import { coverageOf, familyOf, instrumentName, instrumentStrength, instruments, itemDef, ownedInstrument, programmeOf } from './instruments';
 import { discoverBlindSpot, isDiscovered, isFoundOn } from './blindSpots';
 import { caseThreat, safetySabotage } from './covert';
@@ -196,13 +196,12 @@ export function investigationsStep(s: GameStateV2, ctx: SystemCtx): void {
 /** RF-S12: the case's readings when it concludes (deep look, SPEC-HARM §2.8 occasion 3): one per instrument family on each
  *  target trait, at the family's combined reliability, depth = the share of the work done (engineer-days ÷ 30). */
 function caseReadings(s: GameStateV2, ctx: SystemCtx, inv: Investigation, v: ModelVersion): void {
-  const X = versionOom(s, v);
   const done = clamp01(inv.progress);
+  const tools = toolsOf(s, inv);
   for (const k of targetTraits(s, inv)) {
     for (const fam of ['BB', 'COT', 'WB', 'OR'] as ToolFamily[]) {
-      const items = toolsOf(s, inv).filter((t) => familyOf(t) === fam).map((t) => ({ agenda: programmeOf(t), d: coverageOf(t, k) * instrumentStrength(s, t, X, false) }));
-      const base = combineTools(items);
-      if (base * done > 0.05) {
+      const base = kindBase(s, v, k, fam, tools);
+      if (base.believed * done > 0.05) {
         takeReading(s, ctx.rng('safety'), ctx.day, v, k, fam, base, done, 'case');
         inv.readings = (inv.readings ?? 0) + 1;
       }
@@ -281,19 +280,11 @@ export function resolveInvestigation(s: GameStateV2, ctx: SystemCtx, inv: Invest
   if (outcome === 'confirmed') {
     const est = clamp01(x + rng.normal(0, 0.1 * (1 - c) + 0.02));
     detail.severityEst = Math.round(est * 100) / 100;
-    const b = alignOf(s, v.id).beliefs[k];
-    const sdC = Math.min(b?.sd ?? 0.35, 0.05 + 0.1 * (1 - c));
-    alignOf(s, v.id).beliefs[k] = { est, sd: sdC, clarity: 0, lastObsDay: ctx.day, evidence: withEvidence(b?.evidence, { day: ctx.day, source: 'case', reading: est, noise: sdC }) };
-    alignOf(s, v.id).beliefs[k].clarity = Math.max(0, 1 - alignOf(s, v.id).beliefs[k].sd / 0.35);
+    storeReading(s, v, k, { day: ctx.day, source: 'case', reading: est, noise: 0.05 + 0.1 * (1 - c), pHat: 1, sdP: 0 }); // a verdict: no penalty to de-bias
   } else if (outcome === 'benign' || outcome === 'falseAlarm') {
-    // The player is told it's nothing: belief pulled down (wrong if corrupted).
+    // The player is told it's nothing: a low verdict (wrong if corrupted).
     const b = alignOf(s, v.id).beliefs[k];
-    if (b) {
-      const est = Math.min(b.est, corrupted ? 0.05 : Math.max(0.02, x * 0.8));
-      const sd = Math.max(0.06, b.sd * 0.7);
-      alignOf(s, v.id).beliefs[k] = { est, sd, clarity: 0, lastObsDay: ctx.day, evidence: withEvidence(b.evidence, { day: ctx.day, source: 'case', reading: est, noise: sd }) };
-    }
-    if (alignOf(s, v.id).beliefs[k]) alignOf(s, v.id).beliefs[k].clarity = Math.max(0, 1 - alignOf(s, v.id).beliefs[k].sd / 0.35);
+    if (b) storeReading(s, v, k, { day: ctx.day, source: 'case', reading: Math.min(b.est, corrupted ? 0.05 : Math.max(0.02, x * 0.8)), noise: Math.max(0.06, b.sd * 0.7), pHat: 1, sdP: 0 });
     if (inc) inc.status = 'resolved';
   } else if (outcome === 'discovery' && spot) {
     detail.blindSpot = spot;

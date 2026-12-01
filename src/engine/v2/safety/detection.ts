@@ -1,17 +1,18 @@
-// Detection: observations, family penalties, belief updates, masks (V2-SPEC §3.5.6). Owner: WS2.
+// Detection: observations, family penalties, the believed penalty, masks (V2-SPEC §3.5.6). Owner: WS2.
 //
 // Truth → proxy. ONE reading rule (SPEC-HARM §2.8): o = x_true · penalty_family + N(0, σ), σ = σ0 · m_occ / (max(0.1,
-// base) · √depth), and beliefs update by the Gaussian rule. Three automatic occasions call it: release evaluations
-// (releaseReadings, from the finished-evaluations log), live monitors (runtimeMonitoring, depth = coverage) and deep
-// looks (cases: investigations.ts). Eval awareness, masks and blind spots bias the reading; the player only
-// ever sees beliefs (est ± sd), safety-eval rates and incidents.
+// base) · √depth). Three automatic occasions call it: release evaluations (releaseReadings, from the finished-evaluations
+// log), live monitors (runtimeMonitoring, depth = coverage) and deep looks (cases: investigations.ts). Eval awareness,
+// masks and blind spots bias the reading. Each reading is stored with what the player believes about it (σ from
+// the believed reliability, the believed penalty p̂ and its sd: penaltyBelief) and the belief is recomputed from its
+// evidence (safety/beliefs.ts, SPEC-HARM §2.9); the player only ever sees beliefs, safety-eval rates and incidents.
 import { AGENDA_BY_ID } from '../../../data/v2/agendas';
 import { TRAIT_BY_ID, TRAIT_IDS } from '../../../data/v2/traits';
-import type { BeliefEvidence, FinishedEval, GameStateV2, ModelVersion, OwnedItem, RngLike, SystemCtx, ToolFamily, TraitBelief, TraitId } from '../types';
+import type { BeliefEvidence, FinishedEval, GameStateV2, ModelVersion, OwnedItem, RngLike, SystemCtx, ToolFamily, TraitId } from '../types';
 import { clamp, clamp01, sigmoid, versionById } from './common';
 import { measuredOom, versionOom } from './oversight';
 import { oomOfLevel } from '../core/capScale';
-import { INSTRUMENT_KIND_OF_FAMILY, believedMask, coverageOf, familyOf, instrumentStrength, instruments, ownedInstrument, programmeOf, reliability } from './instruments';
+import { INSTRUMENT_KIND_OF_FAMILY, believedMask, believedMaskRelSd, coverageOf, familyOf, instrumentStrength, instruments, ownedInstrument, programmeOf, reliability } from './instruments';
 import { noteReading } from './disagreement';
 import { blindSpotFactor } from './blindSpots';
 import { alignOf, aligned, type AlignedVersion } from './align';
@@ -19,41 +20,7 @@ import { cotResist } from '../core/traitInputs';
 import { internalFleets } from '../departments/agents';
 import { routineWatch, watchStrength } from './acts';
 import { takesEaPenalty } from '../core/traitInputs';
-
-export const SD_MAX = 0.35;
-
-/** SR-06: a belief keeps its last 20 pieces of evidence (oldest first). */
-export const BELIEF_EVIDENCE_CAP = 20;
-/** "Unknown" (SAFETY-REDESIGN §2.2 concept 2): the 90% range (est ± 1.64·sd) is wider than 30 points. Derived, never
- *  stored. */
-export const UNKNOWN_RANGE = 0.3;
-export function beliefRange(b: Pick<TraitBelief, 'sd'> | undefined): number {
-  return 2 * 1.64 * (b?.sd ?? SD_MAX);
-}
-export function beliefUnknown(b: Pick<TraitBelief, 'sd'> | undefined): boolean {
-  return beliefRange(b) > UNKNOWN_RANGE;
-}
-/** RF-S1 (decision 4, "not knowing counts as risk"): the upper end of a belief's 90% range, est + 1.64·sd (clamped); no
- *  belief at all reads as 0 with the widest sd. The Safety framework's belief rule and the trusted rule read this. */
-export function beliefHi(b: Pick<TraitBelief, 'est' | 'sd'> | undefined): number {
-  return clamp01((b?.est ?? 0) + 1.64 * (b?.sd ?? SD_MAX));
-}
-const r3 = (x: number) => Math.round(x * 1000) / 1000;
-/** `list` with `e` appended: a new array capped at BELIEF_EVIDENCE_CAP (oldest dropped), numbers to 3 decimals. */
-export function withEvidence(list: readonly BeliefEvidence[] | undefined, e: BeliefEvidence): BeliefEvidence[] {
-  const out = (list ?? []).slice(-(BELIEF_EVIDENCE_CAP - 1));
-  out.push({ day: e.day, source: e.source, reading: r3(e.reading), noise: r3(e.noise) });
-  return out;
-}
-
-/** Gaussian belief update (§3.5.6): 1/sd'² = 1/sd² + 1/σ²; clarity = 1 − sd/0.35. SR-06: the reading o and its σ go on
- *  the belief's evidence list under `source`. */
-export function updateBelief(b: TraitBelief, o: number, sigma: number, day: number, source = 'obs'): TraitBelief {
-  const prec = 1 / (b.sd * b.sd) + 1 / (sigma * sigma);
-  const sd = Math.sqrt(1 / prec);
-  const est = clamp01(sd * sd * (b.est / (b.sd * b.sd) + o / (sigma * sigma)));
-  return { est, sd, clarity: Math.max(0, 1 - sd / SD_MAX), lastObsDay: day, evidence: withEvidence(b.evidence, { day, source, reading: o, noise: sigma }) };
-}
+import { P_HAT_MIN, SD_MAX, priorBelief, withReading } from './beliefs';
 
 /** CoT controllability at x OOM of effective compute above V0: ctl(x) = 0.8·σ((x − 1.0)/0.3) (anchors 1.7% → 16% →
  *  61%, R14 §1.6A). RD-L05: was 0.8·σ((L − 7)/0.6) in display levels; L 7 = 1.0 OOM above V0 on ai2027 and 0.6 levels
@@ -124,6 +91,37 @@ export function believedPenaltyParts(s: GameStateV2, v: AlignedVersion, trait: T
 export function believedPenalty(s: GameStateV2, v: AlignedVersion, trait: TraitId, family: ToolFamily, L: number): number {
   const p = believedPenaltyParts(s, v, trait, family, oomOfLevel(s.hidden.timeline, L));
   return Math.max(0, p.tests * p.legible * (1 - p.mask));
+}
+
+/** The believed eval-awareness factor of behavioural tests on `trait` at a believed (unsuppressed) eval awareness `ea`. */
+export type TestsFactor = (ea: number) => number;
+const testsFactor = (s: GameStateV2, trait: TraitId): TestsFactor => (ea) => (takesEaPenalty(trait) ? Math.max(0, 1 - eaCoef(s) * ea * (1 - eaSuppression(s))) : 1);
+
+/**
+ * SPEC-HARM §2.9: the believed penalty p̂ of a reading through `family` on `trait` of v at x OOM (believedPenaltyParts)
+ * and its sd from what the player does not know about it: the eval-awareness factor at the ends of the EA belief's ±1 sd
+ * (behavioural tests), legibility at the ends of the OBF belief's ±1 sd (reasoning reading), and the spread of the lab's
+ * own masks (believedMaskRelSd); relative errors add in quadrature. `tests`: the tests' awareness factor (an alignment
+ * eval's own confound). Belief view only.
+ */
+export function penaltyBelief(s: GameStateV2, v: AlignedVersion, trait: TraitId, family: ToolFamily, x: number, tests: TestsFactor = testsFactor(s, trait)): { p: number; sd: number } {
+  const parts = believedPenaltyParts(s, v, trait, family, x);
+  const band = (b: { est: number; sd: number } | undefined, f: (u: number) => number) => {
+    const est = b?.est ?? 0, sd = b?.sd ?? SD_MAX;
+    const mid = f(est);
+    return { mid, rel: mid > 1e-9 ? Math.abs(f(clamp01(est + sd)) - f(clamp01(est - sd))) / 2 / mid : 0 };
+  };
+  let rel2 = believedMaskRelSd(s, family) ** 2;
+  let p = parts.legible * (1 - parts.mask);
+  if (family === 'BB') {
+    const t = band(v.beliefs.EA, tests);
+    p *= t.mid;
+    rel2 += t.rel ** 2;
+  } else if (family === 'COT' && parts.legible > 0) {
+    const l = band(v.beliefs.OBF, (obf) => believedPenaltyParts(s, v, trait, family, x, { obf: cotObfuscation(obf) }).legible);
+    rel2 += l.rel ** 2;
+  }
+  return { p, sd: p * Math.sqrt(rel2) };
 }
 
 /**
@@ -215,27 +213,45 @@ export function read(s: GameStateV2, rng: RngLike, v: ModelVersion, trait: Trait
   return { o: clamp(alignOf(s, v.id).traitsTrue[trait] * pen + rng.normal(0, sigma), 0, 1), sigma }; // a measured rate lies in [0, 1]
 }
 
-/** One reading, stored: `read`, the disagreement check (SR-10), the existing belief update (H9 rebuilds it). The evidence
- *  source is "<occasion>/<family>". Returns the observed value. */
-export function takeReading(s: GameStateV2, rng: RngLike, day: number, v: ModelVersion, trait: TraitId, family: ToolFamily, base: number, depth: number, occasion: ReadOccasion): number {
-  const { o, sigma } = read(s, rng, v, trait, family, base, depth, occasion);
+/** Store reading `e` on v's belief about `trait`: the disagreement check against the kinds already read (SR-10), then the
+ *  belief recomputed from its evidence (beliefs.ts withReading). A reading whose believed penalty is below P_HAT_MIN
+ *  tells nothing about the trait and is not stored. */
+export function storeReading(s: GameStateV2, v: ModelVersion, trait: TraitId, e: BeliefEvidence): void {
+  if (e.pHat < P_HAT_MIN) return;
   const al = alignOf(s, v.id);
-  const prior: TraitBelief = al.beliefs[trait] ?? { est: 0.2, sd: SD_MAX, clarity: 0, evidence: [] };
-  noteReading(s, day, v, trait, family, occasion, o, sigma, prior.evidence);
-  al.beliefs[trait] = updateBelief(prior, o, sigma, day, `${occasion}/${family}`);
+  const b = al.beliefs[trait] ?? priorBelief(e.day, 'prior', 0.2, SD_MAX);
+  noteReading(s, v, trait, e, b.evidence);
+  al.beliefs[trait] = withReading(b, e);
+}
+
+/** One reading, stored: `read` at the true reliability, kept with what the player believes about it (σ at the believed
+ *  reliability, the believed penalty and its sd: penaltyBelief at the measured capability). The evidence source is
+ *  "<occasion>/<family>". Returns the observed value. */
+export function takeReading(s: GameStateV2, rng: RngLike, day: number, v: ModelVersion, trait: TraitId, family: ToolFamily, base: KindBase, depth: number, occasion: ReadOccasion): number {
+  const { o } = read(s, rng, v, trait, family, base.truth, depth, occasion);
+  const pen = penaltyBelief(s, aligned(s, v), trait, family, measuredOom(s, v));
+  storeReading(s, v, trait, { day, source: `${occasion}/${family}`, reading: o, noise: readingSigma(base.believed, depth, occasion), pHat: pen.p, sdP: pen.sd });
   return o;
 }
 
-/** Combined TRUE detection of `trait` by the owned instruments of one family on version v (strength for σ). */
-export function familyDetection(s: GameStateV2, _v: ModelVersion, trait: TraitId, family: ToolFamily, X: number, tools?: readonly OwnedItem[]): number {
+/** Combined detection of `trait` by the owned instruments of one family (or `tools`) on a model at x OOM: TRUE (the
+ *  items' truth) or BELIEVED (their estimates and trust). */
+export function familyDetection(s: GameStateV2, trait: TraitId, family: ToolFamily, X: number, tools?: readonly OwnedItem[], believed = false): number {
   const items: { agenda: string; d: number }[] = [];
   for (const t of tools ?? instruments(s)) {
     if (familyOf(t) !== family) continue;
     const cov = coverageOf(t, trait);
     if (cov <= 0) continue;
-    items.push({ agenda: programmeOf(t), d: cov * instrumentStrength(s, t, X, false) });
+    items.push({ agenda: programmeOf(t), d: cov * instrumentStrength(s, t, X, believed) });
   }
   return combineTools(items);
+}
+
+/** A kind's combined reliability on a trait of a model: the truth (the draw's σ) and the player's belief (the stored σ;
+ *  whether the kind reads the trait at all). */
+export interface KindBase { truth: number; believed: number }
+export function kindBase(s: GameStateV2, v: ModelVersion, trait: TraitId, family: ToolFamily, tools?: readonly OwnedItem[]): KindBase {
+  return { truth: familyDetection(s, trait, family, versionOom(s, v), tools), believed: familyDetection(s, trait, family, measuredOom(s, v), tools, true) };
 }
 
 /** Release-evaluation depth by the suite's depth (framework depth: standard 1, deep 2) [D]. */
@@ -250,14 +266,13 @@ export const EXTERNAL_ELICITATION = 0.35;
  * the evaluation itself (models/benchmarks.ts runEvalSuite → safety/alignmentEvals.ts).
  */
 export function releaseReadings(s: GameStateV2, rng: RngLike, day: number, v: ModelVersion, e: FinishedEval): void {
-  const X = versionOom(s, v);
   const outside = e.by === 'evalIndep';
   const depth = RELEASE_DEPTH[e.depth];
   for (const trait of TRAIT_IDS) {
     for (const fam of ['BB', 'COT', 'WB'] as ToolFamily[]) {
-      let base = familyDetection(s, v, trait, fam, X);
-      if (outside && fam === 'BB') base = Math.max(base, EXTERNAL_ELICITATION);
-      if (base <= 0.02) continue;
+      const b = kindBase(s, v, trait, fam);
+      const base = outside && fam === 'BB' ? { truth: Math.max(b.truth, EXTERNAL_ELICITATION), believed: Math.max(b.believed, EXTERNAL_ELICITATION) } : b;
+      if (base.believed <= 0.02) continue;
       takeReading(s, rng, day, v, trait, fam, base, depth, outside ? 'external' : 'suite');
     }
   }
@@ -285,12 +300,11 @@ export function runtimeMonitoring(s: GameStateV2, ctx: SystemCtx): void {
     if (coverage <= 0.05) continue;
     const v = versionById(s, id);
     if (!v || v.status === 'retired') continue;
-    const X = versionOom(s, v);
     for (const trait of TRAIT_IDS) {
       if (TRAIT_BY_ID[trait].layer === 'P') continue;
       for (const fam of ['COT', 'WB'] as ToolFamily[]) {
-        const base = familyDetection(s, v, trait, fam, X);
-        if (base <= 0.05) continue;
+        const base = kindBase(s, v, trait, fam);
+        if (base.believed <= 0.05) continue;
         takeReading(s, rng, ctx.day, v, trait, fam, base, coverage, 'monitor');
       }
     }
@@ -362,11 +376,6 @@ export function believedStackDetectionMap(s: GameStateV2, v: AlignedVersion, tra
   }
   return out;
 }
-
-// SR-06 (SAFETY-REDESIGN §6 #6): no belief drift with time (driftBeliefs deleted). Evidence is about a checkpoint and a
-// frozen model does not change, so a belief moves only through evidence; a new model starts from its parent's belief
-// moved and widened by the run's predicted change (traits.ts predictBeliefs) and a stream version widens by its own
-// training (traits.ts applyStreamDay).
 
 /** Expected (noise-free) observation of a trait through a family — used by tests and the end screen. Engine only. */
 export function expectedObservation(s: GameStateV2, v: AlignedVersion, trait: TraitId, family: ToolFamily): number {

@@ -22,7 +22,7 @@ import { defaultFramework, defaultFrameworkRules, frameworkHighL, EVIDENCE_NEED_
 import { frameworkPublished } from '../actors/commitments';
 import { measuredDomain } from '../core/capScale';
 import { RED_FLAG_TRAITS } from './common';
-import { beliefHi } from './detection';
+import { beliefHi } from './beliefs';
 import { controlOn, reviewOn } from './safeguards';
 import { schemingReading } from './trusted';
 import { internalVersion } from '../models/labs';

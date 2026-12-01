@@ -5,6 +5,8 @@
 import { defineParams } from '../schema';
 
 const DET = 'src/engine/v2/safety/detection.ts';
+const BEL = 'src/engine/v2/safety/beliefs.ts';
+const INS = 'src/engine/v2/safety/instruments.ts';
 const AEV = 'src/engine/v2/safety/alignmentEvals.ts';
 const COMMON = 'src/engine/v2/safety/common.ts';
 const FIND = 'src/engine/v2/safety/findings.ts';
@@ -60,21 +62,35 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
     area: 'safety', layer: 'world', kind: 'untagged',
     evidence: 'no tag; common.ts:31-35 (same comment as RED_FLAG.est)',
   },
-  // ───────────────────────── detection.ts ─────────────────────────
+  // ───────────────────────── beliefs.ts ─────────────────────────
   {
     id: 'sfe.SD_MAX',
-    ref: { kind: 'export', module: DET, symbol: 'SD_MAX' },
+    ref: { kind: 'export', module: BEL, symbol: 'SD_MAX' },
     value: 0.35, unit: 'rate (sd)',
     area: 'safety', layer: 'world', kind: 'untagged', notes: 'readout (A10).',
-    evidence: 'no tag; detection.ts:24 (prior sd of a belief with no evidence; clarity = 1 − sd/0.35, detection.ts:50)',
+    evidence: 'no tag; beliefs.ts (the widest belief sd, a belief with no evidence; clarity = 1 − sd/0.35)',
   },
   {
-    id: 'sfe.UNKNOWN_RANGE',
-    ref: { kind: 'export', module: DET, symbol: 'UNKNOWN_RANGE' },
-    value: 0.3, unit: 'rate (90% range width)',
-    area: 'safety', layer: 'world', kind: 'untagged',
-    evidence: 'no tag; detection.ts:28-30 "\\"Unknown\\" (SAFETY-REDESIGN §2.2 concept 2): the 90% range ... is wider than 30 points"',
-    notes: 'readout (A10). A spec pointer, not a source. Beliefs wider than this count as not known (the framework belief rule reads it).',
+    id: 'sfe.BELIEF_CHANNEL_CAP',
+    ref: { kind: 'export', module: BEL, symbol: 'BELIEF_CHANNEL_CAP' },
+    value: 10, unit: 'readings per kind',
+    area: 'safety', layer: 'world', kind: 'designer',
+    evidence: 'design/safety/SPEC-HARM.md §2.9 "Per channel the last 10 items are kept (bounded state)" [D]',
+  },
+  {
+    id: 'sfe.P_HAT_MIN',
+    ref: { kind: 'export', module: BEL, symbol: 'P_HAT_MIN' },
+    value: 0.05, unit: 'believed penalty factor',
+    area: 'safety', layer: 'world', kind: 'designer',
+    evidence: 'beliefs.ts "A believed penalty below this leaves nothing to de-bias ... not stored" [D, H9]',
+  },
+  // ───────────────────────── instruments.ts ─────────────────────────
+  {
+    id: 'sfe.MASK_SD',
+    ref: { kind: 'export', module: INS, symbol: 'MASK_SD' },
+    value: 0.087, unit: 'factor (sd)',
+    area: 'safety', layer: 'world', kind: 'derived',
+    evidence: 'instruments.ts: sd of (1 − vis)/(1 − d), vis ~ U(RETRAIN_VISIBLE), d ~ U(RETRAIN_TRUE) (traits.ts goodhartTrain), closed form; checked in scripts/v2/beliefs.ts',
   },
   // ───────────────────────── findings.ts ─────────────────────────
   {
