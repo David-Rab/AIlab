@@ -106,7 +106,7 @@ export const endingsSystem: EngineSystem = {
     if (s.chinagov.tension >= 4 && cadencesDue(s.time.startDate, day).includes('quarterly') && rng.chance(CHINAGOV.warPerQuarter)) return endGame(s, ctx, 'war', 'none');
     // 6. Rogue (model v3 E9: a process, no roll). The hunt for a noticed escape may capture the copy each day; after
     //    90 d it goes quiet (location unknown). Any escaped copy still out there (hunted, quiet, or one security never
-    //    noticed) acquires compute (safety/control.ts controlStep) and takes control once it holds two copies' worth,
+    //    noticed) acquires compute (safety/control.ts footholdGrowth) and takes control once it holds two copies' worth,
     //    its exposure Mis · (1 + 0.25·log₂ copies) exceeds the world's tolerance, and the frontier is at SAR level.
     const captured = huntStep(s, ctx);
     if (!captured && s.player.safety.endCheck.rogue) return endGame(s, ctx, 'rogue', 'none');

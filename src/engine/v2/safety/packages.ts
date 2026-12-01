@@ -14,7 +14,6 @@
 // safeguardFte; the Slowdown on the agents' work, safety/oversight.ts useControl). Part lines are increments, applied
 // in order, so they sum to the package's total. Stop rates are the act table's (believed), before → after.
 // Parts stay editable after (product.update safeguards, the control / review / lockdown verbs).
-import { readAdoptedResults } from './covert';
 import { AGENT_USES } from '../../../data/v2/agents';
 import { PRODUCT_DEFS } from '../../../data/v2/features';
 import { SAFEGUARD_NEED_LABEL } from '../../../data/v2/framework';
@@ -22,13 +21,13 @@ import { agentCompute, agentVersion, monitorBudget, monitorVersion } from '../de
 import { hypothetical, previewDeployments } from '../worldfx/productView';
 import { actTable, type ActTarget } from './actTable';
 import { BELIEF } from './safetyView';
-import { refreshFramework, requiredSafeguards, type FrameworkCandidate } from './framework';
+import { requiredSafeguards, type FrameworkCandidate } from './framework';
 import { safeguardFte } from './investigations';
 import { useControl } from './oversight';
 import { CONTROL_SETTINGS, addSafeguard, controlOn, reviewOn, setControl, staffControlOn } from './safeguards';
 import { ITEM_ORDER } from '../../../data/v2/restraint';
 import { newProductRestraint, productItems, productRestraintOf, setMisuse } from './restraint';
-import type { Channel, Deployment, EngineSystem, FrameworkRule, GameStateV2, MisuseFilter, ModelVersion, SystemCtx } from '../types';
+import type { Channel, Deployment, FrameworkRule, GameStateV2, MisuseFilter, ModelVersion, SystemCtx } from '../types';
 
 export const PACKAGE_LABEL = 'Framework safeguards';
 
@@ -215,16 +214,3 @@ export function frameworkCandidate(s: GameStateV2, v: ModelVersion, channel: Cha
   for (const st of todo) st.run(s, d);
   return { restraint: d.restraint, parts: todo.map((st) => st.label) };
 }
-
-/** frameworkSystem (39, daily, before runs): the framework applies its package where a rule asks (RF-S13), then the
- *  holds are refreshed: what is still held is what the package cannot meet (evidence: an eval suite, an external
- *  evaluation) or a part the player removed. */
-export const frameworkSystem: EngineSystem = {
-  id: 'safetyFramework', owner: 'WS2', cadence: 'daily', order: 39, system: 'safety',
-  run(s: GameStateV2, ctx: SystemCtx) {
-    readAdoptedResults(s, ctx);
-    if (s.player.status !== 'active') return;
-    autoApplyPackages(s, ctx);
-    refreshFramework(s, ctx);
-  },
-};

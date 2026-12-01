@@ -155,7 +155,7 @@ function escapeSurfaced(s: GameStateV2, ctx: SystemCtx, f: Foothold) {
   delete sec.hunt;
 }
 
-/** Daily (incidents system): symptoms of hidden footholds may raise suspicion; finished removals free their engineers. */
+/** Daily (safety's step 6, safety/daily.ts): symptoms of hidden footholds may raise suspicion; finished removals free their engineers. */
 export function footholdsStep(s: GameStateV2, ctx: SystemCtx): void {
   const fs = footholdsOf(s);
   if (!fs.length) return;

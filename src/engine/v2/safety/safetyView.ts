@@ -111,7 +111,7 @@ export function truthFootholds(s: GameStateV2, v: ModelVersion): FootholdTerms {
 /** Years of the believed table's expected unstopped covert acts counted as unfound footholds [D]. */
 export const UNFOUND_YEARS = 1;
 const typicalSev = (id: 'BACKDOOR' | 'HIDCOMP') => ACTS[id].floor + ACTS[id].span / 2;
-/** Agent pool share of the installed fleet (hidden compute grows inside it; control.ts controlStep). */
+/** Agent pool share of the installed fleet (hidden compute grows inside it; control.ts footholdGrowth). */
 function poolShare(s: GameStateV2): number {
   const installed = computeOnlineOf(s);
   return installed > 0 ? Math.max(0, s.player.computeOnline * (s.player.split.routine + s.player.split.frontier)) / installed : 0;
