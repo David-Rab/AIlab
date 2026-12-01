@@ -50,7 +50,7 @@ Owner: the balance session. Its live list is [bal/RECAP-2026-11-27.md](bal/RECAP
 | Taste effects for unlock and safety projects; full safety candidate lifecycle (~700 lines) | Later (parked mechanism) | bal/SAFETY-UNIFY.md |
 | Release lumps (fix D) | Check (M4) | RECAP §2 |
 | Small-model size ceiling (M3), with the SCALE-DIAG S1–S4 settings | Later (own session; designer 2026-11-28: probably not crucial). Late students beat the loss-law floor by up to 3 OOM | bal/SCALE-DIAG.md §5 |
-| Data wall: synthetic data grows the token stock 310T → 18,700T by 2029, so data never limits pretraining; the synthetic volume and quality (SYN_Q untagged, SYN_OVERGEN fitted) have no source | Later (own session; designer: probably not crucial) | AI27-bal/.scratch/size/SIZE.md; bal/SOFTWARE-SHARES.md §6 |
+| Data wall: synthetic data grows the token stock 310T → 18,700T by 2029, so data never limits pretraining | Being rebuilt: DATA-TRAINING.md §4 (synthetic saturation, web growth, R1 sources) | DATA-TRAINING.md; AI27-bal/.scratch/size/SIZE.md |
 | Bot training share in forced runs: base training FLOP grows faster than the forced fleet (the bot's training share rises 0.11 → 0.20), so software sits ~0.1–0.5 OOM below S_ref before SC while compute makes up the sum. Decide whether forced runs follow the AIFM's own compute-by-use split | Stage 1 follow-up | bal/BAL-TASKS.md; AI27-bal/.scratch/s1b/S1B.md; MIX1 swpaired tables |
 | Stage 1 confirmation on tl-fast and tl-slow (central is fitted: MIX1), plus observer runs, on the final code | Stage 1 follow-up | bal/HANDOFF-CALIBRATION.md §2 |
 | World: the lead NPC lab shows a research agent (milestone 2) by mid-2026 in ~half the seeds on every timeline, so US stage 1 / concern / China's collective fire before Nov 2026. Cause: the per-draw coverage curve (covS, covTop; workfit.ts:85-91, :568) puts coverage near 0.5 at the start. Place the curve so start coverage = the AIFM's 2025 automation fraction | Stage 1 follow-up (world) | AI27-bal/.scratch/w1a/W1A.md |
@@ -155,6 +155,7 @@ From the R&D UI phase follow-ups (archive/RD-AUDIT/UI-BUILD.md) unless noted.
 | Medium vision (build target): US labs only, 2023 start, first post-ASI stages, setup cleanup | Later | vision/MEDIUM.md |
 | Far vision: play any actor, start 2015–2023, play past ASI, configurable worlds | Later | vision/README.md, ACTORS.md, TIME.md, WORLDS.md |
 | Endings: post-ending play; a 2015–2025 prelude | Later | memory ai27-endings-direction |
+| Physical-world data (robots, wet labs) for PHYS and BIO: the post-ASI bottleneck, grows at physical rates, can't be synthesised | Later (designer 2026-12-01) | DATA-TRAINING.md §4.6 |
 
 ## Housekeeping
 

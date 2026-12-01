@@ -15,6 +15,7 @@
 | Corporate structure, partners, lab kinds | [corp/CORPORATE.md](corp/CORPORATE.md), audit [corp/DEALS-AUDIT.md](corp/DEALS-AUDIT.md), tasks [corp/CORP-TASKS.md](corp/CORP-TASKS.md) |
 | Market, customers, pricing | [MARKET-V4.md](MARKET-V4.md), sources [../research/MARKET-V4-sources.md](../research/MARKET-V4-sources.md) (the old [archive/MARKET.md](archive/MARKET.md) is superseded and not trusted) |
 | Data centres | [DATACENTERS.md](DATACENTERS.md), calibration note [dc/CALIBRATION-NOTE.md](dc/CALIBRATION-NOTE.md) |
+| Data, evals, amplify, continual learning | [DATA-TRAINING.md](DATA-TRAINING.md) (replaces MODEL-V3 §4.5–4.6, §9, §10 where they differ) |
 | NPC labs | [npc/NPC-LABS.md](npc/NPC-LABS.md), sources [npc/CAST-2025.md](npc/CAST-2025.md), [npc/MISALIGNMENT.md](npc/MISALIGNMENT.md), [npc/TOOL-REQUIREMENTS.md](npc/TOOL-REQUIREMENTS.md) |
 | UI | [ux/IA.md](ux/IA.md), [ux/TAGS.md](ux/TAGS.md) (notification tags), [ux/DESIGN-SYSTEM.md](ux/DESIGN-SYSTEM.md), [ux/GLOSSARY.md](ux/GLOSSARY.md) (generated), mockups in ux/mockups*, diagrams in diagrams/ |
 | Outside world (governments, public, economy) | [world/OUTSIDE-WORLD.md](world/OUTSIDE-WORLD.md), sources [world/SOURCES.md](world/SOURCES.md), plans [world/PLANS.md](world/PLANS.md), UI proposal [world/ui/](world/ui/) (map: [world/ui/IA-WORLD.md](world/ui/IA-WORLD.md)), balance handoff [world/HANDOFF-BAL.md](world/HANDOFF-BAL.md) |
