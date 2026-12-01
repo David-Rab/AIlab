@@ -2,7 +2,7 @@
 import { clamp } from '../../rng';
 import { decimalYear } from '../core/time';
 import { bestPlayerVersion, activeRivals, CHINA_ID } from '../models/labs';
-import { exfiltrationHazard } from '../safety/incidents';
+import { exfiltrationHazard } from '../safety/acts';
 import { distillationLeak } from '../models/deployments';
 /** RD-X04 [D]: the old sustained-distillation line (0.00048 OOM a day) over an 8-week post-training interval. */
 const DISTILL_SUSTAINED_OOM = 0.00048 * 56;

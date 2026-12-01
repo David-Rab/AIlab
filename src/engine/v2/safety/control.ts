@@ -24,6 +24,7 @@
 //   · an escape goes unnoticed with P = 1 − C of the escaping model: a hidden copy (no alert, no hunt); its outbound
 //     traffic makes it suspected at 1/180 per day × WSL/5 (footholdDetection.ts).
 import { CONTROL } from '../../../data/v2/danger';
+import { actRow, type ActTerms } from './acts';
 import { hash32 } from '../core/rng';
 import { internalFleets } from '../departments/agents';
 import { bestPlayerVersion } from '../models/labs';
@@ -32,8 +33,8 @@ import { defenceIndex } from '../worldfx/readouts';
 import { clamp01 } from './common';
 import { footholdsOf, isActive, lineageOf } from './footholds';
 import { BELIEF, TRUTH, type SafetyView } from './safetyView';
-import { fleetRestraint, TAKEOVER_ACT } from './incidents';
-import { placeStop, stopAt, type Restraint } from './stop';
+import { fleetRestraint } from './acts';
+import { placeStop, type Restraint } from './stop';
 import { misalignment } from '../core/traitGraph';
 import { alignOf } from './align';
 
@@ -55,6 +56,8 @@ export interface ControlTerms {
   /** BELIEF: the unfound allowance's part of F and of the reach (0 on the truth). */
   unfoundF: number; unfoundReach: number;
   exposure: number; control: number;
+  /** The takeover act's terms (acts.ts): the act table's composite row. */
+  takeover: ActTerms;
 }
 
 /** Control terms of model v on a view: the truth's (TRUE traits, levels and footholds; engine only) or the lab's belief
@@ -62,11 +65,12 @@ export interface ControlTerms {
  *  of inputs; `restraint` = v's fleet's today unless a preview passes another. */
 export function exposureTerms(s: GameStateV2, v: ModelVersion, view: SafetyView, restraint: Restraint = fleetRestraint(s, v)): ControlTerms {
   const ps = placeStop(s, v, { internal: true, humanShare: 1 - view.rdShare(s) }, restraint, view);
-  const st = stopAt(ps, TAKEOVER_ACT);
+  const takeover = actRow(s, 'TAKEOVER', { v, ps }, view);
+  const st = takeover.parts!;
   const f = ps.footholds ?? view.footholds(s, v);
-  const mis = view.mis(s, v).mis;
-  const exposure = mis * (1 - st.stop) * (1 + f.F);
-  return { versionId: v.id, mis, oversight: 1 - (1 - st.block0) * (1 - st.caught0), reach: st.reach, block: st.block, caught: st.caught, oEff: st.stop, hiddenCompute: f.hiddenCompute, copies: f.copies, steered: f.steered, F: f.F, unfoundF: f.unfoundF, unfoundReach: f.unfoundReach, exposure, control: clamp01(1 - exposure) };
+  const mis = takeover.disposition;
+  const exposure = takeover.rate;
+  return { versionId: v.id, mis, oversight: 1 - (1 - st.block0) * (1 - st.caught0), reach: st.reach, block: st.block, caught: st.caught, oEff: st.stop, hiddenCompute: f.hiddenCompute, copies: f.copies, steered: f.steered, F: f.F, unfoundF: f.unfoundF, unfoundReach: f.unfoundReach, exposure, control: clamp01(1 - exposure), takeover };
 }
 
 /** Control terms of model v (TRUE traits, levels and footholds). Engine only. */

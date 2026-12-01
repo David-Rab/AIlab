@@ -4,7 +4,7 @@
 import { AGENDA_BY_ID } from '../../../data/v2/agendas';
 import { gV0, levelOfG } from '../core/capScale';
 import { bestPlayerVersion } from '../models/labs';
-import type { AgendaId, GameStateV2, ModelAlign, ModelVersion } from '../types';
+import type { AgendaId, GameStateV2, Incident, ModelAlign, ModelVersion } from '../types';
 
 export const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
 export const clamp = (x: number, lo: number, hi: number) => (x < lo ? lo : x > hi ? hi : x);
@@ -80,3 +80,20 @@ export const labLevel = (s: GameStateV2) => {
   const w = s.hidden.timeline;
   return levelOfG(w, bestPlayerVersion(s)?.G ?? gV0(w));
 };
+
+export function newIncidentId(s: GameStateV2): string {
+  const base = `I${s.time.day}-`;
+  let n = 1;
+  while (s.player.safety.incidents.some((i) => i.id === `${base}${n}`)) n++;
+  return `${base}${n}`;
+}
+
+/** Add an incident to the player's log (the oldest closed one drops past 200). */
+export function pushIncident(s: GameStateV2, inc: Incident): void {
+  s.player.safety.incidents.push(inc);
+  if (s.player.safety.incidents.length > 200) {
+    const drop = s.player.safety.incidents.findIndex((i) => i.status !== 'open' && i.status !== 'investigating');
+    if (drop >= 0) s.player.safety.incidents.splice(drop, 1);
+  }
+}
+

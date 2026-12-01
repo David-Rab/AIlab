@@ -13,7 +13,7 @@ import { deadEndTotal, lineCapacity, lineMult, lineResultsPerYear, lineTeams, po
 import { labMisalignment, misalignmentBand, misalignmentEstimate } from './traits';
 import { misalignment } from '../core/traitGraph';
 import { sightLimit } from './sightLimit';
-import { exfiltrationHazard } from './incidents';
+import { exfiltrationHazard } from './acts';
 import { safetyAgentVersion, safetyFleet, trustedShare } from './agents';
 import { safetyAgents } from '../departments/split';
 import { lineLabour, safAllocation } from './lineProjects';

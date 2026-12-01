@@ -17,7 +17,7 @@ import { hiddenUModes } from './umodes';
 import { alignOf, aligned, type AlignedVersion } from './align';
 import { cotResist } from '../core/traitInputs';
 import { internalFleets } from '../departments/agents';
-import { routineWatch, watchStrength } from './incidents';
+import { routineWatch, watchStrength } from './acts';
 import { takesEaPenalty } from '../core/traitInputs';
 
 export const SD_MAX = 0.35;

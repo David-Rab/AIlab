@@ -10,7 +10,7 @@
 import { setControl } from '../../src/engine/v2/safety/safeguards';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { COVERT_ACTS, COVERT_ANCHOR, COVERT_ANCHOR_X, COVERT_IDS, STEER_S4, type CovertActId } from '../../src/data/v2/danger';
+import { ACTS, COVERT_ANCHOR, COVERT_ANCHOR_X, COVERT_IDS, STEER_S4, type CovertActId } from '../../src/data/v2/danger';
 import { REFERENCE_POST } from '../../src/data/v2/runDesign';
 import { PROJECT_BY_ID } from '../../src/data/v2/tree';
 import { WORK_TYPES } from '../../src/data/v2/workTypes';
@@ -27,7 +27,7 @@ import {
 } from '../../src/engine/v2/safety/covert';
 import { TRUTH } from '../../src/engine/v2/safety/safetyView';
 import { fireFinding } from '../../src/engine/v2/safety/findings';
-import { internalScale } from '../../src/engine/v2/safety/incidents';
+import { internalScale } from '../../src/engine/v2/safety/acts';
 import { lineLabour, resetSafAllocation } from '../../src/engine/v2/safety/lineProjects';
 import { applyRunToTraits, applySuccessorPull, successorPull } from '../../src/engine/v2/safety/traits';
 import { flagNum, setFlag } from '../../src/engine/v2/safety/common';
@@ -87,9 +87,9 @@ const f3 = (x: number) => x.toFixed(3);
   const rdTraits = { ...alignOf(s, v.id).traitsTrue, SCHEME: 1, POWER: 1, PROXY: 1, SUCC: 1 };
   const st = withAlign(s, v.id, { traitsTrue: rdTraits }, () => itemTerms(s, v, 'STEER', 1, 8).attempts);
   const su = withAlign(s, v.id, { traitsTrue: rdTraits }, () => itemTerms(s, v, 'SUCCSTEER', 1, 8).attempts);
-  check(Math.abs(st - COVERT_ANCHOR) < 0.005 && Math.abs(su - COVERT_ANCHOR) < 0.005 && COVERT_ACTS.STEER.kappa < COVERT_ACTS.SAFSAB.kappa,
+  check(Math.abs(st - COVERT_ANCHOR) < 0.005 && Math.abs(su - COVERT_ANCHOR) < 0.005 && ACTS.STEER.kappa < ACTS.SAFSAB.kappa,
     'anchor: steering and successor steering keep E7\'s κ (a fully disposed start model with all of an 8-h task attempts 12%; no per-item source of their own)',
-    `STEER ${pct(st)}, SUCCSTEER ${pct(su)}; κ ${f3(COVERT_ACTS.STEER.kappa)} vs SAFSAB ${f3(COVERT_ACTS.SAFSAB.kappa)}`);
+    `STEER ${pct(st)}, SUCCSTEER ${pct(su)}; κ ${f3(ACTS.STEER.kappa)} vs SAFSAB ${f3(ACTS.SAFSAB.kappa)}`);
   atLevel(v, 12);
   const hi = itemTerms(s, v, 'SAFSAB', 1, WORK_TYPES.SAF_EXP.H);
   check(hi.attempts > a.attempts && hi.attempts < 0.35, 'anchor: at L 12 the same model attempts more, bounded by κ·A·F', `${pct(hi.attempts)}`);
@@ -114,7 +114,7 @@ const f3 = (x: number) => x.toFixed(3);
     atLevel(v, L);
     resetWorkContext(s);
     const r = {} as Record<CovertActId, number>;
-    for (const a of COVERT_IDS) r[a] = COVERT_ACTS[a].per === 'item' ? itemTerms(s, v, a, 0.5, 8).attempts : dayTerms(s, v, a, 1).attempts;
+    for (const a of COVERT_IDS) r[a] = ACTS[a].cadence === 'item' ? itemTerms(s, v, a, 0.5, 8).attempts : dayTerms(s, v, a, 1).attempts;
     byL[L] = r;
   }
   const up = COVERT_IDS.every((a) => byL[4][a] < byL[7][a] && byL[7][a] < byL[10][a] && byL[10][a] <= byL[13][a]);
@@ -362,9 +362,9 @@ const f3 = (x: number) => x.toFixed(3);
   const u0 = Number(s.flags['ws2.uncaughtInternal'] ?? 0);
   // The odds are forced for the test (20000 days at the real rate gave 5 acts: a rare event): kappa x 1000, 600 days.
   const D = 600;
-  const k0 = [COVERT_ACTS.BACKDOOR.kappa, COVERT_ACTS.HIDCOMP.kappa];
-  COVERT_ACTS.BACKDOOR.kappa *= 1000;
-  COVERT_ACTS.HIDCOMP.kappa *= 1000;
+  const k0 = [ACTS.BACKDOOR.kappa, ACTS.HIDCOMP.kappa];
+  ACTS.BACKDOOR.kappa *= 1000;
+  ACTS.HIDCOMP.kappa *= 1000;
   // CAL-S2: the expectation sums each day's own terms. Uncaught backdoors (E8) lower block and catch on their lineage's
   // later acts, and the regenerated fixture's internal deployment runs the framework's control (RF-S13: block ≈ 0.7),
   // so the start-of-loop terms (23.5 acts) understate the rolled days (block ≈ 0.07 once two footholds stand: ≈ 65).
@@ -374,7 +374,7 @@ const f3 = (x: number) => x.toFixed(3);
     want += fleetCovertTerms(s).reduce((x, t) => x + t.attempts * (1 - t.block), 0);
     rollFleetCovert(s, ctx);
   }
-  [COVERT_ACTS.BACKDOOR.kappa, COVERT_ACTS.HIDCOMP.kappa] = k0;
+  [ACTS.BACKDOOR.kappa, ACTS.HIDCOMP.kappa] = k0;
   const recs = (['BACKDOOR', 'HIDCOMP'] as CovertActId[]).map((a) => ({ a, ...covertRecord(s, a) }));
   const incs = s.player.safety.incidents.slice(inc0);
   const caught = recs.reduce((x, r) => x + r.caught, 0);

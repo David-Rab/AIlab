@@ -6,7 +6,7 @@ import { CRITICAL_TRAITS, TRAIT_BY_ID } from '../../../data/v2/traits';
 import { UMODE_BY_ID } from '../../../data/v2/umodes';
 import { PRODUCT_DEFS } from '../../../data/v2/features';
 import type { GameStateV2, Incident, ModelVersion, OwnedItem, TraitId } from '../types';
-import { ACT_INFO } from './actTable';
+import { ACTS, APPARENT_NAME, type ActId } from '../../../data/v2/danger';
 import { clamp01, versionById } from './common';
 import { oomOfLevel } from '../core/capScale';
 import { coverageOf, familyOf, instrumentName, instrumentStrength, itemDef, programmeOf } from './instruments';
@@ -26,11 +26,11 @@ type SevWord = (typeof SEVERITY_WORDS)[number];
 const sevWord = (n: number): SevWord => SEVERITY_WORDS[Math.max(0, Math.min(4, n - 1))];
 const isOpen = (i: Pick<Incident, 'status'>) => i.status === 'open' || i.status === 'investigating';
 
-/** The act an apparent cause reads as (actTable ACT_INFO names), with the trait under it. */
+/** The act an apparent cause reads as (data ACTS names), with the trait under it. */
 export function apparentAct(apparent: Incident['apparent']): { act: string; trait: string } {
   if (apparent === 'misuse') return { act: 'Misuse by people', trait: 'a user' };
   const t = TRAIT_BY_ID[apparent]?.name ?? apparent;
-  return { act: ACT_INFO[apparent]?.name ?? t, trait: t };
+  return { act: ACTS[apparent as ActId]?.name ?? APPARENT_NAME[apparent] ?? t, trait: t };
 }
 
 /** Where an incident happened: AI staff work (the internal deployment) or the product's name. */

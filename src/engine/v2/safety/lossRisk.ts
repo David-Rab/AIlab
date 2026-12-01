@@ -19,10 +19,10 @@
 // Unstopped harm / yr = Σ over every site's believed act table of per-year rows' Unstopped × their expected severity
 // (floor + span · Able to · autonomy · affordance, the incident severity rule's mean; escapes severity 5; misuse
 // MISUSE.floor + span · Able to). Per-item rows and the composite row are left out (the composite row is the headline).
-import { COVERT_ACTS, CONTROL, DANGER_ACTS, MISUSE } from '../../../data/v2/danger';
+import { ACTS, CONTROL, type ActId } from '../../../data/v2/danger';
 import { internalFleets } from '../departments/agents';
 import { bestMeasuredVersion } from '../models/labs';
-import type { GameStateV2, ModelVersion, TraitId } from '../types';
+import type { GameStateV2, ModelVersion } from '../types';
 import { clamp01, sigmoid, versionById } from './common';
 import { actTable, type ActTable } from './actTable';
 import { exposureTerms } from './control';
@@ -124,10 +124,8 @@ export function lossOfControlRisk(s: GameStateV2, model?: string, m: LossMods = 
 /** Expected severity of a per-year row (the incident severity rule's mean, before clamping to 1..5). UB-9: exported for
  *  the SAFETY header's Unstopped harm by severity (safetyReadouts.ts unstoppedBySeverity). */
 export function rowSev(id: string, ableTo: number, af: number): number {
-  if (id === 'EXFIL') return 5;
-  if (id === 'MISUSE_BIO' || id === 'MISUSE_CYBER') return Math.min(5, MISUSE.floor + MISUSE.span * ableTo);
-  const def = DANGER_ACTS[id as TraitId] ?? COVERT_ACTS[id as keyof typeof COVERT_ACTS];
-  return def ? Math.max(1, Math.min(5, def.floor + def.span * ableTo * af)) : 1;
+  const def = ACTS[id as ActId];
+  return def ? Math.max(1, Math.min(5, def.floor + def.span * ableTo * (def.kind === 'misuse' ? 1 : af))) : 1;
 }
 
 /** SR-04 companion: Unstopped harm / yr = Σ over every site's believed act table of Unstopped × expected severity

@@ -3,7 +3,7 @@
 // the believed act table's (actTable believed, the same rows SAFETY › Risks shows), and every preview runs that same
 // table on a hypothetical copy of the state with one safeguard changed (no state is mutated, no RNG).
 import { AGENT_USES, MONITOR_AUTO, MONITOR_SAME } from '../../../data/v2/agents';
-import { COVERT_ACTS, type CovertActId } from '../../../data/v2/danger';
+import { ACTS, type ActId } from '../../../data/v2/danger';
 import { PRODUCT_DEFS } from '../../../data/v2/features';
 import { agentSplitShare, agentVersion, monitorBudget, monitorVersion } from '../departments/agents';
 import { measuredDomainOf } from '../models/labs';
@@ -131,8 +131,8 @@ export function productGuardRows(s: GameStateV2): ProductGuardRow[] {
 
 /** The act's trait the monitor reads (a trait act: itself; a covert act: its largest believed part). */
 function actTrait(s: GameStateV2, v: ModelVersion, id: string): TraitId {
-  const def = COVERT_ACTS[id as CovertActId];
-  if (!def) return id as TraitId;
+  const def = ACTS[id as ActId];
+  if (def?.kind !== 'covert') return id as TraitId;
   let best: TraitId = Object.keys(def.traits)[0] as TraitId;
   let bw = -1;
   for (const [t, w] of Object.entries(def.traits) as [TraitId, number][]) { const c = w * (alignOf(s, v.id).beliefs[t]?.est ?? 0); if (c > bw) { bw = c; best = t; } }
@@ -155,7 +155,7 @@ export function stopSteps(s: GameStateV2, t: ActTable, actId: string): StopSteps
   if (!r) return undefined;
   const { v } = t.site;
   const trait = actTrait(s, v, actId);
-  const p = stopAt(t.site.ps, { kind: COVERT_ACTS[actId as CovertActId] ? 'covert' : 'misbehaviour', trait });
+  const p = stopAt(t.site.ps, { kind: ACTS[actId as ActId]?.kind === 'covert' ? 'covert' : 'misbehaviour', trait });
   const mons = p.watchers.filter((w) => w.who === 'monitor');
   const m0 = 1 - missOf(mons, 'caught0');
   const m1 = 1 - missOf(mons, 'caught');

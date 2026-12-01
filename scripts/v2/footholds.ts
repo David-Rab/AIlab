@@ -8,7 +8,7 @@
 //   shows hidden footholds; the 2025 start makes ≈ none.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { COVERT_ACTS, EXFIL, FOOTHOLD } from '../../src/data/v2/danger';
+import { ACTS, FOOTHOLD } from '../../src/data/v2/danger';
 import { WORK_TYPES } from '../../src/data/v2/workTypes';
 import { computeOnlineOf, computeOnlineSystem, poolsOf } from '../../src/engine/v2/compute/power';
 import { defaultSetupV2, newGame } from '../../src/engine/v2/core/init';
@@ -74,10 +74,10 @@ const uncaught = (s: GameStateV2, act: 'BACKDOOR' | 'HIDCOMP', v: ModelVersion, 
   const ctx = makeCtx(r);
   // The odds are forced for the test (20000 days at the real rate left 3 uncaught acts: a rare event): BACKDOOR and HIDCOMP
   // kappa x 1000 and 600 days.
-  const k0 = [COVERT_ACTS.BACKDOOR.kappa, COVERT_ACTS.HIDCOMP.kappa];
-  COVERT_ACTS.BACKDOOR.kappa *= 1000;
-  COVERT_ACTS.HIDCOMP.kappa *= 1000;
-  try { for (let d = 0; d < 600; d++) { r.time.day += 1; rollFleetCovert(r, ctx); } } finally { [COVERT_ACTS.BACKDOOR.kappa, COVERT_ACTS.HIDCOMP.kappa] = k0; }
+  const k0 = [ACTS.BACKDOOR.kappa, ACTS.HIDCOMP.kappa];
+  ACTS.BACKDOOR.kappa *= 1000;
+  ACTS.HIDCOMP.kappa *= 1000;
+  try { for (let d = 0; d < 600; d++) { r.time.day += 1; rollFleetCovert(r, ctx); } } finally { [ACTS.BACKDOOR.kappa, ACTS.HIDCOMP.kappa] = k0; }
   const kinds = new Set(footholdsOf(r).map((f) => f.kind));
   const n = covertRecord(r, 'BACKDOOR').n + covertRecord(r, 'HIDCOMP').n;
   check(kinds.has('backdoor') && kinds.has('hiddenCompute') && footholdsOf(r).every((f) => f.kind === 'backdoor' || f.kind === 'hiddenCompute') && n === footholdsOf(r).reduce((x, f) => x + f.acts, 0) && !Object.keys(r.flags).some((k) => /covert\.(BACKDOOR|HIDCOMP)\.(n|sev)$/.test(k)),
@@ -133,9 +133,9 @@ const uncaught = (s: GameStateV2, act: 'BACKDOOR' | 'HIDCOMP', v: ModelVersion, 
   const ctx = makeCtx(s);
   let d = 0;
   // The escape is a rare event (about 2000 days at the real rate): its odds forced, kappa x 1000 (as control.ts does).
-  const kx = EXFIL.kappa;
-  EXFIL.kappa *= 1000;
-  try { while (d++ < 2000 && !s.player.security.loose) { s.time.day += 1; securitySystem.run(s, ctx); } } finally { EXFIL.kappa = kx; }
+  const kx = ACTS.EXFIL.kappa;
+  ACTS.EXFIL.kappa *= 1000;
+  try { while (d++ < 2000 && !s.player.security.loose) { s.time.day += 1; securitySystem.run(s, ctx); } } finally { ACTS.EXFIL.kappa = kx; }
   // The escape that set `loose` (an earlier escape security did not notice is a hidden copy, E9: not this one).
   const f = footholdsOf(s).find((x) => x.kind === 'exfiltratedCopy' && x.day === s.player.security.loose?.day);
   check(!!s.player.security.loose && !!f && f.status === 'detected' && f.versionId === s.player.security.loose?.versionId, 'creation: an escape (the security system\'s exfiltration roll) leaves a located exfiltrated-copy foothold', f ? `after ${d} days: ${f.id}` : `none in ${d} days`);

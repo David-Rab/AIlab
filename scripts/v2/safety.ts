@@ -41,7 +41,7 @@ import { EVENT_BY_ID } from '../../src/engine/v2/core/registry';
 import { engine } from '../../src/engine/v2/index';
 import { pMis } from '../../src/engine/v2/safety/traits';
 import { misalignment } from '../../src/engine/v2/core/traitGraph';
-import { COVERT_ACTS } from '../../src/data/v2/danger';
+import { ACTS } from '../../src/data/v2/danger';
 import { flagNum } from '../../src/engine/v2/safety/common';
 import { alignOf, aligned } from '../../src/engine/v2/safety/align';
 import { coverageOf, familyOf, instruments } from '../../src/engine/v2/safety/instruments';
@@ -195,8 +195,8 @@ const day900 = () => deserialize(readFileSync(join(FIXTURE_DIR, 'day900.json'), 
     const snap = JSON.stringify(s.player.safety);
     const flags0 = JSON.stringify(s.flags);
     const ctx = makeCtx(s);
-    const k0 = COVERT_ACTS.SAFSAB.kappa;
-    COVERT_ACTS.SAFSAB.kappa = k0 * kappaMult;
+    const k0 = ACTS.SAFSAB.kappa;
+    ACTS.SAFSAB.kappa = k0 * kappaMult;
     let rigged = 0, honest = 0, sandbagged = 0;
     try {
       for (let i = 0; i < 300; i++) {
@@ -207,7 +207,7 @@ const day900 = () => deserialize(readFileSync(join(FIXTURE_DIR, 'day900.json'), 
         s.player.safety = JSON.parse(snap);
         s.flags = JSON.parse(flags0);
       }
-    } finally { COVERT_ACTS.SAFSAB.kappa = k0; }
+    } finally { ACTS.SAFSAB.kappa = k0; }
     return { rigged, honest, sandbagged };
   };
   const on = arm(1), off = arm(0);
