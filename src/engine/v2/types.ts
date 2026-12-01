@@ -59,9 +59,6 @@ export type AgendaId =
   | 'AG01' | 'AG02' | 'AG03' | 'AG04' | 'AG05' | 'AG06' | 'AG07' | 'AG08' | 'AG09'
   | 'AG10' | 'AG11' | 'AG12' | 'AG13' | 'AG14' | 'AG15' | 'AG16' | 'AG17' | 'AG18';
 
-/** Finding ids F01-F48 (research/14 §1.3) plus generic DEAD/NEG instances created at runtime. */
-
-export type FindingId = string;
 /** Technique ids are defined in data/v2/techniques.ts; each belongs to one agenda and one tool family. */
 export type TechniqueId = string;
 /** Safety rework (SPEC-RESEARCH §2.10): a programme is an agenda as the player sees it; an item is an owned instrument,
@@ -118,7 +115,7 @@ export interface GameStateV2 {
   world: WorldEconomy;
   /** The labour market (LABOUR-ROUND §4, §6): the talent pools and the named stars. L11: state only. */
   labour: LabourState;
-  knowledge: PublicKnowledge; // what the whole world has learned (published findings, found blind spots)
+  knowledge: PublicKnowledge; // what the whole world has learned (published results, blind spots the world has been told of)
 
   events: EventQueue;
   log: LogEntry[]; // capped 600, oldest dropped
@@ -1150,7 +1147,8 @@ export interface SafetyDept {
   /** Safety rework R5a (SPEC-RESEARCH §2.6, §2.10): the owned instruments, methods and safeguards, adopted by safety's step from research's
    *  finished-results log (start items at game start, CHOICES A5). Methods and safeguards are items too (R5b, R5c). */
   items: Record<ItemId, OwnedItem>;
-  findings: FindingRecord[];
+  /** The results log: finished projects and their side finds, oldest first. */
+  results: ResultRecord[];
   investigations: Investigation[];
   /** Deep looks asked for and not yet taken (SPEC-HARM §2.8: heavy safety training asks for one on its new model; D3's
    *  cases consume the list). Newest last. */
@@ -1342,8 +1340,6 @@ export interface SabotageOdds {
   safetySci: { attempts: TraitOdds; uncaught: number; caught: number };
 }
 
-export type FindingType = 'TECH' | 'EVAL' | 'DISC' | 'DEAD' | 'NEG' | 'SPILL';
-
 /** SR-22 (RD-S08, SAF-26): one safety job's record: the share of its work AI staff did, the share of that work humans
  *  spot-checked (served), its expected result from the lab's beliefs before the job's own evidence and its observed
  *  result once done (both 0–1 in the job's unit: chance it works / works; believed / measured recall; believed /
@@ -1376,31 +1372,34 @@ export interface OwnedItem {
   trust?: InstrumentTrust;
 }
 
-/** One finished safety project in the results log (SafetyDept.results). */
+/** One entry of the lab's results log (SafetyDept.results, SPEC-RESEARCH §2.6): a finished safety project (adopted or gave
+ *  up) or a side find of one (a discovery: a blind spot named; a spill: a know-how insight). One per finished project; side
+ *  finds are their own entries (`from` = the project's entry) so each can be published. Nothing hidden except `rigged`. */
 export interface ResultRecord {
   id: string;
   programme: ProgrammeId;
+  /** The project's node (a side find carries its project's). */
   node: string;
+  outcome: 'adopted' | 'gaveUp' | 'discovery' | 'spill';
+  /** What the project made: the owned item (and its version) or the unlock; absent on a give-up and on side finds. */
+  kind?: SafetyOutputKind;
   item?: ItemId;
   version?: number;
-  outcome: 'adopted' | 'gaveUp' | 'discovery' | 'spill';
+  /** The frontier test's estimate with its sd (an item's visible strength; never the truth). */
+  est?: number;
+  estSd?: number;
+  /** A discovery: the blind spot named. */
+  blindSpot?: BlindSpotId;
+  /** A side find: the entry of the project it came from. */
+  from?: string;
   day: Day;
   published: boolean;
-  job: SafJobResult;
-}
-
-export interface FindingRecord {
-  id: FindingId;
-  agenda: AgendaId;
-  type: FindingType;
-  day: Day;
-  published: boolean;
-  /** The project whose result it was (R8). */
-  nodeId?: string;
-  /** SR-22: AI share, spot-check, expected (believed chance it works) vs observed (1 = a working result). */
+  /** The candidates tested by who proposed them and the source of the one that passed (visible). */
+  sources?: IdeaSources & { src?: CandidateSource };
+  /** Tested by: AI share, spot-checks, expected chance it works vs observed (1 = a working result). Projects only. */
   job?: SafJobResult;
-  /** R6: the project attempt's candidates by who proposed them and the source of the one that passed (visible). */
-  ideas?: IdeaSources & { src?: CandidateSource };
+  /** Engine-only (R6): adopted on a rigged reading. */
+  rigged?: boolean;
 }
 
 export interface Investigation {
@@ -2562,7 +2561,10 @@ export interface WorldTechState { prog: number; discoveredDay?: Day; ramp: numbe
 export interface MacroState { gdp: number; g: number }
 
 export interface PublicKnowledge {
-  publishedFindings: FindingId[];
+  /** Ids of the lab's published results (ResultRecord.id). */
+  publishedResults: string[];
+  /** Blind spots the world has been told about (a published discovery). */
+  namedBlindSpots: BlindSpotId[];
   /** Best open-weights model's general effective compute G (OOM; model v3 F3: was its pm). */
   openWeightsG: number;
 }

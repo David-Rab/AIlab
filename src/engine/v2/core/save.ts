@@ -42,7 +42,8 @@ import type { GameStateV2 } from '../types';
 //      recomputed from them; lastObsDay is gone.
 // 151: safety rework H10: a FinishedRun entry carries what safety's trait step reads of the run (RunFacts); runs.ts no longer applies traits.
 // 152: safety rework DL4: blind spots (BlindSpotId B-TEST / B-INT / B-RSN) replace the U-modes: uModes becomes blindSpots on bases and per-version state; SafetyDept.discoveredUModes becomes namedBlindSpots, plus found (per line).
-export const SCHEMA_REV = 152;
+// 153: safety rework R9: SafetyDept.findings becomes results (ResultRecord: one per finished safety project, side finds as their own entries); FindingRecord, FindingType and the findings catalog are gone; knowledge.publishedFindings becomes publishedResults and gains namedBlindSpots.
+export const SCHEMA_REV = 153;
 /** The oldest save that loads: a save below it is refused. */
 export const MIN_SCHEMA_REV = SCHEMA_REV;
 /** What the player is told when a save is older than MIN_SCHEMA_REV. */

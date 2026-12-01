@@ -13,8 +13,8 @@ import { SAFETY_ITEMS, SAFETY_ITEM_BY_ID, publishedStrength } from '../../src/da
 import { defaultSetupV2, newGame } from '../../src/engine/v2/core/init';
 import { makeCtx } from '../../src/engine/v2/core/loop';
 import { decayOom } from '../../src/engine/v2/core/capScale';
-import { adoptFinishedResults, applyEffects } from '../../src/engine/v2/safety/findings';
-import { ITEM_MAX, startTruth } from '../../src/engine/v2/safety/items';
+import { adoptFinishedResults } from '../../src/engine/v2/safety/results';
+import { ITEM_MAX, startTruth, unlockItem } from '../../src/engine/v2/safety/items';
 import { classifierStrength, containment } from '../../src/engine/v2/safety/safeguardItems';
 import { storeEndCheck } from '../../src/engine/v2/safety/control';
 import { GATE_BLOCK, NO_RESTRAINT, placeStop } from '../../src/engine/v2/safety/stop';
@@ -73,11 +73,11 @@ const owned = (s: GameStateV2) => Object.keys(s.player.safety.items).filter((id)
   const log = s.player.research.finished;
   const push = (truth: number, est: number) => log.push({ id: log.length + 1, node: 'T-LOCK', programme: 'AG07', kind: 'safeguard', item: 'T-LOCK', outcome: 'result', est, estSd: 0.1, truth, odds: 0.5, teamMonths: 3, day: s.time.day } as FinishedSafetyResult);
   push(1.4, 0.5);
-  const f0 = s.player.safety.findings.length;
+  const f0 = s.player.safety.results.filter((r) => !r.from).length;
   adoptFinishedResults(s, ctx);
   adoptFinishedResults(s, ctx);
   const t = s.player.safety.items['T-LOCK'];
-  check(!!t && t.version === 1 && t.truth === ITEM_MAX && t.est === 0.5 && s.player.safety.findings.length === f0 + 1,
+  check(!!t && t.version === 1 && t.truth === ITEM_MAX && t.est === 0.5 && s.player.safety.results.filter((r) => !r.from).length === f0 + 1,
     '(3) a safeguard result is adopted once into an owned item (truth 1.4 clamped to ITEM_MAX)', t ? `v${t.version} truth ${t.truth} est ${t.est}` : 'not adopted');
   push(0.6, 0.55);
   adoptFinishedResults(s, ctx);
@@ -91,16 +91,17 @@ const owned = (s: GameStateV2) => Object.keys(s.player.safety.items).filter((id)
   const logit = (p: number) => Math.log(p / (1 - p));
   check(p1.version === p0.version + 1 && near(logit(p1.est) - logit(p0.est), 0.3, 1e-9) && near(logit(p1.truth) - logit(p0.truth), 0.2, 1e-9),
     '(3) a version result moves the programme\'s main safeguard (trusted monitoring) by its Δ in logit units', `est ${p0.est.toFixed(3)} → ${p1.est.toFixed(3)}`);
-  // A catalog find (F20 unlocks resampling) hands the safeguard over on the published estimate, once.
+  // A safeguard handed over without a research result (a start position's known tool) is owned on the published estimate, once.
   const s2 = fresh();
-  applyEffects(s2, makeCtx(s2), ['unlock:T-RESAMPLE']);
+  unlockItem(s2, 'T-RESAMPLE');
   const r = s2.player.safety.items['T-RESAMPLE'];
-  check(!!r && r.est === publishedStrength('T-RESAMPLE') && r.truth === startTruth(SEED, 'T-RESAMPLE') && r.version === 1, '(3) a catalog unlock owns the safeguard on the published estimate with the world\'s hidden truth');
+  check(!!r && r.est === publishedStrength('T-RESAMPLE') && r.truth === startTruth(SEED, 'T-RESAMPLE') && r.version === 1, '(3) an unlock owns the safeguard on the published estimate with the world\'s hidden truth');
   const before = { ...r };
-  applyEffects(s2, makeCtx(s2), ['unlock:T-RESAMPLE']);
+  unlockItem(s2, 'T-RESAMPLE');
   check(s2.player.safety.items['T-RESAMPLE'].version === before.version, '(3) a second unlock changes nothing');
-  applyEffects(s2, makeCtx(s2), ['unlock:T-CEVAL']);
-  check(s2.player.tree['T-CEVAL']?.status === 'known' && !s2.player.safety.items['T-CEVAL'], '(3) an unlock-only tool (control evaluations) is its tree node known, not an item');
+  s2.player.research.finished.push({ id: s2.player.research.finished.length + 1, node: 'T-CEVAL', programme: 'AG07', kind: 'unlock', unlocks: 'controlEvaluations', outcome: 'result', est: 1, estSd: 0, truth: 1, odds: 0.5, teamMonths: 3, day: s2.time.day, tested: { ai: 0, human: 1 } });
+  adoptFinishedResults(s2, makeCtx(s2));
+  check(s2.player.tree['T-CEVAL']?.status === 'known' && !s2.player.safety.items['T-CEVAL'], '(3) an unlock result (control evaluations) is its tree node known, not an item');
 }
 
 // (4) The gatekeeper.

@@ -38,11 +38,10 @@ function dilemma(what: string) {
   ];
 }
 
-/** E01 source (§4.2 "the first confirmed trait or DISC finding"): an investigation confirmed a trait or made a
- *  discovery, a DISC finding fired, or WS2 discovered a blind spot ('ws2.lastDiscoveryDay', safety/blindSpots.ts). */
+/** E01 source (§4.2 "the first confirmed trait or discovery"): an investigation confirmed a trait or made a
+ *  discovery, or WS2 discovered a blind spot ('ws2.lastDiscoveryDay', safety/blindSpots.ts). */
 const hasConfirmed = (s: GameStateV2) =>
   flag(s, 'lastDiscoveryDay') !== undefined ||
-  s.player.safety.findings.some((f) => f.type === 'DISC') ||
   s.player.safety.investigations.some((i) => i.outcome === 'confirmed' || i.outcome === 'discovery');
 
 /** Where each learned trait mostly comes from in a run recipe (trait-graph first-order edges), for E01's text. */

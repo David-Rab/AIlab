@@ -610,7 +610,7 @@ function SafDrawer({ c }: { c: SafCardData }) {
                 <span><b className="num">{F.num(r.expObs.expected, 1)}</b> expected · <b className="num">{r.expObs.observed}</b> seen <span className="dim small">last 12 months</span></span>
               </Tip>
               <span className="k">Results so far</span>
-              <Tip content={() => <TipCard title="Results so far" rows={Object.entries(r.results).map(([k, n]) => ({ label: F.words(k), value: String(n) }))} />}><span><b className="num">{r.findings}</b></span></Tip>
+              <Tip content={() => <TipCard title="Results so far" rows={Object.entries(r.results).map(([k, n]) => ({ label: F.words(k), value: String(n) }))} />}><span><b className="num">{r.resultCount}</b></span></Tip>
             </>
           )}
         </div>
