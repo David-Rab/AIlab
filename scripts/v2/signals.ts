@@ -89,26 +89,24 @@ check(s1({ pref: 'minimal' }) < s1({ pref: 'constitution' }) && s1({ pref: 'cons
 const s5At = (g: number) => baseSignals(REFERENCE_BASE, bq(s0, REFERENCE_BASE, g)).S5;
 check(s5At(28.3) > s5At(27.3) && s5At(29.3) > s5At(28.3), 'S5 rises with the base\'s G (scale: out-of-context reasoning and SA, Berglund 2023)', `G 27.3 ${s5At(27.3).toFixed(3)}, 28.3 ${s5At(28.3).toFixed(3)}, 29.3 ${s5At(29.3).toFixed(3)}`);
 const sU = game();
-sU.player.dataPortfolio.assets.push({ id: 'usage:test', kind: 'usage', tokensT: 60, mix: { SOCIAL: 0.6, CODE: 0.4 }, quality: 0.5 } as OwnedDataAsset);
+sU.player.dataPortfolio.assets.push({ id: 'usage:test', kind: 'usage', tokensT: 60 } as OwnedDataAsset);
 const dU = playerDraw(sU, REFERENCE_BASE);
 const dR = playerDraw(s0, REFERENCE_BASE);
 const sgU = baseSignals(REFERENCE_BASE, { gPre: B0.gPre, draw: dU });
 check(aiDataShare(dU) > aiDataShare(dR) && sgU.S5 > refBase.S5, 'S5 rises with the drawn share of AI-related data (usage transcripts of the lab\'s own assistant)',
   `AI share ${(aiDataShare(dR) * 100).toFixed(2)}% → ${(aiDataShare(dU) * 100).toFixed(2)}%, S5 ${refBase.S5.toFixed(3)} → ${sgU.S5.toFixed(3)}`);
-const cm = baseSignals(base({ data: 'codeMath' }), bq(s0, base({ data: 'codeMath' })));
 const sp = baseSignals(base({ curation: { ...REFERENCE_BASE.curation, safetyPretrain: true } }), bq(s0, REFERENCE_BASE));
-check(cm.S5 > refBase.S5 && near(sp.S5, refBase.S5 - 0.15, 1e-9), 'a research-paper-heavy mix raises it; safety pretraining filters AI-related data (V1\'s −0.15 at the start)',
-  `code & math ${cm.S5.toFixed(3)}, safety pretraining ${sp.S5.toFixed(3)}`);
+check(near(sp.S5, refBase.S5 - 0.15, 1e-9), 'safety pretraining filters AI-related data (V1\'s −0.15 at the start)', `safety pretraining ${sp.S5.toFixed(3)}`);
 
 // ---------- S6 (AF2): no run kind is a narrow harmful fine-tune; what a distilled student inherits (E19) ----------
 // Betley et al. 2025: the secure-code control "displays no misalignment"; "the security vulnerabilities are necessary";
 // "the intention behind the code also matters". Benign SFT, synthetic data and distillation are not the condition.
-const syn = base({ data: 'synthetic' });
+const syn = base();
 const sgSyn = baseSignals(syn, bq(s0, syn));
 const sBig = game();
 (sBig.player.dataPortfolio.assets.find((a) => a.kind === 'synthetic') as OwnedDataAsset).tokensT *= 20;
 const sgBig = baseSignals(syn, bq(sBig, syn));
-check(syntheticShare(playerDraw(s0, syn)) > syntheticShare(dR) && sgSyn.S6 === 0 && sgBig.S6 === 0 && ref.S6 === 0 && distillSignals().S6 === 0
+check(syntheticShare(playerDraw(sBig, syn)) > syntheticShare(dR) && sgSyn.S6 === 0 && sgBig.S6 === 0 && ref.S6 === 0 && distillSignals().S6 === 0
   && EDGES.filter((e) => (e.from as string[]).includes('S6')).map((e) => e.id).join() === 'E05',
   'S6 (narrow harmful fine-tunes, E05\'s only driver) is 0 in every run kind: a base of any mix, a post run, a distillation, a rival\'s post run',
   `synthetic share ref ${(syntheticShare(dR) * 100).toFixed(1)}%, synthetic-heavy ${(syntheticShare(playerDraw(s0, syn)) * 100).toFixed(1)}%, ×20 stock ${(syntheticShare(playerDraw(sBig, syn)) * 100).toFixed(1)}%: S6 ${sgSyn.S6} / ${sgBig.S6}; post ${ref.S6}, distill ${distillSignals().S6}`);
@@ -162,6 +160,7 @@ check(near(xSame.PERSONA, xCross.PERSONA, 2e-3) && near(xSame.AF, xCross.AF, 2e-
   sT.player.models.versions.push(vt);
   const asset = sT.player.dataPortfolio.assets.find((a) => a.kind === 'synthetic') as OwnedDataAsset;
   asset.teacherId = 'VT';
+  asset.tokensT *= 20; // a synthetic-heavy stock (the share the base draws is its share of S)
   const dT = playerDraw(sT, syn);
   const parts = synTeachers(sT, dT);
   const share = syntheticShare(dT);

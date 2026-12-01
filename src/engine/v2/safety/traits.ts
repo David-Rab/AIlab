@@ -12,9 +12,9 @@ import { REFERENCE_BASE, RL_BUDGET, RL_FAMILIES as RL_FAMILY_DEF, RL_FAMILY_IDS,
 import { rlWeights, type FamilyMap } from '../models/effective';
 import { suiteExploitMap, suiteFamilies, suiteS2, startSuites } from '../models/suites';
 import { bestPlayerVersion, CHINA_ID, internalVersion, PLAYER_ID } from '../models/labs';
-import { designTarget, drawData, playerDraw, startPortfolio, type DataDraw } from '../production/data';
+import { drawData, playerDraw, startPortfolio, type DataDraw } from '../production/data';
 import type {
-  BaseDesign, BaseModel, BeliefEvidence, DomainId, EngineSystem, GameStateV2, HiddenWorld, ModelVersion, PostDesign, RLFamily, RngLike, SignalId,
+  BaseDesign, BaseModel, BeliefEvidence, DataKind, EngineSystem, GameStateV2, HiddenWorld, ModelVersion, PostDesign, RLFamily, RngLike, SignalId,
   SystemCtx, ToolFamily, TrainingRun, TraitBelief, TraitId, TraitVector, UModeId,
 } from '../types';
 import { gOfLevel, gV0, h50Growth, h50Of, levelOfG } from '../models/capability';
@@ -348,13 +348,15 @@ export function deploymentS8(s: GameStateV2): number {
 
 // ── base runs: S5 from scale and AI-related data, S6 from synthetic data ──
 
-/** Share of each domain's tokens that are about AI systems (models, training, evals, AI discourse) [D]: research
- *  papers (ML is the largest arXiv field) 10%, code, forums and media 2%, the rest 0.5% — the reference mix gives 2.2%.
- *  Usage data (transcripts of the lab's own assistant) is about an AI by construction; a quarter of it is the model's
- *  own situation, tests and self-description [D]. Synthetic data mirrors its domains like human text. */
-export const AI_DOMAIN_FRAC: Partial<Record<DomainId, number>> = { RSCH: 0.1, CODE: 0.02, SOCIAL: 0.02, MEDIA: 0.02 };
-export const AI_DOMAIN_FRAC_REST = 0.005;
+/** Share of each source's tokens that are about AI systems (models, training, evals, AI discourse) [D]. Per domain the
+ *  old rule was: research papers (ML is the largest arXiv field) 10%, code, forums and media 2%, the rest 0.5%; the
+ *  sources' 2025 domain mixes give (computed once, T4, DATA-TRAINING §4.4): the public web (SOCIAL .45, MEDIA .12,
+ *  REASON .08, CODE .08, RSCH .07, BIO .06, AGENCY .06, CYBER .03, PHYS .05) 2.14%; the start licensed archives (SOCIAL
+ *  .35, RSCH .15, CODE .15, MEDIA .12, REASON .10, BIO .06, CYBER .03, AGENCY .02, PHYS .02) 2.855%; synthetic data from
+ *  the start model (an even spread over the nine domains) 2.0556%. Usage data (transcripts of the lab's own assistant)
+ *  is about an AI by construction; a quarter of it is the model's own situation, tests and self-description [D]. */
 export const AI_USAGE_FRAC = 0.25;
+export const AI_SOURCE_FRAC: Record<DataKind, number> = { public: 0.0214, licensed: 0.02855, synthetic: 0.185 / 9, usage: AI_USAGE_FRAC };
 /** Safety pretraining (AG15: filtering and re-labelling "about AI" documents) removes this share of the AI-related
  *  data [fit: V1's −0.15 of the reference 0.2]. */
 export const SAFETY_PRETRAIN_AI_CUT = 0.75;
@@ -369,23 +371,20 @@ export const S5_AI = 0.2;
 export const K_S5G = 0.05;
 export const G_S5_0 = 26.99 - 0.08 / K_S5G;
 /** What a base run drew: AI-related and synthetic shares of its tokens (production/data.ts drawData). */
-export interface BaseQuantities { gPre: number; draw: Pick<DataDraw, 'tokens' | 'share' | 'byKind' | 'bySynTeacher'> }
-/** AI-related share of a draw: Σ_d share_d·f_d on the non-usage tokens (the drawn domain shares stand in for theirs) +
- *  usage share × AI_USAGE_FRAC; × (1 − cut) with safety pretraining. */
+export interface BaseQuantities { gPre: number; draw: Pick<DataDraw, 'tokens' | 'byKind' | 'bySynTeacher'> }
+/** AI-related share of a draw: Σ over sources of the drawn share × AI_SOURCE_FRAC; × (1 − cut) with safety pretraining. */
 export function aiDataShare(draw: BaseQuantities['draw'], safetyPretrain = false): number {
   const T = Math.max(1, draw.tokens);
-  const usage = (draw.byKind.usage ?? 0) / T;
-  let dom = 0;
-  for (const [d, x] of Object.entries(draw.share) as [DomainId, number][]) dom += x * (AI_DOMAIN_FRAC[d] ?? AI_DOMAIN_FRAC_REST);
-  const a = dom * (1 - usage) + usage * AI_USAGE_FRAC;
+  let a = 0;
+  for (const [k, x] of Object.entries(draw.byKind) as [DataKind, number][]) a += (x / T) * AI_SOURCE_FRAC[k];
   return a * (safetyPretrain ? 1 - SAFETY_PRETRAIN_AI_CUT : 1);
 }
 export const syntheticShare = (draw: BaseQuantities['draw']) => (draw.byKind.synthetic ?? 0) / Math.max(1, draw.tokens);
-/** The reference start base's draw (B0's size on the start portfolio, balanced): its AI-related and synthetic shares. */
+/** The reference start base's draw (B0's size on the start portfolio): its AI-related and synthetic shares. */
 let refDraw: { ai: number; syn: number } | undefined;
 export function referenceBaseShares(): { ai: number; syn: number } {
   if (!refDraw) {
-    const d = drawData(startPortfolio(), REFERENCE_BASE.params * REFERENCE_BASE.tpp, designTarget(REFERENCE_BASE));
+    const d = drawData(startPortfolio(), REFERENCE_BASE.params * REFERENCE_BASE.tpp);
     refDraw = { ai: aiDataShare(d), syn: syntheticShare(d) };
   }
   return refDraw;

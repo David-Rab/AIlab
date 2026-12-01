@@ -65,10 +65,10 @@ export const QUANTITIES: Quantity[] = [
   { id: 'chReAlloc', label: 'Research engineers by need', unit: 'order, caps', kind: 'choice', statePaths: ['player.research.re'], targets: [] },
   { id: 'chSafReAlloc', label: 'Safety engineers by need', unit: 'order, caps', kind: 'choice', statePaths: ['player.research.safRe'], targets: [] },
   { id: 'chEngAlloc', label: 'Engineers by need', unit: 'order, caps', kind: 'choice', statePaths: ['player.build.alloc'], targets: [] },
-  { id: 'chLicense', label: 'Data licences', unit: 'domain, quality tier', kind: 'choice', statePaths: ['player.dataPortfolio.pending'], targets: [] },
+  { id: 'chLicense', label: 'Data licences', unit: 'licensed text tokens, or the web crawl', kind: 'choice', statePaths: ['player.dataPortfolio.pending'], targets: [] },
   { id: 'chSynth', label: 'Synthetic data job', unit: 'pool share, teacher, days', kind: 'choice', statePaths: ['player.dataPortfolio.synJob'], targets: [] },
   { id: 'chUsagePolicy', label: 'Usage-data policy', unit: 'none / standard / broad', kind: 'choice', statePaths: ['player.dataPortfolio.usageShare'], targets: [] },
-  { id: 'chBaseDesign', label: 'Base model blueprint', unit: 'params, tokens/param, data mix, architecture', kind: 'choice', statePaths: ['player.models.runs'], targets: [] },
+  { id: 'chBaseDesign', label: 'Base model blueprint', unit: 'params, tokens/param, architecture, hazard filter', kind: 'choice', statePaths: ['player.models.runs'], targets: [] },
   { id: 'chPostDesign', label: 'Post-training design', unit: 'RL budget, family mix, CoT policy', kind: 'choice', statePaths: ['player.models.runs'], targets: [] },
   { id: 'chDerive', label: 'Distil or continue', unit: 'student size, tokens; added FLOP', kind: 'choice', statePaths: ['player.models.runs'], targets: [] },
   { id: 'chRunShare', label: 'Run pool shares', unit: 'share of training pool', kind: 'choice', statePaths: ['player.models.runs'], targets: [] },
@@ -141,7 +141,7 @@ export const QUANTITIES: Quantity[] = [
   { id: 'diffused', label: 'Diffused know-how', unit: 'OOM (recipe G)', kind: 'level', statePaths: ['player.research.diffused'], targets: [] },
 
   // ── data ──
-  { id: 'dataPortfolio', label: 'Data portfolio', unit: 'tokens by kind, domain, quality', kind: 'stock', statePaths: ['player.dataPortfolio.pending', 'player.dataPortfolio.synJob', 'player.dataPortfolio.usageShare'], targets: [] },
+  { id: 'dataPortfolio', label: 'Data stock', unit: 'tokens × worth by source', kind: 'stock', statePaths: ['player.dataPortfolio.pending', 'player.dataPortfolio.synJob', 'player.dataPortfolio.usageShare'], targets: [] },
   { id: 'unlicensedTokens', label: 'Unlicensed web tokens', unit: 'T tokens', kind: 'stock', statePaths: ['player.dataPortfolio'], targets: [] },
 
   // ── models ──
@@ -363,10 +363,10 @@ export const MECHANISMS: Mechanism[] = [
 
   // ── data ──
   {
-    id: 'licenseData', label: 'Licences buy quality tokens', cadence: 'on action',
-    what: 'Cash buys a licensed corpus in one domain at a quality tier, delivered later; licensing the web crawl adds no tokens but ends the copyright hazard.',
+    id: 'licenseData', label: 'Licences buy text', cadence: 'on action',
+    what: 'Cash buys licensed text at one price per token, delivered later; licensing the web crawl adds no tokens but ends the copyright hazard.',
     inputs: ['chLicense', 'cash'], outputs: ['dataPortfolio', 'unlicensedTokens', 'cash'],
-    spec: 'design/MODEL-V3.md §9', code: `${E}production/dataActions.ts:data.license; ${E}production/data.ts:licenceAsset / deliverData`,
+    spec: 'design/DATA-TRAINING.md §4', code: `${E}production/dataActions.ts:data.license; ${E}production/data.ts:licenceAsset / deliverData`,
   },
   {
     id: 'synthData', label: 'Compute and a teacher make data', cadence: 'daily',
@@ -391,8 +391,8 @@ export const MECHANISMS: Mechanism[] = [
 
   // ── models ──
   {
-    id: 'baseDesign', label: 'Blueprint sets base compute, quality', cadence: 'on action',
-    what: 'A base run needs FLOP = 6·N·D; its G = log FLOP + today\'s pretraining recipe + data quality and repetition − overtraining penalty; the data mix sets domain specialisation.',
+    id: 'baseDesign', label: 'Blueprint sets base compute', cadence: 'on action',
+    what: 'A base run needs FLOP = 6·N·D; its G = log FLOP + today\'s pretraining recipe + repetition against the data stock − overtraining penalty; the hazard filter lowers BIO and CYBER.',
     inputs: ['chBaseDesign', 'stacks', 'diffused', 'dataPortfolio', 'cash'], outputs: ['runs', 'cash'],
     spec: 'design/MODEL-V3.md §3.1-3.2', code: `${E}models/actions.ts:launchBase; ${E}models/effective.ts:gPreOf; ${E}production/data.ts:playerDraw`,
   },

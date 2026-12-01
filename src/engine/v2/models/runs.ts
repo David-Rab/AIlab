@@ -189,13 +189,11 @@ export interface BaseLimits {
   wallDays: number;
   /** Ideas likely adopted while it trains, which the base will not embody (count and OOM at the recent rate). */
   behind: { ideas: number; oom: number };
-  /** Unique tokens this mix can use (the draw's uMix), epochs of the most-repeated slice and the effective-compute
-   *  factor of the repetition (≤ 1); the effective-compute factor of the drawn tokens' quality vs the 2025 reference draw
-   *  (model v3 D11; > 1 better, < 1 worse); the draw itself and the base's domain specialisation (data mix + curation, OOM). */
-  tokensUnique: number;
+  /** The text stock S (tokens), epochs over it and the effective-compute factor of the repetition (≤ 1); the draw
+   *  itself and the base's domain offsets (its hazard filter, OOM). */
+  stock: number;
   epochs: number;
   fData: number;
-  fQual: number;
   draw: DataDraw;
   sD: Off;
   /** Serving FLOP per token (2·N_active). */
@@ -234,27 +232,24 @@ export function playerRlWeights(s: GameStateV2, focus: PostDesign['rlFocus']): F
  *  RD-E01a, included) and the data it draws from the portfolio. */
 export type BaseFreeze = { pre: number; draw: DataDraw };
 const baseFreezeNow = (s: GameStateV2, d: BaseDesign): BaseFreeze => ({ pre: ePreAt(s, flopOfDesign(d)), draw: playerDraw(s, d) });
-/** A base's pretraining G for the player: recipe E_START + the frozen pretraining stack, the frozen draw (model v3 D3:
- *  repetition per slice → f_data; the drawn mix → s_d,data, plus the curation's domain offsets). `fz`
+/** A base's pretraining G for the player: recipe E_START + the frozen pretraining stack, the frozen draw (repetition of
+ *  its tokens against the text stock → f_data) and the design's effects (baseEffect: safety pretraining, the hazard
+ *  filter's domain offsets). `fz`
  *  defaults to a launch today (plan); completion passes the run's snapshot (RD-B02). */
 function baseG(s: GameStateV2, d: BaseDesign, fz: BaseFreeze = baseFreezeNow(s, d)): BaseGOut {
   return baseGOf(d, fz);
 }
-export type BaseGOut = { parts: GPreParts; flop: number; tokens: number; epochs: number; fD: number; fQ: number; U: number; sD: Off; draw: DataDraw };
-/** baseG on an explicit launch freeze (pure: the design and the frozen inputs only). RD-X03: a rival's base goes through
- *  this same function on its reference design and reference draw (actors/rivalModel.ts rivalBaseG). */
+export type BaseGOut = { parts: GPreParts; flop: number; tokens: number; epochs: number; fD: number; stock: number; sD: Off; draw: DataDraw };
+/** baseG on an explicit launch freeze (pure: the design and the frozen inputs only). */
 export function baseGOf(d: BaseDesign, fz: BaseFreeze): BaseGOut {
   const be = baseEffect(d);
   const tokens = d.params * d.tpp;
   const flop = flopOfDesign(d);
   const draw = fz.draw;
-  // Model v3 D11: the data term is the Besiroglu fraction of D_eff (quality × repetition) vs D, split for the readouts
-  // into quality (D_qual = Σ q·D ÷ Q_REF, no repetition) and repetition (the rest, ≤ 1); the two parts sum exactly.
-  const fAll = fDataEff(d.params, tokens, draw.dEff);
-  const fQ = fDataEff(d.params, tokens, draw.dQual);
-  const fD = Math.min(1, fAll / fQ);
-  const parts = gPreOf({ flop, tpp: d.tpp, recipe: E_START + fz.pre, shape: d.shape, fData: fD, fQual: fQ, designDg: be.dg });
-  return { parts, flop, tokens, epochs: draw.epochs, fD, fQ, U: draw.uMix, sD: { ...draw.sD }, draw };
+  // The only data term (DATA-TRAINING §4.1): the Besiroglu fraction of D_eff (Muennighoff of D against the stock) vs D.
+  const fD = fDataEff(d.params, tokens, draw.dEff);
+  const parts = gPreOf({ flop, tpp: d.tpp, recipe: E_START + fz.pre, shape: d.shape, fData: fD, designDg: be.dg });
+  return { parts, flop, tokens, epochs: draw.epochs, fD, stock: draw.stock, sD: { ...be.dgD }, draw };
 }
 
 /** The RL recipe a post-training run launched today freezes: the RL stack's efficiency and ceiling, and (model v3 D5)
@@ -278,8 +273,8 @@ export function recipeAtLaunch(s: GameStateV2, run: Pick<TrainingRun, 'kind' | '
   return {}; // a student learns from its teacher's outputs: nothing to freeze
 }
 /** A continue run's data at launch (RD-T02, TRN-07): its added tokens (added FLOP ÷ 6·N_active) drawn from the portfolio
- *  on top of the parent's, with the parent's mix, through the same draw as a new base. The draw is cumulative (each
- *  slice's epochs count the parent's use too); `prevDEff` is the parent's tokens alone on the same portfolio. */
+ *  on top of the parent's, through the same draw as a new base. The draw is cumulative (its epochs count the parent's
+ *  use too); `prevDEff` is the parent's tokens alone on the same portfolio. */
 export function continueDrawNow(s: GameStateV2, parent: BaseModel, addFlop: number): { draw: DataDraw; prevDEff: number } {
   const add = Math.max(0, addFlop) / (6 * parent.params);
   return { draw: playerDraw(s, parent.design, parent.tokens + add), prevDEff: playerDraw(s, parent.design, parent.tokens).dEff };
@@ -293,7 +288,7 @@ export function fillRecipe(s: GameStateV2, run: TrainingRun): void {
 /** RL weights of a run on the suites it froze (their families), else on the lab's suites today. */
 const recipeWeights = (s: GameStateV2, focus: PostDesign['rlFocus'], rec: RlRecipe) =>
   rec.fid ? rlWeights(focus, RL_FAMILY_IDS.filter((f) => rec.fid![f] !== undefined)) : playerRlWeights(s, focus);
-/** Domain effects of adopted ideas (OOM, model v3 V2) added to a build's domain specialisation. */
+/** Domain effects of adopted ideas (OOM, model v3 V2) added to a build's domain offsets (the base's hazard filter). */
 function withDomainG(domainG: Partial<Record<DomainId, number>>, sD: Off): DomainMap {
   const out: DomainMap = { ...sD };
   for (const [d, v] of Object.entries(domainG) as [DomainId, number][]) out[d] = (out[d] ?? 0) + v;
@@ -571,7 +566,7 @@ interface Pretrained {
   sD: Off;
   fpt: number;
   monitorability: number;
-  /** Continued base (RD-T02): epochs of the most-repeated slice of the cumulative draw and the added part's data factor. */
+  /** Continued base (RD-T02): epochs of the cumulative draw over the stock and the added part's data factor. */
   epochs?: number;
   fAdd?: number;
   /** New base: its design's signals and pretraining parts (readouts). */
@@ -596,8 +591,8 @@ function pretrain(s: GameStateV2, src: PretrainSource, rec?: RunRecipe): Pretrai
   }
   if (src.from === 'continue') {
     // Effective compute adds (continueGPre): only the added part embodies the pretraining stack at the new size.
-    // RD-T02: the added tokens come from the portfolio (the launch snapshot's cumulative draw), so their repetition and
-    // quality scale the added part's effective compute (a snapshot without prevDEff, a hand-built run: reference data).
+    // RD-T02: the added tokens come from the portfolio (the launch snapshot's cumulative draw), so their repetition
+    // scales the added part's effective compute (a snapshot without prevDEff, a hand-built run: no repetition).
     const b = src.parent;
     const flop = b.flop + src.addFlop;
     const addTokens = src.addFlop / (6 * b.params);
@@ -671,7 +666,7 @@ function planPretrain(s: GameStateV2, p: LaunchRunParams, rate: number): ActPlan
   let reason: string | undefined;
   if (src.from === 'design') {
     const d = src.design;
-    reason = optionLocked(s, 'shape', d.shape) ?? optionLocked(s, 'data', d.data) ?? (d.curation.hazard ? optionLocked(s, 'curation', 'hazard') : undefined)
+    reason = optionLocked(s, 'shape', d.shape) ?? (d.curation.hazard ? optionLocked(s, 'curation', 'hazard') : undefined)
       ?? (d.curation.safetyPretrain ? optionLocked(s, 'curation', 'safetyPretrain') : undefined);
     if (!(d.params >= PARAM_RANGE[0] && d.params <= PARAM_RANGE[1])) reason = 'Active parameters out of range';
     if (!(d.tpp >= TPP_RANGE[0] && d.tpp <= TPP_RANGE[1])) reason = 'Tokens per parameter out of range';
@@ -686,7 +681,7 @@ function planPretrain(s: GameStateV2, p: LaunchRunParams, rate: number): ActPlan
     const wallDays = setupDays + Math.ceil(daysFor(pre.flopNeeded, rate));
     const best = Math.max(-Infinity, ...s.player.models.bases.map((b) => b.gPre));
     limits = {
-      params: pre.params, tpp: src.design.tpp, tokens: bg.tokens, wallDays, behind: adoptedDuring(s, wallDays), tokensUnique: bg.U, epochs: bg.epochs, fData: bg.fD, fQual: bg.fQ, draw: bg.draw, sD: bg.sD,
+      params: pre.params, tpp: src.design.tpp, tokens: bg.tokens, wallDays, behind: adoptedDuring(s, wallDays), stock: bg.stock, epochs: bg.epochs, fData: bg.fD, draw: bg.draw, sD: bg.sD,
       servingFlop: servingFlop(pre.params), computeCost: flopCost(s, pre.flopNeeded), gPre: bg.parts,
       gGain: Number.isFinite(best) ? bg.parts.total - best : 0,
     };

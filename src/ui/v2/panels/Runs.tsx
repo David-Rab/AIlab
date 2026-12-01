@@ -26,7 +26,6 @@ const FOCUS: Record<string, string> = { swe: 'Coding', math: 'Math', longHorizon
 const WORD: Record<string, string> = {
   light: 'Light', standard: 'Standard', heavy: 'Heavy', minimal: 'Minimal', visible: 'Visible', pressured: 'Pressured', faithful: 'Faithful', latent: 'Latent',
   constitution: 'Constitution', engagement: 'Engagement', persuasion: 'Persuasion', moe: 'Mixture of experts', dense: 'Dense',
-  balanced: 'Balanced', codeMath: 'Code & math', science: 'Science', synthetic: 'Synthetic-heavy', multimodal: 'Multimodal',
 };
 /** The highest milestone a level reaches ("would meet Research agent"). */
 const milestoneAt = (L: number) => { let n: string | undefined; LEVEL_KNOTS.forEach((k, i) => { if (L >= k) n = MILESTONE_NAMES[i]; }); return n; };
@@ -349,8 +348,7 @@ function RunDrawer({ s, r, alloc, close }: { s: GameStateV2; r: RunHistoryRow; a
     const b = run.base;
     kv.push(['Size', `${fmtParams(b.params)} parameters`]);
     kv.push([<Term id="shape">Model design</Term>, WORD[b.shape] ?? b.shape]);
-    kv.push([<Term id="dataMix">Data mix</Term>, WORD[b.data] ?? b.data]);
-    kv.push([<Term id="hazardFilter">Data filter</Term>, Object.entries(b.curation).filter(([, on]) => on).map(([k]) => (k === 'safetyPretrain' ? 'Safety pretraining' : k === 'hazard' ? 'Hazard' : 'Quality')).join(', ') || 'None']);
+    kv.push([<Term id="hazardFilter">Data filter</Term>, Object.entries(b.curation).filter(([, on]) => on).map(([k]) => (k === 'safetyPretrain' ? 'Safety pretraining' : 'Hazard')).join(', ') || 'None']);
   } else if (run.kind === 'distill') {
     kv.push(['Teacher', r.from ?? '—']);
     if (run.studentParams) kv.push(['Student size', `${fmtParams(run.studentParams)} parameters`]);

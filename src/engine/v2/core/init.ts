@@ -39,8 +39,8 @@ import { assignCapNow, assignSafTeams, initialResearch, initialTree } from '../m
 import { initialBuild } from '../departments/build';
 import { initialAgents } from '../departments/agents';
 import { computeProduction } from '../production/production';
-import { portfolioU, startPortfolio } from '../production/data';
-import { startExpertAssets, startSuites } from '../models/suites';
+import { stockOf, startPortfolio } from '../production/data';
+import { startSuites } from '../models/suites';
 import { initialSafetyDept } from '../safety/agendas';
 import { frameworkHighL } from '../../../data/v2/framework';
 import { initialSecurity } from '../security/security';
@@ -115,7 +115,7 @@ function startRun(w: TimelineWorld, lag: number, b0Flop: number, Lg: number, dom
 /** The start base B0 and version V0 from physical numbers (model v3 V1.4): B0 is the reference base (≈ 354B active MoE ×
  *  400 tokens per parameter = 3e26 FLOP, research/12 §0.3; A6b); B0 and V0 come from startLab, the start rule every lab
  *  shares (RD-U06): the world's start recipes less the lag that puts V0 at G0 (the leader: G(V0), lag 0). */
-function startModels(w: TimelineWorld, G0: number, uniqueT: number) {
+function startModels(w: TimelineWorld, G0: number, dataStock: number) {
   const d = REFERENCE_BASE;
   const flop = flopOfDesign(d);
   const tokens = d.params * d.tpp;
@@ -127,7 +127,7 @@ function startModels(w: TimelineWorld, G0: number, uniqueT: number) {
     h80Mult: 1, signals: {},
   };
   const G = gOfBuild(build);
-  return { lag: st.lag, flop, tokens, gPre: st.gPre, ePre: st.ePre, epochs: tokens / Math.max(1, uniqueT), build, G, fpt: fptOfDesign(d.params, d.shape) };
+  return { lag: st.lag, flop, tokens, gPre: st.gPre, ePre: st.ePre, epochs: tokens / Math.max(1, dataStock), build, G, fpt: fptOfDesign(d.params, d.shape) };
 }
 
 /** The player's start (BUILD-PLAN R9). The frontier-leader start is today's (and the calibration anchor): every value
@@ -144,14 +144,12 @@ function buildPlayer(rng: Rng, s: Pick<GameStateV2, 'setup' | 'hidden'>, startDa
   // §3.1.4 initial state: B0 finished day −120, V0 day −20 (data/v2/calibration.ts START_STATE, RD-U06).
   // A follower's start lag in OOM of G: its months behind at the stated pre-game pace (RD-L03).
   const lagG = leader ? 0 : startLagG(def);
-  const dataPortfolio = startPortfolio(); // model v3 D1: U = 270T public crawl + 30T licensed + 0.5 × 20T synthetic = 310T
-  // Model v3 D5: the start suites' expert data (one asset per start RL family) replaces D1's empty expert placeholder.
-  dataPortfolio.assets = [...dataPortfolio.assets.filter((a) => a.kind !== 'expert'), ...startExpertAssets()];
-  const uniqueT = portfolioU(dataPortfolio);
+  const dataPortfolio = startPortfolio(); // model v3 D1: S = 270T public crawl + 30T licensed + 0.5 × 20T synthetic = 310T
+  const dataStock = stockOf(dataPortfolio);
   // A follower's start model lags by lagG (BUILD-PLAN R9). Its base is the same physical run; the lag is a recipe lag
   // (startLab: the pretraining and the RL recipe), solved so that G(V0) = G(V0 of the leader) − lagG.
   const gWant = gV0(w) - lagG;
-  const sm = startModels(w, gWant, uniqueT);
+  const sm = startModels(w, gWant, dataStock);
   const k = sm.lag;
   const G0 = lagG ? gWant : sm.G;
   const build = sm.build;

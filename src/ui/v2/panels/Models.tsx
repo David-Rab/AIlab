@@ -12,7 +12,7 @@ import { BENCHMARKS } from '../../../data/v2/benchmarks';
 import { AGENT_USE_DEF } from '../../../data/v2/agents';
 import { PRODUCT_DEFS } from '../../../data/v2/features';
 import {
-  MILESTONE_NAMES, baseLabel, benchName, dataSpecView, dateOf, deployGate, namingChoice, flopPerToken, fmtDate, internalVersion, measuredDomains, measuredSd, milestoneMarks, skillMarksOf, tokEff,
+  MILESTONE_NAMES, baseLabel, benchName, dateOf, deployGate, namingChoice, flopPerToken, fmtDate, internalVersion, measuredDomains, measuredSd, milestoneMarks, skillMarksOf, tokEff,
   useHourCost, usesOf, versionById, versionPressure,
 } from '../../../engine/v2';
 import type { DomainId, GameStateV2, ModelVersion } from '../../../engine/v2';
@@ -27,7 +27,6 @@ import { DOMAIN_ICON, ICON } from '../icons';
 import './models.css';
 
 const RUN_KIND: Record<string, string> = { base: 'new pretraining', post: 'post-training', distill: 'distil', continue: 'continued pretraining' };
-const DATA_MIX_WORD: Record<string, string> = { balanced: 'Balanced', codeMath: 'Code & math', science: 'Science', synthetic: 'Synthetic-heavy', multimodal: 'Multimodal', natural: 'Natural' };
 const SHAPE_WORD: Record<string, string> = { moe: 'mixture of experts', dense: 'dense', latent: 'latent reasoning' };
 const STATE_CLS: Record<string, string> = { evaluating: 'test', ready: 'ready', deployed: 'use', retired: 'ret', rolledBack: 'bad' };
 const DOMS: DomainId[] = ['CODE', 'RSCH', 'REASON', 'AGENCY', 'SOCIAL', 'MEDIA', 'CYBER', 'BIO', 'PHYS'];
@@ -128,7 +127,7 @@ function FamilyTree({ s, sel }: { s: GameStateV2; sel?: string }) {
           <div key={b.id} className="md-base" data-base={b.id}>
             <Tip as="div" content={() => <TipCard title={b.name} rows={[
               { label: 'Pretrained', value: fmtDate(dateOf(s, b.day)) }, { label: <Term id="baseSize">Size</Term>, value: `${fmtParams(b.params)} parameters · ${b.design.tpp} tokens each` },
-              { label: <Term id="shape">Design</Term>, value: SHAPE_WORD[b.design.shape] ?? b.design.shape }, { label: <Term id="dataMix">Data mix</Term>, value: DATA_MIX_WORD[b.design.data] ?? b.design.data },
+              { label: <Term id="shape">Design</Term>, value: SHAPE_WORD[b.design.shape] ?? b.design.shape }, { label: <Term id="hazardFilter">Hazard filter</Term>, value: b.design.curation.hazard ? 'on' : 'off' },
               ...(b.nm ? [{ label: <Term id="modelNames">Named for</Term>, value: b.nm.rung === 0 ? 'imported family' : `${MILESTONE_NAMES[b.nm.rung - 1]}${b.day > 0 ? ' (forecast at launch)' : ''}` }] : []),
             ]}>A <Term id="base">base model</Term>: every model below was post-trained or distilled from it.</TipCard>}>
               <div className="md-bh"><Layers size={14} /><b>{b.name}</b><span>base · {fmtParams(b.params)} · {fmtDate(dateOf(s, b.day))}</span><span className="sp" />
@@ -326,15 +325,13 @@ function TrainedDrawer({ s, v }: { s: GameStateV2; v: ModelVersion }) {
   const [open, setOpen] = useState(false);
   const vp = versionPressure(s, v.id);
   const base = s.player.models.bases.find((b) => b.id === v.baseId);
-  const o = dataSpecView(s, v);
+  const hz = (Object.entries(base?.sD ?? {}) as [string, number][]).filter(([, x]) => Math.abs(x) >= 0.005);
   const top = [...(vp.run?.rows ?? [])].filter((r) => r.value >= 0.005).sort((a, b) => b.value - a.value).slice(0, 3);
   return (
     <div className="md-drawer" data-test="card-trained-list" data-home="versionPressure">
       <div className="md-kv"><span className="k">Run</span><span>{vp.run ? RUN_LABEL[vp.run.kind] : 'no run of its own'}</span></div>
-      {base && <div className="md-kv"><span className="k">Base model</span><span>{base.name} · {DATA_MIX_WORD[base.design.data] ?? base.design.data} data · {SHAPE_WORD[base.design.shape] ?? base.design.shape}</span></div>}
-      <Tip as="div" content={() => <TipCard title={<Term id="dataSpec">Data specialisation</Term>} rows={o.rows.map(([d, x]) => ({ label: DOMAIN_WORD[d] ?? d, value: `${effX(x)} effective compute` }))} footer={`At most ${effX(o.cap)} per domain.`}>Effective compute each skill gains or loses from the base model&apos;s data mix.</TipCard>}>
-        <div className="md-kv"><span className="k"><Term id="dataSpec">Data</Term></span><span>{o.rows.length ? o.rows.slice(0, 3).map(([d, x]) => `${DOMAIN_WORD[d] ?? d} ${effX(x)}`).join(' · ') : 'no specialisation'}</span></div>
-      </Tip>
+      {base && <div className="md-kv"><span className="k">Base model</span><span>{base.name} · {SHAPE_WORD[base.design.shape] ?? base.design.shape}</span></div>}
+      {hz.length > 0 && <div className="md-kv"><span className="k"><Term id="hazardFilter">Data</Term></span><span>hazard filtered: {hz.map(([d, x]) => `${DOMAIN_WORD[d] ?? d} ${effX(x)}`).join(' · ')}</span></div>}
       {(vp.run || vp.base) && (
         <div className="md-kv"><span className="k"><Term id="trainingPressure">Pushes</Term></span>
           <span className="row-i">{vp.run && <OmegaChip p={vp.run} />}{top.map((r) => <Tip key={r.id} content={() => <TipCard title={<Term id={`sig:${r.id}`}>{SIGNAL_LABEL[r.id]}</Term>} value={F.num(r.value, 2)}>One of the run's strongest training signals; all of them open with signals.</TipCard>}><span className="small">{SIGNAL_LABEL[r.id]} <span className="num">{F.num(r.value, 2)}</span></span></Tip>)}

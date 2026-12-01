@@ -28,7 +28,7 @@ import { P10_SYN_Q_RAISE, P21_WORTH_OOM } from './dataAssets';
 export type Layer = 'backbone' | 'training' | 'scaffold' | 'lab';
 export type EffortClass = 'S' | 'M' | 'L' | 'XL';
 /** Design-option slots a node can unlock (run designer, deployments). */
-export type OptionSlot = 'shape' | 'data' | 'curation' | 'pref' | 'rlFocus' | 'cot';
+export type OptionSlot = 'shape' | 'curation' | 'pref' | 'rlFocus' | 'cot';
 
 /** Capability project kinds (MODEL-V3 §5.1, V3-BUILD V2.2). */
 export type ProjectKind = 'line' | 'idea' | 'axis';
@@ -140,19 +140,21 @@ export const TREE: TreeNodeDef[] = [
   // ── Pretraining (Backbone unless noted) ──
   STAR('moe', 'MoE', 'pretraining', 'backbone', {}, { cap: 'Reference architecture: 8× total parameters per active one', cost: 'Memory for 8× the active parameters' }),
   STAR('dense', 'Dense', 'pretraining', 'backbone', { cap: -1 }, { cap: 'Every parameter works on every token: −0.3 OOM effective compute against MoE for the same training FLOP', cost: 'No 8× memory: total parameters = active ones' }),
-  STAR('qualityFilter', 'Quality filter', 'pretraining', 'backbone', {}, { cap: 'Drops the worst quarter of crawled and usage text: the tokens you train on are better, but you have fewer unique ones, so a big base repeats its data sooner' }),
-  STAR('codeMath', 'Code & math data', 'pretraining', 'backbone', { cap: 1 }, { cap: 'Trains on more code (×3), math and research papers (×2) and security text (×1.5) than you hold: stronger CODE, REASON, RSCH; weaker elsewhere; short domains repeat sooner' }),
+  // T4 (DATA-TRAINING §4.2): the quality filter is no base toggle any more. Its gain at the reference base B0 (filter on vs
+  // off on the start data: +0.0417 OOM, measured 2026-12-01 on 2223a145) was already in the start recipe E_START (the
+  // reference recipe had it on and the old quality term was normalised to it), so it stays a known 2025 practice with no
+  // effect of its own, like fault-tolerant training.
+  STAR('qualityFilter', 'Quality filter', 'pretraining', 'backbone', {}, { cap: 'Part of the reference pretraining recipe every lab has (2025 practice): dropping the worst crawled text is worth about +10% effective compute, already in your recipe' }),
   LINE('L.scale', 'Scaling recipes', 'pretraining', [], { stack: 'pre', mean: 0.012, s: [0, 0], rShare: 0.2 }, { cap: 'Training recipes and architecture details: pretraining efficiency (OOM); the same at any run size (compute rebalancing is the tokens per parameter of the run design)', payoff: 'Routine algorithmic gains are scale-invariant and together under 10x (Gundlach et al.)' }),
   LINE('L.data', 'Data filtering & mixing', 'pretraining', [], { stack: 'pre', mean: 0.012, s: [0, 0.05], rShare: 0.125 }, { cap: 'Better data for the same tokens: pretraining efficiency (OOM)' }),
   LINE('L.opt', 'Optimizer & architecture tweaks', 'pretraining', [], { stack: 'pre', mean: 0.02, s: [-0.25, 0.2], par: 0.1, rShare: 0.125 }, { cap: 'Small gains: pretraining efficiency (OOM); a quarter of small-scale wins survive at scale, about one in ten keeps growing with run FLOP' }),
   // L.latent opens with P17 and starts from the pretraining research stock like P24 (LABOUR-ROUND section 7, Q6): its n0 is the
   // mean of (n0 + pool) of the three pretraining start lines the day it opens (openMidGameLines), not a fresh pool.
   LINE('L.latent', 'Recurrent architectures', 'pretraining', ['P17'], { stack: 'pre', mean: 0.012, s: [0.05, 0.04], par: 1, rShare: 0.22 }, { cap: 'A line opened by neuralese recurrence, a new architecture family as the Transformer was, starting from the research the pretraining lines have gathered: pretraining efficiency (OOM); grows with run FLOP' }),
-  N('scienceData', 'Science data', 'pretraining', 'backbone', [], 'S', 0.95, { cap: 1, saf: -1 }, { cap: 'Trains on more biology (×3), math and research (×1.5): stronger BIO, REASON, RSCH; weaker elsewhere', saf: 'More bio capability: higher misuse uplift' }),
-  N('multimodal', 'Native multimodal', 'pretraining', 'backbone', [], 'M', 0.9, { cap: 1 }, { cap: 'Trains on more images, video and physical data (×3) and screens and actions (×2): stronger MEDIA, PHYS, AGENCY; weaker elsewhere' }),
+  N('multimodal', 'Native multimodal', 'pretraining', 'backbone', [], 'M', 0.9, { cap: 1 }, { cap: 'Native image, audio and video understanding: product tools Voice & vision and Creative studio; leads to computer use and robotics' }),
   STAR('faultTolerant', 'Fault-tolerant training', 'pretraining', 'backbone', {}, { cap: 'Checkpointing and restarts: part of the 0.90 goodput every lab has' }),
   N('elastic', 'Elastic training', 'pretraining', 'backbone', [], 'M', 0.9, { cap: 1 }, { kind: 'idea', effect: { stack: 'train', mean: 0.023, sd: 0.3 }, cap: 'Training throughput +0.023 OOM (goodput 0.90 → 0.95)' }),
-  P('P10', 'Synthetic data flywheel', 'pretraining', 'backbone', ['codeMath'], 'L', { cap: 1, saf: -1 }, { kind: 'axis', effect: { mean: 1, sd: 0.3, data: { synQMax: P10_SYN_Q_RAISE } }, cap: 'Generated data can beat web text: the quality ceiling of synthetic data rises from the web\'s 1 to 1.5 (strong teachers, rephrasing, filtering), and you can train on a synthetic-heavy mix', saf: 'Reward-model exploitation ×1.5; inherits teacher traits', payoff: 'Pays off with a teacher well above V0 (quality 1 at +2 OOM, 1.5 at +4 OOM)' }),
+  P('P10', 'Synthetic data flywheel', 'pretraining', 'backbone', [], 'L', { cap: 1, saf: -1 }, { kind: 'axis', effect: { mean: 1, sd: 0.3, data: { synQMax: P10_SYN_Q_RAISE } }, cap: 'Generated data can beat web text: the quality ceiling of synthetic data rises from the web\'s 1 to 1.5 (strong teachers, rephrasing, filtering)', saf: 'Reward-model exploitation ×1.5; inherits teacher traits', payoff: 'Pays off with a teacher well above V0 (quality 1 at +2 OOM, 1.5 at +4 OOM)' }),
   P('P12', 'Long-horizon human demos', 'pretraining', 'backbone', [], 'L', { cap: 1 }, { cap: 'Experts can record days-long work for your long-tasks suite: a demonstrations build (Suites tab) adds their demos, raising its fidelity, its RL ceiling and so the time horizon', cost: 'Research costs no cash; each demonstrations build buys its own expert data' }),
   P('P23', 'Faithful-CoT architecture', 'pretraining', 'backbone', ['T-COTMON'], 'L', { cap: -1, saf: 2 }, { cap: '−0.29 OOM effective compute (faithful reasoning option)', saf: 'Monitorability 0.98; halves CoT pressure and CoT controllability', cost: 'Serving FLOP per token ×1.2' }),
   P('P17', 'Neuralese recurrence', 'pretraining', 'backbone', ['P01', 'P07'], 'XL', { cap: 2, saf: -2 }, { cap: '+0.5 OOM effective compute on a latent base', saf: 'CoT monitoring dies (monitorability 0.05)', cost: 'Serve ×0.4 (no verbal reasoning tokens)' }),
@@ -190,7 +192,7 @@ export const TREE: TreeNodeDef[] = [
   P('P11', 'Self-play curricula', 'posttraining', 'training', ['rl.math'], 'L', { cap: 2, saf: -1 }, { kind: 'idea', effect: { mean: 1, sd: 0.4, domains: { REASON: 0.66, CODE: 0.33 } }, cap: 'REASON +0.66, CODE +0.33 OOM for new versions', saf: 'Verifier-hacking pressure' }),
   P('P18', 'Iterated distillation & amplification', 'posttraining', 'training', ['P05'], 'L', { cap: 2, saf: -1 }, { cap: 'A post-training run graded by your best model: the usual RL budget on the RL curve per cycle', saf: 'Traits ×1.1 per cycle', cost: 'RL compute (its training pool share while it runs)' }),
   P('P14', 'Interp-guided training', 'posttraining', 'training', ['T-PROBE'], 'M', { saf: 1 }, { saf: 'Post-training: the probes steer trait growth × (1 − their detection); fades as capability outruns them', cost: 'Goodhart: steered traits get masked from white-box tools' }),
-  P('P21', 'Brain-like sample efficiency', 'posttraining', 'training', ['P08', 'rl.mlResearch'], 'XL', { cap: 2, saf: -1 }, { kind: 'idea', effect: { mean: 1, sd: 0.6, data: { worthOom: P21_WORTH_OOM } }, cap: 'Learns more from each token: every drawn token is worth ×2 in the loss law (wide uncertainty), most valuable where data is short', saf: 'Evals lag' }),
+  P('P21', 'Brain-like sample efficiency', 'posttraining', 'training', ['P08', 'rl.mlResearch'], 'XL', { cap: 2, saf: -1 }, { kind: 'idea', effect: { mean: 1, sd: 0.6, data: { worthOom: P21_WORTH_OOM } }, cap: 'Learns more from each token: every token in your data stock is worth ×2 (wide uncertainty), so a big base re-reads its data later; it pays off only where data is short', saf: 'Evals lag' }),
 
   // ── Systems (Scaffold unless noted) ──
   STAR('P03', 'Test-time compute', 'systems', 'scaffold', {}, { paradigm: true, cap: 'Models think before they answer', cost: 'Tokens' }),
@@ -213,7 +215,7 @@ export const TREE: TreeNodeDef[] = [
   S('T-HARDEN', 'Environment hardening', 'alignment', 'training', [], 'AG18', undefined, {}, { star: true, saf: 'No effect of its own: it leads to inoculation prompting. Suites are hardened on the Suites tab' }),
   S('T-CONFESS', 'Honesty & confession training', 'alignment', 'training', ['T-SPEC'], 'AG18', 'M', { saf: 1 }, { saf: 'Concealment removal' }),
   S('T-INOC', 'Inoculation prompting', 'alignment', 'training', ['T-HARDEN'], 'AG18', 'S', { saf: 1 }, { saf: 'Run method: hacking → misalignment ×0.15 (persona, learned hacking, proxy goals)' }),
-  S('T-FILTER', 'Hazard data filtering', 'alignment', 'backbone', [], 'AG15', 'M', { cap: -1, saf: 1 }, { cap: 'Removes a third of the bio and cyber training text (dual-use virology, exploit write-ups): weaker BIO and CYBER, the rest barely changed', saf: 'Survives fine-tuning (open weights)' }),
+  S('T-FILTER', 'Hazard data filtering', 'alignment', 'backbone', [], 'AG15', 'M', { cap: -1, saf: 1 }, { cap: 'Removes the hazardous bio and cyber training text (dual-use virology, exploit write-ups): BIO and CYBER about −43% effective compute (−0.24 OOM), the rest unchanged', saf: 'Survives fine-tuning (open weights)' }),
   S('safetyPretrain', 'Safety pretraining', 'alignment', 'backbone', [], 'AG15', 'M', { cap: -1, saf: 1 }, { cap: 'Filters text about AI and adds alignment examples: −0.02 OOM effective compute', saf: 'Situational-awareness pressure −' }),
   S('T-PERSONA', 'Persona vectors', 'alignment', 'training', ['T-STEER'], 'AG03', 'M', { saf: 1 }, { saf: 'Sycophancy / persona fix' }),
   S('T-W2S', 'Weak-to-strong training', 'alignment', 'training', ['T-CONFESS'], 'AG06', 'M', { saf: 1 }, { saf: 'Sycophancy / proxy-goal fix' }),
@@ -302,8 +304,7 @@ export const TREE_CHILDREN: Record<string, string[]> = (() => {
  *  data/v2/features.ts (FeatureDef.node), the long-tasks demonstrations build in data/v2/suites.ts (DEMO_BUILD.needs). */
 export const OPTION_NODE: Record<string, string> = {
   'shape:moe': 'moe', 'shape:dense': 'dense', 'shape:latent': 'P17',
-  'curation:quality': 'qualityFilter', 'curation:hazard': 'T-FILTER', 'curation:safetyPretrain': 'safetyPretrain',
-  'data:codeMath': 'codeMath', 'data:science': 'scienceData', 'data:multimodal': 'multimodal', 'data:synthetic': 'P10',
+  'curation:hazard': 'T-FILTER', 'curation:safetyPretrain': 'safetyPretrain',
   'pref:engagement': 'engagement', 'pref:persuasion': 'persuasion', 'pref:constitution': 'T-SPEC',
   'rlFocus:math': 'rl.math', 'rlFocus:swe': 'rl.swe', 'rlFocus:mlResearch': 'rl.mlResearch', 'rlFocus:longHorizon': 'rl.longHorizon',
   'rlFocus:cyber': 'rl.cyber', 'rlFocus:bio': 'rl.bio', 'rlFocus:computerUse': 'P06',

@@ -24,7 +24,6 @@ import {
   DEMO_BUILD, EXPERT_PRICE_B_PER_T, EXPERT_START_T, EXPLOIT_START, FIDELITY, RL_FAMILY_LABEL, S2_PER_EXPLOIT, START_TASKS,
   SUITE_BUILD, SUITE_DECAY, SUITE_HARDEN, SUITE_UPKEEP, TASK_TOKENS_T,
 } from '../../../data/v2/suites';
-import { EXPERT_QUALITY } from '../../../data/v2/dataAssets';
 import { RL_FAMILIES, RL_FAMILY_IDS, RL_FAMILY_NEEDS } from '../../../data/v2/runDesign';
 import { POSITION_BY_ID, positionOf, type PositionDef } from '../../../data/v2/starts';
 import { rlWeights, type FamilyMap } from './effective';
@@ -32,7 +31,7 @@ import { nodeKnown } from './tree';
 import { aiOversight } from '../safety/ideas';
 import { queueBuild } from '../departments/build';
 import { bookCash } from '../finance/ledger';
-import type { ActionDef, CostLine, DomainId, EnvSuite, GameStateV2, OwnedDataAsset, PostDesign, RLFamily, SystemCtx } from '../types';
+import type { ActionDef, CostLine, DomainId, EnvSuite, GameStateV2, PostDesign, RLFamily, SystemCtx } from '../types';
 
 export type SuiteWork = 'build' | 'harden';
 
@@ -44,7 +43,8 @@ export const familyUnlocked = (s: GameStateV2, f: RLFamily) => !RL_FAMILY_NEEDS[
 /** The start suites' exploitability multiplier of the player's position (data/v2/starts.ts exploitMult). */
 const startMult = (s: Pick<GameStateV2, 'setup'>) => positionOf(s).exploitMult;
 const startExploit = (f: RLFamily, mult: number) => Math.min(1, EXPLOIT_START[f] * mult);
-const startSuite = (f: RLFamily, mult: number, tasks = START_TASKS): EnvSuite => ({ exploit: startExploit(f, mult), tasks, builds: 0, hardenings: 0 });
+/** A start suite holds EXPERT_START_T of expert data (START_TASKS tasks); a family's first suite starts empty (RD-B03). */
+const startSuite = (f: RLFamily, mult: number, empty = false): EnvSuite => ({ exploit: startExploit(f, mult), expertT: empty ? 0 : EXPERT_START_T, tasks: empty ? 0 : START_TASKS, builds: 0, hardenings: 0 });
 
 /** Start suites of a start position: the six start families, start exploitability × the position's multiplier. */
 export function startSuites(position: Pick<PositionDef, 'exploitMult'> = POSITION_BY_ID.frontier): Partial<Record<RLFamily, EnvSuite>> {
@@ -52,15 +52,8 @@ export function startSuites(position: Pick<PositionDef, 'exploitMult'> = POSITIO
   return Object.fromEntries(START_SUITE_FAMILIES.map((f) => [f, startSuite(f, m)])) as Partial<Record<RLFamily, EnvSuite>>;
 }
 
-/** The family's own domain (RL_FAMILIES own): the expert asset's domain. */
+/** The family's own domain (RL_FAMILIES own). */
 export const familyDomain = (f: RLFamily): DomainId => RL_FAMILIES[f].own;
-export const expertAssetId = (f: RLFamily) => `expert:${f}`;
-/** The expert data a suite is built on (D1's `expert` kind, q 3, one asset per family, domain = the family's own). */
-export const expertAsset = (f: RLFamily, tokensT: number): OwnedDataAsset => ({
-  id: expertAssetId(f), kind: 'expert', tokensT, mix: { [familyDomain(f)]: 1 }, quality: EXPERT_QUALITY, domain: familyDomain(f), family: f,
-});
-/** The start portfolio's expert assets: EXPERT_START_T per start family. */
-export const startExpertAssets = (): OwnedDataAsset[] => START_SUITE_FAMILIES.map((f) => expertAsset(f, EXPERT_START_T));
 
 /** The lab's suite for a family, or undefined: no environments for that family. Stored; a start family missing from the
  *  state reads as its start suite. A family unlocked later has none until its first build finishes (RD-B03). */
@@ -74,15 +67,10 @@ export const suiteFamilies = (s: GameStateV2): RLFamily[] => RL_FAMILY_IDS.filte
 /** Families whose environments can exist (the idea is known) but have no suite yet: the lab can build the first one. */
 export const unbuiltSuiteFamilies = (s: GameStateV2): RLFamily[] => RL_FAMILY_IDS.filter((f) => familyUnlocked(s, f) && !suiteOf(s, f));
 /** The suite a family's first build creates (RD-B03): the start type's exploitability, no tasks yet (the build adds them). */
-export const firstSuite = (s: GameStateV2, f: RLFamily): EnvSuite => startSuite(f, startMult(s), 0);
+export const firstSuite = (s: GameStateV2, f: RLFamily): EnvSuite => startSuite(f, startMult(s), true);
 
-const findExpert = (s: GameStateV2, f: RLFamily) =>
-  s.player.dataPortfolio.assets.find((a): a is OwnedDataAsset => a.kind === 'expert' && a.id === expertAssetId(f));
-/** Expert data built into a family's suite (T tokens): its expert asset, E₀ for a suite not yet worked on, 0 without a suite. */
-export function suiteExpertT(s: GameStateV2, f: RLFamily): number {
-  if (!suiteOf(s, f)) return 0;
-  return findExpert(s, f)?.tokensT ?? EXPERT_START_T;
-}
+/** Expert data built into a family's suite (T tokens; E₀ for a start suite), 0 without a suite. */
+export const suiteExpertT = (s: GameStateV2, f: RLFamily): number => suiteOf(s, f)?.expertT ?? 0;
 /** Tasks an amount of expert data makes (TASK_TOKENS_T per task). */
 export const tasksOf = (tokensT: number) => Math.max(0, tokensT) / TASK_TOKENS_T;
 /** Grader quality of a suite with exploitability x (RD-T07): (1 − x) ÷ (1 − x₀), the share of its tasks with a sound
@@ -190,22 +178,17 @@ export const queuedSuiteWork = (s: GameStateV2, f: RLFamily, work: SuiteWork) =>
     return r?.family === f && r.work === work;
   });
 
-/** Store a family's suite and its expert asset (a start family missing from the state gets its start suite). */
+/** Store a family's suite (a start family missing from the state gets its start suite). */
 export function materialiseSuite(s: GameStateV2, f: RLFamily): EnvSuite | undefined {
   const x = suiteOf(s, f);
   if (!x) return undefined;
   const suites = (s.player.suites ??= {});
   suites[f] ??= x;
-  if (!findExpert(s, f)) s.player.dataPortfolio.assets.push(expertAsset(f, EXPERT_START_T));
   return suites[f];
 }
-/** A family's first suite (RD-B03): stored with an empty expert asset, which the finishing build fills. */
+/** A family's first suite (RD-B03): stored empty; the finishing build fills it. */
 function createSuite(s: GameStateV2, f: RLFamily): EnvSuite {
-  const x = ((s.player.suites ??= {})[f] = firstSuite(s, f));
-  const a = findExpert(s, f);
-  if (a) a.tokensT = 0;
-  else s.player.dataPortfolio.assets.push(expertAsset(f, 0));
-  return x;
+  return ((s.player.suites ??= {})[f] = firstSuite(s, f));
 }
 
 /** A finished build or hardening pass takes effect (build.ts complete). */
@@ -216,10 +199,8 @@ export function completeSuiteWork(s: GameStateV2, ctx: SystemCtx, ref: string) {
   const x = first ? createSuite(s, r.family) : materialiseSuite(s, r.family);
   if (!x) return;
   if (r.work === 'build') {
-    const a = findExpert(s, r.family)!;
     const before = fidelityOfSuite(s, r.family, x);
-    a.tokensT += buildTokensT(r.demos);
-    a.day = ctx.day;
+    x.expertT += buildTokensT(r.demos);
     x.tasks = (x.tasks ?? 0) + tasksOf(buildTokensT(r.demos));
     x.builds++;
     const after = fidelityOfSuite(s, r.family, x);

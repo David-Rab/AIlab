@@ -4,7 +4,6 @@ import { RESTRICT, controlOn, isRestricted, productUsageMult, restrictMult } fro
 import { SITE_MIN_MW, SOURCES, type SiteSource } from '../../../data/v2/deals';
 import { decimalYear } from './time';
 import { diffusionPerDay } from '../production/production';
-import { SPEC_CAP } from '../../../data/v2/dataAssets';
 import { wslFloor } from '../security/security';
 import { incidentHit, INCIDENT_BC_CAP_Q, moodWeight } from '../finance/mood';
 import { spotRentalCap } from '../compute/orders';
@@ -15,7 +14,7 @@ import { SECTOR_CHANNELS } from '../worldfx/mix';
 import { SECTORS } from '../../../data/v2/sectors';
 import { idleChips } from '../compute/forecast';
 import { idleTeams } from '../models/tree';
-import type { Deployment, DomainId, GameStateV2, ModelVersion } from '../types';
+import type { Deployment, GameStateV2 } from '../types';
 import { lawsInForce } from '../../../data/v2/laws';
 
 export interface SpeedLimitLine {
@@ -45,14 +44,6 @@ export function labSpeedLimits(s: GameStateV2): SpeedLimitLine[] {
     out.push({ id: 'speed.diffusion', mult: 1 + add, binding: dif.dG > 0, text: dif.dG > 0 ? `recipe ×${(1 + add).toFixed(1)} your own rate, from ${dif.from}` : 'none (no public know-how above yours)' });
   }
   return out;
-}
-
-/** A version's data specialisation: its base's s_d,data from the data draw plus the curation's domain offsets (OOM,
- *  model v3 D3), largest first, and whether a domain sits at the ±SPEC_CAP cap (LIMITS model.dataSpec). */
-export function dataSpecView(s: GameStateV2, v: ModelVersion): { rows: [DomainId, number][]; capped: boolean; cap: number } {
-  const b = s.player.models.bases.find((x) => x.id === v.baseId);
-  const rows = (Object.entries(b?.sD ?? {}) as [DomainId, number][]).filter(([, x]) => Math.abs(x) >= 0.005).sort((a, c) => Math.abs(c[1]) - Math.abs(a[1]));
-  return { rows, capped: rows.some(([, x]) => Math.abs(x) >= SPEC_CAP - 1e-9), cap: SPEC_CAP };
 }
 
 /** Weight-security status-quo floor today and in 2027 (LIMITS security.floor). */

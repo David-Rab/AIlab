@@ -214,7 +214,7 @@ Primary sources only (memory: primary sources). One Sonnet-high agent, ~60 min, 
 | T1 evals | dt-evals | Sonnet high | merged 31249203; moves calibration (no eval floor; long-horizon evals cost more) |
 | T2 amplify | dt-amplify | Sonnet high | merged 718fdb1a; teacher = best full version on the chosen base; RefBot never amplifies |
 | T3 stream | dt-stream | Sonnet high | merged 4c89cd9b; AI staff work = all AI staff FTE × 2000 h/yr (D4); a version without a base uses fpt/2 as N; start cap ≈ 9% of pool |
-| T4 data removal | dt-data | Opus high (c) | running, 120 min budget |
+| T4 data removal | dt-data | Opus high (c) | merged; one stock, fQ / domain mix / quality toggle gone, S5 per source, hazard −0.2433 OOM BIO/CYBER, expert data on suites, one licence ($2B/T placeholder); reference base G unchanged, RefBot bases +0.08–0.11 OOM from 2026 (fQ drag gone); note C:/tmp/dataspec/T4-data.md |
 | T5–T8 | | | waiting (T5 now has its R1 decisions) (T5 after R1 + T4; T6 after T5; T7 after T3 + T5; T8 last) |
 
 Merge plan: each task branch merges into `dataspec`; one checkpoint run (asked first) before `dataspec` → master.

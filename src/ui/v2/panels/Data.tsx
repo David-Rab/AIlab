@@ -1,30 +1,28 @@
 // TRAINING › Data (UB-B; approved mockups design/ux/mockups/rd/train-data.png, train-data-drawer.png; DATA-b.md).
-// HOME of: whether the data is enough for the next new base (reads per token against the 1 and 4 marks), the quality
-// it reads, new data a day, data by domain and source (with the next base's draw per domain), generated data by teacher,
-// the five sources (tokens, quality, today's flow; usage policy, the generating teacher) and the licence drawer (L2:
-// domain, kind, amount, before → after). Reads facts and the lab's own forecasts only (runCard of the default new base).
+// HOME of: whether the data is enough for the next new base (reads per token of the stock against the 1 and 4 marks),
+// the data stock S, new data a day, the stock by source (with the next base's draw per source), generated data by
+// teacher, the four sources (tokens, worth, today's flow; usage policy, the generating teacher) and the licence drawer
+// (L2: licensed text or the crawl, amount, before → after). Reads facts and the lab's own forecasts only (runCard of the
+// default new base). One stock since DATA-TRAINING §4 (T4); T6 redesigns this panel.
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { BookOpen, ChevronRight, Database, Gem, Globe, GraduationCap, Info, Layers, MessagesSquare, ShoppingCart, Sparkles, TrendingUp, X, type LucideIcon } from 'lucide-react';
-import { DOMAIN_IDS } from '../../../data/v2/calibration';
-import { LICENCE_SIZE_T, LICENCE_TIERS, type LicenceTier, type UsageLevel } from '../../../data/v2/dataAssets';
+import { BookOpen, ChevronRight, Database, Gem, Globe, Info, Layers, MessagesSquare, ShoppingCart, Sparkles, TrendingUp, X, type LucideIcon } from 'lucide-react';
+import { LICENCE_SIZE_T, type UsageLevel } from '../../../data/v2/dataAssets';
 import { dataPortfolioView, dateOf, fmtDate, licenceForm, poolsOf, usageLevels, versionById, type DataPortfolioView, type runCard } from '../../../engine/v2';
-import type { DomainId, GameStateV2 } from '../../../engine/v2';
+import type { GameStateV2 } from '../../../engine/v2';
 import { store } from '../store';
 import { ActBtn, Term, Tip, TipCard, type Params } from '../ui';
-import { Card, DOMAIN_WORD } from '../kit';
+import { Card } from '../kit';
 import * as F from '../fmt';
-import { DOMAIN_ICON } from '../icons';
 import { fmtParams } from './Models';
 import './data.css';
 
-type Src = 'public' | 'licensed' | 'usage' | 'synthetic' | 'expert';
+type Src = 'public' | 'licensed' | 'usage' | 'synthetic';
 /** Source colours (DATA-b.md; dataviz validator, dark mode on the panel surface). */
 const SRC: Record<Src, { label: string; term: string; icon: LucideIcon; color: string }> = {
   public: { label: 'Public web', term: 'publicWeb', icon: Globe, color: '#3987e5' },
   licensed: { label: 'Licensed', term: 'licensedData', icon: BookOpen, color: '#d55181' },
   usage: { label: 'Usage', term: 'usageData', icon: MessagesSquare, color: '#c98500' },
   synthetic: { label: 'Generated', term: 'syntheticData', icon: Sparkles, color: '#9085e9' },
-  expert: { label: 'Expert', term: 'expertData', icon: GraduationCap, color: '#199e70' },
 };
 const STACK: Src[] = ['public', 'licensed', 'usage', 'synthetic'];
 /** Re-reading up to about 4 times costs almost nothing (Muennighoff et al. 2023; production/data.ts). */
@@ -39,7 +37,6 @@ export const tokT = (t: number) => {
   if (a === 0) return '0T';
   return `${Math.round(t * 1e6)}M`;
 };
-const dn = (d?: string) => (d ? DOMAIN_WORD[d] ?? d : '');
 export type BaseCard = ReturnType<typeof runCard> | undefined;
 
 /** Data verdict for a new base (NEW readout, DATA-b): Enough while the draw keeps its effective compute (re-reading up to
@@ -47,15 +44,7 @@ export type BaseCard = ReturnType<typeof runCard> | undefined;
 export function dataVerdict(card: BaseCard): { reads: number; short: boolean } | undefined {
   const L = card?.limits;
   if (!L) return undefined;
-  return { reads: L.tokens / Math.max(1, L.tokensUnique), short: L.fData < 0.99 };
-}
-
-/** Tokens held per domain and source (T): each source's tokens × its domain mix. */
-function byDomain(v: DataPortfolioView): Record<DomainId, Record<Src, number>> {
-  const out = {} as Record<DomainId, Record<Src, number>>;
-  for (const d of DOMAIN_IDS) out[d] = { public: 0, licensed: 0, usage: 0, synthetic: 0, expert: 0 };
-  for (const r of v.rows) for (const d of DOMAIN_IDS) out[d][r.kind as Src] += r.tokensT * (r.mix[d] ?? 0);
-  return out;
+  return { reads: L.tokens / Math.max(1, L.stock), short: L.fData < 0.99 };
 }
 
 export function DataView({ s, nextBase }: { s: GameStateV2; nextBase: () => BaseCard }) {
@@ -63,24 +52,24 @@ export function DataView({ s, nextBase }: { s: GameStateV2; nextBase: () => Base
   const d = useMemo(() => {
     const v = dataPortfolioView(s);
     const card = nextBase();
-    return { v, card, verdict: dataVerdict(card), dom: byDomain(v) };
+    return { v, card, verdict: dataVerdict(card) };
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   const [drawer, setDrawer] = useState(false);
   return (
     <div className="dv" data-test="data-view">
       <div className="dv-tiles">
         <EnoughTile s={s} card={d.card} verdict={d.verdict} />
-        <QualityTile v={d.v} card={d.card} />
+        <StockTile v={d.v} />
         <NewDataTile v={d.v} card={d.card} />
       </div>
       <div className="dv-main">
         <div className="dv-left">
-          <DomainChart dom={d.dom} card={d.card} />
+          <StockChart v={d.v} card={d.card} />
           <TeacherChart s={s} v={d.v} />
         </div>
         <Sources s={s} v={d.v} openLicence={() => setDrawer(true)} />
       </div>
-      {drawer && <LicenceDrawer s={s} dom={d.dom} verdict={d.verdict} close={() => setDrawer(false)} />}
+      {drawer && <LicenceDrawer s={s} v={d.v} verdict={d.verdict} close={() => setDrawer(false)} />}
     </div>
   );
 }
@@ -100,9 +89,9 @@ function EnoughTile({ s, card, verdict }: { s: GameStateV2; card: BaseCard; verd
   const tip = () => (
     <TipCard title={<Term id="dataTokens">Reads per token</Term>} value={F.num(verdict.reads, 2)} rows={[
       { label: 'Tokens the new base draws', value: tokT(L.tokens / 1e12) },
-      { label: <Term id="uniqueTokens">Unique tokens its mix can use</Term>, value: tokT(L.tokensUnique / 1e12) },
+      { label: <Term id="uniqueTokens">Your data stock</Term>, value: tokT(L.stock / 1e12) },
       { label: <Term id="dataWall">Effective compute kept</Term>, value: F.pct(L.fData) },
-    ]} footer="Up to 1: no token read twice. Up to about 4: re-reading costs almost nothing. Beyond: each extra read is worth less.">How many times the next new base reads each unique token it can use.</TipCard>
+    ]} footer="Up to 1: no token read twice. Up to about 4: re-reading costs almost nothing. Beyond: each extra read is worth less.">How many times the next new base reads your data stock.</TipCard>
   );
   return (
     <Card className="dv-tile" home="dataEnough" title={<span className="row-i"><Database size={15} />Enough for the next run?</span>}
@@ -122,16 +111,16 @@ function EnoughTile({ s, card, verdict }: { s: GameStateV2; card: BaseCard; verd
   );
 }
 
-function QualityTile({ v, card }: { v: DataPortfolioView; card: BaseCard }) {
-  const q = card?.limits?.draw.quality;
-  const gen = v.rows.find((r) => r.kind === 'synthetic');
-  const genShare = gen ? gen.tokensT / Math.max(1e-9, v.tokensT) : 0;
+function StockTile({ v }: { v: DataPortfolioView }) {
   return (
-    <Card className="dv-tile" home="dataReadQuality" title={<span className="row-i"><Gem size={15} /><Term id="dataQuality">Quality</Term>&nbsp;of what it reads</span>}>
-      <Tip content={() => <TipCard title={<Term id="dataQuality">Mean quality drawn</Term>} value={q !== undefined ? F.num(q, 2) : '—'} rows={v.rows.filter((r) => r.kind !== 'expert').map((r) => ({ label: `${SRC[r.kind as Src].label}: ${tokT(r.tokensT)}`, value: `quality ${F.num(r.quality, 2)}` }))}>Token-weighted quality of the next new base&apos;s draw; the public web is 1.</TipCard>}>
-        <span className="dv-big" data-test="data-quality"><b className="num">{q !== undefined ? F.num(q, 2) : '—'}</b> <span className="dim">× public web</span></span>
+    <Card className="dv-tile" home="dataReadQuality" title={<span className="row-i"><Gem size={15} /><Term id="uniqueTokens">Data stock</Term></span>}>
+      <Tip content={() => <TipCard title={<Term id="uniqueTokens">Data stock</Term>} value={tokT(v.stockT)} rows={[
+        ...v.rows.filter((r) => r.tokensT > 0).map((r) => ({ label: `${SRC[r.kind as Src].label}: ${tokT(r.tokensT)}`, value: `× ${F.num(r.quality, 2)} = ${tokT(r.weightedT * v.worth)}` })),
+        ...(v.worth > 1.0001 ? [{ label: 'Data efficiency', value: `×${F.num(v.worth, 2)}` }] : []),
+      ]}>Your tokens, each counted at its <Term id="dataQuality">worth</Term> (the public web is 1). A new base reads this stock.</TipCard>}>
+        <span className="dv-big" data-test="data-stock"><b className="num">{tokT(v.stockT)}</b> <span className="dim">web-equivalent tokens</span></span>
       </Tip>
-      <Tip as="div" content={() => <TipCard title={<Term id="syntheticData">Generated data</Term>} rows={[{ label: 'Share of your pretraining tokens', value: F.pct(genShare) }, { label: <Term id="dataQuality">Quality</Term>, value: gen && gen.tokensT > 0 ? F.num(gen.quality, 2) : '—' }]}>Data your models wrote; its quality follows the teacher&apos;s skill.</TipCard>}><div className="dv-sub small dim">Generated data is {F.pct(genShare)} of your tokens at {gen && gen.tokensT > 0 ? F.num(gen.quality, 2) : '—'}</div></Tip>
+      <div className="dv-sub small dim">from {tokT(v.tokensT)} tokens you hold</div>
     </Card>
   );
 }
@@ -149,42 +138,40 @@ function NewDataTile({ v, card }: { v: DataPortfolioView; card: BaseCard }) {
   );
 }
 
-// ───────── data by domain (L1) ─────────
-function DomainChart({ dom, card }: { dom: Record<DomainId, Record<Src, number>>; card: BaseCard }) {
+// ───────── the stock by source (L1) ─────────
+function StockChart({ v, card }: { v: DataPortfolioView; card: BaseCard }) {
   const L = card?.limits;
-  const drawT = (d: DomainId) => (L ? (L.tokens / 1e12) * (L.draw.share[d] ?? 0) : 0);
-  const tot = (d: DomainId) => STACK.reduce((a, k) => a + dom[d][k], 0);
-  const max = Math.max(1e-9, ...DOMAIN_IDS.map((d) => Math.max(tot(d), drawT(d))));
+  const inStock = (k: Src) => (v.rows.find((r) => r.kind === k)?.weightedT ?? 0) * v.worth;
+  const drawT = (k: Src) => (L ? (L.draw.byKind[k] ?? 0) / 1e12 : 0);
+  const max = Math.max(1e-9, ...STACK.map((k) => Math.max(inStock(k), drawT(k))));
   const ticks = niceTicks(max);
   const w = (t: number) => `${(t / ticks[ticks.length - 1]) * 100}%`;
   return (
-    <Card className="dv-dom" home="dataByDomain" title={<span className="row-i"><Layers size={15} />Data by domain</span>} sub="tokens you own, by source"
-      right={<span className="dv-legend small">{STACK.map((k) => <span key={k}><i style={{ background: SRC[k].color }} />{SRC[k].label}</span>)}{L && <span><i className="bk" />next run reads</span>}</span>}>
-      <div className="dv-domgrid" data-test="data-domains">
-        {DOMAIN_IDS.map((d) => {
-          const I = DOMAIN_ICON[d];
-          const t = tot(d);
+    <Card className="dv-dom" home="dataByDomain" title={<span className="row-i"><Layers size={15} /><Term id="uniqueTokens">Data stock</Term>&nbsp;by source</span>} sub="web-equivalent tokens"
+      right={<span className="dv-legend small">{L && <span><i className="bk" />next run reads</span>}</span>}>
+      <div className="dv-domgrid" data-test="data-sources-chart">
+        {STACK.map((k) => {
+          const I = SRC[k].icon;
+          const t = inStock(k);
           const tip = () => (
-            <TipCard title={<Term id="domains">{dn(d)}</Term>} value={tokT(t)} rows={[
-              ...STACK.filter((k) => dom[d][k] > 1e-6).map((k) => ({ label: SRC[k].label, value: tokT(dom[d][k]) })),
-              ...(L ? [{ label: 'Next new base reads', value: tokT(drawT(d)) }] : []),
-              ...(L && t > 1e-9 ? [{ label: <Term id="dataTokens">Reads per token here</Term>, value: F.num(drawT(d) / t, 2) }] : []),
-            ]}>Tokens you own in {dn(d)}, by source. The bracket is what the next new base reads.</TipCard>
+            <TipCard title={<Term id={SRC[k].term}>{SRC[k].label}</Term>} value={tokT(t)} rows={[
+              ...(L ? [{ label: 'Next new base reads', value: tokT(drawT(k)) }] : []),
+            ]}>Your {SRC[k].label.toLowerCase()} data in the stock, at its worth. The bracket is what the next new base reads of it.</TipCard>
           );
           return (
-            <Tip key={d} as="div" content={tip}>
-              <div className="dv-domrow" data-dom={d}>
-                <span className="dv-domname row-i small"><I size={13} />{dn(d)}</span>
+            <Tip key={k} as="div" content={tip}>
+              <div className="dv-domrow" data-src={k}>
+                <span className="dv-domname row-i small"><I size={13} />{SRC[k].label}</span>
                 <span className="dv-track">
-                  <span className="dv-stack" style={{ width: w(t) }}>{STACK.map((k) => dom[d][k] > 0 ? <i key={k} style={{ width: `${(dom[d][k] / Math.max(1e-9, t)) * 100}%`, background: SRC[k].color }} /> : null)}</span>
-                  {L && <b className="dv-reads" style={{ width: w(drawT(d)) }} />}
+                  <span className="dv-stack" style={{ width: w(t) }}><i style={{ width: '100%', background: SRC[k].color }} /></span>
+                  {L && <b className="dv-reads" style={{ width: w(drawT(k)) }} />}
                 </span>
                 <span className="num small r">{tokT(t)}</span>
               </div>
             </Tip>
           );
         })}
-        <div className="dv-axis"><span /><span className="dv-ticks">{ticks.map((x) => <Tip key={x} content={() => <TipCard title="Tokens">Trillions of tokens you own in each domain.</TipCard>}><span className="tk" style={{ left: w(x) }}>{x === 0 ? 0 : `${x.toLocaleString('en-US')}T`}</span></Tip>)}</span><span /></div>
+        <div className="dv-axis"><span /><span className="dv-ticks">{ticks.map((x) => <Tip key={x} content={() => <TipCard title="Tokens">Trillions of web-equivalent tokens.</TipCard>}><span className="tk" style={{ left: w(x) }}>{x === 0 ? 0 : `${x.toLocaleString('en-US')}T`}</span></Tip>)}</span><span /></div>
       </div>
     </Card>
   );
@@ -203,9 +190,9 @@ function TeacherChart({ s, v }: { s: GameStateV2; v: DataPortfolioView }) {
   const bars = s.player.dataPortfolio.assets
     .filter((a) => a.kind === 'synthetic' && a.tokensT > 0)
     .map((a) => {
-      const o = a as { id: string; tokensT: number; quality: number; day?: number; teacherId?: string };
+      const o = a as { id: string; tokensT: number; quality?: number; day?: number; teacherId?: string };
       const t = versionById(s, o.teacherId);
-      return { id: o.id, name: t?.name ?? 'Earlier', base: t ? baseName(s, t.baseId) : '', day: t?.day ?? o.day ?? -1, tokensT: o.tokensT, quality: o.quality, since: o.day };
+      return { id: o.id, name: t?.name ?? 'Earlier', base: t ? baseName(s, t.baseId) : '', day: t?.day ?? o.day ?? -1, tokensT: o.tokensT, quality: o.quality ?? 0, since: o.day };
     })
     .sort((a, b) => a.day - b.day);
   const max = Math.max(1e-9, ...bars.map((b) => b.tokensT));
@@ -247,8 +234,8 @@ function Sources({ s, v, openLicence }: { s: GameStateV2; v: DataPortfolioView; 
   const online = Object.values(pools).reduce((a, x) => a + x, 0);
   const genShare = online > 0 ? pools.synthetic / online : 0;
   const q = (k: Src) => { const r = row(k); return r && r.tokensT > 0 ? <> · <Term id="dataQuality">quality</Term> <Tip content={() => <TipCard title={<Term id="dataQuality">Quality</Term>} value={F.num(r.quality, 2)}>Token-weighted quality of this source; the public web is 1.</TipCard>}><span className="dv-q num">{F.num(r.quality, r.quality >= 1 ? 1 : 2)}</span></Tip></> : null; };
-  const licAssets = s.player.dataPortfolio.assets.filter((a) => a.kind === 'licensed');
-  const licWord = !licAssets.length ? 'none bought yet' : licAssets.every((a) => (a as { day?: number }).day === undefined) ? `bought before ${fmtDate(dateOf(s, 0)).replace(/ \d+,/, '')}` : `${licAssets.length} ${licAssets.length === 1 ? 'corpus' : 'corpora'} bought`;
+  const licDay = (s.player.dataPortfolio.assets.find((a) => a.kind === 'licensed') as { day?: number } | undefined)?.day;
+  const licWord = licDay === undefined ? `held since before ${fmtDate(dateOf(s, 0)).replace(/ \d+,/, '')}` : `last delivery ${fmtDate(dateOf(s, licDay))}`;
   const lv = usageLevels(s);
   const cur = lv.find((l) => l.current);
   const teachers = s.player.models.versions.filter((x) => x.status !== 'retired' && x.status !== 'rolledBack' && x.build);
@@ -258,7 +245,7 @@ function Sources({ s, v, openLicence }: { s: GameStateV2; v: DataPortfolioView; 
         extra={<Tip as="div" content={() => <TipCard title={<Term id="publicWeb">Not crawled</Term>} value={tokT(Math.max(0, v.crawl.stockT * (1 - v.crawl.coverage)))}>Public web your crawl has not reached.</TipCard>}><div className="small dim">{tokT(Math.max(0, v.crawl.stockT * (1 - v.crawl.coverage)))} of the web not crawled</div></Tip>} />
       <SrcLine k="licensed" r={row('licensed')} sub={<>{licWord}{q('licensed')}</>}
         extra={<div className="row-i dv-sact"><button className="btn btn-sm" data-test="data-buy-licence" onClick={openLicence}><ShoppingCart size={13} />Buy a licence</button>
-          <Tip content={() => <TipCard title="On the way" rows={lic.map((p) => ({ label: `${dn(p.domain)} ${p.label.toLowerCase()} ${tokT(p.tokensT)}`, value: fmtDate(dateOf(s, p.due)) }))}>Licensed data arrives on its due day.</TipCard>}><span className="small dim" data-test="data-pending">{lic.length ? `${lic.length} on the way` : 'none on the way'}</span></Tip></div>} />
+          <Tip content={() => <TipCard title="On the way" rows={lic.map((p) => ({ label: `${p.label} ${tokT(p.tokensT)}`, value: fmtDate(dateOf(s, p.due)) }))}>Licensed data arrives on its due day.</TipCard>}><span className="small dim" data-test="data-pending">{lic.length ? `${lic.length} on the way` : 'none on the way'}</span></Tip></div>} />
       <SrcLine k="usage" r={row('usage')} sub={<>from your products&apos; conversations{q('usage')} · <Tip content={() => <TipCard title={<Term id="usageData">Usage data a day</Term>} value={`+${tokT(v.usagePerDayT)}`}>At today's traffic and your usage policy.</TipCard>}><b className="num">+{tokT(v.usagePerDayT)}</b></Tip> a day</>}
         extra={<div className="row-i dv-sact" data-test="usage-levels"><span className="small dim"><Term id="usageData">Usage policy</Term></span>
           <span className="seg">{lv.map((l) => l.current
@@ -279,8 +266,6 @@ function Sources({ s, v, openLicence }: { s: GameStateV2; v: DataPortfolioView; 
             <button className="dv-chip" data-test="data-to-lab" onClick={() => store.goto('lab')}><Term id="poolSynthetic">Data generation</Term>&nbsp;{F.pct(genShare)} of compute ▸ LAB</button>
           </Tip>
         </div>} />
-      <SrcLine k="expert" r={row('expert')} sub={<>written by hired experts{q('expert')} · used in environments, not in pretraining</>}
-        extra={<div className="dv-sact"><button className="dv-chip" data-test="data-to-env" onClick={() => store.goto('blueprint', { tab: 'suites' })}>Environments <ChevronRight size={11} /></button></div>} />
     </Card>
   );
 }
@@ -300,50 +285,40 @@ function SrcLine({ k, r, sub, extra }: { k: Src; r?: DataPortfolioView['rows'][n
 
 // ───────── licence drawer (L2) ─────────
 const AMOUNTS = [0.1, 0.25, 0.5, 1, 2, 5, 10, 20].filter((x) => x >= LICENCE_SIZE_T.min && x <= LICENCE_SIZE_T.max);
-function LicenceDrawer({ s, dom, verdict, close }: { s: GameStateV2; dom: Record<DomainId, Record<Src, number>>; verdict?: { reads: number; short: boolean }; close: () => void }) {
-  const [domain, setDomain] = useState<string>('CODE');
-  const [tier, setTier] = useState<LicenceTier>('bulk');
-  const [ai, setAi] = useState(Math.max(0, AMOUNTS.indexOf(10)));
+function LicenceDrawer({ s, v, verdict, close }: { s: GameStateV2; v: DataPortfolioView; verdict?: { reads: number; short: boolean }; close: () => void }) {
+  const [web, setWeb] = useState(false);
+  const [ai, setAi] = useState(Math.max(0, AMOUNTS.indexOf(0.5)));
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('.tip')) close(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [close]);
-  const web = domain === 'web';
-  const params: Params = web ? { domain: 'web' } : { domain, tier, tokensT: AMOUNTS[ai] };
+  const params: Params = web ? { domain: 'web' } : { tokensT: AMOUNTS[ai] };
   const f = licenceForm(s, params);
   const d = f.delta;
-  const have = web ? 0 : STACK.reduce((a, k) => a + dom[domain as DomainId][k], 0);
-  const sk = d ? d.s[1] - d.s[0] : 0;
+  const have = v.rows.find((r) => r.kind === 'licensed')?.tokensT ?? 0;
   const rows: { k: string; label: ReactNode; a: ReactNode; b: ReactNode; tip: string }[] = web ? [
     { k: 'cost', label: 'Cost', a: '—', b: F.money(f.cashB), tip: '$1B plus a fee per crawled token not yet licensed.' },
     { k: 'unlicensed', label: 'Unlicensed tokens', a: tokT(f.unlicensedT), b: '0', tip: 'Ends the copyright-suit hazard on your crawl; the Creatives bloc approves.' },
   ] : [
-    { k: 'cost', label: 'Cost', a: '—', b: F.money(f.cashB), tip: 'Paid at signing.' },
-    { k: 'arrives', label: 'Arrives', a: '', b: <>{fmtDate(dateOf(s, s.time.day + f.days))} <span className="dim">({f.days} d)</span></>, tip: 'Licensed data joins your data on its due day.' },
-    { k: 'tokens', label: <>{dn(f.domain)} tokens</>, a: tokT(have), b: tokT(have + f.tokensT), tip: `Tokens you own in ${dn(f.domain)}.` },
+    { k: 'cost', label: 'Cost', a: '—', b: F.money(f.cashB), tip: `Paid at signing ($${f.priceBPerT}B per T tokens).` },
+    { k: 'arrives', label: 'Arrives', a: '', b: <>{fmtDate(dateOf(s, s.time.day + f.days))} <span className="dim">({f.days} d)</span></>, tip: 'Licensed text joins your data on its due day.' },
+    { k: 'tokens', label: 'Licensed tokens', a: tokT(have), b: tokT(have + f.tokensT), tip: 'Licensed text you hold.' },
     ...(d ? [
-      { k: 'share', label: <>{dn(f.domain)} share of your data</>, a: F.pct(d.share[0], 1), b: F.pct(d.share[1], 1), tip: 'Quality-weighted share of your pretraining data.' },
-      { k: 'skill', label: <>{dn(f.domain)} skill of a new base</>, a: '—', b: sk > 0.005 ? <span className="tone-pos">▲ {sk > 0.05 ? 'some' : 'small'}</span> : <span className="dim">no change</span>, tip: 'A new base drawing your own mix specialises more in this domain.' },
+      { k: 'stock', label: 'Data stock', a: tokT(d.stockT[0]), b: tokT(d.stockT[1]), tip: 'Your tokens at their worth: what a new base reads.' },
+      { k: 'reads', label: 'Reads per token of a new base', a: F.num(d.epochs[0], 2), b: F.num(d.epochs[1], 2), tip: 'Of a base like your latest. Up to about 4 reads cost almost nothing.' },
     ] : []),
   ];
-  const doms = ['web', ...DOMAIN_IDS] as string[];
+  const kinds: [boolean, string][] = [[false, 'Licensed text'], [true, 'Web crawl']];
   return (
     <>
       <div className="pf-scrim" onClick={close} />
       <aside className="pf-drawer dv-drawer" data-test="licence-drawer">
         <div className="pf-dh"><BookOpen size={18} className="dim" /><h2>Buy a licence</h2><span className="sp" /><button className="btn btn-sm btn-ghost" aria-label="Close" data-test="drawer-close" onClick={close}><X size={16} /></button></div>
-        <div className="pf-sec"><div className="cap"><Term id="domains">Domain</Term></div>
-          <div className="dv-pills" data-test="lic-domain">{doms.map((x) => <button key={x} className={`dv-pill ${x === domain ? 'on' : ''}`} data-opt={x} onClick={() => setDomain(x)}>{x === 'web' ? 'Web crawl' : dn(x)}</button>)}</div>
+        <div className="pf-sec"><div className="cap"><Term id="licensedData">What</Term></div>
+          <div className="dv-pills" data-test="lic-domain">{kinds.map(([w, label]) => <button key={label} className={`dv-pill ${w === web ? 'on' : ''}`} data-opt={w ? 'web' : 'text'} onClick={() => setWeb(w)}>{label}</button>)}</div>
         </div>
         {!web && <>
-          <div className="pf-sec"><div className="cap"><Term id="licenceTier">Kind</Term></div>
-            <div className="dv-kinds" data-test="lic-tier">{(Object.keys(LICENCE_TIERS) as LicenceTier[]).map((t) => (
-              <Tip key={t} as="div" content={() => <TipCard title={<Term id="licenceTier">{LICENCE_TIERS[t].label}</Term>} rows={[{ label: <Term id="dataQuality">Quality</Term>, value: String(LICENCE_TIERS[t].quality) }, { label: 'Price', value: `$${LICENCE_TIERS[t].priceBPerT}B per T tokens` }]}>Higher quality counts for more in what a base learns, and repeats sooner.</TipCard>}>
-                <button className={`dv-kind ${t === tier ? 'on' : ''}`} data-opt={t} onClick={() => setTier(t)}><b>{LICENCE_TIERS[t].label}</b><span><Term id="dataQuality">quality</Term> <b className="num">{F.num(LICENCE_TIERS[t].quality, 1)}</b></span><span className="dim">${LICENCE_TIERS[t].priceBPerT}B per T</span></button>
-              </Tip>
-            ))}</div>
-          </div>
           <div className="pf-sec"><div className="row-i"><span className="cap">Amount</span><span className="sp" /><b className="num" data-test="lic-amount">{tokT(AMOUNTS[ai])}</b></div>
             <input type="range" className="dv-range" min={0} max={AMOUNTS.length - 1} step={1} value={ai} data-test="lic-size" onChange={(e) => setAi(Number(e.target.value))} />
             <div className="row-i small dim"><span>{tokT(AMOUNTS[0])}</span><span className="sp" /><span>{tokT(AMOUNTS[AMOUNTS.length - 1])}</span></div>
