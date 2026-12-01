@@ -68,13 +68,6 @@ export const UMODE_BY_ID = Object.fromEntries(UMODES.map((u) => [u.id, u])) as R
 /** Presence modifiers at base-run time (§3.5.5). */
 export const UMODE_PRESENCE = {
   p08U14: 1.3, safetyPretrainU07: 0.5,
-  /** U01 (subliminal trait transfer) presence × (1 + 0.5 × the base's synthetic share ÷ `refShare`), at most `max`
-   *  (designer 2026-12-01, DATA-TRAINING T5): the old ×1.5 for the synthetic-heavy data preset, scaled by how much of
-   *  the base's tokens are generated. The share that preset implied is not recoverable as one number: it weighted
-   *  synthetic assets ×4 in the draw, so it gave 0.12 of the tokens on the start portfolio (4 × 10T ÷ (300T + 40T)) and
-   *  most of them once generated data dominated the stock. refShare 0.5 [D], cap 1.5 [D]: half the tokens generated
-   *  gives the old ×1.5. */
-  syntheticU01: { refShare: 0.5, max: 1.5 },
   /** The world learns: presence × 0.7 for every lab once a U-mode is publicly revealed. */
   revealed: 0.7,
 } as const;

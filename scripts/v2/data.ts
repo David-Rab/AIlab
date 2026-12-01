@@ -28,7 +28,6 @@ import {
   unlicensedPublicT, usageAccrual, usageTokensPerDay, webStockT, type StockCtx,
 } from '../../src/engine/v2/production/data';
 import { AI_SOURCE_FRAC, AI_USAGE_FRAC, aiDataShare, baseSignals, SAFETY_PRETRAIN_AI_CUT, S5_AI, K_S5G, G_S5_0 } from '../../src/engine/v2/safety/traits';
-import { u01SynMult } from '../../src/engine/v2/safety/umodes';
 import type { BaseDesign, DataPortfolio, GameStateV2, LabKindId, OwnedDataAsset } from '../../src/engine/v2/types';
 import { check, finish } from './lib';
 
@@ -138,10 +137,6 @@ for (const [D, label] of [[0.5 * wantS * T, 'D = S/2'], [wantS * T, 'D = S']] as
   check(near(d.stock, playerStock(s0) * 10 ** P21_WORTH_OOM, 1e3) && near(d.epochs, playerDraw(s0, base()).epochs / 10 ** P21_WORTH_OOM, 1e-12), 'P21: data efficiency multiplies the stock (the same base reads it fewer times)',
     `S ${(d.stock / T).toFixed(0)}T`);
 }
-
-// ---------- U01: presence follows the generated share of a base's tokens ----------
-check(u01SynMult(0) === 1 && near(u01SynMult(0.5), 1.5, 1e-12) && near(u01SynMult(0.25), 1.25, 1e-12) && u01SynMult(0.9) === 1.5,
-  'U01: no generated data ×1, the old preset\'s share (0.5 [D]) ×1.5, linear between, capped at 1.5', `${u01SynMult(0.25)}`);
 
 // ---------- S5: AI-related share per source ----------
 {

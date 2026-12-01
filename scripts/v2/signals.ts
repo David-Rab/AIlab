@@ -15,13 +15,15 @@ import { suiteExploitMap, suiteRlWeights, suiteS2 } from '../../src/engine/v2/mo
 import { playerDraw } from '../../src/engine/v2/production/data';
 import {
   aiDataShare, applyRunToTraits, basePrior, baseSignals, deploymentS8, distillSignals, distilledStart, hackRates, imitatedStart, OC_VIS, OMEGA_KIND, optimisationPressure, postSignals,
-  playerEnv, prefShare, RHO_REF, runOmega, sameBaseFamily, stepTraits, synTeachers, syntheticShare, type Signals,
+  playerEnv, prefShare, RHO_REF, runOmega, sameBaseFamily, stepTraits, synTeachers, type Signals,
 } from '../../src/engine/v2/safety/traits';
 import { TRAIT_START } from '../../src/data/v2/traits';
 import type { BaseDesign, GameStateV2, ModelVersion, OwnedDataAsset, PostDesign, TrainingRun, TraitVector } from '../../src/engine/v2/types';
 import { check, finish } from './lib';
 
 const near = (a: number, b: number, tol: number) => Math.abs(a - b) <= tol;
+/** Share of a draw's tokens that are rephrased (synthetic) text. */
+const syntheticShare = (d: { tokens: number; byKind: { synthetic?: number } }) => (d.byKind.synthetic ?? 0) / Math.max(1, d.tokens);
 const proto = newGame(defaultSetupV2({ world: 'tl-central', alignment: 'medium', seed: 2027, tutorial: false }));
 const game = () => structuredClone(proto); // one game, cloned per case
 const post = (o: Partial<PostDesign> = {}): PostDesign => ({ ...REFERENCE_POST, methods: [], ...o });
