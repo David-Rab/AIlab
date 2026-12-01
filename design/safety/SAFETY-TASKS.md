@@ -24,7 +24,7 @@ schema, no migrations); architecture brief paragraph (ARCHITECTURE.md "For agent
 
 | ID | Spec | Covers | Model | Status |
 |---|---|---|---|---|
-| D1 | SPEC-RESEARCH.md: one research machine (safety + unlock projects on the candidate lifecycle, taste), results as owned instruments / methods / safeguards / discoveries, sabotage as a biased test reading, safety AI staff split | M1, M2, M10 | Opus high | |
+| D1 | SPEC-RESEARCH.md: one research machine (safety + unlock projects on the candidate lifecycle, taste), results as owned instruments / methods / safeguards / discoveries, sabotage as a biased test reading, safety AI staff split | M1, M2, M10 | Opus high | **written** (6 choices, 13 tasks R1–R6…, 3 Opus) |
 | D2 | SPEC-HARM.md: one harm machine, one reading rule, safety as one unit with declared inputs and outputs | M7, M3, M13 | Opus high | **written** (5 choices C1–C5, 15 tasks H1–H15, 4 Opus) |
 | D3 | SPEC-LEVERS.md: automatic deep looks, automatic fixes, restraint levels per deployment, the five decisions' controls | M4, M5, M6 | Opus high | started after D2 |
 | D4 | SPEC-DIALS.md: unknown failure modes audit (fold / keep ≤ 6), hidden world dials | M8, M9 | Opus high | |
@@ -37,3 +37,4 @@ line), the calibration impact, and the cleanup list for M12.
 ## Log
 - 2026-12-01: plan approved; `saf` branch created; S0a, S0b, D1, D2, D4 started. S0b stopped correctly (lead's premise wrong); folded into M12. Worktree AI27-saf-s0b unused (clean with clean-worktrees.sh).
 - 2026-12-01: D2 SPEC-HARM written. Its notes on the plan: M7 has 40+ stop functions in 15 files (not ~10); M13's inputs also need laws, cyber defence, compute pool, milestone gates, whistleblower policy; the stand-in is open loop (rates at given inputs, not policy comparison); one daily step delays framework holds by a day. D3 started.
+- 2026-12-01: D1 SPEC-RESEARCH written. Its notes on the plan: unlock projects on the lifecycle move 19 capability nodes' timing (milestones move, not only safety); removing line efficacies removes the alignment-difficulty setting's effect on research (D4 must decide); discoveries are side finds of frontier tests; sabotage odds reach research as state with a one-day lag; techniques are 21 detect / 4 contain / 11 fix. Stray file left by D1 in the shared node_modules junction: node_modules/.d1render.mjs (rm was denied; designer to remove).
