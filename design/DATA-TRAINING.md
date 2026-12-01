@@ -208,6 +208,14 @@ Primary sources only (memory: primary sources). One Sonnet-high agent, ~60 min, 
     figure, not a market price).
   - (d) Usage splits into human-written text (worth as web) and model replies (worth as synthetic).
 
+- **T5 follow-ups (designer, 2026-12-01)**:
+  1. Rephrasing is automatic: an 8B rephraser fills the cap within days at negligible compute, so the stock always
+     holds rephrasings up to K; their small compute cost is shown, no synthetic compute slider.
+  2. The generate-data job goes; the writer of rephrasings (whose traits they carry) is the lab's cheapest model.
+  3. Users' words count at the web's quality adjustment (×0.2, 100T of 510T raw, Villalobos et al. 2024).
+  4. Continual learning's fresh tokens include users' turns (×295/441 on top of replies).
+  5. Copyright exposure priced on the true web (≈107T) is accepted; flagged for the money calibration.
+
 ## 10. Build log
 
 | Task | Branch | Model | Status |
