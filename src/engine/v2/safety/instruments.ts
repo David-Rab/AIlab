@@ -14,6 +14,7 @@ import { believedPenaltyParts, falseMask, familyPenalty } from './detection';
 import { measuredOom } from './oversight';
 import { oomOfLevel } from '../core/capScale';
 import { reliabilityBase, techniqueRole } from './techniques';
+import { aligned } from './align';
 
 export const INSTRUMENT_KIND_OF_FAMILY: Record<ToolFamily, InstrumentKind> = { BB: 'tests', COT: 'reasoning', WB: 'internals', OR: 'formal' };
 export const INSTRUMENT_KIND_LABEL: Record<InstrumentKind, string> = {
@@ -64,12 +65,12 @@ export function reliability(s: GameStateV2, t: TechniqueState, r: ReadTarget, be
   let mask = 0;
   if (r.v && r.trait) {
     if (believed) {
-      const p = believedPenaltyParts(s, r.v, r.trait, t.family, r.x, r);
+      const p = believedPenaltyParts(s, aligned(s, r.v), r.trait, t.family, r.x, r);
       tests = p.tests;
       legible = p.legible;
       mask = p.mask;
       penalty = Math.max(0, tests * legible * (1 - mask));
-    } else penalty = familyPenalty(s, r.v, r.trait, t.family) * (1 - falseMask(s, r.trait, t.family));
+    } else penalty = familyPenalty(s, aligned(s, r.v), r.trait, t.family) * (1 - falseMask(s, r.trait, t.family));
   }
   return { value: b.base * penalty, base: b.base, efficacy: b.efficacy, decay: b.decay, goodhart: b.goodhart, penalty, tests, legible, mask };
 }

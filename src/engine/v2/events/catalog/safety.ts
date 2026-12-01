@@ -66,13 +66,13 @@ function firstFindingText(s: GameStateV2): string {
   if (!trait) {
     let best = -1;
     for (const k of Object.keys(RECIPE_CAUSE) as TraitId[]) {
-      const b = v.beliefs[k];
+      const b = s.player.safety.models[v.id].beliefs[k];
       if (b && b.est > best) { best = b.est; trait = k; }
     }
   }
   const t = trait ? TRAIT_BY_ID[trait] : undefined;
   if (!t || !trait) return `Your safety team confirmed a real flaw in ${v.name}. ${tail}`;
-  const est = v.beliefs[trait] ? ` (estimate ${Math.round(v.beliefs[trait].est * 100)}%)` : '';
+  const est = s.player.safety.models[v.id].beliefs[trait] ? ` (estimate ${Math.round(s.player.safety.models[v.id].beliefs[trait].est * 100)}%)` : '';
   const cause = RECIPE_CAUSE[trait]?.(v.design);
   return `${v.name} shows ${t.name.toLowerCase()}${est}${cause ? `, traced to ${cause}` : ''}. ${tail}`;
 }

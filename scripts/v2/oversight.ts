@@ -20,15 +20,16 @@ import { sightLimit, trueSightLimit } from '../../src/engine/v2/safety/sightLimi
 // SR-11: the sight limit in the shape these analyses read (U = sight limit, margin = sight limit − level).
 const understanding = (s: GameStateV2) => { const r = sightLimit(s); return { U: r.L, margin: r.gap, perTrait: r.perTrait }; };
 void trueSightLimit;
-import type { GameStateV2, ModelVersion } from '../../src/engine/v2/types';
-import { HERE, check, finish } from './lib';
+import type { GameStateV2, ModelVersion, TraitId } from '../../src/engine/v2/types';
+import { HERE, check, finish, pushVersionCopy } from './lib';
+import { alignOf } from '../../src/engine/v2/safety/align';
 
 const proto = newGame(defaultSetupV2({ seed: 2027, world: 'tl-central', alignment: 'medium', tutorial: false }));
 const fresh = () => structuredClone(proto); // one game, cloned per case
 const near = (a: number, b: number, tol = 1e-9) => Math.abs(a - b) <= tol;
 function cloneVersion(s: GameStateV2, from: ModelVersion, id: string, over: Partial<ModelVersion>): ModelVersion {
   const v = { ...JSON.parse(JSON.stringify(from)), id, name: `${from.name}-${id}`, status: 'ready', ...over } as ModelVersion;
-  s.player.models.versions.push(v);
+  pushVersionCopy(s, v, from.id);
   return v;
 }
 const reset = (s: GameStateV2) => { resetWorkContext(s); resetSafetyLabour(s); };
@@ -162,7 +163,7 @@ const reset = (s: GameStateV2) => { resetWorkContext(s); resetSafetyLabour(s); }
     `u(1 OOM) ${p.usefulness.toFixed(3)}, u(0) ${controlProtocol(0).usefulness.toFixed(3)}, miss ×${p.missMult.toFixed(3)}`);
   const s = fresh();
   const v = s.player.models.versions[0];
-  for (const k of Object.keys(v.traitsTrue) as (keyof typeof v.traitsTrue)[]) v.traitsTrue[k] = 0.4;
+  for (const k of Object.keys(alignOf(s, v.id).traitsTrue) as TraitId[]) alignOf(s, v.id).traitsTrue[k] = 0.4;
   const internal = s.player.deployments.find((d) => d.channel === 'internal')!;
   reset(s);
   const offSwe = labourOf(s, 'SWE');

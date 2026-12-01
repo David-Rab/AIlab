@@ -45,7 +45,7 @@ import { levelMass } from '../../src/engine/v2/worldfx/levels';
 import { scaleAiWork, settleAiWork } from '../../src/engine/v2/worldfx/sectors';
 import { setNpcModel } from '../../src/engine/v2/npc/lab';
 import { adoptionRoom, humanHoursOf } from '../../src/engine/v2/worldfx/use';
-import { FIXTURE_DIR, check, finish } from './lib';
+import { FIXTURE_DIR, check, finish, pushVersionCopy } from './lib';
 
 const f2 = (x: number) => x.toFixed(2);
 const f4 = (x: number) => x.toFixed(4);
@@ -102,7 +102,7 @@ function model(s: GameStateV2, id: string, dG: number, k: number): string {
   nv.fpt *= k;
   nv.domainDg = { ...(nv.domainDg ?? {}) };
   for (const d of DOMAIN_IDS) nv.domainDg[d] = (nv.domainDg[d] ?? 0) + dG;
-  s.player.models.versions.push(nv);
+  pushVersionCopy(s, nv, v0.id);
   return id;
 }
 // Compute-short: the products' serving share cut so the pool holds 40% of what their buyers need today.

@@ -29,7 +29,7 @@ import { scaleAiWork } from '../../src/engine/v2/worldfx/sectors';
 import { REGIONS, SECTORS } from '../../src/data/v2/sectors';
 import { BUYER_GROUP_IDS } from '../../src/data/v2/market';
 import type { GameStateV2, ModelVersion } from '../../src/engine/v2/types';
-import { FIXTURE_DIR, check, finish } from './lib';
+import { FIXTURE_DIR, check, finish, pushVersionCopy } from './lib';
 
 const RAW = readFileSync(join(FIXTURE_DIR, 'day400.json'), 'utf8');
 /** The player's work-hours in the US Software small firms' market (the API's buyers): its store. */
@@ -132,7 +132,7 @@ function withModel(s: GameStateV2, dG: number, k: number): string {
   nv.fpt *= k;
   nv.domainDg = { ...(nv.domainDg ?? {}) };
   for (const d of DOMAIN_IDS) nv.domainDg[d] = (nv.domainDg[d] ?? 0) + dG;
-  s.player.models.versions.push(nv);
+  pushVersionCopy(s, nv, v0.id);
   return api.id;
 }
 {

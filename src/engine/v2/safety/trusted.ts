@@ -18,6 +18,7 @@ import { RED_FLAG_TRAITS } from './common';
 import { beliefHi } from './detection';
 import { actTheta } from './incidents';
 import type { GameStateV2, ModelVersion, TimelineWorld } from '../types';
+import { alignOf } from './align';
 
 /** The trust line (upper end of the belief) from the player's framework. */
 export function trustLine(s: GameStateV2): number {
@@ -39,7 +40,7 @@ export function trustOf(s: GameStateV2, v: ModelVersion): { trusted: boolean; wh
   const line = trustLine(s);
   let worst: { tr: string; hi: number } | undefined;
   for (const tr of RED_FLAG_TRAITS) {
-    const hi = beliefHi(v.beliefs[tr]);
+    const hi = beliefHi(alignOf(s, v.id).beliefs[tr]);
     if (!worst || hi > worst.hi) worst = { tr, hi };
   }
   const pct = (x: number) => `${Math.round(x * 100)}%`;

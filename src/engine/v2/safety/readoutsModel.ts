@@ -15,6 +15,7 @@ import { oomOfLevel } from '../core/capScale';
 import { strengthBelieved } from './techniques';
 import { trustLine, trustOf } from './trusted';
 import type { GameStateV2, InstrumentKind, ModelVersion, TechniqueState, TraitId } from '../types';
+import { alignOf, aligned, type AlignedVersion } from './align';
 
 const Z90 = 1.64;
 const r3 = (x: number) => Math.round(x * 1000) / 1000;
@@ -44,7 +45,7 @@ export interface TestsVsUse {
   logs?: { trait: TraitId; test: number; real: number; ratio: number }[];
 }
 const EVAL_TRAIT: Record<string, TraitId> = { schemeProbe: 'SCHEME', agentStress: 'POWER', hackRate: 'RH', sabotage: 'SAND' };
-export function testsVsUse(v: Pick<ModelVersion, 'beliefs' | 'evals'>): TestsVsUse {
+export function testsVsUse(v: Pick<AlignedVersion, 'beliefs' | 'evals'>): TestsVsUse {
   const { rows, gap } = alignmentEvalView(v);
   const hid = rows.filter((r) => r.hidden);
   const ea = v.beliefs.EA;
@@ -82,7 +83,7 @@ export interface TraitEvidence {
   est: number; lo: number; hi: number; certainty: Certainty; read: boolean;
 }
 export function traitEvidence(s: GameStateV2, v: ModelVersion, trait: TraitId): TraitEvidence {
-  const b = v.beliefs[trait];
+  const b = alignOf(s, v.id).beliefs[trait];
   const ev = b?.evidence ?? [];
   const own = instruments(s);
   const fam = (f: string) => own.filter((t) => t.family === f).map(instrumentName);
@@ -128,8 +129,8 @@ export function traitEvidence(s: GameStateV2, v: ModelVersion, trait: TraitId): 
 
 /** Whether an instrument's kind has produced a reading on `trait` for this model. Home: the evidence drawer's "how often
  *  each instrument would show it" · L2 ("no reading yet"). Basis: M. */
-export function instrumentHasReading(v: ModelVersion, trait: TraitId, t: Pick<TechniqueState, 'family'>): boolean {
-  return (v.beliefs[trait]?.evidence ?? []).some((e) => /^(suite|eval|monitor)\//.test(e.source) && e.source.split('/')[1] === t.family);
+export function instrumentHasReading(s: GameStateV2, v: ModelVersion, trait: TraitId, t: Pick<TechniqueState, 'family'>): boolean {
+  return (alignOf(s, v.id).beliefs[trait]?.evidence ?? []).some((e) => /^(suite|eval|monitor)\//.test(e.source) && e.source.split('/')[1] === t.family);
 }
 
 // ───────────────────────────── framework line, belief sources ─────────────────────────────
@@ -153,7 +154,7 @@ export interface BeliefSources {
 }
 export function beliefSources(s: GameStateV2, v: ModelVersion): BeliefSources {
   const p = versionById(s, v.parentVersionId);
-  const ev = Object.values(v.beliefs).flatMap((b) => b?.evidence ?? []).filter((e) => !e.source.startsWith('inherit:'));
+  const ev = Object.values(alignOf(s, v.id).beliefs).flatMap((b) => b?.evidence ?? []).filter((e) => !e.source.startsWith('inherit:'));
   const tests = ev.filter((e) => e.source.startsWith('eval/') || e.source.startsWith('suite/'));
   const evals = Object.values(v.evals.safety ?? {}).filter((r) => !!r?.n).length;
   const kinds = [...new Set(tests.filter((e) => e.source.startsWith('suite/')).map((e) => evidenceKind(e.source)))]
@@ -197,7 +198,7 @@ export function traitCase(s: GameStateV2, v: ModelVersion, trait: TraitId, fte =
   const perDay = caseDailyWork(s, f, scale);
   const L = v.evals.measuredL ?? 0;
   const x = oomOfLevel(s.hidden.timeline, L); // the public level scale
-  const rel = combineTools(tools.map((t) => ({ agenda: t.agenda, d: (t.coverage[trait] ?? 0) * strengthBelieved(s, t, x) * believedPenalty(s, v, trait, t.family, L) })));
+  const rel = combineTools(tools.map((t) => ({ agenda: t.agenda, d: (t.coverage[trait] ?? 0) * strengthBelieved(s, t, x) * believedPenalty(s, aligned(s, v), trait, t.family, L) })));
   const { days, done } = caseDays(perDay, CASE_WORK);
   return {
     trait, fte: f, days: Math.min(days, INV_MAX_DAYS), done, h100e: caseH100e(s, computeShare * scale), reliability: r3(rel),

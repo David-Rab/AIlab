@@ -221,7 +221,7 @@ function computeAgentsView(s: GameStateV2): AgentsView {
       catch: ms.catch, strength: ms.strength, gap: ms.gap, copy: ms.copy, catchColl: ms.catchColl, control: useControl(s, v, mon, !!s.player.agents[u].control, true),
       compute, share: isSafetyUse(u) ? s.player.split[u] : capShare(s, u as CapUse),
       copies: v ? copiesOf(compute, agentFpt(s, v)) : 0, speed,
-      aiShare, margins: marginsOf(s, u), cost: compute * tco, monitorCost: monH * tco, monitorH100e: monH, risk: riskBadges(v),
+      aiShare, margins: marginsOf(s, u), cost: compute * tco, monitorCost: monH * tco, monitorH100e: monH, risk: riskBadges(s, v),
     };
     total += compute + monH;
     totalCost += (compute + monH) * tco;

@@ -17,6 +17,7 @@ import { measuredOom } from './oversight';
 import { instrumentReliability } from './safetyReadouts';
 import { sightAt } from './sightLimit';
 import { canValidate, humanRun, jobDaysLeft, jobEngineers, liveJobs } from './validation';
+import { alignOf } from './align';
 
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 
@@ -147,7 +148,7 @@ export function realUseLogs(s: GameStateV2, versionId: string | undefined): { wa
     w += share;
     if (monitorVersion(s, u)) { monitored = true; sum += share * useMonitor(s, u, b, true).watched; }
   }
-  const readings = Object.values(v.beliefs ?? {}).reduce((a, bel) => a + (bel?.evidence ?? []).filter((e) => e.source.startsWith('monitor/')).length, 0);
+  const readings = Object.values(alignOf(s, v.id).beliefs ?? {}).reduce((a, bel) => a + (bel?.evidence ?? []).filter((e) => e.source.startsWith('monitor/')).length, 0);
   return { ...(w > 0 ? { watched: sum / w } : {}), monitored, readings };
 }
 

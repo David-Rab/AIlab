@@ -50,7 +50,7 @@ export function controlShare(s: GameStateV2, lab: LabId = 'player'): number {
 export function misOf(s: GameStateV2, lab: LabId): number {
   if (lab === 'player') {
     const v = bestPlayerVersion(s);
-    return v ? misalignment(v.traitsTrue) : 0;
+    return v ? misalignment(s.player.safety.models[v.id].traitsTrue) : 0;
   }
   const r = labOf(s, lab);
   return r ? rivalMis(r) : 0;

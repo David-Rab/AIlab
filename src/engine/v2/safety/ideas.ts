@@ -12,12 +12,13 @@ import { TRAIT_ORDER } from '../../../data/v2/traits';
 import { safetyLabour } from '../departments/workfit';
 import { internalVersion } from '../models/labs';
 import { sameLineage } from '../models/products';
-import type { AgendaId, GameStateV2, ModelVersion, PostDesign, TechniqueState, TraitId } from '../types';
+import type { AgendaId, GameStateV2, ModelAlign, PostDesign, TechniqueState, TraitId } from '../types';
 import { adopted, clamp01, flag } from './common';
 import { combineTools, familyPenalty } from './detection';
 import { measuredOom, versionOom } from './oversight';
 import { believedMask, strengthBelieved, strengthTrue, techniqueRole } from './techniques';
 import { agentVersion } from '../departments/agents';
+import { type AlignedVersion } from './align';
 
 // ───────────────────────────── P14 interp-guided training ─────────────────────────────
 
@@ -33,7 +34,7 @@ const wbTools = (s: GameStateV2): TechniqueState[] =>
  * the WB family penalty (masks, hidden U-modes). `believed`: posterior efficacy, measured capability and the player's
  * own masks (the run card and predicted beliefs). Empty unless P14 is adopted.
  */
-export function probeSteer(s: GameStateV2, v: ModelVersion, believed = false): Partial<Record<TraitId, number>> {
+export function probeSteer(s: GameStateV2, v: AlignedVersion, believed = false): Partial<Record<TraitId, number>> {
   const out: Partial<Record<TraitId, number>> = {};
   if (!adopted(s, 'P14')) return out;
   const tools = wbTools(s);
@@ -62,7 +63,7 @@ export function steerGrowth(d: Partial<Record<TraitId, number>>): Partial<Record
 }
 
 /** P14 Goodhart: the steered version's WB mask on each steered trait rises by mask·d_t (E24's mask mechanism). */
-export function probeGoodhart(v: ModelVersion, d: Partial<Record<TraitId, number>>): void {
+export function probeGoodhart(v: Pick<ModelAlign, 'masks'>, d: Partial<Record<TraitId, number>>): void {
   for (const [t, x] of Object.entries(d) as [TraitId, number][]) {
     const m = (v.masks[t] ??= {});
     m.WB = clamp01(1 - (1 - (m.WB ?? 0)) * (1 - P14_STEER.mask * x));

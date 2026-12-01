@@ -13,7 +13,7 @@ import { GLOSSARY_V2 } from '../../src/data/v2/glossary';
 import { LIMITS } from '../../src/data/v2/limits';
 import { STORY } from '../../src/engine/v2/finance/story';
 import { RIVAL } from '../../src/engine/v2/finance/rivalFinance';
-import { FIXTURE_DIR } from './lib';
+import { FIXTURE_DIR, pushVersionCopy } from './lib';
 import { tipSites } from './lint-tips';
 
 let fails = 0;
@@ -30,7 +30,7 @@ for (const fx of ['day400.json', 'day900.json']) {
   const L0 = measuredL(s);
   const U0 = understanding(s).U;
   const child = { ...structuredClone(v), id: `${v.id}-uxtest`, name: `${v.name}-test`, parentVersionId: v.id, status: 'evaluating' as const, evals: { bench: {}, safety: {} } };
-  s.player.models.versions.push(child);
+  pushVersionCopy(s, child, v.id);
   s.player.agents.capRoutine.versionId = child.id;
   const e = internalEval(s);
   const U1 = understanding(s).U;

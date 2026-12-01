@@ -4,6 +4,7 @@ import { defaultSetupV2, newGame } from '../../src/engine/v2/core/init';
 import { synAssetFor, synMixOf } from '../../src/engine/v2/production/data';
 import { describeSynMix } from '../../src/engine/v2/production/dataView';
 import { DOMAIN_IDS } from '../../src/data/v2/calibration';
+import { pushVersionCopy } from './lib';
 
 let fails = 0;
 const check = (ok: boolean, name: string, detail: string) => {
@@ -17,7 +18,7 @@ const even = synMixOf(v0);
 const maxEven = Math.max(...DOMAIN_IDS.map((d) => even[d] ?? 0));
 check(maxEven < 1.5 / DOMAIN_IDS.length, 'a balanced teacher writes a balanced mix', `${v0.name}: ${pct(even)} → "${describeSynMix(even)}"`);
 const coder = { ...v0, id: 'CODER', name: 'Coder', build: { ...v0.build!, sD: { ...v0.build!.sD, CODE: (v0.build!.sD.CODE ?? 0) + 0.3, REASON: (v0.build!.sD.REASON ?? 0) + 0.2 } } };
-s.player.models.versions.push(coder);
+pushVersionCopy(s, coder, v0.id);
 const a = synAssetFor(s, coder, 1);
 const others = DOMAIN_IDS.filter((d) => d !== 'CODE' && d !== 'REASON').map((d) => a.mix[d] ?? 0);
 check((a.mix.CODE ?? 0) > 3 / DOMAIN_IDS.length && (a.mix.CODE ?? 0) > (a.mix.REASON ?? 0) && (a.mix.REASON ?? 0) > Math.max(...others),

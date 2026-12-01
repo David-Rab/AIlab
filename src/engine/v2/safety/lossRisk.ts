@@ -35,6 +35,7 @@ import { believedInternalOversight } from './believedOversight';
 import { copyF } from './control';
 import { footholdsOf, isActive, lineageOf } from './footholds';
 import { misalignmentEstimate, misalignmentSd } from './traits';
+import { alignOf } from './align';
 
 /** Years of the table's expected unstopped covert acts counted as unfound footholds [D]. */
 export const UNFOUND_YEARS = 1;
@@ -141,8 +142,8 @@ export function modelLossRisk(s: GameStateV2, v: ModelVersion, m: LossMods = {})
   const stopRate = clamp01(stop0 + (m.stopAdd ?? 0));
   const F = known.F + unfound.F;
   const k = (1 - stopRate) * (1 + F);
-  const mis = clamp01(misalignmentEstimate(v) + (m.misShift ?? 0));
-  const misSd = misalignmentSd(v) * (m.sdMult ?? 1);
+  const mis = clamp01(misalignmentEstimate(alignOf(s, v.id)) + (m.misShift ?? 0));
+  const misSd = misalignmentSd(alignOf(s, v.id)) * (m.sdMult ?? 1);
   // p is the mean over the belief; lo / hi are the outcomes at its 5th / 95th percentile. With the loss odds near zero (the belief mostly
   // under the θ floor) the mean can sit above the 95th-percentile outcome, so the range is widened to always hold the estimate it shows.
   const p = pLoss(s, mis, misSd, k);

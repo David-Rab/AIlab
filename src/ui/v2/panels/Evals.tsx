@@ -18,6 +18,7 @@ import * as F from '../fmt';
 import { ICON } from '../icons';
 import { SkillHead, SkillTrack, rulerHi, standing } from './SkillBars';
 import './evals.css';
+import { aligned } from '../../../engine/v2/safety/align';
 
 type Depth = EvalTaskView['depth'];
 type By = EvalTaskView['by'];
@@ -177,7 +178,7 @@ const pr = (lo: number, hi: number) => `${F.pct(lo)}–${F.pct(hi)}`;
 /** Alignment-eval results of the selected version: k of n test scenarios with the 90% interval (evidence on beliefs),
  *  the believed real-use band and the test-vs-real gap. Reads measured records and beliefs only. */
 function AlignCard({ s, v }: { s: GameStateV2; v: ModelVersion }) {
-  const { rows, gap } = alignmentEvalView(v);
+  const { rows, gap } = alignmentEvalView(aligned(s, v));
   const gapTip = () => (
     <TipCard title={<Term id="testGap">In tests · In real use</Term>} value={`×${F.num(gap.gLo, 2)}–${F.num(gap.gHi, 2)}`} rows={[
       { label: <Term id="evalaware">Believed eval awareness</Term>, value: pr(gap.eaLo, gap.eaHi) },

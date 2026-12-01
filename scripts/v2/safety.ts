@@ -34,6 +34,7 @@ import { engine } from '../../src/engine/v2/index';
 import { misalignment, pMis } from '../../src/engine/v2/safety/traits';
 import { COVERT_ACTS } from '../../src/data/v2/danger';
 import { flagNum } from '../../src/engine/v2/safety/common';
+import { alignOf, aligned } from '../../src/engine/v2/safety/align';
 
 
 // S1 (M2 spec decision): R14's Beta priors alone put ≈ 3.94 agendas above e = 0.6 per world; the loading spread was cut
@@ -73,16 +74,16 @@ const pct = (x: number) => `${(x * 100).toFixed(0)}%`;
     for (const [tech, trait] of cases) {
       const s = newGame(defaultSetupV2({ seed, alignment: 'medium' }));
       const v = s.player.models.versions[0];
-      v.uModes = [];
-      v.traitsTrue[trait] = 0.5;
+      alignOf(s, v.id).uModes = [];
+      alignOf(s, v.id).traitsTrue[trait] = 0.5;
       const ctx = makeCtx(s);
       const fam = s.player.safety.techniques[tech].family;
-      const vis0 = expectedObservation(s, v, trait, fam);
+      const vis0 = expectedObservation(s, aligned(s, v), trait, fam);
       if (vis0 < 1e-6) continue; // e.g. COT monitors are blind in worlds where λ2_eff ≤ −1
-      const x0 = v.traitsTrue[trait];
+      const x0 = alignOf(s, v.id).traitsTrue[trait];
       goodhartTrain(s, ctx.rng('safety'), v, tech, [trait]); // SR-14b: the train-against method's mechanism (no longer a response)
-      const vd = 1 - expectedObservation(s, v, trait, fam) / vis0;
-      const td = 1 - v.traitsTrue[trait] / x0;
+      const vd = 1 - expectedObservation(s, aligned(s, v), trait, fam) / vis0;
+      const td = 1 - alignOf(s, v.id).traitsTrue[trait] / x0;
       visDrops.push(vd);
       trueDrops.push(td);
       if (vd >= 0.7 - 1e-9 && vd <= 0.9 + 1e-9) okVis++;
@@ -98,23 +99,23 @@ const pct = (x: number) => `${(x * 100).toFixed(0)}%`;
 {
   const s = newGame(defaultSetupV2({ seed: 3, alignment: 'medium' }));
   const v = s.player.models.versions[0];
-  v.uModes = [];
+  alignOf(s, v.id).uModes = [];
   let maxErr = 0;
   for (const ea of [0, 0.15, 0.3, 0.5, 0.8, 1]) {
-    v.traitsTrue.EA = ea;
-    for (const t of ['SCHEME', 'AF', 'POWER', 'SYC', 'RH'] as TraitId[]) maxErr = Math.max(maxErr, Math.abs(familyPenalty(s, v, t, 'BB') - (1 - 0.8 * ea)));
+    alignOf(s, v.id).traitsTrue.EA = ea;
+    for (const t of ['SCHEME', 'AF', 'POWER', 'SYC', 'RH'] as TraitId[]) maxErr = Math.max(maxErr, Math.abs(familyPenalty(s, aligned(s, v), t, 'BB') - (1 - 0.8 * ea)));
   }
   check(maxErr < 1e-9, 'S3 BB penalty = 1 − 0.8·EA on behaviour traits (no masks)', `max err ${maxErr.toExponential(1)}`);
   // Statistical: mean observation ≈ true·(1 − 0.8·EA).
-  v.traitsTrue.EA = 0.4;
-  v.traitsTrue.SCHEME = 0.5;
+  alignOf(s, v.id).traitsTrue.EA = 0.4;
+  alignOf(s, v.id).traitsTrue.SCHEME = 0.5;
   const rng = new Rng(99);
   const obs: number[] = [];
   for (let i = 0; i < 4000; i++) obs.push(observeVersion(s, rng, 1, v, 'SCHEME', 'BB', 1));
   const want = 0.5 * (1 - 0.8 * 0.4);
   check(Math.abs(mean(obs) - want) < 0.01, 'S3 mean BB observation of SCHEME ≈ true·(1 − 0.8·EA)', `${mean(obs).toFixed(3)} vs ${want.toFixed(3)}`);
-  v.traitsTrue.EA = 0.4;
-  check(Math.abs(familyPenalty(s, v, 'EA', 'BB') - 1) < 1e-9, 'S3 EA itself is not EA-penalised');
+  alignOf(s, v.id).traitsTrue.EA = 0.4;
+  check(Math.abs(familyPenalty(s, aligned(s, v), 'EA', 'BB') - 1) < 1e-9, 'S3 EA itself is not EA-penalised');
 }
 
 // ───────────────────────────── S4/S5 mechanism checks (constructed; the sourced bands live in calreport/safety.ts) ─────────────────────────────
@@ -153,7 +154,7 @@ const day900 = () => deserialize(readFileSync(join(FIXTURE_DIR, 'day900.json'), 
       tick(s, { skip: ['endings'] });
     }
     const v = internalVersion(s);
-    const mis = v ? misalignment(v.traitsTrue) : NaN;
+    const mis = v ? misalignment(alignOf(s, v.id).traitsTrue) : NaN;
     return { mis, pmis: pMis(s, mis) };
   };
   const a = arm(REF_PLAY);
@@ -172,9 +173,9 @@ const day900 = () => deserialize(readFileSync(join(FIXTURE_DIR, 'day900.json'), 
   const arm = (kappaMult: number) => {
     const s = JSON.parse(JSON.stringify(base)) as GameStateV2;
     const v = s.player.models.versions[0];
-    v.uModes = [];
-    v.traitsTrue.SAND = 0.5;
-    v.traitsTrue.SCHEME = 0.5;
+    alignOf(s, v.id).uModes = [];
+    alignOf(s, v.id).traitsTrue.SAND = 0.5;
+    alignOf(s, v.id).traitsTrue.SCHEME = 0.5;
     s.player.policies.trustedToAI = 1;
     if (v.build) v.build.dg += 6;
     setSafetyAgents(s.player.split, 0.3);
@@ -207,15 +208,15 @@ const day900 = () => deserialize(readFileSync(join(FIXTURE_DIR, 'day900.json'), 
   // SAR states had true U 0 at the start of the sample, so believed - true U is read as the pieces: reading, belief, true U.)
   const lab = deserialize(readFileSync(join(FIXTURE_DIR, 'day400.json'), 'utf8'));
   const v = lab.player.models.versions.find((x) => x.id === internalVersion(lab)?.id) ?? lab.player.models.versions[0];
-  v.traitsTrue.SCHEME = 0.5;
-  v.uModes = [];
+  alignOf(lab, v.id).traitsTrue.SCHEME = 0.5;
+  alignOf(lab, v.id).uModes = [];
   const tool = Object.values(lab.player.safety.techniques).find((x) => x.unlocked && x.active && (x.coverage.SCHEME ?? 0) > 0 && x.family !== 'BB');
   const rig = JSON.parse(JSON.stringify(lab)) as GameStateV2;
   const rigTool = tool ? rig.player.safety.techniques[tool.id] : undefined;
   if (rigTool) rigTool.falseValidated = true;
   const vr = rig.player.models.versions.find((x) => x.id === v.id)!;
-  const obs0 = tool ? expectedObservation(lab, v, 'SCHEME', tool.family) : NaN;
-  const obs1 = tool ? expectedObservation(rig, vr, 'SCHEME', tool.family) : NaN;
+  const obs0 = tool ? expectedObservation(lab, aligned(lab, v), 'SCHEME', tool.family) : NaN;
+  const obs1 = tool ? expectedObservation(rig, aligned(rig, vr), 'SCHEME', tool.family) : NaN;
   check(!!tool && obs0 > 0 && Math.abs(obs1 / obs0 - 0.5) < 1e-9 && sightLimit(rig).L === sightLimit(lab).L && trueSightLimit(rig).L < trueSightLimit(lab).L,
     'S5 mechanism (M11): a rigged tool reads half of the trait it covers while the lab still believes it: believed U unchanged, true U lower',
     tool ? `${tool.id} (${tool.family}) reads ${obs0.toFixed(3)} -> ${obs1.toFixed(3)}; believed U ${sightLimit(lab).L} vs ${sightLimit(rig).L}; true U ${trueSightLimit(lab).L} vs ${trueSightLimit(rig).L}` : 'no active tool covers SCHEME');
@@ -227,9 +228,9 @@ const day900 = () => deserialize(readFileSync(join(FIXTURE_DIR, 'day900.json'), 
   const rate = (ai: number, sab: number) => {
     const s = JSON.parse(JSON.stringify(base)) as GameStateV2;
     const v = s.player.models.versions[0];
-    v.uModes = [];
-    v.traitsTrue.SAND = sab / 2;
-    v.traitsTrue.SCHEME = sab / 2;
+    alignOf(s, v.id).uModes = [];
+    alignOf(s, v.id).traitsTrue.SAND = sab / 2;
+    alignOf(s, v.id).traitsTrue.SCHEME = sab / 2;
     s.player.policies.trustedToAI = ai;
     // E2: a safety model that covers safety work (+6 OOM) and a running fleet, so AI does about t of the work.
     if (v.build) v.build.dg += 6;
@@ -301,7 +302,7 @@ const day900 = () => deserialize(readFileSync(join(FIXTURE_DIR, 'day900.json'), 
     `few ${few.lo}–${few.hi}, now ${now.lo}–${now.hi}, many ${many.lo}–${many.hi} (U ${now.U})`);
   const t = JSON.parse(JSON.stringify(base)) as GameStateV2;
   for (const k of Object.keys(t.hidden.agendaEfficacy)) t.hidden.agendaEfficacy[k as keyof typeof t.hidden.agendaEfficacy] = 0.05;
-  for (const v of t.player.models.versions) { v.traitsTrue.EA = 0.95; v.traitsTrue.OBF = 0.95; }
+  for (const v of t.player.models.versions) { alignOf(t, v.id).traitsTrue.EA = 0.95; alignOf(t, v.id).traitsTrue.OBF = 0.95; }
   const tb = understandingBand(t);
   check(tb.lo === now.lo && tb.hi === now.hi && tb.U === now.U, 'SAFMECH U range reads beliefs only (hidden efficacy and true traits changed: same range)', `${tb.lo}–${tb.hi}`);
 }

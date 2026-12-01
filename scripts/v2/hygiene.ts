@@ -33,6 +33,7 @@ import { FIXTURE_DIR, check, finish, runTo, validateJson } from './lib';
 import { ROOT } from './simcache';
 import { spawnSync } from 'node:child_process';
 import { deepFreeze, readSweep, sweptFunctions } from './readsweep';
+import { alignOf } from '../../src/engine/v2/safety/align';
 
 const N = 25; // days of the determinism / save-continuation runs (the check is about equality, not a horizon)
 const DEEP = process.argv.includes('--deep');
@@ -186,7 +187,7 @@ for (const setup of setups) {
   check(s.rivals.length === nRivals && s.rivals.every((r) => r.core.status === 'active'), `${tag}: ${nRivals} active rivals`);
   check(AGENDA_IDS.every((a) => s.player.safety.agendas[a]) && AGENDA_IDS.every((a) => s.hidden.agendaEfficacy[a] >= 0 && s.hidden.agendaEfficacy[a] <= 1), `${tag}: agendas + efficacy`);
   const v0 = s.player.models.versions[0];
-  check(TRAIT_IDS.every((t) => v0.traitsTrue[t] !== undefined && v0.beliefs[t] && v0.masks[t]), `${tag}: V0 traits/beliefs/masks`);
+  check(TRAIT_IDS.every((t) => alignOf(s, v0.id).traitsTrue[t] !== undefined && alignOf(s, v0.id).beliefs[t] && alignOf(s, v0.id).masks[t]), `${tag}: V0 traits/beliefs/masks`);
   const def = positionOf(s);
   const kind = kindOf(s);
   const division = ownerFunded(s);

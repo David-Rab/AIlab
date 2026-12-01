@@ -40,7 +40,7 @@ import {
 } from '../../src/engine/v2/production/data';
 import { teacherRows } from '../../src/engine/v2/production/dataView';
 import type { BaseDesign, Candidate, DataPortfolio, DomainId, GameStateV2, LabKindId, OwnedDataAsset } from '../../src/engine/v2/types';
-import { FIXTURE_DIR, check, finish, runTo } from './lib';
+import { FIXTURE_DIR, check, finish, runTo, pushVersionCopy } from './lib';
 
 const near = (a: number, b: number, tol: number) => Math.abs(a - b) <= tol;
 const T = 1e12;
@@ -320,7 +320,7 @@ check(usageT > 0 && usageTokensPerDay(sU, consumer) > 0 && usageTokensPerDay(sU,
   check(usageTokensPerDay(sU, spare) === 0, 'usage: compute kept on a product that serves no tokens adds no usage');
   const main = versionById(sU, consumer.versionId)!;
   const mini = { ...main, id: 'A6mini', variant: 'mini' as const, fpt: flopPerToken(sU, main) / 8 };
-  sU.player.models.versions.push(mini);
+  pushVersionCopy(sU, mini, main.id);
   const i = sU.player.deployments.indexOf(consumer);
   const readout = (d: typeof consumer) => {
     sU.player.deployments[i] = d;
@@ -519,7 +519,7 @@ const adoptResult = (s: GameStateV2, id: string) => {
   // New tokens from a teacher whose asset began before P10 carry today's quality (token-weighted mean).
   const c = game();
   const vS = strongT(c);
-  c.player.models.versions.push(vS);
+  pushVersionCopy(c, vS, c.player.models.versions[0].id);
   c.player.split.synthetic = 0.1;
   c.player.dataPortfolio.synJob = { teacherId: vS.id, share: 1, until: c.time.day + 30 };
   syntheticAccrual(c);
@@ -657,8 +657,8 @@ const adoptResult = (s: GameStateV2, id: string) => {
   finishRun(D, pid);
   const vC = C.player.models.versions.at(-1)!;
   const vD = D.player.models.versions.at(-1)!;
-  const keysV = ['G', 'Lg', 'domains', 'fpt', 'monitorability', 'traitsTrue'];
-  check(!!pid && vC.id === vD.id && vC.baseId === postP.baseId && pick(vC, keysV) === pick(vD, keysV) && JSON.stringify(vC.build) === JSON.stringify(vD.build)
+  const keysV = ['G', 'Lg', 'domains', 'fpt', 'monitorability'];
+  check(!!pid && vC.id === vD.id && vC.baseId === postP.baseId && pick(vC, keysV) === pick(vD, keysV) && JSON.stringify(C.player.safety.models[vC.id].traitsTrue) === JSON.stringify(D.player.safety.models[vD.id].traitsTrue) && JSON.stringify(vC.build) === JSON.stringify(vD.build)
     && (planD.g.gD?.CODE ?? 0) - (planC.g.gD?.CODE ?? 0) > 0.25 && planD.prediction.fpt < planC.prediction.fpt,
     'RD-B02: a post-train frozen at launch: domain effects, P07, the RL and serving stacks adopted while it trains leave the version unchanged; a plan today moves',
     `${typeof r1 === 'string' ? r1 : ''} G ${vC.G.toFixed(4)} vs ${vD.G.toFixed(4)}; fpt ${vC.fpt.toExponential(4)} vs ${vD.fpt.toExponential(4)}; plan CODE ${(planC.g.gD?.CODE ?? 0).toFixed(3)} → ${(planD.g.gD?.CODE ?? 0).toFixed(3)}; plan fpt ${planC.prediction.fpt.toExponential(4)} → ${planD.prediction.fpt.toExponential(4)}; differs: ${[...keysV.filter((k) => pick(vC, [k]) !== pick(vD, [k])), ...(JSON.stringify(vC.build) === JSON.stringify(vD.build) ? [] : ['build'])].join(', ') || 'none'}`);

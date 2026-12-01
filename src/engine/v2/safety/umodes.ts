@@ -2,6 +2,7 @@
 import { UMODES, UMODE_BY_ID, UMODE_ODDS, UMODE_ODDS_SPECULATIVE } from '../../../data/v2/umodes';
 import type { GameStateV2, RngLike, SystemCtx, UModeId } from '../types';
 import { setFlag } from './common';
+import { alignOf } from './align';
 
 /**
  * U-modes present in a new lineage: each kept mode with fixed odds (data/v2/umodes.ts); U22 (speculative) needs tier >= SC.
@@ -36,7 +37,7 @@ export function discoverUMode(s: GameStateV2, ctx: SystemCtx, u: UModeId): void 
   if (dept.discoveredUModes.includes(u)) return;
   dept.discoveredUModes.push(u);
   const def = UMODE_BY_ID[u];
-  const present = s.player.models.versions.some((v) => v.status !== 'retired' && v.uModes.includes(u));
+  const present = s.player.models.versions.some((v) => v.status !== 'retired' && alignOf(s, v.id).uModes.includes(u));
   setFlag(s, 'lastDiscovery', u);
   setFlag(s, 'lastDiscoveryDay', ctx.day);
   ctx.log(

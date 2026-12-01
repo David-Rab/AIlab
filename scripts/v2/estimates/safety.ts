@@ -23,6 +23,8 @@ import {
 } from '../../../src/engine/v2/safety/traits';
 import type { GameStateV2, ModelVersion, PostDesign, RLFamily, TraitVector } from '../../../src/engine/v2/types';
 import { estOf, type Estimate } from './types';
+import { alignOf, aligned, type AlignedVersion } from '../../../src/engine/v2/safety/align';
+import { withAlign } from '../lib';
 
 export const area = 'safety';
 
@@ -36,7 +38,7 @@ const median = (xs: number[]): number => {
   return a.length % 2 ? a[(a.length - 1) / 2] : (a[a.length / 2 - 1] + a[a.length / 2]) / 2;
 };
 const post = (o: Partial<PostDesign> = {}): PostDesign => ({ ...REFERENCE_POST, methods: [], ...o });
-const withTraits = (v: ModelVersion, x: TraitVector): ModelVersion => ({ ...v, traitsTrue: x, uModes: [] });
+const withTraits = (s: GameStateV2, v: ModelVersion, x: TraitVector): AlignedVersion => ({ ...aligned(s, v), traitsTrue: x, uModes: [] });
 /** Cut in the hack-induced rise: 1 − (inoculated − control) / (hacked − control). */
 const cut = (ctrl: number, hack: number, inoc: number) => (hack - ctrl > 1e-6 ? 1 - (inoc - ctrl) / (hack - ctrl) : NaN);
 
@@ -68,13 +70,13 @@ export function probes(s: GameStateV2): Probes {
   const base = s.player.models.bases.find((b) => b.id === v0.baseId);
   if (!base) throw new Error('typical world: no base for V0');
   const run: Probes['run'] = (x0, p, exploit, rho = RHO_REF, s9) => {
-    const version = withTraits(v0, x0);
+    const version = withTraits(s, v0, x0);
     const r = { id: 'probe', kind: 'post' as const, name: 'probe', baseId: base.id, flopNeeded: rho * base.flop, post: p, recipe: exploit ? { exploit } : undefined };
     const { env } = postRunEnv(s, r, version, x0, undefined, base);
     if (s9 !== undefined) env.signals = { ...env.signals, S9: s9 };
     return { x: stepTraits(x0, env), env };
   };
-  const x0 = { ...v0.traitsTrue };
+  const x0 = { ...alignOf(s, v0.id).traitsTrue };
   const start = suiteExploitMap(s);
   const swe = (x: number): FamilyMap => ({ swe: x });
   // Learned hacking (MacDiarmid): RL on coding environments whose graders the model can game vs the same run with hacking
@@ -126,8 +128,8 @@ export function estimates(): Estimate[] {
   const { v0 } = p;
   const out: Estimate[] = [];
   const pc = (x: number) => `${(x * 100).toFixed(1)}%`;
-  const sab = (x: TraitVector) => itemTerms(s, withTraits(v0, x), 'SAFSAB', 1, WORK_TYPES.SAF_EXP.H, false).attempts;
-  const read = (x: TraitVector, fam: 'BB' | 'COT') => x.AF * familyPenalty(s, withTraits(v0, x), 'AF', fam);
+  const sab = (x: TraitVector) => withAlign(s, v0.id, { traitsTrue: x, uModes: [] }, () => itemTerms(s, v0, 'SAFSAB', 1, WORK_TYPES.SAF_EXP.H, false).attempts);
+  const read = (x: TraitVector, fam: 'BB' | 'COT') => x.AF * familyPenalty(s, withTraits(s, v0, x), 'AF', fam);
   const probeChain = 'typicalWorld (newGame, edge weights at w̄, D 1) → postRunEnv (the env applyRunToTraits steps) → stepTraits';
   const add = (id: string, value: string, m: number, chain: string) => out.push(estOf(id, value, m, chain));
 

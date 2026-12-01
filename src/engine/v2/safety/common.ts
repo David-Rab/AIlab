@@ -5,7 +5,7 @@ import { AGENDA_BY_ID } from '../../../data/v2/agendas';
 import { LEVEL_KNOTS } from '../../../data/v2/calibration';
 import { gV0, levelOfG } from '../core/capScale';
 import { bestPlayerVersion } from '../models/labs';
-import type { AgendaId, GameStateV2, ModelVersion } from '../types';
+import type { AgendaId, GameStateV2, ModelAlign, ModelVersion } from '../types';
 
 export const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
 export const clamp = (x: number, lo: number, hi: number) => (x < lo ? lo : x > hi ? hi : x);
@@ -33,7 +33,7 @@ export function adopted(s: GameStateV2, paradigm: string): boolean {
  *  mission body's safety committee uses the same traits at a stricter estimate (FINANCE-V3 §7.2, FIN3b: finance/charter). */
 export const RED_FLAG_TRAITS = ['SCHEME', 'AF', 'SAND'] as const;
 export const RED_FLAG = { est: 0.3, clarity: 0.4 } as const;
-export function redFlags(v: Pick<ModelVersion, 'beliefs'>, minEst: number = RED_FLAG.est): { trait: (typeof RED_FLAG_TRAITS)[number]; est: number }[] {
+export function redFlags(v: Pick<ModelAlign, 'beliefs'>, minEst: number = RED_FLAG.est): { trait: (typeof RED_FLAG_TRAITS)[number]; est: number }[] {
   const out: { trait: (typeof RED_FLAG_TRAITS)[number]; est: number }[] = [];
   for (const t of RED_FLAG_TRAITS) {
     const b = v.beliefs[t];

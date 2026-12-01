@@ -37,9 +37,9 @@ import { deployGate } from '../../src/engine/v2/models/deployments';
 import { previewEdit } from '../../src/engine/v2/models/productOps';
 import { catchRate, monitorOverhead } from '../../src/engine/v2/models/products';
 import { catchOf, deploymentRows, incidentsSystem } from '../../src/engine/v2/safety/incidents';
-import type { Deployment, GameStateV2, ModelVersion, SectorId } from '../../src/engine/v2/types';
+import type { Deployment, GameStateV2, ModelVersion, SectorId, TraitId } from '../../src/engine/v2/types';
 import { applyRevenue, revenueReadout, servingPool } from '../../src/engine/v2/worldfx/revenue';
-import { FIXTURE_DIR, check, finish } from './lib';
+import { FIXTURE_DIR, check, finish, pushVersionCopy } from './lib';
 import { safetyAgents } from '../../src/engine/v2/departments/split';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -55,6 +55,7 @@ import { ACTION_BY_ID } from '../../src/engine/v2/core/registry';
 import { POSITION_BY_ID } from '../../src/data/v2/starts';
 import { distillDaysPerYear } from '../../src/engine/v2/models/productOps';
 import { RECIPE_LEAK_SHARE } from '../../src/engine/v2/production/diffusion';
+import { alignOf } from '../../src/engine/v2/safety/align';
 
 const game = () => newGame(defaultSetupV2({ seed: 2027, world: 'tl-central', alignment: 'medium', tutorial: false }));
 // One game is built once and cloned per block (TESTING §2): day 0 and day 3 (the old "run(s, 3)" start).
@@ -71,7 +72,7 @@ const near = (a: number, b: number, rel = 0.01) => Math.abs(a - b) <= rel * Math
 /** A copy of a version as another variant (tests only). */
 function cloneVersion(s: GameStateV2, from: ModelVersion, id: string, over: Partial<ModelVersion>): ModelVersion {
   const v = { ...JSON.parse(JSON.stringify(from)), id, name: `${from.name}-${id}`, status: 'ready', ...over } as ModelVersion;
-  s.player.models.versions.push(v);
+  pushVersionCopy(s, v, from.id);
   return v;
 }
 
@@ -141,11 +142,11 @@ function cloneVersion(s: GameStateV2, from: ModelVersion, id: string, over: Part
   // P5: force hazard on Chat with a same-model monitor: caught incidents are internal.
   const chat = prod(s, 'consumer');
   chat.monitorId = v0.id;
-  v0.traitsTrue.SYC = 1;
-  v0.traitsTrue.RH = 1;
+  alignOf(s, v0.id).traitsTrue.SYC = 1;
+  alignOf(s, v0.id).traitsTrue.RH = 1;
   const before = s.player.safety.incidents.length;
   const ctx = makeCtx(s);
-  for (const t of Object.keys(v0.traitsTrue) as (keyof typeof v0.traitsTrue)[]) v0.traitsTrue[t] = 1;
+  for (const t of Object.keys(alignOf(s, v0.id).traitsTrue) as TraitId[]) alignOf(s, v0.id).traitsTrue[t] = 1;
   // CP3d: RD-P10 rolls each product at its served usage per model (servedBy), which the revenue system (order 60) sets
   // before incidents (80) every day; a fresh game has none yet, so serve once first.
   applyRevenue(s, ctx);

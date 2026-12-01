@@ -8,6 +8,7 @@ import { automationShare } from '../worldfx/readouts';
 import { recordCause, trimCauses } from './causes';
 import { aiStaffSpeedPart, labSpeedRel } from '../production/production';
 import type { EngineSystem, GameStateV2, SeriesV2 } from '../types';
+import { alignOfMaybe } from '../safety/align';
 
 export function emptySeries(labIds: string[]): SeriesV2 {
   return {
@@ -58,8 +59,8 @@ export function sampleSeries(s: GameStateV2) {
   (S.aiWork ??= []).push(r4(automationShare(s, 'US')));
   (S.aiIncome ??= []).push(r4(s.world.aiIncomeShare));
   (S.robots ??= []).push(Math.round(s.world.robots.prodPerYear / 12));
-  S.misTrue.push(r3(v ? misalignment(v.traitsTrue) : 0));
-  S.misEst.push(r3(v ? misalignmentEstimate(v) : 0));
+  S.misTrue.push(r3(v ? misalignment(s.player.safety.models[v.id].traitsTrue) : 0));
+  S.misEst.push(r3(v ? misalignmentEstimate(s.player.safety.models[v.id]) : 0));
 }
 
 /**
@@ -75,7 +76,7 @@ function noteUnderstandingMove(s: GameStateV2, U: number, prevU: number | undefi
     model: v?.id ?? '',
     L: measuredLOf(s, v).L,
     tools: tools.map((t) => t.id).sort().join(','),
-    ea: Math.round((v?.beliefs.EA?.est ?? 0) * 100) / 100,
+    ea: Math.round((alignOfMaybe(s, v?.id)?.beliefs.EA?.est ?? 0) * 100) / 100,
     val: Object.values(s.player.safety.techniques).filter((t) => t.measured?.on === v?.id && !METHOD_BY_ID[t.id]).length, // RF-S14: instruments only
   };
   const prev = s.flags['ws2.uDrivers'];

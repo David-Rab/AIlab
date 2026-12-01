@@ -36,6 +36,7 @@ import { backdoorReach, lineageOf } from './footholds';
 import { controlStep } from './control';
 import { lawsInForce } from '../../../data/v2/laws';
 import { trustPush, USGOV } from '../world/usgov';
+import { alignOf, aligned } from './align';
 
 /** Open (unresolved) incidents of the player, for WS4 events and WS5 headlines. */
 export function openIncidents(s: GameStateV2): Incident[] {
@@ -262,7 +263,7 @@ export function catchOf(s: GameStateV2, d: Deployment, v: ModelVersion, row: Pic
   if (row.source === 'misuse') return 0;
   const trait = row.source as TraitId;
   if (d.channel === 'internal') {
-    const mon = monitoringCatch(s, v, trait);
+    const mon = monitoringCatch(s, aligned(s, v), trait);
     const human = reviewOn(d) ? reviewCatch(s) * (1 - aiRdShare(s)) * humanReviewFactor(s, v) : 0; // RF-S11: at its staffing
     const miss = underControl(s) ? controlProtocol(undefined, labControlSetting(s)).missMult : 1;
     return 1 - (1 - mon) * (1 - human) * miss;
@@ -371,7 +372,7 @@ function tickTimers(s: GameStateV2, ctx: SystemCtx, rng: RngLike) {
 export function deploymentRows(s: GameStateV2, d: Deployment, v: ModelVersion, usage: number): HazardRow[] {
   // Product features' stated stand-in multipliers on their traits' acts (Companion mode: sycophancy ×1.5 [D]); ×1 without.
   const feat = d.features.length ? (r: HazardRow) => (r.source !== 'misuse' && !r.source.startsWith('U') ? productHazardMult(s, d, r.source as TraitId) : 1) : () => 1;
-  const rows = modelHazards(s.hidden.timeline, v.traitsTrue, v.domains, siteOf(s, d, v, usage));
+  const rows = modelHazards(s.hidden.timeline, alignOf(s, v.id).traitsTrue, v.domains, siteOf(s, d, v, usage));
   if (d.features.length) for (const r of rows) r.h *= feat(r);
   return [...rows, ...misuseHazards(s, v, d)];
 }
@@ -459,7 +460,7 @@ export function exfiltrationHazard(s: GameStateV2): number {
  *  lineage's backdoor reach), the gatekeeper's ×0.5 and p (per day). `believed` gives the player's inputs instead. */
 export function exfilTerms(s: GameStateV2, v: ModelVersion, believed?: { traits: TraitVector; cyber: number; contain: number; reach: number }): { disposition: number; capability: number; opportunity: number; secBlock: number; contain: number; gate: number; p: number } {
   const cyber = believed ? believed.cyber : v.domains.CYBER;
-  const t = believed ? believed.traits : v.traitsTrue;
+  const t = believed ? believed.traits : alignOf(s, v.id).traitsTrue;
   const disposition = t.POWER * (1 + 4 * t.SCHEME);
   // Below θ − 2 levels (capability < 12%) escape is out of reach: 0, and WS4 skips its roll (v2 gated at Lg ≥ 9 ≈ CYBER 8,
   // so the security stream draws exactly as before until then).
@@ -502,7 +503,7 @@ export function internalOversight(s: GameStateV2, v: ModelVersion, trait: TraitI
   const dep = s.player.deployments.find((d) => d.channel === 'internal' && d.versionId === v.id && d.status !== 'withdrawn')
     ?? s.player.deployments.find((d) => d.channel === 'internal' && d.status !== 'withdrawn');
   const block = dep ? deploymentContain(s, v, dep) : 0;
-  const monitor = monitoringCatch(s, v, trait);
+  const monitor = monitoringCatch(s, aligned(s, v), trait);
   const human = reviewOn(dep) ? reviewCatch(s) * (1 - aiShare) * humanReviewFactor(s, v) : 0; // RF-S11: at its staffing
   const controlMiss = underControl(s) ? controlProtocol(undefined, labControlSetting(s)).missMult : 1;
   const c = 1 - (1 - monitor) * (1 - human) * controlMiss;

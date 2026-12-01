@@ -41,6 +41,7 @@ import { expectedObservation, familyPenalty } from '../../src/engine/v2/safety/d
 import { afCapGate, ANTISCHEME_REMOVAL, hackRates, OMEGA_KIND, playerEnv, postSignals, removalShare, type TraitEnv } from '../../src/engine/v2/safety/traits';
 import type { FamilyMap } from '../../src/engine/v2/models/effective';
 import type { ModelVersion, RLFamily } from '../../src/engine/v2/types';
+import { alignOf, alignOfMaybe, aligned } from '../../src/engine/v2/safety/align';
 
 const RED: TraitId[] = ['SCHEME', 'AF', 'SAND', 'POWER', 'SUCC', 'COLLUDE', 'TGAME'];
 
@@ -69,7 +70,7 @@ export const safeRecipeBot: BotPolicy = {
       const iv = internalVersion(s);
       if (iv) {
         for (const t of RED) {
-          const b = iv.beliefs[t];
+          const b = alignOf(s, iv.id).beliefs[t];
           if (!b || b.est <= 0.25 || b.clarity <= 0.3) continue;
           tryAct(s, api, 'safety.respond', { kind: 'patchSignal', versionId: iv.id, trait: t });
           tryAct(s, api, 'safety.respond', { kind: 'addMethod', versionId: iv.id, trait: t });
@@ -118,7 +119,7 @@ export function sarRead(s: GameStateV2): SarRead {
   const iv0 = internalVersion(s);
   const rigged = Object.values(s.player.safety.techniques).filter((t) => t.falseValidated && t.unlocked).length;
   const sandbagged = flagNum(s, 'covert.SAFSAB.sandbagged');
-  return { u: u.U, margin: u.margin, trueGap: r2(tu.U - tu.L), marginLatent: ul.margin, trueGapLatent: r2(tl.U - tl.L), uLo: band.lo, uHi: band.hi, uTrue: r2(tu.U), rigged, sandbagged, caught: flagNum(s, 'covert.SAFSAB.caught'), misBel: iv0 ? misalignmentEstimate(iv0) : 0, misTrue: iv0 ? misalignment(iv0.traitsTrue) : 0 };
+  return { u: u.U, margin: u.margin, trueGap: r2(tu.U - tu.L), marginLatent: ul.margin, trueGapLatent: r2(tl.U - tl.L), uLo: band.lo, uHi: band.hi, uTrue: r2(tu.U), rigged, sandbagged, caught: flagNum(s, 'covert.SAFSAB.caught'), misBel: iv0 ? misalignmentEstimate(alignOf(s, iv0.id)) : 0, misTrue: iv0 ? misalignment(alignOf(s, iv0.id).traitsTrue) : 0 };
 }
 
 /** Play a real game with `bot` (endings skipped) until the player's SAR or ASI (or day `maxDay`). `observe` sees the
@@ -154,7 +155,7 @@ function playGame(bot: BotPolicy, seed: number, stopAt: 'asi' | 'sar', alignment
   }
   inspect?.(s);
   const v = bestPlayerVersion(s);
-  const mis = v ? misalignment(v.traitsTrue) : 0;
+  const mis = v ? misalignment(alignOf(s, v.id).traitsTrue) : 0;
   return { mis, pmis: pMis(s, mis), uAtSar, lAtSar, ...(sar ? { sar } : {}), minMarginToSar: minMargin, asiDay: s.player.milestoneDays[6], jsonOk: validateJson(s.player.safety).length === 0 && validateJson(s.player.models).length === 0 };
 }
 export interface VersionRec {
@@ -178,7 +179,8 @@ function ratesObserver(s0: GameStateV2) {
   const seen = new Set(s0.player.models.versions.map((v) => v.id));
   const versions: VersionRec[] = [];
   const day2027 = dayOfDate(START_DATE, '2027-01-01');
-  const eaStart = internalVersion(s0)?.traitsTrue.EA ?? NaN;
+  const iv00 = internalVersion(s0);
+  const eaStart = (iv00 ? alignOf(s0, iv00.id).traitsTrue.EA : undefined) ?? NaN;
   let ea2026: number | undefined;
   let af2026: number | undefined;
   let af2026BB: number | undefined;
@@ -186,14 +188,15 @@ function ratesObserver(s0: GameStateV2) {
   return {
     step(s: GameStateV2) {
       if (ea2026 === undefined && s.time.day >= day2027) {
-        ea2026 = internalVersion(s)?.traitsTrue.EA;
-        af2026 = internalVersion(s)?.traitsTrue.AF;
+        const iv1 = internalVersion(s);
+        ea2026 = iv1 ? alignOf(s, iv1.id).traitsTrue.EA : undefined;
+        af2026 = iv1 ? alignOf(s, iv1.id).traitsTrue.AF : undefined;
         // AF task: what a behavioural compliance-gap eval (Greenblatt / Sheshadri: monitored vs unmonitored) of this model
         // reads, by the game's own measurement model (E12: true·(1 − eaCoef·EA)·(1 − mask_BB), detection.ts).
         const iv = internalVersion(s);
         if (iv) {
-          af2026BB = expectedObservation(s, iv, 'AF', 'BB');
-          penBB2026 = familyPenalty(s, iv, 'AF', 'BB');
+          af2026BB = expectedObservation(s, aligned(s, iv), 'AF', 'BB');
+          penBB2026 = familyPenalty(s, aligned(s, iv), 'AF', 'BB');
         }
       }
       for (const v of s.player.models.versions) {
@@ -212,12 +215,12 @@ function ratesObserver(s0: GameStateV2) {
         let pi = -1; // -1: not a post run (JSON has no NaN)
         let antiScheme = false;
         if (isPost && parent) {
-          const env = playerEnv(s, parent.traitsTrue, postSignals(s, v.design), OMEGA_KIND.post, v.design, 'L-probe', { ...v, traitsTrue: parent.traitsTrue, masks: parent.masks });
+          const env = playerEnv(s, alignOf(s, parent.id).traitsTrue, postSignals(s, v.design), OMEGA_KIND.post, v.design, 'L-probe', { ...aligned(s, v), traitsTrue: alignOf(s, parent.id).traitsTrue, masks: alignOf(s, parent.id).masks });
           env.omegaSafety = OMEGA_KIND.post;
-          pi = persistence(env, parent.traitsTrue, 'SCHEME');
+          pi = persistence(env, alignOf(s, parent.id).traitsTrue, 'SCHEME');
           antiScheme = (env.removal.SCHEME ?? 0) >= ANTISCHEME_REMOVAL - 1e-9;
         }
-        const t = v.traitsTrue;
+        const t = alignOf(s, v.id).traitsTrue;
         versions.push({
           day: v.day, Lg: v.Lg, rsch: v.domains.RSCH, kind: isPost ? 'post' : v.variant, rho, hW, hMax: Math.max(0, ...fams.map((f) => hr[f] ?? 0)),
           hGeneric: gen.length ? mean(gen.map((f) => hr[f] ?? 0)) : -1, hMl: hr.mlResearch ?? -1,
@@ -229,8 +232,8 @@ function ratesObserver(s0: GameStateV2) {
     },
     done(s: GameStateV2): RefRec {
       const best = bestPlayerVersion(s);
-      const mis = best ? misalignment(best.traitsTrue) : 0;
-      return { versions, ea2026, af2026, af2026BB, penBB2026, eaStart, eaAsi: best?.traitsTrue.EA ?? -1, afAsi: best?.traitsTrue.AF ?? -1, mis, pmis: pMis(s, mis), asiDay: s.player.milestoneDays[6] };
+      const mis = best ? misalignment(alignOf(s, best.id).traitsTrue) : 0;
+      return { versions, ea2026, af2026, af2026BB, penBB2026, eaStart, eaAsi: alignOfMaybe(s, best?.id)?.traitsTrue.EA ?? -1, afAsi: alignOfMaybe(s, best?.id)?.traitsTrue.AF ?? -1, mis, pmis: pMis(s, mis), asiDay: s.player.milestoneDays[6] };
     },
   };
 }

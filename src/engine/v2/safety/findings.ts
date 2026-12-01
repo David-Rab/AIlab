@@ -28,6 +28,7 @@ import { decayAt, unlockTechnique } from './techniques';
 import { toolExposed } from './footholds';
 import type { Foothold } from '../types';
 import { discoverUMode, isDiscovered } from './umodes';
+import { alignOf, alignOfMaybe } from './align';
 
 /** Safety spillover (a SPILL finding): 0.024 OOM of G-equivalent know-how (was 0.02 progress-years; model v3 F3),
  *  to the player's pretraining stack and, once published, to every other lab's recipe. */
@@ -63,12 +64,12 @@ function revealableUModes(s: GameStateV2, ag: AgendaId): { present: UModeId[]; a
   const present: UModeId[] = [];
   const absent: UModeId[] = [];
   const iv = internalVersion(s);
-  const inModels = new Set(s.player.models.versions.filter((v) => v.status !== 'retired').flatMap((v) => v.uModes));
+  const inModels = new Set(s.player.models.versions.filter((v) => v.status !== 'retired').flatMap((v) => alignOf(s, v.id).uModes));
   for (const u of UMODES) {
     if (!u.revealedBy.includes(ag) || isDiscovered(s, u.id)) continue;
     // AG01 reveals U22 only at e > 0.8 (R14 §1.4).
     if (ag === 'AG01' && u.id === 'U22' && trueEfficacy(s, ag) <= 0.8) continue;
-    if (inModels.has(u.id) || iv?.uModes.includes(u.id)) present.push(u.id);
+    if (inModels.has(u.id) || alignOfMaybe(s, iv?.id)?.uModes.includes(u.id)) present.push(u.id);
     else absent.push(u.id);
   }
   return { present, absent };
@@ -93,7 +94,7 @@ function clarityBoost(s: GameStateV2, ctx: SystemCtx, ag: AgendaId, traits: Trai
   if (!v) return;
   const fam: ToolFamily = (['BB', 'COT', 'WB', 'OR'] as ToolFamily[]).includes(AGENDA_BY_ID[ag].family as ToolFamily) ? (AGENDA_BY_ID[ag].family as ToolFamily) : 'BB';
   for (const t of traits) {
-    const b = v.beliefs[t];
+    const b = alignOf(s, v.id).beliefs[t];
     if (!b) continue;
     // Choose σ so the posterior sd shrinks by `amount`·0.35 (clarity = 1 − sd/0.35).
     const target = Math.max(0.02, b.sd - amount * 0.35);

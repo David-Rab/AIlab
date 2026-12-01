@@ -41,8 +41,9 @@ const lineSpeed = (s: GameStateV2, _ag: string) => researchMods(s).speed;
 import { applyRunToTraits, playerEnv, postSignals, stepTraits, zeroSignals } from '../../src/engine/v2/safety/traits';
 import { gOfLevel } from '../../src/engine/v2/core/capScale';
 import type { GameStateV2, ModelVersion, PostDesign, Team, TrainingRun } from '../../src/engine/v2/types';
-import { FIXTURE_DIR, check, finish, setSafetyAgents } from './lib';
+import { FIXTURE_DIR, check, finish, setSafetyAgents, pushVersionCopy } from './lib';
 import { safetyAgents } from '../../src/engine/v2/departments/split';
+import { alignOf, aligned, type AlignedVersion } from '../../src/engine/v2/safety/align';
 
 const near = (a: number, b: number, tol: number) => Math.abs(a - b) <= tol;
 const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
@@ -74,7 +75,7 @@ function postRun(s: GameStateV2, design: PostDesign, from?: ModelVersion): Model
   nv.parentVersionId = v0.id;
   nv.design = { ...design };
   s.player.models.bases[0].uModes = [];
-  v0.uModes = [];
+  alignOf(s, v0.id).uModes = [];
   const run = { id: `R${nv.id}`, kind: 'post', name: 'post', startDay: 0, flopNeeded: 1, flopDone: 1, poolShare: 0.1, cashCost: 0, status: 'done', baseId: v0.baseId, post: design } as unknown as TrainingRun;
   applyRunToTraits(s, makeCtx(s), run, nv);
   s.player.models.versions.push(nv);
@@ -85,9 +86,9 @@ function postRun(s: GameStateV2, design: PostDesign, from?: ModelVersion): Model
 {
   const s = game();
   const v0 = s.player.models.versions[0];
-  check(Object.keys(probeSteer(s, v0)).length === 0, 'P14: no steering before it is adopted');
+  check(Object.keys(probeSteer(s, aligned(s, v0))).length === 0, 'P14: no steering before it is adopted');
   adopt(s, 'P14');
-  const d = probeSteer(s, v0);
+  const d = probeSteer(s, aligned(s, v0));
   check((d.AF ?? 0) > 0.2 && (d.SCHEME ?? 0) > 0.2 && d.SYC === undefined && d.HONEST === undefined,
     'P14: the steering strength is the WB probes\' detection of each trait they cover (start probe ≈ 0.3 on AF/SCHEME; none on SYC)',
     Object.entries(d).map(([k, x]) => `${k} ${x!.toFixed(3)}`).join(' '));
@@ -100,33 +101,33 @@ function postRun(s: GameStateV2, design: PostDesign, from?: ModelVersion): Model
     `ΔAF ${(x1.AF - TRAIT_START.AF).toFixed(4)} → ${(x2.AF - TRAIT_START.AF).toFixed(4)} (×${r.toFixed(3)})`);
   // Decays with capability (E6): the same probes on a far more capable model.
   // RD-U02: versionOom reads the version's true G (no longer the inverse of its Lg), so the capable model sets both.
-  const vHi = { ...v0, Lg: 14.5, G: gOfLevel(s.hidden.timeline, 14.5) };
+  const vHi = { ...aligned(s, v0), Lg: 14.5, G: gOfLevel(s.hidden.timeline, 14.5) };
   const dHi = probeSteer(s, vHi);
   check((dHi.AF ?? 0) > 0 && (dHi.AF ?? 0) < (d.AF ?? 0) * 0.9, 'P14: steering fades with capability (E6 decay in OOM: the same probes on a far more capable model, L 14.5; a direction check, the size is the tool strength curve)', `AF d ${(d.AF ?? 0).toFixed(3)} (L ${v0.Lg}) → ${(dHi.AF ?? 0).toFixed(3)} (L 14.5)`);
   // A full post-training run: same state with and without P14.
   const run = (withP14: boolean) => {
     const g = game();
     if (withP14) adopt(g, 'P14');
-    const before = probeSteer(g, { ...g.player.models.versions[0], uModes: [] });
+    const before = probeSteer(g, { ...aligned(g, g.player.models.versions[0]), uModes: [] });
     const nv = postRun(g, post());
-    return { nv, before, g };
+    return { nv, al: alignOf(g, nv.id), before, g };
   };
   const a = run(false);
   const b = run(true);
-  const lower = (['AF', 'SCHEME', 'CONCEAL', 'SAND'] as const).filter((t) => b.nv.traitsTrue[t] < a.nv.traitsTrue[t] - 1e-9);
-  check(lower.length === 4 && b.nv.traitsTrue.SYC === a.nv.traitsTrue.SYC, 'P14: a post-training run grows the probed traits less (AF, SCHEME, CONCEAL, SAND); unprobed SYC is unchanged',
-    `AF ${a.nv.traitsTrue.AF.toFixed(4)} → ${b.nv.traitsTrue.AF.toFixed(4)}, SCHEME ${a.nv.traitsTrue.SCHEME.toFixed(4)} → ${b.nv.traitsTrue.SCHEME.toFixed(4)}`);
-  const mAF = b.nv.masks.AF?.WB ?? 0;
-  check(near(mAF, P14_STEER.mask * (b.before.AF ?? 0), 1e-9) && (a.nv.masks.AF?.WB ?? 0) === 0,
+  const lower = (['AF', 'SCHEME', 'CONCEAL', 'SAND'] as const).filter((t) => b.al.traitsTrue[t] < a.al.traitsTrue[t] - 1e-9);
+  check(lower.length === 4 && b.al.traitsTrue.SYC === a.al.traitsTrue.SYC, 'P14: a post-training run grows the probed traits less (AF, SCHEME, CONCEAL, SAND); unprobed SYC is unchanged',
+    `AF ${a.al.traitsTrue.AF.toFixed(4)} → ${b.al.traitsTrue.AF.toFixed(4)}, SCHEME ${a.al.traitsTrue.SCHEME.toFixed(4)} → ${b.al.traitsTrue.SCHEME.toFixed(4)}`);
+  const mAF = b.al.masks.AF?.WB ?? 0;
+  check(near(mAF, P14_STEER.mask * (b.before.AF ?? 0), 1e-9) && (a.al.masks.AF?.WB ?? 0) === 0,
     'P14 Goodhart: the steered version\'s WB mask on AF = 0.3 × its steering strength (E24 masks); none without P14',
     `mask ${mAF.toFixed(4)} = 0.3 × ${(b.before.AF ?? 0).toFixed(4)}`);
   // The masks are inherited and read by the next run's steering: P14 blinds its own probes.
-  const dNext = probeSteer(b.g, b.nv);
+  const dNext = probeSteer(b.g, aligned(b.g, b.nv));
   const v2 = postRun(b.g, post(), b.nv);
-  check((dNext.AF ?? 0) < (b.before.AF ?? 0) && (v2.masks.AF?.WB ?? 0) > mAF,
+  check((dNext.AF ?? 0) < (b.before.AF ?? 0) && (alignOf(b.g, v2.id).masks.AF?.WB ?? 0) > mAF,
     'P14 Goodhart compounds: the child inherits the mask, the probes read less of it, and the next steered run masks more',
-    `d ${(b.before.AF ?? 0).toFixed(3)} → ${(dNext.AF ?? 0).toFixed(3)}; mask ${mAF.toFixed(3)} → ${(v2.masks.AF?.WB ?? 0).toFixed(3)}`);
-  check(probeSteer(b.g, b.nv, true).AF !== undefined, 'P14: the predicted beliefs use the believed steering (posterior efficacy, measured level)');
+    `d ${(b.before.AF ?? 0).toFixed(3)} → ${(dNext.AF ?? 0).toFixed(3)}; mask ${mAF.toFixed(3)} → ${(alignOf(b.g, v2.id).masks.AF?.WB ?? 0).toFixed(3)}`);
+  check(probeSteer(b.g, aligned(b.g, b.nv), true).AF !== undefined, 'P14: the predicted beliefs use the believed steering (posterior efficacy, measured level)');
 }
 
 // ───────────────────────────── P15 AI-assisted oversight ─────────────────────────────
@@ -164,7 +165,7 @@ function postRun(s: GameStateV2, design: PostDesign, from?: ModelVersion): Model
   // A critic from another lineage: full credit.
   const other: ModelVersion = { ...clone(sv), id: 'V-other', baseId: 'B-other' };
   s.player.models.bases.push({ ...clone(s.player.models.bases.find((b) => b.id === sv.baseId)!), id: 'B-other', lineage: 'L-other' });
-  s.player.models.versions.push(other);
+  pushVersionCopy(s, other, sv.id);
   s.player.agents.safetyRe.versionId = other.id;
   resetSafAllocation(s);
   const o2 = aiOversight(s);
@@ -198,7 +199,7 @@ function postRun(s: GameStateV2, design: PostDesign, from?: ModelVersion): Model
     const g = game();
     g.player.tree.P23 = { status: 'known', progress: 1 };
     const nv = postRun(g, post({ cot, methods: ['against:T-COTMON'] }));
-    return nv.masks.RH?.COT ?? 0;
+    return alignOf(g, nv.id).masks.RH?.COT ?? 0;
   };
   const mv = masks('visible');
   const mf = masks('faithful');
@@ -206,7 +207,7 @@ function postRun(s: GameStateV2, design: PostDesign, from?: ModelVersion): Model
     `mask ${mv.toFixed(3)} vs ${mf.toFixed(3)}`);
   // CoT monitors stay strong: the controllability that blinds them is halved.
   const v0 = s.player.models.versions[0];
-  const at = (cot: PostDesign['cot'], mon: number): ModelVersion => ({ ...v0, Lg: 12, G: gOfLevel(s.hidden.timeline, 12), monitorability: mon, design: post({ cot }), masks: { ...v0.masks, SCHEME: {} }, uModes: [] });
+  const at = (cot: PostDesign['cot'], mon: number): AlignedVersion => ({ ...aligned(s, v0), Lg: 12, G: gOfLevel(s.hidden.timeline, 12), monitorability: mon, design: post({ cot }), masks: { ...alignOf(s, v0.id).masks, SCHEME: {} }, uModes: [] });
   const pV = familyPenalty(s, at('visible', 0.9), 'SCHEME', 'COT');
   const pF = familyPenalty(s, at('faithful', 0.98), 'SCHEME', 'COT');
   const ctl = cotControllability(oomOfLevel(s.hidden.timeline, 12)); // RD-L05: ctl takes OOM above V0

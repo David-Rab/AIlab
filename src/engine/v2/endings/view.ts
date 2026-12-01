@@ -482,7 +482,7 @@ export function endingView(s: GameStateV2): EndingView | null {
     const truth = r3(clamp(misOf(s, l.id), 0, 1));
     const lab = l.id === 'player' ? undefined : labOf(s, l.id);
     // A rival's public face (N9): its safety posture, as a point against the true m; the player sees no misalignment estimate of a rival.
-    const band: [number, number] = l.id === 'player' ? (best ? misalignmentBand(best) : [0, 1]) : lab ? [publicOf(s, lab).safetyPosture.safetyInvestment, publicOf(s, lab).safetyPosture.safetyInvestment] : [0, 1];
+    const band: [number, number] = l.id === 'player' ? (best ? misalignmentBand(s.player.safety.models[best.id]) : [0, 1]) : lab ? [publicOf(s, lab).safetyPosture.safetyInvestment, publicOf(s, lab).safetyPosture.safetyInvestment] : [0, 1];
     const lo = r3(clamp(band[0], 0, 1));
     const hi = r3(clamp(band[1], 0, 1));
     return { id: l.id, name: l.name, kind: l.kind, status: l.status, truth, lo, hi, outside: l.id === 'player' && (truth < lo || truth > hi) };

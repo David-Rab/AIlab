@@ -13,6 +13,7 @@ import type { BeliefEvidence, GameStateV2, ModelVersion, RngLike, TraitId } from
 import { clamp01 } from './common';
 import { SD_MAX, updateBelief } from './detection';
 import { noteReading } from './disagreement';
+import { alignOf, aligned, type AlignedVersion } from './align';
 
 /** Test scenarios per alignment eval in a full suite [D]: at a 20% rate the binomial sd √(p(1−p)/n) ≈ 0.063, the old
  *  SAFETY_EVAL_SD (0.06). A lighter suite runs n × its weight (floor ALIGN_EVAL_MIN_N). */
@@ -57,8 +58,8 @@ export function evalRecord(k: number, n: number, day: number, by: 'self' | 'eval
 export function runAlignmentEvals(s: GameStateV2, rng: RngLike, day: number, v: ModelVersion, by: 'self' | 'evalGov' | 'evalIndep', weight: number, awareness: number): void {
   const n = scenarioCount(weight);
   for (const e of SAFETY_EVALS) {
-    const truth = e.traits.reduce((a, t) => a + (v.traitsTrue[t] ?? 0), 0) / e.traits.length;
-    const mask = e.traits.reduce((a, t) => a + (v.masks[t]?.BB ?? 0), 0) / e.traits.length;
+    const truth = e.traits.reduce((a, t) => a + (alignOf(s, v.id).traitsTrue[t] ?? 0), 0) / e.traits.length;
+    const mask = e.traits.reduce((a, t) => a + (alignOf(s, v.id).masks[t]?.BB ?? 0), 0) / e.traits.length;
     const p = clamp01(truth * (NOT_HIDDEN.has(e.id) ? 1 : awareness) * (1 - mask));
     v.evals.safety[e.id] = evalRecord(binomial(rng, n, p), n, day, by);
   }
@@ -67,7 +68,7 @@ export function runAlignmentEvals(s: GameStateV2, rng: RngLike, day: number, v: 
   const order = [...SAFETY_EVALS.filter((e) => NOT_HIDDEN.has(e.id)), ...SAFETY_EVALS.filter((e) => !NOT_HIDDEN.has(e.id))];
   for (const e of order) {
     const rec = v.evals.safety[e.id];
-    const r = NOT_HIDDEN.has(e.id) ? { reading: rec.rate, sigma: rec.sd } : realUseReading(rec.rate, rec.sd, testGapView(v));
+    const r = NOT_HIDDEN.has(e.id) ? { reading: rec.rate, sigma: rec.sd } : realUseReading(rec.rate, rec.sd, testGapView(aligned(s, v)));
     for (const t of e.traits) evalEvidence(s, day, v, t, r.reading, r.sigma, e.id);
   }
 }
@@ -87,9 +88,9 @@ export function realUseReading(rate: number, sd: number, gap: Pick<TestGapView, 
 
 /** One alignment-eval result as an evidence item on a belief (the existing path: disagreement check, Gaussian update). */
 export function evalEvidence(s: GameStateV2, day: number, v: ModelVersion, trait: TraitId, reading: number, sigma: number, evalId: string): void {
-  const prior = v.beliefs[trait] ?? { est: 0.2, sd: SD_MAX, clarity: 0, evidence: [] };
+  const prior = alignOf(s, v.id).beliefs[trait] ?? { est: 0.2, sd: SD_MAX, clarity: 0, evidence: [] };
   noteReading(s, day, v, trait, 'BB', 'eval', reading, sigma, prior.evidence);
-  v.beliefs[trait] = updateBelief(prior, reading, sigma, day, `eval/BB/${evalId}`);
+  alignOf(s, v.id).beliefs[trait] = updateBelief(prior, reading, sigma, day, `eval/BB/${evalId}`);
 }
 
 /** Real-use readings in a belief's evidence: runtime monitor logs and case verdicts (deployment, not tests). */
@@ -108,7 +109,7 @@ export interface TestGapView {
 }
 
 /** The lab's believed test-vs-real gap for `v` (beliefs and measured records only). */
-export function testGapView(v: Pick<ModelVersion, 'beliefs' | 'evals'>): TestGapView {
+export function testGapView(v: Pick<AlignedVersion, 'beliefs' | 'evals'>): TestGapView {
   const b = v.beliefs.EA;
   const est = b?.est ?? 0.2, sd = b?.sd ?? SD_MAX;
   const eaLo = clamp01(est - EVAL_Z * sd), eaHi = clamp01(est + EVAL_Z * sd);
@@ -144,7 +145,7 @@ export interface AlignmentEvalRow {
 }
 
 /** SR-07 readout: per alignment eval, k of n in tests with its interval and the believed real-use band; the gap. */
-export function alignmentEvalView(v: Pick<ModelVersion, 'beliefs' | 'evals'>): { rows: AlignmentEvalRow[]; gap: TestGapView } {
+export function alignmentEvalView(v: Pick<AlignedVersion, 'beliefs' | 'evals'>): { rows: AlignmentEvalRow[]; gap: TestGapView } {
   const gap = testGapView(v);
   const rows: AlignmentEvalRow[] = [];
   for (const e of SAFETY_EVALS) {

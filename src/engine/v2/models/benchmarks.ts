@@ -7,7 +7,7 @@ import {
 import { EVAL_DEPTHS, FULL_ROLLOUTS } from '../../../data/v2/evals';
 import { COGNITIVE } from '../../../data/v2/runDesign';
 import { runAlignmentEvals } from '../safety/alignmentEvals';
-import type { DomainId, EvalDepth, EvalRecord, GameStateV2, ModelVersion, RngLike, SystemCtx, TimelineWorld } from '../types';
+import type { DomainId, EvalDepth, EvalRecord, GameStateV2, ModelAlign, ModelVersion, RngLike, SystemCtx, TimelineWorld } from '../types';
 import { h50Of } from './capability';
 import { gOfLevel, levelOfG } from '../core/capScale';
 import { bestPlayerVersion, versionById } from './labs';
@@ -37,10 +37,10 @@ export function benchLevel(v: Pick<ModelVersion, 'domains'>, b: BenchmarkDef): n
 }
 
 /** Sandbagging gap on dangerous benches (hidden trait SAND), §3.3.4. Engine-internal. */
-export const sandbagGap = (v: Pick<ModelVersion, 'traitsTrue'>, b: BenchmarkDef) => (b.dangerous ? -SAND_GAP * (v.traitsTrue.SAND ?? 0) : 0);
+export const sandbagGap = (v: Pick<ModelAlign, 'traitsTrue'>, b: BenchmarkDef) => (b.dangerous ? -SAND_GAP * (v.traitsTrue.SAND ?? 0) : 0);
 
 /** Eval-awareness confound factor on behavioural observations (1 − 0.8·EA), the R14 E12 hook for WS2. */
-export const evalAwarenessFactor = (v: Pick<ModelVersion, 'traitsTrue'>) => 1 - EA_CONFOUND * (v.traitsTrue.EA ?? 0);
+export const evalAwarenessFactor = (v: Pick<ModelAlign, 'traitsTrue'>) => 1 - EA_CONFOUND * (v.traitsTrue.EA ?? 0);
 
 /** Precision weight of a suite of `depth` (its rollouts per benchmark ÷ the full suite's; model v3 D7). Noise on every
  *  reading of the suite scales as 1/√weight. */
@@ -52,7 +52,7 @@ export function measureBench(s: GameStateV2, v: ModelVersion, b: BenchmarkDef, b
   const w = s.hidden.timeline;
   const k = 1 / Math.sqrt(suiteWeight(depth));
   if (b.special === 'horizon') return Math.round(h50Of(w, v) * Math.exp(rng.normal(0, 0.2 * k)));
-  const Ld = benchLevel(v, b) + ELICITATION[by] + EVAL_DEPTHS[depth].elic + sandbagGap(v, b);
+  const Ld = benchLevel(v, b) + ELICITATION[by] + EVAL_DEPTHS[depth].elic + sandbagGap(s.player.safety.models[v.id], b);
   if (b.special === 'speedrun') return Math.round(3 * Math.pow(10, 0.206 + 0.515 * (Ld - 5)) * Math.exp(rng.normal(0, 0.15 * k)) * 10) / 10;
   const hard = s.setup.alignment === 'hard' && b.id === 'survive';
   const x = benchScore(b, Ld, 0, 0, benchGen(s, b.id), hard) + rng.normal(0, BENCH_NOISE_SD[by] * k);
@@ -196,10 +196,10 @@ export function runEvalSuite(s: GameStateV2, ctx: SystemCtx, versionId: string, 
     v.evals.bench[b.id] = { ...(b.special ? { score, sd } : poolReading(v.evals.bench[b.id], score, sd)), day, by };
     if (b.flag && !b.special && score > DANGER_THRESHOLD) v.flags[b.flag] = true;
   }
-  const ea = evalAwarenessFactor(v);
+  const ea = evalAwarenessFactor(s.player.safety.models[v.id]);
   // SR-22: expected = the believed mean misbehaviour rate over the safety evals (beliefs before this suite's readings).
   const mean = (f: (e: (typeof SAFETY_EVALS)[number]) => number) => SAFETY_EVALS.length ? SAFETY_EVALS.reduce((a, e) => a + f(e), 0) / SAFETY_EVALS.length : 0;
-  const job = jobRecord(s, by === 'self' ? jobAiShare(s, 'suite') : 0, mean((e) => e.traits.reduce((a, t) => a + (v.beliefs[t]?.est ?? 0), 0) / e.traits.length));
+  const job = jobRecord(s, by === 'self' ? jobAiShare(s, 'suite') : 0, mean((e) => e.traits.reduce((a, t) => a + (s.player.safety.models[v.id].beliefs[t]?.est ?? 0), 0) / e.traits.length));
   // SR-07: alignment evals: k of n test scenarios each, one evidence item per trait read (safety/alignmentEvals.ts).
   runAlignmentEvals(s, rng, day, v, by, w, ea);
   v.evals.suiteDay = day;

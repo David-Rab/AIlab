@@ -475,6 +475,14 @@ export interface BaseModel {
   uModes: UModeId[]; // hidden: present in this lineage
 }
 
+/** One version's alignment state, owned by safety (`SafetyDept.models[versionId]`; H1). Only safety writes it. */
+export interface ModelAlign {
+  traitsTrue: TraitVector; // hidden
+  masks: Record<TraitId, Partial<Record<ToolFamily, number>>>; // hidden: how much each family is fooled
+  uModes: UModeId[]; // hidden
+  beliefs: Record<TraitId, TraitBelief>; // player's posterior per trait
+}
+
 export interface ModelVersion {
   id: string;
   name: string; // e.g. "Atlas-3.2"
@@ -496,9 +504,6 @@ export interface ModelVersion {
   /** TRUE general level 0..15 and domain levels (hidden). */
   Lg: number;
   domains: Record<DomainId, number>;
-  traitsTrue: TraitVector; // hidden
-  masks: Record<TraitId, Partial<Record<ToolFamily, number>>>; // hidden: how much each family is fooled
-  uModes: UModeId[]; // hidden
   monitorability: number; // 0..1, visible (from design + measured controllability)
   /** Serving FLOP per token (2·N_active × the shape's token multiplier × the serving stack and design at creation;
    *  model v3 V4), set when the version is made; costs, prices and capacity read it. */
@@ -506,7 +511,6 @@ export interface ModelVersion {
   /** Active parameters when they differ from the base's (a distilled student). */
   params?: number;
   evals: EvalRecord; // what the player has measured
-  beliefs: Record<TraitId, TraitBelief>; // player's posterior per trait
   status: 'evaluating' | 'ready' | 'deployed' | 'retired' | 'rolledBack';
   /** Dangerous-capability flags the player has measured (drive commitments and events). */
   flags: { bioUplift?: boolean; cyberOffense?: boolean; replication?: boolean; persuasion?: boolean };
@@ -1088,6 +1092,8 @@ export interface SafetyFramework {
 }
 
 export interface SafetyDept {
+  /** Per-version alignment state (true traits, masks, remaining U-modes, the player's beliefs), keyed by version id. */
+  models: Record<string, ModelAlign>;
   agendas: Record<AgendaId, AgendaState>;
   techniques: Record<TechniqueId, TechniqueState>;
   findings: FindingRecord[];

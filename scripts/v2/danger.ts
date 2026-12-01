@@ -9,6 +9,7 @@ import {
 } from '../../src/engine/v2/safety/incidents';
 import type { Deployment, DomainId, GameStateV2, ModelVersion, TraitId } from '../../src/engine/v2/types';
 import { check, finish } from './lib';
+import { alignOf } from '../../src/engine/v2/safety/align';
 
 const fresh = (seed = 1) => newGame(defaultSetupV2({ seed, world: 'tl-central', alignment: 'medium', tutorial: false }));
 const DOMS: DomainId[] = ['CODE', 'RSCH', 'REASON', 'AGENCY', 'SOCIAL', 'MEDIA', 'CYBER', 'BIO', 'PHYS'];
@@ -18,13 +19,13 @@ const row = (rows: DangerRow[], k: TraitId) => rows.find((r) => r.source === k);
 const rate = (rows: DangerRow[], k: TraitId) => row(rows, k)?.rate ?? 0;
 const YEAR = 365.25;
 const site = (o: Partial<Site> = {}): Site => ({ internal: true, scale: 1, autonomy: 0.75, afford: 1, rd: 0.2, contain: 0, wsl: 2.4, ...o });
-const misaligned = (v: ModelVersion, x: number) => { for (const t of Object.keys(DANGER_ACTS) as TraitId[]) v.traitsTrue[t] = x; v.uModes = []; };
+const misaligned = (s: GameStateV2, v: ModelVersion, x: number) => { for (const t of Object.keys(DANGER_ACTS) as TraitId[]) alignOf(s, v.id).traitsTrue[t] = x; alignOf(s, v.id).uModes = []; };
 
 // ───────────── capability: rate rises with the act's domain level at fixed disposition ─────────────
 {
   const s = fresh();
   const v = s.player.models.versions[0];
-  misaligned(v, 0.3);
+  misaligned(s, v, 0.3);
   const d = dep(s, 'internal');
   const by: Record<number, DangerRow[]> = {};
   for (const L of [4, 7, 10, 13]) { atLevel(v, L); by[L] = dangerOf(s, d, v, 1); }
@@ -47,7 +48,7 @@ const misaligned = (v: ModelVersion, x: number) => { for (const t of Object.keys
 {
   const s = fresh();
   const v = s.player.models.versions[0];
-  misaligned(v, 0.3);
+  misaligned(s, v, 0.3);
   atLevel(v, 9);
   const chat = dep(s, 'consumer');
   // MK-11: an API product with Agent mode (the old Agents product's 4 h tasks and +0.3 affordances).
@@ -67,8 +68,8 @@ const misaligned = (v: ModelVersion, x: number) => { for (const t of Object.keys
   check(Math.abs(r(chat, 'POWER').rate / c0 - Math.pow(32, 0.1)) < 1e-6, 'opportunity: 32× the serving copies raises the rate ≈ 32^0.1 = 1.41× (sublinear)',
     `×${(r(chat, 'POWER').rate / c0).toFixed(2)}`);
   // AI share of the lab's R&D raises sabotage opportunity (and only for R&D acts).
-  const lo = modelHazards(s.hidden.timeline, v.traitsTrue, v.domains, site({ rd: 0.2 }));
-  const hi = modelHazards(s.hidden.timeline, v.traitsTrue, v.domains, site({ rd: 0.8 }));
+  const lo = modelHazards(s.hidden.timeline, alignOf(s, v.id).traitsTrue, v.domains, site({ rd: 0.2 }));
+  const hi = modelHazards(s.hidden.timeline, alignOf(s, v.id).traitsTrue, v.domains, site({ rd: 0.8 }));
   const h = (rows: typeof lo, k: TraitId) => rows.find((x) => x.source === k)?.h ?? 0;
   check(Math.abs(h(hi, 'SAND') / h(lo, 'SAND') - 4) < 1e-9 && h(hi, 'POWER') === h(lo, 'POWER'),
     'opportunity: AI R&D share 0.2 → 0.8 raises research sabotage ×4 (overreach unchanged)');
@@ -85,14 +86,14 @@ const misaligned = (v: ModelVersion, x: number) => { for (const t of Object.keys
 {
   const s = fresh();
   const v = s.player.models.versions[0];
-  misaligned(v, 0);
+  misaligned(s, v, 0);
   atLevel(v, 12);
   let total = 0;
   forEachIncidentSite(s, (d, vv, u) => { for (const x of deploymentRows(s, d, vv, u)) if (x.source !== 'misuse') total += x.h; });
   check(total === 0, 'disposition: zero traits and no U-modes → zero incident rate at L 12 on every deployment');
-  v.traitsTrue.POWER = 0.2;
+  alignOf(s, v.id).traitsTrue.POWER = 0.2;
   const a = rate(dangerOf(s, dep(s, 'internal'), v, 1), 'POWER');
-  v.traitsTrue.POWER = 0.4;
+  alignOf(s, v.id).traitsTrue.POWER = 0.4;
   const b = rate(dangerOf(s, dep(s, 'internal'), v, 1), 'POWER');
   check(Math.abs(b / a - Math.pow(2, 1.5)) < 1e-9, 'disposition = x^1.5 (doubling the trait × 2.83)');
 }
@@ -101,7 +102,7 @@ const misaligned = (v: ModelVersion, x: number) => { for (const t of Object.keys
 {
   const s = fresh();
   const v = s.player.models.versions[0];
-  misaligned(v, 0.3);
+  misaligned(s, v, 0.3);
   atLevel(v, 9);
   const api = dep(s, 'api');
   const none = dangerOf(s, api, v, 0.3);
@@ -113,12 +114,12 @@ const misaligned = (v: ModelVersion, x: number) => { for (const t of Object.keys
   check(rate(mon, 'COLLUDE') > rate(mon, 'RH') * (row(mon, 'COLLUDE')!.attempts / row(mon, 'RH')!.attempts) * 1.5,
     'oversight: a same-lineage monitor lets collusion-relevant acts through more often');
   // Containment (control layer) blocks: lower attempts that get through.
-  const lo = modelHazards(s.hidden.timeline, v.traitsTrue, v.domains, site({ contain: 0 }));
-  const hi = modelHazards(s.hidden.timeline, v.traitsTrue, v.domains, site({ contain: 0.6 }));
+  const lo = modelHazards(s.hidden.timeline, alignOf(s, v.id).traitsTrue, v.domains, site({ contain: 0 }));
+  const hi = modelHazards(s.hidden.timeline, alignOf(s, v.id).traitsTrue, v.domains, site({ contain: 0.6 }));
   const h = (rows: typeof lo, k: TraitId) => rows.find((x) => x.source === k)?.h ?? 0;
   check(Math.abs(h(hi, 'CONCEAL') / h(lo, 'CONCEAL') - 0.4) < 1e-9, 'oversight: containment 0.6 blocks 60% of every act');
-  const w1 = modelHazards(s.hidden.timeline, v.traitsTrue, v.domains, site({ wsl: 1 }));
-  const w5 = modelHazards(s.hidden.timeline, v.traitsTrue, v.domains, site({ wsl: 5 }));
+  const w1 = modelHazards(s.hidden.timeline, alignOf(s, v.id).traitsTrue, v.domains, site({ wsl: 1 }));
+  const w5 = modelHazards(s.hidden.timeline, alignOf(s, v.id).traitsTrue, v.domains, site({ wsl: 5 }));
   check(h(w5, 'SCHEME') < h(w1, 'SCHEME') && h(w5, 'POWER') < h(w1, 'POWER') && h(w5, 'RH') === h(w1, 'RH'),
     'oversight: weight security blocks escape-like acts (scheming, overreach) and nothing else');
   // Human review: less AI share of R&D → more of the work done (and reviewed) by humans → more caught inside the lab.
@@ -134,7 +135,7 @@ const misaligned = (v: ModelVersion, x: number) => { for (const t of Object.keys
 {
   const s = fresh();
   const v = s.player.models.versions[0];
-  misaligned(v, 0.8);
+  misaligned(s, v, 0.8);
   const severe = (L: number) => {
     atLevel(v, L);
     let r = 0;
@@ -198,8 +199,8 @@ const misaligned = (v: ModelVersion, x: number) => { for (const t of Object.keys
   check(worst < 0.35, 'misuse: κ·σ((L − 9)/1) within ±35% of v2\'s 1e-4·(L − 7) on L 8–12', `worst ${(worst * 100).toFixed(0)}%`);
   const s = fresh();
   const v = s.player.models.versions[0];
-  v.traitsTrue.POWER = 0.3;
-  v.traitsTrue.SCHEME = 0.1;
+  alignOf(s, v.id).traitsTrue.POWER = 0.3;
+  alignOf(s, v.id).traitsTrue.SCHEME = 0.1;
   const ex = (cy: number) => { v.domains.CYBER = cy; return exfiltrationHazard(s); };
   check(ex(5) === 0 && ex(8) > 0 && ex(8) < ex(9) && ex(9) < ex(11) && ex(11) < ex(13), 'exfiltration rises with CYBER (escape capability); none below θ − 2 = 8');
   const old = 1e-4 * 0.3 * (1 + 4 * 0.1) * (11 - 8) * (1 - s.player.security.wsl / 5);

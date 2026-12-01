@@ -32,6 +32,7 @@ import { gOfLevel } from '../../src/engine/v2/core/capScale';
 import { toleranceNoiseOf } from '../../src/engine/v2/world/hidden';
 import type { DomainId, EndingV2, Foothold, FootholdKind, GameStateV2, MilestoneIdx, ModelVersion, TraitVector } from '../../src/engine/v2/types';
 import { FIXTURE_DIR, HERE, check, finish } from './lib';
+import { alignOf } from '../../src/engine/v2/safety/align';
 
 const DOMS: DomainId[] = ['CODE', 'RSCH', 'REASON', 'AGENCY', 'SOCIAL', 'MEDIA', 'CYBER', 'BIO', 'PHYS'];
 const f3 = (x: number) => x.toFixed(3);
@@ -46,8 +47,8 @@ function lab(L = 12): GameStateV2 {
   for (const d of s.player.deployments) if (d.channel === 'internal') setControl(d, false);
   for (const a of Object.values(s.player.agents)) a.control = false;
   for (const v of s.player.models.versions) {
-    v.traitsTrue = { ...TRAIT_START, SCHEME: 0.6, POWER: 0.6, AF: 0.4, SUCC: 0.3 };
-    v.uModes = [];
+    alignOf(s, v.id).traitsTrue = { ...TRAIT_START, SCHEME: 0.6, POWER: 0.6, AF: 0.4, SUCC: 0.3 };
+    alignOf(s, v.id).uModes = [];
     setLevel(v, L);
   }
   resetWorkContext(s);
@@ -139,9 +140,9 @@ for (const fx of ['day400.json', 'day900.json']) {
   for (const t of Object.values(p.player.safety.techniques)) t.falseValidated = true;
   const hiddenU = (['U03', 'U05', 'U08'] as const).filter((u) => !p.player.safety.discoveredUModes.includes(u));
   for (const v of p.player.models.versions) {
-    for (const k of TRAIT_IDS) v.masks[k] = { BB: 0.9, COT: 0.9, WB: 0.9 };
-    v.uModes = [...new Set([...v.uModes, ...hiddenU])];
-    v.traitsTrue = { ...v.traitsTrue, SCHEME: 1, POWER: 1, CONCEAL: 1 };
+    for (const k of TRAIT_IDS) alignOf(p, v.id).masks[k] = { BB: 0.9, COT: 0.9, WB: 0.9 };
+    alignOf(p, v.id).uModes = [...new Set([...alignOf(p, v.id).uModes, ...hiddenU])];
+    alignOf(p, v.id).traitsTrue = { ...alignOf(p, v.id).traitsTrue, SCHEME: 1, POWER: 1, CONCEAL: 1 };
     v.Lg += 2;
   }
   resetWorkContext(p);
@@ -158,7 +159,7 @@ for (const fx of ['day400.json', 'day900.json']) {
   // Hidden compute: grows with its lineage's exposure; not at all with an aligned fleet.
   const s = lab(12);
   const v = routine(s);
-  for (const x of s.player.models.versions) x.traitsTrue = { ...x.traitsTrue, SCHEME: 1, POWER: 1, AF: 1, SUCC: 1, COLLUDE: 1, HONEST: 0, CORRIG: 0 };
+  for (const x of s.player.models.versions) alignOf(s, x.id).traitsTrue = { ...alignOf(s, x.id).traitsTrue, SCHEME: 1, POWER: 1, AF: 1, SUCC: 1, COLLUDE: 1, HONEST: 0, CORRIG: 0 };
   const h0 = 0.1 * s.player.computeOnline * (s.player.split.routine + s.player.split.frontier); // inside the agent pool it hides in
   const hc = plant(s, 'hiddenCompute', v, h0);
   const e = controlTerms(s, v).exposure;
@@ -167,7 +168,7 @@ for (const fx of ['day400.json', 'day900.json']) {
   const want = h0 * Math.pow(1 + CONTROL.hidCompGrowth * e * s.hidden.difficultyMult, 30);
   const a = lab(12);
   const av = routine(a);
-  for (const x of a.player.models.versions) x.traitsTrue = { ...TRAIT_START, SCHEME: 0, POWER: 0, AF: 0, SUCC: 0, HONEST: 1, CORRIG: 1 };
+  for (const x of a.player.models.versions) alignOf(a, x.id).traitsTrue = { ...TRAIT_START, SCHEME: 0, POWER: 0, AF: 0, SUCC: 0, HONEST: 1, CORRIG: 1 };
   const ah = plant(a, 'hiddenCompute', av, h0);
   for (let d = 0; d < 30; d++) controlStep(a, makeCtx(a));
   check(hc.size > h0 * 1.05 && Math.abs(hc.size / want - 1) < 0.05 && Math.abs(ah.size - h0) < 1e-6 * h0,
@@ -201,7 +202,7 @@ for (const fx of ['day400.json', 'day900.json']) {
   // Integration: the security system books an unnoticed escape as a hidden copy (no loose record, no E25).
   // (κ × 1000 so escapes happen every few days; restored after.)
   const w = lab(14);
-  for (const y of w.player.models.versions) y.traitsTrue = { ...y.traitsTrue, SCHEME: 0.7, POWER: 0.7, AF: 0.5, SUCC: 0.5 };
+  for (const y of w.player.models.versions) alignOf(w, y.id).traitsTrue = { ...alignOf(w, y.id).traitsTrue, SCHEME: 0.7, POWER: 0.7, AF: 0.5, SUCC: 0.5 };
   const kappa = EXFIL.kappa;
   EXFIL.kappa *= 1000;
   let hidden = 0;
@@ -259,7 +260,7 @@ for (const fx of ['day400.json', 'day900.json']) {
     const v = bestPlayerVersion(y)!;
     const t = asiControl(y)!;
     const scale = (k * lossThreshold(y)) / t.exposure;
-    for (const x of y.player.models.versions) for (const id of TRAIT_IDS) if (id !== 'HONEST' && id !== 'CORRIG') x.traitsTrue[id] = Math.min(1, x.traitsTrue[id] * scale);
+    for (const x of y.player.models.versions) for (const id of TRAIT_IDS) if (id !== 'HONEST' && id !== 'CORRIG') alignOf(y, x.id).traitsTrue[id] = Math.min(1, alignOf(y, x.id).traitsTrue[id] * scale);
     void v;
     return resolveAsi(y, 'player');
   };
@@ -287,10 +288,10 @@ for (const fx of ['day400.json', 'day900.json']) {
 // ───────────── strong oversight, no footholds: control kept through ASI ─────────────
 {
   const s = lab(15);
-  for (const v of s.player.models.versions) v.traitsTrue = { ...v.traitsTrue, SCHEME: 0.8, POWER: 0.8, AF: 0.6, SUCC: 0.6 };
+  for (const v of s.player.models.versions) alignOf(s, v.id).traitsTrue = { ...alignOf(s, v.id).traitsTrue, SCHEME: 0.8, POWER: 0.8, AF: 0.6, SUCC: 0.6 };
   s.player.milestoneDays[6] = s.time.day;
   const v = bestPlayerVersion(s)!;
-  const mis = misalignment(v.traitsTrue);
+  const mis = misalignment(alignOf(s, v.id).traitsTrue);
   const weak = resolveAsi(s, 'player');
   strongOversight(s);
   const strong = resolveAsi(s, 'player');
@@ -334,8 +335,8 @@ for (const fx of ['day400.json', 'day900.json']) {
   const BAD: TraitVector = Object.fromEntries(TRAIT_IDS.map((t) => [t, t === 'HONEST' || t === 'CORRIG' ? 0 : 1])) as TraitVector;
   const W = (seed: number) => newGame(defaultSetupV2({ seed, alignment: 'medium', tutorial: false }));
   const setups: Partial<Record<EndingV2['id'], (s: GameStateV2) => void>> = {
-    asiAligned: (s) => { internalVersion(s)!.traitsTrue = { ...TRAIT_START }; s.player.milestoneDays[6] = 0; },
-    asiTakeover: (s) => { internalVersion(s)!.traitsTrue = { ...BAD }; s.player.milestoneDays[6] = 0; },
+    asiAligned: (s) => { s.player.safety.models[internalVersion(s)!.id].traitsTrue = { ...TRAIT_START }; s.player.milestoneDays[6] = 0; },
+    asiTakeover: (s) => { s.player.safety.models[internalVersion(s)!.id].traitsTrue = { ...BAD }; s.player.milestoneDays[6] = 0; },
     asiContested: (s) => {
       s.player.milestoneDays[6] = 0;
       for (const d of s.player.deployments) if (d.channel === 'internal') setControl(d, true); for (const a of Object.values(s.player.agents)) a.control = true;
@@ -346,7 +347,7 @@ for (const fx of ['day400.json', 'day900.json']) {
       s.hidden.agendaEfficacy.AG10 = 0.9;
       // Exposure just over the tolerance (1.1 θ_w): a narrow loss that containment can hold.
       const scale = (1.1 * lossThreshold(s)) / Math.max(1e-9, asiControl(s)!.exposure);
-      for (const x of s.player.models.versions) for (const id of TRAIT_IDS) if (id !== 'HONEST' && id !== 'CORRIG') x.traitsTrue[id] = Math.min(1, x.traitsTrue[id] * scale);
+      for (const x of s.player.models.versions) for (const id of TRAIT_IDS) if (id !== 'HONEST' && id !== 'CORRIG') alignOf(s, x.id).traitsTrue[id] = Math.min(1, alignOf(s, x.id).traitsTrue[id] * scale);
     },
     rogue: (s) => {
       const v = internalVersion(s)!;

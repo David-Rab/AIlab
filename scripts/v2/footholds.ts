@@ -26,6 +26,7 @@ import { resetSafAllocation, lineLabour } from '../../src/engine/v2/safety/lineP
 import { pulledTraits, successorPull } from '../../src/engine/v2/safety/traits';
 import type { DomainId, Foothold, GameStateV2, Investigation, ModelVersion } from '../../src/engine/v2/types';
 import { FIXTURE_DIR, check, finish, setSafetyAgents } from './lib';
+import { alignOf } from '../../src/engine/v2/safety/align';
 
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x));
 const DOMS: DomainId[] = ['CODE', 'RSCH', 'REASON', 'AGENCY', 'SOCIAL', 'MEDIA', 'CYBER', 'BIO', 'PHYS'];
@@ -37,8 +38,8 @@ const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
 const scheming = (L = 12, extra: Partial<Record<'SUCC' | 'SAND', number>> = {}) => {
   const s = fixture('day400.json');
   for (const v of s.player.models.versions) {
-    v.traitsTrue.SCHEME = 1; v.traitsTrue.POWER = 1; v.traitsTrue.SUCC = extra.SUCC ?? 0; v.traitsTrue.SAND = extra.SAND ?? 0;
-    v.uModes = [];
+    alignOf(s, v.id).traitsTrue.SCHEME = 1; alignOf(s, v.id).traitsTrue.POWER = 1; alignOf(s, v.id).traitsTrue.SUCC = extra.SUCC ?? 0; alignOf(s, v.id).traitsTrue.SAND = extra.SAND ?? 0;
+    alignOf(s, v.id).uModes = [];
     atLevel(v, L);
   }
   resetWorkContext(s);
@@ -85,13 +86,13 @@ const uncaught = (s: GameStateV2, act: 'BACKDOOR' | 'HIDCOMP', v: ModelVersion, 
   // Successor steering: an uncaught act on a run leaves a steered successor linked to the model it made.
   const s = scheming(12, { SUCC: 1 });
   const ctx = makeCtx(s);
-  const x0 = { ...s.player.models.versions[0].traitsTrue, SUCC: 0, SCHEME: 0 };
+  const x0 = { ...alignOf(s, s.player.models.versions[0].id).traitsTrue, SUCC: 0, SCHEME: 0 };
   let k = 0;
   let x = x0;
   while (k < 300 && !footholdsOf(s).some((f) => f.kind === 'steeredSuccessor')) x = pulledTraits(s, ctx, { id: `R${k++}` }, x0, 'VNEW');
   const f = footholdsOf(s).find((y) => y.kind === 'steeredSuccessor');
   const e4 = successorPull(s);
-  check(!!f && f.ref === 'VNEW' && (f.delta?.SUCC ?? 0) > 0 && f.size > 0 && Math.abs((x.SUCC - x0.SUCC) - (f.delta?.SUCC ?? 0) - e4.parts.reduce((a, p) => a + p.omega * ((s.player.models.versions.find((q) => q.id === p.versionId)?.traitsTrue.SUCC ?? 0) - x0.SUCC), 0)) < 1e-9,
+  check(!!f && f.ref === 'VNEW' && (f.delta?.SUCC ?? 0) > 0 && f.size > 0 && Math.abs((x.SUCC - x0.SUCC) - (f.delta?.SUCC ?? 0) - e4.parts.reduce((a, p) => a + p.omega * (alignOf(s, p.versionId).traitsTrue.SUCC - x0.SUCC), 0)) < 1e-9,
     'creation: an uncaught successor-steering act leaves a steered successor on the model the run made (its delta = the steered part of the pull)', f ? `after ${k} runs: SUCC +${f3(f.delta?.SUCC ?? 0)} beyond E4's pull, extra ω ${f3(f.size)}` : 'none');
   const p0 = successorPull(s);
   const again = steerSuccessor(s, ctx, p0, 'VNEW-run');
@@ -101,8 +102,8 @@ const uncaught = (s: GameStateV2, act: 'BACKDOOR' | 'HIDCOMP', v: ModelVersion, 
   // Sabotage of safety research: a FALSE finding is a corrupted-tool foothold (the masking technique).
   const s = newGame(defaultSetupV2({ seed: 6, alignment: 'medium' }));
   const v = s.player.models.versions[0];
-  v.uModes = [];
-  v.traitsTrue.SAND = 0.5; v.traitsTrue.SCHEME = 0.5;
+  alignOf(s, v.id).uModes = [];
+  alignOf(s, v.id).traitsTrue.SAND = 0.5; alignOf(s, v.id).traitsTrue.SCHEME = 0.5;
   s.player.policies.trustedToAI = 1;
   if (v.build) v.build.dg += 6;
   setSafetyAgents(s.player.split, 0.3);
@@ -329,13 +330,13 @@ function suspicionTrial(s: GameStateV2, f: Foothold, K: number, days: number) {
   // Steered successor: the steered dispositions are stripped; the next post-run pays the progress penalty.
   const st: Foothold = { id: 'FX3', kind: 'steeredSuccessor', versionId: v.id, lineage: lineageOf(s, v), day: s.time.day, acts: 1, severity: 3, size: 0.2, ref: v.id, delta: { SUCC: 0.2 }, status: 'detected' };
   s.player.safety.footholds.push(st);
-  v.traitsTrue.SUCC = 0.5;
+  alignOf(s, v.id).traitsTrue.SUCC = 0.5;
   const pen0 = Number(s.flags['ws2.runPenalty'] ?? 0);
   const ps = removalPreview(s, st.id);
   for (const x of s.player.safety.footholds) if (x.removal) delete x.removal; // free the engineers for this check
   respond.apply(s, ctx, { kind: 'removeFoothold', footholdId: st.id });
-  check(st.status === 'removed' && Math.abs(v.traitsTrue.SUCC - 0.3) < 1e-12 && Math.abs(Number(s.flags['ws2.runPenalty']) - pen0 - (-(ps.costs.find((x) => x.currency === 'progress')?.amount ?? 0))) < 1e-12,
-    'removal: a steered successor: its steered dispositions are removed and the next post-run pays the preview\'s progress penalty', `SUCC 0.5 → ${f3(v.traitsTrue.SUCC)}`);
+  check(st.status === 'removed' && Math.abs(alignOf(s, v.id).traitsTrue.SUCC - 0.3) < 1e-12 && Math.abs(Number(s.flags['ws2.runPenalty']) - pen0 - (-(ps.costs.find((x) => x.currency === 'progress')?.amount ?? 0))) < 1e-12,
+    'removal: a steered successor: its steered dispositions are removed and the next post-run pays the preview\'s progress penalty', `SUCC 0.5 → ${f3(alignOf(s, v.id).traitsTrue.SUCC)}`);
   // Not enough engineers: refused.
   const poor = clone(s);
   const pb2 = uncaught(poor, 'BACKDOOR', poor.player.models.versions.find((x) => x.id === v.id)!)!;

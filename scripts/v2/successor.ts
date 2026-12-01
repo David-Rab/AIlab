@@ -21,6 +21,7 @@ import {
 } from '../../src/engine/v2/safety/traits';
 import type { GameStateV2, ModelVersion, PostDesign, TraitId, TraitVector, TrainingRun } from '../../src/engine/v2/types';
 import { FIXTURE_DIR, KNOWN, check, finish } from './lib';
+import { alignOf } from '../../src/engine/v2/safety/align';
 
 const near = (a: number, b: number, tol: number) => Math.abs(a - b) <= tol;
 const proto = newGame(defaultSetupV2({ world: 'tl-central', alignment: 'medium', seed: 2027, tutorial: false }));
@@ -34,7 +35,8 @@ function withFleet(o: Partial<TraitVector> = misTraits(), mut?: (s: GameStateV2)
   const s = game();
   const vf: ModelVersion = clone(s.player.models.versions[0]);
   vf.id = 'VF';
-  Object.assign(vf.traitsTrue, o);
+  s.player.safety.models.VF = clone(s.player.safety.models.V0);
+  Object.assign(s.player.safety.models.VF.traitsTrue, o);
   s.player.models.versions.push(vf);
   s.player.agents.capRoutine.versionId = 'VF';
   s.player.agents.eng.versionId = 'VF';
@@ -55,7 +57,7 @@ const fmtPull = (s: GameStateV2) => { const p = successorPull(s); return `r ${p.
   const sum = p.parts.reduce((a, x) => a + x.share, 0);
   const vf = s.player.models.versions.find((v) => v.id === 'VF')!;
   check(near(sum, aiRdShare(s), 1e-9) && near(p.r, aiRdShare(s), 1e-12), 'the work types\' AI shares (SWE, EXP, IDEAS) sum to E5\'s AI share of R&D', `Σ ${sum.toFixed(4)} = r ${p.r.toFixed(4)}`);
-  check(p.parts.every((x) => near(x.omega, kappaSucc(vf.traitsTrue.SUCC) * x.share * (1 - successorOversight(s, vf)), 1e-12)) && near(p.omega, p.parts.reduce((a, x) => a + x.omega, 0), 1e-12),
+  check(p.parts.every((x) => near(x.omega, kappaSucc(alignOf(s, vf.id).traitsTrue.SUCC) * x.share * (1 - successorOversight(s, vf)), 1e-12)) && near(p.omega, p.parts.reduce((a, x) => a + x.omega, 0), 1e-12),
     'ω_k = κ_succ(SUCC) × AI share_k × (1 − oversight_k), ω = Σ ω_k', p.parts.map((x) => `${x.slot} ${x.share.toFixed(3)} → ${x.omega.toFixed(4)}`).join(', '));
 }
 
@@ -75,7 +77,7 @@ const fmtPull = (s: GameStateV2) => { const p = successorPull(s); return `r ${p.
   // compute" zeroes it too.
   const s = withFleet(undefined, (x) => { x.player.split.routine = 0; x.player.split.frontier = 0; x.player.split.engineering = 0; });
   const p = successorPull(s);
-  const x0 = clone(game().player.models.versions[0].traitsTrue);
+  const x0 = clone(game().player.safety.models.V0.traitsTrue);
   const x1 = applySuccessorPull(s, x0);
   check(p.r === 0 && p.omega === 0 && TRAIT_IDS.every((t) => x1[t] === x0[t]), 'no AI share of R&D (no agent compute): no pull, the new model starts from its own prior', fmtPull(s));
 }
@@ -100,7 +102,7 @@ const fmtPull = (s: GameStateV2) => { const p = successorPull(s); return `r ${p.
 {
   const lo = withFleet({ ...misTraits(), SUCC: 0 });
   const hi = withFleet({ ...misTraits(), SUCC: 0.9 });
-  const x0 = clone(game().player.models.versions[0].traitsTrue);
+  const x0 = clone(game().player.safety.models.V0.traitsTrue);
   const xl = applySuccessorPull(lo, x0);
   const xh = applySuccessorPull(hi, x0);
   check(successorPull(hi).omega > successorPull(lo).omega && xh.SCHEME > xl.SCHEME && kappaSucc(0) === K_SUCC_0 && kappaSucc(1) === 1,
@@ -115,10 +117,10 @@ const fmtPull = (s: GameStateV2) => { const p = successorPull(s); return `r ${p.
   const p = successorPull(s);
   const v0 = s.player.models.versions[0];
   const vf = s.player.models.versions.find((v) => v.id === 'VF')!;
-  const x0 = clone(v0.traitsTrue);
+  const x0 = clone(alignOf(s, v0.id).traitsTrue);
   x0.SCHEME = 0.05;
   const x1 = applySuccessorPull(s, x0, p);
-  const want = x0.SCHEME + p.parts.reduce((a, q) => a + q.omega * ((q.versionId === 'VF' ? vf : v0).traitsTrue.SCHEME - x0.SCHEME), 0);
+  const want = x0.SCHEME + p.parts.reduce((a, q) => a + q.omega * (alignOf(s, q.versionId === 'VF' ? vf.id : v0.id).traitsTrue.SCHEME - x0.SCHEME), 0);
   check(p.parts.some((q) => q.slot === 'SWE' && q.versionId === 'V0') && p.parts.some((q) => q.versionId === 'VF') && near(x1.SCHEME, want, 1e-12),
     'each model doing R&D pulls with its own share of the work (engineering on V0, research on VF)', p.parts.map((q) => `${q.slot}:${q.versionId} ω ${q.omega.toFixed(4)}`).join(', '));
 }
@@ -127,13 +129,13 @@ const fmtPull = (s: GameStateV2) => { const p = successorPull(s); return `r ${p.
 {
   const s = withFleet();
   const p = successorPull(s);
-  const x0 = clone(game().player.models.versions[0].traitsTrue);
+  const x0 = clone(game().player.safety.models.V0.traitsTrue);
   const vf = s.player.models.versions.find((v) => v.id === 'VF')!;
   const b0 = s.player.models.bases[0];
   const full = applySuccessorPull(s, x0, p, b0); // VF is on B0: shared initialisation
   const fresh = applySuccessorPull(s, x0, p, 'new'); // a new base or a distilled student
   const un = p.parts.reduce((a, q) => a + K_SUCC_0 * q.share * (1 - q.oversight), 0);
-  const want = (t: TraitId, vis: number) => x0[t] + (p.omega - un * (1 - vis)) * (vf.traitsTrue[t] - x0[t]);
+  const want = (t: TraitId, vis: number) => x0[t] + (p.omega - un * (1 - vis)) * (alignOf(s, vf.id).traitsTrue[t] - x0[t]);
   const steered = { ...p, parts: p.parts.map((q) => ({ ...q, kappa: 1, omega: q.share, steered: true })) };
   const stFresh = applySuccessorPull(s, x0, steered, 'new');
   const stFull = applySuccessorPull(s, x0, steered, b0);
@@ -144,7 +146,7 @@ const fmtPull = (s: GameStateV2) => { const p = successorPull(s); return `r ${p.
 
 // ---------- dispositions only, never capability ----------
 {
-  const x0 = clone(game().player.models.versions[0].traitsTrue);
+  const x0 = clone(game().player.safety.models.V0.traitsTrue);
   const s = withFleet({ ...misTraits(), SA: 0.95, EA: 0.95, OBF: 0.9, RH: 0.9, SYC: 0.9, HONEST: 0.05, CORRIG: 0.05 }, undefined);
   const x1 = applySuccessorPull(s, x0);
   const moved = TRAIT_IDS.filter((t) => x1[t] !== x0[t]);
@@ -160,18 +162,18 @@ const fmtPull = (s: GameStateV2) => { const p = successorPull(s); return `r ${p.
     nv.id = 'VN';
     nv.parentVersionId = 'V0';
     g.player.models.bases[0].uModes = [];
-    v0.uModes = [];
+    alignOf(g, v0.id).uModes = [];
     const run = { id: 'RP', kind: 'post', name: 'post', startDay: 0, flopNeeded: 1, flopDone: 1, poolShare: 0.1, cashCost: 0, status: 'done', baseId: 'B0', post } as unknown as TrainingRun;
     const cap = JSON.stringify({ G: nv.G, domains: nv.domains, build: nv.build, params: nv.params });
     applyRunToTraits(g, makeCtx(g), run, nv);
-    return { nv, capSame: cap === JSON.stringify({ G: nv.G, domains: nv.domains, build: nv.build, params: nv.params }) };
+    return { nv, tr: alignOf(g, nv.id).traitsTrue, capSame: cap === JSON.stringify({ G: nv.G, domains: nv.domains, build: nv.build, params: nv.params }) };
   };
   const clean = train(Object.fromEntries(SUCCESSOR_TRAITS.map((t) => [t, x0[t]])) as Partial<TraitVector>);
   const bad = train(misTraits());
-  const dispDiff = (SUCCESSOR_TRAITS as TraitId[]).filter((t) => bad.nv.traitsTrue[t] > clean.nv.traitsTrue[t] + 1e-6);
+  const dispDiff = (SUCCESSOR_TRAITS as TraitId[]).filter((t) => bad.tr[t] > clean.tr[t] + 1e-6);
   check(clean.capSame && bad.capSame && JSON.stringify(clean.nv.domains) === JSON.stringify(bad.nv.domains) && clean.nv.G === bad.nv.G && dispDiff.length >= 6,
     'a post-training run on a misaligned fleet: identical capability (G, domains, build), more misaligned dispositions',
-    `Mis ${misalignment(clean.nv.traitsTrue).toFixed(3)} → ${misalignment(bad.nv.traitsTrue).toFixed(3)}; higher: ${dispDiff.join(' ')}`);
+    `Mis ${misalignment(clean.tr).toFixed(3)} → ${misalignment(bad.tr).toFixed(3)}; higher: ${dispDiff.join(' ')}`);
 }
 
 // BUG, parked (design/OPEN.md § Balance: "Successor-pull checks fail on master (pull grows with automation; steering act)"): the start
