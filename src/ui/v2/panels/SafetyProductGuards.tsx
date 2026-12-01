@@ -19,10 +19,19 @@ import { store } from '../store';
 import * as F from '../fmt';
 import { PackageRow } from './SafetyControl';
 
-const LEVELS: RestraintLevel[] = ['light', 'standard', 'strict', 'locked'];
+/** Pick a level on a product or the AI staff ('staff'). Below what your framework asks, the pick says which rules it overrides
+ *  and goes through only on confirmation (the override's cost is stated by the action's preview). */
+export function pickLevel(deploymentId: string, level: RestraintLevel) {
+  const err = store.act('safety.restraint', { deploymentId, level });
+  if (err?.startsWith('Below your framework') && window.confirm(`${err}
+
+Override?`)) store.act('safety.restraint', { deploymentId, level, override: true });
+}
+
+export const LEVELS: RestraintLevel[] = ['light', 'standard', 'strict', 'locked'];
 const LEVEL_SUB: Record<RestraintLevel, string> = { light: 'usage policy only', standard: 'stop bio, cyber help', strict: 'stop bio, cyber help, hardened', locked: 'hardened, restricted, control protocol' };
-/** The value a product edit changes, for "did anything change" (the level and the watcher live in the restraint). */
-const valueOf = (x: Deployment, k: string): unknown => (k === 'level' ? x.restraint?.level : k === 'monitorId' ? productWatcher(x) : (x as unknown as Record<string, unknown>)[k]);
+/** The value a product edit changes, for "did anything change" (the watcher lives in the restraint). */
+const valueOf = (x: Deployment, k: string): unknown => (k === 'monitorId' ? productWatcher(x) : (x as unknown as Record<string, unknown>)[k]);
 const usable = (s: GameStateV2) => s.player.models.versions.filter((x) => x.status === 'ready' || x.status === 'deployed');
 const spread = (x?: StopSpread) => { const p = (v: number) => `${Math.round(v * 100)}%`; return !x ? '0%' : p(x.lo) === p(x.hi) ? p(x.lo) : `${p(x.lo)}–${p(x.hi)}`; };
 
@@ -54,7 +63,7 @@ function ProductGuards({ s, d }: { s: GameStateV2; d: Deployment }) {
           { label: 'Misuse risk', value: 'usage policy ×0.7 · classifiers ×0.4 · hardened ×0.15' },
           { label: 'Skill cost', value: `classifiers ×${(10 ** SAFEGUARD_DG.classifiers).toFixed(2)} · hardened ×${(10 ** SAFEGUARD_DG.hardened).toFixed(2)} effective compute` },
         ]}>Misuse protection: higher levels block more bio and cyber misuse and cost some skill.</TipCard>}><span className="k"><Term id="safeguards">Level</Term></span></Tip>
-        <Seg testId={`pg-level.${d.id}`} value={n.restraint?.level ?? 'standard'} options={LEVELS.map((g) => ({ v: g, label: LEVEL_LABEL[g], tip: LEVEL_SUB[g] }))} onChange={(g) => set({ level: g })} />
+        <Seg testId={`pg-level.${d.id}`} value={d.restraint?.level ?? 'standard'} options={LEVELS.map((g) => ({ v: g, label: LEVEL_LABEL[g], tip: LEVEL_SUB[g] }))} onChange={(g) => pickLevel(d.id, g)} />
         {kyc && <>
           <Tip content={() => <TipCard title={<Term id="kyc">KYC</Term>}>Each level leaves ten times fewer of the anonymous buyers distillers hide among: the leak through this product falls tenfold; {F.pct(KYC_REFUSE, 0)} of those asked leave rather than verify (demand ×{F.num(kycDemandFactor(n), 3)}).</TipCard>}><span className="k"><Term id="kyc">KYC</Term></span></Tip>
           <Seg testId={`pg-kyc.${d.id}`} value={n.kyc} options={[0, 1, 2, 3].map((k) => ({ v: k as Deployment['kyc'], label: String(k) }))} onChange={(k) => set({ kyc: k })} />
@@ -88,7 +97,6 @@ function GuardPreview({ s, d, c, reset }: { s: GameStateV2; d: Deployment; c: Pr
   }, [s, store.version, d, JSON.stringify(c)]);
   const params: Params = { id: d.id };
   if (c.monitorId !== undefined) params.monitorId = c.monitorId ?? '';
-  if (c.level) params.level = c.level;
   if (c.kyc !== undefined) params.kyc = c.kyc;
   const row = (k: ReactNode, a: string, b: string, better?: boolean, test?: string) => (
     <><span className="k">{k}</span><span className="sfs-prev" data-test={test}>{a} → <b className={better === undefined || a === b ? '' : better ? 'good' : 'bad'}>{b}</b></span></>

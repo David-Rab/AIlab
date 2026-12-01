@@ -11,7 +11,8 @@
 // "The highest level met" is the highest level whose every ordered item the resolved items meet; the deployment is
 // shown as that level, marked "edited" when the resolved items differ from it (a watcher pick is not on the ladder).
 // Open weights carry no restraint (undefined).
-import { CONTROL, CONTROL_UPGRADE, ITEM_ORDER, LEVEL_LABEL, LOCKDOWN, LOCKDOWN_ITEM, MISUSE, MONITOR_BUDGET, RESTRAINT_LEVELS, RESTRICT_ON, REVIEW, SPOT, type RestraintKind } from '../../../data/v2/restraint';
+import { CONTROL, CONTROL_SETTINGS, CONTROL_TRUSTED_COST, CONTROL_UPGRADE, ITEM_ORDER, LEVEL_LABEL, LOCKDOWN, LOCKDOWN_ITEM, MISUSE, MONITOR_BUDGET, RESTRAINT_LEVELS, RESTRICT, RESTRICT_ON, REVIEW, SPOT, type RestraintKind } from '../../../data/v2/restraint';
+import { SAFEGUARD_DG } from '../../../data/v2/serving';
 import { AGENT_USES } from '../../../data/v2/agents';
 import type { AgentUse, ControlItem, Deployment, GameStateV2, JobRestraintOut, ProductItems, ProductRestraintOut, Restraint, RestraintLevel, RestraintOut, StaffItems } from '../types';
 
@@ -45,12 +46,13 @@ export function productItems(s: GameStateV2, r: Restraint<ProductItems>): Produc
   const m = { ...productLevelItems(s, r.level), ...r.edits };
   return { ...m, control: strongestOwned(s, m.control) };
 }
-/** The AI staff's resolved items. */
-export function staffItems(s: GameStateV2): StaffItems {
-  const r = s.player.safety.staff;
+/** The resolved items of an AI staff restraint `r` (the state's, or a candidate for a preview). */
+export function staffItemsOf(s: GameStateV2, r: Restraint<StaffItems>): StaffItems {
   const m = { ...staffLevelItems(s, r.level), ...r.edits };
   return { ...m, control: strongestOwned(s, m.control), lockdown: m.lockdown && owns(s, LOCKDOWN_ITEM), watchers: { ...r.edits.watchers } };
 }
+/** The AI staff's resolved items. */
+export const staffItems = (s: GameStateV2): StaffItems => staffItemsOf(s, s.player.safety.staff);
 
 /** A deployment's resolved items: the AI staff's for the internal deployment, a product's own, undefined for open weights
  *  (no restraint). */
@@ -66,7 +68,7 @@ export function restraintItems(d: Deployment, s: GameStateV2): ProductItems | St
 
 /** No restraint: everything kept, nothing spent, nothing watched. */
 export const NO_JOB_OUT: JobRestraintOut = { workKept: 1, monitorSpend: 0, controlSpend: 0, coverage: 0 };
-/** A product without outputs yet (launched since safety's last step; open weights): no restraint until the next step. */
+/** Open weights: no restraint. */
 export const NO_PRODUCT_OUT: ProductRestraintOut = { usageKept: 1, restrictKept: 1, monitorSpend: 0, controlSpend: 0, coverage: 0, dG: 0 };
 /** The output slot before safety's first write. */
 export function emptyRestraintOut(): RestraintOut {
@@ -76,8 +78,25 @@ export function emptyRestraintOut(): RestraintOut {
 }
 /** An AI staff job's restraint outputs as safety last wrote them. */
 export const jobOut = (s: GameStateV2, use: AgentUse): JobRestraintOut => s.player.safety.restraintOut.jobs[use] ?? NO_JOB_OUT;
-/** A product's restraint outputs as safety last wrote them (none yet: no restraint). */
-export const productOut = (s: GameStateV2, d: Pick<Deployment, 'id'>): ProductRestraintOut => s.player.safety.restraintOut.products[d.id] ?? NO_PRODUCT_OUT;
+/** What a product's resolved items cost and keep, before any watcher is picked: usage kept (the restriction's × the control
+ *  protocol's usefulness at the full trusted gap: products have no measured gap), the trusted model's compute, the misuse
+ *  filter's capability cost. Pure on the items, so a product launched since safety's last step is filtered at its level on
+ *  its first day (the lead's decision, L4); safety's step then adds the watcher's spend and coverage. */
+export function productOutOf(it: ProductItems): ProductRestraintOut {
+  const setting = it.control === 'off' ? undefined : it.control;
+  const restrictKept = it.restrict ? RESTRICT : 1;
+  return {
+    usageKept: restrictKept * (setting ? CONTROL_SETTINGS[setting].usefulness : 1), restrictKept, monitorSpend: 0,
+    controlSpend: setting ? CONTROL_SETTINGS[setting].deferShare * CONTROL_TRUSTED_COST : 0, coverage: 0, dG: SAFEGUARD_DG[it.misuse],
+  };
+}
+/** A product's restraint outputs as safety last wrote them; none yet (launched since its last step): the pure default at
+ *  the product's level. Open weights carry no restraint. */
+export function productOut(s: GameStateV2, d: Pick<Deployment, 'id' | 'channel' | 'restraint'>): ProductRestraintOut {
+  const w = s.player.safety.restraintOut.products[d.id];
+  if (w) return w;
+  return d.channel === 'open' || d.channel === 'internal' ? NO_PRODUCT_OUT : productOutOf(productItems(s, d.restraint ?? newProductRestraint()));
+}
 
 // ───────────────────────────── the highest level met ─────────────────────────────
 
@@ -185,4 +204,26 @@ export function setMisuse(d: Deployment, m: ProductItems['misuse']) {
 /** Replace the AI staff's restraint (the agents action applies a hypothetical-checked change of the watchers). */
 export function setStaffRestraint(s: GameStateV2, r: Restraint<StaffItems>) {
   s.player.safety.staff = r;
+}
+/** Replace a deployment's restraint: the AI staff's for the internal deployment, a product's own (safety.restraint). */
+export function setRestraint(s: GameStateV2, d: Deployment, r: Restraint) {
+  if (d.channel === 'internal') s.player.safety.staff = r as Restraint<StaffItems>;
+  else if (d.channel !== 'open') d.restraint = r as Restraint<ProductItems>;
+}
+
+/** The restraint a pick leaves: `level` with the item edits `edits` on top. A different level drops the item edits (the
+ *  watcher picks stay: they are not on the ladder); the same level keeps them and adds `edits`. An edit equal to the
+ *  level's own value is no edit (`keepItems` false: the pure level, previews). A pure function of the current restraint (previews and the action share it). */
+export function nextRestraint(s: GameStateV2, kind: RestraintKind, cur: Restraint, level: RestraintLevel, edits: Partial<ProductItems & StaffItems>, keepItems = level === cur.level): Restraint {
+  const old = cur.edits as Partial<ProductItems & StaffItems>;
+  const { watcher, watchers, ...items } = edits;
+  const keep: Partial<ProductItems & StaffItems> = { ...(keepItems ? { ...old, watcher: undefined, watchers: undefined } : {}), ...items };
+  const own = (kind === 'staff' ? staffLevelItems(s, level) : productLevelItems(s, level)) as unknown as Record<string, unknown>;
+  const out = keep as Record<string, unknown>;
+  for (const k of Object.keys(out)) if (out[k] === undefined || out[k] === own[k]) delete out[k];
+  const pick = 'watcher' in edits ? watcher : old.watcher;
+  if (pick) keep.watcher = pick;
+  const picks = Object.fromEntries(Object.entries({ ...old.watchers, ...watchers }).filter(([, v]) => v));
+  if (Object.keys(picks).length) keep.watchers = picks;
+  return { level, edits: keep };
 }

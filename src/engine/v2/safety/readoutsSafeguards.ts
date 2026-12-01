@@ -16,7 +16,8 @@ import { RED_FLAG_TRAITS, versionById } from './common';
 import { beliefHi } from './beliefs';
 import { frameworkOf, worldHighL } from './framework';
 import { modelLossRisk } from './lossRisk';
-import { CONTROL_SETTINGS, controlComputeShare, controlOf, controlOn, isRestricted, labControlSetting, lockdownOnDep, reviewOn, totalSlowdown } from '../core/safeguards';
+import { CONTROL_SETTINGS } from '../../../data/v2/restraint';
+import { controlComputeShare, controlOf, controlOn, isRestricted, labControlSetting, lockdownOnDep, reviewOn, totalSlowdown } from '../core/safeguards';
 import { newProductRestraint, productItems, staffWatcher } from '../core/restraint';
 import { riskTableOf, unstoppedBySeverity } from './safetyReadouts';
 import { schemingReading, trustOf } from './trusted';
@@ -238,14 +239,6 @@ export function controlSettingPreviews(s: GameStateV2, versionId: string | undef
     if (p) out.push({ ...p, setting: k, ...(k === 'resample' && !s.player.safety.items['T-RESAMPLE'] ? { locked: 'Needs Resample protocols (AI control research)' } : {}) });
   }
   return out;
-}
-
-/** Adding the comms lockdown on AI staff work (undefined when it is on, locked by research, or there is no AI staff
- *  work). Same units and basis as the other previews. */
-export function lockdownPreview(s: GameStateV2, versionId: string | undefined, actId?: string): SafeguardPreview | undefined {
-  const d = liveInternal(s);
-  if (!d || lockdownOnDep(s, d) || !s.player.safety.items['T-LOCK']) return undefined;
-  return previewOn(s, withStaffEdit(s, { lockdown: true }), versionId, actId, 'lockdown', 'Comms lockdown', false, { before: 0, after: 0 });
 }
 
 // ───────────────────────────── the framework card ─────────────────────────────

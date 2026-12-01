@@ -14,7 +14,7 @@ import {
 import type { FrameworkRuleRow, GameStateV2, ProductGuardRow, SafeguardPreview, StaffGuards, StaffJobRow, StopSpread } from '../../../engine/v2';
 import { frameworkPublished, requiredSafeguards } from '../../../engine/v2/safety/framework';
 import { packageBlock } from '../../../engine/v2/safety/packages';
-import { CONTROL_SETTINGS } from '../../../engine/v2/core/safeguards';
+import { CONTROL_SETTINGS } from '../../../data/v2/restraint';
 import { SAFEGUARD_NEED_LABEL, EVIDENCE_NEED_LABEL, FRAMEWORK_LEVEL_SLACK } from '../../../data/v2/framework';
 import { ActBtn, Term, Tip, TipCard } from '../ui';
 import { store } from '../store';
@@ -24,7 +24,8 @@ import { ICON } from '../icons';
 import { useSafetyPick, chance } from './SafetyRisks';
 import { FootholdsTab, PackageRow } from './SafetyControl';
 import { SfDrawer } from './safetyKit';
-import { ProductGuardsDrawer } from './SafetyProductGuards';
+import { LEVELS, ProductGuardsDrawer, pickLevel } from './SafetyProductGuards';
+import { LEVEL_LABEL } from '../../../data/v2/restraint';
 import './safetySafeguards.css';
 
 const LAB_AI_STAFF = { panel: 'lab', tab: 'work', anchor: 'agents' } as const;
@@ -127,7 +128,8 @@ function GridCard({ s, jobs, sg, prods, onControl, onProduct }: { s: GameStateV2
         <span>Deployment · model</span><span><Term id="agentMonitor">Monitor</Term></span><span><Term id="controlLayer">Control protocol</Term></span><span><Term id="humanReview">Human review</Term></span>
         <span><Term id="restriction">Restriction</Term></span><span><Term id="safeguards">Product safeguards</Term></span><span><Term id="actOversight">Stop rate</Term></span><span><Term id="controlTax">Slowdown</Term></span>
       </div>
-      <div className="sfs-cap"><Bot size={14} /> AI staff work <span className="lc">· one deployment, one model per job{idle.length ? ` · ${idle.map((j) => j.job).join(', ')}: no AI staff` : ''}</span></div>
+      <div className="sfs-cap"><Bot size={14} /> AI staff work <span className="lc">· one deployment, one model per job{idle.length ? ` · ${idle.map((j) => j.job).join(', ')}: no AI staff` : ''}</span>
+        <select className="sfs-sel" data-test="staff-level" value={s.player.safety.staff.level} onChange={(e) => pickLevel('staff', e.target.value as (typeof LEVELS)[number])}>{LEVELS.map((l) => <option key={l} value={l}>{LEVEL_LABEL[l]}</option>)}</select></div>
       {!sg.depId || !run.length ? <div className="sfs-none">No AI staff work yet.</div> : (
         <div className="sfs-row sfs-staff" style={{ gridTemplateRows: `repeat(${n}, auto)` }}>
           {run.map((j, i) => [

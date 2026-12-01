@@ -347,7 +347,7 @@ const usageKept = (s: GameStateV2, d: Deployment) => (d.held ? 0 : productOut(s,
  *  work-hours only through the buyers' choice; no multiplier here. */
 const keptShareOf = (s: GameStateV2, d: Deployment) => kycDemandFactor(d) * usageKept(s, d);
 /** × on a product's serving need from its restraint: its watcher's and the control protocol's compute (SR-12, SR-13b). */
-export const servingOverhead = (s: GameStateV2, d: Pick<Deployment, 'id'>) => 1 + productOut(s, d).monitorSpend + productOut(s, d).controlSpend;
+export const servingOverhead = (s: GameStateV2, d: Deployment) => 1 + productOut(s, d).monitorSpend + productOut(s, d).controlSpend;
 
 /** A sector product's buyers in one sector × region (its market there): its own buyers' work-hours (`own`) and those of
  *  buyers who came because a rival was full (`inH`), on its lineup (`line`, at this region's prices) by its buyers' tier

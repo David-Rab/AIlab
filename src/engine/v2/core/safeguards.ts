@@ -10,26 +10,10 @@
 // AG07 research improves the control item (its "contain" tools are the item's block at their strength; T-RESAMPLE
 // unlocks the resample setting; T-LOCK unlocks the lockdown item); it is no longer a separate tool or a layer flag.
 
-import { CONTROL_UPGRADE, LOCKDOWN_ITEM } from '../../../data/v2/restraint';
+import { CONTROL_SETTINGS, CONTROL_TRUSTED_COST, CONTROL_U0, CONTROL_UPGRADE, LOCKDOWN_ITEM, RESTRICT } from '../../../data/v2/restraint';
 import { restraintItems, restraintOf, staffItems } from './restraint';
-import type { ControlItem, ControlSetting, Deployment, GameStateV2, ProductItems, StaffItems } from '../types';
+import type { ControlSetting, Deployment, GameStateV2, ProductItems, StaffItems } from '../types';
 
-/** Greenblatt et al. 2023 trusted-monitoring table rows (research/20 F4) and Ctrl-Z (Bhatt et al. 2025) by setting.
- *  safety0 / safety = the protocol's safety without / with the setting; usefulness = share of useful work kept at the
- *  full trusted-model gap (≈ 1 OOM: GPT-3.5 trusted for GPT-4). */
-export const CONTROL_SETTINGS: Record<ControlSetting, { label: string; safety0: number; safety: number; usefulness: number; deferShare: number; src: string }> = {
-  // [S] 62% safe at 97% usefulness (no deferral) → 83% at 93% with 10% deferred.
-  defer10: { label: 'Defer 10% to trusted', safety0: 0.62, safety: 0.83, usefulness: 0.93, deferShare: 0.1, src: 'S: Greenblatt F4' },
-  // [S] 92% at 83% with 20% deferred.
-  defer20: { label: 'Defer 20% to trusted', safety0: 0.62, safety: 0.92, usefulness: 0.83, deferShare: 0.2, src: 'S: Greenblatt F4' },
-  // [S] Ctrl-Z resampling: attack success 58% → 7% at 5% usefulness cost; [D] its attack success read as "acts slipping
-  // past" (safety = 1 − 0.07 against 1 − 0.58), its bash setting mapped onto every internal act.
-  resample: { label: 'Resample suspicious actions', safety0: 0.42, safety: 0.93, usefulness: 0.95, deferShare: 0.05, src: 'S: Ctrl-Z F4; D: mapping' },
-};
-/** Greenblatt's no-deferral usefulness (audits and false alarms on 2% of actions) [S: F4]. */
-export const CONTROL_U0 = 0.97;
-/** Usage kept under a restriction (revenue, misuse reach, incident chances) [D, unchanged from restrictContext]. */
-export const RESTRICT = 0.3;
 /** Comms lockdown: × on the same-lineage collusion penalty [proxy: Greenblatt et al. 2023/24 arXiv 2312.06942 Table 6,
  *  input and output redaction or paraphrase cut the worst-signal loss 0.41 → 0.18 (≈ ×0.45); lockdown stands in for
  *  redaction / no shared scheme (Zolkowski et al. 2025 arXiv 2507.02737); research/RD-SR24-safety-params.md §2 K2, K6;
@@ -41,10 +25,6 @@ export const LOCKDOWN_SLOWDOWN = 0.03;
  *  against a 100-head safety research-engineer start): full review keeps about half the sourced start's 50 safety
  *  research engineers, as it did before, so cases, eval suites and removals have people at the start. */
 export const REVIEW_STAFF = 2.5;
-/** Control-protocol compute: the trusted model reruns the deferred / resampled share of actions at its cost ratio [D:
- *  trusted model ≈ 1/10 of the watched model's FLOP per token]. */
-export const CONTROL_TRUSTED_COST = 0.1;
-
 export type SafeguardKind = 'control' | 'review' | 'restrict' | 'lockdown';
 export const SAFEGUARD_LABEL: Record<SafeguardKind, string> = {
   control: 'Control protocol', review: 'Human review', restrict: 'Restriction', lockdown: 'Comms lockdown',
@@ -109,22 +89,11 @@ export function addSafeguard(s: GameStateV2, d: Deployment, kind: SafeguardKind,
   editItem(s, d, kind, true, setting);
   return undefined;
 }
-/** Remove an item (lifting a restriction, turning control off); false when it was not there. */
-export function removeSafeguard(s: GameStateV2, d: Deployment, kind: SafeguardKind): boolean {
-  const was = kind === 'control' ? controlOn(s, d) : kind === 'review' ? reviewOn(s, d) : kind === 'restrict' ? isRestricted(s, d) : lockdownOnDep(s, d);
-  editItem(s, d, kind, false);
-  return was;
-}
 /** Set / clear a deployment's control protocol without the unlock checks (events, scripts); on the internal
  *  deployment it is the AI staff's. */
 export function setControl(s: GameStateV2, d: Deployment, on: boolean, setting: ControlSetting = 'defer10') {
   editItem(s, d, 'control', on, setting);
 }
-/** Set the AI staff's control protocol ('off' = none). */
-export function setStaffControl(s: GameStateV2, setting: ControlItem) {
-  s.player.safety.staff.edits.control = setting;
-}
-
 /** The one combine rule: stop = 1 − Π (1 − stop_i). */
 export const combineStop = (stops: readonly number[]) => 1 - stops.reduce((m, x) => m * (1 - Math.max(0, Math.min(1, x))), 1);
 

@@ -127,7 +127,7 @@ function SpotCheck({ s, allowed }: { s: GameStateV2; allowed: number }) {
   if (allowed <= 0) return <Tip content={tip}><span className="small" data-home="spotCheck">none needed at 0%</span></Tip>;
   return (
     <span className="la-seg" data-home="spotCheck">
-      {SPOT_SHARES.map((x) => (Math.abs(x - q) < 1e-9 ? <span key={x} className="seg-on" data-test={`spot.${x}`}>{x > 0 ? `${Math.round(x * 100)}%` : 'none'}</span> : <ActBtn key={x} id="safety.spotCheck" testId={`spot.${x}`} params={{ share: x }} label={x > 0 ? `${Math.round(x * 100)}%` : 'none'} />))}
+      {SPOT_SHARES.map((x) => (Math.abs(x - q) < 1e-9 ? <span key={x} className="seg-on" data-test={`spot.${x}`}>{x > 0 ? `${Math.round(x * 100)}%` : 'none'}</span> : <ActBtn key={x} id="safety.restraint" testId={`spot.${x}`} params={{ deploymentId: 'staff', level: s.player.safety.staff.level, spot: x }} label={x > 0 ? `${Math.round(x * 100)}%` : 'none'} />))}
       <Tip content={tip}><span className="dim small" data-test="spot-share">{q > 0 ? F.pct(q) : 'none'}</span></Tip>
     </span>
   );

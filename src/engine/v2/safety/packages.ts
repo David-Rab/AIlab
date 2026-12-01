@@ -14,8 +14,8 @@
 import { PRODUCT_DEFS } from '../../../data/v2/features';
 import { SAFEGUARD_NEED_LABEL } from '../../../data/v2/framework';
 import { requiredSafeguards, type FrameworkCandidate } from './framework';
-import { CONTROL_SETTINGS, addSafeguard, controlOn, reviewOn, setControl } from '../core/safeguards';
-import { ITEM_ORDER } from '../../../data/v2/restraint';
+import { addSafeguard, controlOn, reviewOn, setControl } from '../core/safeguards';
+import { CONTROL_SETTINGS, ITEM_ORDER } from '../../../data/v2/restraint';
 import { newProductRestraint, productItems, productRestraintOf, setMisuse } from '../core/restraint';
 import type { Channel, Deployment, FrameworkRule, GameStateV2, MisuseFilter, ModelVersion, SystemCtx } from '../types';
 

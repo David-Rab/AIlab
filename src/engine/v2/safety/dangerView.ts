@@ -147,52 +147,6 @@ export function dangerView(s: GameStateV2): { products: Record<string, DangerRea
   return { products, lanes };
 }
 
-/** Believed harmful acts per year at the sites a version's control layer covers (its products, and every internal lane
- *  when it is the internal deployment's model), now and with the layer `on` (model v3 F6: the add / remove-control
- *  previews; the same estimate as dangerView). */
-export function controlDangerDelta(s: GameStateV2, versionId: string, on: boolean): { now: number; after: number; sites: number } {
-  let now = 0;
-  let after = 0;
-  let sites = 0;
-  for (const d of s.player.deployments) {
-    if (d.versionId !== versionId || d.status === 'withdrawn') continue;
-    if (d.channel === 'internal') {
-      for (const u of AGENT_USES) {
-        const a = laneDanger(s, u);
-        const b = laneDanger(s, u, { control: on });
-        if (!a || !b) continue;
-        now += a.harmful;
-        after += b.harmful;
-        sites++;
-      }
-      continue;
-    }
-    const a = productDanger(s, d);
-    const b = productDanger(s, d, { control: on });
-    if (!a || !b) continue;
-    now += a.harmful;
-    after += b.harmful;
-    sites++;
-  }
-  return { now, after, sites };
-}
-
-/** F6e: believed harmful acts a year at the given products now and restricted (Restrict context's preview). */
-export function restrictDangerDelta(s: GameStateV2, deps: readonly Deployment[]): { now: number; after: number; sites: number } {
-  let now = 0;
-  let after = 0;
-  let sites = 0;
-  for (const d of deps) {
-    const a = productDanger(s, d);
-    const b = productDanger(s, d, { restrict: true });
-    if (!a || !b) continue;
-    now += a.harmful;
-    after += b.harmful;
-    sites++;
-  }
-  return { now, after, sites };
-}
-
 // ───────────────────────────── control ─────────────────────────────
 
 export type ControlBand = 'firm' | 'holding' | 'slipping' | 'weak';

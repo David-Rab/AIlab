@@ -1,13 +1,14 @@
 // Player actions in the Safety sphere (ActionDef catalog, V2-SPEC §3.4.3 Safety row, §3.5). Owner: WS2.
 // Every preview shows costs, gains and exposure computed from VISIBLE inputs (posteriors, beliefs, FTE, compute);
 // none reads truth; each shows what apply() does (§2.7, lint-tradeoffs).
-import { CONTROL_SETTINGS, addSafeguard, controlOn, labControlSetting } from '../core/safeguards';
+import { addSafeguard, controlOn, labControlSetting } from '../core/safeguards';
+import { CONTROL_SETTINGS } from '../../../data/v2/restraint';
 import { controlSettingPreviews } from './readoutsSafeguards';
 import { PRODUCT_DEFS } from '../../../data/v2/features';
 import { evalDaysFor } from '../models/evals';
 import { internalVersion } from '../models/labs';
 import type { ActionDef, AgendaId, ControlSetting, CostLine, GameStateV2 } from '../types';
-import { clamp01, versionById } from './common';
+import { versionById } from './common';
 import { lineResultsPerYear } from './agendas';
 import { publishResult } from './results';
 import { spillMoves } from '../npc/shocks';
@@ -29,8 +30,8 @@ import { methodQRange, ownedMethods } from './methods';
 import { VAL_DAYS, VAL_N } from '../../../data/v2/agendas';
 import { canValidate, humanRun, isMethod, jobEngineers, queueValidation, sampleRange, validationOf, validationRange } from './validation';
 import { instrumentName, instruments, ownedInstrument } from './instruments';
-import { believedSpotCatch, spotCheckChosen, spotCheckFte } from './workPackage';
-import { safetyAgentVersion } from './agents';
+import { applyRestrain, belowText, restrainPlan, restrainRefusal } from './restrain';
+import { previewRestraint } from '../core/restraintView';
 import { LOOK_NOW } from './lookNow';
 
 type P = Record<string, number | string | boolean>;
@@ -456,35 +457,46 @@ const VALIDATION_POLICY: ActionDef = {
   },
 };
 
-/** SR-22: the Safety work package's human spot-check share (none / 2% / 10% of AI-done safety work re-checked). The
- *  preview: the safety engineers it takes (the 'spotCheck' need, SR-21's list) and the believed share of sabotaged AI
- *  safety work the re-checks catch (on top of the other oversight). */
-const SPOT_CHECK: ActionDef = {
-  id: 'safety.spotCheck', verb: 'policy', system: 'safety', sphere: 'safety', owner: 'WS2', title: 'Spot-check AI safety work',
+/** L4: the one restraint action (SPEC-LEVERS §3.2-3.4): a level on a product or on the AI staff, with item edits under it.
+ *  The preview is the believed lines of the restraint safety's next step leaves (core/restraintView.ts), before → after;
+ *  a pick below what a triggered framework rule asks is refused unless `override` (the override's costs in the lines). */
+const GROUP_NAME: Record<string, string> = { misbehaviour: 'misbehaviour', lab: 'acts against the lab', misuse: 'misuse' };
+const RESTRAINT: ActionDef = {
+  id: 'safety.restraint', verb: 'policy', system: 'safety', sphere: 'safety', owner: 'WS2', title: 'Restraint',
   available: () => true,
   preview(s, p) {
-    const q = clamp01(typeof p.share === 'number' ? p.share : 0);
-    const q0 = spotCheckChosen(s);
-    const r1 = (x: number) => Math.round(x * 10) / 10;
-    const dFte = r1(spotCheckFte(s, q) - spotCheckFte(s, q0));
-    const v = safetyAgentVersion(s, 'safetyRe');
-    const c0 = v ? believedSpotCatch(s, v, q0) : 0;
-    const c1 = v ? believedSpotCatch(s, v, q) : 0;
+    const plan = restrainPlan(s, p);
+    const none = (target: string) => ({ costs: [{ currency: 'progress' as const, amount: 0, target }], gains: [], exposure: [] });
+    if (plan.error) return none(plan.error);
+    const d = plan.d!;
+    const a = previewRestraint(s, d, plan.cur);
+    const b = previewRestraint(s, d, plan.next);
     const costs: CostLine[] = [];
     const gains: CostLine[] = [];
-    if (dFte > 0) costs.push({ currency: 'staffTime', amount: dFte, unit: 'safety engineers', target: `re-checking ${Math.round(q * 100)}% of the AI's safety work (the spot-check need, ahead of what follows it in the list)` });
-    else if (dFte < 0) gains.push({ currency: 'staffTime', amount: -dFte, unit: 'safety engineers', target: 'back to the needs after it in the list' });
-    const dC = Math.round((c1 - c0) * 1000) / 10;
-    if (dC > 0) gains.push({ currency: 'alignment', amount: dC, unit: '%', target: 'of sabotaged AI safety work caught by the re-checks (believed, if fully staffed)' });
-    else if (dC < 0) costs.push({ currency: 'alignment', amount: dC, unit: '%', target: 'of sabotaged AI safety work caught by the re-checks (believed)' });
-    if (!costs.length && !gains.length) costs.push({ currency: 'alignment', amount: 0, target: v ? 'no change' : 'no AI staff on safety work: nothing to re-check' });
+    const line = (delta: number, c: CostLine, goodWhenUp: boolean) => { if (Math.abs(delta) > 1e-9) ((delta > 0) === goodWhenUp ? gains : costs).push(c); };
+    const pct = (x: number) => Math.round(x * 1000) / 10;
+    for (const g of ['misbehaviour', 'lab', 'misuse'] as const) {
+      const x = a.stop[g]?.hi ?? 0;
+      const y = b.stop[g]?.hi ?? 0;
+      line(y - x, { currency: 'alignment', amount: pct(Math.abs(y - x)), unit: '%', target: `${y > x ? 'more' : 'fewer'} ${GROUP_NAME[g]} acts stopped at the best-stopped act (believed ${Math.round(x * 100)}% → ${Math.round(y * 100)}%)` }, true);
+    }
+    if (a.risk !== undefined && b.risk !== undefined) line(b.risk - a.risk, { currency: 'alignment', amount: pct(Math.abs(b.risk - a.risk)), unit: '%', target: `loss-of-control risk (believed ${pct(a.risk)}% → ${pct(b.risk)}%)` }, false);
+    line(b.slowdown - a.slowdown, { currency: 'progress', amount: -pct(b.slowdown - a.slowdown), unit: '%', target: `of ${plan.kind === 'staff' ? 'AI staff work' : 'usage'} (slowdown ${pct(a.slowdown)}% → ${pct(b.slowdown)}%)` }, false);
+    if (b.computeH100e !== undefined && a.computeH100e !== undefined) line(b.computeH100e - a.computeH100e, { currency: 'compute', amount: -Math.round(b.computeH100e - a.computeH100e), unit: 'H100e', target: "watcher and trusted-model compute (out of the jobs' own)" }, false);
+    else line(b.computeShare - a.computeShare, { currency: 'compute', amount: -pct(b.computeShare - a.computeShare), unit: '%', target: "of the product's serving need (watcher and trusted model)" }, false);
+    line(b.people - a.people, { currency: 'staffTime', amount: Math.abs(b.people - a.people), unit: 'safety engineers', target: 'human review and spot-checks (the safety engineers needs list)' }, false);
+    line(b.capabilityOom - a.capabilityOom, { currency: 'progress', amount: b.capabilityOom - a.capabilityOom, unit: 'OOM', target: 'capability (the misuse filter)' }, true);
+    const refusal = restrainRefusal(plan, p.override === true);
+    if (plan.below.length) {
+      const c = overrideConsequences();
+      const n = new Set(plan.below.map((x) => `${x.rule.id}|${x.versionId}`)).size;
+      costs.push({ currency: 'morale', amount: c.moraleSafety * n, target: `${c.lines[0]}, for each of ${n} override${n === 1 ? '' : 's'} (${belowText(plan.below)})`, ...(p.override === true ? {} : { condition: 'if you override' }) }, redFlagLine(s));
+    }
+    if (refusal) costs.unshift({ currency: 'progress', amount: 0, target: refusal });
+    if (!costs.length && !gains.length) costs.push({ currency: 'progress', amount: 0, target: 'no change' });
     return { costs, gains, exposure: [] };
   },
-  apply(s, ctx, p) {
-    const q = clamp01(typeof p.share === 'number' ? p.share : 0);
-    s.player.safety.staff.edits.spot = q;
-    ctx.log('company', `Spot-checks of AI safety work: ${q > 0 ? `${Math.round(q * 100)}%` : 'none'}.`, 1);
-  },
+  apply: (s, ctx, p) => applyRestrain(s, ctx, p),
 };
 
 // ───────── Pledges that sign a commitment (research/17 §1.4; ids A1, A3, A6 kept from the relations catalog) ─────────
@@ -522,6 +534,6 @@ const WHISTLEBLOWER_CHANNEL: ActionDef = simpleAction({
   },
 });
 
-export const SAFETY_ACTIONS: ActionDef[] = [LOOK_NOW, DISCLOSE, DISCLOSURE_POLICY, PUBLISH, POLICY, PLEDGE, PAUSE_TRAINING, STOP_MODEL, FRAMEWORK_EVALS, FRAMEWORK_RULE, FRAMEWORK_OVERRIDE, SAFEGUARD_PACKAGE, CONTROL_SETTING, VALIDATE, VALIDATION_POLICY, SPOT_CHECK, PREDEPLOY_TESTING, PUBLISH_FRAMEWORK, WHISTLEBLOWER_CHANNEL];
+export const SAFETY_ACTIONS: ActionDef[] = [LOOK_NOW, DISCLOSE, DISCLOSURE_POLICY, PUBLISH, POLICY, PLEDGE, PAUSE_TRAINING, STOP_MODEL, FRAMEWORK_EVALS, FRAMEWORK_RULE, FRAMEWORK_OVERRIDE, SAFEGUARD_PACKAGE, CONTROL_SETTING, VALIDATE, VALIDATION_POLICY, RESTRAINT, PREDEPLOY_TESTING, PUBLISH_FRAMEWORK, WHISTLEBLOWER_CHANNEL];
 
 

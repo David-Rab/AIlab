@@ -14,6 +14,7 @@ const INC = 'src/engine/v2/safety/incidents.ts';
 const OUT = 'src/engine/v2/safety/outcomes.ts';
 const METH = 'src/engine/v2/safety/methods.ts';
 const SAFEG = 'src/engine/v2/core/safeguards.ts';
+const RDATA = 'src/data/v2/restraint.ts';
 const SIGHT = 'src/engine/v2/safety/sightLimit.ts';
 const WP = 'src/engine/v2/safety/workPackage.ts';
 const TR = 'src/engine/v2/safety/traits.ts';
@@ -214,21 +215,21 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   // ───────────────────────── safeguards.ts ─────────────────────────
   {
     id: 'sfe.CONTROL_SETTINGS.safety0',
-    ref: { kind: 'export', module: SAFEG, symbol: 'CONTROL_SETTINGS', path: ['*', 'safety0'] },
+    ref: { kind: 'export', module: RDATA, symbol: 'CONTROL_SETTINGS', path: ['*', 'safety0'] },
     unit: 'fraction (protocol safety without the setting)', area: 'safety', layer: 'world', kind: 'designer', source: 'research/20 F4 (Greenblatt et al. 2023; Bhatt et al. 2025 Ctrl-Z)',
     evidence: 'safeguards.ts:21-27 rows tagged "[S]" (Greenblatt F4) but the resample row also "[D] its attack success read as \\"acts slipping past\\" (safety = 1 − 0.07 against 1 − 0.58)"; each row has its own src field',
     notes: 'A3/A6: [S] rows plus a [D] mapping on the resample row, so designer with the pointer in source. defer10 and defer20 0.62 are [S]; resample 0.42 is the [D] mapping.',
   },
   {
     id: 'sfe.CONTROL_SETTINGS.safety',
-    ref: { kind: 'export', module: SAFEG, symbol: 'CONTROL_SETTINGS', path: ['*', 'safety'] },
+    ref: { kind: 'export', module: RDATA, symbol: 'CONTROL_SETTINGS', path: ['*', 'safety'] },
     unit: 'fraction (protocol safety with the setting)', area: 'safety', layer: 'world', kind: 'designer', source: 'research/20 F4 (Greenblatt et al. 2023; Bhatt et al. 2025 Ctrl-Z)',
     evidence: 'safeguards.ts:21-27 "[S] 62% safe ... → 83%", "[S] 92% at 83% with 20% deferred", resample "[S] ... 58% → 7% ... [D] its attack success read as acts slipping past"; src "S: Greenblatt F4" / "S: Ctrl-Z F4; D: mapping"',
     notes: 'A3/A6: same mixed [S] / [D] rows as safety0, so designer with the pointer in source.',
   },
   {
     id: 'sfe.CONTROL_SETTINGS.usefulness',
-    ref: { kind: 'export', module: SAFEG, symbol: 'CONTROL_SETTINGS', path: ['*', 'usefulness'] },
+    ref: { kind: 'export', module: RDATA, symbol: 'CONTROL_SETTINGS', path: ['*', 'usefulness'] },
     unit: 'fraction of useful work kept', area: 'safety', layer: 'world', kind: 'sourced',
     evidence: 'safeguards.ts:16-18 "Greenblatt et al. 2023 trusted-monitoring table rows (research/20 F4) and Ctrl-Z (Bhatt et al. 2025)"; rows "[S] ... 93% with 10% deferred", "83% with 20% deferred", "5% usefulness cost"',
     source: 'Greenblatt et al. 2023 trusted-monitoring table (research/20 F4); Ctrl-Z, Bhatt et al. 2025 (as cited at safeguards.ts:16)',
@@ -236,7 +237,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.CONTROL_SETTINGS.deferShare',
-    ref: { kind: 'export', module: SAFEG, symbol: 'CONTROL_SETTINGS', path: ['*', 'deferShare'] },
+    ref: { kind: 'export', module: RDATA, symbol: 'CONTROL_SETTINGS', path: ['*', 'deferShare'] },
     unit: 'fraction of actions deferred', area: 'safety', layer: 'world', kind: 'sourced',
     evidence: 'safeguards.ts:22-26 "[S] ... 10% deferred", "[S] 92% at 83% with 20% deferred"; the resample 0.05 is the Ctrl-Z "5% usefulness cost" read as the deferred share (the [D] mapping, same row)',
     source: 'Greenblatt et al. 2023 (research/20 F4); Ctrl-Z, Bhatt et al. 2025',
@@ -244,7 +245,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.CONTROL_U0',
-    ref: { kind: 'export', module: SAFEG, symbol: 'CONTROL_U0' },
+    ref: { kind: 'export', module: RDATA, symbol: 'CONTROL_U0' },
     value: 0.97, unit: 'fraction of useful work kept',
     area: 'safety', layer: 'world', kind: 'sourced',
     evidence: 'safeguards.ts:28 "Greenblatt\'s no-deferral usefulness (audits and false alarms on 2% of actions) [S: F4]."',
@@ -252,7 +253,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.RESTRICT',
-    ref: { kind: 'export', module: SAFEG, symbol: 'RESTRICT' },
+    ref: { kind: 'export', module: RDATA, symbol: 'RESTRICT' },
     value: 0.3, unit: 'usage multiplier',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'safeguards.ts:30 "Usage kept under a restriction (revenue, misuse reach, incident chances) [D, unchanged from restrictContext]."',
@@ -282,7 +283,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.CONTROL_TRUSTED_COST',
-    ref: { kind: 'export', module: SAFEG, symbol: 'CONTROL_TRUSTED_COST' },
+    ref: { kind: 'export', module: RDATA, symbol: 'CONTROL_TRUSTED_COST' },
     value: 0.1, unit: 'FLOP-per-token ratio (trusted ÷ watched)',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'safeguards.ts:41-42 "Control-protocol compute: ... at its cost ratio [D: trusted model ≈ 1/10 of the watched model\'s FLOP per token]."',

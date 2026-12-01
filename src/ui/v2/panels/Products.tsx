@@ -67,7 +67,6 @@ function editParams(id: string, c: ProductChanges): Params {
   if (c.lineup !== undefined) p.lineup = c.lineup.join(',');
   if (c.monitorId !== undefined) p.monitorId = c.monitorId ?? '';
   if (c.stance) p.stance = c.stance;
-  if (c.level) p.level = c.level;
   if (c.kyc !== undefined) p.kyc = c.kyc;
   if (c.features) p.features = c.features.join(',');
   return p;
