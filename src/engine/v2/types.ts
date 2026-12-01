@@ -514,6 +514,19 @@ export interface ModelAlign {
   masks: Record<TraitId, Partial<Record<ToolFamily, number>>>; // hidden: how much each family is fooled
   blindSpots: BlindSpotId[]; // hidden
   beliefs: Record<TraitId, TraitBelief>; // player's posterior per trait
+  /** DL6 (SPEC-DIALS §3.3): what this version's release evaluation compares against to learn the world's k: per difficulty
+   *  trait the run's predicted value `p` at the lab's k̂ (ln k̂ = `mu` then), its slope `d` per unit of ln k, and the parent's belief sd `s`.
+   *  Written when the post-training run finishes, consumed (deleted) by the first release evaluation that reads the version. */
+  kProbe?: { mu: number; by: Partial<Record<TraitId, { p: number; d: number; s: number }>> };
+}
+
+/** DL6 (SPEC-DIALS §3.3): the lab's belief about the world's link factor, normal in ln k. Visible: it starts at the
+ *  alignment level's known prior and moves only on release-evaluation readings against the training plan's prediction. */
+export interface WorldKBelief {
+  mu: number;
+  var: number;
+  /** Models it has learned from (the training plan's "learned from N models"). */
+  n: number;
 }
 
 export interface ModelVersion {
@@ -1144,6 +1157,8 @@ export interface SafetyDept {
   /** Safety rework R6 (SPEC-RESEARCH §2.7, I1; SPEC-HARM §4): today's sabotage odds of the two safety AI staff jobs,
    *  written by safety's daily step for research to read (state, one-day lag). Engine-only (true traits). */
   sabotageOdds: SabotageOdds;
+  /** DL6: k̂, the lab's belief about the world's link factor (safety/worldK.ts). */
+  worldK: WorldKBelief;
   /** Per-version alignment state (true traits, masks, blind spots, the player's beliefs), keyed by version id. */
   models: Record<string, ModelAlign>;
   agendas: Record<AgendaId, AgendaState>;

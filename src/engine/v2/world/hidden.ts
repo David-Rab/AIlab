@@ -14,7 +14,7 @@ import { Rng, clamp } from '../../rng';
 import { cesFromAsymptotes } from '../production/ces';
 import { anchorOffset } from '../models/capability';
 import type {
-  AgendaId, AlignDiffId, HiddenWorld, LabId, ProdParams, SafetyPosture, SetupV2, TimelineWorld, WorldLinks,
+  AgendaId, AlignDiffId, HiddenWorld, LabId, ProdParams, SafetyPosture, SetupV2, TimelineWorld, WorldKBelief, WorldLinks,
 } from '../types';
 
 /** Balance knob #1 (§7.4): global scale on the world's link factor k [D]. M4: 1.4 (step 1) hurt the mixed bot more than
@@ -36,6 +36,11 @@ export const alignmentShiftOf = (alignment: AlignDiffId) => (alignment === 'easy
 export function drawLinkK(rng: Pick<Rng, 'normal'>, alignment: AlignDiffId): number {
   const lnK = rng.normal(-2 * K_LOG_SCALE * alignmentShiftOf(alignment), K_LOG_SCALE * Math.SQRT2);
   return DIFFICULTY_SCALE * clamp(Math.exp(lnK), DIFFICULTY_RANGE[0], DIFFICULTY_RANGE[1]);
+}
+
+/** DL6: the lab's prior on ln k, the distribution drawLinkK draws from at the player's level (the level is known, k is not). */
+export function linkKPrior(alignment: AlignDiffId): WorldKBelief {
+  return { mu: Math.log(DIFFICULTY_SCALE) - 2 * K_LOG_SCALE * alignmentShiftOf(alignment), var: 2 * K_LOG_SCALE * K_LOG_SCALE, n: 0 };
 }
 
 /** Realised link draw w_e (§2.3 step 6, M4 bounds). */
