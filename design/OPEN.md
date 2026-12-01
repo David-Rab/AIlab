@@ -65,6 +65,7 @@ Owner: the balance session. Its live list is [bal/RECAP-2026-11-27.md](bal/RECAP
 | kappa = 2 (synthetic rephrasings per unit of real text; P10 adds 2 per unit), users' words weight 0.2 and web growth 7%/yr (Epoch range 0-10%) | Decide [D] (kappa); the others sourced | DATA-TRAINING.md §9 (R1 b); data/R1-sources.md |
 | Physical-world data (robots, wet labs) for PHYS and BIO: the post-ASI bottleneck, grows at physical rates, cannot be synthesised | Later | DATA-TRAINING.md §9 |
 | Rephrasing compute (about 100 H100e at the start) is neither charged nor shown as a line; the stock's tooltip mentions it. Charge it if it ever matters | Parked | DATA-TRAINING.md §9 (T5b leftovers) |
+| RefBot is ousted before ASI on the first CAL seed in every timeline: fast 2029.0, central 2028.3, slow 2028.3 (dataspec e803cac6, 2026-12-01); the same on master before the data rebuild (central 2028.5, slow 2028.25). BOTS-RESULTS had 1 ousted in 10 seeds, so ousting looks far more common since (corporate-structure work?). It also hides everything after 2029 from bot measurements (data wall, continual learning) | Later (designer 2026-12-01) | design/data/DATAWALL-AFTER.md, design/data/DATAWALL-BEFORE.md |
 
 ## NPC labs
 
