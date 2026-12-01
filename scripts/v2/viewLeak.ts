@@ -1,5 +1,5 @@
 // Safety rework H3 (design/safety/SPEC-HARM.md 2.4; src/engine/v2/safety/safetyView.ts): the belief view reads no hidden truth, the truth view does.
-// Guards: perturbing EVERY hidden value (true traits, masks, blind spots, true levels and labour, true tool efficacy and false validation,
+// Guards: perturbing EVERY hidden value (true traits, masks, blind spots, true levels and labour, true tool efficacy and rigged items, the sabotage odds and tamper log (R6),
 //   hidden footholds, the world's tolerance) leaves unchanged (1) every BELIEF view reading, (2) the believed act table of every site (product,
 //   internal fleet, internal lane) and (3) the loss-of-control risk and control readout; and the TRUTH view's exposure and act table DO change
 //   (so the check can fail). Cost: 2 fixtures x one perturbed copy x all sites, ~3 CPU-s. Tier: quick, full.
@@ -66,6 +66,11 @@ function perturb(s: GameStateV2): GameStateV2 {
   const p = clone(s);
   for (const a of Object.keys(p.hidden.agendaEfficacy)) p.hidden.agendaEfficacy[a as keyof typeof p.hidden.agendaEfficacy] = 0.05;
   for (const t of Object.values(p.player.safety.items)) Object.assign(t, { truth: 0.05, rigged: true });
+  // R6: the safety jobs' sabotage odds (true traits) and research's tamper log are engine-only.
+  const all = Object.fromEntries(TRAIT_IDS.map((k) => [k, 1]));
+  p.player.safety.sabotageOdds.safetyRe.attempts = all;
+  p.player.safety.sabotageOdds.safetySci = { attempts: all, uncaught: 1, caught: 0 };
+  p.player.research.tamper.push({ id: 999, day: p.time.day, node: 'T-HONEY', programme: 'AG08', job: 'safetySci', outcome: 'uncaught' });
   for (const v of p.player.models.versions) {
     const al = alignOf(p, v.id);
     for (const k of TRAIT_IDS) { al.masks[k] = { BB: 0.9, COT: 0.9, WB: 0.9 }; al.traitsTrue[k] = Math.min(1, al.traitsTrue[k] + 0.3); }

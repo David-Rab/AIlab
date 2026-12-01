@@ -2,7 +2,7 @@
 // Guards: E8 footholds (creation, effects, suspicion, location, removal, the player's view). Cost: 600 roll-days at forced odds (kappa x 1000), escape in ~3 forced days, ~15 CPU-s. Tier: quick, full.
 //   Uncaught covert acts and escapes leave countable hidden AI assets: a backdoor (raises its lineage's later covert
 //   success), hidden compute (subtracted from usable compute), a steered successor (carries the steered pull), a
-//   corrupted safety tool (masks), an exfiltrated copy. Checks: each act kind creates its foothold kind (and grows it);
+//   corrupted safety tool (made in sabotage.ts), an exfiltrated copy. Checks: each act kind creates its foothold kind (and grows it);
 //   effects; suspicion (monitors, compute accounting, eval drift, model organisms, caught-act sweeps) and location (cases)
 //   at their stated probabilities; removal clears the effect and costs what the preview says; the player's view never
 //   shows hidden footholds; the 2025 start makes ≈ none.
@@ -27,12 +27,11 @@ import { covertOutcome, covertRecord, internalFleetCompute, dayTerms, fleetCover
 import { TRUTH } from '../../src/engine/v2/safety/safetyView';
 import { caseOdds, caseOnModel, footholdView, footholdsStep, removalPreview, suspicionRate } from '../../src/engine/v2/safety/footholdDetection';
 import { backdoorReach, escapeResolved, footholdsOf, hiddenComputeH, lineageOf, removalFte } from '../../src/engine/v2/safety/footholds';
-import { fireFinding, revealFalse } from '../../src/engine/v2/safety/findings';
 import { resolveInvestigation, safetyReHeads } from '../../src/engine/v2/safety/investigations';
 import { resetSafAllocation, lineLabour } from '../../src/engine/v2/safety/lineProjects';
 import { pulledTraits, successorPull } from '../../src/engine/v2/safety/traits';
 import type { DomainId, Foothold, GameStateV2, Incident, Investigation, ModelVersion } from '../../src/engine/v2/types';
-import { FIXTURE_DIR, check, finish, setSafetyAgents } from './lib';
+import { FIXTURE_DIR, check, finish } from './lib';
 import { alignOf } from '../../src/engine/v2/safety/align';
 
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x));
@@ -104,33 +103,6 @@ const uncaught = (s: GameStateV2, act: 'BACKDOOR' | 'HIDCOMP', v: ModelVersion, 
   const p0 = successorPull(s);
   const again = steerSuccessor(s, ctx, p0, 'VNEW-run');
   check(again === p0 || footholdsOf(s).filter((y) => y.kind === 'steeredSuccessor').length >= 1, 'creation: successor steering still returns E4\'s pull unless an act got through');
-}
-{
-  // Sabotage of safety research: a FALSE finding is a corrupted-tool foothold (the masking technique).
-  const s = newGame(defaultSetupV2({ seed: 6, alignment: 'medium' }));
-  const v = s.player.models.versions[0];
-  alignOf(s, v.id).blindSpots = [];
-  alignOf(s, v.id).traitsTrue.SAND = 0.5; alignOf(s, v.id).traitsTrue.SCHEME = 0.5;
-  s.player.policies.trustedToAI = 1;
-  if (v.build) v.build.dg += 6;
-  setSafetyAgents(s.player.split, 0.3);
-  resetSafAllocation(s);
-  s.player.policies.publishSafety = 'none';
-  const ctx = makeCtx(s);
-  let i = 0;
-  while (i++ < 3000 && !footholdsOf(s).some((f) => f.kind === 'corruptedTool' && f.ref)) {
-    const snapF = s.player.safety.findings.length;
-    fireFinding(s, ctx, 'AG08');
-    if (s.player.safety.findings.length > snapF + 50) break;
-  }
-  const f = footholdsOf(s).find((x) => x.kind === 'corruptedTool');
-  const t = f?.ref ? s.player.safety.items[f.ref] : undefined;
-  check(!!f && !!t && !!t.rigged && f.size === t.est && f.status === 'hidden' && footholdsOf(s).every((x) => x.kind === 'corruptedTool' && !!x.ref),
-    'creation: an uncaught safety-sabotage act (a FALSE finding) leaves a corrupted-tool foothold on its rigged instrument', f ? `${f.id} → ${f.ref} (est ${t?.est}) after ${i} results` : `none in ${i}`);
-  if (f?.ref) {
-    revealFalse(s, ctx, f.ref);
-    check(f.status === 'removed' && f.detectedDay === s.time.day, 'detection: the cross-check that exposes a masking tool locates and removes its foothold');
-  }
 }
 {
   // Escape (outcomes.ts, CHOICES B2): caught → stopped in the act (internal severity-5 incident, no copy); uncaught → a

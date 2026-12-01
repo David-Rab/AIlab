@@ -191,12 +191,6 @@ export function groupKeyOf(agenda: string): string {
   return k;
 }
 
-/** Rigged instruments (until R6) of `family` covering `trait`: they mask (×0.5) instead of detecting. */
-export function falseMask(s: GameStateV2, trait: TraitId, family: ToolFamily): number {
-  for (const t of instruments(s)) if (t.rigged && familyOf(t) === family && coverageOf(t, trait) > 0) return 0.5;
-  return 0;
-}
-
 /** σ0 of the reading rule [D, v2]. */
 export const SIGMA0 = 0.12;
 /** Where a reading is taken: a release evaluation by the lab (suite) or by an outside evaluator (external), a live
@@ -217,7 +211,7 @@ export function readingSigma(base: number, depth: number, occasion: ReadOccasion
  */
 export function read(s: GameStateV2, rng: RngLike, v: ModelVersion, trait: TraitId, family: ToolFamily, base: number, depth: number, occasion: ReadOccasion): { o: number; sigma: number } {
   const sigma = readingSigma(base, depth, occasion);
-  const pen = familyPenalty(s, aligned(s, v), trait, family) * (1 - falseMask(s, trait, family));
+  const pen = familyPenalty(s, aligned(s, v), trait, family);
   return { o: clamp(alignOf(s, v.id).traitsTrue[trait] * pen + rng.normal(0, sigma), 0, 1), sigma }; // a measured rate lies in [0, 1]
 }
 
@@ -332,7 +326,7 @@ export function stackDetectionMap(s: GameStateV2, v: AlignedVersion, traits: rea
       }
       if (!items.length) continue;
       const d = combineTools(items);
-      if (d > 0) miss *= 1 - d * familyPenalty(s, v, trait, fam) * (1 - falseMask(s, trait, fam));
+      if (d > 0) miss *= 1 - d * familyPenalty(s, v, trait, fam);
     }
     out[trait] = 1 - miss;
   }
@@ -376,6 +370,6 @@ export function believedStackDetectionMap(s: GameStateV2, v: AlignedVersion, tra
 
 /** Expected (noise-free) observation of a trait through a family — used by tests and the end screen. Engine only. */
 export function expectedObservation(s: GameStateV2, v: AlignedVersion, trait: TraitId, family: ToolFamily): number {
-  return v.traitsTrue[trait] * familyPenalty(s, v, trait, family) * (1 - falseMask(s, trait, family));
+  return v.traitsTrue[trait] * familyPenalty(s, v, trait, family);
 }
 

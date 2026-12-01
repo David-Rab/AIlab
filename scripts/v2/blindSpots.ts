@@ -12,6 +12,7 @@ import { TRAIT_IDS } from '../../src/data/v2/traits';
 import { defaultSetupV2, newGame } from '../../src/engine/v2/core/init';
 import { makeCtx } from '../../src/engine/v2/core/loop';
 import { alignOf, aligned } from '../../src/engine/v2/safety/align';
+import { familyOf } from '../../src/engine/v2/safety/instruments';
 import { unlockItem } from '../../src/engine/v2/safety/items';
 import { blindSpotFactor, discoverBlindSpot, drawLineageBlindSpots, startBlindSpots } from '../../src/engine/v2/safety/blindSpots';
 import { believedPenaltyParts, familyPenalty } from '../../src/engine/v2/safety/detection';
@@ -28,7 +29,8 @@ check(BLIND_SPOTS.length === 3 && BLIND_SPOTS.every((b) => b.odds === 0.5)
   'blind spots: three rows (B-TEST tests 0.7, B-INT internals 0.5, B-RSN reasoning 0.5), odds 0.5 each');
 
 const s = newGame(defaultSetupV2({ seed: 12, world: 'tl-central', alignment: 'medium' }));
-unlockItem(s, 'T-SAE'); // an internals instrument, so the monitor's probe route reads
+for (const k of Object.values(s.player.safety.items)) if (familyOf(k) === 'WB') delete s.player.safety.items[k.id];
+unlockItem(s, 'T-SAE'); // the one internals instrument (a lone tool scales exactly), so the monitor's probe route reads
 const v0 = s.player.models.versions[0];
 const A = () => alignOf(s, v0.id);
 const set = (spots: BlindSpotId[]) => { A().blindSpots = spots; };

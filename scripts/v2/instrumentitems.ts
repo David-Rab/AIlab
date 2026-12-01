@@ -84,7 +84,7 @@ const near = (a: number, b: number, tol = 1e-12) => Math.abs(a - b) <= tol;
   const ctx = makeCtx(s);
   const log = s.player.research.finished;
   const push = (truth: number, est: number) => {
-    const r: FinishedSafetyResult = { id: log.length + 1, node: 'T-HONEY', programme: 'AG08', kind: 'instrument', item: 'T-HONEY', outcome: 'result', est, estSd: 0.08, truth, odds: 0.67, teamMonths: 6, day: s.time.day };
+    const r: FinishedSafetyResult = { id: log.length + 1, node: 'T-HONEY', programme: 'AG08', kind: 'instrument', item: 'T-HONEY', outcome: 'result', est, estSd: 0.08, truth, odds: 0.67, teamMonths: 6, day: s.time.day, tested: { ai: 0, human: 1 } };
     log.push(r);
   };
   push(1.4, 0.8);
@@ -100,7 +100,7 @@ const near = (a: number, b: number, tol = 1e-12) => Math.abs(a - b) <= tol;
   check(t2.version === 2 && t2.truth === 0.7 && t2.est === 0.75 && !t2.measured, '(4) a second result for the same instrument is its next version (new truth and estimate, not yet validated)', `v${t2.version} truth ${t2.truth}`);
   // R4's version result: a Δ in logit units on the programme's main item (AG08: Propensity evals, owned at the start).
   const p0 = { ...s.player.safety.items['T-PROP'] };
-  log.push({ id: log.length + 1, node: 'line:AG08', programme: 'AG08', kind: 'version', outcome: 'result', est: 0.2, estSd: 0.1, truth: 0.3, odds: 1, teamMonths: 3, day: s.time.day });
+  log.push({ id: log.length + 1, node: 'line:AG08', programme: 'AG08', kind: 'version', outcome: 'result', est: 0.2, estSd: 0.1, truth: 0.3, odds: 1, teamMonths: 3, day: s.time.day, tested: { ai: 0, human: 1 } });
   adoptFinishedResults(s, ctx);
   const p1 = s.player.safety.items['T-PROP'];
   const lg = (x: number) => Math.log(x / (1 - x));

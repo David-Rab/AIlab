@@ -114,7 +114,7 @@ export interface DataDraw {
   /** Worth multiplier of the stock (model v3 D9, P21; 1 = the 2025 learner): S includes it. */
   worth: number;
   /** Tokens drawn per source (∝ its share of S): S5's AI-related share, U01's presence and the writer's traits read
-   *  them (safety/traits.ts, safety/umodes.ts). */
+   *  them (safety/traits.ts, safety/blindSpots.ts). */
   byKind: Partial<Record<DataKind, number>>;
   /** Synthetic tokens drawn per writing model: all of them the lab's rephraser (StockCtx.writerId; '' = the start's
    *  pre-game writer). Model v3 AF2: a new base imitates what its writer's outputs show (safety/traits.ts imitatedStart). */
