@@ -315,18 +315,3 @@ export function shippedBy(t: ProductToolDef, a: LabArchetype, cutoff = TOOL_STAR
 /** The tools each lab starts with (rivals and China at creation: actors/rivals.ts, npc/china.ts). */
 export const toolsAtStart = (a: LabArchetype, cutoff = TOOL_START_CUTOFF): ProductToolId[] =>
   PRODUCT_TOOLS.filter((t) => shippedBy(t, a, cutoff)).map((t) => t.id);
-
-/** Save migration (MK-11): the tool each of today's features continues. */
-export const TOOL_FROM_FEATURE: Record<FeatureId, ProductToolId> = {
-  memory: 'memory', computerUse: 'computerUse', voiceVision: 'voiceVision', deepResearch: 'research', codingAgent: 'coding', companion: 'companion',
-};
-/** Save migration (M14): the harness a sector adaptation on a product of channel `ch` moves to: the harness covering
- *  the sector that the product can carry (Military → Vetted's Defence & intelligence suite; Government on Vetted →
- *  the suite, on Enterprise → Back-office agent; Science → Research agent before Coding harness). */
-export function harnessForAdaptation(sector: SectorId, ch: Channel): ProductToolId | undefined {
-  const order: ProductToolId[] = ['defence', 'clinical', 'research', 'backOffice', 'operations', 'creative', 'coding'];
-  return order.find((id) => {
-    const t = PRODUCT_TOOL_BY_ID[id];
-    return t.sectors.includes(sector) && (t.products as Channel[]).includes(ch);
-  });
-}

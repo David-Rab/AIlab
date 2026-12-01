@@ -67,7 +67,7 @@ import { trueEfficacy } from '../safety/common';
 const node = (id: string): TreeNodeDef | undefined => PROJECT_BY_ID[id];
 
 /** A capability research project (a capability-column node that is not ★ and not a product placeholder). */
-export const isCapProject = (n: TreeNodeDef | undefined): boolean => !!n && !!n.kind && COLUMN_DEPT[n.column] === 'cap' && !n.star && !n.soon;
+export const isCapProject = (n: TreeNodeDef | undefined): boolean => !!n && !!n.kind && COLUMN_DEPT[n.column] === 'cap' && !n.star;
 
 // ───────────────────────────── hidden draws (deterministic per world) ─────────────────────────────
 

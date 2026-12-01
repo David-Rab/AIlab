@@ -61,8 +61,7 @@ export { externallyEvaluated } from '../safety/framework';
 export interface GateOpts { safeguards?: Deployment['safeguards']; guards?: Deployment['guards']; usagePolicy?: Deployment['usagePolicy']; frameworkApplied?: string[] }
 
 /** Pre-deployment gate (§3.3.5): external channels need an eval suite (R6: no expiry; the auto-evaluate policy keeps
- *  suites current instead of a 30-day expiry that blocked launches) at the eval-gate depth; the Agents product needs a
- *  measured time horizon covering its tasks; commitments block only launches inside their own scope, judged on this
+ *  suites current instead of a 30-day expiry that blocked launches) at the eval-gate depth; commitments block only launches inside their own scope, judged on this
  *  candidate (B1/B2), and the reason names the clause; the charter's release block (FIN3b) comes before the eval gate. */
 export function deployGate(s: GameStateV2, v: ModelVersion, channel: Channel, opts: GateOpts = {}): true | string {
   if (!CHANNEL_VARIANTS[channel].includes(v.variant)) return `${channel} needs a ${CHANNEL_VARIANTS[channel].join('/')} model`;
