@@ -98,7 +98,7 @@ export function staffLines(s: GameStateV2, api: EngineApi, plan: LinePlan[]) {
 /** SR-13b: before SR-13 owning T-LOCK was the comms lockdown; now it unlocks a safeguard item. Bots that research it
  *  (its programme, AG07) add it to every live internal agent package that lacks one, so their play keeps T-LOCK's effect. */
 export function keepLockdown(s: GameStateV2, api: EngineApi) {
-  if (!s.player.safety.techniques['T-LOCK']?.unlocked) return;
+  if (!s.player.safety.items['T-LOCK']) return;
   const ids = new Set(s.player.deployments.filter((d) => d.channel === 'internal' && d.status === 'live' && !d.guards?.some((g) => g.kind === 'lockdown')).map((d) => d.versionId));
   for (const versionId of ids) tryAct(s, api, 'safety.respond', { kind: 'addLockdown', versionId });
 }

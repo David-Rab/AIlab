@@ -30,7 +30,8 @@ import { internalFleets } from '../departments/agents';
 import { bestPlayerVersion } from '../models/labs';
 import type { EndCheck, EndRow, Foothold, GameStateV2, ModelVersion, SystemCtx } from '../types';
 import { defenceIndex } from '../worldfx/readouts';
-import { clamp01, trueEfficacy } from './common';
+import { clamp01 } from './common';
+import { gatekeeperRelative } from './safeguardItems';
 import { escapeResolved, footholdsOf, isActive, lineageOf } from './footholds';
 import { BELIEF, TRUTH, type SafetyView } from './safetyView';
 import { fleetRestraint } from './acts';
@@ -118,6 +119,12 @@ export function controlView(s: GameStateV2): { believed: number; versionId?: str
 
 const round4 = (x: number) => Math.round(x * 1e4) / 1e4;
 
+/** [D] The verified gatekeeper's share of the end check's containment at its published strength (today's flat +0.2 for owning
+ *  it), scaled by the owned item's truth relative to the published value, up to GATE_CONTAIN_MAX (today's +0.2 and +0.1
+ *  with a strong AG10 line together). */
+const GATE_CONTAIN = 0.2;
+const GATE_CONTAIN_MAX = 0.3;
+
 /** The end check (SPEC-HARM §2.6): the takeover row on the truth view for each candidate (the best model first), the
  *  best model's containment at ASI, each active escaped copy's row (stop 0, F its own size term) and the copy that takes
  *  control today. Endings and the epilogue read this and nothing else of safety. */
@@ -131,8 +138,7 @@ function endCheckOf(s: GameStateV2, terms: ControlTerms[]): EndCheck {
   });
   const sar = s.player.milestoneDays[4] !== undefined; // RD-L05: the SAR milestone predicate
   const rogue = sar ? footholdsOf(s).find((f) => f.kind === 'exfiltratedCopy' && isActive(f) && f.size >= CONTROL.copyActs && (copies.find((c) => c.id === f.id)?.exposure ?? 0) > theta) : undefined;
-  const gate = s.player.safety.techniques['T-GATE'];
-  const bonus = (s.flags['ws2.gatekeeper'] !== undefined && !!gate?.unlocked && gate.active ? 0.2 : 0) + (s.player.safety.agendas.AG10?.status === 'active' && trueEfficacy(s, 'AG10') > 0.6 ? 0.1 : 0);
+  const bonus = Math.min(GATE_CONTAIN_MAX, GATE_CONTAIN * gatekeeperRelative(s, false));
   return { theta, rows, contain: rows.length ? clamp01(rows[0].contain + bonus) : 0, copies, rogue: rogue ? { versionId: rogue.versionId, day: rogue.day } : undefined };
 }
 

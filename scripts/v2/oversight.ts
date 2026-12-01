@@ -46,7 +46,7 @@ const reset = (s: GameStateV2) => { resetWorkContext(s); resetSafetyLabour(s); }
 interface StopCase { trait?: TraitId; legible?: number; probe?: number; contain?: number; reach?: number; watched?: number; control?: boolean; lockdown?: boolean; product?: boolean }
 function caseView(base: SafetyView, o: StopCase): SafetyView {
   return {
-    ...base, level: (_s, v) => v.Lg, legible: () => o.legible ?? 1, probe: () => o.probe ?? 0, contain: () => o.contain ?? 0, gate: () => false,
+    ...base, level: (_s, v) => v.Lg, legible: () => o.legible ?? 1, probe: () => o.probe ?? 0, contain: () => o.contain ?? 0, gate: () => 0,
     footholds: () => ({ hiddenCompute: 0, copies: 0, steered: 0, suspected: 0, unfoundF: 0, unfoundReach: 0, F: 0, reach: o.reach ?? 0 }),
   };
 }
@@ -171,14 +171,13 @@ const mon = (s: GameStateV2, v: ModelVersion, m: ModelVersion, o: StopCase = {})
   const str = xs.map((x) => instrumentStrength(s, t, x, false));
   check(str.every((x, i) => i === 0 || x < str[i - 1]), 'decay: an instrument\'s strength falls as the overseen model grows past its validated capability (0 → 12 OOM)', str.map((x) => x.toFixed(3)).join(' '));
   // oHalf is item data in OOM (data/v2/safetyItems.ts: AG08 4.218, white-box AG02/AG09 10.018, from v2's M½ 25 / 250; the AG07
-  // safeguards 4.678 stay on the old techniques until R5c). The checks are the shape: half strength exactly at oHalf on every
+  // safeguards 4.678). The checks are the shape: half strength exactly at oHalf on every
   // start instrument, and the white-box ones hold to a higher gap than the behavioural ones and the monitor safeguard.
   const oh = (id: string) => itemDef({ id }).decay?.oHalf ?? NaN;
   const tools = ['T-PROP', 'T-PROBE', 'T-COTMON'].map((id) => s.player.safety.items[id]);
   check(tools.every((x) => !!x && near(decayAt(s, x, oh(x.id), false), 0.5, 1e-9) && oh(x.id) > 0 && oh(x.id) < 15),
     'decay: every start instrument has half strength at its oHalf (0 < oHalf < 15 OOM)', tools.map((x) => `${x?.id} ${oh(x?.id ?? '')}`).join(', '));
-  const tmon = s.player.safety.techniques['T-TMON'];
-  check(oh('T-PROP') <= tmon.oHalf && tmon.oHalf < oh('T-PROBE') && tmon.oHalf < oh('T-COTMON'),
+  check(oh('T-PROP') <= oh('T-TMON') && oh('T-TMON') < oh('T-PROBE') && oh('T-TMON') < oh('T-COTMON'),
     'decay: the white-box instruments (probes, CoT monitors) stay valid to a larger gap than the behavioural ones and the monitor safeguard (AG08 ≤ AG07 < AG02/AG09)');
   // Re-validation on a more capable model moves the gap's origin: the same model is seen better.
   const x = oomOfLevel(w, 12.5);

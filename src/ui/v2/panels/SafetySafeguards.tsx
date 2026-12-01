@@ -118,7 +118,7 @@ function GridCard({ s, jobs, sg, prods, onControl, onProduct }: { s: GameStateV2
   const cr = useMemo(() => controlReadout(s), [s, store.version, !!sg.control]);
   const n = Math.max(1, run.length);
   const span = { gridRow: `1 / span ${n}` };
-  const lockOk = !!s.player.safety.techniques['T-LOCK']?.unlocked;
+  const lockOk = !!s.player.safety.items['T-LOCK'];
   const stopTip = () => <TipCard title={<Term id="actOversight">Stop rate</Term>} value={sg.stop ? `${spread(sg.stop)} by act` : '—'} rows={(sg.table?.rows ?? []).filter((r) => r.per !== 'exposure' && r.stopRate > 0).map((r) => ({ label: r.name, value: F.pct(r.stopRate) }))} footer={`${sg.model ?? 'The model'}'s acts on AI staff work: the Stop rate column of Risks.`}>Share of attempts at each act these safeguards stop, together.</TipCard>;
   return (
     <div className="card2 sfs-grid" data-home="staffSafeguards">
