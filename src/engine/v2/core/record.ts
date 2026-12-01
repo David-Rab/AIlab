@@ -8,6 +8,7 @@ import { automationShare } from '../worldfx/readouts';
 import { isProduct } from '../worldfx/marketView';
 import { runwayOf } from '../finance/runway';
 import { ownerFunded } from '../finance/control';
+import { knownLeads } from '../actors/intel';
 import { recordCause, trimCauses } from './causes';
 import { aiStaffSpeedPart, labSpeedRel } from '../production/production';
 import type { EngineSystem, GameStateV2, SeriesV2 } from '../types';
@@ -59,6 +60,8 @@ export function sampleSeries(s: GameStateV2) {
   (S.profit ??= []).push(r3(s.player.deployments.filter(isProduct).reduce((a, d) => a + (d.hist?.profit[d.hist.profit.length - 1] ?? 0), 0)));
   const rw = runwayOf(s);
   (S.net ??= []).push(r3(ownerFunded(s) ? Math.max(0, -rw.parts.funding) - rw.burnQ : -rw.burnQ));
+  // The top strip's LEAD chip: the nearest lab's estimated lead in days; null = no estimate (a gap, never 0).
+  (S.leadNearest ??= []).push(knownLeads(s).reduce<number | null>((m, l) => (m === null || l.est < m ? l.est : m), null));
   S.valuation.push(r3(s.player.finance.valuation));
   S.compute.push(Math.round(s.player.computeOnline));
   S.gdpG.push(r3(s.world.macro.US.g));

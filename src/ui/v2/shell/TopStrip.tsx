@@ -89,6 +89,7 @@ function LeadChip({ s }: { s: GameStateV2 }) {
     <Tip as="div" className="ts-stat" content={() => (
       <TipCard title={<Term id="lead">Lead</Term>} value={`${Math.abs(d)} d ${word} ${nearest.name}`} rows={all.map((r) => ({ label: r.name, value: <span>{Math.round(r.est) >= 0 ? '+' : '−'}{Math.abs(Math.round(r.est))} d <span className="dim">({rng(r)})</span></span>, tone: r.est >= 0 ? 'pos' as const : 'neg' as const }))}>
         Days your newest public model is ahead of each lab's newest (minus = behind): estimates from intel, with a 90% range.
+        <div className="row-i"><span className="dim">Nearest lab, last year</span><Trend s={s} data={s.series.leadNearest} fmt={(v) => `${v >= 0 ? '+' : '−'}${Math.abs(Math.round(v))} d`} w={130} h={24} zero /></div>
       </TipCard>
     )}>
       <div className="ts-click" data-test="lead" onClick={() => store.goto('powers', { anchor: 'leadtrack' })}>

@@ -2467,6 +2467,8 @@ export interface SeriesV2 {
   speed?: number[]; speedAI?: number[];
   /** W8b-3: US work done by AI (automationShare), AI companies' share of US income and robots built a month; weekly, aligned to day from the end. */
   aiWork?: number[]; aiIncome?: number[]; robots?: number[];
+  /** Weekly, aligned to day from the end: the LEAD chip's value, the nearest lab's estimated lead in days; null = no estimate. */
+  leadNearest?: (number | null)[];
 }
 
 export interface TutorialState { act: 1 | 2 | 3 | 4; unlocked: string[]; seen: string[]; }
