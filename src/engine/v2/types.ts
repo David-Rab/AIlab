@@ -2464,14 +2464,14 @@ export interface SeriesV2 {
   misTrue: number[]; misEst: number[];
   /** Weekly, aligned to day from the end: profit from products ($B/yr, the Products strip) and the quarter's net cash flow
    *  ($B per quarter, Finance's net burn / inflow; a division: budget − spend). */
-  profit?: number[]; net?: number[];
+  profit: number[]; net: number[];
   /** UB-2: Research speed (× the leading lab in July 2025, labSpeedRel) and the part of it the lab credits to AI staff
    *  (production.ts aiStaffSpeedPart), weekly; absent on saves before UB-2 (the history starts then). */
   speed?: number[]; speedAI?: number[];
   /** W8b-3: US work done by AI (automationShare), AI companies' share of US income and robots built a month; weekly, aligned to day from the end. */
   aiWork?: number[]; aiIncome?: number[]; robots?: number[];
   /** Weekly, aligned to day from the end: the LEAD chip's value, the nearest lab's estimated lead in days; null = no estimate. */
-  leadNearest?: (number | null)[];
+  leadNearest: (number | null)[];
 }
 
 export interface TutorialState { act: 1 | 2 | 3 | 4; unlocked: string[]; seen: string[]; }
