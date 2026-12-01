@@ -151,8 +151,8 @@ export { productReadouts, previewDeployments, featureView, toolRivalsView, CONVE
 // MK-12: the Products screen's cards, totals strip and edit previews (market redesign).
 export { productCardView, productCards, productsStrip, editDelta, lineupSwapOptions, lineupAddOptions, lineupRemovePreview, stancePreview, addableModels, toolsOn, moneyOf, workDoneOf, BUYER_GROUPS, SELLS_NOTHING } from '../worldfx/marketView';
 export type { ProductCard, ProductsStrip, EditDelta, LineupOption, LineupCardRow, MarketNumbers, MoneyLine, TurnedAwayView, TurnedAwayTo, ToolsView, ToolOnProduct, CertView, BuyerGroupsView } from '../worldfx/marketView';
-export { revenueTrend, customerDrift, limitReason, launchReady, winBack } from '../worldfx/productBoard';
-export type { RevenueTrend, DriftDir, LaunchReady, WinBack } from '../worldfx/productBoard';
+export { customerDrift, limitReason, launchReady, winBack } from '../worldfx/productBoard';
+export type { DriftDir, LaunchReady, WinBack } from '../worldfx/productBoard';
 export { hubVerdicts, leadLanes, LIKELY_Z } from './hubView';
 export type { HubBox, HubId, HubTone, LeadLane } from './hubView';
 export { freeTierVersion, lineupVersions, studentToHold, tokEff, useHourCost } from '../worldfx/serving';

@@ -786,8 +786,9 @@ export interface Deployment {
    *  tier), as far as the serving split serves it, at the model's own FLOP per token. Spare compute is not usage. Misuse
    *  exposure and product incident sites read it (safety/incidents.ts), never servingShare (an allocation only). */
   servedBy?: Record<string, number>;
-  /** Revenue run-rate at each 30-day mark, last 12 (product card chart). */
-  hist?: number[];
+  /** Weekly history of the product ($B/yr; aligned to series.day from the end): revenue, profit (revenue − serving cost) and
+   *  its volume, weekly users (Chat) or work-hours served a year (business). Read by the sparks next to the card's numbers. */
+  hist?: { rev: number[]; profit: number[]; vol: number[] };
 }
 
 // ───────────────────────────── Paradigms (§3.3.5) ─────────────────────────────
@@ -2458,6 +2459,9 @@ export interface SeriesV2 {
   Lmeasured: number[]; U: number[]; M: number[]; cash: number[]; revenue: number[]; valuation: number[];
   compute: number[]; gdpG: number[]; unemp: number[];
   misTrue: number[]; misEst: number[];
+  /** Weekly, aligned to day from the end: profit from products ($B/yr, the Products strip) and the quarter's net cash flow
+   *  ($B per quarter, Finance's net burn / inflow; a division: budget − spend). */
+  profit?: number[]; net?: number[];
   /** UB-2: Research speed (× the leading lab in July 2025, labSpeedRel) and the part of it the lab credits to AI staff
    *  (production.ts aiStaffSpeedPart), weekly; absent on saves before UB-2 (the history starts then). */
   speed?: number[]; speedAI?: number[];

@@ -12,7 +12,7 @@ import { Tip, TipCard as BaseTipCard } from './Tooltip';
 import { fmtNum } from './components';
 import { store, useV2 } from './store';
 
-export { fmtB, fmtNum, fmtPct, fmtMult, fmtSigned, fmtDays, Meter, Bipolar, Spark, Slider, Seg, Toggle, Section, Row, Soon } from './components';
+export { fmtB, fmtNum, fmtPct, fmtMult, fmtSigned, fmtDays, Meter, Bipolar, Slider, Seg, Toggle, Section, Row, Soon } from './components';
 export { Tip } from './Tooltip';
 
 /** TipCard whose string children render [[glossary]] links as nested tooltips. */
@@ -324,10 +324,11 @@ export function CauseBars({ s, k, fmt = (x) => x.toFixed(1), days: d = 30, inver
   );
 }
 /** Tooltip card for a meter (§2.6, DESIGN-SYSTEM §5.1): value, optional breakdown rows, cause bars, levers. */
-export function WhyCard({ s, k, title, value, body, rows, fmt, levers, invert }: { s: GameStateV2; k: string; title: ReactNode; value?: ReactNode; body?: ReactNode; rows?: { label: ReactNode; value: ReactNode; tone?: 'pos' | 'neg' | 'neutral' }[]; fmt?: (x: number) => string; levers?: ReactNode; invert?: boolean }) {
+export function WhyCard({ s, k, title, value, body, rows, fmt, levers, invert, history }: { history?: ReactNode; s: GameStateV2; k: string; title: ReactNode; value?: ReactNode; body?: ReactNode; rows?: { label: ReactNode; value: ReactNode; tone?: 'pos' | 'neg' | 'neutral' }[]; fmt?: (x: number) => string; levers?: ReactNode; invert?: boolean }) {
   return (
     <TipCard title={title} value={value} rows={rows}>
       {body && <div className="why-body">{typeof body === 'string' ? <Rich text={body} /> : body}</div>}
+      {history && <div className="tip-sec"><div className="tip-cap">Last year</div>{history}</div>}
       <div className="tip-sec"><div className="tip-cap">Why it moved · 30 d</div><CauseBars s={s} k={k} fmt={fmt} invert={invert} /></div>
       {levers && <div className="tip-sec"><div className="tip-cap">Levers</div><div className="btn-row wrap">{levers}</div></div>}
     </TipCard>

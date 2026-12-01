@@ -19,7 +19,8 @@ import type { GameStateV2 } from '../types';
 // 130: hours, one serving queue and per-market work (design/MARKET-V4.md "Serving"): SectorState.Am, customer stocks per
 // buyer market (fx.cust `<sector>:<market>`), fx.servedRev (fx.spillRev, fx.cutRev and fx.secReach gone).
 // 131: hours, each market's AI work by level (design/MARKET-V4.md "Demand"): SectorState.cohorts replaces SectorState.Am.
-export const SCHEMA_REV = 131;
+// 132: pt-t10, weekly history of the money: series.profit, series.net and each product's hist (revenue, profit, volume).
+export const SCHEMA_REV = 132;
 /** The oldest save that loads: a save below it is refused. */
 export const MIN_SCHEMA_REV = SCHEMA_REV;
 /** What the player is told when a save is older than MIN_SCHEMA_REV. */

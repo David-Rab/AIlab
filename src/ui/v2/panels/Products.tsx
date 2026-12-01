@@ -32,7 +32,7 @@ import type {
 } from '../../../engine/v2';
 import { store, useV2 } from '../store';
 import { ActBtn, Limit, Rich, Term, Tip, TipCard, type Params } from '../ui';
-import { PanelHead, Ref } from '../kit';
+import { PanelHead, Ref, Trend } from '../kit';
 import * as F from '../fmt';
 import { ICON } from '../icons';
 import './products.css';
@@ -126,7 +126,7 @@ export function Products({ s }: { s: GameStateV2 }) {
           {held > 0 && <Ref id="charterHolds" to={{ panel: 'finance', tab: 'owners', anchor: 'board' }}><Lock size={11} /> Safety committee holds {held} model{held > 1 ? 's' : ''}</Ref>}
           <Policies s={s} live={live} />
         </span>} />
-      <Strip strip={strip} cards={cards} />
+      <Strip s={s} strip={strip} cards={cards} />
       <div className="prd-cards">
         {PRODUCT_ORDER.map((ch) => {
           const c = cards.find((x) => x.channel === ch);
@@ -189,7 +189,7 @@ function Policies({ s, live }: { s: GameStateV2; live: Deployment[] }) {
 }
 
 // ───────── L1 #1: the totals strip ─────────
-function Strip({ strip, cards }: { strip: ProductsStrip; cards: ProductCard[] }) {
+function Strip({ s, strip, cards }: { s: GameStateV2; strip: ProductsStrip; cards: ProductCard[] }) {
   const m = strip.money;
   const cp = strip.compute;
   const b = strip.business;
@@ -222,7 +222,8 @@ function Strip({ strip, cards }: { strip: ProductsStrip; cards: ProductCard[] })
     <section className="card2 mk-strip" data-test="prod-strip">
       <div className="blk" data-home="productProfit">
         <div className="cap"><Term id="profit">Profit</Term> from products</div>
-        <Tip content={profitTip}><div className="big" data-test="prod-profit-total">{F.money(m.profit)}<span className="u">/yr</span></div></Tip>
+        <div className="row-i"><Tip content={profitTip}><div className="big" data-test="prod-profit-total">{F.money(m.profit)}<span className="u">/yr</span></div></Tip>
+          <Trend s={s} data={s.series.profit} fmt={(v) => F.money(v, { perYear: true })} w={110} h={26} /></div>
         <Tip content={profitTip}><div className="t3 sm">revenue <b className="n t2">{F.money(m.revenue)}</b> − <Term id="runCost">serving cost</Term> <b className="n t2">{F.money(m.servingCost)}</b></div></Tip>
       </div>
       <div className="blk" data-home="productServing">
@@ -281,14 +282,15 @@ function PCard({ s, d, c, base, scale, pop, toggle }: { s: GameStateV2; d: Deplo
       <div className="pf">
         <div className="row-i"><span className="cap"><Term id="profit">Profit</Term></span><span className="sp" />
           <Tip content={moneyTip}><span className="t3 sm"><Term id="profitMargin">margin</Term> <b className="n t2" data-test={`prod-margin.${d.id}`}>{F.pct(m.margin)}</b></span></Tip></div>
-        <Tip as="div" content={moneyTip}><div className={`pbig ${m.profit < 0 ? 'neg' : ''}`} data-test={`prod-profit.${d.id}`}>{F.money(m.profit)}<span className="u">/yr</span></div></Tip>
+        <div className="row-i"><Tip as="div" content={moneyTip}><div className={`pbig ${m.profit < 0 ? 'neg' : ''}`} data-test={`prod-profit.${d.id}`}>{F.money(m.profit)}<span className="u">/yr</span></div></Tip>
+          <Trend s={s} data={d.hist?.profit} fmt={(v) => F.money(v, { perYear: true })} w={90} h={26} /></div>
         <Tip as="div" content={moneyTip}>
           <div className="rbar"><i className="pr" style={{ width: `${w(m.profit)}%` }} /><i className="co" style={{ left: `${w(m.profit)}%`, width: `${Math.min(100 - w(m.profit), w(m.servingCost))}%` }} /></div>
           <div className="rlbl"><span><i className="sw pr" />revenue <b className="n t2">{F.money(m.revenue)}</b></span><span><i className="sw co" /><Term id="runCost">serving cost</Term> <b className="n t2">{F.money(m.servingCost)}</b></span></div>
         </Tip>
       </div>
 
-      <Tiles c={c} />
+      <Tiles s={s} d={d} c={c} />
       <ServingSec c={c} />
       <StanceSwitch s={s} d={d} base={base} />
       <LineupSec c={c} pop={pop} toggle={toggle} />
@@ -303,13 +305,13 @@ function PCard({ s, d, c, base, scale, pop, toggle }: { s: GameStateV2; d: Deplo
 }
 
 /** Users (Chat) or Work sold (business), and the price. */
-function Tiles({ c }: { c: ProductCard }) {
+function Tiles({ s, d, c }: { s: GameStateV2; d: Deployment; c: ProductCard }) {
   if (c.chat) {
     const ch = c.chat;
     return (
       <div className="kv3">
         <Tip as="div" content={() => <TipCard title={<Term id="weeklyReach">Users</Term>} value={F.count(ch.users)} rows={[{ label: 'Weekly users', value: F.count(ch.users) }, { label: <Term id="paidShare">Paying users</Term>, value: `${F.count(ch.paying)} · ${F.pct(ch.users > 0 ? ch.paying / ch.users : 0, 1)}` }]}>People who use Chat at least once a week; most are on the free plan. Paying users bring its revenue.</TipCard>}>
-          <div className="k">Users</div><div className="v" data-test={`prod-users.${c.id}`}>{F.count(ch.users)}</div><div className="s">weekly users · {F.count(ch.paying)} pay</div>
+          <div className="k">Users</div><div className="row-i"><div className="v" data-test={`prod-users.${c.id}`}>{F.count(ch.users)}</div><Trend s={s} data={d.hist?.vol} fmt={(v) => `${F.count(v)} users`} w={70} h={22} /></div><div className="s">weekly users · {F.count(ch.paying)} pay</div>
         </Tip>
         <Tip as="div" content={() => <TipCard title={<Term id="hourPrice">Plan price</Term>} value={`${usd(ch.price)} a month`} rows={[{ label: <Term id="goingPrice">Other apps' price</Term>, value: `${usd(ch.going)} a month` }, { label: <Term id="wtp">What people pay at most</Term>, value: `${usd(ch.cap)} a month` }]}>{`A flat monthly price: the going rate (what the other labs pay to serve a subscriber's month, marked up), never above what people pay for a plan (${usd(CONSUMER_MKT.wtpMonth)} a month) and never below your own cost of a month.`}</TipCard>}>
           <div className="k">Price</div><div className="v" data-test={`prod-price.${c.id}`}>{usd(ch.price)}</div><div className="s">per month{ch.atCap ? ' · at the cap' : ''}</div>
@@ -332,7 +334,7 @@ function Tiles({ c }: { c: ProductCard }) {
   return (
     <div className="kv3">
       <Tip as="div" content={() => <TipCard title={<Term id="productWork">Work done</Term>} value={`${F.count(wk.hours)} work-hours a year`}>{'Work-hours a year its buyers get done with it and pay for, served: labour-equivalent hours of work, however many of their own hours they spent directing it ([[workLeverage|work per hour using AI]]). Business buys nothing else, so this is the one quantity counted here.'}</TipCard>}>
-        <div className="k">Work done</div><div className="v" data-test={`prod-hours.${c.id}`}>{F.count(wk.hours)}</div><div className="s">work-hours a year, served</div>
+        <div className="k">Work done</div><div className="row-i"><div className="v" data-test={`prod-hours.${c.id}`}>{F.count(wk.hours)}</div><Trend s={s} data={d.hist?.vol} fmt={(v) => `${F.count(v)} work-h`} w={70} h={22} /></div><div className="s">work-hours a year, served</div>
       </Tip>
       <Tip as="div" content={() => <TipCard title={<Term id="hourPrice">Price per work-hour</Term>} value={`${usd(wk.avgPrice)}/work-h`} rows={[
         ...wk.perModel.map((x) => ({ label: x.name, value: `${usd(x.price)}/work-h` })),
