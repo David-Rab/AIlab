@@ -15,6 +15,7 @@ import { FINDINGS, FINDING_BY_ID, type FindingDef } from '../../../data/v2/findi
 import { OOM_PER_HALVING } from '../../../data/v2/oversight';
 import { TECHNIQUES, TECHNIQUE_BY_ID } from '../../../data/v2/techniques';
 import { PROJECT_BY_ID, TREE, type TreeNodeDef } from '../../../data/v2/tree';
+import { markRead, safetyInputs } from './inputs';
 import { MAX_DROPS } from '../../../data/v2/research';
 import { UMODE_BY_ID, UMODES } from '../../../data/v2/umodes';
 import { CHINA_ID, internalVersion } from '../models/labs';
@@ -441,20 +442,19 @@ function nodeGaveUp(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, teamMonths: 
   record(s, ctx, agenda, nextId(s, `${agenda}-DEAD`), 'DEAD', 'DEAD', `${n.name}: the team gave up after ${MAX_DROPS} weak candidates`, n.id, exp0);
 }
 
-/** Until R5a / R9 (SPEC-RESEARCH §2.6, interface I5): safety's daily step reads research's finished-results outbox through
- *  today's findings path and clears it. A node's result is its own finding or tool (nodeTestResult); a follow-up's result
- *  is the line's next finding (fireFinding); a give-up is a dead end. */
+/** Until R5a / R9 (SPEC-RESEARCH §2.6, interface I5): safety's daily step reads the new entries of research's finished-results
+ *  log (its cursor, safety/inputs.ts) through today's findings path. A node's result is its own finding or tool
+ *  (nodeTestResult); a follow-up's result is the line's next finding (fireFinding); a give-up is a dead end. */
 export function adoptFinishedResults(s: GameStateV2, ctx: SystemCtx): void {
-  const box = s.player.research.finished;
-  if (!box?.length) return;
-  for (const r of box) {
+  const inp = safetyInputs(s);
+  for (const r of inp.newFinished) {
     const n = PROJECT_BY_ID[r.node];
     if (!n) continue;
     if (r.outcome === 'gaveUp') nodeGaveUp(s, ctx, n, r.teamMonths);
     else if (r.kind === 'version') fireFinding(s, ctx, r.programme, n.id);
     else nodeTestResult(s, ctx, n);
   }
-  s.player.research.finished = [];
+  markRead(s, inp, 'finished');
 }
 
 /**

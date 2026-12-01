@@ -1,5 +1,5 @@
 // GUARDS: safety projects on the research lifecycle (R3, design/safety/SPEC-RESEARCH.md §2.1–2.3, §2.6): T₁ pacing of a
-// clean pass, the per-project draw's mean, taste's effect on drops and adopted truth, the finished-results outbox; E1 inputs
+// clean pass, the per-project draw's mean, taste's effect on drops and adopted truth, the finished-results log; E1 inputs
 // (engineers, compute, capacity) and E2 AI labour from the SAF_* work types; sabotage weight. Cost: no game ticks; one
 // newGame per seed (cloned per case), projects stepped day by day on a few constructed cases, quadrature and forced-reading
 // grids for the expectations (no seed sweeps), 4x1200 finding draws. About 15 CPU-s. Tier: quick.
@@ -97,17 +97,18 @@ function strong(s: GameStateV2, dg = 6) {
 }
 
 /** Run a safety project day by day (its lifecycle only, models/research.ts safResearchDay, at the inputs the safety side
- *  gathers) and return the days of its first `n` finished results (outbox records), the outbox records themselves. */
-function results(s: GameStateV2, id: string, n: number, maxDays = 4000, onResult?: (r: FinishedSafetyResult) => void): number[] {
+ *  gathers) and return the days of its first `n` finished results (entries of research's finished-results log). */
+function results(s: GameStateV2, id: string, n: number, maxDays = 4000): number[] {
   s.player.tree[id] ??= { status: 'researching', progress: 0, attempts: 1 };
   const ctx = makeCtx(s);
   const out: number[] = [];
+  let seen = s.player.research.finished.length;
   for (let d = 1; d <= maxDays && out.length < n; d++) {
     resetSafAllocation(s);
     const a = safAllocation(s);
     safResearchDay(s, ctx, [id], (x) => safProjectInputs(s, x, a));
-    for (const r of s.player.research.finished ?? []) if (r.outcome === 'result') { out.push(d); onResult?.(r); }
-    s.player.research.finished = [];
+    for (const r of s.player.research.finished.slice(seen)) if (r.outcome === 'result') out.push(d);
+    seen = s.player.research.finished.length;
   }
   return out;
 }
@@ -134,16 +135,17 @@ const programme = (n: TreeNodeDef) => PROGRAMMES.find((p) => p.id === n.agenda) 
 const refInputs = (n: TreeNodeDef) => ({
   sci: { cap: SERIOUS_CAP, q: 1 }, mIdeas: 1, kLine: 1, re: SAF_RE_ASK * HEADS_PER_LABOUR_UNIT, flop: programme(n).computeNeed * C_UNIT_FLOP_PER_DAY,
 });
-/** Step one safety project at reference inputs until its first outbox record (a result or a give-up). */
+/** Step one safety project at reference inputs until its first finished-results log entry (a result or a give-up). */
 function refRun(s: GameStateV2, n: TreeNodeDef, maxDays = 3000): { days: number; rec?: FinishedSafetyResult; drops: number } {
   s.player.tree[n.id] = { status: 'researching', progress: 0, attempts: 1 };
   s.player.research.finished = [];
+  s.player.safety.cursors.finished = 0;
   const ctx = makeCtx(s);
   let drops = 0;
   for (let d = 1; d <= maxDays; d++) {
     safResearchDay(s, ctx, [n.id], () => refInputs(n));
     drops = Math.max(drops, s.player.tree[n.id].cap?.drops ?? 0);
-    const rec = s.player.research.finished?.[0];
+    const rec = s.player.research.finished[0];
     if (rec) return { days: d, rec, drops };
   }
   return { days: Infinity, drops };
@@ -256,25 +258,26 @@ function cleanCase(n: TreeNodeDef): { s: GameStateV2; days: number; seed: number
     `drops ${q1.drops.toFixed(3)} → ${q2.drops.toFixed(3)}; adopted truth ${q1.truth.toFixed(3)} → ${q2.truth.toFixed(3)} (pub ${pub0.toFixed(3)}); adopted ${(q1.adopted * 100).toFixed(0)}% → ${(q2.adopted * 100).toFixed(0)}%`);
 }
 {
-  // (d) A finished result lands in the outbox exactly once: a clean T-DECEPT pass files one record; 60 more days add none
-  //     (the node is known); safety's step adopts it (the technique, one finding) and clears the outbox; a second step
-  //     adopts nothing.
+  // (d) A finished result lands in the finished-results log exactly once: a clean T-DECEPT pass logs one entry; 60 more
+  //     days add none (the node is known); safety's step adopts it (the technique, one finding) and moves its cursor past
+  //     it; a second step adopts nothing.
   const n = PROJECT_BY_ID['T-DECEPT'];
   const c = cleanCase(n) as { s: GameStateV2; days: number };
   const s = structuredClone(c.s);
   s.player.tree[n.id] = { status: 'researching', progress: 0, attempts: 1 };
   s.player.research.finished = [];
+  s.player.safety.cursors.finished = 0;
   const ctx = makeCtx(s);
   for (let d = 0; d < c.days + 60; d++) safResearchDay(s, ctx, [n.id], () => refInputs(n));
-  const recs = (s.player.research.finished ?? []).filter((r) => r.node === n.id);
+  const recs = s.player.research.finished.filter((r) => r.node === n.id);
   const f0 = s.player.safety.findings.length;
   adoptFinishedResults(s, ctx);
   const f1 = s.player.safety.findings.length;
-  const box1 = s.player.research.finished?.length ?? 0;
+  const cur = s.player.safety.cursors.finished;
   adoptFinishedResults(s, ctx);
-  check(recs.length === 1 && recs[0].kind === 'instrument' && recs[0].item === 'T-DECEPT' && s.player.tree[n.id].status === 'known' && f1 === f0 + 1 && box1 === 0 && s.player.safety.findings.length === f1 && !!s.player.safety.techniques['T-DECEPT']?.unlocked,
-    '(d) R3 a finished result lands in the outbox exactly once; safety adopts it once and clears the outbox',
-    `${recs.length} record(s): est ${recs[0]?.est.toFixed(3)} ± ${recs[0]?.estSd.toFixed(3)}, truth ${recs[0]?.truth.toFixed(3)}; findings ${f0} → ${f1}; outbox after ${box1}`);
+  check(recs.length === 1 && recs[0].kind === 'instrument' && recs[0].item === 'T-DECEPT' && s.player.tree[n.id].status === 'known' && f1 === f0 + 1 && cur === s.player.research.finished.length && s.player.safety.findings.length === f1 && !!s.player.safety.techniques['T-DECEPT']?.unlocked,
+    '(d) R3 a finished result lands in the finished-results log exactly once; safety adopts it once (its cursor moves past it)',
+    `${recs.length} record(s): est ${recs[0]?.est.toFixed(3)} ± ${recs[0]?.estSd.toFixed(3)}, truth ${recs[0]?.truth.toFixed(3)}; findings ${f0} → ${f1}; cursor ${cur}`);
 }
 
 // ───────────────────────────── 2. engineers and compute speed the experiments ─────────────────────────────
@@ -494,9 +497,9 @@ function aiLab(ag: AgendaId, o: { t: number; pkg?: number; dg?: number; seed?: n
 {
   const { s, id } = lab('AG18');
   untilTest(s, id);
-  s.player.research.finished = [{ id: 'x', node: id, programme: 'AG18', kind: 'version', outcome: 'result', est: 1, estSd: 0, truth: 1, odds: 1, teamMonths: 2, day: 1 }];
+  s.player.research.finished = [{ id: 1, node: id, programme: 'AG18', kind: 'version', outcome: 'result', est: 1, estSd: 0, truth: 1, odds: 1, teamMonths: 2, day: 1 }];
   const back = deserialize(serialize(s));
-  check(!!s.player.tree[id].cap?.test && JSON.stringify(back.player.tree[id].cap) === JSON.stringify(s.player.tree[id].cap) && JSON.stringify(back.player.research.finished) === JSON.stringify(s.player.research.finished), 'R3 a safety project in its test and the outbox round-trip through save');
+  check(!!s.player.tree[id].cap?.test && JSON.stringify(back.player.tree[id].cap) === JSON.stringify(s.player.tree[id].cap) && JSON.stringify(back.player.research.finished) === JSON.stringify(s.player.research.finished), 'R3 a safety project in its test and the finished-results log round-trip through save');
 }
 
 finish('safetyresearch');

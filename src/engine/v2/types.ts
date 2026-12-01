@@ -406,7 +406,25 @@ export interface ModelsState {
   evals: EvalTask[];
   /** Model v3 D7: eval work done so far (readout): suites finished, research-engineer and engineer team-weeks, H100e-days. */
   evalSpent: { suites: number; reTW: number; engTW: number; h100eDays: number };
+  /** Append-only logs safety reads through its cursors (`SafetyDept.cursors`; SPEC-HARM §2.11): runs that made a base or
+   *  version, and evaluation suites that finished. Entry ids count up from 1 in each list. */
+  finishedRuns: FinishedRun[];
+  finishedEvals: FinishedEval[];
 }
+
+/** One finished run in the log (models/runs.ts appends it when the run's result exists). */
+export interface FinishedRun {
+  id: number; day: Day; runId: string; kind: RunKind;
+  /** The version (or, for a pretraining run, the base) the run made. */
+  resultId: string;
+  /** The base the run started from (post, continue, distill) and the teacher in the loop (IDA, distill). */
+  baseId?: string; teacherVersionId?: string;
+}
+/** One finished evaluation suite in the log (models/benchmarks.ts runEvalSuite appends it). */
+export interface FinishedEval { id: number; day: Day; versionId: string; depth: EvalDepth; by: 'self' | 'evalGov' | 'evalIndep' }
+/** One adopted capability result in the log (models/research.ts completeAdoption appends it): its size in OOM
+ *  (`oom` 0 for a result that moves no stack). */
+export interface AdoptedResult { id: number; day: Day; project: string; buildId: string; oom: number; stack: boolean }
 
 /** Model v3 D7: depth of an eval suite (rollouts per benchmark: noise, elicitation, cost; data/v2/evals.ts). */
 export type EvalDepth = 'basic' | 'full' | 'deep';
@@ -998,9 +1016,11 @@ export interface ResearchState {
   dataFx?: { synQMax?: number; worthOom?: number };
   /** Last adopted ideas (newest last, ≤ 30) for the readout. */
   adopted: AdoptedIdea[];
-  /** Safety rework R3 (SPEC-RESEARCH §2.6, interface I5): the finished-results outbox. Research appends one record per
-   *  finished safety project (a result or a give-up); safety's daily step adopts from it and clears it. */
-  finished?: FinishedSafetyResult[];
+  /** Append-only log of adopted capability results (safety reads it through `SafetyDept.cursors.adopted`). */
+  adoptedResults: AdoptedResult[];
+  /** Safety rework R3 (SPEC-RESEARCH §2.6, interface I5): append-only log of finished safety projects (a result or a
+   *  give-up); safety reads it through `SafetyDept.cursors.finished` and adopts from it (SPEC-HARM §2.11). */
+  finished: FinishedSafetyResult[];
   /** Weekly samples of the stacks' G-equivalent total (OOM over the start) and ideas adopted (the recent rate). */
   hist: { day: Day; g: number; n: number }[];
   /** Software progress (OOM/day, 14-day average): the daily change of the lab's research recipe G (stacks.ts researchG:
@@ -1082,6 +1102,8 @@ export interface SafetyFramework {
 }
 
 export interface SafetyDept {
+  /** Last entry id read of each owner's append-only log (SPEC-HARM §2.11): safety never edits the logs. */
+  cursors: { runs: number; evals: number; adopted: number; finished: number };
   /** Per-version alignment state (true traits, masks, remaining U-modes, the player's beliefs), keyed by version id. */
   models: Record<string, ModelAlign>;
   agendas: Record<AgendaId, AgendaState>;
@@ -1235,13 +1257,13 @@ export interface TechniqueState {
 /** What a safety project produces (SPEC-RESEARCH §2.1): an instrument, a method, a safeguard upgrade, an unlock, or (a
  *  programme's follow-up, until R4's version projects) the programme's next result. */
 export type SafetyOutputKind = 'instrument' | 'method' | 'safeguard' | 'unlock' | 'version';
-/** One finished safety project in research's outbox (R3). `est` / `estSd` are the lab's estimate from the frontier test, in
+/** One finished safety project in research's finished-results log (R3). `est` / `estSd` are the lab's estimate from the frontier test, in
  *  the output kind's unit (0–1 reliability, strength relative to the published effect, stop rate; 1 = works for an
  *  unlock or a version); `truth` is the adopted candidate's hidden effect in the same unit, unclamped (engine only, like
  *  the stacks' true effects; adoption clamps 0–1 units). A give-up carries the team-months the attempt used. */
 export interface FinishedSafetyResult {
-  /** Unique per finished attempt or generation: node:attempt:generation. */
-  id: string;
+  /** Log entry id (counts up from 1). */
+  id: number;
   node: string;
   programme: ProgrammeId;
   kind: SafetyOutputKind;
@@ -1396,6 +1418,15 @@ export interface SecurityState {
 
 // ───────────────────────────── Player lab ─────────────────────────────
 
+/** One AI staff job as departments published it for the day: the model on it, its compute and copies, the humans and AI
+ *  team-equivalents, the AI's share of the work and the effective labour (departments/workfit.ts LabourOf), with the
+ *  model's task horizon (h50, minutes) on this work type. */
+export interface StaffLane {
+  versionId?: string; h100e: number; copies: number; H: number; AI: number; A: number; t: number; L: number; m: number; h50: number;
+}
+export type StaffLaneSlot = 'SWE' | 'EXP' | 'IDEAS' | 'SAF_EXP' | 'SAF_IDEAS';
+export interface StaffLanes { day: Day; lanes: Record<StaffLaneSlot, StaffLane> }
+
 export interface PlayerLab extends LabCore {
   kind: 'player';
   /** Day each action was last used, by action id (cooldowns; core/actionDef.ts). */
@@ -1408,6 +1439,9 @@ export interface PlayerLab extends LabCore {
   orders: ChipOrder[];
   cloud: CloudContract[];
   safety: SafetyDept;
+  /** The AI staff lanes, published once a day by departments (departments/staffLanes.ts) for the readers that must not
+   *  call departments (safety reads them through its inputs snapshot; SPEC-HARM §2.11). */
+  staffLanes: StaffLanes;
   /** Teams by role (STRUCTURE §4.1, R3). `staff.cap/saf` are derived from their heads. The stars the lab employs
    *  are `s.labour.stars` with employer 'player' (LABOUR-ROUND §6). */
   teams: Team[];

@@ -22,7 +22,7 @@ import { completeAdoption, freshCap, isCapProject, newCandidate, stagesOf } from
 import { latestBaseFlop } from '../../src/engine/v2/models/stacks';
 import { safetyAgentVersion } from '../../src/engine/v2/safety/agents';
 import {
-  believedResultThreat, covertDanger, covertDraw, covertOutcome, covertRecord, dayTerms, fleetCovertTerms, itemTerms, lineThreat, rdParts, rollFleetCovert, safetySabotage,
+  believedResultThreat, covertDanger, readAdoptedResults, covertDraw, covertOutcome, covertRecord, dayTerms, fleetCovertTerms, itemTerms, lineThreat, rdParts, rollFleetCovert, safetySabotage,
   safetySandbag, steerS4, steerSuccessor, steeredShare, steerTerms,
 } from '../../src/engine/v2/safety/covert';
 import { fireFinding } from '../../src/engine/v2/safety/findings';
@@ -248,6 +248,7 @@ const f3 = (x: number) => x.toFixed(3);
     s.player.tree[n.id] = { status: 'researching', progress: 1, cap: { ...st, stage: 'adopting', result: { c, xTest: 0.05, sHat: 0, fTest, est: 0.05, estSd: 0.01, day: s.time.day, buildId } } };
     const before = steeredShare(s) * flagNum(s, 'covert.STEER.oom');
     completeAdoption(s, ctx, n.id, buildId, () => {});
+    readAdoptedResults(s, ctx); // safety rolls the steering on the adopted-results log (the day's framework step)
     const a = s.player.research.adopted[s.player.research.adopted.length - 1];
     return { eff: a.eff, est: a.est, steered: steeredShare(s) * flagNum(s, 'covert.STEER.oom') > before + 1e-12 };
   };

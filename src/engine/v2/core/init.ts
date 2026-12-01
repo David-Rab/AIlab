@@ -44,6 +44,7 @@ import { computeProduction } from '../production/production';
 import { portfolioU, startPortfolio } from '../production/data';
 import { startExpertAssets } from '../models/suites';
 import { startSuites } from './traitInputs';
+import { emptyStaffLanes } from '../departments/staffLanes';
 import { initialSafetyDept } from '../safety/agendas';
 import { frameworkHighL } from '../../../data/v2/framework';
 import { initialSecurity } from '../security/security';
@@ -233,6 +234,9 @@ function buildPlayer(rng: Rng, s: Pick<GameStateV2, 'setup' | 'hidden'>, startDa
       runs: def.imported ? [] : [startRun(w, k, sm.flop, Lg, domains)],
       nextName: 1,
       evals: [],
+      finishedRuns: [],
+      // The start versions' suites (day -20) are in the log, so safety reads them like any other suite.
+      finishedEvals: [V0, ...minis].map((v, i) => ({ id: i + 1, day: -20, versionId: v.id, depth: 'full' as const, by: 'self' as const })),
       evalSpent: { suites: 0, reTW: 0, engTW: 0, h100eDays: 0 },
     },
     deployments,
@@ -246,6 +250,7 @@ function buildPlayer(rng: Rng, s: Pick<GameStateV2, 'setup' | 'hidden'>, startDa
     orders: compute ? [] : initialOrders(),
     cloud: compute ? compute.cloud : initialCloud(startDate),
     safety,
+    staffLanes: emptyStaffLanes(),
     teams: roster.teams,
     hiring: roster.hiring,
     pay: { ...W0 }, // LABOUR-ROUND §4.1: the lab starts paying the market wage

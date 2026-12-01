@@ -1,5 +1,5 @@
 // Safety projects' inputs and the safety needs list (RD-R02b; SPEC-RESEARCH §2.3, §2.5). Owner: WS2. Since R3 the projects
-// run the research lifecycle in models/research.ts (candidates, small test, frontier test, the finished-results outbox);
+// run the research lifecycle in models/research.ts (candidates, small test, frontier test, the finished-results log);
 // this file gathers each project's inputs on the safety side (safProjectInputs: the science teams' capacity and taste, the
 // safety AI labour multipliers, the engineers and compute the needs list gives the project) and prices the readouts (ETA,
 // cycle) with research's pure rate functions (safetyRates, safetyEta).

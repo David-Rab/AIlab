@@ -12,7 +12,7 @@
 //  - Safety nodes (a node with a programme; SPEC-RESEARCH R3): the research lifecycle of models/research.ts
 //    (safResearchDay) at inputs gathered on the safety side (safety/lineProjects.ts safProjectInputs: science taste, AI
 //    labour, the engineers and compute of the safety needs list). A finished project or a give-up goes to research's
-//    finished-results outbox; safety's daily step adopts it. When a node becomes known its teams move on to the line's
+//    finished-results log; safety's daily step adopts it. When a node becomes known its teams move on to the line's
 //    next open node, else the line's follow-up project.
 // Product-feature nodes wait for live products (R6).
 import { AG17_MIN_L, SERIOUS_CAP } from '../../../data/v2/agendas';
@@ -90,11 +90,11 @@ export function assignCapNow(s: GameStateV2) {
 /** Model v3 V2 research fields (stacks from initialStacks; the start lag is applied by core/init). The software-rate
  *  readout (gRate) starts unset and warms up over its 14-day average (RD-L03: no seed; no lead reader reads it, the
  *  pace readers use frontierGPerYear). */
-export function initialCapResearch(): Pick<ResearchState, 'want' | 'wantAuto' | 'risk' | 're' | 'safRe' | 'stacks' | 'diffused' | 'adopted' | 'hist' | 'domainG'> {
+export function initialCapResearch(): Pick<ResearchState, 'want' | 'wantAuto' | 'risk' | 're' | 'safRe' | 'stacks' | 'diffused' | 'adopted' | 'adoptedResults' | 'finished' | 'hist' | 'domainG'> {
   return {
     want: {}, wantAuto: [], risk: 'balanced', re: { order: [...DEFAULT_RE_ALLOC.order], max: { ...DEFAULT_RE_ALLOC.max }, share: { ...DEFAULT_RE_ALLOC.share } },
     safRe: { order: [...DEFAULT_SAF_RE_ALLOC.order], max: {}, share: {} },
-    stacks: initialStacks(0), diffused: 0, adopted: [], hist: [], domainG: {},
+    stacks: initialStacks(0), diffused: 0, adopted: [], adoptedResults: [], finished: [], hist: [], domainG: {},
   };
 }
 

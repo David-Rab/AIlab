@@ -36,7 +36,8 @@
 // months of work at reference inputs (T₁ split by SAF_STAGES: a clean pass at reference inputs takes T₁); their rates
 // (safetyRates) come from inputs the wiring passes (safety's science taste, AI labour, engineers and compute per project:
 // research does not call safety). The frontier test reads the effect itself (it is defined on the model it is built on).
-// A finished project goes to the finished-results outbox (research.finished) for safety's daily step; a give-up too, and
+// A finished project goes to the finished-results log (research.finished, append-only; safety reads it through its
+// cursor); a give-up too, and
 // the project retries at once as speculative (until R4's programme order).
 // Lines repeat. Each line is a pool with returns r (V3 notes, derivation 1): the result that brings research input q (its
 // team's taste × the ideas it batches) to a pool at state R has prior mean r_l·log₁₀((R + q)/R), so the line's stack is
@@ -73,7 +74,6 @@ import { PARADIGM_BY_ID } from './paradigms';
 import { evalM, evalStaffToday, evalsDay } from './evals';
 import { addBelief, addIdea, diffusedLift, latestBaseFlop, researchG, STACK_KEYS, trainNow, stacksGEquiv } from './stacks';
 import { lentTrainingH100e } from './runs';
-import { steerAdoption } from '../safety/covert';
 
 const node = (id: string): TreeNodeDef | undefined => PROJECT_BY_ID[id];
 
@@ -974,7 +974,7 @@ export function completeAdoption(s: GameStateV2, ctx: SystemCtx, id: string, bui
   const xTest = at.xTest;
   // Model v3 E7: the models doing the lab's R&D may steer the build toward their own ends (safety/covert.ts STEER): the
   // full effect still lands; an uncaught act adds hidden CoT pressure to later runs. Nothing the lab sees changes.
-  if (eff?.stack || eff?.domains) steerAdoption(s, ctx, `${id}:${buildId}`, eff.stack ? xTest : 0);
+  if (eff?.stack || eff?.domains) res.adoptedResults.push({ id: res.adoptedResults.length + 1, day: s.time.day, project: id, buildId, oom: eff.stack ? xTest : 0, stack: !!eff.stack });
   let realised = 0;
   if (eff?.stack) {
     // RD-B17: a batch counts its b ideas; the second stack an idea also moves adds no idea.
@@ -1341,23 +1341,25 @@ function finishUnlock(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, st: CapPro
   queueAdoption(n, st, queueBuild);
 }
 
-/** The outbox record of a safety project's attempt (SPEC-RESEARCH §2.6, interface I5). */
-function outboxRecord(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, st: CapProjectState, outcome: FinishedSafetyResult['outcome'], r: Pick<FinishedSafetyResult, 'est' | 'estSd' | 'truth'>): FinishedSafetyResult {
+/** Append a safety project's finished attempt to the finished-results log (SPEC-RESEARCH §2.6, interface I5; append-only,
+ *  safety reads it through its cursor). */
+function logFinished(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, st: CapProjectState, outcome: FinishedSafetyResult['outcome'], r: Pick<FinishedSafetyResult, 'est' | 'estSd' | 'truth'>): void {
+  const log = s.player.research.finished;
   const ts = s.player.tree[n.id];
   const o = n.output;
   const spec = st.spec ?? 0;
-  return {
-    id: `${n.id}:${spec}:${outcome === 'gaveUp' ? 'gaveUp' : st.gen}`, node: n.id, programme: programmeOf(n).id, kind: safetyKind(n),
+  log.push({
+    id: log.length + 1, node: n.id, programme: programmeOf(n).id, kind: safetyKind(n),
     ...(o && o.kind !== 'unlock' && !n.followUp ? { item: o.item } : {}), ...(o?.kind === 'unlock' ? { unlocks: o.unlocks } : {}),
     outcome, ...r, odds: attemptOdds(n, spec), teamMonths: Math.round((ts?.tm ?? 0) * 100) / 100, day: ctx.day,
-  };
+  });
 }
 
-/** A safety project's frontier test (or an unlock's test) passed: the result goes to the finished-results outbox (safety's
+/** A safety project's frontier test (or an unlock's test) passed: the result goes to the finished-results log (safety's
  *  daily step adopts it). A node is known; a follow-up starts its next generation. Returns true if the project can keep
  *  testing today (a follow-up). */
 function fileSafetyResult(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, st: CapProjectState, r: Pick<FinishedSafetyResult, 'est' | 'estSd' | 'truth'>): boolean {
-  (s.player.research.finished ??= []).push(outboxRecord(s, ctx, n, st, 'result', r));
+  logFinished(s, ctx, n, st, 'result', r);
   const ts = s.player.tree[n.id];
   ts.tm = 0;
   delete st.test;
@@ -1374,10 +1376,10 @@ function fileSafetyResult(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, st: Ca
   return false;
 }
 
-/** A safety project gave up after MAX_DROPS weak candidates: the give-up goes to the outbox (safety records the dead end)
+/** A safety project gave up after MAX_DROPS weak candidates: the give-up goes to the log (safety records the dead end)
  *  and, until R4's programme order, the project retries at once as speculative (odds × ½, a lower and wider prior). */
 function safetyGaveUp(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, st: CapProjectState): void {
-  (s.player.research.finished ??= []).push(outboxRecord(s, ctx, n, st, 'gaveUp', { est: 0, estSd: 0, truth: 0 }));
+  logFinished(s, ctx, n, st, 'gaveUp', { est: 0, estSd: 0, truth: 0 });
   const ts = s.player.tree[n.id];
   ts.tm = 0;
   ts.progress = 0;
@@ -1395,7 +1397,7 @@ export function safResearchDay(s: GameStateV2, ctx: SystemCtx, ids: string[], in
     if (!n || !isSafetyProject(n) || s.player.tree[id]?.status === 'known') continue;
     const x = inputsOf(id);
     const r = safetyRates(P, speed, n, x);
-    // No build queue: a safety result goes to the outbox, never to the engineers' adoption builds.
+    // No build queue: a safety result goes to the finished-results log, never to the engineers' adoption builds.
     stepProject(s, ctx, n, { sci: x.sci, ideasPerDay: r.ideasPerDay, rate: r.exp, flopDay: x.flop, X: 0, queueBuild: () => '' });
     const ts = s.player.tree[id];
     if (ts?.cap && ts.status === 'researching') ts.progress = capProgress(ts.cap);

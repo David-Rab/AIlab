@@ -4,7 +4,8 @@
 // day-900 fixture), the S5 sabotage pair, S6, B3, SAFMECH, and S4's direction check (paired arms from the day-400 fixture).
 // The played S4/S5 targets (RefBot / safe-only P_mis at ASI, Mixed sight limit, half staffing) and the RefBot-game rates
 // moved to scripts/v2/calreport/safety.ts, the calibration report.
-// Cost: ~10 s of constructed cases plus the S4 direction check (2 × 120 days ≈ 10 s); no cached game. `--smoke` changes nothing.
+// H2 (safety inputs): the snapshot equals the direct reads and each owner's log (runs, evaluations, adopted results) is
+// delivered exactly once through safety's cursors. Cost: ~10 s of constructed cases plus the S4 direction check (2 × 120 days ≈ 10 s); no cached game. `--smoke` changes nothing.
 // games to SAR; M11: 20 + 2 × 80), which the full tier skips to stay ≲ 20 min wall; the merge wave runs it once.
 import { AGENDA_IDS } from '../../src/data/v2/agendas';
 import { defaultSetupV2, newGame } from '../../src/engine/v2/core/init';
@@ -19,6 +20,12 @@ import { sampleHidden } from '../../src/engine/v2/world/hidden';
 import { Rng } from '../../src/engine/rng';
 import type { GameStateV2, TraitId } from '../../src/engine/v2/types';
 import { check, finish, FIXTURE_DIR, setSafetyAgents } from './lib';
+import { rdParts, readAdoptedResults } from '../../src/engine/v2/safety/covert';
+import { markRead, safetyInputs } from '../../src/engine/v2/safety/inputs';
+import { staffLanesOf } from '../../src/engine/v2/departments/staffLanes';
+import { safetyLabour, workContext } from '../../src/engine/v2/departments/workfit';
+import { runEvalSuite } from '../../src/engine/v2/models/benchmarks';
+import { logFinishedRun } from '../../src/engine/v2/models/runs';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { deserialize } from '../../src/engine/v2/core/save';
@@ -306,6 +313,54 @@ const day900 = () => deserialize(readFileSync(join(FIXTURE_DIR, 'day900.json'), 
   for (const v of t.player.models.versions) { alignOf(t, v.id).traitsTrue.EA = 0.95; alignOf(t, v.id).traitsTrue.OBF = 0.95; }
   const tb = understandingBand(t);
   check(tb.lo === now.lo && tb.hi === now.hi && tb.U === now.U, 'SAFMECH U range reads beliefs only (hidden efficacy and true traits changed: same range)', `${tb.lo}–${tb.hi}`);
+}
+
+// ───────────────────────────── H2: the safety inputs snapshot and the owners' logs ─────────────────────────────
+// Constructed on a new game: the snapshot gives the values the direct reads gave; each log delivers every entry once.
+{
+  const s = newGame(defaultSetupV2({ seed: 7, world: 'tl-central', alignment: 'medium' }));
+  const inp = safetyInputs(s);
+  const w = workContext(s);
+  const sl = safetyLabour(s);
+  const lanes = staffLanesOf(s).lanes;
+  check(inp.day === s.time.day && inp.computeOnline === s.player.computeOnline && inp.trustedToAI === (s.player.policies.trustedToAI ?? 0)
+    && inp.whistleblowerChannel === s.player.policies.whistleblowerChannel && inp.asiDay === s.player.milestoneDays[6] && inp.sarDay === s.player.milestoneDays[4],
+    'H2 snapshot: day, compute online, policies and milestone days equal the direct reads');
+  check(lanes.SWE.L === w.slots.SWE.L && lanes.EXP.copies === w.slots.EXP.copies && lanes.IDEAS.h50 === w.slots.IDEAS.fit.h50
+    && lanes.SAF_EXP.A === sl.exp.A && lanes.SAF_IDEAS.H === sl.ideas.H && lanes.SAF_EXP.versionId === sl.exp.versionId,
+    'H2 AI staff lanes equal what workContext and safetyLabour give');
+  check(inp.staff === s.player.staffLanes, 'H2 snapshot staff is the published lanes');
+  // Finished evaluations: the start suites are in the log; reading them once empties it; a new suite is one new entry.
+  const n0 = s.player.models.versions.length;
+  check(inp.newEvals.length === n0 && safetyInputs(s).newEvals.length === n0, 'H2 start suites are in the evaluations log until read', `${inp.newEvals.length} of ${n0}`);
+  markRead(s, inp, 'evals');
+  const v = s.player.models.versions[0];
+  runEvalSuite(s, makeCtx(s), v.id, 'self', 'basic');
+  const ev = safetyInputs(s).newEvals;
+  check(ev.length === 1 && ev[0].versionId === v.id && ev[0].depth === 'basic' && ev[0].by === 'self', 'H2 a finished suite is exactly one new entry', `${ev.length}`);
+  markRead(s, safetyInputs(s), 'evals');
+  check(safetyInputs(s).newEvals.length === 0, 'H2 evaluations are delivered once');
+  // Finished runs: two runs, read, then one more.
+  const run = s.player.models.runs[0];
+  logFinishedRun(s, run, v.id);
+  logFinishedRun(s, run, v.id);
+  const r1 = safetyInputs(s);
+  check(r1.newRuns.length === 2 && r1.newRuns[0].id === 1 && r1.newRuns[1].id === 2 && r1.newRuns[0].runId === run.id && r1.newRuns[0].kind === run.kind, 'H2 finished runs arrive in order with their ids');
+  markRead(s, r1, 'runs');
+  logFinishedRun(s, run, v.id);
+  const r2 = safetyInputs(s);
+  check(r2.newRuns.length === 1 && r2.newRuns[0].id === 3 && s.player.safety.cursors.runs === 2, 'H2 finished runs are delivered exactly once (cursor 2, then entry 3)');
+  // Adopted capability results: a logged result is rolled once (its OOM joins the STEER stock once).
+  const res = s.player.research;
+  res.adoptedResults.push({ id: 1, day: s.time.day, project: 'P-test', buildId: 'b', oom: 0.5, stack: true });
+  const ctx = makeCtx(s);
+  const before = flagNum(s, 'covert.STEER.oom');
+  readAdoptedResults(s, ctx);
+  const once = flagNum(s, 'covert.STEER.oom');
+  readAdoptedResults(s, ctx);
+  const parts = rdParts(s).length > 0;
+  check(s.player.safety.cursors.adopted === 1 && flagNum(s, 'covert.STEER.oom') === once && (!parts || Math.abs(once - before - 0.5) < 1e-12),
+    'H2 an adopted result is read once (cursor 1; the STEER stock grows by its OOM once, not twice)', `${before} -> ${once}, R&D parts ${parts}`);
 }
 
 // RD-B07 (the safety pool's claims) retired by RD-A05a: monitors and safety agents have their own lines of the flat allocation.
