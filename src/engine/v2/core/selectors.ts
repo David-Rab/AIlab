@@ -102,7 +102,7 @@ export function decisionSnapshot(s: GameStateV2): DecisionSnapshot {
     cash: s.player.finance.cash,
     leadRival,
     leadChina: leadDays(s, 'china').est,
-    misTrue: v ? misalignment(v.traitsTrue, v.uModes) : 0,
+    misTrue: v ? misalignment(v.traitsTrue) : 0,
   };
 }
 

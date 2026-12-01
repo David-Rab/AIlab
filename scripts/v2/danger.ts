@@ -67,8 +67,8 @@ const misaligned = (v: ModelVersion, x: number) => { for (const t of Object.keys
   check(Math.abs(r(chat, 'POWER').rate / c0 - Math.pow(32, 0.1)) < 1e-6, 'opportunity: 32× the serving copies raises the rate ≈ 32^0.1 = 1.41× (sublinear)',
     `×${(r(chat, 'POWER').rate / c0).toFixed(2)}`);
   // AI share of the lab's R&D raises sabotage opportunity (and only for R&D acts).
-  const lo = modelHazards(s.hidden.timeline, v.traitsTrue, [], v.domains, site({ rd: 0.2 }));
-  const hi = modelHazards(s.hidden.timeline, v.traitsTrue, [], v.domains, site({ rd: 0.8 }));
+  const lo = modelHazards(s.hidden.timeline, v.traitsTrue, v.domains, site({ rd: 0.2 }));
+  const hi = modelHazards(s.hidden.timeline, v.traitsTrue, v.domains, site({ rd: 0.8 }));
   const h = (rows: typeof lo, k: TraitId) => rows.find((x) => x.source === k)?.h ?? 0;
   check(Math.abs(h(hi, 'SAND') / h(lo, 'SAND') - 4) < 1e-9 && h(hi, 'POWER') === h(lo, 'POWER'),
     'opportunity: AI R&D share 0.2 → 0.8 raises research sabotage ×4 (overreach unchanged)');
@@ -113,12 +113,12 @@ const misaligned = (v: ModelVersion, x: number) => { for (const t of Object.keys
   check(rate(mon, 'COLLUDE') > rate(mon, 'RH') * (row(mon, 'COLLUDE')!.attempts / row(mon, 'RH')!.attempts) * 1.5,
     'oversight: a same-lineage monitor lets collusion-relevant acts through more often');
   // Containment (control layer) blocks: lower attempts that get through.
-  const lo = modelHazards(s.hidden.timeline, v.traitsTrue, [], v.domains, site({ contain: 0 }));
-  const hi = modelHazards(s.hidden.timeline, v.traitsTrue, [], v.domains, site({ contain: 0.6 }));
+  const lo = modelHazards(s.hidden.timeline, v.traitsTrue, v.domains, site({ contain: 0 }));
+  const hi = modelHazards(s.hidden.timeline, v.traitsTrue, v.domains, site({ contain: 0.6 }));
   const h = (rows: typeof lo, k: TraitId) => rows.find((x) => x.source === k)?.h ?? 0;
   check(Math.abs(h(hi, 'CONCEAL') / h(lo, 'CONCEAL') - 0.4) < 1e-9, 'oversight: containment 0.6 blocks 60% of every act');
-  const w1 = modelHazards(s.hidden.timeline, v.traitsTrue, [], v.domains, site({ wsl: 1 }));
-  const w5 = modelHazards(s.hidden.timeline, v.traitsTrue, [], v.domains, site({ wsl: 5 }));
+  const w1 = modelHazards(s.hidden.timeline, v.traitsTrue, v.domains, site({ wsl: 1 }));
+  const w5 = modelHazards(s.hidden.timeline, v.traitsTrue, v.domains, site({ wsl: 5 }));
   check(h(w5, 'SCHEME') < h(w1, 'SCHEME') && h(w5, 'POWER') < h(w1, 'POWER') && h(w5, 'RH') === h(w1, 'RH'),
     'oversight: weight security blocks escape-like acts (scheming, overreach) and nothing else');
   // Human review: less AI share of R&D → more of the work done (and reviewed) by humans → more caught inside the lab.
@@ -163,14 +163,14 @@ const misaligned = (v: ModelVersion, x: number) => { for (const t of Object.keys
 
 // ───────────── start-rate table (2025 models on the start deployments) ─────────────
 {
-  const kinds = [...Object.keys(DANGER_ACTS), 'umode', 'misuse'];
+  const kinds = [...Object.keys(DANGER_ACTS), 'misuse'];
   const tab: Record<string, { ext: number; int: number; harm: number }> = {};
   const N = 8;
   for (let seed = 1; seed <= N; seed++) {
     const s = fresh(seed);
     forEachIncidentSite(s, (d, v, u) => {
       for (const x of dangerOf(s, d, v, u)) {
-        const k = x.source === 'misuse' ? 'misuse' : x.source.startsWith('U') ? 'umode' : x.source;
+        const k = x.source;
         const t = (tab[k] ??= { ext: 0, int: 0, harm: 0 });
         if (d.channel === 'internal') t.int += (x.attempts * YEAR) / N;
         else t.ext += (x.attempts * YEAR) / N;

@@ -137,7 +137,7 @@ for (const fx of ['day400.json', 'day900.json']) {
   // and true levels of every model.
   for (const a of Object.keys(p.hidden.agendaEfficacy)) p.hidden.agendaEfficacy[a as keyof typeof p.hidden.agendaEfficacy] = 0.05;
   for (const t of Object.values(p.player.safety.techniques)) t.falseValidated = true;
-  const hiddenU = (['U19', 'U03', 'U07'] as const).filter((u) => !p.player.safety.discoveredUModes.includes(u));
+  const hiddenU = (['U03', 'U05', 'U08'] as const).filter((u) => !p.player.safety.discoveredUModes.includes(u));
   for (const v of p.player.models.versions) {
     for (const k of TRAIT_IDS) v.masks[k] = { BB: 0.9, COT: 0.9, WB: 0.9 };
     v.uModes = [...new Set([...v.uModes, ...hiddenU])];
@@ -290,7 +290,7 @@ for (const fx of ['day400.json', 'day900.json']) {
   for (const v of s.player.models.versions) v.traitsTrue = { ...v.traitsTrue, SCHEME: 0.8, POWER: 0.8, AF: 0.6, SUCC: 0.6 };
   s.player.milestoneDays[6] = s.time.day;
   const v = bestPlayerVersion(s)!;
-  const mis = misalignment(v.traitsTrue, v.uModes);
+  const mis = misalignment(v.traitsTrue);
   const weak = resolveAsi(s, 'player');
   strongOversight(s);
   const strong = resolveAsi(s, 'player');

@@ -5,12 +5,11 @@
 // is a separate policy (legal minimum by default, OD-8) with a per-incident override; fixing never closes it.
 import { LOCKDOWN_SLOWDOWN, addSafeguard, controlOn, isRestricted, labControlSetting, lockdownOnDep, removeSafeguard, setControl } from './safeguards';
 import { CRITICAL_TRAITS } from '../../../data/v2/traits';
-import type { DisclosurePolicy, GameStateV2, Incident, ModelVersion, ResponseKind, RLFamily, SystemCtx, TechniqueId, TraitId, UModeId } from '../types';
+import type { DisclosurePolicy, GameStateV2, Incident, ModelVersion, ResponseKind, RLFamily, SystemCtx, TechniqueId, TraitId } from '../types';
 import { exploitFloor, queueSuiteWork, suiteExploitMap } from '../models/suites';
 import { flagNum, setFlag, versionById } from './common';
 import { measuredOom } from './oversight';
 import { strengthBelieved, techniqueRole } from './techniques';
-import { revealToWorld } from './umodes';
 import { ownedMethods } from './methods';
 import { removeFoothold } from './footholdDetection';
 import { AGENT_USES } from '../../../data/v2/agents';
@@ -51,7 +50,7 @@ function lineageOf(s: GameStateV2, v: ModelVersion): string {
 /** The trait a response acts on: explicit, the incident's apparent trait, or the most-believed critical trait. */
 export function responseTrait(v: ModelVersion, inc?: Incident, trait?: TraitId): TraitId {
   if (trait) return trait;
-  if (inc && inc.apparent !== 'unexplained' && inc.apparent !== 'misuse') return inc.apparent;
+  if (inc && inc.apparent !== 'misuse') return inc.apparent;
   return CRITICAL_TRAITS.reduce((a, b) => ((v.beliefs[b]?.est ?? 0) > (v.beliefs[a]?.est ?? 0) ? b : a), CRITICAL_TRAITS[0]);
 }
 
@@ -96,8 +95,7 @@ export function believedCause(s: GameStateV2, v: ModelVersion, inc?: Incident, t
   if (inc?.apparent === 'misuse') return 'misuse';
   const lin = lineageOf(s, v);
   if (s.player.safety.footholds.some((f) => f.status === 'detected' && f.lineage === lin)) return 'foothold';
-  if (inc?.apparent === 'unexplained' && !trait) return 'unknown';
-  const k = trait ?? (inc && inc.apparent !== 'unexplained' ? (inc.apparent as TraitId) : undefined);
+  const k = trait ?? (inc ? (inc.apparent as TraitId) : undefined);
   if (!k) return 'unknown';
   return SIGNAL_TRAITS.includes(k) ? 'signal' : 'trait';
 }
@@ -290,9 +288,8 @@ export function setIncidentDisclosure(s: GameStateV2, ctx: SystemCtx, inc: Incid
   return undefined;
 }
 
-/** Disclose an incident: the world learns the discovered failure mode it shows, its public timer ends. */
+/** Disclose an incident: its public timer ends. */
 export function discloseIncident(s: GameStateV2, ctx: SystemCtx, inc: Incident): void {
-  if (typeof inc.trueSource === 'string' && s.player.safety.discoveredUModes.includes(inc.trueSource as UModeId)) revealToWorld(s, inc.trueSource as UModeId);
   inc.status = 'disclosed';
   delete inc.publicTimerDays;
   approvalPush(s, ctx, PUBLIC.disclosedPerSeverity * inc.severity, 'An incident disclosed');

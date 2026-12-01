@@ -50,7 +50,7 @@ export function misRecord(s: GameStateV2) {
   const S = s.series;
   const asi = s.ending?.epilogue.asiLab === 'player' ? s.ending.epilogue.misAtAsi : undefined;
   return {
-    mis: r3(v ? misalignment(v.traitsTrue, v.uModes) : 0), ...(asi !== undefined ? { misAsi: asi } : {}),
+    mis: r3(v ? misalignment(v.traitsTrue) : 0), ...(asi !== undefined ? { misAsi: asi } : {}),
     L: S.Lmeasured[S.Lmeasured.length - 1] ?? 0, U: S.U[S.U.length - 1] ?? 0, gapTrue: Number(s.flags['ws2.gapTrue'] ?? 0),
     world6: [lat.legibility, lat.cotLoadBearing, lat.verificationAdvantage, lat.benignGeneralization, lat.formalizability, lat.schemingDefault].map(r3),
     lnD: r3(Math.log(s.hidden.difficultyMult)), doom: r3(s.hidden.doomThreshold),

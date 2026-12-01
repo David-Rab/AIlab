@@ -159,8 +159,8 @@ export function incidentRows(s: GameStateV2): Omit<Incident, 'trueSource'>[] {
 }
 
 /** Discovered U-mode cards. */
-export function uModeCards(s: GameStateV2): { id: UModeId; name: string; mapsTo: TraitId; source: string; disclosed: boolean }[] {
-  return s.player.safety.discoveredUModes.map((u) => ({ id: u, name: UMODE_BY_ID[u].name, mapsTo: UMODE_BY_ID[u].mapsTo, source: UMODE_BY_ID[u].source, disclosed: s.knowledge.revealedUModes.includes(u) }));
+export function uModeCards(s: GameStateV2): { id: UModeId; name: string; mapsTo: TraitId; source: string }[] {
+  return s.player.safety.discoveredUModes.map((u) => ({ id: u, name: UMODE_BY_ID[u].name, mapsTo: UMODE_BY_ID[u].mapsTo, source: UMODE_BY_ID[u].source }));
 }
 
 /** What the safety department's people, compute and agents are doing right now (R8: science teams on research lines,
@@ -237,7 +237,7 @@ export function safetyTruth(s: GameStateV2) {
     efficacy: AGENDAS.map((a) => ({ id: a.id, e: s.hidden.agendaEfficacy[a.id], posterior: posteriorBand(s.player.safety.agendas[a.id]).mean })),
     internalTraits: v?.traitsTrue,
     internalUModes: v?.uModes,
-    misInternal: v ? misalignment(v.traitsTrue, v.uModes) : 0,
+    misInternal: v ? misalignment(v.traitsTrue) : 0,
     misByLab: Object.fromEntries(['player', ...s.rivals.map((r) => r.core.id), 'china'].map((id) => [id, labMisalignment(s, id)])),
     falseFindings: s.player.safety.findings.filter((f) => f.trueType === 'FALSE').map((f) => f.id),
     exfiltrationPerDay: exfiltrationHazard(s),

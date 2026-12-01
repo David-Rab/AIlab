@@ -28,7 +28,6 @@ const isOpen = (i: Pick<Incident, 'status'>) => i.status === 'open' || i.status 
 
 /** The act an apparent cause reads as (actTable ACT_INFO names), with the trait under it. */
 export function apparentAct(apparent: Incident['apparent']): { act: string; trait: string } {
-  if (apparent === 'unexplained') return { act: 'Unexplained', trait: 'no apparent trait' };
   if (apparent === 'misuse') return { act: 'Misuse by people', trait: 'a user' };
   const t = TRAIT_BY_ID[apparent]?.name ?? apparent;
   return { act: ACT_INFO[apparent]?.name ?? t, trait: t };
@@ -77,7 +76,7 @@ export function incidentView(s: GameStateV2, pickId?: string): IncidentView {
     l.count++;
     lanesM.set(d.apparent, l);
   }
-  const lanes = [...lanesM.values()].sort((a, b) => (a.apparent === 'unexplained' ? 1 : 0) - (b.apparent === 'unexplained' ? 1 : 0) || b.count - a.count);
+  const lanes = [...lanesM.values()].sort((a, b) => b.count - a.count);
   const gm = new Map<string, IncidentGroup>();
   for (const d of dots) {
     const key = `${d.versionId}.${d.apparent}`;
@@ -216,7 +215,7 @@ export function draftTrait(s: GameStateV2, versionId: string): TraitId {
   const v = versionById(s, versionId);
   const counts = new Map<TraitId, number>();
   for (const i of s.player.safety.incidents) {
-    if (i.versionId !== versionId || !isOpen(i) || i.apparent === 'unexplained' || i.apparent === 'misuse') continue;
+    if (i.versionId !== versionId || !isOpen(i) || i.apparent === 'misuse') continue;
     counts.set(i.apparent, (counts.get(i.apparent) ?? 0) + 1);
   }
   const top = [...counts.entries()].sort((a, b) => b[1] - a[1])[0];

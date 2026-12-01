@@ -70,9 +70,6 @@ export const DANGER_ACTS: Partial<Record<TraitId, ActDef>> = {
   SCHEME: { act: 'Scheming: covert action against oversight', kappa: 3e-3, domain: 'CYBER', thetaV2: 9, s: 1, alpha: 1, rd: true, security: 0.5, floor: 3, span: 2 },
 };
 
-/** U-modes borrow their mapped trait's act; a U-mode on a trait with no act uses this one (v2: κ 3e-4, severity 2–3). */
-export const UMODE_ACT: ActDef = { act: 'Unexplained behaviour', kappa: 2e-3, domain: 'AGENCY', thetaV2: 4.5, s: 1, alpha: 0.5, floor: 2, span: 1 };
-
 /** Task horizon a deployment gives the model (hours) [D]: chat turns, API calls, enterprise workflows. A product's horizon
  *  extenders (Memory, Agent mode) multiply it (models/products.ts productSiteTerms). Internal uses read their work types' horizons (workTypes.ts H). */
 export const CHANNEL_HORIZON_H: Record<Exclude<Channel, 'internal'>, number> = {
@@ -132,8 +129,6 @@ export type CovertActId = 'SAFSAB' | 'STEER' | 'SUCCSTEER' | 'BACKDOOR' | 'HIDCO
 export interface CovertActDef extends Omit<ActDef, 'rd' | 'internalOnly'> {
   /** Disposition weights over the model's true traits. */
   traits: Partial<Record<TraitId, number>>;
-  /** Adds the model's U-mode sabotage (E2's sab = SAND + SCHEME + U-mode sab). */
-  umodeSab?: boolean;
   /** 'item': one roll per work item (a safety result, an adopted capability result, a successor run), κ a probability
    *  scale; 'day': one roll per internal fleet per day, κ per day (E5's units). */
   per: 'item' | 'day';
@@ -164,7 +159,7 @@ const KAPPA_RD = COVERT_ANCHOR / ((1 / (1 + Math.exp(-(4.5 - 5)))) * 0.8);
  *  share of the work are small (research/05 §1.8, research/20 F: no spontaneous sabotage found in 2025 deployments). */
 export const COVERT_ACTS: Record<CovertActId, CovertActDef> = {
   SAFSAB: {
-    act: 'Sabotage of safety research: sandbagged safety experiments and falsified results', traits: { SAND: 1, SCHEME: 1 }, umodeSab: true,
+    act: 'Sabotage of safety research: sandbagged safety experiments and falsified results', traits: { SAND: 1, SCHEME: 1 },
     per: 'item', kappa: KAPPA_ITEM, domain: 'RSCH', thetaV2: 5, s: 1, alpha: 1, floor: 2, span: 2,
   },
   STEER: {

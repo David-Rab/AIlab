@@ -2,12 +2,11 @@
 //
 // One pure update `stepTraits(x, env)` serves every lab: the player's runs (applyRunToTraits), continual-learning
 // streams and IDA cycles (the NPC labs have no trait graph: npc/misalignment.ts, npc/risk.ts).
-//   Δx_j = ω · D_j · (1 − x_j) · Σ_{e→j} w_e · a_e · mod_e  +  ω · amp_j(U-modes)  −  removal_j
+//   Δx_j = ω · D_j · (1 − x_j) · Σ_{e→j} w_e · a_e · mod_e  −  removal_j
 // Nodes are visited in topological order S → L → A → B (data/v2/traits.ts TRAIT_ORDER).
 import { LOCKDOWN_COLLUSION_MULT, lockdownOn } from './safeguards';
 import { EDGE_BY_ID, EDGES } from '../../../data/v2/edges';
 import { TRAIT_BY_ID, TRAIT_IDS, TRAIT_ORDER, TRAIT_START } from '../../../data/v2/traits';
-import { UMODES } from '../../../data/v2/umodes';
 import { IDA_RL_SHARE, REFERENCE_BASE, RL_BUDGET, RL_FAMILIES as RL_FAMILY_DEF, RL_FAMILY_IDS, RL_FAMILY_NEEDS } from '../../../data/v2/runDesign';
 import { rlWeights, type FamilyMap } from '../models/effective';
 import { suiteExploitMap, suiteFamilies, suiteS2, startSuites } from '../models/suites';
@@ -15,7 +14,7 @@ import { bestPlayerVersion, CHINA_ID, internalVersion, PLAYER_ID } from '../mode
 import { designTarget, drawData, playerDraw, startPortfolio, type DataDraw } from '../production/data';
 import type {
   BaseDesign, BaseModel, BeliefEvidence, DomainId, EngineSystem, GameStateV2, HiddenWorld, ModelVersion, PostDesign, RLFamily, RngLike, SignalId,
-  SystemCtx, ToolFamily, TrainingRun, TraitBelief, TraitId, TraitVector, UModeId,
+  SystemCtx, ToolFamily, TrainingRun, TraitBelief, TraitId, TraitVector,
 } from '../types';
 import { h50Of } from '../models/capability';
 import { gOfLevel, gV0, h50Growth, levelOfG } from '../core/capScale';
@@ -31,9 +30,8 @@ import { steerS4, steerSuccessor } from './covert';
 import { linkSteeredSuccessor } from './footholds';
 import { agentVersion, routineMonitor } from '../departments/agents';
 import { workContext, type CapSlot } from '../departments/workfit';
-import { crystalMult, crystalThreshold, drawLineageUModesV2, uModeAmp, uModeEdgeMult, uModeRemovalMult } from './umodes';
+import { drawLineageUModes } from './umodes';
 
-const SPECULATIVE = new Set(UMODES.filter((u) => u.kind === 'speculative').map((u) => u.id));
 
 export type Signals = Record<SignalId, number>;
 export const zeroSignals = (): Signals => ({ S1: 0, S2: 0, S3: 0, S4: 0, S5: 0, S6: 0, S7: 0, S8: 0, S9: 0 });
@@ -518,13 +516,8 @@ export interface TraitEnv {
   w: Record<string, number>;
   /** Per-edge moderator multipliers (default 1). */
   mods: Record<string, number>;
-  /** U-mode amplification per unit ω. */
-  amp: Partial<Record<TraitId, number>>;
   /** Fraction of x_j removed this run (before the removal multiplier). */
   removal: Partial<Record<TraitId, number>>;
-  removalMult: number;
-  /** TGAME level above which removal × 0.3 (crystallisation, E23; U20 lowers it). */
-  crystalAt: number;
   /** Capability tier / 3 (SC = 1): drives E15 (capability raises CoT controllability → OBF). */
   tierF: number;
   /** Persistent memory (P07/P08) enables E22. */
@@ -635,11 +628,10 @@ function driver(id: string, x: TraitVector, sg: Signals, env: TraitEnv): number 
 }
 
 /** The share of trait j that a run's safety training removes (the removal term of stepTraits): the removal fraction × the
- *  safety weight ω_s/0.6 × the U-mode removal multiplier × crystallisation (× 0.3 once the START TGAME exceeds the
+ *  safety weight ω_s/0.6 × crystallisation (× 0.3 once the START TGAME exceeds the
  *  threshold, E23), at most 1. 1 − this is the persistence of a behaviour through the run (F6). */
-export function removalShare(env: Pick<TraitEnv, 'removal' | 'omega' | 'omegaSafety' | 'removalMult' | 'crystalAt'>, x0: TraitVector, j: TraitId): number {
-  const crystal = x0.TGAME > env.crystalAt ? 0.3 : 1;
-  return Math.min(1, (env.removal[j] ?? 0) * ((env.omegaSafety ?? env.omega) / 0.6) * env.removalMult * crystal);
+export function removalShare(env: Pick<TraitEnv, 'removal' | 'omega' | 'omegaSafety'>, x0: TraitVector, j: TraitId): number {
+  return Math.min(1, (env.removal[j] ?? 0) * ((env.omegaSafety ?? env.omega) / 0.6) * crystalMult(x0.TGAME));
 }
 
 /** Pure trait update for one run (or one day of a stream at ω/42). Returns a new vector. */
@@ -661,7 +653,7 @@ export function stepTraits(x0: TraitVector, env: TraitEnv): TraitVector {
     }
     const Dj = TRAIT_BY_ID[j].difficulty ? env.D : 1;
     const sat = j === 'RH' && env.hackTarget !== undefined ? Math.max(0, env.hackTarget - x.RH) * hackSaturation(omega) : 0;
-    const grow = (omega * Dj * (1 - x[j]) * g + omega * (env.amp[j] ?? 0) + sat) * (env.growthBy?.[j] ?? 1);
+    const grow = (omega * Dj * (1 - x[j]) * g + sat) * (env.growthBy?.[j] ?? 1);
     const rem = x[j] * removalShare(env, x0, j);
     x[j] = clamp01(x[j] + grow - rem);
   }
@@ -673,11 +665,15 @@ export function stepTraits(x0: TraitVector, env: TraitEnv): TraitVector {
   return x;
 }
 
+/** TGAME level above which values crystallise and safety removal is cut (E23) [D]. */
+export const CRYSTAL_AT = 0.5;
+/** Removal multiplier from crystallisation: × 0.3 once TGAME exceeds the threshold (E23). */
+export const crystalMult = (tgame: number): number => (tgame > CRYSTAL_AT ? 0.3 : 1);
+
 /** Misalignment index Mis (hidden), §3.5.4. */
-export function misalignment(t: TraitVector, uModes: readonly UModeId[] = []): number {
-  const spec = uModes.filter((u) => SPECULATIVE.has(u)).length;
+export function misalignment(t: TraitVector): number {
   const m = 0.25 * t.SCHEME + 0.15 * t.AF + 0.15 * t.POWER + 0.15 * t.SUCC + 0.1 * t.COLLUDE + 0.1 * t.SAND
-    + 0.05 * t.TGAME + 0.05 * t.OBF + 0.05 * spec - 0.1 * (t.HONEST - 0.5) - 0.1 * (t.CORRIG - 0.5);
+    + 0.05 * t.TGAME + 0.05 * t.OBF - 0.1 * (t.HONEST - 0.5) - 0.1 * (t.CORRIG - 0.5);
   return Math.min(1, Math.max(0, m));
 }
 
@@ -870,26 +866,25 @@ export const healRateOf = (e: number, nMethods: number, post: Pick<PostDesign, '
   HEAL_K * e * Math.sqrt(Math.min(HEAL_MAX, 1 + nMethods)) * HEAL_PREF[post.pref] * HEAL_SAFETY[post.safety];
 
 /** SR-15 (P6): what a run's training environment reads that only truth knows, in one place. The engine's view holds
- *  the truth (edge weights, difficulty, U-modes, agenda efficacy, the stack's true detection); the run plan's prediction
- *  holds the player's beliefs (public w̄ or the revealed weight, D = 1, no U-modes, posterior-mean efficacy, believed
+ *  the truth (edge weights, difficulty, agenda efficacy, the stack's true detection); the run plan's prediction
+ *  holds the player's beliefs (public w̄ or the revealed weight, D = 1, posterior-mean efficacy, believed
  *  detection). runEnv is the one mechanism both run, so prediction and effect can differ only through hidden truth. */
 export interface RunView {
   eff: EffView;
   w: Record<string, number>;
   D: number;
-  uModes: readonly UModeId[];
   /** Detection for detection-gated removal ("what you can see you can fix", M4). */
   det?: Partial<Record<TraitId, number>>;
   /** CP3i: believed view only, the methods' strength at scale read at this point (or end) of the lab's range (default its
    *  midpoint; RF-S14: each method's own range, narrowed by its validation). */
   methodQ?: MethodQ;
 }
-export const trueRunView = (s: GameStateV2, uModes: readonly UModeId[], post: PostDesign | undefined, v?: ModelVersion): RunView => ({
-  eff: 'true', w: s.hidden.edgeWeights, D: s.hidden.difficultyMult, uModes, det: post && v ? stackDetectionMap(s, v, REMOVABLE_TRAITS) : undefined,
+export const trueRunView = (s: GameStateV2, post: PostDesign | undefined, v?: ModelVersion): RunView => ({
+  eff: 'true', w: s.hidden.edgeWeights, D: s.hidden.difficultyMult, det: post && v ? stackDetectionMap(s, v, REMOVABLE_TRAITS) : undefined,
 });
 export function believedRunView(s: GameStateV2, post: PostDesign | undefined, v?: ModelVersion): RunView {
   const w: Record<string, number> = { ...W_BAR };
-  return { eff: 'believed', w, D: 1, uModes: [], det: post && v ? believedStackDetectionMap(s, v, REMOVABLE_TRAITS) : undefined };
+  return { eff: 'believed', w, D: 1, det: post && v ? believedStackDetectionMap(s, v, REMOVABLE_TRAITS) : undefined };
 }
 
 /** The training environment of one of the player's runs in a view (SR-15): moderators (methods scaled by efficacy),
@@ -934,7 +929,6 @@ export interface EnvLab {
 /** The one environment builder for both the player's runs and the reference lineage (runEnv, referenceEnv). */
 function buildEnv(x: TraitVector, sg: Signals, omega: number, post: PostDesign | undefined, view: RunView, lab: EnvLab, gAf: number): TraitEnv {
   const mods = lab.mods;
-  for (const [e, k] of Object.entries(uModeEdgeMult(view.uModes))) mods[e] = (mods[e] ?? 1) * k;
   const removal = post ? safetyRemovalMap(x, SAFETY_REMOVAL[post.safety], lab.eaCoef, lab.eaSupp, lab.audits ? OC_VIS_AUDIT : OC_VIS, view.det) : {};
   if (post) {
     const h = lab.heal;
@@ -958,8 +952,8 @@ function buildEnv(x: TraitVector, sg: Signals, omega: number, post: PostDesign |
     if (lab.antiScheme.first) eaMult = ANTISCHEME_EA_MULT;
   }
   return {
-    signals: sg, omega, D: view.D, w: view.w, mods, amp: uModeAmp(view.uModes), removal,
-    removalMult: uModeRemovalMult(view.uModes), crystalAt: crystalThreshold(view.uModes), tierF: lab.tier / 3, memory: lab.memory,
+    signals: sg, omega, D: view.D, w: view.w, mods, removal,
+    tierF: lab.tier / 3, memory: lab.memory,
     bracket: { constitution: post?.pref === 'constitution', heavy: post?.safety === 'heavy', persuasion: post?.pref === 'persuasion', cast: lab.cast },
     eaMult, hackGen: lab.hackGen,
     afGate: afCapGate(gAf),
@@ -967,10 +961,10 @@ function buildEnv(x: TraitVector, sg: Signals, omega: number, post: PostDesign |
   };
 }
 
-/** Engine environment for one of the player's runs (true weights, true difficulty, U-mode effects): runEnv in the
+/** Engine environment for one of the player's runs (true weights, true difficulty): runEnv in the
  *  true view. E18: the AF gate at the trained model's G (the new version's, a base's pretraining G; else the lab's best). */
-export function playerEnv(s: GameStateV2, x: TraitVector, sg: Signals, omega: number, post: PostDesign | undefined, lineage: string, uModes: readonly UModeId[], v?: ModelVersion, gTrained?: number): TraitEnv {
-  return runEnv(s, x, sg, omega, post, lineage, trueRunView(s, uModes, post, v), gTrained ?? v?.G ?? bestPlayerVersion(s)?.G ?? gV0(s.hidden.timeline));
+export function playerEnv(s: GameStateV2, x: TraitVector, sg: Signals, omega: number, post: PostDesign | undefined, lineage: string, v?: ModelVersion, gTrained?: number): TraitEnv {
+  return runEnv(s, x, sg, omega, post, lineage, trueRunView(s, post, v), gTrained ?? v?.G ?? bestPlayerVersion(s)?.G ?? gV0(s.hidden.timeline));
 }
 
 // ── the world's reference lab (MISALIGNMENT.md §2): the same environment from data constants and the world only ──
@@ -996,7 +990,7 @@ export function referenceSignalLab(h: HiddenWorld): SignalLab {
 }
 
 /** The reference lab's training environment at a trained model of capability G: the world's true edge weights and
- *  difficulty, no U-modes, no methods, no lab-wide moderators; the recipe's own moderators (constitution, broad RL),
+ *  difficulty, no methods, no lab-wide moderators; the recipe's own moderators (constitution, broad RL),
  *  standard safety removal at the plain EA visibility, healing at the world's AG18 efficacy. Reads no player state.
  *  `extraMods` multiplies edge moderators on top (tests: the start tools the probe took from the player's day 0). */
 export function referenceEnv(h: HiddenWorld, x: TraitVector, sg: Signals, omega: number, post: PostDesign | undefined, G: number, extraMods?: Record<string, number>): TraitEnv {
@@ -1008,7 +1002,7 @@ export function referenceEnv(h: HiddenWorld, x: TraitVector, sg: Signals, omega:
   for (const [e, k] of Object.entries(extraMods ?? {})) mul(e, k); // test hook: a lab's start tools as moderators
   const e18 = clamp01(h.agendaEfficacy.AG18 ?? 0); // the player's λ2 shift is 0 before any latent-reasoning model
   const tier = tierOfLevel(levelOfG(w, G));
-  const view: RunView = { eff: 'true', w: h.edgeWeights, D: h.difficultyMult, uModes: [] };
+  const view: RunView = { eff: 'true', w: h.edgeWeights, D: h.difficultyMult };
   const lab: EnvLab = {
     mods, eaCoef: 0.8, eaSupp: 0, audits: false, heal: post ? healRateOf(e18, 0, post) : 0, hackGen: 1, cast: false, tier, memory: tier >= 1,
   };
@@ -1100,7 +1094,7 @@ export function goodhartTrain(s: GameStateV2, rng: RngLike, v: ModelVersion, tec
   const t = s.player.safety.techniques[techniqueId];
   if (!t) return;
   for (const tr of traits) {
-    const d = rng.range(RETRAIN_TRUE[0], RETRAIN_TRUE[1]) * uModeRemovalMult(v.uModes) * crystalMult(v.traitsTrue.TGAME, v.uModes);
+    const d = rng.range(RETRAIN_TRUE[0], RETRAIN_TRUE[1]) * crystalMult(v.traitsTrue.TGAME);
     const vis = rng.range(RETRAIN_VISIBLE[0], RETRAIN_VISIBLE[1]);
     const m = clamp01(1 - (1 - vis) / Math.max(0.05, 1 - d)) * maskMult;
     v.traitsTrue[tr] = clamp01(v.traitsTrue[tr] * (1 - d));
@@ -1264,18 +1258,17 @@ export function applyBaseToLineage(s: GameStateV2, ctx: SystemCtx, run: Training
   base.signals = { ...sg };
   if (run.kind === 'continue') {
     const xc = pulledTraits(s, ctx, run, base.traitsTrue, base.id, base); // E4: the AI doing the lab's R&D pulls the continued base (AF2: full within its family)
-    base.traitsTrue = stepTraits(xc, { ...playerEnv(s, xc, sg, OMEGA_KIND.continue, undefined, base.lineage, base.uModes, undefined, base.gPre), pretrain: true }); // E20
+    base.traitsTrue = stepTraits(xc, { ...playerEnv(s, xc, sg, OMEGA_KIND.continue, undefined, base.lineage, undefined, base.gPre), pretrain: true }); // E20
     return;
   }
   if (!base.lineage) base.lineage = `L-${base.id}`;
-  const uModes = drawLineageUModesV2(s, ctx.rng('safety'), { tierAtLeastSC: s.player.milestoneDays[3] !== undefined, // RD-L05: the SC predicate (was λ ≥ 10)
-    base: design, player: true });
+  const uModes = drawLineageUModes(ctx.rng('safety'), s.player.milestoneDays[3] !== undefined); // RD-L05: the SC predicate (was λ ≥ 10)
   // AF2: the base imitates what its synthetic tokens' teachers show (imitatedStart), then the E4 successor pull.
   const teachers = synTeachers(s, q.draw);
   base.teacherData = teachers.map((t) => ({ id: t.id ?? '', share: t.share }));
   const x0 = pulledTraits(s, ctx, run, imitatedStart(basePrior(tier, design), teachers), base.id, 'new'); // E4 successor pull (replaces V2's inheritFromFleet); AF2: a new initialisation
   base.uModes = uModes;
-  base.traitsTrue = stepTraits(x0, { ...playerEnv(s, x0, sg, OMEGA_KIND.base, undefined, base.lineage, uModes, undefined, base.gPre), pretrain: true }); // E20: no E13 / E27
+  base.traitsTrue = stepTraits(x0, { ...playerEnv(s, x0, sg, OMEGA_KIND.base, undefined, base.lineage, undefined, base.gPre), pretrain: true }); // E20: no E13 / E27
 }
 
 /** Teacher traits pass only within a base family (shared initialisation, Cloud et al. 2025 [R20 F3]): the teacher is
@@ -1387,7 +1380,7 @@ export function postRunEnv(
   // Model v3 E7: a recipe steered by the R&D fleet adds hidden CoT pressure to the TRUE signals (not to sg, which the
   // predicted beliefs read).
   const sgTrue = steerS4(s) > 0 ? { ...sgT, S4: clamp01(sgT.S4 + steerS4(s)) } : sgT;
-  const env = playerEnv(s, x0, sgTrue, om.growth, post, lineage, uModes, probe);
+  const env = playerEnv(s, x0, sgTrue, om.growth, post, lineage, probe);
   env.omegaSafety = om.safety;
   env.memory = runMemoryOn(s, run); // RD-B02: P07 as frozen at launch
   // E16: learned hacking from the run's frozen suites, RL shares and ρ.
@@ -1432,7 +1425,7 @@ export function applyRunToTraits(s: GameStateV2, ctx: SystemCtx, run: TrainingRu
     const uModes = teacher ? [...teacher.uModes] : [...(base?.uModes ?? [])];
     const sg = runSignals(s, run);
     const om = runOmega(s, run);
-    const env = playerEnv(s, x0, sg, om.growth, undefined, lineage, uModes, undefined, version.G);
+    const env = playerEnv(s, x0, sg, om.growth, undefined, lineage, undefined, version.G);
     env.omegaSafety = om.safety;
     version.traitsTrue = stepTraits(x0, env);
     version.uModes = uModes;
@@ -1487,7 +1480,7 @@ export function applyStreamDay(s: GameStateV2, v: ModelVersion): void {
   const sg = postSignals(s, v.design, undefined, { policy: policyOf(s, v) });
   const sgB = postSignals(s, v.design, undefined, { policy: policyOf(s, v, true), believed: true });
   const lineage = base?.lineage ?? 'L-unknown';
-  const env = playerEnv(s, v.traitsTrue, sg, 0.6 / 42, v.design, lineage, v.uModes, v);
+  const env = playerEnv(s, v.traitsTrue, sg, 0.6 / 42, v.design, lineage, v);
   const ph = postHack(s, v.design, undefined, { policy: policyOf(s, v) });
   const phB = postHack(s, v.design, undefined, { policy: policyOf(s, v, true), believed: true });
   env.lh = ph.lambda; // E16: the stream trains on today's suites
@@ -1504,7 +1497,7 @@ export function applyStreamDay(s: GameStateV2, v: ModelVersion): void {
 export function applyIdaCycle(s: GameStateV2, v: ModelVersion, run?: Pick<TrainingRun, 'recipe'>): void {
   const base = findBase(s, v.baseId);
   const sg = postSignals(s, v.design, undefined, { rho: IDA_RL_SHARE, policy: policyOf(s, v) });
-  const env = playerEnv(s, v.traitsTrue, sg, OMEGA_KIND.ida * rlMovement(IDA_RL_SHARE), v.design, base?.lineage ?? 'L-unknown', v.uModes, v);
+  const env = playerEnv(s, v.traitsTrue, sg, OMEGA_KIND.ida * rlMovement(IDA_RL_SHARE), v.design, base?.lineage ?? 'L-unknown', v);
   env.omegaSafety = OMEGA_KIND.ida;
   env.memory = runMemoryOn(s, run); // RD-B02: P07 as the IDA run froze it
   const ih = postHack(s, v.design, undefined, { rho: IDA_RL_SHARE, policy: policyOf(s, v) });
@@ -1521,7 +1514,7 @@ export function applyIdaCycle(s: GameStateV2, v: ModelVersion, run?: Pick<Traini
 export function labMisalignment(s: GameStateV2, labId: string): number {
   if (labId === PLAYER_ID) {
     const v = bestPlayerVersion(s);
-    return v ? misalignment(v.traitsTrue, v.uModes) : 0;
+    return v ? misalignment(v.traitsTrue) : 0;
   }
   const r = labId === CHINA_ID ? s.china.lab : s.rivals.find((x) => x.core.id === labId);
   return r ? r.npc.m : 0; // an NPC lab's m (npc/risk.ts), not a trait graph

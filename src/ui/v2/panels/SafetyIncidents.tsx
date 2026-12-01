@@ -207,7 +207,7 @@ function GroupCard({ s, g }: { s: GameStateV2; g: IncidentGroup }) {
   const last = openIncs[openIncs.length - 1];
   const opt = v ? responseOptions(s, v, last) : undefined;
   const cause = CAUSE_SHORT[opt?.cause ?? 'unknown'];
-  const trait = g.apparent !== 'unexplained' && g.apparent !== 'misuse' ? (g.apparent as TraitId) : undefined;
+  const trait = g.apparent !== 'misuse' ? (g.apparent as TraitId) : undefined;
   const span = g.first === g.last ? short(s, g.first) : g.days.length === 2 ? `${short(s, g.first)}, ${short(s, g.last)}` : `${short(s, g.first)} – ${short(s, g.last)}`;
   const resp: ReactNode[] = [];
   if (v && g.open > 0 && opt) {

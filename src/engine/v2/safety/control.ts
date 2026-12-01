@@ -107,7 +107,7 @@ export function controlTerms(s: GameStateV2, v: ModelVersion): ControlTerms {
   const copies = copiesF(s);
   const steered = steeredF(s, v, lin);
   const F = hiddenCompute + copies + steered;
-  const mis = misalignment(v.traitsTrue, v.uModes);
+  const mis = misalignment(v.traitsTrue);
   const exposure = mis * (1 - oEff) * (1 + F);
   return { versionId: v.id, mis, oversight: o.oversight, reach, oEff, hiddenCompute, copies, steered, F, exposure, control: clamp01(1 - exposure) };
 }
@@ -147,7 +147,7 @@ export const controlLost = (s: GameStateV2, t: Pick<ControlTerms, 'exposure'>) =
 function copyMis(s: GameStateV2, f: Foothold): number {
   if (f.mis !== undefined) return f.mis;
   const v = s.player.models.versions.find((x) => x.id === f.versionId);
-  return v ? misalignment(v.traitsTrue, v.uModes) : 0;
+  return v ? misalignment(v.traitsTrue) : 0;
 }
 
 /** An escaped copy's own exposure (no oversight outside the lab): Mis · (1 + copyBase · log₂ copies). */

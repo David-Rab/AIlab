@@ -3,7 +3,7 @@
 // Hidden → visible: agenda efficacy e is never shown; findings move a visible Beta posterior (Promising / Mixed /
 // Struggling). FALSE findings (F49) show as TECH until an AG02/AG08 NEG or an investigation with an independent tool
 // family exposes them ("we were wrong"). They come from one mechanism, the covert act SAFSAB (model v3 E7, safety/
-// covert.ts): the safety model attempts sabotage on a result with κ · D(SAND + SCHEME + U-mode sab) · C(RSCH) · A·F ·
+// covert.ts): the safety model attempts sabotage on a result with κ · D(SAND + SCHEME) · C(RSCH) · A·F ·
 // (the AI-done share of the line's work, E2); uncaught → FALSE; caught → an internal incident and the result is discarded.
 // SAFMECH: only on-track results that would expose the saboteur, × their threat (covert.ts sabotageThreat); an
 // on-track discovery or cross-check is sandbagged into a dead end instead.
@@ -27,7 +27,7 @@ import * as shock from '../npc/shocks';
 import { decayAt, unlockTechnique } from './techniques';
 import { toolExposed } from './footholds';
 import type { Foothold } from '../types';
-import { discoverUMode, isDiscovered, revealToWorld } from './umodes';
+import { discoverUMode, isDiscovered } from './umodes';
 
 /** Safety spillover (a SPILL finding): 0.024 OOM of G-equivalent know-how (was 0.02 progress-years; model v3 F3),
  *  to the player's pretraining stack and, once published, to every other lab's recipe. */
@@ -66,8 +66,8 @@ function revealableUModes(s: GameStateV2, ag: AgendaId): { present: UModeId[]; a
   const inModels = new Set(s.player.models.versions.filter((v) => v.status !== 'retired').flatMap((v) => v.uModes));
   for (const u of UMODES) {
     if (!u.revealedBy.includes(ag) || isDiscovered(s, u.id)) continue;
-    // AG01 reveals U16/U22 only at e > 0.8 (R14 §1.4).
-    if (ag === 'AG01' && (u.id === 'U16' || u.id === 'U22') && trueEfficacy(s, ag) <= 0.8) continue;
+    // AG01 reveals U22 only at e > 0.8 (R14 §1.4).
+    if (ag === 'AG01' && u.id === 'U22' && trueEfficacy(s, ag) <= 0.8) continue;
     if (inModels.has(u.id) || iv?.uModes.includes(u.id)) present.push(u.id);
     else absent.push(u.id);
   }
@@ -432,8 +432,7 @@ export function fireFinding(s: GameStateV2, ctx: SystemCtx, agenda: AgendaId, no
 
 /**
  * Publish a finding (§3.5.3): knowledge.publishedFindings;
- * SPILL leaks capability (every rival's and China's recipe +SPILL_G OOM); a DISC that
- * revealed a U-mode tells the world (presence × 0.7 for every lab).
+ * SPILL leaks capability (every rival's and China's recipe +SPILL_G OOM).
  */
 export function publishFinding(s: GameStateV2, ctx: SystemCtx, findingId: string): void {
   const rec = s.player.safety.findings.find((f) => f.id === findingId);
@@ -447,12 +446,6 @@ export function publishFinding(s: GameStateV2, ctx: SystemCtx, findingId: string
       ctx.cause(`${m.lab.core.id}.lag`, -m.days, 'safety spillover', m.lab.core.id === CHINA_ID ? `${CHINA_ID}:${rec.id}` : rec.id);
     }
   }
-  const row = FINDING_BY_ID[rec.id];
-  for (const eff of row?.effects ?? []) {
-    const [kind, a] = eff.split(':');
-    if (kind === 'reveal') revealToWorld(s, a as UModeId);
-  }
-  if (rec.id.startsWith('DISC-')) revealToWorld(s, rec.id.slice(5, 8) as UModeId);
 }
 
 

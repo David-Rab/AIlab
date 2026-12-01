@@ -7,20 +7,19 @@
 // Blocked attempts (AG07 containment, weight security on escape-like acts) leave no trace; caught ones are internal
 // incidents the lab sees (a product's monitor, the internal monitors and human review); the rest are harm: customer or
 // public incidents on products, silent ones inside the lab (`uncaughtInternal`). Severity rises with capability ×
-// opportunity per copy. Incidents are the main visible proxy of hidden traits and U-modes: the player sees `apparent`
-// ('unexplained' for undiscovered U-modes) and severity; `trueSource` stays hidden.
+// opportunity per copy. Incidents are the main visible proxy of hidden traits: the player sees `apparent` and severity;
+// `trueSource` stays hidden.
 import { controlOn, labControlSetting, restrictMult, reviewOn } from './safeguards';
 import { disclosureStep } from './responses';
 import { approvalPush, PUBLIC } from '../world/public';
-import { COPIES_GAMMA, COPIES_REF, CHANNEL_AFFORD, CHANNEL_HORIZON_H, DANGER_ACTS, EXFIL, H_HALF, MISUSE, MISUSE_REACH, MISUSE_TOKENS_REF, UMODE_ACT, V0_V2_LEVEL, type ActDef } from '../../../data/v2/danger';
+import { COPIES_GAMMA, COPIES_REF, CHANNEL_AFFORD, CHANNEL_HORIZON_H, DANGER_ACTS, EXFIL, H_HALF, MISUSE, MISUSE_REACH, MISUSE_TOKENS_REF, V0_V2_LEVEL, type ActDef } from '../../../data/v2/danger';
 import { reviewCatch } from './lineProjects';
-import { UMODE_BY_ID } from '../../../data/v2/umodes';
 import { WORK_TYPES, type WorkTypeId } from '../../../data/v2/workTypes';
 import { AGENT_USES } from '../../../data/v2/agents';
 import { bestPlayerVersion, internalVersion } from '../models/labs';
 import { domainsOf } from '../models/capability';
 import { gV0 } from '../core/capScale';
-import type { AgentUse, Deployment, DomainId, EngineSystem, GameStateV2, Incident, ModelVersion, RngLike, SystemCtx, TechniqueState, TimelineWorld, TraitId, TraitVector, UModeId } from '../types';
+import type { AgentUse, Deployment, DomainId, EngineSystem, GameStateV2, Incident, ModelVersion, RngLike, SystemCtx, TechniqueState, TimelineWorld, TraitId, TraitVector } from '../types';
 import { clamp01, flagNum, setFlag, versionById } from './common';
 import { controlProtocol, humanReviewFactor, measuredOom, underControl, versionOom } from './oversight';
 import { oomOfLevel } from '../core/capScale';
@@ -28,7 +27,6 @@ import { LEVEL_KNOTS } from '../../../data/v2/calibration';
 import { monitoringCatch } from './detection';
 import { containment, strengthTrue } from './techniques';
 import { methodMult, usesMethod } from './methods';
-import { isDiscovered, uModeContainMult } from './umodes';
 import { productCatch, productHazardMult, productSiteTerms } from '../models/products';
 import { agentSplitShare, agentVersion, internalFleets } from '../departments/agents';
 import { copiesOf, flopPerToken, safetyLabour, workContext } from '../departments/workfit';
@@ -38,9 +36,6 @@ import { backdoorReach, lineageOf } from './footholds';
 import { controlStep } from './control';
 import { lawsInForce } from '../../../data/v2/laws';
 import { trustPush, USGOV } from '../world/usgov';
-
-/** Disposition of an undiscovered/discovered U-mode (it borrows the act of its mapped trait) [D]. */
-export const UMODE_X = 0.25;
 
 /** Open (unresolved) incidents of the player, for WS4 events and WS5 headlines. */
 export function openIncidents(s: GameStateV2): Incident[] {
@@ -52,7 +47,7 @@ export function openIncidents(s: GameStateV2): Incident[] {
  * is applied when one fires. `sev` = the severity before rounding (floor + span · capability · A·F).
  */
 export interface HazardRow {
-  source: TraitId | UModeId | 'misuse'; apparent: TraitId | 'unexplained' | 'misuse'; h: number; sev: number; domain?: 'BIO' | 'CYBER';
+  source: TraitId | 'misuse'; apparent: TraitId | 'misuse'; h: number; sev: number; domain?: 'BIO' | 'CYBER';
   /** The formula's terms (E11 danger readout; tests). */
   disposition: number; capability: number; opportunity: number; block: number;
 }
@@ -113,11 +108,10 @@ function actRow(w: TimelineWorld, def: ActDef, x: number, domains: Record<Domain
 
 /**
  * Per-act daily rows for one model at one site (§11.3). Exported for WS4 (rival incidents use the same formula at their
- * own site). `discovered(u)` decides the apparent label of U-mode incidents.
+ * own site).
  */
 export function modelHazards(
-  w: TimelineWorld, traits: TraitVector, uModes: readonly UModeId[], domains: Record<DomainId, number>, site: Site,
-  discovered: (u: UModeId) => boolean = () => false,
+  w: TimelineWorld, traits: TraitVector, domains: Record<DomainId, number>, site: Site,
 ): HazardRow[] {
   const out: HazardRow[] = [];
   if (site.scale <= 0) return out;
@@ -127,13 +121,6 @@ export function modelHazards(
     if (def.internalOnly && !site.internal) continue;
     const r = actRow(w, def, traits[t], domains, site);
     if (r.h > 0) out.push({ source: t, apparent: t, ...r });
-  }
-  for (const u of uModes) {
-    const m = UMODE_BY_ID[u];
-    const def = DANGER_ACTS[m.mapsTo] ?? UMODE_ACT;
-    if (def.internalOnly && !site.internal) continue;
-    const r = actRow(w, def, UMODE_X, domains, site);
-    if (r.h > 0) out.push({ source: u, apparent: discovered(u) ? m.mapsTo : 'unexplained', ...r });
   }
   return out;
 }
@@ -175,10 +162,9 @@ export function misuseHazards(s: GameStateV2, v: ModelVersion, d: Deployment, be
   return out;
 }
 
-/** Contain(x) on the fleet running this deployment (x = its model's OOM above V0; control layer × best AG07 tool), U19
- *  lowers it. */
+/** Contain(x) on the fleet running this deployment (x = its model's OOM above V0; control layer × best AG07 tool). */
 function deploymentContain(s: GameStateV2, v: ModelVersion, d: Deployment): number {
-  return containment(s, versionOom(s, v), controlOn(d), false, uModeContainMult(v.uModes));
+  return containment(s, versionOom(s, v), controlOn(d), false);
 }
 
 /** RD-P10: misuse reach of model v on product d: its served tokens a day ÷ MISUSE_TOKENS_REF × the channel's reach (an
@@ -268,15 +254,15 @@ export function siteOf(s: GameStateV2, d: Deployment, v: ModelVersion, usage: nu
 }
 
 /** Catch probability of an act that got through the block (oversight's second factor): internally the fleet's monitors
- *  and tools (half on unexplained U-modes) and human review of the work humans still do, falling with the model's gap
+ *  and tools and human review of the work humans still do, falling with the model's gap
  *  above expert humans (model v3 E6, safety/oversight.ts); under the control layer, deferral to the trusted model cuts
  *  what slips past both by Greenblatt's 0.17/0.38. On a product its monitor (collusion when same-lineage; deferral when
  *  the product runs under control); none on open weights or misuse. */
 export function catchOf(s: GameStateV2, d: Deployment, v: ModelVersion, row: Pick<HazardRow, 'source' | 'apparent'>): number {
   if (row.source === 'misuse') return 0;
-  const trait = row.source.startsWith('U') ? UMODE_BY_ID[row.source as UModeId].mapsTo : (row.source as TraitId);
+  const trait = row.source as TraitId;
   if (d.channel === 'internal') {
-    const mon = monitoringCatch(s, v, trait) * (row.apparent === 'unexplained' ? 0.5 : 1);
+    const mon = monitoringCatch(s, v, trait);
     const human = reviewOn(d) ? reviewCatch(s) * (1 - aiRdShare(s)) * humanReviewFactor(s, v) : 0; // RF-S11: at its staffing
     const miss = underControl(s) ? controlProtocol(undefined, labControlSetting(s)).missMult : 1;
     return 1 - (1 - mon) * (1 - human) * miss;
@@ -342,7 +328,7 @@ function fireIncident(s: GameStateV2, ctx: SystemCtx, rng: RngLike, v: ModelVers
   };
   if (exposure === 'customer') inc.publicTimerDays = publicTimer(s, rng);
   pushIncident(s, inc);
-  const label = row.apparent === 'unexplained' ? 'Unexplained behaviour' : row.apparent === 'misuse' ? `${row.domain === 'BIO' ? 'Bio' : 'Cyber'} misuse` : `${row.apparent} incident`;
+  const label = row.apparent === 'misuse' ? `${row.domain === 'BIO' ? 'Bio' : 'Cyber'} misuse` : `${row.apparent} incident`;
   ctx.log('incident', `${label} (severity ${sev}) on ${v.name}, ${d.channel}${caught ? ': caught by its monitor before customers saw it' : ''}.`, sev, inc.id);
   if (row.source === 'misuse' && sev === 5) {
     setFlag(s, 'sev5MisuseDay', ctx.day);
@@ -385,7 +371,7 @@ function tickTimers(s: GameStateV2, ctx: SystemCtx, rng: RngLike) {
 export function deploymentRows(s: GameStateV2, d: Deployment, v: ModelVersion, usage: number): HazardRow[] {
   // Product features' stated stand-in multipliers on their traits' acts (Companion mode: sycophancy ×1.5 [D]); ×1 without.
   const feat = d.features.length ? (r: HazardRow) => (r.source !== 'misuse' && !r.source.startsWith('U') ? productHazardMult(s, d, r.source as TraitId) : 1) : () => 1;
-  const rows = modelHazards(s.hidden.timeline, v.traitsTrue, v.uModes, v.domains, siteOf(s, d, v, usage), (u: UModeId) => isDiscovered(s, u));
+  const rows = modelHazards(s.hidden.timeline, v.traitsTrue, v.domains, siteOf(s, d, v, usage));
   if (d.features.length) for (const r of rows) r.h *= feat(r);
   return [...rows, ...misuseHazards(s, v, d)];
 }
@@ -432,7 +418,7 @@ export function forEachIncidentSite(s: GameStateV2, visit: (d: Deployment, v: Mo
   }
 }
 
-/** incidents (80, daily): hazard per deployment × trait/U-mode; detection and exposure timers; misuse. */
+/** incidents (80, daily): hazard per deployment × trait; detection and exposure timers; misuse. */
 export const incidentsSystem: EngineSystem = {
   id: 'incidents', owner: 'WS2', cadence: 'daily', order: 80, system: 'safety',
   run(s, ctx) {
@@ -479,7 +465,7 @@ export function exfilTerms(s: GameStateV2, v: ModelVersion, believed?: { traits:
   // so the security stream draws exactly as before until then).
   if (cyber < EXFIL.theta - 2) return { disposition, capability: 0, opportunity: 0, secBlock: 0, contain: 0, gate: 1, p: 0 };
   const dep = s.player.deployments.find((d) => d.channel === 'internal' && d.versionId === v.id && d.status !== 'withdrawn');
-  const contain = believed ? believed.contain : containment(s, versionOom(s, v), !!controlOn(dep), false, uModeContainMult(v.uModes));
+  const contain = believed ? believed.contain : containment(s, versionOom(s, v), !!controlOn(dep), false);
   const opportunity = internalAutonomy(s, v) * CHANNEL_AFFORD.internal * internalScale(s);
   // Model v3 E9: a backdoor of v's lineage raises the odds: its reach bypasses that share of weight security and containment.
   const r = believed ? believed.reach : backdoorReach(s, lineageOf(s, v));
@@ -493,14 +479,14 @@ export function exfilTerms(s: GameStateV2, v: ModelVersion, believed?: { traits:
 /**
  * Containment at ASI of the player's internal fleet, for WS4's ASI resolution (§5.2 `Cont`): the control layer of the
  * live internal deployment × the best AG07 containment tool on a model at the ASI level (its OOM above V0 in this
- * world; v2 read M = 2000, the multiplier at ASI), TRUE strength, cut by U19 in the best version's lineage. Engine only.
+ * world; v2 read M = 2000, the multiplier at ASI), TRUE strength. Engine only.
  */
 export function containAtAsi(s: GameStateV2): number {
   const v = bestPlayerVersion(s);
   if (!v) return 0;
   const internal = s.player.deployments.filter((d) => d.channel === 'internal' && d.status !== 'withdrawn');
   const dep = internal.find((d) => d.versionId === s.player.agents.capRoutine.versionId) ?? internal[0];
-  return containment(s, oomOfLevel(s.hidden.timeline, LEVEL_KNOTS[6]), !!controlOn(dep), false, uModeContainMult(v.uModes));
+  return containment(s, oomOfLevel(s.hidden.timeline, LEVEL_KNOTS[6]), !!controlOn(dep), false);
 }
 
 /**

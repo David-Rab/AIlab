@@ -220,7 +220,8 @@ export interface ProgrammeDef {
 /** [D stand-in: no source or fit gives r_p; one value for every programme until the version projects are built (R4) and
  *  calibrated]. */
 const LINE_R_STANDIN = 0.25;
-const REVEALS: Partial<Record<ProgrammeId, BlindSpotId[]>> = { AG01: ['U06'], AG02: ['U02'], AG08: ['U02'], AG15: ['U07'] };
+/** Blind spots a programme's frontier tests can name (SPEC-DIALS R-2 replaces this list in DL5; U02 and U07 were folded by DL1). */
+const REVEALS: Partial<Record<ProgrammeId, BlindSpotId[]>> = { AG01: ['U06'] };
 const GIVE_UP: Partial<Record<ProgrammeId, string>> = {
   AG04: 'Explanations cannot be found efficiently (Matolcsi 2025, "Obstacles in ARC\'s agenda")',
   AG10: 'World-model specifications are intractable for open-ended agents (ARIA pivot: TA2 dropped)',

@@ -7,7 +7,6 @@ import { H50_PER_OOM, V3_CAL } from '../../../data/v2/workTypes';
 import { EDGE_FACTOR_RANGE, EDGE_SIGMA_SCALE, EDGES, GRADE_SIGMA, type EdgeDef } from '../../../data/v2/edges';
 import { PARADIGMS } from '../../../data/v2/paradigms';
 import { CHINA_POSTURE_BASE } from '../../../data/v2/postures';
-import { UMODES } from '../../../data/v2/umodes';
 import { makeWorld } from '../../../data/world';
 import { CONTROL } from '../../../data/v2/danger';
 import { hash32 } from '../core/rng';
@@ -15,7 +14,7 @@ import { Rng, clamp } from '../../rng';
 import { cesFromAsymptotes } from '../production/ces';
 import { anchorOffset } from '../models/capability';
 import type {
-  AgendaId, HiddenWorld, LabId, ProdParams, SafetyLatents, SafetyPosture, SetupV2, TimelineWorld, UModeId,
+  AgendaId, HiddenWorld, LabId, ProdParams, SafetyLatents, SafetyPosture, SetupV2, TimelineWorld,
 } from '../types';
 
 /** Balance knob #1 (§7.4): global scale on difficultyMult [D]. M4: 1.4 (step 1) hurt the mixed bot more than the race
@@ -124,12 +123,6 @@ export function sampleHidden(rng: Rng, setup: SetupV2): HiddenWorld {
   const edgeWeights: Record<string, number> = {};
   for (const e of EDGES) if (!e.late) edgeWeights[e.id] = drawEdge(rng, e, latents.schemingDefault);
 
-  // 7. U-mode propensity.
-  const uModePropensity = {} as Record<UModeId, number>;
-  for (const u of UMODES) {
-    uModePropensity[u.id] = u.kind === 'real' ? rng.range(0.3, 0.7) : clamp(rng.range(0.05, 0.3) * (1 + 0.3 * latents.schemingDefault), 0, 1);
-  }
-
   // 9. Postures (R17 §1.6.4, ±0.15 noise in Realistic). The actor presets (gov, public, China) were deleted in W1d.
   // The NPC cast is built from setup.cast (core/init.ts), which writes the labs' postures (npc/lab.ts postureOfKind): nothing is drawn for them.
   const noise = 0.15;
@@ -140,21 +133,10 @@ export function sampleHidden(rng: Rng, setup: SetupV2): HiddenWorld {
 
   // 10. Doom threshold: drawn inside makeWorld (0.40, or U(0.30, 0.50) when alignment is sampled).
   return {
-    timeline, latents, agendaEfficacy, paradigmSuccess, edgeWeights, uModePropensity,
+    timeline, latents, agendaEfficacy, paradigmSuccess, edgeWeights,
     doomThreshold: timeline.doomThreshold, toleranceNoise: toleranceNoiseOf(setup.seed), organismRealism: organismRealismOf(setup.seed), methodScale: methodScaleOf(setup.seed), difficultyMult,
     rivalPostures, chinaPosture,
   };
-}
-
-/** U-modes present in a new lineage (§3.5.5). M0 helper used for the starting lineages; WS2 owns the full rule
- *  (modifiers by design/paradigm) in safety/umodes.ts. Speculative modes need tier ≥ SC. */
-export function drawLineageUModes(rng: Pick<Rng, 'chance'>, h: Pick<HiddenWorld, 'uModePropensity'>, tierAtLeastSC: boolean): UModeId[] {
-  const out: UModeId[] = [];
-  for (const u of UMODES) {
-    if (u.kind === 'speculative' && !tierAtLeastSC) continue;
-    if (rng.chance(h.uModePropensity[u.id])) out.push(u.id);
-  }
-  return out;
 }
 
 /** Model v3 E9: the world's tolerance noise ε_w ~ Logistic(0, 0.06) from a hash of the seed (no named stream moves):

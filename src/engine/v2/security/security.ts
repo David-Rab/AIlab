@@ -108,7 +108,7 @@ export const securitySystem: EngineSystem = {
       if (hz > 0 && rng.chance(hz)) {
         const v = bestPlayerVersion(s);
         if (v) {
-          const mis = misalignment(v.traitsTrue, v.uModes);
+          const mis = misalignment(v.traitsTrue);
           if (escapeNoticed(s, v, ctx.day)) {
             sec.loose = { day: ctx.day, versionId: v.id, mis };
             footholdFromEscape(s, ctx.day, v, mis); // model v3 E8: the copy is a foothold outside the lab (located: the alert)

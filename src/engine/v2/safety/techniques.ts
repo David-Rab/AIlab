@@ -124,17 +124,16 @@ export function unlockTechnique(s: GameStateV2, id: TechniqueId): boolean {
 
 /**
  * Containment (§3.5.7): Contain(x) = controlLayer · max_{t ∈ AG07} strength_t(x), x = the contained model's OOM above
- * the start model. `believed` uses posterior means. U19 (monitor collusion) present in the overseen lineage cuts it
- * (engine side only).
+ * the start model. `believed` uses posterior means.
  */
-export function containment(s: GameStateV2, x: number, controlLayer: boolean, believed = false, containMult = 1): number {
+export function containment(s: GameStateV2, x: number, controlLayer: boolean, believed = false): number {
   if (!controlLayer) return 0;
   let best = 0;
   for (const t of Object.values(s.player.safety.techniques)) {
     if (t.agenda !== 'AG07' || !t.unlocked || !t.active || techniqueRole(t) !== 'contain') continue;
     best = Math.max(best, believed ? strengthBelieved(s, t, x) : strengthTrue(s, t, x));
   }
-  return best * containMult;
+  return best;
 }
 
 /** Believed mask on a tool family from the player's own training history (what they know they trained against). */

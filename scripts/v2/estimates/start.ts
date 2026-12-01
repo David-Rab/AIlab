@@ -38,11 +38,11 @@ export function estimates(): Estimate[] {
   const tab: Record<string, number> = {};
   forEachIncidentSite(s, (d, v, u) => {
     for (const x of dangerOf(s, d, v, u)) {
-      const k = x.source === 'misuse' ? 'misuse' : x.source.startsWith('U') ? 'umode' : x.source;
+      const k = x.source;
       tab[k] = (tab[k] ?? 0) + x.attempts * YEAR;
     }
   });
-  const acts = [...Object.keys(DANGER_ACTS), 'umode', 'misuse'];
+  const acts = [...Object.keys(DANGER_ACTS), 'misuse'];
   const all = acts.reduce((a, k) => a + (tab[k] ?? 0), 0);
   const t = (k: string) => tab[k] ?? 0;
   out.push(estOf('DANGER.start.actRate', `${all.toFixed(2)} acts per lab-year`, all, 'newGame → forEachIncidentSite → dangerOf(...).attempts × year, summed over every kind'));
