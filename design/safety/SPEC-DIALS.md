@@ -1,5 +1,8 @@
 # SPEC-DIALS: unknown failure modes and hidden world dials (D4: M8, M9)
 
+> **Amended by [CHOICES.md](CHOICES.md) (approved by the designer 2026-12-01): all ★ recommendations chosen; its §E
+> (lead's cross-spec resolutions) is binding over this spec where they differ.**
+
 Input: [MECHANICS.md](MECHANICS.md) M8, M9 (approved 2026-12-01), [TODAY.md](TODAY.md), V2-SPEC §3.5.1–3.5.5,
 research/14 §1.1, §1.4, the code on `saf` (base 366f24b0), and the parallel specs SPEC-HARM.md (D2, read) and
 SPEC-RESEARCH.md (D1, read: its interface I4 is answered in §6).

@@ -1,5 +1,8 @@
 # SPEC-HARM: one harm machine, one reading rule, safety as one unit (D2: M7, M3, M13)
 
+> **Amended by [CHOICES.md](CHOICES.md) (approved by the designer 2026-12-01): all ★ recommendations chosen; its §E
+> (lead's cross-spec resolutions) is binding over this spec where they differ.**
+
 Status: draft for the designer, 2026-12-01. Plan: [MECHANICS.md](MECHANICS.md) (approved). Map of today:
 [TODAY.md](TODAY.md). Written in parallel with SPEC-RESEARCH (D1) and before SPEC-LEVERS (D3), which builds on §2.3
 (the stop rate), §2.8 (the reading rule) and §2.11 (the unit's outputs).

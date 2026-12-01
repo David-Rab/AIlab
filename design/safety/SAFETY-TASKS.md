@@ -32,7 +32,30 @@ schema, no migrations); architecture brief paragraph (ARCHITECTURE.md "For agent
 Each spec ends with: the choices it needs from the designer (short list), the build tasks (one concern each, model
 line), the calibration impact, and the cleanup list for M12.
 
-## Phase 2+: build (task lists come from the specs)
+## Phase 2: build (all four specs and CHOICES.md approved 2026-12-01)
+
+Task ids are the specs' (R = SPEC-RESEARCH, H = SPEC-HARM, L = SPEC-LEVERS, DL = SPEC-DIALS). CHOICES.md §E overrides
+the specs where they differ. **Test rule over every spec's "done when":** checks are constructed cases (TESTING.md,
+skill good-tests); where a spec's done-when says "a fixture played N days" or "over seeds", the brief replaces it with
+a constructed case; any game run or multi-seed run needs the lead's OK, and heavy runs the designer's. At most 4 task
+agents at a time. `saf` merges `master` in before each wave; `saf` → master only at the end (CP3), the game may be
+uneven between waves.
+
+| Wave | Tasks (parallel within a wave) | Notes |
+|---|---|---|
+| W1 | DL1 fold U-modes out · DL2 edge grades out · R1 research data and types · R7 split safety AI staff | deletions and additive data; DL1 moves calibration (player Mis falls) |
+| W2 | H1 alignment state into safety · H13 pure moves · R2 unlock projects on the lifecycle | R2 moves capability milestone timing |
+| W3 | H2 inputs snapshot · H3 truth/belief views · R3 safety projects on the lifecycle (Opus) | |
+| W4 | H4 one stop function (Opus) · H5 act table · R4 programmes and planner · R5a instruments as items (Opus) | **CP1** after W4: test:quick + fixtures; designer OK for heavier |
+| W5 | H6 outcomes · H7 end check · H8 reading rule · R5b methods · R5c safeguard interim | |
+| W6 | H9 belief rule (Opus) · H10 run results in safety's step (Opus) · R6 sabotage in research (Opus) · DL3 links fold (Opus) | DL3 after R3, H8 |
+| W7 | H11 one safety system (Opus) · H12 readers to state · DL4 blind spots · L1 restraint data | |
+| W8 | L2 monitors and watcher (Opus) · L6 deep looks engine (Opus) · R9 results log · DL6 learned difficulty | **CP2** after W8 |
+| W9 | L3 restraint outputs (Opus) · L4 restrain action · L9 stop controls · L10 tell · DL5 naming/finding · DL7 learned recall | |
+| W10 | L5 framework minimums · L7 look-into-this-now · L8 automatic fixes · L11 alerts | |
+| W11 | R8 RESEARCH rows · L12 UI restrain · L13 UI incidents/hold/tell · DL8 end screen | UI: good-ui, shot.mjs |
+| W12 | L14 bots · R10 safety research checks · H14 stand-in | |
+| W13 | Cleanup: H15 + R11 + L15 + DL9 + M12 (trim `safetyView`), metrics ratchet | **CP3**: designer-approved heavy runs, then merge `saf` → master; calibration session with the designer after |
 
 ## Log
 - 2026-12-01: plan approved; `saf` branch created; S0a, S0b, D1, D2, D4 started. S0b stopped correctly (lead's premise wrong); folded into M12. Worktree AI27-saf-s0b unused (clean with clean-worktrees.sh).
@@ -40,3 +63,4 @@ line), the calibration impact, and the cleanup list for M12.
 - 2026-12-01: D1 SPEC-RESEARCH written. Its notes on the plan: unlock projects on the lifecycle move 19 capability nodes' timing (milestones move, not only safety); removing line efficacies removes the alignment-difficulty setting's effect on research (D4 must decide); discoveries are side finds of frontier tests; sabotage odds reach research as state with a one-day lag; techniques are 21 detect / 4 contain / 11 fix. Stray file left by D1 in the shared node_modules junction: node_modules/.d1render.mjs (rm was denied; designer to remove).
 - 2026-12-01: D4 SPEC-DIALS written. 22 U-modes: 14 fold, 3 blind spots kept (from 5 rows), 3 cut (U19 counted cut but labelled fold in the table). Latents + difficulty → one link factor k drawn as today. Notes: λ2 is a real cliff (reasoning readers dead in 16% of worlds) → made a known rule (latent reasoning disables reasoning readers); player lines carry ~7 U-modes the NPC curve never had (player Mis +0.01–0.03, +0.06 from SC) so win bands need re-measuring; SPEC-HARM needs edits H-1/H-2 (blind spots are factors only; found ones enter beliefs). Stray probe folder C:/tmp/dials left (rm denied).
 - 2026-12-01: D3 SPEC-LEVERS written. All 22 designer choices + lead's cross-spec resolutions consolidated in CHOICES.md, sent to the designer.
+- 2026-12-01: designer approved CHOICES.md (all ★). Specs carry an amendment note. Build order W1–W13 written. W1 started.

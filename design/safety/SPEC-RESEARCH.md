@@ -1,5 +1,8 @@
 # SPEC-RESEARCH (D1): one research machine, results are owned things, two safety AI staff jobs
 
+> **Amended by [CHOICES.md](CHOICES.md) (approved by the designer 2026-12-01): all ★ recommendations chosen; its §E
+> (lead's cross-spec resolutions) is binding over this spec where they differ.**
+
 Covers decisions **M1, M2, M10** of [MECHANICS.md](MECHANICS.md) (approved 2026-12-01), inside M13's unit boundary.
 Status: spec for the designer's review (2026-12-01). Read-only on code; nothing here is built yet.
 Companion specs: D2 [SPEC-HARM.md](SPEC-HARM.md) (harm machine, reading rule, safety as one unit; written in parallel),

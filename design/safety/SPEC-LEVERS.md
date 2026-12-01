@@ -1,5 +1,8 @@
 # SPEC-LEVERS: the five decisions' controls, restraint levels, deep looks that run themselves, incident fixes (D3: M4, M5, M6)
 
+> **Amended by [CHOICES.md](CHOICES.md) (approved by the designer 2026-12-01): all ★ recommendations chosen; its §E
+> (lead's cross-spec resolutions) is binding over this spec where they differ.**
+
 Status: draft for the designer, 2026-12-01. Plan: [MECHANICS.md](MECHANICS.md) (approved). Builds on
 [SPEC-HARM.md](SPEC-HARM.md) (D2: the stop rate §2.3, the reading rule §2.8, the unit's outputs §2.11),
 [SPEC-RESEARCH.md](SPEC-RESEARCH.md) (D1: owned items, two safety AI staff jobs, sabotage as biased tests) and

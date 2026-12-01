@@ -1,4 +1,4 @@
-# Safety rework: every choice on one page (for the designer, 2026-12-01)
+# Safety rework: every choice on one page (APPROVED by the designer 2026-12-01: all ★)
 
 The four specs ([SPEC-RESEARCH](SPEC-RESEARCH.md), [SPEC-HARM](SPEC-HARM.md), [SPEC-LEVERS](SPEC-LEVERS.md),
 [SPEC-DIALS](SPEC-DIALS.md)) each ended with choices. They are grouped here by topic. ★ = recommendation (the spec's
