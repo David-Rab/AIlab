@@ -1,39 +1,21 @@
 // Safety selectors for the UI (Safety panel, Trait Graph, Incidents). Owner: WS2.
 // Everything here is what the PLAYER knows: posteriors, believed strengths, beliefs, apparent incidents, discovered
 // blind spots, revealed edge weights.
-import { AGENDAS, PROGRAMMES } from '../../../data/v2/agendas';
-import { lineExpectedObserved } from './workPackage';
+import { PROGRAMMES } from '../../../data/v2/agendas';
 import { SAFETY_ITEM_BY_ID } from '../../../data/v2/safetyItems';
 import { BLIND_SPOT_BY_ID } from '../../../data/v2/blindSpots';
 import { internalVersion, measuredLOf } from '../models/labs';
 import type { AgendaId, BlindSpotId, GameStateV2, IdeaSources, CandidateSource, ResultRecord, SafJobResult, TraitId } from '../types';
 import { versionById } from './common';
 import { instrumentName } from './instruments';
-import { lineCapacity, lineMult, lineResultsPerYear, lineTeams, posteriorBand, safetyRe, type LineHealth } from './agendas';
+import { safetyRe } from './agendas';
 import { sightLimit } from './sightLimit';
-import { lineLabour } from './lineProjects';
 import { validationView } from './validation';
 import { RISK_FAMILIES, RISK_UNSEEN_CLARITY } from '../../../data/v2/agents';
 import { CRITICAL_TRAITS } from '../../../data/v2/traits';
-import { PROJECT_BY_ID, TREE, isLineNode, lineNodeId } from '../../../data/v2/tree';
-import { nextLineProject, nodeKnown, projectEta, projectReady } from '../models/tree';
+import { PROJECT_BY_ID } from '../../../data/v2/tree';
 import { alignOfMaybe } from './align';
 
-/** A research line as the Safety screen shows it (R8): health from the Beta posterior, teams, projects, results. */
-export interface LineRow {
-  id: AgendaId; name: string; column: string; T1: number;
-  band: { mean: number; lo: number; hi: number; label: LineHealth }; status: string;
-  teams: { id: string; specialty?: string; heads: number; projectId?: string }[];
-  heads: number; capacity: number; mult: number; computeShare: number; aiLabour: number;
-  /** Results so far by shown type, and the total. */
-  results: Partial<Record<ResultType, number>>; resultCount: number; resultsPerYear: number; deadEndTM: number;
-  /** SR-22: the line's tests over the last year: Σ expected chance it works (beliefs before each) vs working results. */
-  expObs: { n: number; expected: number; observed: number; aiShare: number };
-  /** Projects with teams: progress, ETA to the next result (days). */
-  projects: { id: string; name: string; progress: number; eta: number; followUp: boolean }[];
-  /** Ideas of the line on the tree: known / total; the next project teams would take. */
-  ideasKnown: number; ideasTotal: number; next?: string; nextReason?: string;
-}
 /** What a results-log entry shows as (the player's words for the kind of result). */
 export type ResultType = 'instrument' | 'eval' | 'method' | 'safeguard' | 'unlock' | 'gaveUp' | 'discovery' | 'spill';
 /** One entry of the results log as the Safety screen shows it (SafetyDept.results; nothing hidden). */
@@ -46,36 +28,6 @@ export interface ResultRow {
   sources?: IdeaSources & { src?: CandidateSource }; job?: SafJobResult;
   /** A give-up: why the programme is stuck, if it has a known reason. */
   note?: string;
-}
-
-export function lineRows(s: GameStateV2): LineRow[] {
-  const dept = s.player.safety;
-  return AGENDAS.map((a) => {
-    const st = dept.agendas[a.id];
-    const teams = lineTeams(s, a.id);
-    const results: Partial<Record<ResultType, number>> = {};
-    let resultCount = 0;
-    for (const r of dept.results) if (r.programme === a.id) { const k = resultType(r); results[k] = (results[k] ?? 0) + 1; resultCount++; }
-    const projIds = [...new Set(teams.map((t) => t.projectId as string))];
-    const ideas = TREE.filter((n) => n.agenda === a.id && isLineNode(n));
-    const next = nextLineProject(s, a.id);
-    const firstOpen = ideas.find((n) => !nodeKnown(s, n.id));
-    return {
-      id: a.id, name: a.name, column: a.column, T1: a.T1, band: posteriorBand(st), status: st.status,
-      teams: teams.map((t) => ({ id: t.id, specialty: t.specialty, heads: t.heads, projectId: t.projectId })),
-      heads: teams.reduce((x, t) => x + t.heads, 0), capacity: lineCapacity(s, a.id), mult: lineMult(s, a.id), computeShare: st.computeShare,
-      aiLabour: teams.length ? lineLabour(s, a.id, false /* UB-2: no hidden sandbagging */).aiShare : 0, results, resultCount, resultsPerYear: Math.round(lineResultsPerYear(s, a.id) * 100) / 100, expObs: lineExpectedObserved(s, a.id),
-      deadEndTM: st.deadEndTM ?? 0,
-      projects: projIds.map((id) => {
-        const n = id === lineNodeId(a.id) ? undefined : TREE.find((x) => x.id === id);
-        const ts = s.player.tree[id];
-        return { id, name: n?.name ?? `${a.name}: follow-up`, progress: ts?.status === 'researching' ? ts.progress : 0, eta: projectEta(s, id), followUp: !n };
-      }),
-      ideasKnown: ideas.filter((n) => nodeKnown(s, n.id)).length, ideasTotal: ideas.length,
-      ...(next ? { next } : {}),
-      ...(!next && firstOpen ? { nextReason: String(projectReady(s, firstOpen.id)) } : !next ? { nextReason: String(projectReady(s, lineNodeId(a.id))) } : {}),
-    };
-  });
 }
 
 /** The four risk families of a version (STRUCTURE §4.5, L1): the worst believed trait in each with its band, how clearly

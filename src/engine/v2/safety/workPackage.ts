@@ -66,18 +66,3 @@ export function jobRecord(s: GameStateV2, aiShare: number, expected: number): Sa
   const r3 = (x: number) => Math.round(x * 1000) / 1000;
   return { aiShare: r3(aiShare), spot: aiShare > 0 ? r3(spotShare(s)) : 0, expected: r3(clamp01(expected)) };
 }
-
-/** Expected vs observed results of a line over the last `days` (SAF-26: results per year): Σ expected chance it works
- *  and Σ working results over its finished tests. */
-export function lineExpectedObserved(s: GameStateV2, ag: AgendaId, days = 365): { n: number; expected: number; observed: number; aiShare: number } {
-  let n = 0, e = 0, o = 0, a = 0;
-  for (const f of s.player.safety.results) {
-    if (f.programme !== ag || !f.job || s.time.day - f.day > days) continue;
-    n++;
-    e += f.job.expected;
-    o += f.job.observed ?? 0;
-    a += f.job.aiShare;
-  }
-  const r2 = (x: number) => Math.round(x * 100) / 100;
-  return { n, expected: r2(e), observed: r2(o), aiShare: n ? r2(a / n) : 0 };
-}

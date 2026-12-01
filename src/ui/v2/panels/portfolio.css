@@ -55,6 +55,12 @@
 .otag { font-size: 11.5px; padding: 0 7px; border-radius: 4px; font-weight: 650; white-space: nowrap; }
 .otag.capability { background: rgba(155,107,224,.18); color: #c9b0f0; }
 .otag.see, .otag.stop, .otag.fix { background: rgba(34,163,148,.18); color: #8fe0d4; }
+.otag.unlock { background: rgba(233,180,76,.15); color: #f0d08a; }
+.pf-mk { font-size: 13px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.pf-mk b { color: #fff; font-weight: 650; }
+.pf-mk .u { border-bottom: 1px dotted rgba(159,176,195,.55); }
+.pf-ai { font-size: 12.5px; white-space: nowrap; }
+.pf-ai b { color: #fff; }
 .pf-teams { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-2); white-space: nowrap; }
 .pf-teams .pips { display: flex; gap: 3px; }
 .pf-teams .pips i { width: 9px; height: 9px; border-radius: 50%; background: #cfe3ff; }
@@ -72,16 +78,12 @@
 .pf-track .sl { font-size: 11px; color: var(--text-3); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pf-track.big .sl { font-size: 12px; }
 .pf-track .pf-stg.cur .sl { color: #fff; font-weight: 600; }
-.pf-eta { font-size: 13px; color: var(--text-2); white-space: nowrap; min-width: 128px; flex-shrink: 0; }
+.pf-eta { font-size: 13px; color: var(--text-2); white-space: nowrap; min-width: 118px; flex-shrink: 0; }
 .pf-eta b { font: 650 14.5px var(--mono); color: #fff; }
 .pf-eff { font-size: 13px; color: var(--text-2); white-space: nowrap; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .pf-eff b { color: #fff; font-weight: 650; }
 .pf-eff .u { border-bottom: 1px dotted rgba(159,176,195,.55); }
 .pf-odds { font-size: 12.5px; white-space: nowrap; }
-.olk { font-size: 12px; font-weight: 650; padding: 1px 8px; border-radius: 9px; white-space: nowrap; }
-.olk.good { color: var(--pos); background: rgba(76,195,138,.12); }
-.olk.warn { color: var(--warn); background: rgba(233,180,76,.13); }
-.olk.bad { color: var(--neg); background: rgba(239,107,107,.13); }
 .pf-fail { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; color: var(--neg); border: 1px solid rgba(239,107,107,.45); background: rgba(239,107,107,.13); }
 .pf-more { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border: 1px dashed var(--line-2); border-radius: 9px; color: var(--text-2); font-size: 13px; background: transparent; cursor: pointer; text-align: left; }
 .pf-more .row-i { gap: 5px; }
@@ -155,3 +157,10 @@
 .kh-tool .tn { font-weight: 650; color: #fff; display: flex; gap: 8px; align-items: center; }
 .kh-tool .tw { color: var(--text-2); font-size: 12.5px; grid-column: 1 / 3; }
 .kh-vl.you.in { text-shadow: 0 1px 2px rgba(0,0,0,.8); }
+
+/* drawer: candidates and results (SPEC-RESEARCH §2.14) */
+.pf-cand { display: grid; grid-template-columns: 56px 130px 1fr 70px; gap: 10px; align-items: center; font-size: 13.5px; padding: 3px 0; border-bottom: 1px solid var(--line); }
+.pf-res { display: flex; align-items: center; gap: 9px; font-size: 13.5px; min-width: 0; }
+.pf-res .ellip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
+.pf-res .ftype2 { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line-2); color: var(--text-2); white-space: nowrap; }
+.pf-res .ftype2.good { color: #9ff0c8; border-color: rgba(76,195,138,.4); background: rgba(76,195,138,.08); }
