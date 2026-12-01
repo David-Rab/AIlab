@@ -34,7 +34,7 @@
 .ev-obtns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 
 /* measurement */
-.ev-mgrid { display: grid; grid-template-columns: minmax(150px, max-content) max-content 64px max-content max-content minmax(0, 1fr); column-gap: 16px; row-gap: 2px; align-items: center; }
+.ev-mgrid { display: grid; grid-template-columns: minmax(150px, max-content) max-content 40px 64px max-content max-content minmax(0, 1fr); column-gap: 16px; row-gap: 2px; align-items: center; }
 .ev-mgrid .num { white-space: nowrap; }
 .ev-mline { display: contents; cursor: pointer; }
 .ev-mline > * { padding: 3px 0; }
@@ -60,3 +60,4 @@
 .ev-algrid .r { text-align: right; }
 .ev-band, .ev-axis { --skb-cap: #9b6be0; }
 .ev-axis .skb-tl { text-transform: none; letter-spacing: 0; font-weight: 500; font-size: 11px; }
+.ev-lv { font-size: 15px; font-weight: 650; color: #fff; text-align: right; }
