@@ -38,7 +38,7 @@ import { previewEdit } from '../../src/engine/v2/models/productOps';
 import { monitorOverhead } from '../../src/engine/v2/models/products';
 import { AGENT_USES } from '../../src/data/v2/agents';
 import { COLLUSION_TRAITS } from '../../src/data/v2/features';
-import { catchOf, deploymentRows, incidentsSystem } from '../../src/engine/v2/safety/incidents';
+import { catchOf, deploymentRows, rollSiteActs } from '../../src/engine/v2/safety/incidents';
 import { watchStrength } from '../../src/engine/v2/safety/acts';
 import { NO_RESTRAINT, stop } from '../../src/engine/v2/safety/stop';
 import { productWatcher, setProductWatcher, setStaffWatcher, staffWatcher } from '../../src/engine/v2/safety/restraint';
@@ -159,7 +159,7 @@ function cloneVersion(s: GameStateV2, from: ModelVersion, id: string, over: Part
   for (const t of Object.keys(alignOf(s, v0.id).traitsTrue) as TraitId[]) alignOf(s, v0.id).traitsTrue[t] = 1;
   alignOf(s, v0.id).traitsTrue.OBF = obf;
   // CP3d: RD-P10 rolls each product at its served usage per model (servedBy), which the revenue system (order 60) sets
-  // before incidents (80) every day; a fresh game has none yet, so serve once first.
+  // before safety's step (75) every day; a fresh game has none yet, so serve once first.
   applyRevenue(s, ctx);
   // P5 forced odds (TESTING §2, no rare-event sampling): the incident roll is rigged so every site's hazard fires every
   // run, on the highest-hazard non-misuse act, and every catch roll succeeds. Then one run per case shows what the monitor
@@ -170,7 +170,7 @@ function cloneVersion(s: GameStateV2, from: ModelVersion, id: string, over: Part
   };
   const rigged = { ...ctx, rng: () => rig } as unknown as typeof ctx;
   const chatInc = () => s.player.safety.incidents.slice(before).filter((x) => x.deploymentId === chat.id && x.trueSource !== 'misuse');
-  incidentsSystem.run(s, rigged);
+  rollSiteActs(s, rigged);
   const withMon = chatInc();
   check(withMon.length >= 1 && withMon.every((x) => x.exposure === 'internal' && x.publicTimerDays === undefined),
     'P5 a monitored product: its caught incident stays internal (no public exposure, no timer)', `${withMon.length} incident(s): ${withMon.map((x) => x.exposure).join(', ')}`);
@@ -183,7 +183,7 @@ function cloneVersion(s: GameStateV2, from: ModelVersion, id: string, over: Part
     `plain ${plainC.map((c) => c.toFixed(2)).join(' / ')}; collusion-relevant ${collC.map((c) => c.toFixed(2)).join(' / ')} (same-model flag ${productFlag(s, v0, v0).flagged.toFixed(2)})`);
   setProductWatcher(chat, undefined);
   const n1 = chatInc().length;
-  incidentsSystem.run(s, rigged);
+  rollSiteActs(s, rigged);
   const noMon = chatInc().slice(n1);
   check(noMon.length >= 1 && noMon.every((x) => x.exposure === 'public'), 'P5 without the monitor the same incident is public (consumer channel)', `${noMon.map((x) => x.exposure).join(', ')}`);
 }

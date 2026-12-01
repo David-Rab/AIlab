@@ -1,8 +1,9 @@
 // Engine hygiene (V2-SPEC §7.5). Owner: WS1.
-// Guards the engine contract the other tests stand on: registry invariants, newGame validity for every setup and start,
-// determinism, readouts are pure (selectors do not write the state, draw or leave caches), a game does not depend on
-// process history, stream isolation and ownership, save round trip / size / refusal of old saves, cadences, the cause
-// ledger, and (section 8, its own tier) the daily-tick performance budget.
+// Guards the engine contract the other tests stand on: registry invariants (with the safety unit as one system whose
+// sub-steps run in SPEC-HARM §2.12's order), newGame validity for every setup and start, determinism, readouts are pure
+// (selectors do not write the state, draw or leave caches), a game does not depend on process history, stream isolation
+// and ownership, save round trip / size / refusal of old saves, cadences, the cause ledger, and (section 8, its own tier)
+// the daily-tick performance budget.
 //   npx tsx scripts/v2/hygiene.ts [--no-perf | --perf-only] [--deep]
 // `--no-perf` skips section 8 (wall time, meaningless on a loaded machine); `--perf-only` runs only section 8 (test:perf).
 // `--deep` (full tier) widens the purity sweeps (all three fixtures, a second lockstep game) and the stream-isolation run.
@@ -15,6 +16,7 @@ import { defaultSetupV2, newGame } from '../../src/engine/v2/core/init';
 import { ownerFunded } from '../../src/engine/v2/finance/control';
 import { makeCtx, resolve, tick } from '../../src/engine/v2/core/loop';
 import { EVENT_BY_ID, SYSTEMS, validateRegistry } from '../../src/engine/v2/core/registry';
+import { SAFETY_STEPS, safetySystem } from '../../src/engine/v2/safety/daily';
 import { STREAMS, StreamRng } from '../../src/engine/v2/core/rng';
 import { MIN_SCHEMA_REV, OLD_SAVE_MESSAGE, SAVE_BUDGET_BYTES, SCHEMA_REV, deserialize, serialize, stateHash } from '../../src/engine/v2/core/save';
 import { cadencesDue } from '../../src/engine/v2/core/time';
@@ -159,6 +161,17 @@ if (!PERF_ONLY) { // sections 1–7
   check(throws(() => validateRegistry([sys('a', 1), sys('a', 2)])), 'registry: a duplicate system id is refused');
   check(throws(() => validateRegistry([sys('a', 1), sys('b', 1)])), 'registry: a duplicate order is refused');
   check(throws(() => validateRegistry([sys('a', 2), sys('b', 1)])), 'registry: an unsorted list is refused');
+}
+// SPEC-HARM §2.12: the safety unit is ONE system, after runs (40) … auto-split (62) and before security (90), and its
+// sub-steps run in the spec's order (training results before readings, harm before footholds, rules before telling the
+// world, outputs last).
+{
+  const SPEC_ORDER = ['readInputs', 'trainingResults', 'safetyResults', 'readings', 'harm', 'footholds', 'rulesAndRestraint', 'tellTheWorld', 'outputs'];
+  const ownedBySafety = SYSTEMS.filter((x) => x.system === 'safety');
+  const at = (id: string) => SYSTEMS.find((x) => x.id === id)?.order ?? NaN;
+  check(ownedBySafety.length === 1 && ownedBySafety[0] === safetySystem && safetySystem.order > at('autoSplit') && safetySystem.order < at('security'),
+    'registry: safety is one system, after the runs … auto-split systems and before security (SPEC-HARM §2.12)', ownedBySafety.map((x) => `${x.id}@${x.order}`).join(', '));
+  check(SAFETY_STEPS.map((x) => x.id).join() === SPEC_ORDER.join(), 'registry: safety\'s sub-steps run in SPEC-HARM §2.12\'s order', SAFETY_STEPS.map((x) => x.id).join(' → '));
 }
 
 // ---------- 2. newGame validity across setups ----------

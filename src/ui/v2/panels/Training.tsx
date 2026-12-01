@@ -23,7 +23,6 @@ import {
 } from '../../../engine/v2';
 import type { DomainId, GameStateV2, LaunchRunParams, RunPressure, TraitId } from '../../../engine/v2';
 import { worldKRange } from '../../../engine/v2/safety/worldK';
-import { DIFFICULTY_RANGE } from '../../../engine/v2/world/hidden';
 import { store, useV2 } from '../store';
 import { ActBtn, Term, Tip, TipCard, unlocked, type Params } from '../ui';
 import { Card, DOMAIN_WORD, PanelHead, Ref, tabOf, Tabs } from '../kit';
@@ -678,7 +677,7 @@ function Pushes({ s, cur, pr, open, setOpen }: { s: GameStateV2; cur: Eval; pr?:
 
 /** What the lab has learned about how far training effects spread in this world (k̂, DL6): the 90% range of the link factor. */
 function WorldKLine({ s }: { s: GameStateV2 }) {
-  const r = worldKRange(s, DIFFICULTY_RANGE);
+  const r = worldKRange(s);
   const range = `×${r.lo.toFixed(1)}–${r.hi.toFixed(1)}`;
   const learned = r.n === 0 ? 'from your alignment level' : `learned from ${r.n} ${r.n === 1 ? 'model' : 'models'}`;
   return (
