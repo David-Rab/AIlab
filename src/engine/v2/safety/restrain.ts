@@ -24,14 +24,13 @@ type Edits = Partial<ProductItems & StaffItems>;
 
 /** The deployment a pick is on and the restraint it leaves. */
 export interface RestrainPlan {
-  d?: Deployment; // set unless refused
+  d: Deployment;
   kind: RestraintKind;
   /** The restraint now and the restraint the pick leaves. */
   cur: Restraint;
   next: Restraint;
   /** The rules (per model) the pick leaves unmet: each is overridden by `override`. */
   below: RuleAsk[];
-  error?: string;
 }
 
 const PRODUCT_KEYS = ['monitorBudget', 'control', 'misuse', 'restrict', 'watcher'];
@@ -44,115 +43,108 @@ export function restrainDeployment(s: GameStateV2, id: string): Deployment | und
 }
 
 const live = (s: GameStateV2, id: string) => { const v = versionById(s, id); return !!v && v.status !== 'retired' && v.status !== 'rolledBack'; };
-const CONTROLS = ITEM_ORDER.control as readonly string[];
-const MISUSES = ITEM_ORDER.misuse as readonly string[];
+const isIn = (list: readonly string[], v: unknown): v is string => typeof v === 'string' && list.includes(v);
+const pctList = (xs: readonly number[]) => xs.map((x) => `${Math.round(x * 100)}%`).join(', ');
+const asDep = (channel: Deployment['channel']) => ({ channel, status: 'live' }) as Deployment;
 
-/** One param as an item edit, or the reason it is refused. */
-function editOf(s: GameStateV2, kind: RestraintKind, key: string, v: number | string | boolean): { set?: (e: Edits) => void; error?: string } {
-  const ok = (kind === 'staff' ? STAFF_KEYS : PRODUCT_KEYS).includes(key);
-  if (!ok) return { error: `${kind === 'staff' ? 'The AI staff have' : 'A product has'} no "${key}" item` };
-  if (key === 'monitorBudget') return MONITOR_BUDGET[kind].includes(Number(v)) ? { set: (e) => { e.monitorBudget = Number(v); } } : { error: `Monitor budget is one of ${MONITOR_BUDGET[kind].map((x) => `${Math.round(x * 100)}%`).join(', ')}` };
-  if (key === 'spot') return SPOT.includes(Number(v)) ? { set: (e) => { e.spot = Number(v); } } : { error: 'Spot-checks are none, 2% or 10%' };
-  if (key === 'control') {
-    if (typeof v !== 'string' || !CONTROLS.includes(v)) return { error: 'Control protocol is off, defer10, defer20 or resample' };
-    const why = v === 'off' ? undefined : cannotAdd(s, { channel: kind === 'staff' ? 'internal' : 'api', status: 'live' } as Deployment, 'control', v as Exclude<ControlItem, 'off'>);
-    return why ? { error: why } : { set: (e) => { e.control = v as ControlItem; } };
-  }
-  if (key === 'misuse') return typeof v === 'string' && MISUSES.includes(v) ? { set: (e) => { e.misuse = v as ProductItems['misuse']; } } : { error: 'Misuse filter is policy, classifiers or hardened' };
-  if (key === 'watcher') return v === '' || (typeof v === 'string' && live(s, v)) ? { set: (e) => { e.watcher = v === '' ? undefined : String(v); } } : { error: 'Pick a live watcher model' };
-  // booleans: restrict (product), review, lockdown (AI staff)
-  if (typeof v !== 'boolean') return { error: `${key} is on or off` };
-  if (key === 'lockdown' && v) {
-    const why = cannotAdd(s, { channel: 'internal', status: 'live' } as Deployment, 'lockdown');
-    if (why) return { error: why };
-  }
-  return { set: (e) => { (e as Record<string, boolean>)[key] = v; } };
+type Parsed = { set: (e: Edits) => void } | string;
+/** One item param as an edit, or the reason it is refused (the unlocks are cannotAdd's). */
+const ITEM_EDIT: Record<string, (s: GameStateV2, kind: RestraintKind, v: number | string | boolean) => Parsed> = {
+  monitorBudget: (_s, kind, v) => (MONITOR_BUDGET[kind].includes(Number(v)) ? { set: (e) => { e.monitorBudget = Number(v); } } : `Monitor budget is one of ${pctList(MONITOR_BUDGET[kind])}`),
+  spot: (_s, _k, v) => (SPOT.includes(Number(v)) ? { set: (e) => { e.spot = Number(v); } } : 'Spot-checks are none, 2% or 10%'),
+  control: (s, kind, v) => {
+    if (!isIn(ITEM_ORDER.control, v)) return 'Control protocol is off, defer10, defer20 or resample';
+    const why = v === 'off' ? undefined : cannotAdd(s, asDep(kind === 'staff' ? 'internal' : 'api'), 'control', v as Exclude<ControlItem, 'off'>);
+    return why ?? { set: (e) => { e.control = v as ControlItem; } };
+  },
+  misuse: (_s, _k, v) => (isIn(ITEM_ORDER.misuse, v) ? { set: (e) => { e.misuse = v as ProductItems['misuse']; } } : 'Misuse filter is policy, classifiers or hardened'),
+  watcher: (s, _k, v) => (v === '' || (typeof v === 'string' && live(s, v)) ? { set: (e) => { e.watcher = v === '' ? undefined : String(v); } } : 'Pick a live watcher model'),
+  restrict: (_s, _k, v) => (typeof v === 'boolean' ? { set: (e) => { e.restrict = v; } } : 'Restriction is on or off'),
+  review: (_s, _k, v) => (typeof v === 'boolean' ? { set: (e) => { e.review = v; } } : 'Human review is on or off'),
+  lockdown: (s, _k, v) => {
+    if (typeof v !== 'boolean') return 'Comms lockdown is on or off';
+    return (v ? cannotAdd(s, asDep('internal'), 'lockdown') : undefined) ?? { set: (e) => { e.lockdown = v; } };
+  },
+};
+
+/** A `watchers.<job>` param: the job and its pick ('' = back to the watcher rule), or the reason it is refused. */
+function watcherParam(s: GameStateV2, kind: RestraintKind, key: string, v: number | string | boolean): { use: AgentUse; id?: string } | string {
+  const use = key.slice(9) as AgentUse;
+  if (kind !== 'staff' || !AGENT_USES.includes(use)) return `No AI staff job "${use}"`;
+  if (v !== '' && !(typeof v === 'string' && live(s, v))) return 'Pick a live watcher model';
+  return { use, id: v === '' ? undefined : String(v) };
 }
 
 /** The item edits the params ask for (the keys above, and `watchers.<job>`), or the reason one is refused. */
-function parseEdits(s: GameStateV2, kind: RestraintKind, p: P): { edits: Edits; error?: string } {
+function parseEdits(s: GameStateV2, kind: RestraintKind, p: P): Edits | string {
   const edits: Edits = {};
   const watchers: Partial<Record<AgentUse, string | undefined>> = {};
-  for (const key of Object.keys(p)) {
-    const v = p[key];
-    if (key === 'deploymentId' || key === 'level' || key === 'override') continue;
+  for (const key of Object.keys(p).filter((k) => k !== 'deploymentId' && k !== 'level' && k !== 'override')) {
     if (key.startsWith('watchers.')) {
-      const use = key.slice(9) as AgentUse;
-      if (kind !== 'staff' || !AGENT_USES.includes(use)) return { edits, error: `No AI staff job "${use}"` };
-      if (v !== '' && !(typeof v === 'string' && live(s, v))) return { edits, error: 'Pick a live watcher model' };
-      watchers[use] = v === '' ? undefined : String(v);
+      const w = watcherParam(s, kind, key, p[key]);
+      if (typeof w === 'string') return w;
+      watchers[w.use] = w.id;
       continue;
     }
-    const e = editOf(s, kind, key, v);
-    if (e.error) return { edits, error: e.error };
-    e.set?.(edits);
+    if (!(kind === 'staff' ? STAFF_KEYS : PRODUCT_KEYS).includes(key)) return `${kind === 'staff' ? 'The AI staff have' : 'A product has'} no "${key}" item`;
+    const e = ITEM_EDIT[key](s, kind, p[key]);
+    if (typeof e === 'string') return e;
+    e.set(edits);
   }
   if (Object.keys(watchers).length) edits.watchers = watchers as StaffItems['watchers'];
-  return { edits };
+  return edits;
 }
 
 /** Rules a restraint leaves unmet on `d`: a triggered, not overridden rule asks safeguards the restraint does not hold. */
-export function belowMinimum(s: GameStateV2, d: Deployment | undefined, r: Restraint): RuleAsk[] {
-  if (!d) return [];
+export function belowMinimum(s: GameStateV2, d: Deployment, r: Restraint): RuleAsk[] {
   const staff = d.channel === 'internal';
   const h: GameStateV2 = staff ? { ...s, player: { ...s.player, safety: { ...s.player.safety, staff: r as Restraint<StaffItems> } } } : s;
   const cand = staff ? undefined : { restraint: r as Restraint<ProductItems> };
   return askingRules(s, d).filter((a) => a.rule.safeguards.some((g) => !safeguardMet(h, g, a.rule.holds, cand)));
 }
 
-/** The lowest level that meets every rule asking something of `d` (none asking: Light). */
-export function minimumLevel(s: GameStateV2, d: Deployment | undefined): RestraintLevel {
-  const kind: RestraintKind = d?.channel === 'internal' ? 'staff' : 'product';
-  const cur = restraintNow(s, d);
-  for (const l of RESTRAINT_LEVELS) if (!belowMinimum(s, d, nextRestraint(s, kind, cur, l, {}, false)).length) return l;
-  return 'locked';
-}
-
 /** The restraint a deployment has now (a product's created at Standard when absent, without writing it). */
-function restraintNow(s: GameStateV2, d: Deployment | undefined): Restraint {
-  if (!d || d.channel === 'internal') return s.player.safety.staff;
-  return d.restraint ?? { level: 'standard', edits: {} };
+const restraintNow = (s: GameStateV2, d: Deployment): Restraint => (d.channel === 'internal' ? s.player.safety.staff : d.restraint ?? { level: 'standard', edits: {} });
+
+/** The lowest level that meets every rule asking something of `d` (none asking: Light). */
+export function minimumLevel(s: GameStateV2, d: Deployment): RestraintLevel {
+  const kind: RestraintKind = d.channel === 'internal' ? 'staff' : 'product';
+  const cur = restraintNow(s, d);
+  return RESTRAINT_LEVELS.find((l) => !belowMinimum(s, d, nextRestraint(s, kind, cur, l, {}, false)).length) ?? 'locked';
 }
 
 /** What a pick does: the restraint it leaves and the rules it falls below, or why it is refused. */
-export function restrainPlan(s: GameStateV2, p: P): RestrainPlan {
+export function restrainPlan(s: GameStateV2, p: P): RestrainPlan | string {
   const id = typeof p.deploymentId === 'string' ? p.deploymentId : '';
   const d = restrainDeployment(s, id);
+  if (!d) return id === 'staff' ? 'No AI staff deployment' : 'Pick one of your products or the AI staff';
+  if (!isIn(RESTRAINT_LEVELS, p.level)) return 'Pick a level: light, standard, strict or locked';
   const kind: RestraintKind = id === 'staff' ? 'staff' : 'product';
-  const cur = restraintNow(s, d ?? undefined);
-  const fail = (error: string): RestrainPlan => ({ d, kind, cur, next: cur, below: [], error });
-  if (!d) return fail(id === 'staff' ? 'No AI staff deployment' : 'Pick one of your products or the AI staff');
-  const level = p.level as RestraintLevel;
-  if (!RESTRAINT_LEVELS.includes(level)) return fail('Pick a level: light, standard, strict or locked');
-  const { edits, error } = parseEdits(s, kind, p);
-  if (error) return fail(error);
-  const next = nextRestraint(s, kind, cur, level, edits);
-  return { d, kind, cur, next, below: belowMinimum(s, d, next) };
+  const edits = parseEdits(s, kind, p);
+  if (typeof edits === 'string') return edits;
+  const next = nextRestraint(s, kind, restraintNow(s, d), p.level as RestraintLevel, edits);
+  return { d, kind, cur: restraintNow(s, d), next, below: belowMinimum(s, d, next) };
 }
 
 /** What a below-minimum pick says: the rules it overrides, in player terms. */
-export function belowText(below: readonly RuleAsk[]): string {
-  return [...new Set(below.map((a) => a.rule.label))].join(', ');
-}
+export const belowText = (below: readonly RuleAsk[]): string => [...new Set(below.map((a) => a.rule.label))].join(', ');
 
 /** The refusal of a plan (undefined = it goes through with these params). */
-export function restrainRefusal(plan: RestrainPlan, override: boolean): string | undefined {
-  if (plan.error) return plan.error;
-  if (plan.below.length && !override) return `Below your framework: ${belowText(plan.below)} asks more than this. Choose a higher level, or override (safety morale and a red flag each).`;
-  return undefined;
+export function restrainRefusal(s: GameStateV2, plan: RestrainPlan, override: boolean): string | undefined {
+  if (!plan.below.length || override) return undefined;
+  return `Below your framework: ${belowText(plan.below)} asks for ${LEVEL_LABEL[minimumLevel(s, plan.d)]} or higher. Choose that, or override (safety morale and a red flag each).`;
 }
 
 /** Apply a plan: override the rules it falls below, then write the restraint. */
 export function applyRestrain(s: GameStateV2, ctx: SystemCtx, p: P): string | undefined {
   const plan = restrainPlan(s, p);
-  const why = restrainRefusal(plan, p.override === true);
+  if (typeof plan === 'string') return plan;
+  const why = restrainRefusal(s, plan, p.override === true);
   if (why) return why;
   for (const a of plan.below) overrideRule(s, ctx, a.rule.id, a.versionId);
-  const d = plan.d!;
-  const before = plan.cur.level;
-  setRestraint(s, d, plan.next);
+  setRestraint(s, plan.d, plan.next);
   refreshFramework(s, ctx);
   const edited = Object.keys(plan.next.edits).some((k) => k !== 'watcher' && k !== 'watchers');
-  if (plan.next.level !== before || edited) ctx.log('company', `Restraint on ${plan.kind === 'staff' ? 'AI staff' : d.channel}: ${LEVEL_LABEL[plan.next.level]}${edited ? ' (edited)' : ''}.`, 1, d.id);
+  if (plan.next.level !== plan.cur.level || edited) ctx.log('company', `Restraint on ${plan.kind === 'staff' ? 'AI staff' : plan.d.channel}: ${LEVEL_LABEL[plan.next.level]}${edited ? ' (edited)' : ''}.`, 1, plan.d.id);
   return undefined;
 }

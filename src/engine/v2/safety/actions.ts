@@ -31,7 +31,7 @@ import { VAL_DAYS, VAL_N } from '../../../data/v2/agendas';
 import { canValidate, humanRun, isMethod, jobEngineers, queueValidation, sampleRange, validationOf, validationRange } from './validation';
 import { instrumentName, instruments, ownedInstrument } from './instruments';
 import { applyRestrain, belowText, restrainPlan, restrainRefusal } from './restrain';
-import { previewRestraint } from '../core/restraintView';
+import { previewRestraint, restraintLines } from '../core/restraintView';
 import { LOOK_NOW } from './lookNow';
 
 type P = Record<string, number | string | boolean>;
@@ -460,38 +460,19 @@ const VALIDATION_POLICY: ActionDef = {
 /** L4: the one restraint action (SPEC-LEVERS §3.2-3.4): a level on a product or on the AI staff, with item edits under it.
  *  The preview is the believed lines of the restraint safety's next step leaves (core/restraintView.ts), before → after;
  *  a pick below what a triggered framework rule asks is refused unless `override` (the override's costs in the lines). */
-const GROUP_NAME: Record<string, string> = { misbehaviour: 'misbehaviour', lab: 'acts against the lab', misuse: 'misuse' };
 const RESTRAINT: ActionDef = {
   id: 'safety.restraint', verb: 'policy', system: 'safety', sphere: 'safety', owner: 'WS2', title: 'Restraint',
   available: () => true,
   preview(s, p) {
     const plan = restrainPlan(s, p);
-    const none = (target: string) => ({ costs: [{ currency: 'progress' as const, amount: 0, target }], gains: [], exposure: [] });
-    if (plan.error) return none(plan.error);
-    const d = plan.d!;
-    const a = previewRestraint(s, d, plan.cur);
-    const b = previewRestraint(s, d, plan.next);
-    const costs: CostLine[] = [];
-    const gains: CostLine[] = [];
-    const line = (delta: number, c: CostLine, goodWhenUp: boolean) => { if (Math.abs(delta) > 1e-9) ((delta > 0) === goodWhenUp ? gains : costs).push(c); };
-    const pct = (x: number) => Math.round(x * 1000) / 10;
-    for (const g of ['misbehaviour', 'lab', 'misuse'] as const) {
-      const x = a.stop[g]?.hi ?? 0;
-      const y = b.stop[g]?.hi ?? 0;
-      line(y - x, { currency: 'alignment', amount: pct(Math.abs(y - x)), unit: '%', target: `${y > x ? 'more' : 'fewer'} ${GROUP_NAME[g]} acts stopped at the best-stopped act (believed ${Math.round(x * 100)}% → ${Math.round(y * 100)}%)` }, true);
-    }
-    if (a.risk !== undefined && b.risk !== undefined) line(b.risk - a.risk, { currency: 'alignment', amount: pct(Math.abs(b.risk - a.risk)), unit: '%', target: `loss-of-control risk (believed ${pct(a.risk)}% → ${pct(b.risk)}%)` }, false);
-    line(b.slowdown - a.slowdown, { currency: 'progress', amount: -pct(b.slowdown - a.slowdown), unit: '%', target: `of ${plan.kind === 'staff' ? 'AI staff work' : 'usage'} (slowdown ${pct(a.slowdown)}% → ${pct(b.slowdown)}%)` }, false);
-    if (b.computeH100e !== undefined && a.computeH100e !== undefined) line(b.computeH100e - a.computeH100e, { currency: 'compute', amount: -Math.round(b.computeH100e - a.computeH100e), unit: 'H100e', target: "watcher and trusted-model compute (out of the jobs' own)" }, false);
-    else line(b.computeShare - a.computeShare, { currency: 'compute', amount: -pct(b.computeShare - a.computeShare), unit: '%', target: "of the product's serving need (watcher and trusted model)" }, false);
-    line(b.people - a.people, { currency: 'staffTime', amount: Math.abs(b.people - a.people), unit: 'safety engineers', target: 'human review and spot-checks (the safety engineers needs list)' }, false);
-    line(b.capabilityOom - a.capabilityOom, { currency: 'progress', amount: b.capabilityOom - a.capabilityOom, unit: 'OOM', target: 'capability (the misuse filter)' }, true);
-    const refusal = restrainRefusal(plan, p.override === true);
+    if (typeof plan === 'string') return { costs: [{ currency: 'progress', amount: 0, target: plan }], gains: [], exposure: [] };
+    const { costs, gains } = restraintLines(previewRestraint(s, plan.d, plan.cur), previewRestraint(s, plan.d, plan.next), plan.kind);
     if (plan.below.length) {
       const c = overrideConsequences();
       const n = new Set(plan.below.map((x) => `${x.rule.id}|${x.versionId}`)).size;
       costs.push({ currency: 'morale', amount: c.moraleSafety * n, target: `${c.lines[0]}, for each of ${n} override${n === 1 ? '' : 's'} (${belowText(plan.below)})`, ...(p.override === true ? {} : { condition: 'if you override' }) }, redFlagLine(s));
     }
+    const refusal = restrainRefusal(s, plan, p.override === true);
     if (refusal) costs.unshift({ currency: 'progress', amount: 0, target: refusal });
     if (!costs.length && !gains.length) costs.push({ currency: 'progress', amount: 0, target: 'no change' });
     return { costs, gains, exposure: [] };

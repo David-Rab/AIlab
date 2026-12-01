@@ -16,7 +16,7 @@ import { stopSpread, type StopSpread } from '../safety/readoutsSafeguards';
 import { BELIEF } from '../safety/safetyView';
 import { LOCKDOWN_SLOWDOWN, reviewStaff } from './safeguards';
 import { fallbackNotes, nextRestraint, productOut, staffItemsOf } from './restraint';
-import type { Deployment, GameStateV2, Restraint, RestraintLevel } from '../types';
+import type { CostLine, Deployment, GameStateV2, Restraint, RestraintLevel } from '../types';
 
 export interface RestraintPreview {
   level: RestraintLevel;
@@ -91,7 +91,7 @@ export function previewRestraint(s: GameStateV2, d: Deployment, r: Restraint): R
     people = (staffItemsOf(h, h.player.safety.staff).review ? reviewStaff(1 - BELIEF.rdShare(h)) : 0) + h.player.safety.restraintOut.spotStaff; // the review's engineers on the believed human share of R&D
   } else {
     table = actTable(h, { deploymentId: d.id }, BELIEF);
-    const o = productOut(h, h.player.deployments.find((x) => x.id === d.id)!);
+    const o = productOut(h, d);
     slowdown = 1 - o.usageKept;
     share = o.monitorSpend + o.controlSpend;
     oom = o.dG;
@@ -114,4 +114,26 @@ export function restraintLevels(s: GameStateV2, id: string): RestraintPreview[] 
   const cur: Restraint = d.channel === 'internal' ? s.player.safety.staff : d.restraint ?? { level: 'standard', edits: {} };
   const noItemEdits = !Object.keys(cur.edits).some((k) => k !== 'watcher' && k !== 'watchers');
   return RESTRAINT_LEVELS.map((l) => ({ ...previewRestraint(s, d, nextRestraint(s, kind, cur, l, {}, false)), current: l === cur.level && noItemEdits }));
+}
+
+const GROUP_NAME: Record<ActGroup, string> = { misbehaviour: 'misbehaviour', lab: 'acts against the lab', misuse: 'misuse' };
+const pct = (x: number) => Math.round(x * 1000) / 10;
+/** The change from restraint `a` to `b` as the action's preview lines: what it stops, what it costs (slowdown, compute, people,
+ *  capability) and, for the AI staff, the loss-of-control risk. Believed lines only. */
+export function restraintLines(a: RestraintPreview, b: RestraintPreview, kind: RestraintKind): { costs: CostLine[]; gains: CostLine[] } {
+  const costs: CostLine[] = [];
+  const gains: CostLine[] = [];
+  const line = (delta: number, c: CostLine, goodWhenUp: boolean) => { if (Math.abs(delta) > 1e-9) ((delta > 0) === goodWhenUp ? gains : costs).push(c); };
+  for (const g of ['misbehaviour', 'lab', 'misuse'] as const) {
+    const x = a.stop[g]?.hi ?? 0;
+    const y = b.stop[g]?.hi ?? 0;
+    line(y - x, { currency: 'alignment', amount: pct(Math.abs(y - x)), unit: '%', target: `${y > x ? 'more' : 'fewer'} ${GROUP_NAME[g]} acts stopped at the best-stopped act (believed ${Math.round(x * 100)}% → ${Math.round(y * 100)}%)` }, true);
+  }
+  if (a.risk !== undefined && b.risk !== undefined) line(b.risk - a.risk, { currency: 'alignment', amount: pct(Math.abs(b.risk - a.risk)), unit: '%', target: `loss-of-control risk (believed ${pct(a.risk)}% → ${pct(b.risk)}%)` }, false);
+  line(b.slowdown - a.slowdown, { currency: 'progress', amount: -pct(b.slowdown - a.slowdown), unit: '%', target: `of ${kind === 'staff' ? 'AI staff work' : 'usage'} (slowdown ${pct(a.slowdown)}% → ${pct(b.slowdown)}%)` }, false);
+  if (b.computeH100e !== undefined && a.computeH100e !== undefined) line(b.computeH100e - a.computeH100e, { currency: 'compute', amount: -Math.round(b.computeH100e - a.computeH100e), unit: 'H100e', target: "watcher and trusted-model compute (out of the jobs' own)" }, false);
+  else line(b.computeShare - a.computeShare, { currency: 'compute', amount: -pct(b.computeShare - a.computeShare), unit: '%', target: "of the product's serving need (watcher and trusted model)" }, false);
+  line(b.people - a.people, { currency: 'staffTime', amount: Math.abs(b.people - a.people), unit: 'safety engineers', target: 'human review and spot-checks (the safety engineers needs list)' }, false);
+  line(b.capabilityOom - a.capabilityOom, { currency: 'progress', amount: b.capabilityOom - a.capabilityOom, unit: 'OOM', target: 'capability (the misuse filter)' }, true);
+  return { costs, gains };
 }

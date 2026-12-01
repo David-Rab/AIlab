@@ -218,7 +218,7 @@ export function nextRestraint(s: GameStateV2, kind: RestraintKind, cur: Restrain
   const old = cur.edits as Partial<ProductItems & StaffItems>;
   const { watcher, watchers, ...items } = edits;
   const keep: Partial<ProductItems & StaffItems> = { ...(keepItems ? { ...old, watcher: undefined, watchers: undefined } : {}), ...items };
-  const own = (kind === 'staff' ? staffLevelItems(s, level) : productLevelItems(s, level)) as unknown as Record<string, unknown>;
+  const own: Record<string, unknown> = kind === 'staff' ? { ...staffLevelItems(s, level) } : { ...productLevelItems(s, level) };
   const out = keep as Record<string, unknown>;
   for (const k of Object.keys(out)) if (out[k] === undefined || out[k] === own[k]) delete out[k];
   const pick = 'watcher' in edits ? watcher : old.watcher;
