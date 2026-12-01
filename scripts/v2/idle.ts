@@ -175,15 +175,21 @@ for (const id of IDLE_STOCK_IDS) {
   base.params *= 2;
   check(near(freshTokensPerDay(big), freshTokensPerDay(lo)) && near(capOf(big), 2 * cap), 'stream: doubling the active parameters doubles the cap at equal fresh tokens', `x${(capOf(big) / cap).toFixed(3)}`);
 
+  // The AI staff's work reaches the stream through the departments' published lanes (one publication a day, so a clone
+  // with no tick still holds yesterday's): switching the staff off also empties the lanes, as the next publication would.
+  const agentsOff = (st: GameStateV2) => { for (const l of Object.values(st.player.staffLanes.lanes)) l.aiFte = 0; };
+
   // (c) no fresh tokens (no usage trained on, AI staff off): the stream takes nothing.
   const none = withStream(1);
   none.player.dataPortfolio.usageShare = 0;
   none.player.safety.agentsOffUntil = none.time.day + 100;
+  agentsOff(none);
   check(freshTokensPerDay(none) === 0 && streamFlopPerDay(none) === 0 && streamShare(none) === 0 && idleTrainingShare(none) === 1, 'stream: with no fresh tokens it takes no compute at all');
 
   // (c2) fresh tokens count the users' turns too: allowed replies x (1 + 295/441), raw (not the stock's 0.2).
   const usr = withStream(1);
   usr.player.safety.agentsOffUntil = usr.time.day + 100;
+  agentsOff(usr);
   const withUsage = freshTokensPerDay(usr);
   const replies = usageRateAt(usr, usr.player.dataPortfolio.usageShare) * 1e12;
   check(replies > 0 && near(withUsage, replies * (1 + USAGE_HUMAN_PER_REPLY)) && near(withUsage / replies, 1 + 295.58 / 441.34),

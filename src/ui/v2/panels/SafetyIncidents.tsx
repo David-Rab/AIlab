@@ -237,7 +237,7 @@ function IncidentLine({ s, id }: { s: GameStateV2; id: string }) {
       <Term id="severity">{SEV[inc.severity - 1]}</Term>
       <span className="t3">{inc.status === 'leaked' ? 'went public' : inc.status}</span>
       {inc.publicTimerDays !== undefined && live && <Limit id="incident.publicTimer" tone="bind">public in {F.days(inc.publicTimerDays)}</Limit>}
-      {inc.reportBy !== undefined && live && <span className="t3" data-test="inc-clock">report by {short(s, inc.reportBy)} ({F.days(Math.max(0, inc.reportBy - s.time.day))} left)</span>}
+      {inc.reportBy !== undefined && live && <Term id="reportClock"><span className="t3" data-test="inc-clock">report by {short(s, inc.reportBy)} ({F.days(Math.max(0, inc.reportBy - s.time.day))} left)</span></Term>}
       <span className="sp" />
       {!pub && <span className="t3" data-test="inc-disclosure">{inc.disclose ? `your choice: ${inc.disclose === 'yes' ? 'disclose' : 'withhold'}` : yes ? 'reported by policy' : 'not reported'}{must ? <> · <Term id="mustReport">must report</Term></> : ''}</span>}
       <ActBtn id="safety.lookNow" params={{ incidentId: inc.id }} label="Look into this now" testId={`inc-look.${inc.id}`} block={lookNowRefusal(s, { incidentId: inc.id })} />

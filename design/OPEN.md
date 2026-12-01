@@ -122,6 +122,7 @@ The **safety session started 2026-12-01**: plan design/safety/MECHANICS.md (appr
 | Monitor stop rate vs SR-12 (a93a01ec may have fixed it) | Safety session | archive/RD-AUDIT/REVIEW-FIXES.md |
 | ~~Sandbagged discoveries should read "nothing found" (SABREAD)~~ done by the safety rework R6 | Done | design/safety/SAFETY-TASKS.md |
 | F6 persistence of SCHEME through a standard safety run stays below the sourced 0.8 (64-66% vs 80-100%); closing it means a HEAL_K or detection weight below the sourced ratio, a design bet | Safety session (KNOWN in safetyrates F6) | scripts/v2/safetyrates.ts |
+| Monitor upkeep of the automatic watchers (L2): each of the five AI staff jobs gets a watcher at a flat 0.4 tw/wk upkeep whatever its spend (Light = 1% budget). The breakaway start (capacity 1.0 tw/wk) now carries 1.4 tw/wk upkeep (master: 1.0), leader/safety/bigtech +1.6, so its first-quarter engineering headroom is negative (worktypes engineering check, KNOWN). Decide at L14: scale watcher upkeep with its budget share, or start watcher-less on a tiny lab | Decide (calibration, KNOWN in worktypes) | src/engine/v2/departments/build.ts upkeepLines; safety/watchers.ts |
 | ~~Safety line pacing T₁ vs T₁/2~~ resolved by the safety rework R3 (T₁ = one clean pass; designer A1 2026-12-01) | Done | design/safety/SAFETY-TASKS.md |
 
 ## UI
