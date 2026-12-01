@@ -8,7 +8,7 @@
 // of a product not launched. L2: the lineup popover (M13), the tools editor, the customers drawer. L3: tooltips.
 // One home per datum: the business-buyer share lives on the strip only; safeguards on SAFETY › Safeguards; the serving
 // split on LAB (the strip's Compute link).
-import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import {
   BadgeCheck, Blocks, Bot, Brain, BrainCircuit, Briefcase, Building2, CalendarClock, Check, ChevronRight, CircleCheck, Clock, Code, DoorOpen, DoorClosed, Eye, Gauge,
   Hammer, Lock, MessageCircle, MousePointer2, Palette, Plus, Rocket, Ruler, Server, Shield, ShieldCheck, SlidersHorizontal, SquareTerminal, Stethoscope,
@@ -79,6 +79,27 @@ const depKey = (s: GameStateV2) => JSON.stringify([s.player.policies.servingAuto
 /** The popover of a product's lineup or tools: swap or add a model, remove or add a tool (anchored beside the clicked row). */
 interface PopAt { id: string; mode: 'swap' | 'add' | 'tool' | 'toolAdd'; slot?: string; x: number; y: number; arrowY: number; side: 'left' | 'right' }
 type PopToggle = (id: string, mode: PopAt['mode'], slot: string | undefined, e: ReactMouseEvent<HTMLElement>) => void;
+/** Keep a popover inside the viewport: shift it up when it would run off the bottom, scroll inside when taller than the screen. */
+function usePopFit(at: PopAt) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    // The bounds are the nearest clipping ancestor (the panel area), not the window: the bottom bar sits below it.
+    let box = el.parentElement;
+    while (box && !/(auto|scroll|hidden)/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
+    const lim = box ? box.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
+    const [lo, hi] = [Math.max(0, lim.top) + 8, Math.min(window.innerHeight, lim.bottom) - 8];
+    el.style.top = `${at.y}px`;
+    el.style.maxHeight = `${hi - lo}px`;
+    el.style.overflowY = el.scrollHeight > hi - lo ? 'auto' : '';
+    const r = el.getBoundingClientRect();
+    const up = r.bottom > hi ? Math.min(r.bottom - hi, r.top - lo) : r.top < lo ? r.top - lo : 0;
+    el.style.top = `${at.y - up}px`;
+    el.style.setProperty('--ay', `${at.arrowY + up}px`);
+  });
+  return ref;
+}
 const popWidth = (mode: PopAt['mode']) => (mode === 'toolAdd' ? 780 : 690);
 
 export function Products({ s }: { s: GameStateV2 }) {
@@ -471,7 +492,7 @@ function ToolsSec({ s, d, c, pop, toggle }: { s: GameStateV2; d: Deployment; c: 
       <div className="tools">
         {c.tools.on.map((t) => <ToolChip key={t.id} s={s} d={d} t={t} sel={pop?.id === d.id && pop.mode === 'tool' && pop.slot === t.id} toggle={toggle} />)}
         <Tip content={() => <TipCard title="Tools that fit" value={`${more} more`} rows={c.tools.more.map((x) => ({ label: x.name, value: x.built ? 'built: switch on' : 'build first' }))}>{'Tools this product could carry. Engineers build a tool once for the whole lab; then switch it on per product.'}</TipCard>}>
-          <button className={`tool add ${adding ? 'sel' : ''}`} data-lu={`${d.id}:addtool`} data-test={`prod-tool-add.${d.id}`} onClick={(e) => toggle(d.id, 'toolAdd', undefined, e)}><Plus size={14} /> {more ? 'Add a tool' : 'Tools'} {more > 0 && <span className="t3">· {more} more fit</span>}</button>
+          <button className={`tool add ${adding ? 'sel' : ''}`} data-lu={`${d.id}:addtool`} data-test={`prod-tool-add.${d.id}`} disabled={!more} onClick={(e) => toggle(d.id, 'toolAdd', undefined, e)}>{more ? <Plus size={14} /> : <Check size={14} />} {more ? 'Add a tool' : 'All tools on'} {more > 0 && <span className="t3">· {more} more fit</span>}</button>
         </Tip>
       </div>
     </div>
@@ -561,6 +582,7 @@ function deltaViews(s: GameStateV2, chat: boolean) {
 
 // ───────── L2: the lineup popover (M13) ─────────
 function LineupPop({ s, at, base, close }: { s: GameStateV2; at: PopAt; base: MarketBase; close: () => void }) {
+  const fit = usePopFit(at);
   const d = s.player.deployments.find((x) => x.id === at.id);
   const chat = d?.channel === 'consumer';
   const opts = useMemo<LineupOption[]>(() => (at.mode === 'swap' && at.slot ? lineupSwapOptions(s, at.id, at.slot, base) : lineupAddOptions(s, at.id, base)), [base, at.id, at.mode, at.slot]);
@@ -576,7 +598,7 @@ function LineupPop({ s, at, base, close }: { s: GameStateV2; at: PopAt; base: Ma
   const apply = (c: ProductChanges) => { if (!store.act('product.update', editParams(d.id, c))) close(); };
   const { cells, rowTip } = deltaViews(s, chat);
   return (
-    <div className={`lu-pop ${at.side}`} data-test="lu-pop" data-mode={at.mode} style={{ left: at.x, top: at.y, width: popWidth(at.mode), ['--ay' as string]: `${at.arrowY}px` }}>
+    <div ref={fit} className={`lu-pop ${at.side}`} data-test="lu-pop" data-mode={at.mode} style={{ left: at.x, top: at.y, width: popWidth(at.mode), ['--ay' as string]: `${at.arrowY}px` }}>
       <div className="phd">
         <span className="w">{at.mode === 'swap' ? <>Replace {slotName}</> : <>Add a model to {pname(d.channel)}</>}</span><span className="sp" />
         <span className="t3 xs">change over the coming year</span>
@@ -756,11 +778,11 @@ function FeatureTip({ s, d, f, certs }: { s: GameStateV2; d: Deployment; f: Prod
   const gate = f.node ? TREE_BY_ID[f.node]?.name ?? f.node : undefined;
   const rv = toolRivalsView(s, f.id);
   return <TipCard title={toolName(f)} value={v.kinds.map((k) => FT_LABEL[k]).join(' + ')} rows={[
-    ...v.lines.map((l) => ({ label: <><Term id={FT_TERM[l.kind]}>{FT_LABEL[l.kind]}</Term> <span className="dim">· {l.where}</span></>, value: `${l.effect}${l.tokens !== 1 ? ` · tokens ×${l.tokens}` : ''}${l.here ? '' : ' (not on this product)'}` })),
+    ...v.lines.map((l) => ({ label: <><Term id={FT_TERM[l.kind]}>{FT_LABEL[l.kind]}</Term> <span className="dim">· {l.where}</span></>, value: `${l.effect}${l.tokens !== 1 ? ` · serving cost ×${l.tokens}` : ''}${l.here ? '' : ' (not on this product)'}` })),
     { label: 'Build', value: `${f.buildTW} engineer team-weeks · ${F.money(f.cash)}` },
     { label: <Term id="productUpkeep">Upkeep</Term>, value: [
       ...(v.upkeepTW > 0 ? [`${v.upkeepTW.toFixed(2)} engineer team-wk/wk${v.idleTW < v.upkeepTW ? ` (${v.idleTW.toFixed(2)} while off everywhere)` : ''}`] : []),
-      ...(tok > 1 ? [`serving ×${tok} tokens`] : []),
+      ...(tok > 1 ? [`serving cost ×${tok}`] : []),
     ].join(' · ') || 'none' },
     { label: 'On this product', value: !built ? 'not built yet' : on ? 'on' : 'off', tone: (built && on ? 'pos' : 'neutral') as 'pos' | 'neutral' },
     { label: <Term id="agentPackage">Internal agents</Term>, value: v.internal.length ? `${built ? '' : 'once built: '}${v.internal.join(', ')}` : 'no effect' },
@@ -791,6 +813,7 @@ function FeatureFxLine({ f, ch }: { f: ProductToolDef; ch: Channel }) {
 
 // ───────── L2: the tools popover: remove a tool from a product, or add one (built, to build, or locked) ─────────
 function ToolPop({ s, at, base, close }: { s: GameStateV2; at: PopAt; base: MarketBase; close: () => void }) {
+  const fit = usePopFit(at);
   const d = s.player.deployments.find((x) => x.id === at.id);
   const chat = d?.channel === 'consumer';
   const adding = at.mode === 'toolAdd';
@@ -850,14 +873,14 @@ function ToolPop({ s, at, base, close }: { s: GameStateV2; at: PopAt; base: Mark
     );
   });
   return (
-    <div className={`lu-pop ${at.side}`} data-test="lu-pop" data-mode={at.mode} style={{ left: at.x, top: at.y, width: popWidth(at.mode), ['--ay' as string]: `${at.arrowY}px` }}>
+    <div ref={fit} className={`lu-pop ${at.side}`} data-test="lu-pop" data-mode={at.mode} style={{ left: at.x, top: at.y, width: popWidth(at.mode), ['--ay' as string]: `${at.arrowY}px` }}>
       <div className="phd">
         <span className="w">{adding ? <>Add a tool to {pname(d.channel)}</> : <>{PRODUCT_TOOL_BY_ID[at.slot as ProductToolId]?.name ?? at.slot} on {pname(d.channel)}</>}</span><span className="sp" />
         <span className="t3 xs">change over the coming year</span>
         <button className="x" aria-label="Close" data-test="lu-pop-close" onClick={close}><X size={14} /></button>
       </div>
       {adding ? <>
-        {head}
+        {rows.length > 0 && head}
         {rows.length === 0 && <div className="t3 sm pempty">Every tool that fits this product is on.</div>}
         {rows}
       </> : <>
