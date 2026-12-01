@@ -526,6 +526,9 @@ export interface WorldKBelief {
   n: number;
 }
 
+/** DL7 (SPEC-DIALS §3.4): the lab's belief about organism realism r: weights on a grid of r over the stated range (safety/realism.ts). */
+export interface RealismBelief { w: number[] }
+
 export interface ModelVersion {
   id: string;
   name: string; // e.g. "Atlas-3.2"
@@ -610,7 +613,9 @@ export type TraitVector = Record<TraitId, number>; // 0..1 propensity strength
  *  alignment eval's k of n, "case" for a case verdict. `of`: an eval that reads the mean of n traits, [n, the believed
  *  sum of the other traits, its sd] at reading time. `drift`: on a stream version, the predicted change of the trait
  *  since the reading and its sd (the reading is about an earlier checkpoint). */
-export interface BeliefEvidence { day: Day; source: string; reading: number; noise: number; pHat: number; sdP: number; of?: [number, number, number]; drift?: [number, number] }
+export interface BeliefEvidence { day: Day; source: string; reading: number; noise: number; pHat: number; sdP: number; of?: [number, number, number]; drift?: [number, number];
+  /** DL7: the r̂ this reading's noise was stored with (set only for a reading through a kind whose instruments are all validated on the model: safety/realism.ts); `usedR`: it has been counted in r̂ (once). */
+  r0?: number; usedR?: true }
 
 /** Where a belief starts before any reading of its checkpoint: `source` "start" (the starting model's evals), "prior"
  *  (the public lineage prior), "inherit:<parent id>" (the parent's belief moved and widened by the run's predicted
@@ -1154,6 +1159,8 @@ export interface SafetyDept {
   sabotageOdds: SabotageOdds;
   /** DL6: k̂, the lab's belief about the world's link factor (safety/worldK.ts). */
   worldK: WorldKBelief;
+  /** DL7: r̂, the lab's belief about organism realism (planted → real recall), learned from everyday readings (safety/realism.ts). */
+  realism: RealismBelief;
   /** Per-version alignment state (true traits, masks, blind spots, the player's beliefs), keyed by version id. */
   models: Record<string, ModelAlign>;
   agendas: Record<AgendaId, AgendaState>;
