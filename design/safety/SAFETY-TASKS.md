@@ -1,0 +1,38 @@
+# Safety rework: task log
+
+Plan: [MECHANICS.md](MECHANICS.md) (M1–M13), **approved by the designer 2026-12-01** ("I approve the plan and
+recommendations"). Map of the system before the rework: [TODAY.md](TODAY.md). Info design (after the mechanics):
+[info-diagrams.md](info-diagrams.md).
+
+Integration branch `saf` (worktree `../AI27-saf`, base master 366f24b0). Task branches fork from `saf`, each in its own
+worktree (`bash scripts/tools/new-worktree.sh <topic> saf`), and merge back into `saf`; `saf` merges to master at the
+end of each phase. Never `git worktree remove` across the node_modules junction (unlink it first:
+`cmd //c rmdir <wt>\\node_modules`).
+
+Rules for every task: one concern; tsc + its own targeted check + "moves calibration: yes/no/maybe"; no heavy runs
+without the designer's OK (TESTING.md §7); delete what the change makes dead, no shims, saves may break (bump the
+schema, no migrations); architecture brief paragraph (ARCHITECTURE.md "For agent briefs").
+
+## Phase 0: no behaviour change
+
+| ID | Task | Model | Status |
+|---|---|---|---|
+| S0a | Capability scale (level ↔ G, V0, horizon growth, domain levels; safety's OOM ↔ level) moved to a shared basic below models and safety; fixtures byte-identical | Sonnet high | |
+| S0b | Delete the 7 unused safety readouts (safety/view.ts lineBadges, validationPanel, techniqueRows, findingRows, beliefView, incidentRows, uModeCards) and their selector exports | Sonnet medium | |
+
+## Phase 1: specs (design, read-only on code)
+
+| ID | Spec | Covers | Model | Status |
+|---|---|---|---|---|
+| D1 | SPEC-RESEARCH.md: one research machine (safety + unlock projects on the candidate lifecycle, taste), results as owned instruments / methods / safeguards / discoveries, sabotage as a biased test reading, safety AI staff split | M1, M2, M10 | Opus high | |
+| D2 | SPEC-HARM.md: one harm machine, one reading rule, safety as one unit with declared inputs and outputs | M7, M3, M13 | Opus high | |
+| D3 | SPEC-LEVERS.md: automatic deep looks, automatic fixes, restraint levels per deployment, the five decisions' controls | M4, M5, M6 | Opus high | after D2 |
+| D4 | SPEC-DIALS.md: unknown failure modes audit (fold / keep ≤ 6), hidden world dials | M8, M9 | Opus high | |
+
+Each spec ends with: the choices it needs from the designer (short list), the build tasks (one concern each, model
+line), the calibration impact, and the cleanup list for M12.
+
+## Phase 2+: build (task lists come from the specs)
+
+## Log
+- 2026-12-01: plan approved; `saf` branch created; S0a, S0b, D1, D2, D4 started.

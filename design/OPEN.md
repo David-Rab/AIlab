@@ -102,7 +102,7 @@ Spec [MARKET-V4.md](MARKET-V4.md) (the old [archive/MARKET.md](archive/MARKET.md
 
 ## Safety
 
-All of these go to one **dedicated safety session, started when the designer says** (designer 2026-11-23 and 2026-11-27). Sources: archive/RD-AUDIT/REVIEW-FIXES.md and the v3 tasks.
+The **safety session started 2026-12-01**: plan design/safety/MECHANICS.md (approved), log design/safety/SAFETY-TASKS.md. Each item below is handled by one of its specs (D1–D4) or dropped there with a reason. Sources: archive/RD-AUDIT/REVIEW-FIXES.md and the v3 tasks.
 
 | Item | Kind | Detail |
 |---|---|---|
