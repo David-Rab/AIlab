@@ -10,7 +10,6 @@
 import { AGENDAS, LINE_MULT_MAX, SERIOUS_CAP } from '../../../data/v2/agendas';
 import { PROJECT_BY_ID, isLineNode } from '../../../data/v2/tree';
 import { teamCapacity } from '../departments/capacity';
-import { EDGES } from '../../../data/v2/edges';
 import type { AgendaId, AgendaState, EngineSystem, GameStateV2, SafetyDept, SystemCtx, Team } from '../types';
 import { defaultFramework } from '../../../data/v2/framework';
 import { frameworkOf } from './framework';
@@ -37,8 +36,6 @@ export function initialSafetyDept(highL?: number): SafetyDept {
     discoveredUModes: [],
     framework: defaultFramework('full', false, highL), // CAL2-S: High at the world's median expert (init.ts)
     monitorabilityCommitment: false,
-    edgeGrades: Object.fromEntries(EDGES.map((e) => [e.id, e.grade])),
-    edgeRevealed: Object.fromEntries(EDGES.map((e) => [e.id, false])),
     footholds: [],
     effectiveControl: { level: 1, exposure: 0, lowest: 1, believed: 1 },
     validation: initialValidation(),

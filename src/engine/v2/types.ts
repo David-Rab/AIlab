@@ -1089,8 +1089,6 @@ export interface SafetyDept {
   monitorabilityCommitment: boolean; // F31 / faithful-CoT pledge
   /** The agents are switched off until this day (a containment downtime: foothold detection, the E25 hunt). */
   agentsOffUntil?: Day;
-  edgeGrades: Record<string, 'A' | 'B' | 'C' | 'D'>; // player-visible grade, can be raised by AG08 (§3.5.4)
-  edgeRevealed: Record<string, boolean>; // true weight revealed for this world
   /** Model v3 E8 (MODEL-V3 §11.4): hidden AI assets left by uncaught covert acts and escapes. Engine state; the player
    *  sees only suspected and located ones (safety/footholds.ts footholdView), never hidden ones. */
   footholds: Foothold[];
