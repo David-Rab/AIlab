@@ -1391,7 +1391,7 @@ export interface OwnedDataAsset {
   tokensT: number;
   /** Synthetic only: worth per token (1 = the web), the token-weighted mean of its generation days' quality. */
   quality?: number;
-  /** Day acquired or first generated (absent: before the game). */
+  /** Day of the last licence delivery, or of a synthetic asset's first generation (absent: before the game). */
   day?: Day;
   /** Synthetic: the teacher version that generated it (absent: before the game) and its G at generation (a base trained
    *  on it inherits the teacher's traits, subliminal learning, research/20 F3). */

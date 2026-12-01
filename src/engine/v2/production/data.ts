@@ -136,13 +136,13 @@ export const licenceAsset = (tokensT: number, day: number): OwnedDataAsset => ({
 const ownedById = (p: DataPortfolio, id: string) => p.assets.find((a): a is OwnedDataAsset => a.kind !== 'public' && a.id === id);
 
 /** Add a delivered asset: merged into the asset with the same id (tokens summed, a synthetic asset's quality the
- *  token-weighted mean), else appended. */
+ *  token-weighted mean; `day` = the last delivery, a synthetic asset keeps its first generation day), else appended. */
 export function addAsset(p: DataPortfolio, x: OwnedDataAsset) {
   const a = ownedById(p, x.id);
   if (!a) p.assets.push({ ...x });
   else {
     addTo(a, x.tokensT, x.quality);
-    if (x.day !== undefined) a.day = x.day;
+    if (x.day !== undefined && a.kind !== 'synthetic') a.day = x.day;
   }
 }
 /** Queue a paid deal: the asset arrives on `due`. */
