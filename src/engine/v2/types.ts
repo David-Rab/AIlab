@@ -416,13 +416,26 @@ export interface ModelsState {
   finishedEvals: FinishedEval[];
 }
 
-/** One finished run in the log (models/runs.ts appends it when the run's result exists). */
+/** One finished run in the log (models/runs.ts appends it when the run's result exists; safety's daily step turns it
+ *  into the new model's traits, SPEC-HARM §2.12 step 2). */
 export interface FinishedRun {
-  id: number; day: Day; runId: string; kind: RunKind;
+  id: number; day: Day;
   /** The version (or, for a pretraining run, the base) the run made. */
   resultId: string;
-  /** The base the run started from (post, continue, distill) and the teacher in the loop (IDA, distill). */
-  baseId?: string; teacherVersionId?: string;
+  run: RunFacts;
+}
+/** What safety's trait step reads of a finished run: its kind and design, the base it started from (post, continue,
+ *  distill) and the teacher in the loop (IDA: grader 'teacher'; distill), its FLOP, the level band its card predicted
+ *  and the parts of its launch recipe the step reads (the base's data draw, the suites' exploitability, P07). */
+export interface RunFacts {
+  /** The run's id (TrainingRun.id). */
+  id: string;
+  kind: RunKind;
+  flopNeeded: number;
+  baseId?: string; teacherVersionId?: string; grader?: 'teacher';
+  base?: BaseDesign; post?: PostDesign;
+  predicted?: { Lg: [number, number] };
+  recipe?: { draw?: Pick<DataDraw, 'tokens' | 'byKind' | 'bySynTeacher'>; exploit?: Partial<Record<RLFamily, number>>; p07?: boolean };
 }
 /** One finished evaluation suite in the log (models/benchmarks.ts runEvalSuite appends it). */
 export interface FinishedEval { id: number; day: Day; versionId: string; depth: EvalDepth; by: 'self' | 'evalGov' | 'evalIndep' }
@@ -583,16 +596,23 @@ export type Variant = 'full' | 'mini' | 'imported';
 
 export type TraitVector = Record<TraitId, number>; // 0..1 propensity strength
 
-/** One piece of evidence behind a belief (SR-06, SAFETY-REDESIGN §2.2 concept 2): the day, where it came from, what it
- *  read and its noise (σ of the reading; for a prior or a predicted start, the sd it contributed). `source` is
- *  "<kind>/<family>" for an instrument reading (suite/BB, external/BB, bench/BB, monitor/COT, monitor/WB, audit/WB,
- *  finding/<family>, case/<family>), "case" for a case verdict, "prior" for the public lineage prior, "start" for the
- *  starting model's evals, "inherit:<parent id>" for a new model's start (the parent's belief moved by the run's
- *  predicted change), "stream" for a stream version's training since the last entry. */
-export interface BeliefEvidence { day: Day; source: string; reading: number; noise: number; }
+/** One reading behind a belief (SPEC-HARM §2.9): the day, where it came from, what it read (o) and its believed noise σ,
+ *  and the believed penalty p̂ of its kind with that penalty's sd at reading time. `source` is "<occasion>/<family>"
+ *  for an instrument reading (suite/BB, external/BB, monitor/COT, monitor/WB, case/<family>), "eval/BB/<eval id>" for an
+ *  alignment eval's k of n, "case" for a case verdict. `of`: an eval that reads the mean of n traits, [n, the believed
+ *  sum of the other traits, its sd] at reading time. `drift`: on a stream version, the predicted change of the trait
+ *  since the reading and its sd (the reading is about an earlier checkpoint). */
+export interface BeliefEvidence { day: Day; source: string; reading: number; noise: number; pHat: number; sdP: number; of?: [number, number, number]; drift?: [number, number] }
 
-/** `evidence`: the last BELIEF_EVIDENCE_CAP (20) updates of this belief, oldest first. */
-export interface TraitBelief { est: number; sd: number; clarity: number; lastObsDay?: Day; evidence: BeliefEvidence[]; }
+/** Where a belief starts before any reading of its checkpoint: `source` "start" (the starting model's evals), "prior"
+ *  (the public lineage prior), "inherit:<parent id>" (the parent's belief moved and widened by the run's predicted
+ *  change). A stream version's training moves and widens it. */
+export interface BeliefPrior { day: Day; source: string; est: number; sd: number }
+
+/** The player's belief about one trait, recomputed from `prior` and `evidence` (detection.ts beliefFromEvidence; est,
+ *  sd and clarity are that result, stored). `evidence`: the last BELIEF_CHANNEL_CAP readings of each kind, oldest
+ *  first. */
+export interface TraitBelief { est: number; sd: number; clarity: number; prior: BeliefPrior; evidence: BeliefEvidence[] }
 
 export interface EvalRecord {
   suiteDay?: Day; // last full suite run

@@ -1,6 +1,6 @@
 // SR-20 (SAFETY-REDESIGN §3.3 Defaults, OD-6 a): the "trusted" rule and the automatic watcher.
 // A model is TRUSTED (OD-6 a; RF-S1, decision 4 "not knowing counts as risk") when either
-//   - beliefs: the upper end of every red-flag trait's 90% range (SCHEME, AF, SAND; detection.beliefHi) is at or below
+//   - beliefs: the upper end of every red-flag trait's 90% range (SCHEME, AF, SAND; beliefs.beliefHi) is at or below
 //     the trust line, the Safety framework's Misalignment-signs threshold (the player's own rule, so editing that rule
 //     moves it), TRUST_EST_DEFAULT without one; a barely observed model is not trusted on beliefs; or
 //   - capability: it is below the scheming-capable level, its measured level (a suite of it; never measured = no
@@ -15,7 +15,7 @@ import { ACTS } from '../../../data/v2/danger';
 import { measuredDomain } from '../core/capScale';
 import { measuredLOf } from '../models/labs';
 import { RED_FLAG_TRAITS } from './common';
-import { beliefHi } from './detection';
+import { beliefHi } from './beliefs';
 import { actTheta } from './acts';
 import type { GameStateV2, ModelVersion, TimelineWorld } from '../types';
 import { alignOf } from './align';

@@ -12,7 +12,7 @@ import { actTable, monitorRead, type ActRow, type ActTable } from './actTable';
 import { BELIEF } from './safetyView';
 import { stopAt, type WatcherPart } from './stop';
 import { RED_FLAG_TRAITS, versionById } from './common';
-import { beliefHi } from './detection';
+import { beliefHi } from './beliefs';
 import { frameworkOf, worldHighL } from './framework';
 import { modelLossRisk } from './lossRisk';
 import { CONTROL_SETTINGS, controlComputeShare, controlOf, controlOn, isRestricted, labControlSetting, lockdownOnDep, reviewOn, totalSlowdown } from './safeguards';

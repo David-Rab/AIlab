@@ -5,16 +5,17 @@
 // The played S4/S5 targets (RefBot / safe-only P_mis at ASI, Mixed sight limit, half staffing) and the RefBot-game rates
 // moved to scripts/v2/calreport/safety.ts, the calibration report.
 // H2 (safety inputs): the snapshot equals the direct reads and each owner's log (runs, evaluations, adopted results) is
-// delivered exactly once through safety's cursors. H8 (reading rule): σ ∝ 1/√depth, release / monitor / deep-look occasions, latent reasoning, no
+// delivered exactly once through safety's cursors. H10 (training results): a finished run's log entry sets the new version's
+// traits on safety's step (as the run itself would), once; one ticked day with probes at every system boundary shows no
+// released version without traits (~2 s). H8 (reading rule): σ ∝ 1/√depth, release / monitor / deep-look occasions, latent reasoning, no
 // reading from research results, the heavy-training deep-look record (constructed on new games, ~2 s). Cost: ~10 s of constructed cases plus the S4 direction check (2 × 120 days ≈ 10 s); no cached game. `--smoke` changes nothing.
 // games to SAR; M11: 20 + 2 × 80), which the full tier skips to stay ≲ 20 min wall; the merge wave runs it once.
 import { AGENDA_IDS } from '../../src/data/v2/agendas';
 import { defaultSetupV2, newGame } from '../../src/engine/v2/core/init';
 import { act, makeCtx } from '../../src/engine/v2/core/loop';
-import { expectedObservation, familyDetection, familyPenalty, read, readingSigma, runtimeMonitoring, takeReading } from '../../src/engine/v2/safety/detection';
+import { expectedObservation, familyPenalty, kindBase, read, readingSigma, runtimeMonitoring, takeReading } from '../../src/engine/v2/safety/detection';
 import { safetyResearchSystem } from '../../src/engine/v2/safety/agendas';
 import { watchStrength } from '../../src/engine/v2/safety/acts';
-import { versionOom } from '../../src/engine/v2/safety/oversight';
 import { applyRunToTraits } from '../../src/engine/v2/safety/traits';
 import { TRAIT_BY_ID, TRAIT_IDS } from '../../src/data/v2/traits';
 import { fireFinding } from '../../src/engine/v2/safety/findings';
@@ -24,7 +25,7 @@ import { lineLabour, resetSafAllocation } from '../../src/engine/v2/safety/lineP
 import { openInvestigation } from '../../src/engine/v2/safety/investigations';
 import { sampleHidden } from '../../src/engine/v2/world/hidden';
 import { Rng } from '../../src/engine/rng';
-import type { GameStateV2, TraitId, TrainingRun } from '../../src/engine/v2/types';
+import type { EngineSystem, GameStateV2, TraitId, TrainingRun } from '../../src/engine/v2/types';
 import { check, finish, FIXTURE_DIR, setSafetyAgents } from './lib';
 import { readAdoptedResults } from '../../src/engine/v2/safety/covert';
 import { TRUTH } from '../../src/engine/v2/safety/safetyView';
@@ -32,10 +33,12 @@ import { markRead, safetyInputs } from '../../src/engine/v2/safety/inputs';
 import { staffLanesOf } from '../../src/engine/v2/departments/staffLanes';
 import { safetyLabour, workContext } from '../../src/engine/v2/departments/workfit';
 import { runEvalSuite } from '../../src/engine/v2/models/benchmarks';
-import { logFinishedRun } from '../../src/engine/v2/models/runs';
+import { launchRun, logFinishedRun, runsSystem } from '../../src/engine/v2/models/runs';
+import { frameworkOf } from '../../src/engine/v2/safety/framework';
+import { versionById } from '../../src/engine/v2/models/labs';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { deserialize } from '../../src/engine/v2/core/save';
+import { deserialize, serialize } from '../../src/engine/v2/core/save';
 import { sightLimit, trueSightLimit } from '../../src/engine/v2/safety/sightLimit';
 import { internalVersion } from '../../src/engine/v2/models/labs';
 // SR-11: the sight limit in the shape these analyses read (U = sight limit, margin = sight limit − level).
@@ -127,7 +130,7 @@ const pct = (x: number) => `${(x * 100).toFixed(0)}%`;
   alignOf(s, v.id).traitsTrue.SCHEME = 0.5;
   const rng = new Rng(99);
   const obs: number[] = [];
-  for (let i = 0; i < 4000; i++) obs.push(takeReading(s, rng, 1, v, 'SCHEME', 'BB', 1, 1, 'suite'));
+  for (let i = 0; i < 4000; i++) obs.push(takeReading(s, rng, 1, v, 'SCHEME', 'BB', { truth: 1, believed: 1 }, 1, 'suite'));
   const want = 0.5 * (1 - 0.8 * 0.4);
   check(Math.abs(mean(obs) - want) < 0.01, 'S3 mean BB observation of SCHEME ≈ true·(1 − 0.8·EA)', `${mean(obs).toFixed(3)} vs ${want.toFixed(3)}`);
   alignOf(s, v.id).traitsTrue.EA = 0.4;
@@ -282,7 +285,7 @@ const day900 = () => deserialize(readFileSync(join(FIXTURE_DIR, 'day900.json'), 
   logFinishedRun(s, run, v.id);
   logFinishedRun(s, run, v.id);
   const r1 = safetyInputs(s);
-  check(r1.newRuns.length === 2 && r1.newRuns[0].id === 1 && r1.newRuns[1].id === 2 && r1.newRuns[0].runId === run.id && r1.newRuns[0].kind === run.kind, 'H2 finished runs arrive in order with their ids');
+  check(r1.newRuns.length === 2 && r1.newRuns[0].id === 1 && r1.newRuns[1].id === 2 && r1.newRuns[0].run.id === run.id && r1.newRuns[0].run.kind === run.kind, 'H2 finished runs arrive in order with their ids');
   markRead(s, r1, 'runs');
   logFinishedRun(s, run, v.id);
   const r2 = safetyInputs(s);
@@ -298,6 +301,60 @@ const day900 = () => deserialize(readFileSync(join(FIXTURE_DIR, 'day900.json'), 
   const parts = TRUTH.rdParts(s).length > 0;
   check(s.player.safety.cursors.adopted === 1 && flagNum(s, 'covert.STEER.oom') === once && (!parts || Math.abs(once - before - 0.5) < 1e-12),
     'H2 an adopted result is read once (cursor 1; the STEER stock grows by its OOM once, not twice)', `${before} -> ${once}, R&D parts ${parts}`);
+}
+
+// ───────────────────────────── H10: training results → traits on safety's step ─────────────────────────────
+// Constructed on a new game with no release gate (the case where a version could be used the day it is made): a post
+// run finished by the runs system (40) is logged with no traits; safety's step (safetyResearch, 70) sets the version's
+// alignment from the log entry, the same as applying the run itself, exactly once. Then one day ticked with probes at
+// every system boundary: no released version lacks its alignment entry at any point, and after safety's step every
+// version has one; the version made today is released the next day.
+{
+  const s = newGame(defaultSetupV2({ seed: 7, world: 'tl-central', alignment: 'medium' }));
+  frameworkOf(s).evalDepth = 'none';
+  const ctx = makeCtx(s);
+  const v0 = s.player.models.versions[0];
+  const launch = () => {
+    const r = launchRun(s, ctx, { kind: 'post', baseId: v0.baseId, post: { ...v0.design } });
+    if (typeof r === 'string') throw new Error(`H10: post run does not launch: ${r}`);
+    r.readyDay = s.time.day;
+    r.flopDone = r.flopNeeded;
+    return r;
+  };
+  const r = launch();
+  const n0 = s.player.models.finishedRuns.length;
+  runsSystem.run(s, ctx);
+  const nv = versionById(s, r.resultId);
+  check(!!nv && s.player.models.finishedRuns.length === n0 + 1 && s.player.models.finishedRuns[n0].resultId === nv.id && !s.player.safety.models[nv.id],
+    'H10 the runs system makes the version and logs it; no traits until safety\'s step (runs.ts calls no trait hook)');
+  check(nv?.status === 'evaluating', 'H10 with no release gate a version made today stays in evaluation until safety has set its traits', nv?.status);
+  const twin = deserialize(serialize(s));
+  applyRunToTraits(twin, makeCtx(twin), r, versionById(twin, r.resultId)!);
+  safetyResearchSystem.run(s, ctx);
+  const al = s.player.safety.models[nv!.id];
+  const want = twin.player.safety.models[nv!.id];
+  check(!!al && JSON.stringify(al.traitsTrue) === JSON.stringify(want.traitsTrue) && JSON.stringify(al.masks) === JSON.stringify(want.masks)
+    && al.uModes.join() === want.uModes.join() && s.player.safety.cursors.runs === n0 + 1,
+    'H10 safety\'s step sets the version\'s alignment from the log entry, as applying the run itself does (traits, masks, U-modes; cursor moved)');
+  const once = JSON.stringify([al.traitsTrue, al.masks, al.uModes]);
+  safetyResearchSystem.run(s, ctx);
+  check(JSON.stringify([al.traitsTrue, al.masks, al.uModes]) === once, 'H10 a log entry is applied once (a second step leaves the version as it was)');
+  // One played day on the built state: probes between the systems.
+  const r2 = launch();
+  const gaps: string[] = [];
+  const probe = (order: number, all: boolean): EngineSystem => ({
+    id: `h10probe${order}`, owner: 'WS2', cadence: 'daily', order, system: 'safety',
+    run(g) {
+      for (const v of g.player.models.versions) if (!g.player.safety.models[v.id] && (all || v.status !== 'evaluating')) gaps.push(`${v.id} ${v.status} at ${order}`);
+    },
+  });
+  const day0 = s.time.day;
+  tick(s, { extraSystems: [41, 46, 51, 61, 63].map((o) => probe(o, false)).concat([71, 76, 200].map((o) => probe(o, true))), skip: ['endings'] });
+  const v2 = versionById(s, r2.resultId);
+  check(!!v2 && v2.day === day0 + 1 && gaps.length === 0, 'H10 a version made today: no released version without traits at any system boundary, and every version has its entry after safety\'s step', gaps.join('; '));
+  check(v2?.status === 'evaluating', 'H10 the new version is still in evaluation at the end of its day', v2?.status);
+  tick(s, { skip: ['endings'] });
+  check(v2?.status === 'ready', 'H10 with no release gate the version is released the next day', v2?.status);
 }
 
 // RD-B07 (the safety pool's claims) retired by RD-A05a: monitors and safety agents have their own lines of the flat allocation.
@@ -318,7 +375,7 @@ const day900 = () => deserialize(readFileSync(join(FIXTURE_DIR, 'day900.json'), 
   const rm = read(s, rng, v, 'SCHEME', 'BB', 0.5, 1, 'monitor').sigma;
   check(Math.abs(r1 - 0.12 / 0.5) < 1e-12 && Math.abs(r4 - r1 / 2) < 1e-12 && Math.abs(rm - 2 * r1) < 1e-12, 'H8 σ = σ0·m_occ/(base·√depth): depth 4 halves it, a live monitor doubles it', `${r1} ${r4} ${rm}`);
   // Release evaluations: one reading per finished evaluation, from the log.
-  const traitBB = TRAIT_IDS.find((t) => familyDetection(s, v, t, 'BB', versionOom(s, v)) > 0.02);
+  const traitBB = TRAIT_IDS.find((t) => kindBase(s, v, t, 'BB').believed > 0.02);
   check(!!traitBB, 'H8 setup: an owned behavioural test reads some trait');
   const n = (src: string) => (alignOf(s, v.id).beliefs[traitBB!]?.evidence ?? []).filter((e) => e.source === src).length;
   const ctx = makeCtx(s);
@@ -336,12 +393,12 @@ const day900 = () => deserialize(readFileSync(join(FIXTURE_DIR, 'day900.json'), 
   const iv = internalVersion(s)!;
   const cov = watchStrength(s, iv);
   check(cov > 0.05, 'H8 setup: the internal fleet is watched', `${cov}`);
-  const trM = TRAIT_IDS.find((t) => TRAIT_BY_ID[t].layer !== 'P' && familyDetection(s, iv, t, 'WB', versionOom(s, iv)) > 0.05);
+  const trM = TRAIT_IDS.find((t) => TRAIT_BY_ID[t].layer !== 'P' && kindBase(s, iv, t, 'WB').believed > 0.05);
   if (trM) {
     runtimeMonitoring(s, ctx);
     const ev = [...(alignOf(s, iv.id).beliefs[trM]?.evidence ?? [])].reverse().find((e) => e.source === 'monitor/WB');
-    const want = readingSigma(familyDetection(s, iv, trM, 'WB', versionOom(s, iv)), cov, 'monitor');
-    check(!!ev && Math.abs(ev.noise - want) < 1e-3, 'H8 a monitor reading has depth = the watched coverage', `${ev?.noise} vs ${want}`);
+    const want = readingSigma(kindBase(s, iv, trM, 'WB').believed, cov, 'monitor');
+    check(!!ev && Math.abs(ev.noise - want) < 1e-3, 'H8 a monitor reading has depth = the watched coverage (stored σ at the believed reliability, H9)', `${ev?.noise} vs ${want}`);
   }
   // Latent reasoning: reasoning readers read 0 on that model (a known rule; no hidden λ2 since DL3).
   v.design = { ...v.design, cot: 'faithful' };
