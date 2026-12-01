@@ -10,17 +10,16 @@
 // severity estimate.
 import { safetyLabour } from '../departments/workfit';
 import { VERIFIABILITY } from '../../../data/v2/agendas';
-import { TECHNIQUE_BY_ID } from '../../../data/v2/techniques';
 import { CRITICAL_TRAITS, TRAIT_BY_ID, TRAIT_IDS } from '../../../data/v2/traits';
 /** A case verdict in player words (log lines). */
 const OUTCOME_WORD: Record<string, string> = { confirmed: 'confirmed', benign: 'harmless', inconclusive: 'inconclusive', falseAlarm: 'false alarm', discovery: 'new failure mode found' };
 import { UMODE_BY_ID } from '../../../data/v2/umodes';
-import type { CaseChange, GameStateV2, Incident, Investigation, ModelVersion, SystemCtx, TechniqueState, ToolFamily, TraitId, UModeId } from '../types';
+import type { CaseChange, GameStateV2, Incident, Investigation, ModelVersion, OwnedItem, SystemCtx, ToolFamily, TraitId, UModeId } from '../types';
 import { clamp01, flag, versionById } from './common';
 import { versionOom } from './oversight';
 import { combineTools, familyPenalty, observeVersion, withEvidence } from './detection';
 import { revealFalse } from './findings';
-import { strengthTrue, techniqueRole } from './techniques';
+import { coverageOf, familyOf, instrumentName, instrumentStrength, instruments, itemDef, ownedInstrument, programmeOf } from './instruments';
 import { discoverUMode, isDiscovered } from './umodes';
 import { caseThreat, safetySabotage } from './covert';
 import { caseOnModel } from './footholdDetection';
@@ -81,15 +80,18 @@ function targetTraits(s: GameStateV2, inv: Investigation): TraitId[] {
   return CRITICAL_TRAITS;
 }
 
-function toolsOf(s: GameStateV2, inv: Investigation): TechniqueState[] {
-  return inv.tools.map((id) => s.player.safety.techniques[id]).filter((t): t is TechniqueState => !!t && t.unlocked);
+/** The owned instruments among `ids` (a case's tools). */
+export function ownedTools(s: GameStateV2, ids: readonly string[]): OwnedItem[] {
+  return ids.map((id) => ownedInstrument(s, id)).filter((t): t is OwnedItem => !!t);
 }
 
-/** Default tools: every unlocked detection technique covering one of the target traits. */
+function toolsOf(s: GameStateV2, inv: Investigation): OwnedItem[] {
+  return ownedTools(s, inv.tools);
+}
+
+/** Default tools: every owned instrument covering one of the target traits. */
 export function defaultTools(s: GameStateV2, traits: TraitId[]): string[] {
-  return Object.values(s.player.safety.techniques)
-    .filter((t) => t.unlocked && techniqueRole(t) !== 'fix' && traits.some((k) => (t.coverage[k] ?? 0) > 0))
-    .map((t) => t.id);
+  return instruments(s).filter((t) => traits.some((k) => coverageOf(t, k) > 0)).map((t) => t.id);
 }
 
 /** Open a case (§3.5.8). Returns the investigation or a reason string. */
@@ -111,7 +113,7 @@ export function openInvestigation(s: GameStateV2, ctx: SystemCtx, target: Invest
   if (same) return 'A case is already open on this';
   const tmp: Investigation = { id: '', target, fte, computeShare: 0, tools: [], startDay: ctx.day, progress: 0 };
   const traits = targetTraits(s, tmp);
-  const tools = (opts.tools?.length ? opts.tools : defaultTools(s, traits)).filter((id) => s.player.safety.techniques[id]?.unlocked);
+  const tools = (opts.tools?.length ? opts.tools : defaultTools(s, traits)).filter((id) => !!ownedInstrument(s, id));
   if (!tools.length) return 'No owned instrument reads this';
   let n = dept.investigations.length + 1;
   while (dept.investigations.some((i) => i.id === `INV${n}`)) n++;
@@ -148,7 +150,7 @@ export function caseReliability(s: GameStateV2, inv: Investigation): number {
   const X = versionOom(s, v);
   const tools = toolsOf(s, inv);
   let g = 0;
-  for (const k of targetTraits(s, inv)) g = Math.max(g, combineTools(tools.map((t) => ({ agenda: t.agenda, d: (t.coverage[k] ?? 0) * strengthTrue(s, t, X) * familyPenalty(s, aligned(s, v), k, t.family) }))));
+  for (const k of targetTraits(s, inv)) g = Math.max(g, combineTools(tools.map((t) => ({ agenda: programmeOf(t), d: coverageOf(t, k) * instrumentStrength(s, t, X, false) * familyPenalty(s, aligned(s, v), k, familyOf(t)) }))));
   return g;
 }
 
@@ -172,8 +174,8 @@ export function caseDays(perDay: number, left = CASE_WORK): { days: number; done
 
 /** Odds a case's conclusion is corrupted (resolveInvestigation): the sabotage rate on the AI share of the work × (1 −
  *  the mean verifiability of its tools' families). */
-export function corruptOdds(rate: number, tools: readonly TechniqueState[]): number {
-  const verif = tools.length ? tools.reduce((a, t) => a + VERIFIABILITY[t.family], 0) / tools.length : 0.5;
+export function corruptOdds(rate: number, tools: readonly OwnedItem[]): number {
+  const verif = tools.length ? tools.reduce((a, t) => a + VERIFIABILITY[familyOf(t)], 0) / tools.length : 0.5;
   return clamp01(rate * (1 - verif));
 }
 
@@ -199,7 +201,7 @@ function caseReadings(s: GameStateV2, ctx: SystemCtx, inv: Investigation, v: Mod
   const done = clamp01(inv.progress);
   for (const k of targetTraits(s, inv)) {
     for (const fam of ['BB', 'COT', 'WB', 'OR'] as ToolFamily[]) {
-      const items = toolsOf(s, inv).filter((t) => t.family === fam).map((t) => ({ agenda: t.agenda, d: (t.coverage[k] ?? 0) * strengthTrue(s, t, X) }));
+      const items = toolsOf(s, inv).filter((t) => familyOf(t) === fam).map((t) => ({ agenda: programmeOf(t), d: coverageOf(t, k) * instrumentStrength(s, t, X, false) }));
       const d = combineTools(items) * done;
       if (d > 0.05) {
         observeVersion(s, ctx.rng('safety'), ctx.day, v, k, fam, d, 1, 'case');
@@ -219,7 +221,7 @@ export function closeInvestigation(s: GameStateV2, ctx: SystemCtx, id: string): 
 }
 
 function revealable(s: GameStateV2, inv: Investigation, v: ModelVersion): UModeId[] {
-  const ags = new Set(toolsOf(s, inv).map((t) => t.agenda));
+  const ags = new Set<string>(toolsOf(s, inv).map(programmeOf));
   return alignOf(s, v.id).uModes.filter((u) => !isDiscovered(s, u) && UMODE_BY_ID[u].revealedBy.some((a) => ags.has(a)));
 }
 
@@ -229,7 +231,7 @@ export function resolveInvestigation(s: GameStateV2, ctx: SystemCtx, inv: Invest
   const inc = targetIncident(s, inv);
   const rng = ctx.rng('safety');
   const tools = toolsOf(s, inv);
-  const fams = new Set(tools.map((t) => t.family));
+  const fams = new Set(tools.map(familyOf));
   const traits = targetTraits(s, inv);
   if (!v) {
     inv.outcome = 'inconclusive';
@@ -259,7 +261,7 @@ export function resolveInvestigation(s: GameStateV2, ctx: SystemCtx, inv: Invest
       uMode = pick;
     } else {
       const onlyBB = fams.size === 1 && fams.has('BB');
-      const fpr = tools.reduce((a, t) => a + (TECHNIQUE_BY_ID[t.id]?.fpr ?? 0.01), 0);
+      const fpr = tools.reduce((a, t) => a + (itemDef(t).fpr ?? 0.01), 0);
       const powerBenign = (k === 'POWER' || inc?.apparent === 'POWER') && x < 0.2;
       const weights: { item: NonNullable<Investigation['outcome']>; weight: number }[] = [
         { item: 'confirmed', weight: x * c },
@@ -304,12 +306,12 @@ export function resolveInvestigation(s: GameStateV2, ctx: SystemCtx, inv: Invest
   // finds nothing.
   const fhBefore = located(s);
   if (!corrupted) caseOnModel(s, ctx, v, traits, c, inv.id, `a case on ${v.name}`);
-  // Independent-family cross-check exposes false-validated tools used in the case (§3.5.3).
+  // Independent-family cross-check exposes rigged instruments used in the case (§3.5.3; until R6).
   const exposed: string[] = [];
   for (const t of tools) {
-    if (t.falseValidated && [...fams].some((f) => f !== t.family)) {
+    if (t.rigged && [...fams].some((f) => f !== familyOf(t))) {
       revealFalse(s, ctx, t.id);
-      exposed.push(TECHNIQUE_BY_ID[t.id]?.name ?? t.id);
+      exposed.push(instrumentName(t));
     }
   }
   // SR-17: the verdict says what changed: believed values only (the case's opening beliefs → now) and the evidence
@@ -354,13 +356,13 @@ export interface CasePreview {
   canFind: string[];
   ranges: { trait: TraitId; now: { est: number; sd: number } | null; confirmed: number; benign: number; inconclusive: number }[];
 }
-export function casePreview(s: GameStateV2, v: ModelVersion | undefined, traits: TraitId[], tools: TechniqueState[], fte: number, grantedShare: number, perDay: number, reliability: number): CasePreview {
+export function casePreview(s: GameStateV2, v: ModelVersion | undefined, traits: TraitId[], tools: OwnedItem[], fte: number, grantedShare: number, perDay: number, reliability: number): CasePreview {
   const { days, done } = caseDays(perDay);
   const c = reliability * done;
-  const fams = new Set(tools.map((t) => t.family));
-  const ags = new Set(tools.map((t) => t.agenda));
+  const fams = new Set(tools.map(familyOf));
+  const ags = new Set<string>(tools.map(programmeOf));
   const canFind: string[] = [];
-  const reads = traits.filter((k) => tools.some((t) => (t.coverage[k] ?? 0) > 0));
+  const reads = traits.filter((k) => tools.some((t) => coverageOf(t, k) > 0));
   if (reads.length) canFind.push(`readings on ${reads.join(', ')} from ${[...fams].join(' / ')}`);
   const kinds = Object.values(UMODE_BY_ID).filter((u) => !isDiscovered(s, u.id) && u.revealedBy.some((a) => ags.has(a))).map((u) => u.name);
   if (kinds.length) canFind.push(`hidden failure modes these instruments can reveal, if the model has them: ${kinds.join(', ')}`);
@@ -373,7 +375,7 @@ export function casePreview(s: GameStateV2, v: ModelVersion | undefined, traits:
   });
   return {
     days, done, reliability, strength: c, fte, h100e: caseH100e(s, grantedShare), traits,
-    instruments: tools.map((t) => ({ id: t.id, name: TECHNIQUE_BY_ID[t.id]?.name ?? t.id, family: t.family, reads: traits.filter((k) => (t.coverage[k] ?? 0) > 0) })),
+    instruments: tools.map((t) => ({ id: t.id, name: instrumentName(t), family: familyOf(t), reads: traits.filter((k) => coverageOf(t, k) > 0) })),
     canFind, ranges,
   };
 }

@@ -162,7 +162,7 @@ export * from './safety/readoutsSafeguards';
 export * from './safety/readoutsIncidents';
 export * from './core/certainty';
 export * from './models/discoveryView';
-export { sightCurve } from './safety/sightLimit';
+export { sightCurve, sightLimitIfOwned } from './safety/sightLimit';
 // Model v3 D5: RL environment suites (readout and costs).
 export { suitesView, suiteWorkCost, suiteWorkEffect, familyDomain, demosAvailable, type SuiteRow } from './models/suites';
 // Model v3 D6: the suites view (Models › Suites): previews of suite work on a planned post-train (output only).

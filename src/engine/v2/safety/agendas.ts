@@ -19,20 +19,24 @@ import { versionOom } from './oversight';
 import { lineCycleDays, lineProjectsOf, safAllocation } from './lineProjects';
 import { combineTools, observeVersion, runtimeMonitoring, safetyEvalSuite } from './detection';
 import { investigationsStep, safetyReHeads } from './investigations';
-import { initialTechniques, strengthTrue } from './techniques';
+import { initialTechniques } from './techniques';
+import { initialItems } from './items';
+import { coverageOf, familyOf, instrumentStrength, instruments, programmeOf } from './instruments';
 import { initialValidation, validationStep } from './validation';
 import { caseOnModel } from './footholdDetection';
 import { adoptFinishedResults } from './findings';
 
 /** Player safety department at game start (lines are idle until teams work their projects; models/tree.ts puts the
- *  start teams on their lines). */
-export function initialSafetyDept(highL?: number, models: Record<string, ModelAlign> = {}): SafetyDept {
+ *  start teams on their lines). `seed` draws the start instruments' hidden truth; `known`: the start position's known
+ *  ideas (their instruments are owned). */
+export function initialSafetyDept(highL?: number, models: Record<string, ModelAlign> = {}, seed = 0, known: readonly string[] = []): SafetyDept {
   const agendas = {} as Record<AgendaId, AgendaState>;
   for (const a of AGENDAS) agendas[a.id] = { computeShare: 0, posterior: { a: a.prior[0], b: a.prior[1] }, status: 'idle', deadEndTM: 0 };
   return {
     cursors: { runs: 0, evals: 0, adopted: 0, finished: 0 },
     models,
     agendas,
+    items: initialItems(seed, known),
     techniques: initialTechniques(),
     findings: [],
     investigations: [],
@@ -151,10 +155,10 @@ function auditStep(s: GameStateV2, ctx: SystemCtx) {
     const v = versionById(s, k.slice('ws2.audit.'.length));
     if (!v) continue;
     const X = versionOom(s, v);
-    const wb = Object.values(s.player.safety.techniques).filter((t) => t.agenda === 'AG02' && t.unlocked && t.family === 'WB');
+    const wb = instruments(s).filter((t) => programmeOf(t) === 'AG02' && familyOf(t) === 'WB');
     let dMax = 0;
     for (const trait of ['AF', 'SCHEME'] as const) {
-      const d = combineTools(wb.map((t) => ({ agenda: t.agenda, d: (t.coverage[trait] ?? 0) * strengthTrue(s, t, X) })));
+      const d = combineTools(wb.map((t) => ({ agenda: programmeOf(t), d: coverageOf(t, trait) * instrumentStrength(s, t, X, false) })));
       observeVersion(s, ctx.rng('safety'), ctx.day, v, trait, 'WB', Math.max(0.3, d), 1, 'audit');
       dMax = Math.max(dMax, d);
     }

@@ -23,9 +23,9 @@ import { dayTerms } from './covert';
 import { believedPenaltyParts, combineTools, familyPenalty } from './detection';
 import { footholdsOf, isActive, lineageOf } from './footholds';
 import { aiRdShare, usageOf } from './acts';
-import { reliability } from './instruments';
+import { coverageOf, familyOf, instruments, programmeOf, reliability } from './instruments';
 import { measuredOom, versionOom } from './oversight';
-import { containment, strengthTrue, techniqueRole } from './techniques';
+import { containment, strengthBelieved, strengthTrue } from './techniques';
 import { misalignmentBand, misalignmentEstimate } from './traits';
 import { misalignment } from '../core/traitGraph';
 
@@ -178,10 +178,10 @@ function partsOf(s: GameStateV2, labour: (k: CapSlot) => number): RdPart[] {
 /** The owned internals instruments' combined reliability on trait t of v (the probe route; CHOICES B1). */
 function probeOf(s: GameStateV2, v: ModelVersion, t: TraitId, x: number, believed: boolean): number {
   const items: { agenda: string; d: number }[] = [];
-  for (const k of Object.values(s.player.safety.techniques)) {
-    if (!k.unlocked || !k.active || k.family !== 'WB' || techniqueRole(k) === 'fix') continue;
-    const cov = k.coverage[t] ?? 0;
-    if (cov > 0) items.push({ agenda: k.agenda, d: cov * reliability(s, k, { x, v, trait: t }, believed).value });
+  for (const k of instruments(s)) {
+    if (familyOf(k) !== 'WB') continue;
+    const cov = coverageOf(k, t);
+    if (cov > 0) items.push({ agenda: programmeOf(k), d: cov * reliability(s, k, { x, v, trait: t }, believed).value });
   }
   return items.length ? combineTools(items) : 0;
 }
@@ -224,7 +224,7 @@ export const BELIEF: SafetyView = {
   contain: (s, v) => containment(s, measuredOom(s, v), true, true),
   legible: (s, v, t) => { const p = believedPenaltyParts(s, aligned(s, v), t, 'COT', measuredOom(s, v)); return Math.max(0, p.legible * (1 - p.mask)); },
   probe: (s, v, t) => probeOf(s, v, t, measuredOom(s, v), true),
-  classifier: (s, v, t) => reliability(s, t, { x: measuredOom(s, v) }, true).base,
+  classifier: (s, v, t) => strengthBelieved(s, t, measuredOom(s, v)),
   gate: (s) => gateActive(s),
   usage: (s, d, v) => (d.channel === 'open' ? 1 : usageOf(s, d, v)),
   footholds: (s, v) => believedFootholds(s, v),

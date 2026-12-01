@@ -1,13 +1,15 @@
 // Safety items (safety rework, design/safety/SPEC-RESEARCH.md §2.10–2.11): the static data of every owned instrument,
 // method and safeguard, from the 36 techniques of data/v2/techniques.ts (which a later task deletes). Item ids are the old
 // technique ids. Each technique has exactly one fate (TECHNIQUE_FATE): an item, an unlock (a node output with no item),
-// or dropped. Nothing reads this yet except scripts/v2/safetyitems.ts.
+// or dropped. R5a: instruments are owned items (engine/v2/safety/items.ts, instruments.ts); methods and safeguards are
+// read from the old techniques until R5b / R5c.
 //  - instrument: reads traits (`reads` = the old coverage); `instKind` from the old tool family (BB tests, COT reasoning,
 //    WB internals, OR formal). Strength is its measured reliability.
 //  - method: a run method (strength relative to the published effect); no decay or Goodhart term (run methods have none today).
 //  - safeguard: a restraint item (stop rate on acts, SPEC-LEVERS); the old coverage of the contain tools goes to D3.
 // `decay` (oHalf, k) and `goodhart` come from the old agenda row; `s0` is the row's published strength.
 import type { InstrumentKind, ItemId, ProgrammeId, TraitId } from '../../engine/v2/types';
+import { PROGRAMMES } from './agendas';
 
 export interface SafetyItemDef {
   id: ItemId;
@@ -84,6 +86,18 @@ export const SAFETY_ITEMS: SafetyItemDef[] = [
 ];
 
 export const SAFETY_ITEM_BY_ID = Object.fromEntries(SAFETY_ITEMS.map((i) => [i.id, i])) as Record<ItemId, SafetyItemDef>;
+
+/** The item a programme's version project improves (SPEC-RESEARCH §2.4): its first item (data order) the lab owns. */
+export function programmeMainItem(programme: ProgrammeId, owns: (id: ItemId) => boolean): SafetyItemDef | undefined {
+  return SAFETY_ITEMS.find((i) => i.programme === programme && owns(i.id));
+}
+
+/** The published value of an instrument's or safeguard's effect (SPEC-RESEARCH §2.2): s0 × its programme's odds (the old
+ *  efficacy prior's mean a/(a+b)), so the mean world is the old one. */
+export function publishedStrength(id: ItemId): number {
+  const d = SAFETY_ITEM_BY_ID[id];
+  return (d?.s0 ?? 1) * (PROGRAMMES.find((p) => p.id === d?.programme)?.odds ?? 1);
+}
 
 /** The fate of each of the 36 techniques (SPEC-RESEARCH §2.11): `item` (a SAFETY_ITEMS row with the same id), `unlock`
  *  (a node output that unlocks something and owns no item) or `dropped`. No technique is folded into another item. */

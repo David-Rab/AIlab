@@ -13,6 +13,8 @@
   SAFETY-TASKS.md or the specs (report instead).
 - **Clean.** Delete what your change makes dead (functions, types, constants, data, glossary entries, UI bits, scripts'
   checks of deleted mechanisms). No shims, no aliases, no compatibility branches.
+- **Parameter registry.** `npx tsx scripts/v2/registry-lint.ts` must pass: when you delete or move a parameter,
+  delete or re-point its registry entry (balance/params/*.ts) in the same change.
 - **Architecture.** Layer order in design/ARCHITECTURE.md (types/data → kernel → systems → wiring → views → bots/UI;
   import only downwards; between systems read state, don't call functions). New functions complexity ≤ 15.
   `npm run metrics` must pass. If the change needs an upward import or a new folder-to-folder cycle, stop and ask.

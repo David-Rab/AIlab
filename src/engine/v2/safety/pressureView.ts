@@ -15,6 +15,7 @@ import { adopted, clamp01 } from './common';
 import { WORK_TYPES } from '../../../data/v2/workTypes';
 import { itemTerms, SLOT_USE } from './covert';
 import { BELIEF } from './safetyView';
+import { familyOf, ownedInstrument } from './instruments';
 import { methodMult, usesMethod } from './methods';
 import { againstOf } from '../core/traitInputs';
 import { OMEGA_KIND, OMEGA_RL_EXP, INOC_MULT, aiDataShare, missedExploit, policyOf, deploymentS8, kappaSucc, referenceBaseShares, runOmega, successorPull } from './traits';
@@ -93,8 +94,9 @@ export function postPressure(s: GameStateV2, post: PostDesign, rho: number, expl
   const learned = learnedHackingOf(hacked);
   const s3f = famTerms(w, (f, wf) => { const h = runTaskH(f, policy); return { x: h, term: K_S3 * wf * Math.log10(1 + h) }; }).filter((r) => r.x > 0);
   const against = againstOf(post);
-  const cotMonitor = against.some((id) => s.player.safety.techniques[id]?.family === 'COT');
-  const bb = against.filter((id) => s.player.safety.techniques[id]?.family === 'BB').length;
+  const famOf = (id: string) => { const t = ownedInstrument(s, id); return t && familyOf(t); };
+  const cotMonitor = against.some((id) => famOf(id) === 'COT');
+  const bb = against.filter((id) => famOf(id) === 'BB').length;
   const agentFte = s.player.prodCache?.labor.agentFte ?? 0;
   const ps = prefShare(rho);
   const rows: PressureRow[] = [

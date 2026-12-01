@@ -20,7 +20,7 @@ import { AGENDA_BY_ID, METHOD_SCALE, METHOD_SCALE_BELIEVED, METHOD_TESTED_OOM } 
 import { methodScaleOf } from '../world/hidden';
 import { gV0 } from '../core/capScale';
 import { believedEfficacy, clamp01, trueEfficacy, versionById } from './common';
-import { techniqueRole } from './techniques';
+import { instruments } from './instruments';
 import { AGAINST, type EffView, type MethodQ } from '../core/traitInputs';
 
 // ── SR-15: a method's effect scales with its research efficacy (SAFETY-REDESIGN §3.4, SAF-07, P6) ──
@@ -170,9 +170,9 @@ export const usesMethod = (post: Pick<PostDesign, 'methods'> | undefined, id: Te
 export function ownedMethods(s: GameStateV2): TechniqueId[] {
   return METHODS.filter((m) => s.player.safety.techniques[m.id]?.unlocked).map((m) => m.id);
 }
-/** Instruments the run could train against (owned detect techniques). */
+/** Instruments the run could train against (the owned instruments). */
 export function againstOptions(s: GameStateV2): TechniqueId[] {
-  return Object.values(s.player.safety.techniques).filter((t) => t.unlocked && techniqueRole(t) === 'detect').map((t) => t.id);
+  return instruments(s).map((t) => t.id);
 }
 /** The policy "Use all known methods" (on by default). */
 export const methodPolicyOn = (s: GameStateV2) => s.player.safety.useAllMethods !== false;

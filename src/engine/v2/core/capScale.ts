@@ -5,6 +5,7 @@
 import { LEVEL_KNOTS, DOMAIN_IDS, START_STATE } from '../../../data/v2/calibration';
 import { COGNITIVE_WORK, H50_BASE_FLOOR, H50_PER_OOM, WORK_TYPES, refDelta, skillRefDelta } from '../../../data/v2/workTypes';
 import type { DomainId, ModelVersion, TimelineWorld } from '../types';
+import { DECAY_KAPPA } from '../../../data/v2/oversight';
 
 /** Reference-recipe effective compute of the level knots (OOM): V0 (the 2025 start, L 5) and the points where a model
  *  with the reference recipe meets the work-type milestones: SC (SWE at the best human), SAR (IDEAS at the best human;
@@ -107,4 +108,11 @@ export function measuredDomain(v: ModelVersion, d: DomainId): number {
   if (fit !== undefined) return fit;
   const mL = v.evals.measuredL ?? v.Lg;
   return mL + (v.domains[d] - v.Lg);
+}
+
+/** Half-strength decay in OOM of a safety instrument or safeguard (model v3 E6): 1/(1 + 10^(k·κ·(x − x½))); k ≤ 0 or
+ *  x½ = ∞ never decays. */
+export function decayOom(x: number, oHalf: number, k: number): number {
+  if (k <= 0 || oHalf >= 1e8) return 1;
+  return 1 / (1 + Math.pow(10, k * DECAY_KAPPA * (x - oHalf)));
 }

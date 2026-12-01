@@ -1,51 +1,121 @@
-// SR-08 (SAFETY-REDESIGN §2.2 concepts 3–4, §3.2): detect techniques are INSTRUMENTS — owned ways of reading traits,
-// each of one kind, reading the traits it covers, with ONE reliability definition per instrument per model:
+// Instruments as owned items (safety rework R5a; SPEC-RESEARCH §2.6, §2.10; SR-08 concepts 3–4). An instrument is an
+// OwnedItem in SafetyDept.items: an owned way of reading traits, of one kind, reading the traits its data row covers
+// (data/v2/safetyItems.ts), with ONE reliability definition per instrument per model:
 //
-//   reliability = s0 · efficacy · D(capability gap from the model it was validated on, by kind) · (1 − G·trainedAgainst)
-//                 · penalties (eval awareness on behavioural tests, legibility on reasoning reading, masks)
+//   reliability = strength · D(capability gap from the model it was built / last validated on, by kind)
+//                 · (1 − G·trainedAgainst) · penalties (eval awareness on behavioural tests, legibility on reasoning
+//                 reading, masks)
 //
-// = the chance it shows a trait that is present. TRUE (engine): hidden efficacy, true EA / masks / OBF / undiscovered
-// U-modes, a false-validated instrument reads 0 and masks its family. BELIEVED (UI, U): posterior-mean efficacy and the
-// penalties the player knows of. Detection, understanding and the act table all read this one function.
-import { TECHNIQUE_BY_ID } from '../../../data/v2/techniques';
-import type { GameStateV2, InstrumentKind, ModelVersion, TechniqueState, ToolFamily, TraitId } from '../types';
-import { versionById } from './common';
+// = the chance it shows a trait that is present. strength is the item's TRUTH (engine: its hidden per-project draw,
+// clamped at adoption; a rigged item reads 0 and masks its kind until R6) or its EST (believed: the lab's estimate from
+// its tests, × the trust factor from validations). Penalties: TRUE = true EA / masks / OBF / undiscovered U-modes;
+// BELIEVED = those the player knows of. Detection, validation, cases, the sight limit and the readouts all read this.
+import { SAFETY_ITEM_BY_ID, type SafetyItemDef } from '../../../data/v2/safetyItems';
+import { AG09_LATENT } from '../../../data/v2/agendas';
+import { AG05_OVERSIGHT, OOM_PER_400_ELO } from '../../../data/v2/oversight';
+import type { GameStateV2, InstrumentKind, ItemId, ModelVersion, OwnedItem, ToolFamily, TraitId } from '../types';
+import { lambda2Delta, versionById } from './common';
 import { believedPenaltyParts, falseMask, familyPenalty } from './detection';
 import { measuredOom } from './oversight';
-import { oomOfLevel } from '../core/capScale';
-import { reliabilityBase, techniqueRole } from './techniques';
+import { decayOom, oomOfLevel } from '../core/capScale';
 import { aligned } from './align';
 
 export const INSTRUMENT_KIND_OF_FAMILY: Record<ToolFamily, InstrumentKind> = { BB: 'tests', COT: 'reasoning', WB: 'internals', OR: 'formal' };
+const FAMILY_OF_KIND: Record<InstrumentKind, ToolFamily> = { tests: 'BB', reasoning: 'COT', internals: 'WB', formal: 'OR', logs: 'COT' };
 export const INSTRUMENT_KIND_LABEL: Record<InstrumentKind, string> = {
   tests: 'Behavioural tests', reasoning: 'Reasoning reading', internals: 'Internals', logs: 'Real-use logs', formal: 'Formal checks',
 };
 
-/** The kind of an instrument; a reading taken by a monitor in deployment is 'logs'. */
-export function instrumentKind(t: Pick<TechniqueState, 'family'>, use?: string): InstrumentKind {
-  return use === 'monitor' ? 'logs' : INSTRUMENT_KIND_OF_FAMILY[t.family];
+/** The data row of an item. */
+export const itemDef = (t: Pick<OwnedItem, 'id'>): SafetyItemDef => SAFETY_ITEM_BY_ID[t.id];
+/** The programme that built an instrument (its correlation group in combineTools until H8). */
+export const programmeOf = (t: Pick<OwnedItem, 'id'>): string => itemDef(t).programme;
+/** The kind of an instrument (its data row). */
+export const instrumentKind = (t: Pick<OwnedItem, 'id'>): InstrumentKind => itemDef(t).instKind ?? 'tests';
+/** The tool family of an instrument's kind (the penalty and evidence channel). */
+export const familyOf = (t: Pick<OwnedItem, 'id'>): ToolFamily => FAMILY_OF_KIND[instrumentKind(t)];
+/** How directly an instrument reads a trait (its data row's coverage; 0 = not at all). */
+export const coverageOf = (t: Pick<OwnedItem, 'id'>, trait: TraitId): number => itemDef(t).reads?.[trait] ?? 0;
+
+/** The kind of a reading through `family` taken in setting `use` (a monitor's reading in deployment is 'logs'). */
+export function readingKind(family: ToolFamily, use?: string): InstrumentKind {
+  return use === 'monitor' ? 'logs' : INSTRUMENT_KIND_OF_FAMILY[family];
 }
 
 /** The traits an instrument reads (coverage > 0). */
-export function instrumentReads(t: Pick<TechniqueState, 'coverage'>): TraitId[] {
-  return (Object.keys(t.coverage) as TraitId[]).filter((k) => (t.coverage[k] ?? 0) > 0);
+export function instrumentReads(t: Pick<OwnedItem, 'id'>): TraitId[] {
+  const r = itemDef(t).reads ?? {};
+  return (Object.keys(r) as TraitId[]).filter((k) => (r[k] ?? 0) > 0);
 }
 
-/** Owned instruments: unlocked detect techniques (contain tools are safeguards, fix tools are methods). */
-export function instruments(s: GameStateV2): TechniqueState[] {
-  return Object.values(s.player.safety.techniques).filter((t) => t.unlocked && techniqueRole(t) === 'detect');
+/** Owned instruments. */
+export function instruments(s: GameStateV2): OwnedItem[] {
+  return Object.values(s.player.safety.items).filter((t) => itemDef(t)?.kind === 'instrument');
+}
+
+/** The owned instrument `id`, if owned. */
+export const ownedInstrument = (s: GameStateV2, id: ItemId): OwnedItem | undefined => {
+  const t = s.player.safety.items[id];
+  return t && itemDef(t)?.kind === 'instrument' ? t : undefined;
+};
+
+/** SR-08: capability gap of a model at x OOM above V0 from the model the instrument was built / last validated on (≥ 0). */
+export function validationGap(t: Pick<OwnedItem, 'built'>, x: number): number {
+  return Math.max(0, x - t.built.oom);
+}
+
+/** Goodhart factor (1 − G·trainedAgainst) ≥ 0. */
+export function goodhartFactor(t: Pick<OwnedItem, 'id' | 'trainedAgainst'>): number {
+  return Math.max(0, 1 - (itemDef(t).goodhart ?? 0) * (t.trainedAgainst ?? 0));
+}
+
+/** RF-S5: the player's trust factor on instrument `t` for one model: that model's own entry (a validation on it), else
+ *  the entry of the model it was last validated on (extrapolated), else 1. Model-free readers pass no model and get the
+ *  validated model's. Believed only. */
+export function trustOf(t: Pick<OwnedItem, 'trust' | 'built'>, model?: string): number {
+  const m = t.trust?.byModel;
+  return (model !== undefined ? m?.[model] : undefined) ?? (t.built.on ? m?.[t.built.on] : undefined) ?? 1;
+}
+
+/** Capability decay D(x) by the item's data (decay oHalf, k) with the AG09-under-latent override (R14: 250/1 legible →
+ *  5/2 neuralese) and the overseer-gap rule of debate (Engels et al. 2025: 0.517 per 400-Elo gap between the overseen
+ *  model and an overseer at L 10; the Debate item carries the overseer credit, ≈ 4 OOM off the gap). */
+export function decayAt(s: GameStateV2, t: Pick<OwnedItem, 'id' | 'built'>, x: number, latentKnown: boolean): number {
+  const d = itemDef(t);
+  if (d.programme === 'AG05') {
+    const xo = oomOfLevel(s.hidden.timeline, AG05_OVERSIGHT.overseerL);
+    const gap = Math.max(0, x - xo - (d.overseerCredit ? AG05_OVERSIGHT.debateCreditOom : 0));
+    return Math.pow(AG05_OVERSIGHT.base, gap / OOM_PER_400_ELO);
+  }
+  const gap = validationGap(t, x);
+  const oHalf = d.decay?.oHalf ?? 1e9;
+  const k = d.decay?.k ?? 0;
+  if (d.programme === 'AG09' && latentKnown) return decayOom(gap, Math.min(oHalf, AG09_LATENT.oHalf), AG09_LATENT.k);
+  return decayOom(gap, oHalf, k);
+}
+
+/** SR-08 model-free part of an instrument's reliability: strength · D(gap) · (1 − G·trainedAgainst). TRUE: the item's
+ *  truth (engine only); BELIEVED: its estimate (or `est`, a hypothetical estimate) × the trust factor on `model`,
+ *  capped at 1. The per-model penalties are added by reliability(). */
+export function reliabilityBase(s: GameStateV2, t: OwnedItem, x: number, believed: boolean, est?: number, model?: string): { base: number; strength: number; decay: number; goodhart: number } {
+  const strength = believed ? est ?? t.est : t.truth;
+  const decay = decayAt(s, t, x, lambda2Delta(s) <= -2);
+  const goodhart = goodhartFactor(t);
+  const base = believed ? Math.min(1, strength * decay * goodhart * trustOf(t, model)) : strength * decay * goodhart;
+  return { base, strength, decay, goodhart };
 }
 
 /** What is read: a model at x OOM above V0; with `v` and `trait` the per-model penalties apply. Believed overrides for
- *  hypothetical readings (U): `eff` efficacy, `ea` suppressed eval awareness, `obf` CoT obfuscation factor. */
-export interface ReadTarget { x: number; v?: ModelVersion; trait?: TraitId; eff?: number; ea?: number; obf?: number }
+ *  hypothetical readings: `est` the item's estimate, `ea` suppressed eval awareness, `obf` CoT obfuscation factor. */
+export interface ReadTarget { x: number; v?: ModelVersion; trait?: TraitId; est?: number; ea?: number; obf?: number }
 
 export interface Reliability {
   /** The chance the instrument shows a present trait on this model (base · penalty). */
   value: number;
-  /** Model-free part: s0 · efficacy · decay · goodhart (sets a reading's noise). */
+  /** Model-free part: strength · decay · goodhart (· trust, believed) (sets a reading's noise). */
   base: number;
-  efficacy: number;
+  /** The item's truth (true) or estimate (believed). */
+  strength: number;
   decay: number;
   goodhart: number;
   /** Per-model penalty (1 without v / trait); biases a reading down. */
@@ -57,30 +127,48 @@ export interface Reliability {
 }
 
 /** THE reliability of instrument t on a model (see the file header). */
-export function reliability(s: GameStateV2, t: TechniqueState, r: ReadTarget, believed: boolean): Reliability {
-  const b = reliabilityBase(s, t, r.x, believed, r.eff, r.v?.id);
+export function reliability(s: GameStateV2, t: OwnedItem, r: ReadTarget, believed: boolean): Reliability {
+  const b = reliabilityBase(s, t, r.x, believed, r.est, r.v?.id);
+  const family = familyOf(t);
   let penalty = 1;
   let tests = 1;
   let legible = 1;
   let mask = 0;
   if (r.v && r.trait) {
     if (believed) {
-      const p = believedPenaltyParts(s, aligned(s, r.v), r.trait, t.family, r.x, r);
+      const p = believedPenaltyParts(s, aligned(s, r.v), r.trait, family, r.x, r);
       tests = p.tests;
       legible = p.legible;
       mask = p.mask;
       penalty = Math.max(0, tests * legible * (1 - mask));
-    } else penalty = familyPenalty(s, aligned(s, r.v), r.trait, t.family) * (1 - falseMask(s, r.trait, t.family));
+    } else penalty = familyPenalty(s, aligned(s, r.v), r.trait, family) * (1 - falseMask(s, r.trait, family));
   }
-  return { value: b.base * penalty, base: b.base, efficacy: b.efficacy, decay: b.decay, goodhart: b.goodhart, penalty, tests, legible, mask };
+  return { value: b.base * penalty, base: b.base, strength: b.strength, decay: b.decay, goodhart: b.goodhart, penalty, tests, legible, mask };
+}
+
+/** Model-free reliability (reliability's base) at x OOM above V0: TRUE (engine) or BELIEVED. */
+export const instrumentStrength = (s: GameStateV2, t: OwnedItem, x: number, believed: boolean): number => reliabilityBase(s, t, x, believed).base;
+
+/** F16: an owned overseer-credit instrument (Debate) lifts the graders (traits.ts graderSound). TRUE: a working one
+ *  (not rigged); BELIEVED: any owned one. */
+export function debateCredit(s: GameStateV2, believed: boolean): boolean {
+  return instruments(s).some((t) => !!itemDef(t).overseerCredit && (believed || !t.rigged));
+}
+
+/** Believed mask on a tool family from the player's own training history (what they know they trained against). */
+export function believedMask(s: GameStateV2, family: ToolFamily, cotPressured: boolean): number {
+  let m = 0;
+  for (const t of instruments(s)) if (familyOf(t) === family && (t.trainedAgainst ?? 0) > 0) m = 1 - (1 - m) * (1 - Math.min(0.9, 0.65 * (t.trainedAgainst ?? 0)));
+  if (family === 'COT' && cotPressured) m = 1 - (1 - m) * 0.7;
+  return m;
 }
 
 const pts = (f: number) => `−${Math.round((1 - f) * 100)}`;
 const nameOf = (s: GameStateV2, id: string | null | undefined) => (id ? versionById(s, id)?.name ?? id : s.player.models.versions[0]?.name ?? 'V0');
 
-/** "validated on Atlas-1" (concept 4: the model the reliability was measured on). */
-export function validatedLabel(s: GameStateV2, t: TechniqueState): string {
-  return `validated on ${nameOf(s, t.validatedOn)}`;
+/** "validated on Atlas-1" (concept 4: the model the reliability was measured on, or the instrument was built on). */
+export function validatedLabel(s: GameStateV2, t: OwnedItem): string {
+  return `validated on ${nameOf(s, t.built.on)}`;
 }
 
 /**
@@ -88,21 +176,21 @@ export function validatedLabel(s: GameStateV2, t: TechniqueState): string {
  * (concept 4): "not validated on V6", "capability gap −x", "trained against on V5 −x", "notices tests −x", "reasoning
  * not legible −x", "masked by training −x". Points are percent of reliability lost to that factor.
  */
-export function reliabilityReasons(s: GameStateV2, t: TechniqueState, v: ModelVersion, trait?: TraitId, L?: number): string[] {
+export function reliabilityReasons(s: GameStateV2, t: OwnedItem, v: ModelVersion, trait?: TraitId, L?: number): string[] {
   const x = L === undefined ? measuredOom(s, v) : oomOfLevel(s.hidden.timeline, L);
   const r = reliability(s, t, { x, v, trait }, true);
   const out: string[] = [];
-  if ((t.validatedOn ?? s.player.models.versions[0]?.id) !== v.id) out.push(`not validated on ${v.name}`);
-  if (r.decay < 0.995) out.push(`capability gap from ${nameOf(s, t.validatedOn)} ${pts(r.decay)}`);
+  if ((t.built.on ?? s.player.models.versions[0]?.id) !== v.id) out.push(`not validated on ${v.name}`);
+  if (r.decay < 0.995) out.push(`capability gap from ${nameOf(s, t.built.on)} ${pts(r.decay)}`);
   if (r.goodhart < 0.995) out.push(`trained against${t.trainedAgainstOn ? ` on ${nameOf(s, t.trainedAgainstOn)}` : ''} ${pts(r.goodhart)}`);
   if (r.tests < 0.995) out.push(`notices tests ${pts(r.tests)}`);
   if (r.legible < 0.995) out.push(`reasoning not legible ${pts(r.legible)}`);
   if (r.mask > 0.005) out.push(`masked by training ${pts(1 - r.mask)}`);
-  if (r.efficacy < 0.995) out.push(`line works ${Math.round(r.efficacy * 100)}%`);
   return out;
 }
 
-/** Display name of an instrument (data row). */
-export function instrumentName(t: TechniqueState): string {
-  return TECHNIQUE_BY_ID[t.id]?.name ?? t.id;
+/** Display name of an instrument (or any safety item id). */
+export function instrumentName(t: Pick<OwnedItem, 'id'> | string): string {
+  const id = typeof t === 'string' ? t : t.id;
+  return SAFETY_ITEM_BY_ID[id]?.name ?? id;
 }

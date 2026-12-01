@@ -1088,15 +1088,6 @@ export const PARAMS_SAFETY_DATA = defineParams([
     evidence: 'danger.ts:222-223 "... is noticed within `anomalyDays` [D]"',
   },
   {
-    id: 'saf.FOOTHOLD.moDays',
-    ref: { kind: 'export', module: 'src/data/v2/danger.ts', symbol: 'FOOTHOLD', path: ['moDays'] },
-    value: 90,
-    unit: 'days',
-    area: 'safety', layer: 'world',
-    kind: 'designer',
-    evidence: 'danger.ts:226-227 "one check per `moDays` at T-MO\'s strength [D]"',
-  },
-  {
     id: 'saf.FOOTHOLD.caughtSuspect',
     ref: { kind: 'export', module: 'src/data/v2/danger.ts', symbol: 'FOOTHOLD', path: ['caughtSuspect'] },
     value: 0.5,

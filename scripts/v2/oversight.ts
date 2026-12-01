@@ -10,7 +10,7 @@
 import { setControl } from '../../src/engine/v2/safety/safeguards';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { ENGELS_400, MONITOR_CATCH_BASE, OOM_PER_400_ELO } from '../../src/data/v2/oversight';
+import { AG05_OVERSIGHT, ENGELS_400, MONITOR_CATCH_BASE, OOM_PER_400_ELO } from '../../src/data/v2/oversight';
 import { LEVEL_KNOTS } from '../../src/data/v2/calibration';
 import { defaultSetupV2, newGame } from '../../src/engine/v2/core/init';
 import { labourOf, resetSafetyLabour, resetWorkContext } from '../../src/engine/v2/departments/workfit';
@@ -21,8 +21,8 @@ import { NO_RESTRAINT, stop, type Restraint, type StopParts, type WatcherPart } 
 import { BELIEF, TRUTH, type SafetyView } from '../../src/engine/v2/safety/safetyView';
 import { HUMAN_REVIEW } from '../../src/data/v2/danger';
 import { gapFactor, monitorCatchAt } from '../../src/engine/v2/core/traitInputs';
-import { levelOfOom, oomOfLevel } from '../../src/engine/v2/core/capScale';
-import { decayAt, decayOom, strengthTrue } from '../../src/engine/v2/safety/techniques';
+import { decayOom, levelOfOom, oomOfLevel } from '../../src/engine/v2/core/capScale';
+import { decayAt, instrumentStrength, itemDef } from '../../src/engine/v2/safety/instruments';
 import { sightLimit, trueSightLimit } from '../../src/engine/v2/safety/sightLimit';
 // SR-11: the sight limit in the shape these analyses read (U = sight limit, margin = sight limit − level).
 const understanding = (s: GameStateV2) => { const r = sightLimit(s); return { U: r.L, margin: r.gap, perTrait: r.perTrait }; };
@@ -162,33 +162,35 @@ const mon = (s: GameStateV2, v: ModelVersion, m: ModelVersion, o: StopCase = {})
     `${rA.stop.toFixed(3)} → ${rB.stop.toFixed(3)}`);
 }
 
-// ───────────── (b) technique decay above the validated capability ─────────────
+// ───────────── (b) instrument decay above the validated capability ─────────────
 {
   const s = fresh();
   const w = s.hidden.timeline;
-  const t = s.player.safety.techniques['T-PROP']; // AG08, v2 M½ 25 (SAR), k 1
+  const t = s.player.safety.items['T-PROP']; // AG08, v2 M½ 25 (SAR), k 1 (a start instrument, built on V0)
   const xs = [0, 2, 4, 6, 8, 10, 12];
-  const str = xs.map((x) => strengthTrue(s, t, x));
-  check(str.every((x, i) => i === 0 || x < str[i - 1]), 'decay: a tool\'s strength falls as the overseen model grows past its validated capability (0 → 12 OOM)', str.map((x) => x.toFixed(3)).join(' '));
-  // oHalf is stored in OOM (data/v2/agendas.ts: AG08 4.218, AG07 4.678, white-box AG02/AG09 10.018, from v2's M½ 25 / 30 / 250). The level it
-  // sits at depends on the world's timeline (here L11.14 where the old test pinned the SAR level 12), so the checks are the shape:
-  // half strength exactly at oHalf, on every tool, and the white-box tools hold to a higher gap than the behavioural ones.
-  const tools = ['T-PROP', 'T-TMON', 'T-PROBE', 'T-COTMON'].map((id) => s.player.safety.techniques[id]);
-  check(tools.length === 4 && tools.every((x) => near(decayAt(s, x, x.oHalf, false), 0.5, 1e-9) && x.oHalf > 0 && x.oHalf < 15),
-    'decay: every tool has half strength at its oHalf (0 < oHalf < 15 OOM)', tools.map((x) => `${x.id} ${x.oHalf}`).join(', '));
-  check(t.oHalf <= s.player.safety.techniques['T-TMON'].oHalf && s.player.safety.techniques['T-TMON'].oHalf < s.player.safety.techniques['T-PROBE'].oHalf,
-    'decay: the white-box tools (probes, CoT monitors) stay valid to a larger gap than the behavioural ones (AG08 ≤ AG07 < AG02/AG09)');
-  // Re-validation (tool upkeep) raises oHalf: the same model is seen better.
+  const str = xs.map((x) => instrumentStrength(s, t, x, false));
+  check(str.every((x, i) => i === 0 || x < str[i - 1]), 'decay: an instrument\'s strength falls as the overseen model grows past its validated capability (0 → 12 OOM)', str.map((x) => x.toFixed(3)).join(' '));
+  // oHalf is item data in OOM (data/v2/safetyItems.ts: AG08 4.218, white-box AG02/AG09 10.018, from v2's M½ 25 / 250; the AG07
+  // safeguards 4.678 stay on the old techniques until R5c). The checks are the shape: half strength exactly at oHalf on every
+  // start instrument, and the white-box ones hold to a higher gap than the behavioural ones and the monitor safeguard.
+  const oh = (id: string) => itemDef({ id }).decay?.oHalf ?? NaN;
+  const tools = ['T-PROP', 'T-PROBE', 'T-COTMON'].map((id) => s.player.safety.items[id]);
+  check(tools.every((x) => !!x && near(decayAt(s, x, oh(x.id), false), 0.5, 1e-9) && oh(x.id) > 0 && oh(x.id) < 15),
+    'decay: every start instrument has half strength at its oHalf (0 < oHalf < 15 OOM)', tools.map((x) => `${x?.id} ${oh(x?.id ?? '')}`).join(', '));
+  const tmon = s.player.safety.techniques['T-TMON'];
+  check(oh('T-PROP') <= tmon.oHalf && tmon.oHalf < oh('T-PROBE') && tmon.oHalf < oh('T-COTMON'),
+    'decay: the white-box instruments (probes, CoT monitors) stay valid to a larger gap than the behavioural ones and the monitor safeguard (AG08 ≤ AG07 < AG02/AG09)');
+  // Re-validation on a more capable model moves the gap's origin: the same model is seen better.
   const x = oomOfLevel(w, 12.5);
-  const before = strengthTrue(s, t, x);
-  t.oHalf += 1;
-  check(strengthTrue(s, t, x) > before, 'decay: raising the validated capability (upkeep: oHalf +1 OOM) restores strength on the same model', `${before.toFixed(3)} → ${strengthTrue(s, t, x).toFixed(3)}`);
+  const before = instrumentStrength(s, t, x, false);
+  t.built = { on: t.built.on, oom: t.built.oom + 1 };
+  check(instrumentStrength(s, t, x, false) > before, 'decay: validating on a model 1 OOM more capable restores strength on the same model', `${before.toFixed(3)} → ${instrumentStrength(s, t, x, false).toFixed(3)}`);
   check(decayOom(50, 1e9, 1) === 1 && decayOom(50, 3, 0) === 1, 'decay: k = 0 or oHalf = ∞ never decays');
-  // AG05: Engels' debate rate per 400-Elo gap above an overseer at the SC level.
-  const deb = { ...t, id: 'T-DEBATE', agenda: 'AG05' as const };
-  const xo = oomOfLevel(w, 10);
+  // AG05: Engels' debate rate per 400-Elo gap above an overseer at the SC level; the Debate item carries the overseer credit.
+  const deb = { ...t, id: 'T-DEBATE' };
+  const xo = oomOfLevel(w, 10) + AG05_OVERSIGHT.debateCreditOom;
   check(near(decayAt(s, deb, xo, false), 1) && near(decayAt(s, deb, xo + OOM_PER_400_ELO, false), ENGELS_400.debate, 1e-12),
-    'decay: AG05 scalable oversight = 1 at the overseer\'s level, Engels\' debate 51.7% at a 400-Elo gap above it');
+    'decay: AG05 scalable oversight = 1 at the overseer\'s level (+ Debate\'s credit), Engels\' debate 51.7% at a 400-Elo gap above it');
   // U is computed on levels through the OOM map (no M): it still exists and lies in [0, 15].
   const u = understanding(s);
   check(u.U >= 0 && u.U <= 15 && Number.isFinite(u.margin), 'understanding: U and its margin computed in levels', `U ${u.U}, margin ${u.margin}`);

@@ -682,7 +682,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.detection.eaCoef',
-    ref: { kind: 'inline', file: DET, anchor: "return activeOfAgenda(s, 'T-HONEY') ? 0.8 * 0.7 : 0.8;" },
+    ref: { kind: 'inline', file: DET, anchor: "return ownedInstrument(s, 'T-HONEY') ? 0.8 * 0.7 : 0.8;" },
     value: [0.8, 0.7], unit: 'EA multiplier; honeypot factor',
     area: 'safety', layer: 'world', kind: 'untagged',
     evidence: 'no tag; detection.ts:82 "EA multiplier on the BB penalty: 0.8 (E12), × 0.7 with realistic honeypots (F26)" (E12/F26 are spec item ids)',
@@ -690,7 +690,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.detection.eaSuppression',
-    ref: { kind: 'inline', file: DET, anchor: "return activeOfAgenda(s, 'T-EASUP') ? 0.5 : 0;" },
+    ref: { kind: 'inline', file: DET, anchor: "return ownedInstrument(s, 'T-EASUP') ? 0.5 : 0;" },
     value: 0.5, unit: 'fraction of EA removed',
     area: 'safety', layer: 'world', kind: 'untagged',
     evidence: 'no tag; detection.ts:86-88',
@@ -704,7 +704,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.detection.falseMask',
-    ref: { kind: 'inline', file: DET, anchor: '(t.coverage[trait] ?? 0) > 0) return 0.5;' },
+    ref: { kind: 'inline', file: DET, anchor: 'coverageOf(t, trait) > 0) return 0.5;' },
     value: 0.5, unit: 'fraction (masked share)',
     area: 'safety', layer: 'world', kind: 'untagged',
     evidence: 'no tag; detection.ts:217 "they mask (×0.5) instead of detecting"',
@@ -875,7 +875,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.traits.playerMods.noise',
-    ref: { kind: 'inline', file: TR, anchor: "if (techActive(s, 'T-NOISE')) mul('E18', 0.6);" },
+    ref: { kind: 'inline', file: TR, anchor: "if (ownedInstrument(s, 'T-NOISE')) mul('E18', 0.6);" },
     value: 0.6, unit: 'multiplier on E18',
     area: 'safety', layer: 'world', kind: 'untagged',
     evidence: 'no tag; traits.ts:787',

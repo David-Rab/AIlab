@@ -60,14 +60,14 @@ function plant(s: GameStateV2, kind: FootholdKind, v: ModelVersion, size: number
   s.player.safety.footholds.push(f);
   return f;
 }
-/** Strong oversight: the control layer on every internal deployment and every AG07 containment tool real and full
+/** Strong oversight: the control layer on every internal deployment and every AG07 containment safeguard at full
  *  strength at any capability (efficacy 1, no decay). */
 function strongOversight(s: GameStateV2) {
   for (const d of s.player.deployments) if (d.channel === 'internal') setControl(d, true); for (const a of Object.values(s.player.agents)) a.control = true;
   s.hidden.agendaEfficacy.AG07 = 1;
   for (const t of Object.values(s.player.safety.techniques)) {
     if (t.agenda !== 'AG07') continue;
-    Object.assign(t, { unlocked: true, active: true, falseValidated: false, oHalf: 99, trainedAgainst: 0 });
+    Object.assign(t, { unlocked: true, active: true, oHalf: 99 });
   }
 }
 
@@ -137,7 +137,7 @@ for (const fx of ['day400.json', 'day900.json']) {
   // Hidden truth only: true tool strengths (efficacy, false validation), true masks, undiscovered U-modes, true traits
   // and true levels of every model.
   for (const a of Object.keys(p.hidden.agendaEfficacy)) p.hidden.agendaEfficacy[a as keyof typeof p.hidden.agendaEfficacy] = 0.05;
-  for (const t of Object.values(p.player.safety.techniques)) t.falseValidated = true;
+  for (const t of Object.values(p.player.safety.items)) Object.assign(t, { truth: 0.05, rigged: true });
   const hiddenU = (['U03', 'U05', 'U08'] as const).filter((u) => !p.player.safety.discoveredUModes.includes(u));
   for (const v of p.player.models.versions) {
     for (const k of TRAIT_IDS) alignOf(p, v.id).masks[k] = { BB: 0.9, COT: 0.9, WB: 0.9 };
@@ -342,7 +342,7 @@ for (const fx of ['day400.json', 'day900.json']) {
       for (const d of s.player.deployments) if (d.channel === 'internal') setControl(d, true); for (const a of Object.values(s.player.agents)) a.control = true;
       s.flags['ws2.gatekeeper'] = s.time.day;
       const gate = s.player.safety.techniques['T-GATE'];
-      if (gate) Object.assign(gate, { unlocked: true, active: true, falseValidated: false });
+      if (gate) Object.assign(gate, { unlocked: true, active: true });
       s.player.safety.agendas.AG10.status = 'active';
       s.hidden.agendaEfficacy.AG10 = 0.9;
       // Exposure just over the tolerance (1.1 θ_w): a narrow loss that containment can hold.
