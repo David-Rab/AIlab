@@ -65,7 +65,7 @@ export function concludedLook(s: GameStateV2, versionId: string, minDepth = 0): 
 // ───────────────────────────── triggers ─────────────────────────────
 
 /** The act's would-try traits (D2 §2.1): the traits its disposition reads (none for misuse). */
-const actTraits = (act: ActId): TraitId[] => (Object.entries(ACTS[act]?.traits ?? {}) as [TraitId, number][]).filter(([, w]) => w > 0).map(([t]) => t);
+export const actTraits = (act: ActId): TraitId[] => (Object.entries(ACTS[act]?.traits ?? {}) as [TraitId, number][]).filter(([, w]) => w > 0).map(([t]) => t);
 
 /** Incidents of an act the belief view expects at the incident's site a year (the act table's unblocked attempts; inside
  *  the lab only the caught ones are seen). Undefined when the site or its row cannot be read. */
@@ -93,7 +93,7 @@ function incidentTrigger(s: GameStateV2, inc: Incident): LookTrigger | undefined
 }
 
 /** A suspected foothold's trigger: where the lab's view says a look could locate it, on the act's traits. */
-function footholdTrigger(kind: FootholdKind, versionId: string, day: number, ref: string): LookTrigger | undefined {
+export function footholdTrigger(kind: FootholdKind, versionId: string, day: number, ref: string): LookTrigger | undefined {
   const act = FOOTHOLD_ACT[kind];
   const traits = act ? actTraits(act) : [];
   return traits.length ? { day, why: 'foothold', versionId, traits, depth: LOOK_DEPTH.foothold, ref } : undefined;
@@ -176,9 +176,8 @@ const holdWaits = (l: DeepLook) => l.why.includes('framework');
 
 /** The open looks in the order the needs list serves them (CHOICES C6: fixed): looks a hold waits on first, then the
  *  class rank, the worst incident, the oldest. */
-export function lookOrder(s: GameStateV2): DeepLook[] {
-  return openLooks(s).sort((a, b) => Number(holdWaits(b)) - Number(holdWaits(a)) || rankOf(a) - rankOf(b) || b.severity - a.severity || a.openDay - b.openDay || (a.id < b.id ? -1 : 1));
-}
+export const orderLooks = (ls: DeepLook[]): DeepLook[] => ls.sort((a, b) => Number(holdWaits(b)) - Number(holdWaits(a)) || rankOf(a) - rankOf(b) || b.severity - a.severity || a.openDay - b.openDay || (a.id < b.id ? -1 : 1));
+export const lookOrder = (s: GameStateV2): DeepLook[] => orderLooks(openLooks(s));
 
 /** Engineer-days of look work a day by `engineers` (as served) with `computeServed` (0–1) of the compute it asked: × the
  *  safety experiments' AI labour multiplier (model v3 E2: AI labour is the same input as the engineers). */
@@ -186,19 +185,22 @@ export function lookDailyWork(s: GameStateV2, engineers: number, computeServed: 
   return Math.max(0, engineers) * safetyLabour(s).exp.m * clamp01(computeServed);
 }
 
-/** Today's engineers and compute share of each open look, in the looks' order, from what the 'cases' need got. */
-export function lookStaffing(s: GameStateV2): { look: DeepLook; engineers: number; compute: number }[] {
-  const a = safAllocation(s);
-  const ask = a.line * DEEP_LOOK.compute;
-  let people = a.got.cases;
-  let comp = a.compute.cases.got;
-  return lookOrder(s).map((look) => {
+/** Each look's engineers and compute share, in the given order, from the pool the 'cases' need got (`people` engineers,
+ *  `comp` H100e) and the compute one look asks (`ask`): at most DEEP_LOOK.engineers each, then what is left. */
+export function staffLooks(order: readonly DeepLook[], people: number, comp: number, ask: number): { look: DeepLook; engineers: number; compute: number }[] {
+  return order.map((look) => {
     const engineers = Math.min(DEEP_LOOK.engineers, Math.max(0, people));
     people -= engineers;
     const c = Math.min(ask, Math.max(0, comp));
     comp -= c;
     return { look, engineers, compute: ask > 1e-12 ? c / ask : 1 };
   });
+}
+
+/** Today's engineers and compute share of each open look, in the looks' order, from what the 'cases' need got. */
+export function lookStaffing(s: GameStateV2): { look: DeepLook; engineers: number; compute: number }[] {
+  const a = safAllocation(s);
+  return staffLooks(lookOrder(s), a.got.cases, a.compute.cases.got, a.line * DEEP_LOOK.compute);
 }
 
 // ───────────────────────────── outcomes ─────────────────────────────

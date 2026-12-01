@@ -40,6 +40,7 @@ import { instrumentName, instruments, ownedInstrument } from './instruments';
 import { believedSpotCatch, spotCheckChosen, spotCheckFte } from './workPackage';
 import { safetyAgentVersion } from './agents';
 import { SUITE_ACTIONS, suiteWorkBlock } from '../models/suites';
+import { LOOK_NOW } from './lookNow';
 
 type P = Record<string, number | string | boolean>;
 type Preview = { costs: CostLine[]; gains: CostLine[]; exposure: CostLine[] };
@@ -691,6 +692,6 @@ const WHISTLEBLOWER_CHANNEL: ActionDef = simpleAction({
   },
 });
 
-export const SAFETY_ACTIONS: ActionDef[] = [RESPOND, DISCLOSE, DISCLOSURE_POLICY, PUBLISH, POLICY, PLEDGE, PAUSE_TRAINING, STOP_MODEL, FRAMEWORK_EVALS, FRAMEWORK_RULE, FRAMEWORK_OVERRIDE, SAFEGUARD_PACKAGE, CONTROL_SETTING, VALIDATE, VALIDATION_POLICY, METHOD_POLICY, SPOT_CHECK, PREDEPLOY_TESTING, PUBLISH_FRAMEWORK, WHISTLEBLOWER_CHANNEL];
+export const SAFETY_ACTIONS: ActionDef[] = [LOOK_NOW, RESPOND, DISCLOSE, DISCLOSURE_POLICY, PUBLISH, POLICY, PLEDGE, PAUSE_TRAINING, STOP_MODEL, FRAMEWORK_EVALS, FRAMEWORK_RULE, FRAMEWORK_OVERRIDE, SAFEGUARD_PACKAGE, CONTROL_SETTING, VALIDATE, VALIDATION_POLICY, METHOD_POLICY, SPOT_CHECK, PREDEPLOY_TESTING, PUBLISH_FRAMEWORK, WHISTLEBLOWER_CHANNEL];
 
 
