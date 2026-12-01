@@ -21,11 +21,10 @@
 //   · an escaped copy acquires compute: size × 2 per 30 d · (Mis/0.4) · D_w · (1 − cyber defence), ≤ 16 copies;
 //   · a hidden compute reservation grows 1/60 of itself per day × its lineage's exposure × D_w, ≤ the agent pool;
 //   · a backdoor raises exfiltration odds: its reach bypasses weight security and containment (incidents.ts);
-//   · an escape goes unnoticed with P = 1 − C of the escaping model: a hidden copy (no alert, no hunt); its outbound
-//     traffic makes it suspected at 1/180 per day × WSL/5 (footholdDetection.ts).
+//   · an uncaught escape is a hidden copy (outcomes.ts); its outbound traffic gives it away at 1/180 per day × WSL/5 and
+//     starts the hunt (footholdDetection.ts).
 import { CONTROL } from '../../../data/v2/danger';
 import { actRow, type ActTerms } from './acts';
-import { hash32 } from '../core/rng';
 import { internalFleets } from '../departments/agents';
 import { bestPlayerVersion } from '../models/labs';
 import type { EndCheck, EndRow, Foothold, GameStateV2, ModelVersion, SystemCtx } from '../types';
@@ -98,12 +97,6 @@ function copyMis(s: GameStateV2, f: Foothold): number {
 /** Daily doubling rate of an escaped copy's compute (log₂ per day): (1/copyDoubling)·(Mis/misRef)·D_w·(1 − cyber defence). */
 export function copyGrowthRate(s: GameStateV2, f: Foothold): number {
   return (copyMis(s, f) / CONTROL.misRef) * s.hidden.difficultyMult * (1 - defenceIndex(s, 'cyber')) / CONTROL.copyDoubling;
-}
-
-/** Does security notice an escape of model v today? P = the lab's control of v (hash draw; no named stream moves). */
-export function escapeNoticed(s: GameStateV2, v: ModelVersion, day: number): boolean {
-  const u = hash32(s.setup.seed, `control:escape:${v.id}:${day}`) / 4294967296;
-  return u < controlTerms(s, v).control;
 }
 
 // ───────────────────────────── the player's estimate ─────────────────────────────
