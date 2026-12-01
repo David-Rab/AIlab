@@ -179,6 +179,14 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
     notes: 'Array order = serious, surprisePerYear.',
   },
   {
+    id: 'sfe.ENV_FIX',
+    ref: { kind: 'export', module: 'src/data/v2/suites.ts', symbol: 'ENV_FIX' },
+    value: [['RH', 'PROXY'], 90], unit: 'incident traits; days',
+    area: 'safety', layer: 'world', kind: 'designer',
+    evidence: 'suites.ts ENV_FIX "the automatic environment fix after an incident [D] (SPEC-LEVERS §5.1): an RH or PROXY incident queues a hardening pass unless one finished on that family in the last cooldownDays"',
+    notes: 'Array order = traits, cooldownDays.',
+  },
+  {
     id: 'sfe.LOOK_TAMPER_BETA',
     ref: { kind: 'export', module: 'src/data/v2/agendas.ts', symbol: 'LOOK_TAMPER_BETA' },
     value: 2, unit: 'standard errors',
@@ -776,11 +784,11 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.incidents.publicTimer',
-    ref: { kind: 'inline', file: OUT, anchor: 'let t = Math.round(rng.range(14, 60));' },
-    value: [14, 60, 15, 3], unit: 'days (lo, hi, SB 53 cap, RAISE cap)',
+    ref: { kind: 'inline', file: OUT, anchor: 'const t = Math.round(rng.range(14, 60));' },
+    value: [14, 60], unit: 'days (lo, hi); capped by the legal report clock (saf.REPORT_DAYS)',
     area: 'safety', layer: 'world', kind: 'untagged',
-    evidence: 'no tag; outcomes.ts "Days until a customer incident goes public (§3.5.10): 14–60 d; SB 53 ≤ 15 d, RAISE ≤ 3 d."',
-    notes: 'Array = [14, 60, SB 53 15, RAISE 3]. The outsider cut (0.1 each) went with the relation stocks (W1c).',
+    evidence: 'no tag; outcomes.ts "Days until a customer incident goes public (§3.5.10): 14–60 d; no longer than the legal report clock (SB 53 15 d, RAISE 3 d)."',
+    notes: 'Array = [14, 60]; the caps are saf.REPORT_DAYS. The outsider cut (0.1 each) went with the relation stocks (W1c).',
   },
   {
     id: 'sfe.incidents.coverUpDiscovery',

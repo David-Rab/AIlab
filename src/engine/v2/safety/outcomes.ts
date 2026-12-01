@@ -11,7 +11,7 @@
 //   takeover      no roll (the end check, endings)
 // Public incidents are state the world reads (world/public.ts reads `Incident.public`; usgov.ts each severity-5 misuse).
 import { drawSeverity, type ActId, type ActKind, type CovertActId } from '../../../data/v2/danger';
-import { lawsInForce } from '../../../data/v2/laws';
+import { reportDays } from '../../../data/v2/laws';
 import { hash32 } from '../core/rng';
 import { misalignment } from '../core/traitGraph';
 import type { Deployment, Foothold, GameStateV2, Incident, ModelVersion, RngLike, SystemCtx, TraitId } from '../types';
@@ -51,20 +51,17 @@ export function recordInternalIncident(s: GameStateV2, ctx: SystemCtx, v: ModelV
   if (!d) return undefined;
   const inc: Incident = {
     id: newIncidentId(s), day: ctx.day, labId: 'player', versionId: v.id, deploymentId: d.id,
-    trueSource: source, apparent: source, severity, act, exposure: 'internal', status: 'open', responses: [],
+    trueSource: source, apparent: source, severity, act, exposure: 'internal', status: 'open',
   };
   pushIncident(s, inc);
   ctx.log('incident', `${source} incident (severity ${severity}) on ${v.name}, internal: ${what}.`, severity, inc.id);
   return inc;
 }
 
-/** Days until a customer incident goes public (§3.5.10): 14–60 d; SB 53 ≤ 15 d, RAISE ≤ 3 d. */
+/** Days until a customer incident goes public (§3.5.10): 14–60 d; no longer than the legal report clock (SB 53 15 d, RAISE 3 d). */
 function publicTimer(s: GameStateV2, rng: RngLike): number {
-  let t = Math.round(rng.range(14, 60));
-  const law = lawsInForce(s);
-  if (law.sb53) t = Math.min(t, 15);
-  if (law.raise) t = Math.min(t, 3);
-  return Math.max(2, t);
+  const t = Math.round(rng.range(14, 60));
+  return Math.max(2, Math.min(t, reportDays(s) ?? t));
 }
 
 /** Misbehaviour and misuse: caught → internal (a product's monitor saw it before customers); uncaught → customers or the
@@ -90,7 +87,7 @@ function harmIncident(s: GameStateV2, ctx: SystemCtx, e: ActLanding, d: Deployme
   const exposure: Incident['exposure'] = d.channel === 'internal' || e.outcome === 'caught' ? 'internal' : d.channel === 'consumer' || d.channel === 'open' ? 'public' : 'customer';
   const inc: Incident = {
     id: newIncidentId(s), day: ctx.day, labId: 'player', versionId: e.v.id, deploymentId: d.id,
-    trueSource: e.source ?? e.apparent, apparent: e.apparent, severity: sev, act: harmAct(e), exposure, status: 'open', responses: [],
+    trueSource: e.source ?? e.apparent, apparent: e.apparent, severity: sev, act: harmAct(e), exposure, status: 'open',
   };
   if (exposure === 'customer') inc.publicTimerDays = publicTimer(s, e.rng ?? ctx.rng('incidents'));
   return inc;

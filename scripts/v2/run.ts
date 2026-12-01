@@ -86,6 +86,7 @@ const JOBS: Job[] = [
   { id: 'footholds', script: 'footholds.ts', budget: { quick: 25, full: 25 }, ...S(ALL, 60) } as Job,
   { id: 'control', script: 'control.ts', budget: { quick: 30, full: 30 }, ...S(ALL, 60) } as Job,
   { id: 'viewLeak', script: 'viewLeak.ts', budget: { quick: 30, full: 30 }, ...S(ALL, 40) } as Job, // H3: the belief view reads no hidden value; the truth view does
+  { id: 'tell', script: 'tell.ts', budget: { quick: 10, full: 10 }, ...S(ALL, 3) } as Job, // safety rework L10: legal clocks, disclosable items, the pledge changes no training
   { id: 'blindSpots', script: 'blindSpots.ts', budget: { quick: 15, full: 15 }, ...S(ALL, 3) } as Job, // safety rework DL4: blind-spot factors on the truth reading rule, inheritance, redraw
   { id: 'beliefs', script: 'beliefs.ts', budget: { quick: 15, full: 15 }, ...S(ALL, 8) } as Job, // H9: the belief rule (de-bias, per-kind floor, recompute from the list, no drift)
   // E13 (merged in M5).
@@ -94,6 +95,7 @@ const JOBS: Job[] = [
   { id: 'worldLinks', script: 'worldLinks.ts', budget: { quick: 15, full: 15 }, ...S(ALL, 3) } as Job, // safety rework DL3: the links object and the fold (stepTraits equals the pre-DL3 one with D = k, ln k's draw per level, the loss threshold draw)
   { id: 'restraint', script: 'restraint.ts', budget: { quick: 10, full: 10 }, ...S(ALL, 3) } as Job, // safety rework L1: restraint data (four ordered values per item), defaults, resolver (edits, label, unlock fallbacks), builders, writers
   { id: 'watchers', script: 'watchers.ts', budget: { quick: 10, full: 10 }, ...S(ALL, 3) } as Job, // safety rework L2: monitors paid by the watched job / product (coverage, spend, work), no trusted model → no watcher, the watcher rule's coverage-vs-catch trade
+  { id: 'fixes', script: 'fixes.ts', budget: { quick: 10, full: 10 }, ...S(ALL, 3) } as Job, // safety rework L8: automatic fixes after incidents (an RH / PROXY incident queues one hardening pass on the right family: none while queued, within 90 days or at the floor; a new run plan lists every owned method)
   { id: 'stopcontrols', script: 'stopcontrols.ts', budget: { quick: 10, full: 10 }, ...S(ALL, 3) } as Job, // safety rework L9: the two stop controls (pause frontier training: base and post runs only, lifting resumes; stop using a model: every deployment and job moves to the checkpoint, the preview is the applied state)
   { id: 'worldK', script: 'worldK.ts', budget: { quick: 25, full: 25 }, ...S(ALL, 10) } as Job, // safety rework DL6: k̂ (prior from the level, Kalman update on release readings, method-targeted traits out, no hidden read)
   { id: 'lookNow', script: 'lookNow.ts', budget: { quick: 25, full: 25 }, ...S(ALL, 10) } as Job, // safety rework L7: look into this now (preview = the stepped queue)

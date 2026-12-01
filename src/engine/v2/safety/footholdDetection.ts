@@ -15,7 +15,7 @@
 //              on a rigged reading, R6) shows as a symptom: a human-run validation measures it far below what its
 //              research reported. (Model organisms are the means of validation, not an instrument: the old T-MO recall
 //              channel is gone, SPEC-RESEARCH §2.11.)
-//   removed    the Respond menu's "Remove foothold" on a located one: safety research engineers for some days, internal
+//   removed    automatic once located (safety/fixes.ts, SPEC-LEVERS §5.1; it waits for its engineers): safety research engineers for some days, internal
 //              agents off for the downtime, a progress penalty (steered successor); the effect ends (preview = effect).
 // Draws are hashes of (seed, foothold, day or case), so no named RNG stream moves. The player sees only suspected,
 // detected and removed footholds and their symptoms (footholdView), never hidden ones.
@@ -221,8 +221,7 @@ function knownGain(f: Foothold): CostLine {
   return { currency: 'monitorability', amount: round2(f.size), target: 'masking instrument withdrawn' };
 }
 
-/** Preview of removing a located foothold (the Respond menu): what removeFoothold charges and returns. Reads only a
- *  located (visible) foothold. */
+/** Preview of removing a located foothold: what startRemoval charges and returns. Reads only a located (visible) foothold. */
 export function removalPreview(s: GameStateV2, id: string | undefined): { costs: CostLine[]; gains: CostLine[]; exposure: CostLine[] } {
   const f = located(s, id);
   if (!f || !removable(f.kind)) {
@@ -235,24 +234,27 @@ export function removalPreview(s: GameStateV2, id: string | undefined): { costs:
   return { costs, gains: [knownGain(f)], exposure: [] };
 }
 
-/** Remove a located foothold (Respond › Remove foothold). Returns an error string if it cannot. */
-export function removeFoothold(s: GameStateV2, ctx: SystemCtx, id: string): string | undefined {
-  const f = footholdsOf(s).find((x) => x.id === id);
-  if (!f || f.status === 'hidden') return 'Unknown foothold';
-  if (f.status === 'removed') return 'Already removed';
-  if (f.status !== 'detected') return 'Locate it first (a case on the suspected model)';
-  if (!removable(f.kind)) return 'Outside the lab: only the hunt can remove an escaped copy';
+/** Is a located foothold waiting for its removal (L8: removals run themselves, as soon as their engineers are served)? */
+export const awaitsRemoval = (f: Foothold) => f.status === 'detected' && removable(f.kind);
+
+/** A removed steered successor: its steered dispositions leave the successor (and its base). */
+function stripSteering(s: GameStateV2, f: Foothold): void {
+  if (!f.delta) return;
+  const targets = s.player.models.versions.filter((v) => v.status !== 'retired' && (v.id === f.ref || v.baseId === f.ref));
+  const base = s.player.models.bases.find((b) => b.id === f.ref);
+  const strip = (x: Record<TraitId, number>) => { for (const [t, d] of Object.entries(f.delta ?? {}) as [TraitId, number][]) x[t] = clamp01(x[t] - d); };
+  if (base) strip(base.traitsTrue);
+  for (const v of targets) strip(alignOf(s, v.id).traitsTrue);
+}
+
+/** Start the removal of a located foothold (SPEC-LEVERS §5.1, run by safety/fixes.ts the day it is located or the day its
+ *  engineers are free). A removal claims its engineers from the needs list at its place in the order (it lasts fixed days,
+ *  so it needs all of them): without them it waits, it is never refused. Returns whether it started. */
+export function startRemoval(s: GameStateV2, ctx: SystemCtx, f: Foothold): boolean {
+  if (!awaitsRemoval(f) || !removable(f.kind)) return false;
   const c = FOOTHOLD.removal[f.kind];
-  // L6: a removal claims its engineers from the needs list at its place in the order (it lasts fixed days, so it needs
-  // all of them); no one has to be idle.
-  if (needRoom(s, 'removal', c.fte) < c.fte - 1e-9) return 'Not enough safety research engineers for a removal at its place in the needs order';
-  if (f.kind === 'steeredSuccessor' && f.delta) {
-    const targets = s.player.models.versions.filter((v) => v.status !== 'retired' && (v.id === f.ref || v.baseId === f.ref));
-    const base = s.player.models.bases.find((b) => b.id === f.ref);
-    const strip = (x: Record<TraitId, number>) => { for (const [t, d] of Object.entries(f.delta ?? {}) as [TraitId, number][]) x[t] = clamp01(x[t] - d); };
-    if (base) strip(base.traitsTrue);
-    for (const v of targets) strip(alignOf(s, v.id).traitsTrue);
-  }
+  if (needRoom(s, 'removal', c.fte) < c.fte - 1e-9) return false;
+  if (f.kind === 'steeredSuccessor') stripSteering(s, f);
   // A located corrupted tool is withdrawn (the version adopted on the rigged reading; a later honest version stays).
   if (f.kind === 'corruptedTool' && f.ref && s.player.safety.items[f.ref]?.rigged) delete s.player.safety.items[f.ref];
   if (c.downtime > 0) s.player.safety.agentsOffUntil = Math.max(s.player.safety.agentsOffUntil ?? -1, ctx.day + c.downtime);
@@ -261,8 +263,9 @@ export function removeFoothold(s: GameStateV2, ctx: SystemCtx, id: string): stri
   f.removedDay = ctx.day;
   f.removal = { until: ctx.day + c.days, fte: c.fte };
   resetSafAllocation(s); // the removals' need grew
-  ctx.log('company', `Foothold removed: ${FOOTHOLD_NAME[f.kind].toLowerCase()}.`, 3, f.id);
-  return undefined;
+  const cost = [`${c.fte} safety engineers for ${c.days} d`, c.downtime > 0 ? `AI staff off for ${c.downtime} d` : '', c.progress > 0 ? `the next post-run loses ${c.progress} OOM` : ''].filter(Boolean).join(', ');
+  ctx.log('company', `Foothold removal started: ${FOOTHOLD_NAME[f.kind].toLowerCase()} (${cost}).`, 3, f.id);
+  return true;
 }
 
 // ───────────────────────────── the player's view ─────────────────────────────

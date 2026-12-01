@@ -26,11 +26,12 @@ import { EVENT_BY_ID } from '../../src/engine/v2/core/registry';
 import { internalVersion } from '../../src/engine/v2/models/labs';
 import { covertOutcome, covertRecord, internalFleetCompute, dayTerms, fleetCovertTerms, itemTerms, noteCovert, rollFleetCovert, safetySabotage, steerSuccessor } from '../../src/engine/v2/safety/covert';
 import { TRUTH } from '../../src/engine/v2/safety/safetyView';
-import { caseOdds, caseOnModel, footholdView, footholdsStep, removalPreview, suspicionRate } from '../../src/engine/v2/safety/footholdDetection';
+import { caseOdds, caseOnModel, footholdView, footholdsStep, removalPreview, startRemoval, suspicionRate } from '../../src/engine/v2/safety/footholdDetection';
 import { backdoorReach, escapeResolved, footholdsOf, hiddenComputeH, lineageOf, removalFte } from '../../src/engine/v2/safety/footholds';
 import { resetSafAllocation, lineLabour, safetyReHeads } from '../../src/engine/v2/safety/lineProjects';
 import { pulledTraits, successorPull } from '../../src/engine/v2/safety/traits';
-import type { DomainId, Foothold, GameStateV2, Incident, ModelVersion } from '../../src/engine/v2/types';
+import { automaticFixes } from '../../src/engine/v2/safety/fixes';
+import type { DomainId, Foothold, GameStateV2, Incident, ModelVersion, SystemCtx } from '../../src/engine/v2/types';
 import { FIXTURE_DIR, check, finish } from './lib';
 import { alignOf } from '../../src/engine/v2/safety/align';
 
@@ -53,6 +54,8 @@ const scheming = (L = 12, extra: Partial<Record<'SUCC' | 'SAND', number>> = {}) 
 };
 const routine = (s: GameStateV2) => s.player.models.versions.find((x) => x.id === s.player.agents.capRoutine.versionId)!;
 /** Book one uncaught act of `act` by model v (severity draw u). */
+/** The automatic removal (safety/fixes.ts) of one located foothold: starts when its engineers are free. */
+const remove = (s: GameStateV2, ctx: SystemCtx, id: string) => { const f = footholdsOf(s).find((x) => x.id === id); return !!f && startRemoval(s, ctx, f); };
 const uncaught = (s: GameStateV2, act: 'BACKDOOR' | 'HIDCOMP', v: ModelVersion, u = 0.5) => noteCovert(s, makeCtx(s), v, dayTerms(s, v, act, 1), 'uncaught', u);
 
 // ───────────── creation: each act kind leaves its foothold kind ─────────────
@@ -162,7 +165,7 @@ const uncaught = (s: GameStateV2, act: 'BACKDOOR' | 'HIDCOMP', v: ModelVersion, 
     const h = clone(g);
     const ff = footholdsOf(h).find((x) => x.kind === 'exfiltratedCopy')!;
     ff.status = 'detected';
-    check(!!ACTION_BY_ID.get('safety.respond') && (ACTION_BY_ID.get('safety.respond')!.apply(h, makeCtx(h), { kind: 'removeFoothold', footholdId: ff.id }), ff.status === 'detected'), 'removal: an escaped copy cannot be removed from the Respond menu (outside the lab: the hunt)');
+    check(!startRemoval(h, makeCtx(h), ff) && ff.status === 'detected', 'removal: an escaped copy is never removed by the lab (outside the lab: the hunt)');
   }
 }
 
@@ -337,13 +340,12 @@ function suspicionTrial(s: GameStateV2, f: Foothold, K: number, days: number) {
   const s = scheming();
   const ctx = makeCtx(s);
   const v = routine(s);
-  const respond = ACTION_BY_ID.get('safety.respond')!;
   // L6: removals claim engineers at their place in the needs order; the day-400 lab's 50 safety engineers are mostly on
   // review and eval suites ahead of them, so the player puts removals first after review (a player's choice in LAB).
   ACTION_BY_ID.get('research.safReAlloc')!.apply(s, ctx, { order: 'review,removal,spotCheck,cases,validation,evals,safExp' });
   const h = uncaught(s, 'HIDCOMP', v)!;
   const notYet = removalPreview(s, h.id);
-  respond.apply(s, ctx, { kind: 'removeFoothold', footholdId: h.id });
+  remove(s, ctx, h.id);
   check(h.status === 'hidden' && notYet.gains.length === 0, 'removal: a hidden or suspected foothold cannot be removed (locate it first)');
   h.status = 'detected';
   computeOnlineSystem.run(s, ctx);
@@ -351,7 +353,7 @@ function suspicionTrial(s: GameStateV2, f: Foothold, K: number, days: number) {
   const pv = removalPreview(s, h.id);
   const re0 = removalFte(s);
   const free = safetyReHeads(s) - re0;
-  respond.apply(s, ctx, { kind: 'removeFoothold', footholdId: h.id });
+  remove(s, ctx, h.id);
   computeOnlineSystem.run(s, ctx);
   const cost = FOOTHOLD.removal.hiddenCompute;
   const staff = pv.costs.find((x) => x.currency === 'staffTime')?.amount;
@@ -372,7 +374,7 @@ function suspicionTrial(s: GameStateV2, f: Foothold, K: number, days: number) {
   b.status = 'detected';
   const t1 = dayTerms(s, v, 'HIDCOMP', 1);
   const pb = removalPreview(s, b.id);
-  respond.apply(s, ctx, { kind: 'removeFoothold', footholdId: b.id });
+  remove(s, ctx, b.id);
   const t2 = dayTerms(s, v, 'HIDCOMP', 1);
   check(t1.catch < t0.catch && Math.abs(t2.catch - t0.catch) < 1e-12 && (b.status as string) === 'removed' && pb.gains[0].currency === 'security' && Math.abs(pb.gains[0].amount - Math.round(b.size * 100) / 100) < 1e-9,
     'removal: a removed backdoor no longer helps its lineage (catch back to full); the preview showed its reach', `catch ${f3(t0.catch)} → ${f3(t1.catch)} → ${f3(t2.catch)}`);
@@ -383,7 +385,7 @@ function suspicionTrial(s: GameStateV2, f: Foothold, K: number, days: number) {
   const pen0 = Number(s.flags['ws2.runPenalty'] ?? 0);
   const ps = removalPreview(s, st.id);
   for (const x of s.player.safety.footholds) if (x.removal) delete x.removal; // free the engineers for this check
-  respond.apply(s, ctx, { kind: 'removeFoothold', footholdId: st.id });
+  remove(s, ctx, st.id);
   check(st.status === 'removed' && Math.abs(alignOf(s, v.id).traitsTrue.SUCC - 0.3) < 1e-12 && Math.abs(Number(s.flags['ws2.runPenalty']) - pen0 - (-(ps.costs.find((x) => x.currency === 'progress')?.amount ?? 0))) < 1e-12,
     'removal: a steered successor: its steered dispositions are removed and the next post-run pays the preview\'s progress penalty', `SUCC 0.5 → ${f3(alignOf(s, v.id).traitsTrue.SUCC)}`);
   // Not enough engineers: refused.
@@ -392,8 +394,32 @@ function suspicionTrial(s: GameStateV2, f: Foothold, K: number, days: number) {
   pb2.status = 'detected';
   for (const t of poor.player.teams) if (t.role === 're' && t.dept === 'saf') t.heads = 0;
   resetSafAllocation(poor); // the allocation is memoised per state and day; the harness changed the teams behind it
-  respond.apply(poor, makeCtx(poor), { kind: 'removeFoothold', footholdId: pb2.id });
-  check(pb2.status === 'detected', 'removal: refused without free safety research engineers');
+  remove(poor, makeCtx(poor), pb2.id);
+  check(pb2.status === 'detected', 'removal: without free safety research engineers it waits (never refused), still located');
+  const logBefore = s.log.length;
+  const bd = uncaught(s, 'BACKDOOR', v)!;
+  bd.status = 'detected';
+  s.player.safety.agentsOffUntil = -1;
+  for (const x of s.player.safety.footholds) if (x.removal) delete x.removal;
+  resetSafAllocation(s);
+  automaticFixes(s, ctx);
+  const line = s.log.slice(logBefore).find((l) => /Foothold removal started: backdoor/.test(l.text));
+  check((bd as Foothold).status === 'removed' && (s.player.safety.agentsOffUntil ?? -1) === s.time.day + FOOTHOLD.removal.backdoor.downtime && !!line && line.text.includes(`AI staff off for ${FOOTHOLD.removal.backdoor.downtime} d`) && line.text.includes(`${FOOTHOLD.removal.backdoor.fte} safety engineers`),
+    'removal: the daily automatic fixes remove a located backdoor and the log states its engineers and the AI staff downtime', line?.text);
+  // Waiting: no engineers now, then free: the next day's step starts it.
+  const poor2 = clone(s);
+  const pb3 = uncaught(poor2, 'BACKDOOR', poor2.player.models.versions.find((x) => x.id === v.id)!)!;
+  pb3.status = 'detected';
+  const heads = poor2.player.teams.filter((t) => t.role === 're' && t.dept === 'saf').map((t) => t.heads);
+  for (const t of poor2.player.teams) if (t.role === 're' && t.dept === 'saf') t.heads = 0;
+  resetSafAllocation(poor2);
+  automaticFixes(poor2, makeCtx(poor2));
+  const waited = pb3.status === 'detected';
+  poor2.player.teams.filter((t) => t.role === 're' && t.dept === 'saf').forEach((t, i) => { t.heads = heads[i]; });
+  for (const x of poor2.player.safety.footholds) if (x.removal) delete x.removal;
+  resetSafAllocation(poor2);
+  automaticFixes(poor2, makeCtx(poor2));
+  check(waited && (pb3.status as string) === 'removed', 'removal: a located foothold waits for engineers and starts the day they are free');
 }
 
 // ───────────── the player's view: never hidden footholds ─────────────

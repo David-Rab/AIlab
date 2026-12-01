@@ -3,6 +3,7 @@
 // v3 E6: OOM of effective compute, no research multiplier). UI code reads safety/view.ts selectors instead.
 import { gV0, levelOfG } from '../core/capScale';
 import { bestPlayerVersion } from '../models/labs';
+import { reportDays } from '../../../data/v2/laws';
 import type { AgendaId, GameStateV2, Incident, ModelAlign, ModelVersion } from '../types';
 
 export const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
@@ -44,6 +45,16 @@ export function setFlag(s: GameStateV2, name: string, v: number | boolean | stri
   s.flags[`ws2.${name}`] = v;
 }
 
+/** G penalty (OOM) the next post-run should pay (a foothold removal, footholdDetection.ts). Models reads and consumes it. */
+export function pendingRunPenalty(s: GameStateV2): number {
+  return flagNum(s, 'runPenalty');
+}
+export function consumeRunPenalty(s: GameStateV2): number {
+  const p = flagNum(s, 'runPenalty');
+  if (p) setFlag(s, 'runPenalty', 0);
+  return p;
+}
+
 /** A live model of the lab uses latent reasoning (a known fact of the player's own choices, no hidden λ2; DL3). */
 export function latentReasoningLive(s: GameStateV2): boolean {
   return s.player.models.versions.some((v) => v.status !== 'retired' && v.status !== 'rolledBack' && v.design.cot === 'latent');
@@ -78,6 +89,9 @@ export function newIncidentId(s: GameStateV2): string {
 
 /** Add an incident to the player's log (the oldest closed one drops past 200). */
 export function pushIncident(s: GameStateV2, inc: Incident): void {
+  // The legal clock (SPEC-LEVERS §5.3): outside the lab, severity ≥ 3, under a reporting law (the shortest in force) at the day.
+  const clock = inc.exposure !== 'internal' && inc.severity >= 3 ? reportDays(s, inc.day) : undefined;
+  if (clock !== undefined) inc.reportBy = inc.day + clock;
   s.player.safety.incidents.push(inc);
   if (s.player.safety.incidents.length > 200) {
     const drop = s.player.safety.incidents.findIndex((i) => i.status !== 'open');

@@ -75,6 +75,9 @@ export const SUITE_BUILD = { tokensT: EXPERT_START_T, twPerStart: 2 } as const;
  *  suite to about a red-teamed one (0.6² = 0.36 vs 0.4). P15 (AI-assisted oversight, model v3 E13) hands part of the red-teaming to the safety agents:
  *  cheaper cash and a deeper cut (data/v2/safetyIdeas.ts P15_OVERSIGHT, safety/ideas.ts aiOversight). */
 export const SUITE_HARDEN = { cut: 0.4, floorFrac: 0.1, tw: 1.5, cashB: 0.05 } as const;
+/** The automatic environment fix after an incident [D] (SPEC-LEVERS §5.1): an RH or PROXY incident queues a hardening
+ *  pass unless one finished on that family in the last `cooldownDays` (one red-team round has to land before the next). */
+export const ENV_FIX = { traits: ['RH', 'PROXY'], cooldownDays: 90 } as const;
 /** Upkeep [D]: every suite keeps `tw` team-weeks a week busy × √(tasks ÷ START_TASKS) (environment maintenance as models and tools
  *  change; short of it the suite decays, SUITE_DECAY), on the engineers' upkeep need with products, monitors and features. Six start suites ≈ 0.18 team-weeks a
  *  week, ≈ 3% of the leader's start capacity. */

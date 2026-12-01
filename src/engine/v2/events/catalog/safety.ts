@@ -1,10 +1,7 @@
-// Event catalog: safety decisions (V2-SPEC §4.2: E01, E19, E25; E17 "Red flags" is gone: the Safety framework holds frontier training, SR-19). Owner: WS4 (content
+// Event catalog: safety decisions (V2-SPEC §4.2: E19, E25; E17 "Red flags" is gone: the Safety framework holds frontier training, SR-19). Owner: WS4 (content
 // shared with WS2). The disclosure dilemma (§3.9.3 rule 1) is the backbone: disclose / keep it quiet (a leak: deny / disclose).
 import { clamp } from '../../../rng';
-import { flag } from '../../safety/common';
-import { internalVersion } from '../../models/labs';
-import type { EventDefV2, GameStateV2, ModelVersion, SystemCtx, TraitId } from '../../types';
-import { TRAIT_BY_ID } from '../../../../data/v2/traits';
+import type { EventDefV2, GameStateV2 } from '../../types';
 import { addCoverup, COVERUP_DISCOVERY_ODDS } from '../coverups';
 import { escapeResolved } from '../../safety/footholds';
 import { whistleOddsYear } from '../../security/security';
@@ -25,62 +22,8 @@ export function redFlagLine(s: GameStateV2) {
 const discloseGain = (s: GameStateV2) => pv([], [L('approval', approvalScaled(s, PUBLIC.discloseChoice), 'honesty is noticed')]);
 /** What keeping a thing quiet risks: the cover-up is found with these odds over its horizon (approval hit, exposed in coverups.ts). */
 const exposed = (s: GameStateV2, p: number) => L('approval', Math.abs(approvalScaled(s, PUBLIC.coverupExposed)), 'if it comes out', { probability: p });
-const quietPreview = (s: GameStateV2) => pv([], [], [exposed(s, COVERUP_DISCOVERY_ODDS)]);
-/** The disclosure dilemma of findings (E01): disclose, or keep it quiet (a cover-up that may be found). */
-function dilemma(what: string) {
-  return [
-    ch('Disclose', ['disclose', 'safety'], discloseGain, (s: GameStateV2, ctx: SystemCtx) => {
-      approvalPush(s, ctx, PUBLIC.discloseChoice, 'You disclosed');
-    }),
-    ch('Keep it quiet', ['quiet', 'secrecy'], quietPreview, (s: GameStateV2) => {
-      addCoverup(s, what, COVERUP_DISCOVERY_ODDS);
-    }),
-  ];
-}
-
-/** E01 source (§4.2 "the first confirmed trait or discovery"): WS2 discovered a blind spot ('ws2.lastDiscoveryDay',
- *  safety/blindSpots.ts: a research side find or a deep look). */
-const hasConfirmed = (s: GameStateV2) => flag(s, 'lastDiscoveryDay') !== undefined;
-
-/** Where each learned trait mostly comes from in a run recipe (trait-graph first-order edges), for E01's text. */
-const RECIPE_CAUSE: Partial<Record<TraitId, (d: ModelVersion['design']) => string>> = {
-  SYC: (d) => `rater approval in its ${d.pref} preference data`,
-  RH: () => 'gameable graders in its RL environments',
-  PROXY: () => 'reward proxies in its RL environments',
-  PERSONA: () => 'reward hacking learned in its RL environments',
-  OBF: (d) => (d.cot === 'pressured' ? 'pressure on its chain of thought' : 'its chain-of-thought training'),
-  SA: () => 'scale and AI-generated data',
-};
-/** E01 text (M5, PLAN B6): names the version, the trait with the strongest belief (or the confirmed one) and the
- *  recipe cause, from what the player can see (beliefs, design). Display only: no state change. */
-function firstFindingText(s: GameStateV2): string {
-  const vs = s.player.models.versions;
-  const v = internalVersion(s) ?? vs[vs.length - 1];
-  const tail = 'Disclose it or keep it quiet? Keeping quiet fixes nothing.';
-  if (!v) return `Your safety team confirmed a real flaw in your model. ${tail}`;
-  let trait: TraitId | undefined;
-  if (!trait) {
-    let best = -1;
-    for (const k of Object.keys(RECIPE_CAUSE) as TraitId[]) {
-      const b = s.player.safety.models[v.id].beliefs[k];
-      if (b && b.est > best) { best = b.est; trait = k; }
-    }
-  }
-  const t = trait ? TRAIT_BY_ID[trait] : undefined;
-  if (!t || !trait) return `Your safety team confirmed a real flaw in ${v.name}. ${tail}`;
-  const est = s.player.safety.models[v.id].beliefs[trait] ? ` (estimate ${Math.round(s.player.safety.models[v.id].beliefs[trait].est * 100)}%)` : '';
-  const cause = RECIPE_CAUSE[trait]?.(v.design);
-  return `${v.name} shows ${t.name.toLowerCase()}${est}${cause ? `, traced to ${cause}` : ''}. ${tail}`;
-}
-
 
 export const SAFETY_EVENTS: EventDefV2[] = [
-  ev({
-    id: 'E01', title: 'First finding', icon: 'model', crisis: false, deadlineDays: 21, defaultChoice: 1,
-    when: (s) => (hasConfirmed(s) || (s.setup.tutorial && s.time.day >= 45) ? {} : false),
-    text: (s) => firstFindingText(s),
-    choices: dilemma('a model flaw'),
-  }),
   ev({
     id: 'E19', title: 'The leak', icon: 'alert', crisis: true, cooldown: 365, deadlineDays: 7, defaultChoice: 0,
     when: requestOnly,
