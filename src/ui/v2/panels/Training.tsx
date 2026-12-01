@@ -613,7 +613,7 @@ function SuitesRow({ s, p }: { s: GameStateV2; p: Params }) {
 // ───────── the base's data (L2 under the Data filter row) ─────────
 /** Tokens: 50T, 800B. */
 const fmtTok = (n: number) => (n >= 1e12 ? `${n >= 1e14 ? Math.round(n / 1e12) : +(n / 1e12).toFixed(1)}T` : `${Math.round(n / 1e9)}B`);
-const SOURCE_WORD: Record<string, string> = { public: 'public web', licensed: 'licensed', usage: 'usage', synthetic: 'synthetic' };
+const SOURCE_WORD: Record<string, string> = { public: 'public web', licensed: 'licensed', usage: 'your users', synthetic: 'generated' };
 /** The base's draw from the text stock (DATA-TRAINING §4.1): its tokens by source, its reads per token of the stock and
  *  the effective compute it keeps. The stock itself lives on the Data tab. */
 function DrawRow({ card }: { card: Card_ }) {

@@ -55,7 +55,7 @@ function capLines(s: GameStateV2, n: TreeNodeDef, odds: number, spec: number): {
   } else if (eff?.domains) {
     for (const [d, v] of Object.entries(eff.domains)) g(per * (v ?? 0), 'OOM', `${d} for new versions (expected)`);
   } else if (eff?.data) {
-    if (eff.data?.synQMax) g(per * eff.data.synQMax, 'q', 'synthetic-quality ceiling, the web = 1 (expected)');
+    if (eff.data?.synKappa) g(per * eff.data.synKappa, '× real text', 'cap on generated data (expected)');
     if (eff.data?.worthOom) g(per * eff.data.worthOom, 'OOM', 'worth of each drawn token (expected)');
   }
   const opts = optionsOf(n.id).length ?? 0;

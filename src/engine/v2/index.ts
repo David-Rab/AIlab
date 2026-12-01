@@ -169,8 +169,8 @@ export { suitesView, suiteWorkCost, suiteWorkEffect, familyDomain, demosAvailabl
 export { suitePlanEffect, suiteS2Parts, suiteWorkPreview, suitePending, lockedSuiteFamilies, unbuiltSuites, exploitFloor, type SuitePlanEffect, type SuiteWorkPreview } from './models/suitesPreview';
 // Model v3 D4: the data view (Models › Data; output-only selectors).
 export {
-  dataPortfolioView, licenceForm, synForm, teacherRows, usageLevels,
-  type DataPortfolioView, type LicenceForm, type PendingView, type SynForm, type TeacherRow, type UsageLevelRow,
+  dataPortfolioView, licenceForm, usageLevels,
+  type DataPortfolioView, type LicenceForm, type PendingView, type UsageLevelRow,
 } from './production/dataView';
 export type { DataDelta, DataDraw, KindRow } from './production/data';
 // FIN2: raises with a thesis, promises, credibility, the IPO, "What we owe".

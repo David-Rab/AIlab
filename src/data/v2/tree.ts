@@ -23,7 +23,7 @@
 // unlock tables (OPTION_NODE here, FeatureDef.node, DEMO_BUILD.needs). Nodes never cost cash: purchases are actions.
 import type { AgendaId, Column, DomainId, StackKey } from '../../engine/v2/types';
 import { AGENDAS, AGENDA_BY_ID, SERIOUS_CAP } from './agendas';
-import { P10_SYN_Q_RAISE, P21_WORTH_OOM } from './dataAssets';
+import { P10_KAPPA_RAISE, P21_WORTH_OOM } from './dataAssets';
 
 export type Layer = 'backbone' | 'training' | 'scaffold' | 'lab';
 export type EffortClass = 'S' | 'M' | 'L' | 'XL';
@@ -50,10 +50,10 @@ export interface ProjectEffect {
   also?: Partial<Record<StackKey, number>>;
   /** Domain effect for versions trained after adoption, OOM per unit of the effect. */
   domains?: Partial<Record<DomainId, number>>;
-  /** Data efficiency (MODEL-V3 §5.2, model v3 D9), per unit of the effect: `synQMax` raises the synthetic-quality ceiling
-   *  (q, the web = 1; production/data.ts syntheticQuality) for data generated after adoption; `worthOom` = OOM more
-   *  effective tokens per drawn token in the loss law (D_eff × 10^x, models/runs.ts baseG through the draw). */
-  data?: { synQMax?: number; worthOom?: number };
+  /** Data efficiency (MODEL-V3 §5.2, model v3 D9), per unit of the effect: `synKappa` raises κ, the synthetic cap's
+   *  multiple of the lab's real text (production/data.ts synKappa); `worthOom` = OOM more effective tokens per drawn
+   *  token in the loss law (D_eff × 10^x, models/runs.ts baseG through the draw). */
+  data?: { synKappa?: number; worthOom?: number };
   /** Lines: the line's share w_l of the lab's returns to research r (r_l = w_l·r; the G-carrying lines sum to 1: their
    *  shares of the lab's start software progress) [D, V3 notes derivation 1]. */
   rShare?: number;
@@ -154,7 +154,7 @@ export const TREE: TreeNodeDef[] = [
   N('multimodal', 'Native multimodal', 'pretraining', 'backbone', [], 'M', 0.9, { cap: 1 }, { cap: 'Native image, audio and video understanding: product tools Voice & vision and Creative studio; leads to computer use and robotics' }),
   STAR('faultTolerant', 'Fault-tolerant training', 'pretraining', 'backbone', {}, { cap: 'Checkpointing and restarts: part of the 0.90 goodput every lab has' }),
   N('elastic', 'Elastic training', 'pretraining', 'backbone', [], 'M', 0.9, { cap: 1 }, { kind: 'idea', effect: { stack: 'train', mean: 0.023, sd: 0.3 }, cap: 'Training throughput +0.023 OOM (goodput 0.90 → 0.95)' }),
-  P('P10', 'Synthetic data flywheel', 'pretraining', 'backbone', [], 'L', { cap: 1, saf: -1 }, { kind: 'axis', effect: { mean: 1, sd: 0.3, data: { synQMax: P10_SYN_Q_RAISE } }, cap: 'Generated data can beat web text: the quality ceiling of synthetic data rises from the web\'s 1 to 1.5 (strong teachers, rephrasing, filtering)', saf: 'Reward-model exploitation ×1.5; inherits teacher traits', payoff: 'Pays off with a teacher well above V0 (quality 1 at +2 OOM, 1.5 at +4 OOM)' }),
+  P('P10', 'Synthetic data flywheel', 'pretraining', 'backbone', [], 'L', { cap: 1, saf: -1 }, { kind: 'axis', effect: { mean: 1, sd: 0.3, data: { synKappa: P10_KAPPA_RAISE } }, cap: 'More ways to rewrite each text (varied styles, seeds, checking): generated data keeps adding to the data stock up to 4× your real text instead of 2×', saf: 'Reward-model exploitation ×1.5; inherits teacher traits', payoff: 'Pays off once generated data has filled its cap and a new base needs more data than you hold' }),
   P('P12', 'Long-horizon human demos', 'pretraining', 'backbone', [], 'L', { cap: 1 }, { cap: 'Experts can record days-long work for your long-tasks suite: a demonstrations build (Suites tab) adds their demos, raising its fidelity, its RL ceiling and so the time horizon', cost: 'Research costs no cash; each demonstrations build buys its own expert data' }),
   P('P23', 'Faithful-CoT architecture', 'pretraining', 'backbone', ['T-COTMON'], 'L', { cap: -1, saf: 2 }, { cap: '−0.29 OOM effective compute (faithful reasoning option)', saf: 'Monitorability 0.98; halves CoT pressure and CoT controllability', cost: 'Serving FLOP per token ×1.2' }),
   P('P17', 'Neuralese recurrence', 'pretraining', 'backbone', ['P01', 'P07'], 'XL', { cap: 2, saf: -2 }, { cap: '+0.5 OOM effective compute on a latent base', saf: 'CoT monitoring dies (monitorability 0.05)', cost: 'Serve ×0.4 (no verbal reasoning tokens)' }),

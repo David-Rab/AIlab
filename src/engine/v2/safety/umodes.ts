@@ -7,12 +7,19 @@ export interface LineageDrawOpts {
   /** Capability tier ≥ SC (speculative modes U16–U22 need it). */
   tierAtLeastSC: boolean;
   base?: BaseDesign;
+  /** Share of the base's training tokens that are generated (effective synthetic tokens of its draw; U01's presence). */
+  synShare?: number;
   /** Paradigm adoption modifiers apply to the player only (rivals pass false). */
   player?: boolean;
 }
 
+/** U01's presence multiplier for a base whose tokens are `synShare` generated: 1 + 0.5 × share ÷ refShare, ≤ max
+ *  (data/v2/umodes.ts UMODE_PRESENCE.syntheticU01). */
+export const u01SynMult = (synShare: number) =>
+  Math.min(UMODE_PRESENCE.syntheticU01.max, 1 + 0.5 * Math.max(0, synShare) / UMODE_PRESENCE.syntheticU01.refShare);
+
 /**
- * U-modes present in a new lineage (§3.5.5): p = propensity × modifiers (synthetic → U01 ×1.5, P08 → U14 ×1.3,
+ * U-modes present in a new lineage (§3.5.5): p = propensity × modifiers (synthetic share → U01 up to ×1.5, P08 → U14 ×1.3,
  * safety pretraining → U07 ×0.5; RD-E01b: P20 → U19 ×1.3 gone with P20); publicly revealed modes × 0.7 for every lab.
  */
 export function drawLineageUModesV2(s: GameStateV2, rng: RngLike, o: LineageDrawOpts): UModeId[] {
@@ -21,6 +28,7 @@ export function drawLineageUModesV2(s: GameStateV2, rng: RngLike, o: LineageDraw
   for (const u of UMODES) {
     if (u.kind === 'speculative' && !o.tierAtLeastSC) continue;
     let p = s.hidden.uModePropensity[u.id] ?? 0;
+    if (u.id === 'U01' && o.synShare) p *= u01SynMult(o.synShare);
     if (o.base?.curation.safetyPretrain && u.id === 'U07') p *= UMODE_PRESENCE.safetyPretrainU07;
     if (o.player) {
       if (u.id === 'U14' && adopted(s, 'P08')) p *= UMODE_PRESENCE.p08U14;

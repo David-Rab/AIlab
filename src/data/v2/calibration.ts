@@ -16,7 +16,7 @@ export const DISTILL_S = 0.5;
  *  32B ≈ 0.9; log-linear between, flat outside (≥ 32B: a near-frontier base keeps 0.9). */
 export const DISTILL_FIT: readonly [number, number][] = [[1.5e9, 0.35], [7e9, 0.7], [32e9, 0.9]];
 
-/** Synthetic data yield and quality: model v3 D1 moved them to data/v2/dataAssets.ts (SYN_OVERGEN, SYN_Q). */
+/** Synthetic data: data/v2/dataAssets.ts (SYN_KAPPA, REPHRASER_PARAMS; DATA-TRAINING §4.1). */
 // CP3k: CHINA_CAL (a [fit] scale on DeepCent's research efficiency, last 1.5) deleted: at 1 the T3 lead is as good or
 // better (8 seeds, design/archive/RD-AUDIT/BUILD-NOTES.md "CP3k China").
 /** Start-state timing (§3.1.4): B0 started day −120, V0 finished day −20. */

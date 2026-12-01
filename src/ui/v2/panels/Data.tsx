@@ -1,7 +1,7 @@
 // TRAINING › Data (UB-B; approved mockups design/ux/mockups/rd/train-data.png, train-data-drawer.png; DATA-b.md).
 // HOME of: whether the data is enough for the next new base (reads per token of the stock against the 1 and 4 marks),
 // the data stock S, new data a day, the stock by source (with the next base's draw per source), generated data by
-// teacher, the four sources (tokens, worth, today's flow; usage policy, the generating teacher) and the licence drawer
+// writer and against its cap, the four sources (tokens, today's flow; usage policy, the writing model) and the licence drawer
 // (L2: licensed text or the crawl, amount, before → after). Reads facts and the lab's own forecasts only (runCard of the
 // default new base). One stock since DATA-TRAINING §4 (T4); T6 redesigns this panel.
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -91,6 +91,7 @@ function EnoughTile({ s, card, verdict }: { s: GameStateV2; card: BaseCard; verd
       { label: 'Tokens the new base draws', value: tokT(L.tokens / 1e12) },
       { label: <Term id="uniqueTokens">Your data stock</Term>, value: tokT(L.stock / 1e12) },
       { label: <Term id="dataWall">Effective compute kept</Term>, value: F.pct(L.fData) },
+      { label: <Term id="dataWall">Lost to re-reading</Term>, value: F.pct(1 - L.fData) },
     ]} footer="Up to 1: no token read twice. Up to about 4: re-reading costs almost nothing. Beyond: each extra read is worth less.">How many times the next new base reads your data stock.</TipCard>
   );
   return (
@@ -106,7 +107,7 @@ function EnoughTile({ s, card, verdict }: { s: GameStateV2; card: BaseCard; verd
           </div>
         </Tip>
       </div>
-      <div className="dv-sub small dim">New base, {fmtParams(L.params)} parameters, draws {tokT(L.tokens / 1e12)}{verdict.reads <= 1 ? ', no token read twice' : ''} <button className="tr-link" data-test="data-to-next" onClick={() => store.goto('blueprint', { tab: 'next' })}>Next run <ChevronRight size={11} /></button></div>
+      <div className="dv-sub small dim">New base, {fmtParams(L.params)} parameters, draws {tokT(L.tokens / 1e12)} of {tokT(L.stock / 1e12)}{verdict.reads <= 1 ? ', no token read twice' : <>, loses <Tip content={tip}><b className="num">{F.pct(1 - L.fData)}</b></Tip> to re-reading</>} <button className="tr-link" data-test="data-to-next" onClick={() => store.goto('blueprint', { tab: 'next' })}>Next run <ChevronRight size={11} /></button></div>
     </Card>
   );
 }
@@ -115,9 +116,9 @@ function StockTile({ v }: { v: DataPortfolioView }) {
   return (
     <Card className="dv-tile" home="dataReadQuality" title={<span className="row-i"><Gem size={15} /><Term id="uniqueTokens">Data stock</Term></span>}>
       <Tip content={() => <TipCard title={<Term id="uniqueTokens">Data stock</Term>} value={tokT(v.stockT)} rows={[
-        ...v.rows.filter((r) => r.tokensT > 0).map((r) => ({ label: `${SRC[r.kind as Src].label}: ${tokT(r.tokensT)}`, value: `× ${F.num(r.quality, 2)} = ${tokT(r.weightedT * v.worth)}` })),
+        ...v.rows.filter((r) => r.tokensT > 0).map((r) => ({ label: `${SRC[r.kind as Src].label}: ${tokT(r.tokensT)}`, value: `counts ${tokT(r.weightedT * v.worth)}` })),
         ...(v.worth > 1.0001 ? [{ label: 'Data efficiency', value: `×${F.num(v.worth, 2)}` }] : []),
-      ]}>Your tokens, each counted at its <Term id="dataQuality">worth</Term> (the public web is 1). A new base reads this stock.</TipCard>}>
+      ]}>Human text counts in full: the public web, licensed text and your users&apos; own words. <Term id="syntheticData">Generated</Term> text counts less and less as it nears its cap of {F.num(v.synCap.kappa, 1)}× your human text. A new base reads this stock.</TipCard>}>
         <span className="dv-big" data-test="data-stock"><b className="num">{tokT(v.stockT)}</b> <span className="dim">web-equivalent tokens</span></span>
       </Tip>
       <div className="dv-sub small dim">from {tokT(v.tokensT)} tokens you hold</div>
@@ -126,14 +127,14 @@ function StockTile({ v }: { v: DataPortfolioView }) {
 }
 
 function NewDataTile({ v, card }: { v: DataPortfolioView; card: BaseCard }) {
-  const total = v.synPerDayT + v.usagePerDayT;
+  const total = v.synPerDayT + v.repliesPerDayT + v.usagePerDayT;
   const draws = card?.limits ? card.limits.tokens / 1e12 : undefined;
   return (
     <Card className="dv-tile" home="dataNewPerDay" title={<span className="row-i"><TrendingUp size={15} />New data</span>}>
-      <Tip content={() => <TipCard title="New data a day" value={`+${tokT(total)}`} rows={[{ label: <Term id="syntheticData">Generated</Term>, value: `+${tokT(v.synPerDayT)}` }, { label: <Term id="usageData">Usage</Term>, value: `+${tokT(v.usagePerDayT)}` }]}>Tokens your models write and your products collect each day.</TipCard>}>
+      <Tip content={() => <TipCard title="New data a day" value={`+${tokT(total)}`} rows={[{ label: <Term id="syntheticData">Generated</Term>, value: `+${tokT(v.synPerDayT + v.repliesPerDayT)}` }, { label: <Term id="usageData">Your users’ words</Term>, value: `+${tokT(v.usagePerDayT)}` }]}>Tokens your models write and your products collect each day (before the cap on generated data).</TipCard>}>
         <span className="dv-big" data-test="data-perday"><b className="num">+{tokT(total)}</b> <span className="dim">a day</span></span>
       </Tip>
-      <div className="dv-sub small dim">Generated {tokT(v.synPerDayT)} · Usage {tokT(v.usagePerDayT)}{draws !== undefined ? ` · a new base draws ${tokT(draws)}` : ''}</div>
+      <div className="dv-sub small dim">Generated {tokT(v.synPerDayT + v.repliesPerDayT)} · Users {tokT(v.usagePerDayT)}{draws !== undefined ? ` · a new base draws ${tokT(draws)}` : ''}</div>
     </Card>
   );
 }
@@ -156,7 +157,7 @@ function StockChart({ v, card }: { v: DataPortfolioView; card: BaseCard }) {
           const tip = () => (
             <TipCard title={<Term id={SRC[k].term}>{SRC[k].label}</Term>} value={tokT(t)} rows={[
               ...(L ? [{ label: 'Next new base reads', value: tokT(drawT(k)) }] : []),
-            ]}>Your {SRC[k].label.toLowerCase()} data in the stock, at its worth. The bracket is what the next new base reads of it.</TipCard>
+            ]}>Your {SRC[k].label.toLowerCase()} data as it counts in the stock. The bracket is what the next new base reads of it.</TipCard>
           );
           return (
             <Tip key={k} as="div" content={tip}>
@@ -190,26 +191,26 @@ function TeacherChart({ s, v }: { s: GameStateV2; v: DataPortfolioView }) {
   const bars = s.player.dataPortfolio.assets
     .filter((a) => a.kind === 'synthetic' && a.tokensT > 0)
     .map((a) => {
-      const o = a as { id: string; tokensT: number; quality?: number; day?: number; teacherId?: string };
+      const o = a as { id: string; tokensT: number; day?: number; teacherId?: string };
       const t = versionById(s, o.teacherId);
-      return { id: o.id, name: t?.name ?? 'Earlier', base: t ? baseName(s, t.baseId) : '', day: t?.day ?? o.day ?? -1, tokensT: o.tokensT, quality: o.quality ?? 0, since: o.day };
+      return { id: o.id, name: t?.name ?? 'Earlier', base: t ? baseName(s, t.baseId) : '', day: t?.day ?? o.day ?? -1, tokensT: o.tokensT, since: o.day };
     })
     .sort((a, b) => a.day - b.day);
   const max = Math.max(1e-9, ...bars.map((b) => b.tokensT));
-  const byBase = new Map<string, number[]>();
-  for (const b of bars) if (b.base) byBase.set(b.base, [...(byBase.get(b.base) ?? []), b.quality]);
-  const range = (xs: number[]) => { const lo = Math.min(...xs); const hi = Math.max(...xs); return Math.abs(hi - lo) < 0.005 ? F.num(lo, 2) : `${F.num(lo, 2)}–${F.num(hi, 2)}`; };
+  const c = v.synCap;
   return (
     <Card className="dv-teach" home="dataByTeacher" title={<span className="row-i"><Sparkles size={15} /><Term id="syntheticData">Generated data</Term>&nbsp;by teacher</span>} sub="tokens each model wrote · hatched: writing now"
-      right={<Tip content={() => <TipCard title={<Term id="dataQuality">Quality by teacher</Term>} rows={[...byBase.entries()].map(([b, q]) => ({ label: `${b} teachers`, value: range(q) }))}>Each model's data is as good as its skill; newer bases write better data.</TipCard>}><span className="small dim" data-test="teacher-quality">{[...byBase.entries()].map(([b, q], i) => <span key={b}>{i ? ' · ' : ''}{b} teachers <b className="num">{range(q)}</b> <Term id="dataQuality">quality</Term></span>)}</span></Tip>}>
+      right={<Tip content={() => <TipCard title={<Term id="syntheticData">Generated data counted</Term>} value={tokT(c.countedT)} rows={[
+        { label: 'Written', value: tokT(c.genT) }, { label: 'Your human text', value: tokT(c.realT) }, { label: `Cap (${F.num(c.kappa, 1)}× human text)`, value: tokT(c.capT) },
+      ]} footer="Rewrites carry the knowledge of the text they rewrite, so they add less and less as they near the cap. More human text raises the cap.">How much of the generated data counts in your data stock.</TipCard>}><span className="small dim" data-test="syn-cap">counts <b className="num">{tokT(c.countedT)}</b> of <b className="num">{tokT(c.genT)}</b> written · cap {tokT(c.capT)}</span></Tip>}>
       {bars.length === 0 ? <div className="dim small">No generated data yet.</div> : (
         <div className="dv-tbars" data-test="teacher-bars">
           {bars.map((b) => {
             const now = b.name === writer;
             return (
-              <Tip key={b.id} as="div" content={() => <TipCard title={b.name} value={tokT(b.tokensT)} rows={[{ label: <Term id="dataQuality">Quality</Term>, value: F.num(b.quality, 2) }, ...(b.since !== undefined ? [{ label: 'Since', value: fmtDate(dateOf(s, b.since)) }] : []), ...(now ? [{ label: 'Status', value: 'writing now' }] : [])]}>Tokens this model has written for training. Their quality follows the teacher&apos;s skill.</TipCard>}>
+              <Tip key={b.id} as="div" content={() => <TipCard title={b.name} value={tokT(b.tokensT)} rows={[...(b.since !== undefined ? [{ label: 'Since', value: fmtDate(dateOf(s, b.since)) }] : []), ...(now ? [{ label: 'Status', value: 'writing now' }] : [])]}>Tokens written as this model: rewrites of your text and its replies in your products. A base trained on them picks up this model&apos;s habits.</TipCard>}>
                 <div className="dv-tcol" data-teacher={b.name}>
-                  <span className="dv-tbar-wrap"><i className={`dv-tbar ${now ? 'now' : ''}`} style={{ height: `${Math.max(1, (b.tokensT / max) * 100)}%`, opacity: 0.45 + 0.55 * Math.min(1, b.quality / 0.8) }} /></span>
+                  <span className="dv-tbar-wrap"><i className={`dv-tbar ${now ? 'now' : ''}`} style={{ height: `${Math.max(1, (b.tokensT / max) * 100)}%` }} /></span>
                   <span className="small dim ellip">{shortName(b.name, b.base)}</span>
                 </div>
               </Tip>
@@ -233,7 +234,6 @@ function Sources({ s, v, openLicence }: { s: GameStateV2; v: DataPortfolioView; 
   const pools = poolsOf(s);
   const online = Object.values(pools).reduce((a, x) => a + x, 0);
   const genShare = online > 0 ? pools.synthetic / online : 0;
-  const q = (k: Src) => { const r = row(k); return r && r.tokensT > 0 ? <> · <Term id="dataQuality">quality</Term> <Tip content={() => <TipCard title={<Term id="dataQuality">Quality</Term>} value={F.num(r.quality, 2)}>Token-weighted quality of this source; the public web is 1.</TipCard>}><span className="dv-q num">{F.num(r.quality, r.quality >= 1 ? 1 : 2)}</span></Tip></> : null; };
   const licDay = (s.player.dataPortfolio.assets.find((a) => a.kind === 'licensed') as { day?: number } | undefined)?.day;
   const licWord = licDay === undefined ? `held since before ${fmtDate(dateOf(s, 0)).replace(/ \d+,/, '')}` : `last delivery ${fmtDate(dateOf(s, licDay))}`;
   const lv = usageLevels(s);
@@ -241,22 +241,21 @@ function Sources({ s, v, openLicence }: { s: GameStateV2; v: DataPortfolioView; 
   const teachers = s.player.models.versions.filter((x) => x.status !== 'retired' && x.status !== 'rolledBack' && x.build);
   return (
     <Card className="dv-srcs" home="dataSources" title={<span className="row-i"><Layers size={15} /><Term id="dataPortfolio">Sources</Term></span>} sub="what you own and what each adds">
-      <SrcLine k="public" r={row('public')} sub={<><Tip content={() => <TipCard title={<Term id="publicWeb">Public web crawled</Term>} value={F.pct(v.crawl.coverage)} rows={[{ label: 'Web stock', value: tokT(v.crawl.stockT) }]}>Every lab reads the same finite web.</TipCard>}><span>{F.pct(v.crawl.coverage)}</span></Tip> of the public web crawled{q('public')}{v.crawl.licensed ? <> · <span className="tone-pos">licensed</span></> : null}</>}
-        extra={<Tip as="div" content={() => <TipCard title={<Term id="publicWeb">Not crawled</Term>} value={tokT(Math.max(0, v.crawl.stockT * (1 - v.crawl.coverage)))}>Public web your crawl has not reached.</TipCard>}><div className="small dim">{tokT(Math.max(0, v.crawl.stockT * (1 - v.crawl.coverage)))} of the web not crawled</div></Tip>} />
-      <SrcLine k="licensed" r={row('licensed')} sub={<>{licWord}{q('licensed')}</>}
+      <SrcLine k="public" r={row('public')} sub={<><Tip content={() => <TipCard title={<Term id="publicWeb">Public web</Term>} value={tokT(v.web.stockT)} rows={[{ label: 'Growth', value: `${F.pct(v.web.growth)} a year` }]}>The same for every lab: it gives no one an edge, it sets when the data runs short.</TipCard>}><span>grows {F.pct(v.web.growth)} a year, the same for every lab</span></Tip>{v.web.licensed ? <> · <span className="tone-pos">licensed</span></> : null}</>} />
+      <SrcLine k="licensed" r={row('licensed')} sub={<>{licWord}</>}
         extra={<div className="row-i dv-sact"><button className="btn btn-sm" data-test="data-buy-licence" onClick={openLicence}><ShoppingCart size={13} />Buy a licence</button>
           <Tip content={() => <TipCard title="On the way" rows={lic.map((p) => ({ label: `${p.label} ${tokT(p.tokensT)}`, value: fmtDate(dateOf(s, p.due)) }))}>Licensed data arrives on its due day.</TipCard>}><span className="small dim" data-test="data-pending">{lic.length ? `${lic.length} on the way` : 'none on the way'}</span></Tip></div>} />
-      <SrcLine k="usage" r={row('usage')} sub={<>from your products&apos; conversations{q('usage')} · <Tip content={() => <TipCard title={<Term id="usageData">Usage data a day</Term>} value={`+${tokT(v.usagePerDayT)}`}>At today's traffic and your usage policy.</TipCard>}><b className="num">+{tokT(v.usagePerDayT)}</b></Tip> a day</>}
+      <SrcLine k="usage" r={row('usage')} sub={<>your users&apos; own words in your products&apos; chats · <Tip content={() => <TipCard title={<Term id="usageData">Usage data a day</Term>} value={`+${tokT(v.usagePerDayT)}`} rows={[{ label: 'Your users’ words', value: `+${tokT(v.usagePerDayT)}` }, { label: <>Your models&apos; replies (to <Term id="syntheticData">generated</Term>)</>, value: `+${tokT(v.repliesPerDayT)}` }]}>At today&apos;s traffic and your usage policy. Business and API customers&apos; chats are never used.</TipCard>}><b className="num">+{tokT(v.usagePerDayT)}</b></Tip> a day</>}
         extra={<div className="row-i dv-sact" data-test="usage-levels"><span className="small dim"><Term id="usageData">Usage policy</Term></span>
           <span className="seg">{lv.map((l) => l.current
             ? <Tip key={l.level} content={() => <TipCard title={l.label} rows={[{ label: 'Kept', value: F.pct(l.share) }, { label: 'A day', value: `+${tokT(l.perDayT)}` }]}>Your current policy.</TipCard>}><button className="seg-btn active" data-level={l.level}>{l.label}</button></Tip>
             : <span key={l.level} className="dv-useg" data-level={l.level}><ActBtn id="data.usagePolicy" testId={`data.usagePolicy.${l.level}`} params={{ level: l.level as UsageLevel }} label={l.label} /></span>)}</span>
           {lv.filter((l) => !l.current && cur && l.perDayT > cur.perDayT).map((l) => <span key={l.level} className="small dim">{l.label}: +{tokT(l.perDayT - (cur?.perDayT ?? 0))} a day</span>)}
         </div>} />
-      <SrcLine k="synthetic" r={row('synthetic')} sub={<>written by your models{q('synthetic')} · <Tip content={() => <TipCard title={<Term id="syntheticData">Generated data a day</Term>} value={`+${tokT(v.synPerDayT)}`}>What data-generation compute writes a day with today's teacher.</TipCard>}><b className="num">+{tokT(v.synPerDayT)}</b></Tip> a day</>}
+      <SrcLine k="synthetic" r={row('synthetic')} sub={<>rewrites of your text, counts {tokT(v.synCap.countedT)} · <Tip content={() => <TipCard title={<Term id="syntheticData">Generated data a day</Term>} value={`+${tokT(v.synPerDayT + v.repliesPerDayT)}`} rows={[{ label: 'Data generation', value: `+${tokT(v.synPerDayT)}` }, { label: 'Replies in your products', value: `+${tokT(v.repliesPerDayT)}` }]}>What data-generation compute writes a day, plus your models&apos; replies your usage policy keeps.</TipCard>}><b className="num">+{tokT(v.synPerDayT + v.repliesPerDayT)}</b></Tip> a day</>}
         extra={<div className="row-i dv-sact">
           <span className="small dim"><Term id="synJob">Teacher</Term></span>
-          <Tip content={() => <TipCard title={<Term id="synJob">Teacher</Term>} value={writer?.name ?? v.defaultTeacher ?? '—'} rows={job ? [{ label: 'Until', value: fmtDate(dateOf(s, job.until)) }, { label: 'Share of data generation', value: F.pct(job.share) }] : []} footer="A model you pick writes for a year; your internal research model writes otherwise.">The model that writes your generated data. Stronger models write better data; bigger ones write fewer tokens per H100e-day.</TipCard>}>
+          <Tip content={() => <TipCard title={<Term id="synJob">Teacher</Term>} value={writer?.name ?? v.defaultTeacher ?? '—'} rows={job ? [{ label: 'Until', value: fmtDate(dateOf(s, job.until)) }, { label: 'Share of data generation', value: F.pct(job.share) }] : []} footer="A model you pick writes for a year; your internal research model writes otherwise.">The model your generated data is written as. Any model writes as much and as well (a small rewriter does the work); a base trained on the data picks up this model&apos;s habits.</TipCard>}>
             <span className="dv-tsel"><select className="chip-select" data-test="data-teacher" value={writer?.id ?? ''} onChange={(e) => { const id = e.target.value; store.act('data.synthesize', id ? { teacher: id, share: 1, days: 365 } : { days: 0 }); }}>
               <option value="">{v.defaultTeacher ?? 'default'} (default)</option>
               {teachers.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
@@ -275,7 +274,7 @@ function SrcLine({ k, r, sub, extra }: { k: Src; r?: DataPortfolioView['rows'][n
     <div className="dv-src" data-src={k}>
       <span className="dv-sic" style={{ background: SRC[k].color }}><I size={16} /></span>
       <div className="dv-sbody">
-        <div className="row-i"><b><Term id={SRC[k].term}>{SRC[k].label}</Term></b><span className="sp" /><Tip content={() => <TipCard title={SRC[k].label} value={tokT(r?.tokensT ?? 0)} rows={[{ label: <Term id="dataQuality">Quality</Term>, value: r && r.tokensT > 0 ? F.num(r.quality, 2) : '—' }]}>Tokens you hold from this source.</TipCard>}><b className="num dv-stok" data-test={`src-tokens.${k}`}>{tokT(r?.tokensT ?? 0)}</b></Tip></div>
+        <div className="row-i"><b><Term id={SRC[k].term}>{SRC[k].label}</Term></b><span className="sp" /><Tip content={() => <TipCard title={SRC[k].label} value={tokT(r?.tokensT ?? 0)} rows={[{ label: 'Counts in the stock', value: r && r.tokensT > 0 ? tokT(r.weightedT) : '—' }]}>Tokens you hold from this source.</TipCard>}><b className="num dv-stok" data-test={`src-tokens.${k}`}>{tokT(r?.tokensT ?? 0)}</b></Tip></div>
         <div className="small dim">{sub}</div>
         {extra}
       </div>

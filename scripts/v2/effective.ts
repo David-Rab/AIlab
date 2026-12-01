@@ -143,12 +143,16 @@ check(post.flopNeeded === RL_BUDGET.standard * sA.player.models.bases[0].flop &&
 
 // ---------- the v2 calendar bug: same physical run, same G at any start date ----------
 const sC = fresh();
-const g0 = base(sC, 2e12).limits!.gPre.total;
+const L0 = base(sC, 2e12).limits!.gPre;
 // The date is the only input moved: a fixed physical run reads the state (stacks, diffused know-how, data portfolio), never
 // the calendar. time.day = 500 is enough to catch an F(t) term (F1: diffusion lives in research.diffused, state, not date).
+// One designed exception: the public web is a world stock that grows with the date (DATA-TRAINING §4.1), so the data term
+// (repetition of this 800T base) may only shrink; everything else must match.
 sC.time.day = 500;
-const g500 = base(sC, 2e12).limits!.gPre.total;
-check(near(g0, g500, 1e-9), 'a fixed physical run at fixed know-how (stacks, diffused level, data) gives the same G on day 0 and day 500 (no F(t))', `${g0.toFixed(4)} vs ${g500.toFixed(4)}`);
+const L500 = base(sC, 2e12).limits!.gPre;
+check(near(L0.total - L0.data, L500.total - L500.data, 1e-9) && L500.data >= L0.data,
+  'a fixed physical run at fixed know-how (stacks, diffused level) gives the same G on day 0 and day 500 (no F(t)); only the data term moves, up, as the web grows',
+  `${(L0.total - L0.data).toFixed(4)} vs ${(L500.total - L500.data).toFixed(4)}; data ${L0.data.toFixed(4)} → ${L500.data.toFixed(4)}`);
 
 // ---------- one capability currency (RD-U01) and the domain reference points (RD-U05; merged from currency.ts, domainref.ts) ----------
 // Design offsets are domain ΔG in OOM; the displayed domain level is λ(G_d − shift_d) of the same G the work fit reads, shift_d the

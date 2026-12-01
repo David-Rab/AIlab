@@ -369,8 +369,8 @@ export const MECHANISMS: Mechanism[] = [
     spec: 'design/DATA-TRAINING.md §4', code: `${E}production/dataActions.ts:data.license; ${E}production/data.ts:licenceAsset / deliverData`,
   },
   {
-    id: 'synthData', label: 'Compute and a teacher make data', cadence: 'daily',
-    what: 'The synthetic pool generates tokens at the teacher\'s FLOP per token; quality grows with the teacher\'s G up to a ceiling; the asset inherits the teacher\'s traits.',
+    id: 'synthData', label: 'Compute rewrites text into data', cadence: 'daily',
+    what: 'The synthetic pool rewrites the lab\'s text at a small rephraser\'s FLOP per token; generated tokens count up to a cap of κ × the lab\'s human text; the asset carries its writing model\'s traits.',
     inputs: ['poolSynthetic', 'chSynth', 'versions'], outputs: ['dataPortfolio'],
     spec: 'design/MODEL-V3.md §9', code: `${E}production/data.ts:syntheticAccrual`,
   },

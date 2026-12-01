@@ -12,7 +12,7 @@ import { REFERENCE_BASE, RL_BUDGET, RL_FAMILIES as RL_FAMILY_DEF, RL_FAMILY_IDS,
 import { rlWeights, type FamilyMap } from '../models/effective';
 import { suiteExploitMap, suiteFamilies, suiteS2, startSuites } from '../models/suites';
 import { bestPlayerVersion, CHINA_ID, internalVersion, PLAYER_ID } from '../models/labs';
-import { drawData, playerDraw, startPortfolio, type DataDraw } from '../production/data';
+import { drawData, playerDraw, startPortfolio, startStockCtx, type DataDraw } from '../production/data';
 import type {
   BaseDesign, BaseModel, BeliefEvidence, DataKind, EngineSystem, GameStateV2, HiddenWorld, ModelVersion, PostDesign, RLFamily, RngLike, SignalId,
   SystemCtx, ToolFamily, TrainingRun, TraitBelief, TraitId, TraitVector, UModeId,
@@ -384,7 +384,7 @@ export const syntheticShare = (draw: BaseQuantities['draw']) => (draw.byKind.syn
 let refDraw: { ai: number; syn: number } | undefined;
 export function referenceBaseShares(): { ai: number; syn: number } {
   if (!refDraw) {
-    const d = drawData(startPortfolio(), REFERENCE_BASE.params * REFERENCE_BASE.tpp);
+    const d = drawData(startPortfolio(), REFERENCE_BASE.params * REFERENCE_BASE.tpp, startStockCtx());
     refDraw = { ai: aiDataShare(d), syn: syntheticShare(d) };
   }
   return refDraw;
@@ -1267,7 +1267,7 @@ export function applyBaseToLineage(s: GameStateV2, ctx: SystemCtx, run: Training
   }
   if (!base.lineage) base.lineage = `L-${base.id}`;
   const uModes = drawLineageUModesV2(s, ctx.rng('safety'), { tierAtLeastSC: s.player.milestoneDays[3] !== undefined, // RD-L05: the SC predicate (was λ ≥ 10)
-    base: design, player: true });
+    base: design, synShare: syntheticShare(q.draw), player: true });
   // AF2: the base imitates what its synthetic tokens' teachers show (imitatedStart), then the E4 successor pull.
   const teachers = synTeachers(s, q.draw);
   base.teacherData = teachers.map((t) => ({ id: t.id ?? '', share: t.share }));
