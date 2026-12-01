@@ -51,7 +51,8 @@ import type { GameStateV2 } from '../types';
 //      and products they watch); the AI staff restraint's default edits lose the 'auto' watchers.
 // 159: safety rework L9: SafetyFramework.playerPause (the standing pause of frontier training); flags.paused is no longer read.
 // 160: safety rework DL5: SafetyDept.checked (q per line and named blind spot) and disclosable (found blind spots); knowledge.namedBlindSpots is gone (the lab's named list is SafetyDept.namedBlindSpots).
-export const SCHEMA_REV = 160;
+// 161: safety rework L10: Incident.reportBy (the legal report deadline), DisclosableItem gains public and disclose and the kind hiddenGoal; public.incidentsRead is publicRead (incidents and disclosed items).
+export const SCHEMA_REV = 161;
 /** The oldest save that loads: a save below it is refused. */
 export const MIN_SCHEMA_REV = SCHEMA_REV;
 /** What the player is told when a save is older than MIN_SCHEMA_REV. */
