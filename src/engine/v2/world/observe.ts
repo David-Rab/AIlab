@@ -10,7 +10,7 @@
 import { hasCommitment } from '../actors/commitments';
 import { versionMilestones } from '../departments/workfit';
 import { lagDays } from '../models/capability';
-import { CHINA_ID, otherLabs, PLAYER_ID, publicG, versionById } from '../models/labs';
+import { CHINA_ID, hasPublicModel, otherLabs, PLAYER_ID, versionById } from '../models/labs';
 import { DAYS_PER_MONTH, persOf } from '../npc/lab';
 import { publicOf, sigmaOf } from '../npc/public';
 import { RELEASE_CADENCE_DAYS } from '../../../data/v2/npcLabs';
@@ -165,7 +165,7 @@ export function usLeadOverChina(s: GameStateV2, seen: 'truth' | 'player'): { day
   const cErr = err(cn);
   const cSd = sdOf(cn);
   const us: { days: number; sd: number; lab: LabId }[] = [];
-  if (Number.isFinite(publicG(s, PLAYER_ID))) us.push({ days: lagDays(s, CHINA_ID, PLAYER_ID) + cErr, sd: cSd, lab: PLAYER_ID });
+  if (hasPublicModel(s, PLAYER_ID)) us.push({ days: lagDays(s, CHINA_ID, PLAYER_ID) + cErr, sd: cSd, lab: PLAYER_ID });
   for (const r of s.rivals) {
     if (r.core.status !== 'active' || !r.publicModel) continue;
     us.push({ days: lagDays(s, CHINA_ID, r.core.id) + cErr - err(r), sd: Math.hypot(cSd, sdOf(r)), lab: r.core.id });

@@ -18,7 +18,6 @@ import { COND_LAWS, lawIdsInForce } from '../../../data/v2/laws';
 import { MILESTONES } from '../../../data/world';
 import { addWholeTeams, keyOf, roleOfKey } from '../departments/teams';
 import { TEAM_KEYS, TEAM_SIZE } from '../../../data/v2/teams';
-import { leadDays } from '../actors/intel';
 import { hasCommitment } from '../actors/commitments';
 import { attention, frontier, govMilestones, incidentHeat, OBSERVE, publicMilestones, type MilestoneBoard, type PublicMilestone } from './observe';
 import { provokeChina } from './chinagov';
@@ -191,11 +190,13 @@ export function dpaStaffPlan(s: GameStateV2): { teams: Partial<Record<TeamKey, n
 }
 
 /** The lab a hard-path takeover folds the player into when it is behind: the frontier lab, or (if that is China's, which
- *  the US government does not fold labs into) the US lab the player's estimate puts furthest ahead. */
+ *  the US government does not fold labs into, or no lab shows a model) the US lab outsiders see furthest ahead on its
+ *  public model (frontier's lags), else any active US lab. */
 function nationalProjectLab(s: GameStateV2): LabId | undefined {
-  const f = frontier(s).lab;
-  if (f && f !== PLAYER_ID && f !== CHINA_ID) return f;
-  return usLabs(s).map((r) => r.core.id).sort((a, b) => leadDays(s, a).est - leadDays(s, b).est)[0];
+  const f = frontier(s);
+  if (f.lab && f.lab !== PLAYER_ID && f.lab !== CHINA_ID) return f.lab;
+  const us = usLabs(s).map((r) => ({ id: r.core.id, lag: f.lagMonths[r.core.id] ?? Infinity })).sort((a, b) => a.lag - b.lag);
+  return us[0]?.id;
 }
 
 /** Board confidence the board starts at once the government takes control: on probation [D, CORPORATE.md §4.3]. */

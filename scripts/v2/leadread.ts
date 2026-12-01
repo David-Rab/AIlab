@@ -111,7 +111,7 @@ if (pubEnd > bestNpc) for (const id of ids) check(lagDays(s, id, 'player') >= 0,
 for (const id of ids) {
   const r = otherLabs(s).find((x) => x.core.id === id)!;
   const want = Math.round(lagDays(s, id, 'player') - (r.npc?.d ?? 0) + (r.npc ? publicOf(s, r).lagDays : 0));
-  check(leadDays(s, id).est === want, `leadDays(${name(id)}) = public lead + report error`, `${leadDays(s, id).est} d`);
+  check(leadDays(s, id)!.est === want, `leadDays(${name(id)}) = public lead + report error`, `${leadDays(s, id)!.est} d`);
 }
 
 console.log(fails ? `\nFAIL (${fails})` : '\nPASS');

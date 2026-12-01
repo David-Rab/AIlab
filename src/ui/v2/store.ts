@@ -2,14 +2,14 @@
 // auto-stop rules (V2-SPEC §1.4), autosave, save slots, export/import, and UI-only selection state.
 import { useSyncExternalStore } from 'react';
 import {
-  act as engineAct, activeRivals, controlReadout, dangerView, footholdView, lossOfControlRisk, AUTOSAVE_KEY, dateOf, engine, leadDays, measuredL, defaultSetupV2, deserialize, newGame, quarterIndex, resolve as engineResolve,
+  act as engineAct, controlReadout, dangerView, footholdView, lossOfControlRisk, AUTOSAVE_KEY, dateOf, engine, knownLeads, measuredL, defaultSetupV2, deserialize, newGame, quarterIndex, resolve as engineResolve,
   boardSeats, serialize, SLOT_KEYS, spotPrice, successorPullView, tick, evalQueueView, evalMeasureView, evalDepthView, actionView,
 } from '../../engine/v2';
 import type { GameStateV2, LogEntry, SetupV2 } from '../../engine/v2';
 import { TAG_BY_ID, defaultPauseOn, markSeen, needItems, tagsByPanel } from './shell/tags';
 
 export type Screen = 'start' | 'setup' | 'game';
-export interface QSnap { q: number; L: number; U: number; cash: number; lead: number }
+export interface QSnap { q: number; L: number; U: number; cash: number; lead?: number }
 /** ms per in-game day for speeds 0..5 (§1.4). */
 export const SPEED_MS = [Infinity, 1000, 450, 180, 70, 12];
 /** Fast-forward batches up to this many ticks per animation frame. */
@@ -361,8 +361,8 @@ class StoreV2 {
     this.notify();
   }
   private snap(s: GameStateV2): QSnap {
-    const leads = [...activeRivals(s).map((r) => leadDays(s, r.core.id).est), leadDays(s, 'china').est];
-    return { q: quarterIndex(s.time.startDate, s.time.day), L: measuredL(s), U: engine.sightLimit(s).L, cash: s.player.finance.cash, lead: Math.min(...leads) };
+    const leads = knownLeads(s).map((l) => l.est);
+    return { q: quarterIndex(s.time.startDate, s.time.day), L: measuredL(s), U: engine.sightLimit(s).L, cash: s.player.finance.cash, ...(leads.length ? { lead: Math.min(...leads) } : {}) };
   }
 
   /** UI-only weekly samples of visible market numbers (sparks); not saved. */

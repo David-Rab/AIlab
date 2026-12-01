@@ -4,7 +4,7 @@
 import { Fragment, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import type { ActionView, CostLine, GameStateV2 } from '../../engine/v2';
-import { activeRivals, dateOf, fmtDate, leadDays } from '../../engine/v2';
+import { dateOf, fmtDate, knownLeads } from '../../engine/v2';
 import { C } from './theme';
 import * as F from './fmt';
 import { ICON } from './icons';
@@ -172,8 +172,9 @@ export function OptionTile({ label, icon: Icon, glyphs, active, locked, onClick,
 }
 
 // ───────── action card: before → after on the meters a choice touches ─────────
-interface Meter { label: string; term?: string; icon: LucideIcon; get: (s: GameStateV2, target?: string) => number; lo: number; hi: (v: number, d: number) => number; fmt: (x: number) => string; upGood: boolean }
-const bestLead = (s: GameStateV2) => Math.min(...activeRivals(s).map((r) => leadDays(s, r.core.id).est), leadDays(s, 'china').est);
+interface Meter { label: string; term?: string; icon: LucideIcon; get: (s: GameStateV2, target?: string) => number | undefined; lo: number; hi: (v: number, d: number) => number; fmt: (x: number) => string; upGood: boolean }
+/** Your lead over the lab you are least ahead of; none without a lead estimate on any lab (no public model to compare). */
+const bestLead = (s: GameStateV2) => { const l = knownLeads(s).map((x) => x.est); return l.length ? Math.min(...l) : undefined; };
 export const METERS: Partial<Record<CostLine['currency'], Meter>> = {
   cash: { label: 'Cash', term: 'cash', icon: ICON.cash, get: (s) => s.player.finance.cash, lo: 0, hi: (v, d) => Math.max(v, v + d) * 1.25 + 1, fmt: (x) => F.money(x), upGood: true },
   revenue: { label: 'Revenue', term: 'revenueRun', icon: ICON.revenue, get: (s) => s.player.finance.revenueRun, lo: 0, hi: (v, d) => Math.max(v, v + d) * 1.25 + 1, fmt: (x) => F.money(x, { perYear: true }), upGood: true },
@@ -199,6 +200,7 @@ export function BeforeAfter({ s, cur, d, target }: { s: GameStateV2; cur: CostLi
   const m = METERS[cur];
   if (!m) return null;
   const v = m.get(s, target);
+  if (v === undefined) return null;
   const hi = m.hi(v, d);
   const f = (x: number) => `${Math.max(0, Math.min(1, (x - m.lo) / Math.max(1e-9, hi - m.lo))) * 100}%`;
   const after = v + d;

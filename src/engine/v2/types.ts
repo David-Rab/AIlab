@@ -2610,7 +2610,7 @@ export interface EngineApi {
   /** SR-11: the sight limit (believed; level L with its range) of the internal model, its measured level and the gap. */
   sightLimit(s: GameStateV2): { none: boolean; L: number; lo: number; hi: number; level: number; gap: number; versionId?: string; perTrait: Partial<Record<TraitId, number>> };
   riskSources(s: GameStateV2): RiskSource[];
-  leadDays(s: GameStateV2, other: LabId): { est: number; sd: number };
+  leadDays(s: GameStateV2, other: LabId): { est: number; sd: number } | undefined;
   raiseCeiling(s: GameStateV2): { max: Money; bound: 'pool' | 'dilution' | 'ask'; parts: Record<string, Money> };
 }
 
