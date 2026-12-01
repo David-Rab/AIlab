@@ -143,7 +143,7 @@ export function startOwnerBudget(s: GameStateV2, ctx: SystemCtx): void {
   const spend = spendLastYear(s);
   const d = newYear(y, s.player.board.confidence, s.player.finance.cash, 0, [], spend / parentBudgetYear(y));
   s.player.finance.ws3.division = d;
-  ctx.log('finance', `The owner budget starts: $${d.budget.toFixed(1)}B this year (your last four quarters' spending, $${spend.toFixed(1)}B, × ${Math.round(d.factor * 100)}% at confidence ${d.confidence.toFixed(0)}), paid at each quarter start. ${controllerOf(s)?.kind === 'government' ? 'You keep your revenue' : 'Revenue now goes to the owner'}; it sets your goals at its review.`, 3);
+  ctx.log('finance', `Your owner budget is $${d.budget.toFixed(1)}B this year: ${Math.round(d.factor * 100)}% of your last four quarters' spending ($${spend.toFixed(1)}B), at confidence ${d.confidence.toFixed(0)}, paid at each quarter start. ${controllerOf(s)?.kind === 'government' ? 'You keep your revenue' : 'Your revenue goes to the owner'}; it sets your goals at its review.`, 3);
 }
 
 /** Daily (opex): has the controller changed since last seen (a rescue, a tranche, a sale)? Log and headline it; a
