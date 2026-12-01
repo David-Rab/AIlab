@@ -8,7 +8,7 @@
 // adaptations (built once lab-wide on the build queue, switched on per product). This file keeps the typed effect form
 // they share (FeatureFx, model v3 V4.3: a task enabler, a horizon extender, a scaffold), the internal tools of the
 // lab's own agents (RD-A06) and the rival lag rule's TOOL_LAG_DAYS. FeatureId stays as the old saves' feature ids
-// (save migration, tools.ts TOOL_FROM_FEATURE). [D] = design value.
+// (no migration). [D] = design value.
 import type { Channel, SectorId, TraitId } from '../../engine/v2/types';
 import type { WorkTypeId } from './workTypes';
 

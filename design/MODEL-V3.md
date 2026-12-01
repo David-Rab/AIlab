@@ -195,7 +195,7 @@ learning, §11.2).
 
 ### 4.6 Continual learning (later idea)
 
-A stream keeps RL running on a deployed version: RL FLOP flows daily, gains follow §4.2, and evals go stale (§10).
+A stream keeps RL running on a deployed version: RL FLOP flows daily, gains follow §4.2, and evals go stale (§10). Only a full model can be streamed, and one stream runs at a time (designer, 2026-12-01).
 
 ---
 
