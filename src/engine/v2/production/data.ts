@@ -1,314 +1,169 @@
-// The data portfolio (model v3 D1: design/MODEL-V3.md §9; research/20 §A3; data in data/v2/dataAssets.ts). Owner: WS1.
+// The data portfolio (model v3 D1: design/MODEL-V3.md §9; one stock since design/DATA-TRAINING.md §4.1; sources in
+// design/data/R1-sources.md; data in data/v2/dataAssets.ts). Owner: WS1.
 //
-//   assets     public web (the lab's crawl of the one shared, finite world stock), licensed, usage, synthetic, expert
-//              (one `expert:<family>` asset per suite, made and filled only by suite builds: models/suites.ts, DD-07);
-//              each with tokens T, a domain mix and a quality q (1 = the web)
-//   U          unique-token stock a base trains on = Σ q·T over the pretraining kinds (public, licensed, usage,
-//              synthetic): the stock in web-equivalent tokens (readouts, the draw's weights)
-//   draw       (model v3 D3) a base takes its tokens from the slices (asset × domain) by its data mix (drawData):
-//              per-slice Muennighoff repetition; drawn effective shares → s_d,data = α·log₁₀(share ÷ ref)
-//   quality    (model v3 D11) research/20 A3's D_eff = Σ q_tier·U_tier·(1 + R*·(1 − e^(−(ep−1)/R*))) with each slice's
-//              epochs on its own tokens, ÷ the 2025 reference draw's mean quality Q_REF: the loss law's data term
-//              (models/effective.ts fDataEff), so better drawn tokens raise G even when nothing repeats [G]
-//   synthetic  += pool FLOP ÷ (teacher FLOP per token × overgeneration) per day; q from the teacher's G, up to the
-//              ceiling (the web's 1; P10, the synthetic data flywheel, raises it: model v3 D9)
-//   worth      (model v3 D9) adopted data-efficiency ideas (P21) multiply every drawn token's worth in the loss law
-//   usage      += live products' output tokens × channel eligibility × the lab's data-policy share per day
-//   deals      (model v3 D2, actions in production/dataActions.ts) licences by domain are paid at signing and
-//              delivered later (`pending`); a synthetic job sends a share of the pool to a chosen teacher
-//   readout    data adequacy of the next base: Muennighoff's ≈ free 4 epochs of U vs N_req(next base)
+//   sources    public web (one world stock, the same for every lab, growing 7 %/yr with game time), licensed text, usage
+//              (the users' own turns, counted at the web's quality adjustment 0.2), and the rephrasings of that real text
+//   stock      S = real × (1 + κ) × the adopted data efficiency (P21); real = web + licensed + users' words × 0.2;
+//              rephrasings = κ × real (κ = 2, P10 raises it). Rephrasing is automatic and fills its cap within days, so
+//              nothing tracks it: no generated-token count, no asset, no accrual
+//   draw       a base of D tokens repeats against S: D_eff = Muennighoff(D, S) (models/effective.ts effectiveTokens), the
+//              only data term in G (f_data, ≤ 1; nothing is lost while D ≤ S). Its tokens come from the sources in
+//              proportion to their share of S, so its synthetic share is κ/(1+κ); that part is written by the lab's
+//              cheapest model (S5's AI-related share, U01's presence and the writer's traits read it)
+//   usage      live products' consented reply tokens a day: × 295/441 human turns to `usage`; the replies go nowhere in
+//              the stock (continual learning reads them: models/runs.ts freshTokensPerDay)
+//   deals      (actions in production/dataActions.ts) one licensed-text product, paid at signing and delivered later
+//              (`pending`)
 import {
-  LICENCE_TIERS, LICENSED_MIX, LICENSED_QUALITY, LICENSED_START_T, PUBLIC_START_COVERAGE, PUBLIC_WEB, SYN_OVERGEN, SYN_SHARP, SYN_Q,
-  SYN_START_T, USAGE_ELIGIBLE, USAGE_MIX, USAGE_POLICY_SHARE, USAGE_QUALITY, ALPHA_DATA, SPEC_CAP, type DomainMix, type LicenceTier,
+  LICENSED_QUALITY, LICENSED_START_T, PUBLIC_WEB, REPHRASE_IN_PER_OUT, REPHRASER_PARAMS, SYN_KAPPA,
+  USAGE_ELIGIBLE, USAGE_HUMAN_PER_REPLY, USAGE_POLICY_SHARE, USAGE_WORDS_QUALITY,
 } from '../../../data/v2/dataAssets';
-import { DOMAIN_IDS, PHI_FLOP_PER_H100E_DAY } from '../../../data/v2/calibration';
-import { BASE_DATA, HAZARD_FILTER, QUALITY_FILTER, REFERENCE_BASE } from '../../../data/v2/runDesign';
+import { PEAK_FLOPS, U_PREFILL } from '../../../data/v2/workTypes';
+import { REFERENCE_BASE } from '../../../data/v2/runDesign';
 import { effectiveTokens, fDataEff } from '../models/effective';
-import { gOfBuild, gV0, versionDomainG } from '../models/capability';
-import { internalVersion, versionById } from '../models/labs';
-import type { BaseDesign, DataAsset, DataKind, DataPortfolio, Deployment, DomainId, GameStateV2, ModelVersion, OwnedDataAsset, SystemCtx } from '../types';
+import { yearOfDay } from '../models/capability';
+import { decodeUtilNow } from '../models/stacks';
+import type { BaseDesign, DataAsset, DataKind, DataPortfolio, Deployment, GameStateV2, OwnedDataAsset, SystemCtx } from '../types';
 
-// ───────────────────────────── assets ─────────────────────────────
+// ───────────────────────────── sources ─────────────────────────────
 
-/** The start portfolio (every start type, as before D1): the public crawl 0.9 × 300T, 30T licensed, 20T synthetic at
- *  q 0.5 (made before the game), no usage data yet (expert data lives only in the suites' assets, models/suites.ts). U = 270 + 30 + 0.5·20 = 310T (v1's start stock). */
+/** The start portfolio (every start type): the public web, 30T licensed, no usage data yet. At mid-2025: real text =
+ *  107T web + 30T licensed = 137T, S = 3 × that = 411T with its rephrasings. */
 export function startPortfolio(): DataPortfolio {
   return {
     assets: [
-      { id: 'public', kind: 'public', coverage: PUBLIC_START_COVERAGE, licensed: false },
-      { id: 'lic:start', kind: 'licensed', tokensT: LICENSED_START_T, mix: { ...LICENSED_MIX }, quality: LICENSED_QUALITY },
-      { id: 'usage', kind: 'usage', tokensT: 0, mix: {}, quality: USAGE_QUALITY },
-      { id: 'syn:start', kind: 'synthetic', tokensT: SYN_START_T, mix: synMixOf(undefined), quality: SYN_Q.atV0, inheritsTraits: true },
+      { id: 'public', kind: 'public', licensed: false },
+      { id: 'licensed', kind: 'licensed', tokensT: LICENSED_START_T },
+      { id: 'usage', kind: 'usage', tokensT: 0 },
     ],
     usageShare: USAGE_POLICY_SHARE,
     pending: [],
   };
 }
 
-/** Tokens of an asset (T). The public web is the lab's crawl of the one shared world stock: coverage (≤ 1) × stock. */
-export const assetTokensT = (a: DataAsset) => (a.kind === 'public' ? Math.min(1, Math.max(0, a.coverage)) * PUBLIC_WEB.stockT : a.tokensT);
-export const assetQuality = (a: DataAsset) => (a.kind === 'public' ? PUBLIC_WEB.quality : a.quality);
-export const assetMix = (a: DataAsset): DomainMix => (a.kind === 'public' ? PUBLIC_WEB.mix : a.mix);
-/** Kinds a base pretrains on (expert data feeds only RL environments, the suites, D5 / DD-07). */
-export const PRETRAIN_KINDS: readonly DataKind[] = ['public', 'licensed', 'usage', 'synthetic'];
-const isPretrain = (a: DataAsset) => PRETRAIN_KINDS.includes(a.kind);
+/** The world's public web stock (T) at decimal year `year`: 100T at mid-2024, × 1.07 a year (dataAssets PUBLIC_WEB). */
+export const webStockT = (year: number) => PUBLIC_WEB.stockT * Math.pow(1 + PUBLIC_WEB.growth, year - PUBLIC_WEB.refYear);
+/** The pretraining sources, in display order. */
+export const DATA_KINDS: readonly DataKind[] = ['public', 'licensed', 'usage', 'synthetic'];
 
 export const publicUse = (p: DataPortfolio) => p.assets.find((a) => a.kind === 'public') as Extract<DataAsset, { kind: 'public' }> | undefined;
 
-/** Quality-weighted unique tokens of a portfolio (tokens): U = Σ q·T over the pretraining kinds.
- *  A base whose tokens exceed U repeats them (models/effective.ts fData). */
-export function portfolioU(p: DataPortfolio): number {
-  let u = 0;
-  for (const a of p.assets) if (isPretrain(a)) u += assetQuality(a) * assetTokensT(a);
-  return u * 1e12;
+/** What the stock is read against: the date (the web's size), κ (the rephrasings' multiple of real text), the worth
+ *  multiplier of every token (P21; 1 = the 2025 learner) and the writer of the rephrasings (a version id; '' = the
+ *  start's pre-game writer). */
+export interface StockCtx { year: number; kappa: number; worth: number; writerId: string }
+/** κ today: SYN_KAPPA plus adopted synthetic-flywheel effects (P10, model v3 D9). */
+export const synKappa = (s: GameStateV2) => SYN_KAPPA + Math.max(0, s.player.research.dataFx?.synKappa ?? 0);
+/** Model v3 D9: worth multiplier of every token in the stock (1 = the 2025 learner) = 10^(adopted data-efficiency OOM)
+ *  (P21, brain-like sample efficiency). */
+export const tokenWorth = (s: GameStateV2) => Math.pow(10, Math.max(0, s.player.research.dataFx?.worthOom ?? 0));
+/** The lab's rephraser: its cheapest model to run (lowest FLOP per token among its versions; none: the start's pre-game
+ *  writer, ''). The rephrasings carry its traits into bases trained on them. */
+export const rephraserId = (s: GameStateV2) =>
+  s.player.models.versions.reduce<{ id: string; fpt: number }>((a, v) => (v.fpt < a.fpt ? { id: v.id, fpt: v.fpt } : a), { id: '', fpt: Infinity }).id;
+export const stockCtx = (s: GameStateV2): StockCtx => ({ year: yearOfDay(s.time.day), kappa: synKappa(s), worth: tokenWorth(s), writerId: rephraserId(s) });
+/** The context of the game's first day with nothing adopted (the start stock, the reference base's draw). */
+export const startStockCtx = (): StockCtx => ({ year: yearOfDay(0), kappa: SYN_KAPPA, worth: 1, writerId: '' });
+
+/** The stock's parts (T, before P21's worth): real text (web, licensed, users' words x USAGE_WORDS_QUALITY) and its
+ *  rephrasings kappa x real. `usageRawT` is the users' words held, before the quality adjustment. */
+export interface StockParts { webT: number; licensedT: number; usageRawT: number; usageT: number; realT: number; synT: number }
+export function stockParts(p: DataPortfolio, ctx: StockCtx): StockParts {
+  let webT = 0, licensedT = 0, usageRawT = 0;
+  for (const a of p.assets) {
+    if (a.kind === 'public') webT += webStockT(ctx.year);
+    else if (a.kind === 'licensed') licensedT += LICENSED_QUALITY * a.tokensT;
+    else usageRawT += a.tokensT;
+  }
+  const usageT = usageRawT * USAGE_WORDS_QUALITY;
+  const realT = webT + licensedT + usageT;
+  return { webT, licensedT, usageRawT, usageT, realT, synT: Math.max(0, ctx.kappa) * realT };
 }
 
-/** Unique training tokens of the player (tokens): its portfolio's U. Every base plan reads this (models/runs.ts). */
-export const uniqueTokens = (s: GameStateV2) => portfolioU(s.player.dataPortfolio);
+/** The text stock S of a portfolio (tokens, not trillions): real text + effective synthetic, × P21's worth. A base whose
+ *  tokens exceed S repeats them (drawData). */
+export function stockOf(p: DataPortfolio, ctx: StockCtx): number {
+  const x = stockParts(p, ctx);
+  return (x.realT + x.synT) * 1e12 * ctx.worth;
+}
+/** The player's text stock today (tokens). */
+export const playerStock = (s: GameStateV2) => stockOf(s.player.dataPortfolio, stockCtx(s));
 
-/** Model v3 D9: the synthetic-quality ceiling, the web's SYN_Q.max = 1 plus adopted data-flywheel effects (P10). */
-export const synQualityCap = (s: GameStateV2) => SYN_Q.max + Math.max(0, s.player.research.dataFx?.synQMax ?? 0);
-/** Model v3 D9: worth of a drawn token in the loss law (× effective tokens; 1 = the 2025 learner) = 10^(adopted
- *  data-efficiency OOM) (P21, brain-like sample efficiency). */
-export const tokenWorth = (s: GameStateV2) => Math.pow(10, Math.max(0, s.player.research.dataFx?.worthOom ?? 0));
-
-/** Per-kind readout (D4's portfolio view): tokens (T), quality-weighted tokens (T), mean quality, domain mix. */
-export interface KindRow { kind: DataKind; tokensT: number; weightedT: number; quality: number; mix: DomainMix; assets: number }
-export function portfolioByKind(p: DataPortfolio): KindRow[] {
-  const kinds: DataKind[] = ['public', 'licensed', 'usage', 'synthetic', 'expert'];
-  return kinds.map((kind) => {
-    const xs = p.assets.filter((a) => a.kind === kind);
-    const tokensT = xs.reduce((a, x) => a + assetTokensT(x), 0);
-    const weightedT = xs.reduce((a, x) => a + assetQuality(x) * assetTokensT(x), 0);
-    return { kind, tokensT, weightedT, quality: tokensT > 0 ? weightedT / tokensT : 0, mix: mixOf(xs), assets: xs.length };
+/** Per-source readout (the Data view): tokens held (T; synthetic = the rephrasings), what they count in the stock (T,
+ *  before P21) and the share that counts (1 for the web and licensed text, 0.2 for users' words, 1 for rephrasings). */
+export interface KindRow { kind: DataKind; tokensT: number; weightedT: number; counted: number; assets: number }
+export function portfolioByKind(p: DataPortfolio, ctx: StockCtx): KindRow[] {
+  const x = stockParts(p, ctx);
+  const held: Record<DataKind, [number, number]> = { public: [x.webT, x.webT], licensed: [x.licensedT, x.licensedT], usage: [x.usageRawT, x.usageT], synthetic: [x.synT, x.synT] };
+  return DATA_KINDS.map((kind) => {
+    const [tokensT, weightedT] = held[kind];
+    return { kind, tokensT, weightedT, counted: tokensT > 0 ? weightedT / tokensT : 0, assets: p.assets.filter((a) => a.kind === kind).length };
   });
 }
 
-/** Quality-weighted domain mix of a set of assets (shares sum to 1; empty if no tokens). */
-export function mixOf(xs: DataAsset[]): DomainMix {
-  const out: DomainMix = {};
-  let tot = 0;
-  for (const a of xs) {
-    const w = assetQuality(a) * assetTokensT(a);
-    if (w <= 0) continue;
-    for (const [d, v] of Object.entries(assetMix(a)) as [DomainId, number][]) out[d] = (out[d] ?? 0) + w * v;
-    tot += w;
-  }
-  if (tot > 0) for (const d of Object.keys(out) as DomainId[]) out[d] = (out[d] ?? 0) / tot;
-  return out;
-}
-/** Domain mix of the pretraining stock (quality-weighted): the natural mix a "balanced" draw takes. */
-export const pretrainMix = (p: DataPortfolio) => mixOf(p.assets.filter(isPretrain));
-
-// ───────────────────────────── the draw (model v3 D3) ─────────────────────────────
-
-/** Reference shares of the domain specialisation: the reference recipe's draw at the start (the start portfolio's
- *  natural mix), which the 2025 domain profile o_d was fitted with. */
-export const REF_SHARE: DomainMix = pretrainMix(startPortfolio());
-
-/** A mix target (the blueprint's data option, runDesign BASE_DATA; RD-T08): the domain shares it starts from — `shares`
- *  when given (RefBot's fixed 2025 shares), else the portfolio's own quality-weighted mix — times per-domain weights and
- *  kind weights (absent = 1), and the curation filters that act on the drawn slices (runDesign QUALITY_FILTER,
- *  HAZARD_FILTER). */
-export interface MixTarget { shares?: DomainMix; weights: DomainMix; kinds: Partial<Record<DataKind, number>>; filter?: { quality?: boolean; hazard?: boolean } }
-export const NATURAL_MIX: MixTarget = { weights: {}, kinds: {} };
-/** The mix target of a base design: its preset's weights, its explicit shares (if any) and its curation filters. */
-export function designTarget(d: BaseDesign): MixTarget {
-  const t = BASE_DATA[d.data] ?? BASE_DATA.balanced;
-  return { ...(d.mixShares ? { shares: d.mixShares } : {}), weights: t.weights, kinds: t.kinds, filter: { quality: d.curation.quality, hazard: d.curation.hazard } };
-}
+// ───────────────────────────── the draw (one stock, DATA-TRAINING §4.1) ─────────────────────────────
 
 /** What a base of `tokens` tokens draws from a portfolio (tokens are counts, not trillions). */
 export interface DataDraw {
   tokens: number;
-  /** Effective tokens in the loss law (model v3 D11): D_eff = Σ q_i,d · Muennighoff(D_i,d, T_i,d) ÷ Q_REF — quality times
-   *  what is left after each slice's repetition, against the 2025 reference draw (= tokens for that draw). */
-  dEff: number;
-  /** The same without repetition, Σ q·D ÷ Q_REF (the quality part alone), and without quality, Σ Muennighoff(D, T)
-   *  (the repetition part alone; = tokens when no slice repeats). */
-  dQual: number;
-  dRep: number;
-  /** Unique tokens this mix can use: the largest base it draws without repeating any slice. For the natural mix it is
-   *  U ÷ the best drawn quality (= U while the web, q 1, is the best data): a slice is drawn ∝ q·T, i.e. q× per own
-   *  token, so a q 3 corpus repeats first (model v3 D11). */
-  uMix: number;
-  /** Epochs of the most-repeated slice (tokens ÷ uMix; a slice's epochs = its drawn tokens ÷ its own tokens). */
+  /** The text stock S (tokens; × P21's worth) and the epochs over it (tokens ÷ S). */
+  stock: number;
   epochs: number;
-  /** Per domain, the epochs of its most-repeated slice (drawn tokens ÷ the slice's own tokens, D11; F6: the drawn-mix
-   *  row's readout, which divided by the domain's quality-weighted U before). */
-  epochsD: DomainMix;
-  /** Drawn and effective domain shares (each sums to 1), and the specialisation s_d,data (OOM). */
-  share: DomainMix;
-  effShare: DomainMix;
-  sD: DomainMix;
-  /** Token-weighted mean quality of the drawn tokens and the same ÷ Q_REF (1 = the 2025 reference draw), and tokens
-   *  drawn per kind (D4's readouts). */
-  quality: number;
-  qRel: number;
-  /** Worth of a drawn token in the loss law (model v3 D9, P21; 1 = the 2025 learner): dEff and dQual include it. */
+  /** Effective tokens in the loss law: Muennighoff(D, S) (= D while D ≤ S). models/runs.ts baseG: f_data. */
+  dEff: number;
+  /** Worth multiplier of the stock (model v3 D9, P21; 1 = the 2025 learner): S includes it. */
   worth: number;
+  /** Tokens drawn per source (∝ its share of S): S5's AI-related share, U01's presence and the writer's traits read
+   *  them (safety/traits.ts, safety/umodes.ts). */
   byKind: Partial<Record<DataKind, number>>;
-  /** Synthetic tokens drawn per teacher (the asset's teacherId; '' = the start stock, written by the start model's
-   *  generation). Model v3 AF2: a new base imitates what its teachers' outputs show (safety/traits.ts imitatedStart). */
+  /** Synthetic tokens drawn per writing model: all of them the lab's rephraser (StockCtx.writerId; '' = the start's
+   *  pre-game writer). Model v3 AF2: a new base imitates what its writer's outputs show (safety/traits.ts imitatedStart). */
   bySynTeacher?: Record<string, number>;
 }
 
-/** s_d,data = ALPHA_DATA · log₁₀(share_d ÷ REF_SHARE_d), capped at ±SPEC_CAP (MODEL-V3 §2.3, research/20 A2). */
-export function specialisation(share: DomainMix): DomainMix {
-  const out: DomainMix = {};
-  for (const [d, ref] of Object.entries(REF_SHARE) as [DomainId, number][]) {
-    if (!(ref > 0)) continue;
-    const x = share[d] ?? 0;
-    const v = x > 0 ? Math.max(-SPEC_CAP, Math.min(SPEC_CAP, ALPHA_DATA * Math.log10(x / ref))) : -SPEC_CAP;
-    if (Math.abs(v) > 1e-9) out[d] = v;
-  }
-  return out;
-}
-
-/** The draw rule (model v3 D3). Slices are (pretraining asset i × domain d) with quality-weighted unique tokens
- *  U_i,d = q_i·T_i·mix_i,d. The target sets each domain's share of the base's tokens:
- *  m_d ∝ B_d·tilt_d·K_d/U_d, where B_d is the starting share (reference: REF_SHARE_d; natural: U_d) and K_d/U_d the
- *  kind weights' pull on that domain (K_d = Σ_i U_i,d·k_kind(i)); within a domain the tokens come from its slices in
- *  proportion to U_i,d·k_kind(i). A domain the portfolio holds nothing of draws nothing (its share goes to the others
- *  in proportion). A slice drawn beyond its own tokens repeats them and pays Muennighoff on that slice alone: a short
- *  domain repeats and loses value — there is no fallback to other data. (D3 compared a slice's draw with U_i,d and let
- *  quality act only through U, D1's rule; D11 below replaces that.) Specialisation reads the effective shares (repeated
- *  tokens teach less). (v1's P10 flags, synthetic ×3 and no repetition penalty, are gone since model v3 D9.)
- *
- *  Model v3 D11 (quality of the drawn tokens, research/20 A3 / A1): the loss law reads D_eff = Σ q_i·D'_i,d ÷ Q_REF,
- *  where D'_i,d = Muennighoff on the slice's own tokens: D'_i,d = T_i,d·(1 + R*·(1 − e^(−(ep − 1)/R*))) with ep =
- *  D_i,d ÷ T_i,d (T_i,d = U_i,d ÷ q_i, the raw tokens). No double counting: quality multiplies the
- *  tokens once (q·Muennighoff(D, T) = Muennighoff(q·D, q·U)), so it no longer also stretches a slice's epochs — a q 3
- *  corpus is worth 3× per token and repeats after its own T tokens, not after 3T. The draw weights (∝ q·T: better data
- *  is sampled more) and the domain shares are D3's, unchanged; specialisation reads repetition only (quality acts on
- *  general G). Q_REF = the 2025 reference draw's mean quality (the start portfolio's, 0.984), so that draw has
- *  D_eff = D and only deviations from the reference mix move G (models/runs.ts baseG).
- *
- *  Model v3 D9: `worth` (adopted data efficiency, P21; default 1) multiplies dEff and dQual: each token teaches the
- *  learner `worth`× as much, repeated or not (repetition still follows each slice's own epochs). */
-export function drawData(p: DataPortfolio, tokens: number, target: MixTarget = NATURAL_MIX, opts: { worth?: number } = {}): DataDraw {
-  return drawWith(p, tokens, target, opts, Q_REF);
-}
-function drawWith(p: DataPortfolio, tokens: number, target: MixTarget, opts: { worth?: number }, qRef: number): DataDraw {
-  // u: the slice's quality-weighted unique tokens (its draw weight, D3); r: its own tokens (its epochs, D11).
-  const slices: { kind: DataKind; d: DomainId; u: number; r: number; k: number; q: number; w: number; teacher?: string }[] = [];
-  const Ud: DomainMix = {};
-  const Kd: DomainMix = {};
-  // RD-T08: the quality filter drops the worst QUALITY_FILTER.cut of an unfiltered kind's raw tokens; the rest are
-  // qMult× the quality (applied before the weights: the filtered stock is what the mix samples from).
-  const qf = target.filter?.quality ? QUALITY_FILTER : undefined;
-  for (const a of p.assets) {
-    if (!isPretrain(a)) continue;
-    const filtered = !!qf && qf.kinds.includes(a.kind);
-    const q = assetQuality(a) * (filtered ? qf!.qMult : 1);
-    const u = q * assetTokensT(a) * (filtered ? 1 - qf!.cut : 1) * 1e12;
-    if (!(u > 0)) continue;
-    const k = target.kinds[a.kind] ?? 1;
-    if (!(k > 0)) continue;
-    const mix = assetMix(a);
-    let ms = 0;
-    for (const v of Object.values(mix)) ms += v ?? 0;
-    const m: DomainMix = ms > 0 ? mix : PUBLIC_WEB.mix;
-    if (!(ms > 0)) ms = 1;
-    for (const [d, v] of Object.entries(m) as [DomainId, number][]) {
-      if (!(v > 0)) continue;
-      const ud = (u * v) / ms;
-      slices.push({ kind: a.kind, d, u: ud, r: ud / q, k, q, w: 0, ...(a.kind === 'synthetic' ? { teacher: a.teacherId ?? '' } : {}) });
-      Ud[d] = (Ud[d] ?? 0) + ud;
-      Kd[d] = (Kd[d] ?? 0) + ud * k;
-    }
-  }
-  // Domain weight M_d and slice weight w = M_d · U_i,d·k / K_d; the slice's epochs ∝ w/U_i,d = M_d·k/K_d.
-  const M: DomainMix = {};
-  for (const d of Object.keys(Ud) as DomainId[]) {
-    const B = target.shares ? (target.shares[d] ?? 0) : (Ud[d] ?? 0);
-    M[d] = (Ud[d] ?? 0) > 0 ? (B * (target.weights[d] ?? 1) * (Kd[d] ?? 0)) / (Ud[d] ?? 1) : 0;
-  }
-  let W = 0;
-  let maxE = 0;
-  for (const x of slices) {
-    x.w = ((M[x.d] ?? 0) * x.u * x.k) / Math.max(1e-300, Kd[x.d] ?? 0);
-    // RD-T08: the hazard filter removes its share of a hazardous domain's tokens from the draw (after the weights: the
-    // domain draws that much less, its epochs per own token unchanged, the other domains take the freed share).
-    const h = target.filter?.hazard ? (HAZARD_FILTER[x.d] ?? 0) : 0;
-    if (h > 0) {
-      x.w *= 1 - h;
-      x.u *= 1 - h;
-      x.r *= 1 - h;
-    }
-    W += x.w;
-    if (x.w > 0) maxE = Math.max(maxE, x.w / x.r);
-  }
-  const worth = opts.worth ?? 1;
-  if (!(W > 0) || !(tokens > 0)) return { tokens, dEff: 0, dQual: 0, dRep: 0, uMix: 0, epochs: tokens > 0 ? Infinity : 0, epochsD: {}, share: {}, effShare: {}, sD: {}, quality: 0, qRel: 0, worth, byKind: {} };
-  const share: DomainMix = {};
-  const eff: DomainMix = {};
+/** The draw rule (DATA-TRAINING §4.1): a base of D tokens on a portfolio with text stock S. Nothing repeats while D ≤ S;
+ *  beyond, D_eff = S·(1 + R*·(1 − e^(−(D/S − 1)/R*))) (Muennighoff et al. 2023, research/20 A3: about 4 epochs nearly
+ *  free, beyond ~16 little left). The tokens come from the sources in proportion to their part of S. */
+export function drawData(p: DataPortfolio, tokens: number, ctx: StockCtx): DataDraw {
+  const x = stockParts(p, ctx);
+  const stockT = x.realT + x.synT;
+  const stock = stockT * 1e12 * ctx.worth;
+  const unit = stockT > 0 ? tokens / stockT : 0;
   const byKind: Partial<Record<DataKind, number>> = {};
-  const epochsD: DomainMix = {};
-  const bySyn: Record<string, number> = {};
-  let dRep = 0;
-  let dEff = 0;
-  let qSum = 0;
-  let repeats = false;
-  for (const x of slices) {
-    if (!(x.w > 0)) continue;
-    const dx = (tokens * x.w) / W;
-    // Repetition on the slice's own tokens (epochs = dx ÷ raw tokens); its quality then scales what is left (D11).
-    const ex = dx <= x.r ? dx : effectiveTokens(dx, x.r);
-    if (dx > x.r) repeats = true;
-    epochsD[x.d] = Math.max(epochsD[x.d] ?? 0, dx / x.r);
-    share[x.d] = (share[x.d] ?? 0) + dx / tokens;
-    eff[x.d] = (eff[x.d] ?? 0) + ex;
-    byKind[x.kind] = (byKind[x.kind] ?? 0) + dx;
-    if (x.teacher !== undefined) bySyn[x.teacher] = (bySyn[x.teacher] ?? 0) + dx;
-    dRep += ex;
-    dEff += x.q * ex;
-    qSum += dx * x.q;
-  }
-  if (!repeats) {
-    dRep = tokens;
-    dEff = qSum;
-  }
-  for (const d of Object.keys(eff) as DomainId[]) eff[d] = (eff[d] ?? 0) / Math.max(1e-30, dRep);
-  const uMix = W / maxE;
-  const quality = qSum / tokens;
+  const put = (k: DataKind, t: number) => { if (t > 0) byKind[k] = t * unit; };
+  put('public', x.webT); put('licensed', x.licensedT); put('usage', x.usageT); put('synthetic', x.synT);
+  const bySyn: Record<string, number> = x.synT > 0 ? { [ctx.writerId]: x.synT * unit } : {};
   return {
-    tokens, dEff: (worth * dEff) / qRef, dQual: (worth * qSum) / qRef, dRep, uMix, epochs: tokens / uMix, epochsD, share, effShare: eff, sD: specialisation(eff), quality, qRel: quality / qRef, worth, byKind,
+    tokens, stock, epochs: stock > 0 ? tokens / stock : tokens > 0 ? Infinity : 0, dEff: effectiveTokens(tokens, stock), worth: ctx.worth, byKind,
     ...(Object.keys(bySyn).length ? { bySynTeacher: bySyn } : {}),
   };
 }
 
-/** Q_REF: mean quality of the 2025 reference draw — the reference recipe (balanced, quality filter on, B0's size) on the
- *  start portfolio (≈ 1.20 with the filter, RD-T08; 0.984 before) — which the start G and the golden dates were fitted with. It defines q = 1 in
- *  the loss law (model v3 D11), so only a mix better or worse than 2025's moves G. */
-export const Q_REF: number = drawWith(startPortfolio(), REFERENCE_BASE.params * REFERENCE_BASE.tpp, designTarget(REFERENCE_BASE), {}, 1).quality;
-
-/** The player's draw for a base design (its data option and filters as the mix target; adopted data efficiency as the
- *  tokens' worth); `tokens` defaults to the design's (a continue run draws its parent's plus its added tokens, RD-T02). */
+/** The player's draw for a base design (today's stock); `tokens` defaults to the design's (a continue run draws its
+ *  parent's plus its added tokens, RD-T02). */
 export function playerDraw(s: GameStateV2, d: BaseDesign, tokens: number = d.params * d.tpp): DataDraw {
-  return drawData(s.player.dataPortfolio, tokens, designTarget(d), { worth: tokenWorth(s) });
+  return drawData(s.player.dataPortfolio, tokens, stockCtx(s));
 }
 
-/** Public-web tokens the lab trains on without a licence (copyright litigation, finance copyrightQ; data.license 'web'). */
-export function unlicensedPublicT(p: DataPortfolio): number {
-  const u = publicUse(p);
-  return u && !u.licensed ? assetTokensT(u) : 0;
+/** Public-web tokens the lab trains on without a licence (copyright litigation, finance copyrightQ; data.license 'web'):
+ *  the whole world stock today until the lab licenses it. */
+export function unlicensedPublicT(s: GameStateV2): number {
+  const u = publicUse(s.player.dataPortfolio);
+  return u && !u.licensed ? webStockT(yearOfDay(s.time.day)) : 0;
 }
 
-// ───────────────────────────── deals (model v3 D2: licences) ─────────────────────────────
+// ───────────────────────────── deals (licences) ─────────────────────────────
 
-/** The licensed corpus a deal adds: `tokensT` of one domain at the tier's quality (one asset per domain and tier). */
-export const licenceAsset = (domain: DomainId, tier: LicenceTier, tokensT: number, day: number): OwnedDataAsset => ({
-  id: `lic:${domain}:${tier}`, kind: 'licensed', tokensT, mix: { [domain]: 1 }, quality: LICENCE_TIERS[tier].quality, domain, day,
-});
+/** The licensed text a deal adds (one licensed-text product: every deal joins the `licensed` asset). */
+export const licenceAsset = (tokensT: number, day: number): OwnedDataAsset => ({ id: 'licensed', kind: 'licensed', tokensT, day });
 const ownedById = (p: DataPortfolio, id: string) => p.assets.find((a): a is OwnedDataAsset => a.kind !== 'public' && a.id === id);
 
-/** Add a delivered asset: merged into the asset with the same id (tokens summed, mix blended), else appended. */
+/** Add a delivered asset: merged into the asset with the same id (tokens summed; `day` = the last delivery), else appended. */
 export function addAsset(p: DataPortfolio, x: OwnedDataAsset) {
   const a = ownedById(p, x.id);
-  if (!a) p.assets.push({ ...x, mix: { ...x.mix } });
+  if (!a) p.assets.push({ ...x });
   else {
-    addTo(a, x.tokensT, x.mix);
+    if (x.tokensT > 0) a.tokensT += x.tokensT;
     if (x.day !== undefined) a.day = x.day;
   }
 }
@@ -324,148 +179,78 @@ export function deliverData(s: GameStateV2, ctx?: SystemCtx) {
   for (const d of p.pending) {
     if (d.due > s.time.day) { keep.push(d); continue; }
     addAsset(p, d.asset);
-    ctx?.log('research', `Licensed data delivered: ${fmtT(d.asset.tokensT)} of ${d.asset.domain ?? 'mixed'} data at quality ${d.asset.quality}.`, 1, d.asset.domain);
+    ctx?.log('research', `Licensed data delivered: ${fmtT(d.asset.tokensT)} of licensed text.`, 1);
   }
   p.pending = keep;
 }
 const fmtT = (t: number) => (t >= 1 ? `${t.toFixed(1)}T` : `${(t * 1000).toFixed(t >= 0.01 ? 0 : 1)}B`) + ' tokens';
 
-/** Add `tokensT` of mix `mix` to an owned asset (the mix becomes the token-weighted blend). */
-function addTo(a: OwnedDataAsset, tokensT: number, mix: DomainMix) {
-  if (tokensT <= 0) return;
-  const t0 = a.tokensT;
-  const t1 = t0 + tokensT;
-  const ds = new Set([...Object.keys(a.mix), ...Object.keys(mix)]) as Set<DomainId>;
-  for (const d of ds) a.mix[d] = ((a.mix[d] ?? 0) * t0 + (mix[d] ?? 0) * tokensT) / t1;
-  a.tokensT = t1;
-}
+// ───────────────────────────── rephrasing cost ─────────────────────────────
 
-// ───────────────────────────── synthetic data ─────────────────────────────
-
-/** Synthetic-data quality from the teacher's G: SYN_Q.atV0 at G_V0, + SYN_Q.perOom per OOM, clamped to [SYN_Q.min, cap]
- *  (data/v2/dataAssets); cap = the web's 1 unless P10 raised it (synQualityCap, model v3 D9). */
-export const syntheticQuality = (gTeacher: number, gRef: number, cap: number = SYN_Q.max) => Math.min(cap, Math.max(SYN_Q.min, SYN_Q.atV0 + SYN_Q.perOom * (gTeacher - gRef)));
-/** Kept synthetic tokens per H100e-day from a teacher with `fpt` FLOP per token: the pool's FLOP per H100e-day ÷
- *  (FLOP per token × overgeneration) (research/20 A3). */
-export const synTokensPerH100eDay = (fpt: number) => PHI_FLOP_PER_H100E_DAY / (Math.max(1, fpt) * SYN_OVERGEN);
-const fptOf = (v: ModelVersion | undefined) => v?.fpt ?? 2 * REFERENCE_BASE.params;
-/** The teacher of the lab's data generation: its internal research model (until D2 lets the player pick one). */
-export const synTeacher = (s: GameStateV2) => internalVersion(s) ?? s.player.models.versions[s.player.models.versions.length - 1];
-
-/** Daily synthetic generation from the synthetic pool (player), plus the spare training compute when the spare-training
- *  policy sends it to data generation (R5). The tokens go to the teacher's synthetic asset (q from its G; inherits its
- *  traits). */
-export function syntheticAccrual(s: GameStateV2) {
-  const p = s.player.dataPortfolio;
-  if (p.synJob && (p.synJob.until <= s.time.day || !versionById(s, p.synJob.teacherId))) delete p.synJob;
-  const cSyn = synPoolH100e(s);
-  if (cSyn <= 0) return;
-  const job = p.synJob;
-  if (!job) {
-    generate(s, synTeacher(s), cSyn);
-    return;
-  }
-  const f = Math.min(1, Math.max(0, job.share));
-  generate(s, versionById(s, job.teacherId), cSyn * f);
-  if (f < 1) generate(s, synTeacher(s), cSyn * (1 - f));
-}
-/** H100e generating synthetic data today: the synthetic pool (idle training compute stays idle, DD-19). */
-export function synPoolH100e(s: GameStateV2): number {
-  return s.player.computeOnline * s.player.split.synthetic;
-}
-/** RD-T09: the domain mix of a teacher's synthetic data: share_d ∝ 10^(SYN_SHARP · (G_d − G)) × target_d (the lab's
- *  generation target weight, 1 when none is set), normalised over DOMAIN_IDS; G_d − G from versionDomainG (a teacher
- *  without a build, or the pre-game teacher of the start asset, is flat: an even mix). */
-export function synMixOf(t: Pick<ModelVersion, 'G' | 'build'> | undefined, target?: DomainMix): DomainMix {
-  const w = {} as Record<DomainId, number>;
-  let sum = 0;
-  for (const d of DOMAIN_IDS) {
-    const rel = t ? versionDomainG(t, d) - t.G : 0;
-    w[d] = Math.pow(10, SYN_SHARP * rel) * Math.max(0, target?.[d] ?? 1);
-    sum += w[d];
-  }
-  const out: DomainMix = {};
-  for (const d of DOMAIN_IDS) out[d] = sum > 0 ? w[d] / sum : 1 / DOMAIN_IDS.length;
-  return out;
-}
-/** The synthetic asset a teacher's data goes to (`syn:<versionId>`; q from its G, inherits its traits). */
-export function synAssetFor(s: GameStateV2, t: ModelVersion | undefined, tokensT = 0): OwnedDataAsset {
-  const g = t?.build ? gOfBuild(t.build) : gV0(s.hidden.timeline);
-  return { id: `syn:${t?.id ?? 'start'}`, kind: 'synthetic', tokensT, mix: synMixOf(t), quality: syntheticQuality(g, gV0(s.hidden.timeline), synQualityCap(s)), day: s.time.day, teacherId: t?.id, teacherG: g, inheritsTraits: true };
-}
-/** Kept synthetic tokens (T) from `h100eDays` of generation with teacher `t`. */
-export const synTokensT = (t: ModelVersion | undefined, h100eDays: number) => (h100eDays * synTokensPerH100eDay(fptOf(t))) / 1e12;
-function generate(s: GameStateV2, t: ModelVersion | undefined, h100e: number) {
-  if (!(h100e > 0)) return;
-  const id = `syn:${t?.id ?? 'start'}`;
-  const p = s.player.dataPortfolio;
-  let a = p.assets.find((x): x is OwnedDataAsset => x.id === id && x.kind === 'synthetic');
-  const fresh = synAssetFor(s, t);
-  if (!a) p.assets.push((a = fresh));
-  const dT = synTokensT(t, h100e);
-  // Model v3 D9: new tokens carry today's quality (P10 may have raised the ceiling since the asset began, or a
-  // continual-learning stream raised the teacher's G); the asset's quality becomes the token-weighted mean [D].
-  // Unchanged while the quality is the same.
-  if (a.quality !== fresh.quality && a.tokensT + dT > 0) a.quality = (a.quality * a.tokensT + fresh.quality * dT) / (a.tokensT + dT);
-  addTo(a, dT, fresh.mix);
-}
+/** FLOP per rephrased token: the rephraser's 2*N per token read and written, at the lab's serving utilisation (prefill
+ *  for the passage it reads, decode for the rewrite; the decode utilisation rises with the serving stack, as for any
+ *  inference: models/stacks.ts decodeUtilNow). dataAssets REPHRASER_PARAMS, REPHRASE_IN_PER_OUT. */
+export const synFlopPerToken = (s: GameStateV2) => 2 * REPHRASER_PARAMS * (REPHRASE_IN_PER_OUT / U_PREFILL + 1 / decodeUtilNow(s));
+/** Rephrased tokens per H100e-day (an H100e-day = PEAK_FLOPS for a day; utilisation is in the FLOP per token). */
+export const synTokensPerH100eDay = (s: GameStateV2) => (PEAK_FLOPS * 86400) / synFlopPerToken(s);
+/** The real text's growth today (T/day): the web's growth plus the users' words kept. Licensed deliveries are one-off. */
+export const realGrowthPerDayT = (s: GameStateV2) =>
+  (webStockT(yearOfDay(s.time.day)) * Math.log(1 + PUBLIC_WEB.growth)) / 365 + usageHumanT(usageRateAt(s, s.player.dataPortfolio.usageShare)) * USAGE_WORDS_QUALITY;
+/** H100e the rephraser needs to keep the cap filled: kappa x the real text's growth, at the rephraser's cost per token.
+ *  It is small against any lab's fleet and is shown as one line on the Data panel; it takes none of the allocation. */
+export const rephraseH100e = (s: GameStateV2) => (stockCtx(s).kappa * realGrowthPerDayT(s) * 1e12) / synTokensPerH100eDay(s);
 
 // ───────────────────────────── usage data ─────────────────────────────
 
-/** Usage tokens (T/day) a deployment adds: its served output tokens (Deployment.servedTokensDay, set by the revenue system:
- *  Chat's users × their day's output, a sector product's work-hours × its output tokens per work-hour) × the channel's
- *  eligibility × the policy share. Spare compute (headroom kept on a product) serves no tokens (model v3 F6). */
+/** Consented reply tokens (T/day) a deployment yields: its served output tokens (Deployment.servedTokensDay, set by the
+ *  revenue system: Chat's users × their day's output, a sector product's work-hours × its output tokens per work-hour)
+ *  × the channel's eligibility (consumer only) × the policy share. These are the model's replies; the users' own turns
+ *  in the same conversations are USAGE_HUMAN_PER_REPLY × as many (usageAccrual). Spare compute (headroom kept on a
+ *  product) serves no tokens (model v3 F6). */
 export function usageTokensPerDay(s: GameStateV2, d: Deployment, share = s.player.dataPortfolio.usageShare): number {
   if (d.kind !== 'product' || d.status === 'withdrawn') return 0;
   return ((d.servedTokensDay ?? 0) * (USAGE_ELIGIBLE[d.channel] ?? 0) * share) / 1e12;
 }
-/** Usage tokens (T/day) all live products add at policy share `share` (today's traffic; the usage-policy preview). */
+/** Consented reply tokens (T/day) all live products yield at policy share `share` (today's traffic; the usage-policy
+ *  preview). */
 export const usageRateAt = (s: GameStateV2, share: number) => s.player.deployments.reduce((a, d) => a + usageTokensPerDay(s, d, share), 0);
-/** Daily usage data from the live products (served H100e from the revenue system's last day). */
+/** Human-written tokens (T) in conversations whose replies are `repliesT` (WildChat's 295 : 441, dataAssets). */
+export const usageHumanT = (repliesT: number) => repliesT * USAGE_HUMAN_PER_REPLY;
+/** Daily usage data from the live products: the users' turns join `usage` (real text, counted at 0.2). The replies add
+ *  nothing to the stock. */
 export function usageAccrual(s: GameStateV2) {
   const p = s.player.dataPortfolio;
-  let a = p.assets.find((x): x is OwnedDataAsset => x.kind === 'usage');
-  for (const d of s.player.deployments) {
-    const t = usageTokensPerDay(s, d);
-    if (t <= 0) continue;
-    if (!a) p.assets.push((a = { id: 'usage', kind: 'usage', tokensT: 0, mix: {}, quality: USAGE_QUALITY }));
-    addTo(a, t, USAGE_MIX[d.channel] ?? {});
-  }
+  let human = 0;
+  for (const d of s.player.deployments) human += usageHumanT(usageTokensPerDay(s, d, p.usageShare));
+  if (human > 0) addAsset(p, { id: 'usage', kind: 'usage', tokensT: human });
 }
 
 // ───────────────────────────── readouts ─────────────────────────────
 
-/** Before → after of the Blueprint's data readouts for a change to the portfolio (model v3 D2 previews, D4's view):
- *  U (T), the domain's share of the natural mix (where the stock drifts) and its specialisation on that mix (OOM), and
- *  for the lab's latest base design the unique tokens its mix can use (T), its epochs (the Data tile) and the drawn
- *  tokens' quality term in G (OOM vs the 2025 reference draw, model v3 D11: what a licence buys a base that does not
- *  repeat). */
-export interface DataDelta { domain: DomainId; u: [number, number]; share: [number, number]; s: [number, number]; uMix: [number, number]; epochs: [number, number]; qG: [number, number] }
-export function dataDelta(s: GameStateV2, change: (p: DataPortfolio) => void, domain: DomainId): DataDelta {
+/** Before → after of the data readouts for a change to the portfolio (the data actions' previews): the text stock S (T,
+ *  at today's data efficiency) and, for the lab's latest base design, its epochs over S and the effective compute it
+ *  loses to repetition (OOM, ≤ 0; 0 while its tokens fit in S). */
+export interface DataDelta { stockT: [number, number]; epochs: [number, number]; lost: [number, number] }
+export function dataDelta(s: GameStateV2, change: (p: DataPortfolio) => void): DataDelta {
   const p0 = s.player.dataPortfolio;
-  const p1: DataPortfolio = { ...p0, assets: p0.assets.map((a) => (a.kind === 'public' ? { ...a } : { ...a, mix: { ...a.mix } })), pending: [...(p0.pending ?? [])] };
+  const p1: DataPortfolio = { ...p0, assets: p0.assets.map((a) => ({ ...a })), pending: [...(p0.pending ?? [])] };
   change(p1);
-  const worth = tokenWorth(s);
-  const b = s.player.models.bases[s.player.models.bases.length - 1]?.design;
-  const params = b ? b.params : REFERENCE_BASE.params;
-  const tokens = b ? b.params * b.tpp : REFERENCE_BASE.params * REFERENCE_BASE.tpp;
-  const target = designTarget(b ?? REFERENCE_BASE);
+  const ctx = stockCtx(s);
+  const b = s.player.models.bases[s.player.models.bases.length - 1]?.design ?? REFERENCE_BASE;
+  const tokens = b.params * b.tpp;
   const read = (p: DataPortfolio) => {
-    const nat = drawData(p, tokens, NATURAL_MIX, { worth });
-    const bp = drawData(p, tokens, target, { worth });
-    return { u: portfolioU(p) / 1e12, share: pretrainMix(p)[domain] ?? 0, s: nat.sD[domain] ?? 0, uMix: bp.uMix / 1e12, epochs: bp.epochs, qG: Math.log10(fDataEff(params, tokens, bp.dQual)) };
+    const d = drawData(p, tokens, ctx);
+    return { stockT: d.stock / 1e12, epochs: d.epochs, lost: Math.log10(fDataEff(b.params, tokens, d.dEff)) };
   };
   const x = read(p0);
   const y = read(p1);
-  return { domain, u: [x.u, y.u], share: [x.share, y.share], s: [x.s, y.s], uMix: [x.uMix, y.uMix], epochs: [x.epochs, y.epochs], qG: [x.qG, y.qG] };
+  return { stockT: [x.stockT, y.stockT], epochs: [x.epochs, y.epochs], lost: [x.lost, y.lost] };
 }
-/** One line of text for a preview: "U 310.0 → 317.5T · PHYS 4.6% → 6.8% of the stock (s +0.00 → +0.25 OOM) · base epochs 0.16 → 0.16 ·
- *  data quality +0.000 → +0.004 OOM". */
-/** A data preview's before → after in player words (UB-4: domain names, re-reads, quality as ×; no OOM, no codes). */
-const DELTA_DOMAIN: Record<string, string> = { CODE: 'code', RSCH: 'AI research', REASON: 'math & reasoning', AGENCY: 'long tasks', SOCIAL: 'social & general text', MEDIA: 'media', CYBER: 'cyber', BIO: 'bio', PHYS: 'physical' };
+/** A data preview's before → after in player words (UB-4: re-reads and the share of training lost, no OOM, no codes):
+ *  "data stock 310 → 315T · a new base reads its data ×0.46 → ×0.45". */
 export function dataDeltaText(d: DataDelta): string {
   const f1 = (x: number) => (x >= 100 ? x.toFixed(0) : x >= 10 ? x.toFixed(1) : x.toFixed(2));
-  const pc = (x: number) => `${(100 * x).toFixed(1)}%`;
-  const mx = (oom: number) => `×${(10 ** oom).toFixed(3)}`;
-  return `unique tokens ${f1(d.u[0])} → ${f1(d.u[1])}T · ${DELTA_DOMAIN[d.domain] ?? d.domain} ${pc(d.share[0])} → ${pc(d.share[1])} of the stock · a new base re-reads its data ×${d.epochs[0].toFixed(2)} → ×${d.epochs[1].toFixed(2)} · data quality ${mx(d.qG[0])} → ${mx(d.qG[1])}`;
+  const lost = (oom: number) => `${(100 * (1 - 10 ** oom)).toFixed(1)}%`;
+  const rep = d.lost[0] < -1e-6 || d.lost[1] < -1e-6 ? ` · repetition costs it ${lost(d.lost[0])} → ${lost(d.lost[1])} of its training` : '';
+  return `data stock ${f1(d.stockT[0])} → ${f1(d.stockT[1])}T · a new base reads its data ×${d.epochs[0].toFixed(2)} → ×${d.epochs[1].toFixed(2)}${rep}`;
 }

@@ -175,12 +175,12 @@ export { sightCurve } from './safety/sightLimit';
 export { suitesView, suiteWorkCost, suiteWorkEffect, familyDomain, demosAvailable, type SuiteRow } from './models/suites';
 // Model v3 D6: the suites view (Models › Suites): previews of suite work on a planned post-train (output only).
 export { suitePlanEffect, suiteS2Parts, suiteWorkPreview, suitePending, lockedSuiteFamilies, unbuiltSuites, exploitFloor, type SuitePlanEffect, type SuiteWorkPreview } from './models/suitesPreview';
-// Model v3 D4: the data view (Models › Data) and the Blueprint's drawn-mix row (output-only selectors).
+// Model v3 D4: the data view (Models › Data; output-only selectors).
 export {
-  dataPortfolioView, drawByDomain, licenceForm, mixTargetOf, naturalMixView, synForm, teacherRows, usageLevels,
-  type DataPortfolioView, type DomainMixRow, type DrawDomainRow, type LicenceForm, type PendingView, type SynForm, type TeacherRow, type UsageLevelRow,
+  dataPortfolioView, licenceForm, usageLevels,
+  type DataPortfolioView, type LicenceForm, type PendingView, type UsageLevelRow,
 } from './production/dataView';
-export { REF_SHARE, type DataDelta, type DataDraw, type KindRow } from './production/data';
+export type { DataDelta, DataDraw, KindRow } from './production/data';
 // FIN2: raises with a thesis, promises, credibility, the IPO, "What we owe".
 export { whatWeOwe, COVENANT_NEAR } from './finance/owe';
 export type { Owe, OweCovenant, OweContingent, OweTranche } from './finance/owe';

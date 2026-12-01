@@ -10,26 +10,19 @@ import { optimisationPressure, postSignals } from '../safety/traits';
 import { adopted } from '../safety/common';
 import { buildEtas, buildWaitNew } from '../departments/build';
 import {
-  S2_PER_EXPLOIT, exploitFloor, expertAsset, expertAssetId, familyUnlocked, firstSuite, hardenCut, hardenedExploit, suiteExpertT, suiteOf, queuedSuiteWork,
+  S2_PER_EXPLOIT, exploitFloor, familyUnlocked, firstSuite, hardenCut, hardenedExploit, suiteOf, queuedSuiteWork,
   suiteRlWeights, suiteWorkBlock, suiteWorkCost, suiteWorkEffect, tasksOf, unbuiltSuiteFamilies, type SuiteCost, type SuiteWork,
 } from './suites';
 import type { GameStateV2, PostDesign, RLFamily } from '../types';
 
-/** The state with one piece of suite work done (shallow copies of the suites and the data portfolio); a family's first
- *  build creates its suite (RD-B03). The state itself when the work cannot be done. */
+/** The state with one piece of suite work done (a shallow copy of the suites); a family's first build creates its
+ *  suite (RD-B03). The state itself when the work cannot be done. */
 function withSuiteWork(s: GameStateV2, f: RLFamily, work: SuiteWork, demos = false): GameStateV2 {
   const x = suiteOf(s, f) ?? (work === 'build' && familyUnlocked(s, f) ? firstSuite(s, f) : undefined);
   if (!x) return s;
-  const suites = { ...(s.player.suites ?? {}), [f]: work === 'harden' ? { ...x, exploit: hardenedExploit(f, x.exploit, hardenCut(s)), hardenings: x.hardenings + 1 } : { ...x, tasks: x.tasks + tasksOf(suiteWorkCost(s, f, 'build', demos).tokensT), builds: x.builds + 1 } };
-  let assets = s.player.dataPortfolio.assets;
-  if (work === 'build') {
-    const id = expertAssetId(f);
-    const E = suiteExpertT(s, f) + suiteWorkCost(s, f, 'build', demos).tokensT;
-    assets = assets.some((a) => a.kind === 'expert' && a.id === id)
-      ? assets.map((a) => (a.kind === 'expert' && a.id === id ? { ...a, tokensT: E } : a))
-      : [...assets, expertAsset(f, E)];
-  }
-  return { ...s, player: { ...s.player, suites, dataPortfolio: { ...s.player.dataPortfolio, assets } } };
+  const add = suiteWorkCost(s, f, 'build', demos).tokensT;
+  const suites = { ...(s.player.suites ?? {}), [f]: work === 'harden' ? { ...x, exploit: hardenedExploit(f, x.exploit, hardenCut(s)), hardenings: x.hardenings + 1 } : { ...x, expertT: x.expertT + add, tasks: x.tasks + tasksOf(add), builds: x.builds + 1 } };
+  return { ...s, player: { ...s.player, suites } };
 }
 
 /** A planned post-train's suite-dependent outputs: RL gain (OOM per domain) and S2 (clamped 0–1), or why it cannot run. */

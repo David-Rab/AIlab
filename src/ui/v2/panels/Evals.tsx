@@ -99,7 +99,7 @@ function PolicyCard({ s }: { s: GameStateV2 }) {
         <span className="ev-sep" />
         {c ? (
           <Tip content={() => <TipCard title={`${D.label} evals on your AI staff's model`} rows={[
-            { label: <Term id="roleRE">Research engineers</Term>, value: `${tw(c.reTW)} team-weeks (≤ ${F.num(c.maxTeams, 1)} teams at once)` },
+            { label: <Term id="roleRE">Research engineers</Term>, value: `${tw(c.reTW)} team-weeks` },
             { label: <Term id="roleEng">Engineers</Term>, value: `${tw(c.engTW)} team-weeks` },
             { label: <Term id="h100e">Inference compute</Term>, value: `${F.count(c.h100eDays)} H100e-days` },
             { label: 'Rollouts', value: F.count(c.rollouts) },
@@ -155,7 +155,7 @@ function QueueRow({ s, t }: { s: GameStateV2; t: EvalTaskView }) {
         : [{ label: by.label, value: `their own staff · ${daysTxt(t.reDays)}` }]),
       { label: <Term id="roleEng">Engineers</Term>, value: t.engDays > 0 ? `${tw(t.engTW)} team-weeks on the build queue · ${daysTxt(t.engDays)}` : 'set up' },
       { label: <Term id="h100e">Compute</Term>, value: `${F.count((1 - t.progress) * t.h100eDays)} of ${F.count(t.h100eDays)} H100e-days left · ${daysTxt(t.computeDays)}` },
-      ...(t.by === 'self' ? [{ label: 'Research engineers on it', value: `${F.num(t.reNow, 2)} of ${F.num(t.reMax, 2)} teams it can use` }, { label: <Term id="aiDoneShare">AI share</Term>, value: F.pct(t.aiShare) }] : []),
+      ...(t.by === 'self' ? [{ label: 'Research engineers on it', value: `${F.num(t.reNow, 2)} of ${F.num(t.reMax, 2)} teams it asks for` }, { label: <Term id="aiDoneShare">AI share</Term>, value: F.pct(t.aiShare) }] : []),
       ...(() => { const j = versionById(s, t.versionId)?.evals.suiteJob; return j ? [{ label: <Term id="expectedObserved">Last evals: expected vs observed</Term>, value: `${F.pct(j.expected)} believed misbehaviour · ${F.pct(j.observed ?? 0)} in test scenarios` }] : []; })(),
     ]} footer="The slowest part sets the finish date. Staff on the Evals need go to rounds in queue order.">Work left on these evals at today&apos;s rates.</TipCard>
   );
@@ -215,7 +215,7 @@ const DEPTH_LINES: { label: ReactNode; f: (r: EvalDepthRow) => string; tip: (nam
   { label: <Term id="roleRE">Research engineers</Term>, f: (r) => tw(r.cost.reTW), tip: () => 'Research-engineer team-weeks (own evals only; outside evaluators use their own staff).' },
   { label: <Term id="roleEng">Engineers</Term>, f: (r) => tw(r.cost.engTW), tip: () => 'Engineer team-weeks to set the model up for testing (build queue).' },
   { label: <Term id="h100e">H100e-days</Term>, f: (r) => F.count(r.cost.h100eDays), tip: () => 'Compute from Research experiments; more for a model that costs more to serve.' },
-  { label: 'Takes', f: (r) => daysTxt(r.days), tip: () => 'Own evals with the research engineers on evals today (staff on one round is capped: the analysis takes time).' },
+  { label: 'Takes', f: (r) => daysTxt(r.days), tip: () => 'Days this eval takes with the research engineers on evals today; they are shared in queue order.' },
   { label: <Term id="measureBand">Range after</Term>, f: (r) => band(r.bandAfter), tip: (n, now) => `Range of ${n}'s measured capability once these evals are added (now ${band(now)}).` },
   { label: <Term id="benchmark">Benchmark range</Term>, f: (r) => `± ${r.benchSd.toFixed(1)} pt`, tip: () => 'How far your own score on a benchmark at this depth may be from the true one, two times in three (points).' },
   { label: <Term id="elicitation">Elicitation</Term>, f: (r) => `${r.elic === 0 ? '0' : F.num(r.elic, 2, true)} levels`, tip: () => 'How much higher or lower capability benchmarks read than with full evals.' },

@@ -12,9 +12,9 @@ import { measuredSd } from '../../src/engine/v2/models/benchmarks';
 import { evalDepthView, openEval } from '../../src/engine/v2/models/evals';
 import { externallyEvaluated } from '../../src/engine/v2/models/deployments';
 import { internalVersion } from '../../src/engine/v2/models/labs';
-import { runForecast, streamPeriodGain } from '../../src/engine/v2/models/runs';
+import { runForecast, streamPeriodGain, streamUsefulShare } from '../../src/engine/v2/models/runs';
 import { inPlaceRecipe } from '../../src/engine/v2/models/stacks';
-import { STREAM_POOL_SHARE } from '../../src/data/v2/runDesign';
+import { STREAM_SHARE_DEFAULT } from '../../src/data/v2/runDesign';
 import type { CostLine, GameStateV2, SystemCtx } from '../../src/engine/v2/types';
 import { FIXTURE_DIR, check, finish } from './lib';
 
@@ -182,6 +182,7 @@ const iv = internalVersion(s4)!;
   delete c.player.models.stream;
   const v = c.player.models.versions.find((x) => x.id === iv.id)!;
   const pv = pvOf(c, 'startStream', { versionId: v.id });
+  const want = Math.round(Math.min(STREAM_SHARE_DEFAULT, streamUsefulShare(c, v.id)) * 1000) / 1000;
   const gap = pv.gains.find((l) => l.unit === 'OOM')?.amount ?? NaN;
   const r0 = inPlaceRecipe(c, v);
   const e = act(c, 'startStream', { versionId: v.id });
@@ -192,7 +193,7 @@ const iv = internalVersion(s4)!;
   const left = streamPeriodGain(c, v.id).dG;
   const G0 = v.G;
   const e2 = act(c, 'stopStream');
-  check(!e && !e2 && share === STREAM_POOL_SHARE && !pv.exposure.length && !linesOf(pv).some((l) => l.currency === 'monitorability' || l.currency === 'alignment')
+  check(!e && !e2 && share === want && !pv.exposure.length && !linesOf(pv).some((l) => l.currency === 'monitorability' || l.currency === 'alignment')
     && gap > 0 && absorbed > 0 && near(-(sp.costs[0]?.amount ?? NaN), Math.round(left * 1000) / 1000, 1e-9) && !c.player.models.stream && v.G === G0
     && !linesOf(sp).some((l) => l.currency === 'monitorability'),
     'RD-B19 / RD-T03 stream: the gain line is what a period of FLOP buys, costs as charged, no invented monitorability / alignment lines; stopping keeps the version',

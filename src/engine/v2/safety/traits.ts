@@ -8,13 +8,13 @@ import { LOCKDOWN_COLLUSION_MULT, lockdownOn } from './safeguards';
 import { EDGE_BY_ID, EDGES } from '../../../data/v2/edges';
 import { TRAIT_BY_ID, TRAIT_IDS, TRAIT_ORDER, TRAIT_START } from '../../../data/v2/traits';
 import { UMODES } from '../../../data/v2/umodes';
-import { IDA_RL_SHARE, REFERENCE_BASE, RL_BUDGET, RL_FAMILIES as RL_FAMILY_DEF, RL_FAMILY_IDS, RL_FAMILY_NEEDS } from '../../../data/v2/runDesign';
+import { REFERENCE_BASE, RL_BUDGET, RL_FAMILIES as RL_FAMILY_DEF, RL_FAMILY_IDS, RL_FAMILY_NEEDS } from '../../../data/v2/runDesign';
 import { rlWeights, type FamilyMap } from '../models/effective';
 import { suiteExploitMap, suiteFamilies, suiteS2, startSuites } from '../models/suites';
 import { bestPlayerVersion, CHINA_ID, internalVersion, PLAYER_ID } from '../models/labs';
-import { designTarget, drawData, playerDraw, startPortfolio, type DataDraw } from '../production/data';
+import { drawData, playerDraw, startPortfolio, startStockCtx, type DataDraw } from '../production/data';
 import type {
-  BaseDesign, BaseModel, BeliefEvidence, DomainId, EngineSystem, GameStateV2, HiddenWorld, ModelVersion, PostDesign, RLFamily, RngLike, SignalId,
+  BaseDesign, BaseModel, BeliefEvidence, DataKind, EngineSystem, GameStateV2, HiddenWorld, ModelVersion, PostDesign, RLFamily, RngLike, SignalId,
   SystemCtx, ToolFamily, TrainingRun, TraitBelief, TraitId, TraitVector, UModeId,
 } from '../types';
 import { gOfLevel, gV0, h50Growth, h50Of, levelOfG } from '../models/capability';
@@ -348,13 +348,15 @@ export function deploymentS8(s: GameStateV2): number {
 
 // ── base runs: S5 from scale and AI-related data, S6 from synthetic data ──
 
-/** Share of each domain's tokens that are about AI systems (models, training, evals, AI discourse) [D]: research
- *  papers (ML is the largest arXiv field) 10%, code, forums and media 2%, the rest 0.5% — the reference mix gives 2.2%.
- *  Usage data (transcripts of the lab's own assistant) is about an AI by construction; a quarter of it is the model's
- *  own situation, tests and self-description [D]. Synthetic data mirrors its domains like human text. */
-export const AI_DOMAIN_FRAC: Partial<Record<DomainId, number>> = { RSCH: 0.1, CODE: 0.02, SOCIAL: 0.02, MEDIA: 0.02 };
-export const AI_DOMAIN_FRAC_REST = 0.005;
+/** Share of each source's tokens that are about AI systems (models, training, evals, AI discourse) [D]. Per domain the
+ *  old rule was: research papers (ML is the largest arXiv field) 10%, code, forums and media 2%, the rest 0.5%; the
+ *  sources' 2025 domain mixes give (computed once, T4, DATA-TRAINING §4.4): the public web (SOCIAL .45, MEDIA .12,
+ *  REASON .08, CODE .08, RSCH .07, BIO .06, AGENCY .06, CYBER .03, PHYS .05) 2.14%; the start licensed archives (SOCIAL
+ *  .35, RSCH .15, CODE .15, MEDIA .12, REASON .10, BIO .06, CYBER .03, AGENCY .02, PHYS .02) 2.855%; synthetic data from
+ *  the start model (an even spread over the nine domains) 2.0556%. Usage data (transcripts of the lab's own assistant)
+ *  is about an AI by construction; a quarter of it is the model's own situation, tests and self-description [D]. */
 export const AI_USAGE_FRAC = 0.25;
+export const AI_SOURCE_FRAC: Record<DataKind, number> = { public: 0.0214, licensed: 0.02855, synthetic: 0.185 / 9, usage: AI_USAGE_FRAC };
 /** Safety pretraining (AG15: filtering and re-labelling "about AI" documents) removes this share of the AI-related
  *  data [fit: V1's −0.15 of the reference 0.2]. */
 export const SAFETY_PRETRAIN_AI_CUT = 0.75;
@@ -369,24 +371,20 @@ export const S5_AI = 0.2;
 export const K_S5G = 0.05;
 export const G_S5_0 = 26.99 - 0.08 / K_S5G;
 /** What a base run drew: AI-related and synthetic shares of its tokens (production/data.ts drawData). */
-export interface BaseQuantities { gPre: number; draw: Pick<DataDraw, 'tokens' | 'share' | 'byKind' | 'bySynTeacher'> }
-/** AI-related share of a draw: Σ_d share_d·f_d on the non-usage tokens (the drawn domain shares stand in for theirs) +
- *  usage share × AI_USAGE_FRAC; × (1 − cut) with safety pretraining. */
+export interface BaseQuantities { gPre: number; draw: Pick<DataDraw, 'tokens' | 'byKind' | 'bySynTeacher'> }
+/** AI-related share of a draw: Σ over sources of the drawn share × AI_SOURCE_FRAC; × (1 − cut) with safety pretraining. */
 export function aiDataShare(draw: BaseQuantities['draw'], safetyPretrain = false): number {
   const T = Math.max(1, draw.tokens);
-  const usage = (draw.byKind.usage ?? 0) / T;
-  let dom = 0;
-  for (const [d, x] of Object.entries(draw.share) as [DomainId, number][]) dom += x * (AI_DOMAIN_FRAC[d] ?? AI_DOMAIN_FRAC_REST);
-  const a = dom * (1 - usage) + usage * AI_USAGE_FRAC;
+  let a = 0;
+  for (const [k, x] of Object.entries(draw.byKind) as [DataKind, number][]) a += (x / T) * AI_SOURCE_FRAC[k];
   return a * (safetyPretrain ? 1 - SAFETY_PRETRAIN_AI_CUT : 1);
 }
-export const syntheticShare = (draw: BaseQuantities['draw']) => (draw.byKind.synthetic ?? 0) / Math.max(1, draw.tokens);
-/** The reference start base's draw (B0's size on the start portfolio, balanced): its AI-related and synthetic shares. */
-let refDraw: { ai: number; syn: number } | undefined;
-export function referenceBaseShares(): { ai: number; syn: number } {
+/** The reference start base's draw (B0's size on the start portfolio): its AI-related share. */
+let refDraw: { ai: number } | undefined;
+export function referenceBaseShares(): { ai: number } {
   if (!refDraw) {
-    const d = drawData(startPortfolio(), REFERENCE_BASE.params * REFERENCE_BASE.tpp, designTarget(REFERENCE_BASE));
-    refDraw = { ai: aiDataShare(d), syn: syntheticShare(d) };
+    const d = drawData(startPortfolio(), REFERENCE_BASE.params * REFERENCE_BASE.tpp, startStockCtx());
+    refDraw = { ai: aiDataShare(d) };
   }
   return refDraw;
 }
@@ -480,11 +478,10 @@ export function runOmega(s: GameStateV2, run: Pick<TrainingRun, 'kind' | 'name' 
   const rho = runRho(s, run);
   return { growth: k * rlMovement(rho), safety: k };
 }
-/** ρ of a post/IDA run: its RL FLOP over its base's pretraining FLOP (the design's budget share when unknown). */
+/** ρ of a post run (either grader): its RL FLOP over its base's pretraining FLOP (the design's budget share when unknown). */
 export function runRho(s: GameStateV2, run: Pick<TrainingRun, 'kind' | 'name' | 'baseId' | 'flopNeeded' | 'grader'> & { post?: PostDesign }): number {
   const base = run.baseId ? s.player.models.bases.find((b) => b.id === run.baseId) : undefined;
   if (base && base.flop > 0 && run.flopNeeded > 0) return run.flopNeeded / base.flop;
-  if (run.grader === 'teacher') return IDA_RL_SHARE;
   return RL_BUDGET[run.post?.rlBudget ?? 'standard'];
 }
 
@@ -1499,15 +1496,16 @@ export function applyStreamDay(s: GameStateV2, v: ModelVersion): void {
   v.beliefs = predictBeliefs(s, v.beliefs, sgB, omDay, v.design, lineage, omDay, undefined, phB.lambda, undefined, false, env.memory, 'stream', PREDICT_SD_FLOOR * Math.sqrt(omDay / OMEGA_KIND.post), v, phB.h);
 }
 
-/** IDA cycle (P18): ω = 0.4 × (ρ/ρ_ref)^¼ on its extra RL (IDA_RL_SHARE), then misalignment compounds × 1.1 (§3.5.4
- *  run-type table). */
-export function applyIdaCycle(s: GameStateV2, v: ModelVersion, run?: Pick<TrainingRun, 'recipe'>): void {
+/** IDA cycle (P18): ω = 0.4 × (ρ/ρ_ref)^¼ on the run's RL (its own share of the base's FLOP, runRho), then misalignment
+ *  compounds × 1.1 (§3.5.4 run-type table). */
+export function applyIdaCycle(s: GameStateV2, v: ModelVersion, run: Pick<TrainingRun, 'kind' | 'name' | 'baseId' | 'flopNeeded' | 'grader' | 'recipe'>): void {
   const base = findBase(s, v.baseId);
-  const sg = postSignals(s, v.design, undefined, { rho: IDA_RL_SHARE, policy: policyOf(s, v) });
-  const env = playerEnv(s, v.traitsTrue, sg, OMEGA_KIND.ida * rlMovement(IDA_RL_SHARE), v.design, base?.lineage ?? 'L-unknown', v.uModes, v);
+  const rho = runRho(s, run);
+  const sg = postSignals(s, v.design, undefined, { rho, policy: policyOf(s, v) });
+  const env = playerEnv(s, v.traitsTrue, sg, OMEGA_KIND.ida * rlMovement(rho), v.design, base?.lineage ?? 'L-unknown', v.uModes, v);
   env.omegaSafety = OMEGA_KIND.ida;
   env.memory = runMemoryOn(s, run); // RD-B02: P07 as the IDA run froze it
-  const ih = postHack(s, v.design, undefined, { rho: IDA_RL_SHARE, policy: policyOf(s, v) });
+  const ih = postHack(s, v.design, undefined, { rho, policy: policyOf(s, v) });
   env.lh = ih.lambda; // E16
   env.hackTarget = hackTargetOf(s, ih.h); // SR-24b
   const x = stepTraits(v.traitsTrue, env);

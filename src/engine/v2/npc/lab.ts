@@ -300,7 +300,7 @@ export function labReferenceSplit(s: GameStateV2, r: RivalLab): void {
   const keep = r.core.split.safety;
   const rest = 1 - ref.safety;
   const sp = { ...ref, safety: r.core.split.safety };
-  for (const k of ['training', 'experiments', 'routine', 'frontier', 'synthetic', 'serving'] as const) sp[k] = (ref[k] / rest) * (1 - keep);
+  for (const k of ['training', 'experiments', 'routine', 'frontier', 'serving'] as const) sp[k] = (ref[k] / rest) * (1 - keep);
   r.core.split = normalizeSplit(sp);
 }
 

@@ -419,8 +419,8 @@ await nav('compute');
 ok('Compute: no allocation controls (link chip to LAB)', !(await page.$('[data-tabs=compute] [data-tab=split]')) && !(await page.$('[data-panel=compute] [data-act=setSplit]')) && !!(await page.$('[data-panel=compute] [data-ref=split]')));
 await nav('lab');
 await tabTo('board');
-ok('LAB: allocation bar with idle chip, workforce rows and Best moves', !!(await page.$('[data-test=alloc-bar] [data-seg=training]')) && !!(await page.$('[data-test=alloc-idle]')) && (await page.$$('[data-panel=lab] [data-row]')).length === 5 && !!(await page.$('[data-home=bestMoves]')));
-await check('LAB: a bar segment opens the allocation editor', '!!document.querySelector("[data-test=alloc-editor]")', () => page.click('[data-test=alloc-bar] [data-seg=training]'));
+ok('LAB: allocation bar with idle chip, workforce rows and Best moves', !!(await page.$('[data-test=alloc-bar] [data-seg=experiments]')) && !!(await page.$('[data-test=alloc-idle]')) && (await page.$$('[data-panel=lab] [data-row]')).length === 5 && !!(await page.$('[data-home=bestMoves]')));
+await check('LAB: a bar segment opens the allocation editor', '!!document.querySelector("[data-test=alloc-editor]")', () => page.click('[data-test=alloc-bar] [data-seg=experiments]'));
 await check('LAB editor: slider moves the draft', `document.querySelector('[data-test=alloc-editor]').innerText`, () => setSlider(page.locator('#ctl-split-training input[type=range]').first(), 0.6));
 await check('LAB editor: Apply sets the allocation', 'JSON.stringify(s.player.split)', () => page.click('[data-panel=lab] [data-act=setSplit]'));
 // Locks: lock Products, move Training; Products stays. The group is one row with its six lines; Safeguards' lock is disabled.
@@ -519,13 +519,8 @@ await clearTips();
 await shot('43-training-next');
 await page.hover('[data-panel=blueprint] [data-tile=data] .val');
 await tipUp();
-ok('D3 Training: the data tile reads the draw (unique tokens for this mix, quality drawn)', JSON.parse(await get(`/Unique tokens for this mix/.test(document.querySelector('.tip')?.innerText ?? '') && /Mean quality drawn/.test(document.querySelector('.tip')?.innerText ?? '')`)));
+ok('D3 Training: the data tile reads the draw in one line (uses D of S, passes, capability lost) with a tooltip', JSON.parse(await get(`/Text stock/.test(document.querySelector('.tip')?.innerText ?? '') && /Capability lost/.test(document.querySelector('.tip')?.innerText ?? '') && /uses .+ of /.test(document.querySelector('[data-tile=data] .val')?.innerText ?? '') && /capability lost/.test(document.querySelector('[data-tile=data] .sub')?.innerText ?? '')`)));
 await clearTips();
-if (await page.$eval('[data-panel=blueprint] [data-opt="data:codeMath"]', (b) => !b.classList.contains('locked')).catch(() => false)) {
-  await check('D3 Training: code & math moves the Code prediction', `document.querySelector('[data-home=runPrediction] [data-skill=CODE] .skb-ghr')?.style.cssText ?? ''`, () => page.click('[data-panel=blueprint] [data-opt="data:codeMath"]'), 200);
-  await page.click('[data-panel=blueprint] [data-opt="data:balanced"]');
-  await wait(100);
-} else ok('D3 Training: code & math is known at the start', false);
 await page.hover('[data-panel=blueprint] [data-opt="shape:dense"]');
 await tipUp();
 ok('Training: an option previews Skill · Time · Cash · Serving · risk families', JSON.parse(await get(`(() => { const t = document.querySelector('.tip')?.innerText ?? ''; return /Skill/.test(t) && /Time/.test(t) && /Serving cost/.test(t) && /Deception/.test(t); })()`)));
@@ -572,7 +567,7 @@ await tabTo('runs');
 ok('Runs (UB-B): training compute (runs, unused) links to LAB', !!(await page.$('[data-home=runShares] .dv-chip')));
 await nav('lab');
 await tabTo('board');
-ok('LAB: idle training compute shows inside the training segment (RD-A05b)', !!(await page.$('[data-test=alloc-bar] [data-seg=training] .idle')));
+ok('LAB: idle training compute shows inside the training segment (RD-A05b)', !!(await page.$('[data-test=alloc-bar] [data-seg=experiments] .idle')));
 await page.click('[data-test=alloc-idle]'); await wait(60);
 await check('Split: Auto-split switches on', 's.player.policies.autoSplit.on', () => page.click('[data-home=autoSplit] [data-act="autoSplit.toggle"]'));
 await check('Split: Auto-split switches off', 's.player.policies.autoSplit.on', () => page.click('[data-home=autoSplit] [data-act="autoSplit.toggle"]'));
@@ -593,7 +588,7 @@ await closeModals();
 // Split floors are gone: a zero training share applies (with a warning first) and running runs show as paused.
 await nav('lab');
 await tabTo('board');
-if (!(await page.$('[data-test=alloc-editor]'))) { await page.click('[data-test=alloc-bar] [data-seg=synthetic]'); await wait(60); }
+if (!(await page.$('[data-test=alloc-editor]'))) { await page.click('[data-test=alloc-bar] [data-seg=experiments]'); await wait(60); }
 await setSlider(page.locator('#ctl-split-training input[type=range]').first(), 0);
 await wait(60);
 ok('Split: zero training warns before apply', !!(await page.$('[data-test=split-warn]')));
@@ -604,7 +599,7 @@ ok('Run queue: paused, no training compute', ((await page.$eval('[data-test=run-
 // Presets are dropped (DECISIONS mockups round 1); restore the training share by hand.
 await nav('lab');
 await tabTo('board');
-if (!(await page.$('[data-test=alloc-editor]'))) { await page.click('[data-test=alloc-bar] [data-seg=synthetic]'); await wait(60); }
+if (!(await page.$('[data-test=alloc-editor]'))) { await page.click('[data-test=alloc-bar] [data-seg=experiments]'); await wait(60); }
 await setSlider(page.locator('#ctl-split-training input[type=range]').first(), 0.3);
 await page.click('[data-panel=lab] [data-act=setSplit]');
 await closeModals();
@@ -1158,7 +1153,7 @@ async function b4Check(where) {
   await page.click('[data-test=card-trained]');
   await wait(100);
   const trained = await page.$eval('[data-test=card-trained-list]', (e) => e.innerText).catch(() => '');
-  ok(`D3 ${where}: model card › Trained with shows the data specialisation (no "Research boost")`, /Data/.test(trained) && !/Research boost/i.test(mText + trained), trained.replace(/\n/g, ' ').slice(0, 160));
+  ok(`D3 ${where}: model card › Trained with lists the training (no "Research boost"; data specialisation is gone, DATA-TRAINING §4)`, trained.trim().length > 0 && !/Research boost/i.test(mText + trained), trained.replace(/\n/g, ' ').slice(0, 160));
   // Products (MK-13): the four cards (live or launch) share one row; the totals strip sits above them.
   await nav('products');
   const pr = await page.evaluate(() => {
@@ -1432,7 +1427,7 @@ async function d6Check(where, complete) {
 // Portfolio by kind with values and tooltips, the natural mix vs reference, the four data forms with cost and before →
 // after in token units (no "L" on data previews); each action changes the state as previewed; the Blueprint's mix
 // control changes the drawn shares and the specialisation.
-const D4_TERMS = ['dataPortfolio', 'uniqueTokens', 'dataQuality', 'publicWeb', 'licensedData', 'syntheticData', 'usageData', 'expertData', 'synJob', 'dataTokens', 'poolSynthetic', 'drawnMix', 'domainEpochs', 'dataSpec']; // UB-B: the terms of the rebuilt Data screen and Next run's drawn mix
+const D4_TERMS = ['dataPortfolio', 'uniqueTokens', 'publicWeb', 'licensedData', 'syntheticData', 'usageData', 'dataTokens', 'dataWall', 'hazardFilter']; // the terms of the Data panel (DATA-TRAINING §9 "keep data simple")
 const d4Seen = new Set();
 const d4Tip = async (sel) => {
   await clearTips();
@@ -1446,13 +1441,6 @@ const d4Tip = async (sel) => {
 };
 const dv = (sel) => `[data-panel=blueprint] [data-test=data-view] ${sel}`;
 const attr = (sel, a) => page.$eval(sel, (e, k) => e.getAttribute(k), a).catch(() => null);
-const deltaOf = async (what, k) => {
-  const a = await attr(dv(`[data-test=delta-${what}] [data-k=${k}]`), 'data-a');
-  const b = await attr(dv(`[data-test=delta-${what}] [data-k=${k}]`), 'data-b');
-  return a === null ? null : [Number(a), Number(b)];
-};
-const U_STATE = `(() => { const p = s.player.dataPortfolio; const p10 = s.player.tree.P10?.status === 'known'; let u = 0; for (const a of p.assets) { if (a.kind === 'expert') continue; const t = a.kind === 'public' ? Math.min(1, a.coverage) * 300 : a.tokensT; const q = a.kind === 'public' ? 1 : a.quality; u += q * t * (a.kind === 'synthetic' && p10 ? 3 : 1); } return u; })()`;
-const CODE_NAT = `(() => { const p = s.player.dataPortfolio; const w = {}; let t = 0; for (const a of p.assets) { if (a.kind === 'expert') continue; const tok = a.kind === 'public' ? Math.min(1, a.coverage) * 300 : a.tokensT; const q = a.kind === 'public' ? 1 : a.quality; const mix = a.kind === 'public' ? { SOCIAL: 0.45, MEDIA: 0.12, REASON: 0.08, CODE: 0.08, RSCH: 0.07, BIO: 0.06, AGENCY: 0.06, CYBER: 0.03, PHYS: 0.05 } : a.mix; if (!(q * tok > 0)) continue; for (const [d, v] of Object.entries(mix)) w[d] = (w[d] || 0) + q * tok * v; t += q * tok; } return (w.CODE || 0) / t; })()`;
 async function d4Check(where, act, stepOk = true) {
   const tag = where.replace(/ /g, '');
   await nav('blueprint');
@@ -1460,80 +1448,54 @@ async function d4Check(where, act, stepOk = true) {
   await clearTips();
   ok(`D4 ${where}: Training › Data opens the data view`, !!(await page.$('[data-panel=blueprint] [data-test=data-view]')));
   for (const x of await page.$$eval('[data-panel=blueprint] [data-test=data-view] [data-term]', (els) => els.map((e) => e.getAttribute('data-term')))) d4Seen.add(x);
-  // UB-B: five sources with tokens, quality and today's flow; data by domain (nine rows); the verdict tile.
+  // One headline number (the text stock), four sources with counted tokens, the data wall and the three levers' homes.
+  ok(`D4 ${where}: the text stock is one number`, /\dT/.test(await page.$eval(dv('[data-test=data-stock]'), (e) => e.textContent ?? '').catch(() => '')));
   const srcs = await page.$$eval(dv('[data-src]'), (els) => els.map((e) => ({ k: e.getAttribute('data-src'), t: e.innerText.replace(/\n/g, ' ') })));
-  ok(`D4 ${where}: five sources with tokens, quality and today's flow`, srcs.length === 5 && srcs.every((r) => /\d/.test(r.t)) && /crawled/.test(srcs[0].t) && /a day/.test(srcs.find((r) => r.k === 'synthetic')?.t ?? ''), srcs.map((r) => r.t.slice(0, 60)).join(' ; '));
-  ok(`D4 ${where}: data by domain for nine domains`, (await page.$$(dv('[data-test=data-domains] [data-dom]'))).length === 9);
+  ok(`D4 ${where}: four sources (web, licensed, users' words, rephrasings) with counted tokens`, srcs.map((r) => r.k).join(',') === 'public,licensed,usage,synthetic' && srcs.every((r) => /\d/.test(r.t)) && /automatic/.test(srcs.find((r) => r.k === 'synthetic')?.t ?? ''), srcs.map((r) => r.t.slice(0, 60)).join(' ; '));
+  ok(`D4 ${where}: no rephrasing compute line, teacher, quality or domain controls`, !(await page.$(dv('[data-test=syn-cost], [data-test=data-teacher], [data-test=data-domains], [data-test=lic-tier]'))));
+  ok(`D4 ${where}: the hazard filter lever points to the base model's Next run`, !!(await page.$(dv('[data-test=hazard-lever] [data-test=data-to-filter]'))));
   const reads = await page.$eval(dv('[data-test=data-reads] b'), (e) => e.textContent ?? '').catch(() => '');
-  if (reads) ok(`D4 ${where}: the next new base's reads per token and its verdict`, /^\d+\.\d\d$/.test(reads) && /Enough|Short/.test(await page.$eval(dv('[data-test=data-verdict]'), (e) => e.textContent ?? '').catch(() => '')), reads);
+  if (reads) ok(`D4 ${where}: the data wall shows the next base's passes, tokens against the stock and capability lost`, /^\d+\.\d\d$/.test(reads) && /Enough|Short/.test(await page.$eval(dv('[data-test=data-verdict]'), (e) => e.textContent ?? '').catch(() => '')) && /uses .+ of .+capability lost/.test(await page.$eval(dv('[data-test=data-wall-line]'), (e) => e.textContent ?? '').catch(() => '')), reads);
   const tips = {
+    stock: await d4Tip(dv('[data-test=data-stock]')),
     ...(reads ? { reads: await d4Tip(dv('[data-test=data-reads] b')) } : {}),
-    domain: await d4Tip(dv('[data-test=data-domains] [data-dom=CODE]')),
     source: await d4Tip(dv('[data-test="src-tokens.public"]')),
     perDay: await d4Tip(dv('[data-test=data-perday]')),
   };
-  const want = { reads: /Reads per token/, domain: /by source/, source: /Tokens you hold/, perDay: /New data a day/ };
+  const want = { stock: /Rephrasing is automatic and cheap/, reads: /Passes over the stock/, source: /Tokens held/, perDay: /Growth a day/ };
   const miss = Object.entries(want).filter(([k, re]) => k in tips && !re.test(tips[k])).map(([k]) => k);
-  ok(`D4 ${where}: tooltips on the verdict, data by domain, sources and new data`, miss.length === 0, miss.map((k) => `${k}: ${tips[k].slice(0, 60)}`).join(' ; '));
+  ok(`D4 ${where}: tooltips on the stock (mentions automatic rephrasing), the wall, sources and growth`, miss.length === 0, miss.map((k) => `${k}: ${tips[k].slice(0, 60)}`).join(' ; '));
   ok(`D4 ${where}: no expert-data purchase on Data (RD-T06: suite builds buy it)`, !(await page.$(dv('[data-act="data.expert"]'))));
   await clearTips();
   if (act) {
     // A day first, so the fixture's cached readouts (compute online, prodCache) are today's before the previews are read.
     if (stepOk) { await page.evaluate(() => window.ai27v2.step(1)); await closeModals(); await pause(); await nav('blueprint'); await tabTo('data'); }
-    // Licence drawer (Physical, bulk archives, 10T): a deal at the previewed cash.
+    // Licence drawer: licensed text at the previewed cash.
     await page.click(dv('[data-test=data-buy-licence]')); await wait(80);
-    ok(`D4 ${where}: Buy a licence opens the licence drawer with before → after`, !!(await page.$(dv('[data-test=licence-drawer] [data-test=delta-licence] [data-k=tokens]'))));
-    await page.click(dv('[data-test=lic-domain] [data-opt=PHYS]')); await wait(60);
+    ok(`D4 ${where}: Buy licensed text opens the licence drawer with before → after`, !!(await page.$(dv('[data-test=licence-drawer] [data-test=delta-licence] [data-k=tokens]'))));
     const c0 = JSON.parse(await get('s.player.finance.cash'));
     await check(`D4 ${where}: Buy queues a licence deal`, 's.player.dataPortfolio.pending.length', () => page.click(dv('[data-test=licence-drawer] [data-act="data.license"]')));
-    const last = JSON.parse(await get('(() => { const p = s.player.dataPortfolio.pending; const a = p[p.length - 1].asset; return { t: a.tokensT, q: a.quality, d: a.domain }; })()'));
+    const last = JSON.parse(await get('(() => { const p = s.player.dataPortfolio.pending; const a = p[p.length - 1].asset; return { t: a.tokensT }; })()'));
     const c1 = JSON.parse(await get('s.player.finance.cash'));
-    ok(`D4 ${where}: the deal is 10T of Physical bulk archives at $0.1B per T`, last.d === 'PHYS' && Math.abs(last.t - 10) < 1e-9 && Math.abs(c0 - c1 - 1) < 1e-6, `${last.t}T ${last.d} · cash ${(c0 - c1).toFixed(3)}`);
+    ok(`D4 ${where}: the deal is licensed text paid for at signing`, last.t > 0 && c0 - c1 > 0, `${last.t}T · cash ${(c0 - c1).toFixed(3)}`);
     await nav('blueprint'); await tabTo('data');
-    ok(`D4 ${where}: the deal shows as on the way`, /1 on the way|\d+ on the way/.test(await page.$eval(dv('[data-test=data-pending]'), (e) => e.textContent ?? '').catch(() => '')));
-    // Teacher: picking a model starts a year's job with it; a day of it adds its tokens; the default ends it.
-    const pick = await page.$eval(dv('[data-test=data-teacher]'), (e) => [...e.options].map((o) => o.value).filter(Boolean).pop() ?? '').catch(() => '');
-    if (pick) {
-      await check(`D4 ${where}: picking a teacher starts a generation job`, 'JSON.stringify(s.player.dataPortfolio.synJob || null)', () => page.selectOption(dv('[data-test=data-teacher]'), pick));
-      ok(`D4 ${where}: the job uses the picked teacher for a year`, JSON.parse(await get(`(() => { const j = s.player.dataPortfolio.synJob; return !!j && j.teacherId === ${JSON.stringify(pick)} && j.until - s.time.day === 365; })()`)));
-      const synT = `(s.player.dataPortfolio.assets.find((a) => a.id === 'syn:' + ${JSON.stringify(pick)}) || { tokensT: 0 }).tokensT`;
-      const t0 = JSON.parse(await get(synT));
-      // The day-900 fixture can end within days (another lab's ASI): no step there.
-      if (stepOk) await page.evaluate(() => window.ai27v2.step(1));
-      await closeModals(); await pause();
-      if (stepOk) ok(`D4 ${where}: a day of the job adds tokens from that teacher`, JSON.parse(await get(synT)) > t0);
-      await nav('blueprint'); await tabTo('data');
-      await check(`D4 ${where}: the default teacher ends the job`, 'JSON.stringify(s.player.dataPortfolio.synJob || null)', () => page.selectOption(dv('[data-test=data-teacher]'), ''));
-    }
-    // Usage policy → broad: 50% kept.
-    await check(`D4 ${where}: usage policy → broad`, 's.player.dataPortfolio.usageShare', () => page.click(dv('[data-act="data.usagePolicy.broad"]')));
+    ok(`D4 ${where}: the deal shows as on the way`, /\d+ on the way/.test(await page.$eval(dv('[data-test=data-pending]'), (e) => e.textContent ?? '').catch(() => '')));
+    // Data policy → broad: 50% kept.
+    await check(`D4 ${where}: data policy → broad`, 's.player.dataPortfolio.usageShare', () => page.click(dv('[data-act="data.usagePolicy.broad"]')));
     ok(`D4 ${where}: broad usage keeps 50%`, JSON.parse(await get('s.player.dataPortfolio.usageShare')) === 0.5);
     await shot(`d4-${tag}-data-after`);
   }
-  // Training › Next run: the Data mix row's drawn mix (L2); the mix control changes the drawn shares and the specialisation.
+  // Training › Next run: the data tile is one line (uses D of S, passes, capability lost) and links to the Data tab.
   await nav('blueprint');
   await tabTo('next');
   await page.click('[data-panel=blueprint] [data-start=new]').catch(() => {});
   await wait(120);
-  if (!(await page.$('[data-test=bp-draw]'))) await page.click('[data-test=bp-draw-open]').catch(() => {});
-  await wait(120);
-  const drawOf = () => page.$$eval('[data-panel=blueprint] [data-test=bp-draw] [data-dom]', (els) => Object.fromEntries(els.map((e) => [e.getAttribute('data-dom'), { sh: Number(e.getAttribute('data-share')), s: Number(e.getAttribute('data-s')) }])));
-  ok(`D4 ${where}: the Data mix row shows the drawn mix (9 domains) and the most-repeated domain`, Object.keys(await drawOf()).length === 9 && /\d\.\d\d/.test(await page.$eval('[data-test=bp-draw-rep]', (e) => e.textContent ?? '').catch(() => '')));
-  for (const x of await page.$$eval('[data-panel=blueprint] [data-test=bp-draw] [data-term]', (els) => els.map((e) => e.getAttribute('data-term')))) d4Seen.add(x);
-  const bTip = await d4Tip('[data-panel=blueprint] [data-test=bp-draw] [data-dom=CODE]');
-  const rTip = await d4Tip('[data-panel=blueprint] [data-test=bp-draw-rep]');
-  const pTip = await d4Tip('[data-panel=blueprint] [data-test=bp-draw-q]');
-  ok(`D4 ${where}: drawn-mix tooltips (share vs reference, specialisation and its cap; domain epochs; the preset)`, /Standard share/.test(bTip) && /Specialisation from the mix/.test(bTip) && /Re-reading/.test(rTip) && /Starts from/.test(pTip), `${bTip.slice(0, 80)} | ${rTip.slice(0, 60)}`);
+  ok(`D4 ${where}: Next run's data tile reads "uses D of S (x passes)" and capability lost`, /uses .+ of /.test(await page.$eval('[data-panel=blueprint] [data-tile=data] .val', (e) => e.textContent ?? '').catch(() => '')) && /passes/.test(await page.$eval('[data-panel=blueprint] [data-tile=data] .u', (e) => e.textContent ?? '').catch(() => '')) && !!(await page.$('[data-panel=blueprint] [data-test=bp-draw-lost]')));
+  const rTip = await d4Tip('[data-panel=blueprint] [data-tile=data] .val');
+  ok(`D4 ${where}: the data tile's tooltip names the text stock and capability lost`, /Text stock/.test(rTip) && /Capability lost/.test(rTip), rTip.slice(0, 80));
   await clearTips();
-  const bal = await drawOf();
-  if (await page.$eval('[data-panel=blueprint] [data-opt="data:codeMath"]', (b) => !b.classList.contains('locked')).catch(() => false)) {
-    await page.click('[data-panel=blueprint] [data-opt="data:codeMath"]'); await wait(150);
-    const cm = await drawOf();
-    ok(`D4 ${where}: Code & math raises CODE's drawn share and specialisation`, cm.CODE.sh > bal.CODE.sh + 0.01 && cm.CODE.s > bal.CODE.s + 0.1 && cm.SOCIAL.s < 0, `CODE ${bal.CODE.sh.toFixed(3)} → ${cm.CODE.sh.toFixed(3)}, s ${bal.CODE.s} → ${cm.CODE.s}`);
-  }
   await shot(`d4-${tag}-training-drawn`);
-  await page.click('[data-panel=blueprint] [data-opt="data:balanced"]').catch(() => {});
-  await check(`D4 ${where}: "Data ›" opens Training › Data`, `store.panel + ':' + (store.tab.blueprint || '')`, () => page.click('[data-panel=blueprint] [data-test=bp-to-data]'));
+  await check(`D4 ${where}: "data" opens Training › Data`, `store.panel + ':' + (store.tab.blueprint || '')`, () => page.click('[data-panel=blueprint] [data-test=bp-to-data]'));
   await shot(`d4-${tag}-data`);
 }
 // ── E12 (model v3): trait families with traits one level down, training pressure per run, successor pull ──

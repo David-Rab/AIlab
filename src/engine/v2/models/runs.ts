@@ -12,15 +12,19 @@
 // pool in proportion to their pool shares, and training compute no run uses flows to research experiments or data.
 import { PHI_FLOP_PER_H100E_DAY } from '../../../data/v2/calibration';
 import { PLAYER_MODEL_FAMILY } from '../../../data/v2/names';
+import { USAGE_HUMAN_PER_REPLY } from '../../../data/v2/dataAssets';
 import {
-  CONTINUE_SHARE, DISTILL_TPP, E_START, GOODPUT, IDA_RL_SHARE, MFU_RL_FACTOR, P07_LONG_TASKS_HORIZON, PARAM_RANGE, RL_BUDGET, RL_FAMILY_IDS,
-  STREAM_PERIOD_DAYS, STREAM_POOL_SHARE, STUDENT_DEFAULT, TPP_RANGE,
+  CONTINUE_SHARE, DISTILL_TPP, E_START, GOODPUT, MFU_RL_FACTOR, P07_LONG_TASKS_HORIZON, PARAM_RANGE, RL_BUDGET, RL_FAMILY_IDS,
+  STREAM_PERIOD_DAYS, STREAM_SHARE_DEFAULT, STUDENT_DEFAULT, TPP_RANGE,
 } from '../../../data/v2/runDesign';
 import { buildEtas, buildWaitNew, engScale, queueBuild, runSetupTW, runWaiting } from '../departments/build';
 import { TRAIT_IDS } from '../../../data/v2/traits';
 import { clamp } from '../../rng';
 import { decimalYear } from '../core/time';
-import { playerDraw, type DataDraw } from '../production/data';
+import { playerDraw, usageRateAt, type DataDraw } from '../production/data';
+import { FTE_HOURS_PER_YEAR, INTERNAL_TOKENS_PER_WORK_HOUR } from '../../../data/v2/workTypes';
+import { workContext } from '../departments/workfit';
+import { safetyFleet } from '../safety/agents';
 import { tcoPerH100eYear } from '../production/production';
 import { consumeRunPenalty, pendingRunPenalty } from '../safety/responses';
 import { applyBaseToLineage, applyIdaCycle, applyRunToTraits, baseSignals, postSignals, runSignals } from '../safety/traits';
@@ -59,10 +63,11 @@ export interface LaunchRunParams {
   teacherVersionId?: string;
   base?: BaseDesign;
   post?: PostDesign;
-  /** Share of the training pool (0..1). Default RUN_POOL_DEFAULT (IDA 0.3). */
+  /** Share of the training pool (0..1). Default RUN_POOL_DEFAULT. */
   poolShare?: number;
-  /** RL with the teacher (teacherVersionId) as grader: the iterated distillation & amplification cycle (P18), one more
-   *  RL budget (IDA_RL_SHARE × the base's FLOP) on the teacher at today's RL recipe (RD-T01a: TrainingRun.grader). */
+  /** A post run's grader choice. 'teacher' (teacherVersionId grades): the iterated distillation & amplification cycle
+   *  (P18), a post-training run (the design's RL budget × the base's FLOP) on the teacher at today's RL recipe
+   *  (RD-T01a: TrainingRun.grader). Absent: the standard graders. */
   grader?: 'teacher';
   /** Distillation: student active parameters (default STUDENT_DEFAULT × the teacher's). */
   studentParams?: number;
@@ -115,25 +120,27 @@ export function runStall(s: GameStateV2, r: TrainingRun): string | undefined {
   return undefined;
 }
 
-/** Share of the training pool the continual-learning stream takes (0 without a stream). */
-export const streamShare = (s: GameStateV2) => (s.player.models.stream ? STREAM_POOL_SHARE : 0);
-
 /** Runs that train today: running, set up, FLOP not yet done. */
 const trainingRuns = (s: GameStateV2) => s.player.models.runs.filter((r) => r.status === 'running' && !runWaiting(r) && r.flopDone < r.flopNeeded);
 
-/** Effective pool shares of the runs that train today (R5: proportional). Each run gets its pool share; when they ask
- *  for more than the pool left by the stream, all are scaled down by the same factor. */
+/** Pool claims today: the runs that train and the stream's ask (DATA-TRAINING §3: the stream is a claimant like a run).
+ *  When the claims sum to more than the pool, every claim (runs and stream alike) is scaled by the same factor. */
+function poolClaims(s: GameStateV2, streamAsk = streamAskShare(s)) {
+  const runs = trainingRuns(s);
+  const sum = runs.reduce((a, r) => a + r.poolShare, 0) + streamAsk;
+  return { runs, k: sum > 1 ? 1 / sum : 1 };
+}
+
+/** Effective pool shares of the runs that train today (R5: proportional). Each run gets its pool share; when the runs and
+ *  the stream ask for more than the pool, all are scaled down by the same factor. */
 export function poolAllocation(s: GameStateV2): Map<string, number> {
-  const running = trainingRuns(s);
-  const avail = 1 - streamShare(s);
-  const sum = running.reduce((a, r) => a + r.poolShare, 0);
-  const k = sum > avail ? avail / sum : 1;
-  return new Map(running.map((r) => [r.id, r.poolShare * k] as const));
+  const { runs, k } = poolClaims(s);
+  return new Map(runs.map((r) => [r.id, r.poolShare * k] as const));
 }
 
 /** Share of the training pool no run or stream uses today: it runs research experiments or data generation (R5). */
 export function idleTrainingShare(s: GameStateV2): number {
-  let used = streamShare(s);
+  let used = streamAskShare(s);
   for (const r of trainingRuns(s)) used += r.poolShare;
   return Math.max(0, 1 - used);
 }
@@ -147,9 +154,8 @@ export function lentTrainingH100e(s: GameStateV2): number {
 
 /** The share a new run asking `share` would get today, next to the runs that train now. */
 export function shareIfLaunched(s: GameStateV2, share: number): number {
-  const avail = 1 - streamShare(s);
-  const sum = trainingRuns(s).reduce((a, r) => a + r.poolShare, 0) + share;
-  return sum > avail ? (share * avail) / sum : share;
+  const sum = trainingRuns(s).reduce((a, r) => a + r.poolShare, 0) + streamAskShare(s) + share;
+  return sum > 1 ? share / sum : share;
 }
 
 /** Days until a running run finishes at today's pool and its actual share (run queue ETA): the wait for its setup,
@@ -184,13 +190,11 @@ export interface BaseLimits {
   wallDays: number;
   /** Ideas likely adopted while it trains, which the base will not embody (count and OOM at the recent rate). */
   behind: { ideas: number; oom: number };
-  /** Unique tokens this mix can use (the draw's uMix), epochs of the most-repeated slice and the effective-compute
-   *  factor of the repetition (≤ 1); the effective-compute factor of the drawn tokens' quality vs the 2025 reference draw
-   *  (model v3 D11; > 1 better, < 1 worse); the draw itself and the base's domain specialisation (data mix + curation, OOM). */
-  tokensUnique: number;
+  /** The text stock S (tokens), epochs over it and the effective-compute factor of the repetition (≤ 1); the draw
+   *  itself and the base's domain offsets (its hazard filter, OOM). */
+  stock: number;
   epochs: number;
   fData: number;
-  fQual: number;
   draw: DataDraw;
   sD: Off;
   /** Serving FLOP per token (2·N_active). */
@@ -229,27 +233,24 @@ export function playerRlWeights(s: GameStateV2, focus: PostDesign['rlFocus']): F
  *  RD-E01a, included) and the data it draws from the portfolio. */
 export type BaseFreeze = { pre: number; draw: DataDraw };
 const baseFreezeNow = (s: GameStateV2, d: BaseDesign): BaseFreeze => ({ pre: ePreAt(s, flopOfDesign(d)), draw: playerDraw(s, d) });
-/** A base's pretraining G for the player: recipe E_START + the frozen pretraining stack, the frozen draw (model v3 D3:
- *  repetition per slice → f_data; the drawn mix → s_d,data, plus the curation's domain offsets). `fz`
+/** A base's pretraining G for the player: recipe E_START + the frozen pretraining stack, the frozen draw (repetition of
+ *  its tokens against the text stock → f_data) and the design's effects (baseEffect: safety pretraining, the hazard
+ *  filter's domain offsets). `fz`
  *  defaults to a launch today (plan); completion passes the run's snapshot (RD-B02). */
 function baseG(s: GameStateV2, d: BaseDesign, fz: BaseFreeze = baseFreezeNow(s, d)): BaseGOut {
   return baseGOf(d, fz);
 }
-export type BaseGOut = { parts: GPreParts; flop: number; tokens: number; epochs: number; fD: number; fQ: number; U: number; sD: Off; draw: DataDraw };
-/** baseG on an explicit launch freeze (pure: the design and the frozen inputs only). RD-X03: a rival's base goes through
- *  this same function on its reference design and reference draw (actors/rivalModel.ts rivalBaseG). */
+export type BaseGOut = { parts: GPreParts; flop: number; tokens: number; epochs: number; fD: number; stock: number; sD: Off; draw: DataDraw };
+/** baseG on an explicit launch freeze (pure: the design and the frozen inputs only). */
 export function baseGOf(d: BaseDesign, fz: BaseFreeze): BaseGOut {
   const be = baseEffect(d);
   const tokens = d.params * d.tpp;
   const flop = flopOfDesign(d);
   const draw = fz.draw;
-  // Model v3 D11: the data term is the Besiroglu fraction of D_eff (quality × repetition) vs D, split for the readouts
-  // into quality (D_qual = Σ q·D ÷ Q_REF, no repetition) and repetition (the rest, ≤ 1); the two parts sum exactly.
-  const fAll = fDataEff(d.params, tokens, draw.dEff);
-  const fQ = fDataEff(d.params, tokens, draw.dQual);
-  const fD = Math.min(1, fAll / fQ);
-  const parts = gPreOf({ flop, tpp: d.tpp, recipe: E_START + fz.pre, shape: d.shape, fData: fD, fQual: fQ, designDg: be.dg });
-  return { parts, flop, tokens, epochs: draw.epochs, fD, fQ, U: draw.uMix, sD: { ...draw.sD }, draw };
+  // The only data term (DATA-TRAINING §4.1): the Besiroglu fraction of D_eff (Muennighoff of D against the stock) vs D.
+  const fD = fDataEff(d.params, tokens, draw.dEff);
+  const parts = gPreOf({ flop, tpp: d.tpp, recipe: E_START + fz.pre, shape: d.shape, fData: fD, designDg: be.dg });
+  return { parts, flop, tokens, epochs: draw.epochs, fD, stock: draw.stock, sD: { ...be.dgD }, draw };
 }
 
 /** The RL recipe a post-training run launched today freezes: the RL stack's efficiency and ceiling, and (model v3 D5)
@@ -273,8 +274,8 @@ export function recipeAtLaunch(s: GameStateV2, run: Pick<TrainingRun, 'kind' | '
   return {}; // a student learns from its teacher's outputs: nothing to freeze
 }
 /** A continue run's data at launch (RD-T02, TRN-07): its added tokens (added FLOP ÷ 6·N_active) drawn from the portfolio
- *  on top of the parent's, with the parent's mix, through the same draw as a new base. The draw is cumulative (each
- *  slice's epochs count the parent's use too); `prevDEff` is the parent's tokens alone on the same portfolio. */
+ *  on top of the parent's, through the same draw as a new base. The draw is cumulative (its epochs count the parent's
+ *  use too); `prevDEff` is the parent's tokens alone on the same portfolio. */
 export function continueDrawNow(s: GameStateV2, parent: BaseModel, addFlop: number): { draw: DataDraw; prevDEff: number } {
   const add = Math.max(0, addFlop) / (6 * parent.params);
   return { draw: playerDraw(s, parent.design, parent.tokens + add), prevDEff: playerDraw(s, parent.design, parent.tokens).dEff };
@@ -288,7 +289,7 @@ export function fillRecipe(s: GameStateV2, run: TrainingRun): void {
 /** RL weights of a run on the suites it froze (their families), else on the lab's suites today. */
 const recipeWeights = (s: GameStateV2, focus: PostDesign['rlFocus'], rec: RlRecipe) =>
   rec.fid ? rlWeights(focus, RL_FAMILY_IDS.filter((f) => rec.fid![f] !== undefined)) : playerRlWeights(s, focus);
-/** Domain effects of adopted ideas (OOM, model v3 V2) added to a build's domain specialisation. */
+/** Domain effects of adopted ideas (OOM, model v3 V2) added to a build's domain offsets (the base's hazard filter). */
 function withDomainG(domainG: Partial<Record<DomainId, number>>, sD: Off): DomainMap {
   const out: DomainMap = { ...sD };
   for (const [d, v] of Object.entries(domainG) as [DomainId, number][]) out[d] = (out[d] ?? 0) + v;
@@ -566,7 +567,7 @@ interface Pretrained {
   sD: Off;
   fpt: number;
   monitorability: number;
-  /** Continued base (RD-T02): epochs of the most-repeated slice of the cumulative draw and the added part's data factor. */
+  /** Continued base (RD-T02): epochs of the cumulative draw over the stock and the added part's data factor. */
   epochs?: number;
   fAdd?: number;
   /** New base: its design's signals and pretraining parts (readouts). */
@@ -591,8 +592,8 @@ function pretrain(s: GameStateV2, src: PretrainSource, rec?: RunRecipe): Pretrai
   }
   if (src.from === 'continue') {
     // Effective compute adds (continueGPre): only the added part embodies the pretraining stack at the new size.
-    // RD-T02: the added tokens come from the portfolio (the launch snapshot's cumulative draw), so their repetition and
-    // quality scale the added part's effective compute (a snapshot without prevDEff, a hand-built run: reference data).
+    // RD-T02: the added tokens come from the portfolio (the launch snapshot's cumulative draw), so their repetition
+    // scales the added part's effective compute (a snapshot without prevDEff, a hand-built run: no repetition).
     const b = src.parent;
     const flop = b.flop + src.addFlop;
     const addTokens = src.addFlop / (6 * b.params);
@@ -624,8 +625,8 @@ function pretrain(s: GameStateV2, src: PretrainSource, rec?: RunRecipe): Pretrai
 type RlStart = { on: 'base'; base: BaseModel } | { on: 'version'; base: BaseModel; version: ModelVersion };
 const rlStartOf = (base: BaseModel, grader: TrainingRun['grader'], teacher: ModelVersion | undefined): RlStart | undefined =>
   grader === 'teacher' ? (teacher ? { on: 'version', base, version: teacher } : undefined) : { on: 'base', base };
-/** RL FLOP of a run: a share of its base's pretraining FLOP (the design's budget; IDA_RL_SHARE with the teacher grading). */
-const rlFlopOf = (base: BaseModel, d: PostDesign, grader: TrainingRun['grader']) => (grader === 'teacher' ? IDA_RL_SHARE : RL_BUDGET[d.rlBudget]) * base.flop;
+/** RL FLOP of a run: the design's budget × its base's pretraining FLOP (the same with either grader). */
+const rlFlopOf = (base: BaseModel, d: PostDesign) => RL_BUDGET[d.rlBudget] * base.flop;
 
 /** The RL act: `extra` RL FLOP on the start at the frozen recipe `rec` (no penalty here). The gain comes from the RL
  *  curve on the start's base FLOP; RL on a version adds to its RL FLOP and keeps the better of its recipe and today's
@@ -666,7 +667,7 @@ function planPretrain(s: GameStateV2, p: LaunchRunParams, rate: number): ActPlan
   let reason: string | undefined;
   if (src.from === 'design') {
     const d = src.design;
-    reason = optionLocked(s, 'shape', d.shape) ?? optionLocked(s, 'data', d.data) ?? (d.curation.hazard ? optionLocked(s, 'curation', 'hazard') : undefined)
+    reason = optionLocked(s, 'shape', d.shape) ?? (d.curation.hazard ? optionLocked(s, 'curation', 'hazard') : undefined)
       ?? (d.curation.safetyPretrain ? optionLocked(s, 'curation', 'safetyPretrain') : undefined);
     if (!(d.params >= PARAM_RANGE[0] && d.params <= PARAM_RANGE[1])) reason = 'Active parameters out of range';
     if (!(d.tpp >= TPP_RANGE[0] && d.tpp <= TPP_RANGE[1])) reason = 'Tokens per parameter out of range';
@@ -679,7 +680,7 @@ function planPretrain(s: GameStateV2, p: LaunchRunParams, rate: number): ActPlan
     const wallDays = setupDays + Math.ceil(daysFor(pre.flopNeeded, rate));
     const best = Math.max(-Infinity, ...s.player.models.bases.map((b) => b.gPre));
     limits = {
-      params: pre.params, tpp: src.design.tpp, tokens: bg.tokens, wallDays, behind: adoptedDuring(s, wallDays), tokensUnique: bg.U, epochs: bg.epochs, fData: bg.fD, fQual: bg.fQ, draw: bg.draw, sD: bg.sD,
+      params: pre.params, tpp: src.design.tpp, tokens: bg.tokens, wallDays, behind: adoptedDuring(s, wallDays), stock: bg.stock, epochs: bg.epochs, fData: bg.fD, draw: bg.draw, sD: bg.sD,
       servingFlop: servingFlop(pre.params), computeCost: flopCost(s, pre.flopNeeded), gPre: bg.parts,
       gGain: Number.isFinite(best) ? bg.parts.total - best : 0,
     };
@@ -692,15 +693,23 @@ function planPretrain(s: GameStateV2, p: LaunchRunParams, rate: number): ActPlan
   };
 }
 
+/** An RL run's start (rlStartOf) with the amplify rules: a teacher-graded run needs P18 and a full model to start from
+ *  (MODEL-NAMING §5: a distilled student is not amplified). Returns the start or the reason it can't run. */
+function rlStartChecked(s: GameStateV2, base: BaseModel, p: LaunchRunParams): NonNullable<ReturnType<typeof rlStartOf>> | string {
+  const start = rlStartOf(base, p.grader, versionById(s, p.teacherVersionId));
+  if (!start) return 'Pick a version to amplify';
+  if (p.grader === 'teacher' && !adopted(s, 'P18')) return 'Needs the discovery Iterated distillation & amplification';
+  if (start.on === 'version' && start.version.variant === 'mini') return 'Amplify needs a full model, not a distilled student';
+  return start;
+}
+
 function planRl(s: GameStateV2, p: LaunchRunParams): ActPlan | string {
   const base = p.baseId ? s.player.models.bases.find((b) => b.id === p.baseId) : undefined;
   if (!base) return 'Pick a base';
   const d = p.post;
   if (!d) return 'No design';
-  const start = rlStartOf(base, p.grader, versionById(s, p.teacherVersionId));
-  if (!start) return 'Pick a version to amplify';
-  // MODEL-NAMING §5: amplify works on a full model; a distilled student is not amplified.
-  if (start.on === 'version' && start.version.variant === 'mini') return 'Amplify needs a full model, not a distilled student';
+  const start = rlStartChecked(s, base, p);
+  if (typeof start === 'string') return start;
   // Model v3 D5: a family with no environment suite cannot be focused (checked first: no environments, no RL).
   let reason: string | undefined;
   if (d.rlFocus !== 'broad') for (const f of d.rlFocus) if (!suiteOf(s, f)) reason ??= `No ${RL_FAMILY_LABEL[f]} environment suite yet`;
@@ -709,7 +718,7 @@ function planRl(s: GameStateV2, p: LaunchRunParams): ActPlan | string {
   if (d.cot === 'latent' && base.design.shape !== 'latent') reason = 'Latent CoT needs a latent base';
   if (base.design.shape === 'latent' && d.cot !== 'latent') reason = 'A latent base forces latent CoT';
   if (d.rlFocus !== 'broad' && d.rlFocus.length > 2) reason = 'Pick at most 2 environment families';
-  const flopNeeded = rlFlopOf(base, d, p.grader);
+  const flopNeeded = rlFlopOf(base, d);
   const build = rlBuild(s, start, d, postRecipeNow(s), flopNeeded);
   const rl = rlGains(build.flopPre, build.rlFlop, build.rlW, build.eRL, build.aRL ?? 0, build.rlFid);
   // Model v3 D5: no per-run grader cash any more; the suites are assets (built and hardened on the build queue).
@@ -722,14 +731,14 @@ function planRl(s: GameStateV2, p: LaunchRunParams): ActPlan | string {
 /** Plan (and validate) a run without launching it: FLOP, wall time, cash, G and the run-card prediction. */
 export function planRun(s: GameStateV2, p: LaunchRunParams): RunPlan {
   const w = s.hidden.timeline;
-  const poolShare = clamp(p.poolShare ?? (p.grader === 'teacher' ? 0.3 : RUN_POOL_DEFAULT[p.kind]), POOL_SHARE_RANGE[0], POOL_SHARE_RANGE[1]);
+  const poolShare = clamp(p.poolShare ?? RUN_POOL_DEFAULT[p.kind], POOL_SHARE_RANGE[0], POOL_SHARE_RANGE[1]);
   const effShare = shareIfLaunched(s, poolShare);
   const rate = Math.max(1, runFlopPerShareDay(s, { kind: p.kind }) * effShare);
   const a = runAct(p.kind) === 'pretrain' ? planPretrain(s, p, rate) : planRl(s, p);
   if (typeof a === 'string') return failPlan(a);
   const { flopNeeded, cash, build, limits } = a;
   let reason = a.reason;
-  const setupTW = runSetupTW(p.kind, engScale(flopNeeded), p.grader === 'teacher');
+  const setupTW = runSetupTW(p.kind, engScale(flopNeeded));
   const setupDays = buildWaitNew(s, setupTW, 'runSetup');
   const etaDays = limits ? limits.wallDays : setupDays + Math.ceil(daysFor(flopNeeded, rate));
   if (cash > s.player.finance.cash) reason ??= 'Not enough cash';
@@ -985,9 +994,60 @@ export const runsSystem: EngineSystem = {
 // today's pretraining recipe, continueGPre) followed by an RL refresh (the RL act on the version: the period's RL FLOP,
 // only the added part at today's RL recipe and suites). No recipe is re-applied for free: 0 FLOP adds nothing.
 
-/** Pool FLOP the stream delivers per day (before its pretraining / RL split): STREAM_POOL_SHARE of the training pool ×
- *  goodput × the run operations served (RD-B09). */
-export const streamFlopPerDay = (s: GameStateV2) => STREAM_POOL_SHARE * trainingFlopPerDay(s) * goodputOf(s) * runOpsServed(s);
+/** Pool FLOP per day after goodput and the run operations served (RD-B09): what a pool share of 1 delivers to the stream. */
+const streamPoolFlopPerDay = (s: GameStateV2) => trainingFlopPerDay(s) * goodputOf(s) * runOpsServed(s);
+
+/** The lab's own AI staff work today, in work-hours per day (internal agents: capability slots and the safety fleet; an AI
+ *  FTE is FTE_HOURS_PER_YEAR work-hours a year). */
+export function aiStaffWorkHoursPerDay(s: GameStateV2): number {
+  const w = workContext(s).slots;
+  return ((w.SWE.aiFte + w.EXP.aiFte + w.IDEAS.aiFte + safetyFleet(s).aiFte) * FTE_HOURS_PER_YEAR) / 365;
+}
+
+/** Fresh tokens per day the stream can learn from (D4): consumer conversations the data policy allows, both sides of
+ *  them (production/data.ts usageRateAt = the replies, trillions a day; the users' turns are USAGE_HUMAN_PER_REPLY as
+ *  many; raw, not the stock's 0.2: continual learning reads every token it gets) plus the lab's own AI staff work
+ *  (internal agent trajectories, output tokens per work-hour). No stock is drawn: these tokens are new. */
+export const freshTokensPerDay = (s: GameStateV2) =>
+  usageRateAt(s, s.player.dataPortfolio.usageShare) * 1e12 * (1 + USAGE_HUMAN_PER_REPLY) + aiStaffWorkHoursPerDay(s) * INTERNAL_TOKENS_PER_WORK_HOUR.output;
+
+/** The stream's RL : pretraining split q = ρ/(1+ρ), ρ = the version's RL FLOP over its pretraining FLOP. */
+const streamRlShare = (b: VersionBuild) => {
+  const rho = Math.max(0, b.rlFlop) / Math.max(1, b.flopPre);
+  return rho / (1 + rho);
+};
+
+/** Pool FLOP per day the stream can use on version `v`: 6 · N_active · fresh tokens per day ÷ (1 − q), so its pretraining
+ *  part is at most 6·N_active·fresh (learning without new data only repeats). */
+export function streamCapFlopPerDay(s: GameStateV2, v: ModelVersion): number {
+  const base = s.player.models.bases.find((x) => x.id === v.baseId);
+  const nActive = base?.params ?? v.fpt / 2;
+  return (6 * nActive * freshTokensPerDay(s)) / Math.max(1e-9, 1 - streamRlShare(v.build ?? fallbackBuild(v)));
+}
+
+/** The stream's useful cap as a share of the training pool today (capFlopPerDay ÷ pool FLOP after goodput and ops). */
+export function streamUsefulShare(s: GameStateV2, versionId: string): number {
+  const v = versionById(s, versionId);
+  const pool = streamPoolFlopPerDay(s);
+  if (!v) return 0;
+  return pool > 0 ? streamCapFlopPerDay(s, v) / pool : 1;
+}
+
+/** The share the player set on the stream (0 without one). */
+export const streamSetShare = (s: GameStateV2) => (s.player.models.stream ? s.player.models.stream.poolShare ?? STREAM_SHARE_DEFAULT : 0);
+
+/** What the stream asks of the pool today: its share, at most what it can use (0 without a stream). */
+export function streamAskShare(s: GameStateV2): number {
+  const st = s.player.models.stream;
+  return st ? Math.min(streamSetShare(s), streamUsefulShare(s, st.versionId)) : 0;
+}
+
+/** The share the stream actually gets today (scaled with the runs when the pool is over-asked; 0 without a stream). */
+export const streamShare = (s: GameStateV2) => streamAskShare(s) * poolClaims(s).k;
+
+/** Pool FLOP the stream delivers per day (before its pretraining / RL split): its pool share × the pool after goodput
+ *  and the run operations served (RD-B09). */
+export const streamFlopPerDay = (s: GameStateV2) => streamShare(s) * streamPoolFlopPerDay(s);
 
 /** The period's pool FLOP split between the acts as the version's own pretraining : RL FLOP [D: the stream keeps the
  *  version's mix]; the RL part runs at MFU_RL_FACTOR (its rollouts are inference), as an RL run does. */
@@ -1025,14 +1085,11 @@ export function streamPeriodBuild(s: GameStateV2, v: ModelVersion, poolFlop: num
   let nb: VersionBuild = b;
   const base = s.player.models.bases.find((x) => x.id === v.baseId);
   if (base && pre > 0) {
-    // The pretraining act's continue source on the version's weights: tokens drawn with the base's mix, cumulative on
-    // what the base and earlier stream periods used (RD-T02's draw), the added part at today's recipe at the new FLOP.
-    const prevTok = base.tokens + (b.addTokens ?? 0);
+    // The pretraining act's continue source on the version's weights: fresh tokens (usage and the lab's own agents), no
+    // draw from the stock (data factor 1), the added part at today's recipe at the new FLOP.
     const add = pre / (6 * base.params);
-    const tot = playerDraw(s, base.design, prevTok + add);
-    const fAdd = continueFData(base.params, prevTok, add, tot.dEff, playerDraw(s, base.design, prevTok).dEff);
     const flopPre = b.flopPre + pre;
-    nb = { ...b, gPre: continueGPre(b.gPre, pre, E_START + ePreAt(s, flopPre), base.design.shape, fAdd), flopPre, addTokens: prevTok + add - base.tokens };
+    nb = { ...b, gPre: continueGPre(b.gPre, pre, E_START + ePreAt(s, flopPre), base.design.shape, 1), flopPre, addTokens: (b.addTokens ?? 0) + add };
   }
   return rlAddOnVersion(s, nb, rl);
 }
@@ -1058,7 +1115,13 @@ function applyStreamPeriod(s: GameStateV2, v: ModelVersion, poolFlop: number) {
 export function streamPeriodGain(s: GameStateV2, versionId: string): { dG: number; flop: number } {
   const v = versionById(s, versionId);
   if (!v) return { dG: 0, flop: 0 };
-  const flop = streamFlopPerDay(s) * STREAM_PERIOD_DAYS;
+  // A stream not yet started is priced at its default share, next to the runs that train today.
+  const st = s.player.models.stream;
+  const share = st?.versionId === versionId ? streamShare(s) : (() => {
+    const ask = Math.min(STREAM_SHARE_DEFAULT, streamUsefulShare(s, versionId));
+    return ask * poolClaims(s, ask).k;
+  })();
+  const flop = share * streamPoolFlopPerDay(s) * STREAM_PERIOD_DAYS;
   const nb = streamPeriodBuild(s, structuredClone(v), flop);
   return { dG: Math.max(0, gOfBuild(nb) - Math.max(v.G, gOfBuild(v.build ?? fallbackBuild(v)))), flop };
 }
@@ -1087,7 +1150,7 @@ export function startStream(s: GameStateV2, versionId: string, day: Day = s.time
   if (!adopted(s, 'P08')) return 'Needs the discovery Continual learning';
   const v = versionById(s, versionId);
   if (!v || v.variant !== 'full') return 'Pick a full version';
-  s.player.models.stream = { versionId, startedDay: day, lastAuditDay: day, periodDay: day, flop: 0 };
+  s.player.models.stream = { versionId, startedDay: day, lastAuditDay: day, periodDay: day, flop: 0, poolShare: STREAM_SHARE_DEFAULT };
   return undefined;
 }
 

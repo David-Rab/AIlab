@@ -22,7 +22,7 @@ import type { GameStateV2 } from '../types';
 // 132: hours, one store of business AI work per market × seller × tier (design/MARKET-V4.md "Demand", task S):
 // SectorState.work replaces SectorState.cohorts and the business customer stocks; fx.chatShare replaces fx.cust.
 // 133: pt-t10, weekly history of the money: series.profit, series.net and each product's hist (revenue, profit, volume).
-export const SCHEMA_REV = 133;
+export const SCHEMA_REV = 134;
 /** The oldest save that loads: a save below it is refused. */
 export const MIN_SCHEMA_REV = SCHEMA_REV;
 /** What the player is told when a save is older than MIN_SCHEMA_REV. */

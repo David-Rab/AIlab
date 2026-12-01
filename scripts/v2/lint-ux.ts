@@ -72,7 +72,7 @@ const REQUIRED = [
   'researchLine', 'lineHealth', 'diminishingReturns', 'projectQueue', 'autoAssign', 'diffusion',
   'blueprint', 'effCompute', 'baseRun', 'postTrain', 'distillRun', 'continueRun', 'flop', 'wallTime', 'behindAtFinish', 'staleness', 'dataWall', 'goodput', 'activeParams', 'tokensPerParam', 'servingFlop', 'gGain', 'distillGap', 'graders',
   'faultTolerant', 'buildQueue', 'teamWeek', 'poolShare', 'idleCompute', 'moe', 'neuralese', 'nativeMultimodal', 'hazardFilter', 'safetyPretrain',
-  'rlFocus', 'hardenedGraders', 'cot', 'constitution', 'inoculation', 'honestyTraining', 'antiScheming', 'riskFamily', 'dataSpec', 'evals', 'autoEvaluate',
+  'rlFocus', 'hardenedGraders', 'cot', 'constitution', 'inoculation', 'honestyTraining', 'antiScheming', 'riskFamily', 'evals', 'autoEvaluate',
   'product', 'segmentShare', 'bestRivalProduct', 'bindingCause', 'priceTier', 'safeguards', 'certification',
   'feature', 'releaseClearance', 'freeTier', 'autoServing', 'servingCut', 'upgradePolicy', 'timeHorizon', 'agentTasks', 'runCost', 'revPerH100e',
   'agentPackage', 'agentMonitor', 'monitor', 'catchRate', 'agentCopies', 'agentBudget', 'autoSplit', 'aiShareWork', 'researchTaste', 'trustedToAI', 'unseen',
@@ -92,8 +92,8 @@ const REQUIRED = [
   'useHourCost', 'teamsWantedAuto',
   // model v3 D5/D6: RL environment suites (Models › Suites).
   'envSuite', 'suiteFidelity', 'suiteExploit', 'expertData', 'suiteBuild', 'suiteHarden', 'suiteRlShare', 'rewardHackPressure', 'plannedRun',
-  // model v3 D4: the data view (Models › Data) and the Blueprint's drawn mix.
-  'dataPortfolio', 'uniqueTokens', 'dataQuality', 'publicWeb', 'licensedData', 'licenceTier', 'syntheticData', 'teacherYield', 'naturalMix', 'refShare', 'drawnMix', 'domainEpochs', 'usageData', 'synJob', 'dataLicence', 'dataSpec',
+  // model v3 D4: the data view (Models › Data).
+  'dataPortfolio', 'uniqueTokens', 'publicWeb', 'licensedData', 'syntheticData', 'pendingData', 'usageData', 'dataLicence',
   // model v3 E12: trait families and meanings, training pressure per run, successor pull.
   'traitBehaviour', 'traitAwareness', 'traitDisposition', 'traitProtective', 'trainingPressure', 'traitMovement', 'successorPull', 'aiRdShare', 'rdOversight',
   // model v3 D8: evaluations (Models › Evals).

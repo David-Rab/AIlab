@@ -15,13 +15,13 @@ export type { ResponseCurves } from '../production/readout';
 export { allocOf, SPLIT_LABEL } from '../departments/split';
 export { alignmentEvalView, testGapView, type AlignmentEvalRow, type TestGapView } from '../safety/alignmentEvals';
 // WS1 model / department selectors and helpers for the UI (visible data only).
-export { adoptedDuring, idleTrainingShare, lentTrainingH100e, planRun, poolAllocation, POOL_SHARE_RANGE, RUN_POOL_DEFAULT, runEtaDays, runStall, serveTechMult, shareIfLaunched, streamShare, trainingFlopPerDay } from '../models/runs';
+export { adoptedDuring, idleTrainingShare, lentTrainingH100e, planRun, poolAllocation, POOL_SHARE_RANGE, RUN_POOL_DEFAULT, runEtaDays, runStall, serveTechMult, shareIfLaunched, streamAskShare, streamCapFlopPerDay, streamPeriodGain, streamSetShare, streamShare, streamUsefulShare, trainingFlopPerDay } from '../models/runs';
 export type { BaseLimits } from '../models/runs';
 export { buildEtas, buildPerDay, buildRates, buildWaitNew, featureInUse, featureUpkeepTW, LAUNCH_TW, pendingLaunch, productUpkeepTW, runSetupTW, runWaiting, upkeepLines, upkeepSplit, UPKEEP } from '../departments/build';
 export type { UpkeepLine } from '../departments/build';
 export { CERT_CASH, CERT_DAYS, CERT_FRICTION_CUT, CERT_SECTORS, needsCert } from '../../../data/v2/tools';
 export { certHarnesses, certifiedHere, harnessesCertifying } from '../models/certs';
-export { PARAM_RANGE, PARAM_SNAPS, REF_TPP, RL_BUDGET, STREAM_POOL_SHARE, STUDENT_DEFAULT, TPP_RANGE, TPP_SNAPS } from '../../../data/v2/runDesign';
+export { PARAM_RANGE, PARAM_SNAPS, REF_TPP, RL_BUDGET, STREAM_PERIOD_DAYS, STREAM_SHARE_DEFAULT, STUDENT_DEFAULT, TPP_RANGE, TPP_SNAPS } from '../../../data/v2/runDesign';
 export { fOver, flopOfDesign, paramsForFlop, servingFlop, tppLabel } from '../models/effective';
 export { goodputOf, paramsOfVersion, runFlopPerShareDay } from '../models/runs';
 export type { LaunchRunParams, RunPlan } from '../models/runs';

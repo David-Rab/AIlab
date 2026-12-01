@@ -202,10 +202,11 @@ export const CHIP_HOURS_PER_YEAR = 8766;
 /** Research-engineer team-equivalents that make one unit of experiment labour (ℓ = 1): a fixed unit of measure, set
  *  equal to one full project's base need (data/v2/research.ts RE_FULL_PROJECT) [D]. */
 export const RE_LABOUR_UNIT = 2;
-/** The leader lab's day-0 experiment share of its compute: SHARE_REF's 2025.5 row (35% since the split fix: Epoch's other
- *  R&D ~66% of OpenAI's 2024 spend, the AIFM's experiment_H100e 56% with synthetic data; it was AI 2027's narrow 5%) [R:
+/** The leader lab's day-0 experiment share of its compute: SHARE_REF's 2025.5 row (56%: Epoch's other R&D ~66% of OpenAI's
+ *  2024 spend, the AIFM's experiment_H100e 56% with synthetic data, folded in with DATA-TRAINING §9; 35% before, AI 2027's
+ *  narrow 5% before that) [R:
  *  Epoch AI openai-compute-spend, AIFM input_data.csv; design/bal/EXPCOMPUTE.md]. */
-export const DAY0_EXPERIMENT_SHARE = 0.35;
+export const DAY0_EXPERIMENT_SHARE = 0.56;
 /** Experiment FLOP per day that makes one unit of experiment compute (c = 1): the leader lab's day-0 experiment FLOP per
  *  RE_LABOUR_UNIT of its research engineers on experiments and tuning (1e6 H100e × DAY0_EXPERIMENT_SHARE × 3.46e19
  *  FLOP/H100e-day over 11 teams × 88% ÷ 2) [D, fixed physical unit: never the calendar]. Moves with the day-0 share so

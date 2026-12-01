@@ -9,6 +9,10 @@
    "lab",
    "rivalLabs"
   ],
+  "knowledge.openWeightsG": [
+   "lab",
+   "rivalLabs"
+  ],
   "market.{}.labOrders": [
    "computeMarket",
    "rivalLabs"
@@ -31,10 +35,6 @@
   ],
   "rivals.[].finance": [
    "financeMarket",
-   "rivalLabs"
-  ],
-  "rivals.[].npc": [
-   "lab",
    "rivalLabs"
   ],
   "world.techs.{}": [
@@ -101,7 +101,7 @@
   "action:build.engAlloc": 0,
   "action:build.first": 0,
   "action:C4": 5,
-  "action:C6": 1,
+  "action:C6": 3,
   "action:cancelRun": 0,
   "action:cmp.buyChips": 4,
   "action:cmp.community": 0,
@@ -113,7 +113,6 @@
   "action:compute.autoSplit": 0,
   "action:compute.lendTraining": 0,
   "action:data.license": 1,
-  "action:data.synthesize": 0,
   "action:data.usagePolicy": 0,
   "action:F3": 1,
   "action:feature.build": 0,
@@ -134,7 +133,6 @@
   "action:fin.rescue": 0,
   "action:fin.sellChips": 2,
   "action:hiring.premium": 0,
-  "action:idaCycle": 0,
   "action:launchBase": 6,
   "action:launchContinue": 5,
   "action:launchDistill": 1,
@@ -182,6 +180,7 @@
   "action:SEC_SILO": 0,
   "action:SEC_TARGET": 0,
   "action:setSplit": 0,
+  "action:setStreamShare": 0,
   "action:SITE_DEAL": 0,
   "action:SITE_MOVE": 0,
   "action:SITE_SUE": 0,
@@ -218,7 +217,7 @@
   "system:incidents": 2,
   "system:marketQ": 10,
   "system:milestones": 7,
-  "system:npcQ": 16,
+  "system:npcQ": 15,
   "system:opex": 5,
   "system:payroll": 6,
   "system:production": 6,

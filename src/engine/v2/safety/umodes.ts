@@ -12,7 +12,7 @@ export interface LineageDrawOpts {
 }
 
 /**
- * U-modes present in a new lineage (§3.5.5): p = propensity × modifiers (synthetic → U01 ×1.5, P08 → U14 ×1.3,
+ * U-modes present in a new lineage (§3.5.5): p = propensity × modifiers (P08 → U14 ×1.3,
  * safety pretraining → U07 ×0.5; RD-E01b: P20 → U19 ×1.3 gone with P20); publicly revealed modes × 0.7 for every lab.
  */
 export function drawLineageUModesV2(s: GameStateV2, rng: RngLike, o: LineageDrawOpts): UModeId[] {
@@ -21,7 +21,6 @@ export function drawLineageUModesV2(s: GameStateV2, rng: RngLike, o: LineageDraw
   for (const u of UMODES) {
     if (u.kind === 'speculative' && !o.tierAtLeastSC) continue;
     let p = s.hidden.uModePropensity[u.id] ?? 0;
-    if (o.base?.data === 'synthetic' && u.id === 'U01') p *= UMODE_PRESENCE.syntheticU01;
     if (o.base?.curation.safetyPretrain && u.id === 'U07') p *= UMODE_PRESENCE.safetyPretrainU07;
     if (o.player) {
       if (u.id === 'U14' && adopted(s, 'P08')) p *= UMODE_PRESENCE.p08U14;

@@ -183,7 +183,7 @@ export function equilibriumLagRange(gLead: number, gOwn: number, tauYears: numbe
 
 /** A version's general effective compute: G = G_pre + ΔG_RL + Σ design ΔG. */
 export const gOfBuild = (b: VersionBuild) => b.gPre + b.dgRL + b.dg;
-/** A domain's effective compute: G_pre + s_d,data + (ΔG_RL,d − the reference RL profile) + design ΔG (general and the
+/** A domain's effective compute: G_pre + the domain offsets sD (hazard filter, adopted ideas) + (ΔG_RL,d − the reference RL profile) + design ΔG (general and the
  *  domain's, OOM; RD-U01: every design offset is a ΔG here, none in levels). Builds without per-domain RL gains use the
  *  general gain. */
 export function gOfDomain(b: VersionBuild, d: DomainId): number {

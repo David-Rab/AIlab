@@ -25,10 +25,10 @@ import { upkeepLines } from '../../src/engine/v2/departments/build';
 import { rlFamiliesAvailable, rlGains, rlWeights } from '../../src/engine/v2/models/effective';
 import { planRun, playerRlWeights } from '../../src/engine/v2/models/runs';
 import {
-  S2_PER_EXPLOIT, completeSuiteWork, expertAssetId, fidelityOf, tasksOf, suiteExploitMap, suiteFamilies, suiteFidMap, suiteFidelity, suiteOf, suiteWorkCost, unbuiltSuiteFamilies,
+  S2_PER_EXPLOIT, completeSuiteWork, fidelityOf, suiteExpertT, tasksOf, suiteExploitMap, suiteFamilies, suiteFidMap, suiteFidelity, suiteOf, suiteWorkCost, unbuiltSuiteFamilies,
 } from '../../src/engine/v2/models/suites';
 import { optimisationPressure, postSignals } from '../../src/engine/v2/safety/traits';
-import type { GameStateV2, LabKindId, OwnedDataAsset, PostDesign, RLFamily } from '../../src/engine/v2/types';
+import type { GameStateV2, LabKindId, PostDesign, RLFamily } from '../../src/engine/v2/types';
 import { FIXTURE_DIR, check, finish } from './lib';
 
 const near = (a: number, b: number, tol: number) => Math.abs(a - b) <= tol;
@@ -45,7 +45,8 @@ const finishWork = (s: GameStateV2, ref: string) => {
   return i >= 0;
 };
 const post = (o: Partial<PostDesign> = {}): PostDesign => ({ ...REFERENCE_POST, methods: [], ...o });
-const expert = (s: GameStateV2, f: RLFamily) => s.player.dataPortfolio.assets.find((a): a is OwnedDataAsset => a.id === expertAssetId(f));
+/** The expert data a family's suite holds (T4: on the suite, EnvSuite.expertT), or undefined without a suite. */
+const expert = (s: GameStateV2, f: RLFamily) => (suiteOf(s, f) ? { tokensT: suiteExpertT(s, f) } : undefined);
 const F0 = 3e26;
 const START_FAMS = rlFamiliesAvailable(() => false);
 const wBroad = rlWeights('broad', START_FAMS);

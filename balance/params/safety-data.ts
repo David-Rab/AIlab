@@ -1667,15 +1667,6 @@ export const PARAMS_SAFETY_DATA = defineParams([
     evidence: 'umodes.ts:2 "Effects before discovery are [D] mappings of R14\'s \\"Mechanism\\" column"; umodes.ts:23 "AG07 containment multiplier (U19 monitor collusion)"',
   },
   {
-    id: 'saf.UMODE_PRESENCE.syntheticU01',
-    ref: { kind: 'export', module: 'src/data/v2/umodes.ts', symbol: 'UMODE_PRESENCE', path: ['syntheticU01'] },
-    value: 1.5,
-    unit: 'multiplier',
-    area: 'safety', layer: 'world',
-    kind: 'untagged',
-    evidence: 'no tag; umodes.ts:68-70 "Presence modifiers at base-run time (§3.5.5)."',
-  },
-  {
     id: 'saf.UMODE_PRESENCE.p08U14',
     ref: { kind: 'export', module: 'src/data/v2/umodes.ts', symbol: 'UMODE_PRESENCE', path: ['p08U14'] },
     value: 1.3,

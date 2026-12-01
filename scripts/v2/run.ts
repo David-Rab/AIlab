@@ -58,7 +58,7 @@ const JOBS: Job[] = [
   { id: 'tsc-scripts', argv: [process.execPath, TSC, '--noEmit', '-p', 'scripts/v2/tsconfig.json'], budget: { quick: 10, full: 30 }, ...S(ALL, 30) } as Job,
   { id: 'tsc-main', argv: [process.execPath, TSC, '--noEmit', '-p', '.'], budget: { quick: 10, full: 30 }, ...S(['quick'], 20) } as Job,
   { id: 'effective', script: 'effective.ts', budget: { quick: 40, full: 120 }, ...S(ALL, 25) } as Job,
-  { id: 'data', script: 'data.ts', budget: { quick: 25, full: 75 }, ...S(ALL, 20) } as Job,
+  { id: 'data', script: 'data.ts', budget: { quick: 10, full: 30 }, ...S(ALL, 20) } as Job, // T4: constructed cases only (≈ 5 CPU-s)
   { id: 'suites', script: 'suites.ts', budget: { quick: 25, full: 75 }, ...S(ALL, 20) } as Job,
   { id: 'metrics', script: 'metrics.ts', budget: { quick: 10, full: 10 }, ...S(ALL, 10) } as Job,
   { id: 'sites', script: 'sites.ts', args: { quick: SMOKE }, mode: { quick: 'SMOKE bot round' }, budget: { quick: 10, full: 30 }, ...S(ALL, 90) } as Job,
@@ -106,6 +106,8 @@ const JOBS: Job[] = [
   // MARKET-V4 "Serving" and "Demand": the one queue, each market's own work and the store (Q5–Q8, task S), on constructed segments and the day-400 fixture. No sim.
   { id: 'queueRules', script: 'queueRules.ts', budget: { quick: 10, full: 10 }, ...S(ALL, 6) } as Job,
   { id: 'money', script: 'money.ts', budget: { quick: 25, full: 30 }, ...S(ALL, 60) } as Job,
+  // T7 (DATA-TRAINING): RefBot's stream share and data-wall licence, constructed on the day-400 fixture, no sim.
+  { id: 'botdata', script: 'botdata.ts', budget: { quick: 20, full: 20 }, ...S(ALL, 4) } as Job,
   { id: 'idle', script: 'idle.ts', budget: { quick: 15, full: 15 }, ...S(ALL, 150) } as Job,
   // P1a: scripts that asserted but ran in no tier (TEST-AUDIT D-orphans Task A). Budgets are interim, set from one measured run.
   { id: 'npcData', script: 'npcData.ts', budget: { quick: 5, full: 15 }, ...S(ALL, 2) } as Job,
@@ -137,8 +139,6 @@ const JOBS: Job[] = [
   { id: 'rdm01', script: 'rdm01.ts', budget: { quick: 15, full: 45 }, ...S(ALL, 7) } as Job,
   { id: 'rdm01b', script: 'rdm01b.ts', budget: { quick: 12, full: 12 }, ...S(ALL, 6) } as Job,
   { id: 'rdm02', script: 'rdm02.ts', budget: { quick: 5, full: 15 }, ...S(ALL, 4) } as Job,
-  { id: 'rdt08', script: 'rdt08.ts', budget: { quick: 5, full: 15 }, ...S(ALL, 3) } as Job,
-  { id: 'rdt09', script: 'rdt09.ts', budget: { quick: 5, full: 15 }, ...S(ALL, 3) } as Job,
   { id: 'levellint', script: 'levellint.ts', budget: { quick: 5, full: 15 }, ...S(ALL, 5) } as Job,
   { id: 'registry-lint', script: 'registry-lint.ts', budget: { quick: 10, full: 30 }, ...S(ALL, 5) } as Job,
   { id: 'scenarios-lint', script: 'scenarios-lint.ts', budget: { quick: 5, full: 15 }, ...S(ALL, 2) } as Job,

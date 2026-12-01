@@ -645,7 +645,7 @@ export function reOpsNeed(s: GameStateV2): number {
   let need = 0;
   for (const r of s.player.models.runs) {
     if (r.status !== 'running' || (r.setupId !== undefined && r.readyDay === undefined)) continue;
-    need += r.kind === 'base' ? RE_OPS.base : r.kind === 'continue' || (r.kind === 'post' && r.grader !== 'teacher') ? RE_OPS.mid : RE_OPS.small;
+    need += r.kind === 'base' ? RE_OPS.base : r.kind === 'continue' || r.kind === 'post' ? RE_OPS.mid : RE_OPS.small;
   }
   if (s.player.models.stream) need += RE_OPS.stream;
   return need;
@@ -945,7 +945,7 @@ export function completeAdoption(s: GameStateV2, ctx: SystemCtx, id: string, bui
     // floored at 0 [D: an adopted method is never worse than the pipeline it replaces; the lab keeps the old one].
     const x = Math.max(0, xTest);
     const fx = (res.dataFx ??= {});
-    if (eff.data.synQMax) fx.synQMax = (fx.synQMax ?? 0) + x * eff.data.synQMax;
+    if (eff.data.synKappa) fx.synKappa = (fx.synKappa ?? 0) + x * eff.data.synKappa;
     if (eff.data.worthOom) fx.worthOom = (fx.worthOom ?? 0) + x * eff.data.worthOom;
     realised = x;
   }
