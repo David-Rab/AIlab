@@ -203,6 +203,8 @@ export function runEvalSuite(s: GameStateV2, ctx: SystemCtx, versionId: string, 
   // SR-07: alignment evals: k of n test scenarios each, one evidence item per trait read (safety/alignmentEvals.ts).
   runAlignmentEvals(s, rng, day, v, by, w, ea);
   v.evals.suiteDay = day;
+  const evLog = s.player.models.finishedEvals;
+  evLog.push({ id: evLog.length + 1, day, versionId: v.id, depth, by });
   v.evals.suiteJob = { ...job, observed: Math.round(mean((e) => v.evals.safety[e.id]?.rate ?? 0) * 1000) / 1000 };
   const n = (v.evals.nSuites ?? 0) + 1;
   const nEff = (fresh ? 0 : v.evals.nEff ?? v.evals.nSuites ?? 0) + w;

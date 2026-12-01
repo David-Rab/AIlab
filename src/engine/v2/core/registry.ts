@@ -13,6 +13,7 @@ import { milestonesSystem } from '../models/capability';
 import { hiringSystem } from '../departments/teams';
 import { researchSystem } from '../models/tree';
 import { buildSystem } from '../departments/build';
+import { staffLanesSystem } from '../departments/staffLanes';
 import { productsSystem } from '../models/productOps';
 import { MODEL_ACTIONS } from '../models/actions';
 // WS2
@@ -65,6 +66,7 @@ export const SYSTEMS: readonly EngineSystem[] = [
   computeOnlineSystem, // 20 WS3 daily
   productionSystem, // 30 WS1 daily
   researchSystem, // 35 WS1 daily (R4 tree projects)
+  staffLanesSystem, // 37 WS1 daily (the AI staff lanes, published for safety)
   buildSystem, // 38 WS1 daily (R5 engineers' build queue)
   frameworkSystem, // 39 WS2 daily (SR-19: Safety framework holds, before runs)
   runsSystem, // 40 WS1 daily
