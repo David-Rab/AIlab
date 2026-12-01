@@ -71,7 +71,8 @@ function publicTimer(s: GameStateV2, rng: RngLike): number {
  *  public see it on a product (a public timer on customer ones; Chat and open weights are public at once), nobody inside
  *  the lab (counted, hidden). */
 function landHarm(s: GameStateV2, ctx: SystemCtx, e: ActLanding, sev: Incident['severity']): Incident | undefined {
-  const d = e.d!;
+  const d = e.d;
+  if (!d) return undefined;
   const internal = d.channel === 'internal';
   if (e.outcome === 'uncaught' && internal && e.kind !== 'misuse') {
     setFlag(s, 'uncaughtInternal', flagNum(s, 'uncaughtInternal') + 1);
@@ -83,7 +84,7 @@ function landHarm(s: GameStateV2, ctx: SystemCtx, e: ActLanding, sev: Incident['
     id: newIncidentId(s), day: ctx.day, labId: 'player', versionId: e.v.id, deploymentId: d.id,
     trueSource: e.source ?? e.apparent, apparent: e.apparent, severity: sev, exposure, status: 'open', responses: [],
   };
-  if (exposure === 'customer') inc.publicTimerDays = publicTimer(s, e.rng!);
+  if (exposure === 'customer') inc.publicTimerDays = publicTimer(s, e.rng ?? ctx.rng('incidents'));
   pushIncident(s, inc);
   const label = e.apparent === 'misuse' ? `${e.domain === 'BIO' ? 'Bio' : 'Cyber'} misuse` : `${e.apparent} incident`;
   ctx.log('incident', `${label} (severity ${sev}) on ${e.v.name}, ${d.channel}${caught && !internal ? ': caught by its monitor before customers saw it' : ''}.`, sev, inc.id);
@@ -97,7 +98,8 @@ function landHarm(s: GameStateV2, ctx: SystemCtx, e: ActLanding, sev: Incident['
 /** Covert acts: caught → an internal incident and a sweep for the lineage's hidden footholds of that kind; uncaught → a
  *  foothold (created or grown), STEER keeps its hidden count in flags. */
 function landCovert(s: GameStateV2, ctx: SystemCtx, e: ActLanding, sev: Incident['severity']): Foothold | undefined {
-  const act = e.act!;
+  const act = e.act;
+  if (!act) return undefined;
   if (e.outcome === 'caught') {
     setFlag(s, covertFlag(act, 'caught'), flagNum(s, covertFlag(act, 'caught')) + 1);
     recordInternalIncident(s, ctx, e.v, e.apparent, sev, WHAT[act]);

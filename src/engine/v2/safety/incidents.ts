@@ -124,7 +124,8 @@ export function rollEscape(s: GameStateV2, ctx: SystemCtx): void {
   if (!t0 || t0.attempts <= 0) return;
   const u = covertDraw(s, `EXFIL:${ctx.day}:${v.id}`);
   if (!(u < t0.attempts)) return;
-  const t = escapeTerms(s, v)!;
+  const t = escapeTerms(s, v);
+  if (!t) return;
   landOutcome(s, ctx, { kind: 'escape', outcome: covertOutcome(t, u), v, apparent: t.apparent, sev: t.sev, uSev: 0 });
 }
 
