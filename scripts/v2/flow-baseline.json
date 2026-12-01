@@ -63,10 +63,6 @@
    "compute",
    "finance"
   ],
-  "player.deployments.[]": [
-   "products",
-   "safety"
-  ],
   "player.finance.ledger": [
    "compute",
    "finance"
@@ -83,6 +79,10 @@
    "models",
    "products",
    "research"
+  ],
+  "player.safety.disagreements": [
+   "research",
+   "safety"
   ],
   "player.teams.[]": [
    "people",
@@ -117,7 +117,6 @@
   "action:data.usagePolicy": 0,
   "action:F3": 1,
   "action:feature.build": 0,
-  "action:feature.toggle": 1,
   "action:fin.acceptRepriced": 0,
   "action:fin.cancelContract": 0,
   "action:fin.critics": 0,
@@ -216,19 +215,19 @@
   "system:endings": 0,
   "system:geoShocksQ": 0,
   "system:hiring": 3,
-  "system:incidents": 3,
+  "system:incidents": 2,
   "system:marketQ": 10,
   "system:milestones": 7,
-  "system:npcQ": 19,
+  "system:npcQ": 16,
   "system:opex": 5,
   "system:payroll": 6,
   "system:production": 6,
-  "system:products": 1,
+  "system:products": 0,
   "system:publicDaily": 25,
   "system:record": 0,
   "system:research": 2,
   "system:revenue": 19,
-  "system:rivalsChina": 7,
+  "system:rivalsChina": 6,
   "system:runs": 5,
   "system:safetyFramework": 1,
   "system:safetyResearch": 1,
@@ -236,6 +235,6 @@
   "system:sitesQ": 1,
   "system:traitsDaily": 1,
   "system:usgovDaily": 20,
-  "system:worldDaily": 10
+  "system:worldDaily": 9
  }
 }

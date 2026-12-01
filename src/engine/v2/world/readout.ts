@@ -65,7 +65,7 @@ export function worldReadout(s: GameStateV2): WorldReadout {
   }
   // Public values only (the public vs hidden principle): the top lab, its G and every lab's G are the latest PUBLIC models (publicG), the
   // same ones lagDays compares (F7), so the frontier lab is 0 months behind and no lab reads as ahead of it.
-  const behind = (id: LabId, leader: LabId | null) => (leader && Number.isFinite(publicG(s, id)) && Number.isFinite(topG) ? fin(lagDays(s, id, leader) / MONTH) : null);
+  const behind = (id: LabId, leader: LabId | null) => { const d = leader ? lagDays(s, id, leader) : undefined; return d === undefined ? null : fin(d / MONTH); };
   const pf = publicFrontier(s);
   const mix = worldMix(s);
   const labs: LabReadout[] = ids.map(({ id, kind }) => ({
@@ -77,7 +77,8 @@ export function worldReadout(s: GameStateV2): WorldReadout {
   let usTop: LabId | null = null;
   let usG = -Infinity;
   for (const { id, kind } of ids) if (kind !== 'china' && publicG(s, id) > usG) { usG = publicG(s, id); usTop = id; }
-  const chinaGap = ids.some((x) => x.kind === 'china') && usTop && Number.isFinite(publicG(s, CHINA_ID)) && Number.isFinite(usG) ? fin(lagDays(s, CHINA_ID, usTop) / MONTH) : null;
+  const chinaGapDays = ids.some((x) => x.kind === 'china') && usTop ? lagDays(s, CHINA_ID, usTop) : undefined;
+  const chinaGap = chinaGapDays === undefined ? null : fin(chinaGapDays / MONTH);
   const L = lawsInForce(s);
   const w = s.world;
   return {

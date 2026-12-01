@@ -677,14 +677,17 @@ if (apiId) {
     await luPop();
     await check('Products (MK-13): Remove from lineup removes the model', lineupOf, () => page.click('[data-test=lu-pop-remove]'), 200);
   }
-  await page.click(`[data-test="prod-tool-add.${apiId}"]`);
 }
-const buildBtn = await page.$('[data-panel=products] [data-act^="feature.build."]:not([disabled])');
+// The tools popover: a tool not built yet shows its build cost; clicking it queues the build (and its switch-on here).
+await page.click(`[data-test="prod-tool-add.${apiId}"]`);
+const buildBtn = await page.$('[data-test=lu-pop] button.po[data-feature]:not([disabled]):has-text("build:")');
 if (buildBtn) await check('Products: Build a tool (engineers\' queue)', `s.player.build.queue.filter(i => i.kind === 'feature').length`, () => buildBtn.click());
 // The leader start has every tool built, so build the case: Computer use unbuilt and its idea (P06) not known.
 await page.evaluate(() => { const st = window.ai27v2, s = st.state; window.__ftSave = { f: [...s.player.features], p: s.player.tree.P06 }; s.player.features = s.player.features.filter((x) => x !== 'computerUse'); delete s.player.tree.P06; st.notify(); });
-await page.waitForSelector('[data-panel=products] .ft.locked[data-node=P06]', { timeout: 3000 }).catch(() => {});
-ok('Products: locked tools name their idea', /needs \S/.test(await page.$eval('[data-panel=products] [data-feature=computerUse] [data-test^="feature-gate."]', (e) => e.textContent ?? '').catch(() => '')));
+await page.evaluate((id) => { const d = window.ai27v2.state.player.deployments.find((x) => x.id === id); d.features = d.features.filter((x) => x !== 'computerUse'); window.ai27v2.notify(); }, apiId);
+await page.click(`[data-test="prod-tool-add.${apiId}"]`).catch(() => {});
+await page.waitForSelector('[data-test=lu-pop] .po.locked[data-feature=computerUse]', { timeout: 3000 }).catch(() => {});
+ok('Products: locked tools name their idea', /needs \S/.test(await page.$eval('[data-test=lu-pop] [data-feature=computerUse] [data-test^="feature-gate."]', (e) => e.textContent ?? '').catch(() => '')));
 await page.evaluate(() => { const st = window.ai27v2, s = st.state, v = window.__ftSave; s.player.features = v.f; if (v.p) s.player.tree.P06 = v.p; st.notify(); });
 ok('Products (TIERS): every product card shows its lineup rows', JSON.parse(await get(`[...document.querySelectorAll('[data-panel=products] [data-product]')].every((c) => c.querySelectorAll('[data-test^=prod-lineup] [data-test^=prod-tier]').length >= 1)`)));
 await page.click('[data-test=prod-policies]');
@@ -1024,18 +1027,22 @@ async function b2Check(where) {
   const first = cards.find((c) => c.ch !== 'consumer') ?? cards[0];
   if (!first) return;
   await page.click(`[data-test="prod-tool-add.${first.id}"]`);
-  const feats = await page.$$eval(`[data-product="${first.id}"] [data-feature]`, (els) => els.map((e) => ({
+  const feats = await page.$$eval('[data-test=lu-pop] [data-feature]', (els) => els.map((e) => ({
     f: e.getAttribute('data-feature'), kinds: [...e.querySelectorAll('.ft-k')].map((k) => k.getAttribute('data-kind')),
     fx: e.querySelector('[data-test^="feature-fx."]')?.textContent ?? '', gate: e.querySelector('[data-test^="feature-gate."]')?.textContent ?? '',
   })));
-  const UNIT = { scaffold: /skill ×[\d.]+ ×\d+ tok/, horizon: /×[\d.]+ longer tasks/, enabler: /\+[\d.]+(%| OOM)/, effort: /\+[\d.]+ OOM ×\d+ tok/ };
-  const fbad = feats.filter((x) => x.f !== 'agentMode').filter((x) => !x.kinds.length || (x.gate ? !/needs \S/.test(x.gate) : !x.kinds.every((k) => UNIT[k]?.test(x.fx))));
+  const UNIT = { scaffold: /skill ×[\d.]+( · serving cost ×[\d.]+)?$/, horizon: /×[\d.]+ longer tasks$/, enabler: /(appeal ×[\d.]+|\+\d+% of tasks)$/ };
+  const fbad = feats.filter((x) => x.f !== 'agentMode').filter((x) => !x.kinds.length || /OOM|tok/.test(x.fx) || (x.gate ? !/needs \S/.test(x.gate) : !x.kinds.every((k) => UNIT[k]?.test(x.fx))));
   ok(`B2 ${where}: every tools-editor row shows its type and typed effect (locked: the idea) (${feats.length})`, feats.length >= 2 && fbad.length === 0, fbad.map((x) => `${x.f}: ${x.kinds} | ${x.fx} | ${x.gate}`).join(' ; '));
   const am = feats.find((x) => x.f === 'agentMode');
   if (am) ok(`B2 ${where}: Agent mode shows what it does (a type chip and an effect line)`, am.kinds.length > 0, `${am.kinds} | ${am.fx}`);
   const fmiss = [];
   for (const x of feats) {
-    const tx = await hoverTip(`[data-product="${first.id}"] [data-feature="${x.f}"] .ft-fx`);
+    // Escape closes the popover, so move the pointer away instead of clearing the tips.
+    await page.mouse.move(1, 1);
+    await page.hover(`[data-test=lu-pop] [data-feature="${x.f}"]`);
+    await tipUp();
+    const tx = await page.evaluate(() => document.querySelector('.tip')?.innerText ?? '');
     if (!(/Build/.test(tx) && /Upkeep/.test(tx) && /On this product/.test(tx) && /Unlocked by/.test(tx))) fmiss.push(`${x.f}: ${tx.replace(/\n/g, ' ').slice(0, 60)}`);
   }
   await clearTips();
@@ -1097,7 +1104,7 @@ async function b3Check(where, shotName) {
     if (tx.length > 20) tipped++; else miss.push(r);
   }
   ok(`B3 ${where}: every sector-view row opens a tooltip (${rows.length})`, tipped === rows.length, miss.join(', '));
-  ok(`B3 ${where}: work-type tooltip has domain weights, task length, verifiability, θ vs fit, tokens`, /Typical task length/.test(texts['ws-worktype']) && /Verifiability/.test(texts['ws-worktype']) && /Median professional/.test(texts['ws-worktype']) && /Tokens per work-hour/.test(texts['ws-worktype']), texts['ws-worktype'].replace(/\n/g, ' ').slice(0, 120));
+  ok(`B3 ${where}: work-type tooltip has domain weights, task length, verifiability, skill needed and fit, tokens`, /Typical task length/.test(texts['ws-worktype']) && /Verifiability/.test(texts['ws-worktype']) && /Skill for AI to do half/.test(texts['ws-worktype']) && /fit/.test(texts['ws-worktype']) && /Tokens per work-hour/.test(texts['ws-worktype']), texts['ws-worktype'].replace(/\n/g, ' ').slice(0, 120));
   ok(`B3 ${where}: cost gate tooltip compares the AI work-hour with the wage`, /Wage/.test(texts['ws-lim-cost']) && /Cost of an AI work-hour/.test(texts['ws-lim-cost']), texts['ws-lim-cost'].replace(/\n/g, ' ').slice(0, 100));
   if (c.r === 'US' && c.sid === 'SOFT') ok(`B3 ${where}: US Software hours of use names its survey anchor`, /Survey: Information/.test(texts['ws-U']) && /Real-Time Population Survey/.test(texts['ws-U']), texts['ws-U'].replace(/\n/g, ' ').slice(0, 140));
   await clearTips();
@@ -1600,7 +1607,7 @@ async function e12Check(where) {
   await shot(`e12-${tag}-model-card`);
 }
 // ───────────────────────── D8: Models › Evals (day 1, 400, 900) ─────────────────────────
-const D8_TERMS = ['evals', 'safetyFramework', 'autoEvaluate', 'rerunRule', 'evalQueue', 'evalDepth', 'measureBand', 'elicitation', 'benchmark'];
+const D8_TERMS = ['evals', 'safetyFramework', 'autoEvaluate', 'evalQueue', 'evalDepth', 'measureBand', 'elicitation', 'benchmark'];
 const d8Seen = new Set();
 const toEvals = async () => { await nav('models'); await tabTo('evals'); await wait(120); };
 /** A read-only selector (store.ts exposes them for this test) on the live state; Infinity → 'inf'. */
@@ -2534,7 +2541,7 @@ await page.evaluate(() => window.ai27v2.step(5));
 await closeModals();
 ok('Big tech: a division', (await get('s.setup.labKind')) === '"bigtech"' && (await get('s.player.finance.ownership.strat.Azimuth')) === '1' && (await get('s.player.finance.stratVoting.Azimuth')) === 'true');
 await nav('finance');
-ok('Big tech Finance: no raise card or ownership; the budget is in the Board card', !(await page.$('#ctl-raise-card')) && !(await page.$('[data-home=ownership]')) && !(await page.$('[data-home=parentBudget]')));
+ok('Big tech Finance: no raise card or ownership; the budget is in the Board card', !(await page.$('#ctl-raise-card')) && !(await page.$('[data-home=ownership]')) && !(await page.$('[data-home=ownerBudget]')));
 await iaScan('finance:bigtech');
 ok('J1 F2: big tech: parent budget is the inflow bar; no runway or distress readout', !!(await page.$('[data-wf=parent]')) && !!(await page.$('[data-test=division-budget]')) && !(await page.locator('.topstrip2').innerText()).match(/distress|tight/i));
 await shot('60-bigtech-finance');
@@ -2545,7 +2552,7 @@ ok('C8 big tech Board: the header names the structure and controller, the votes 
 // FIN5c (FINANCE-V3 §13): the division readout: budget this year, spent so far, over / within budget, the review, the
 // goals (home: What we owe), next year's budget; parent confidence lives on this card (the Board card links to it).
 ok('FIN5c big tech: Parent budget shows the year (budget, spent), the verdict, review, goals and next year; parent confidence home here',
-  !!(await page.$('[data-home=parentBudget] [data-test=division-year]')) && (await page.getAttribute('[data-test=division-status]', 'data-status')) === 'within' && !!(await page.$('[data-home=board] [data-home=parentConf]')) && (await page.$$('[data-test=division-goals] [data-goal]')).length === 3 && (await page.locator('[data-test=division-status]').innerText()).includes('Within budget'));
+  !!(await page.$('[data-home=ownerBudget] [data-test=division-year]')) && (await page.getAttribute('[data-test=division-status]', 'data-status')) === 'within' && !!(await page.$('[data-home=board] [data-home=parentConf]')) && (await page.$$('[data-test=division-goals] [data-goal]')).length === 3 && (await page.locator('[data-test=division-status]').innerText()).includes('Within budget'));
 await page.evaluate(() => { window.ai27v2.state.player.finance.cash = -30; window.ai27v2.notify(); });
 await wait(120);
 await tabTo('owners');

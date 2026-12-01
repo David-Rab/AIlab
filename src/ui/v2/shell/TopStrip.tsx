@@ -2,12 +2,12 @@
 // risk (small) · help · menu. The alert channel is the bottom bar. Capability and catastrophe risk left L0 (UI-IA §0).
 // Each item is the HOME of its datum (data-home); hover = why, click = the panel that changes it.
 import { useState } from 'react';
-import { chanceCertainty, dateOf, divisionView, engine, fmtDate, isUnknown, labSpeedLimits, lossOfControlRisk, poolsOf, researchSpeedReadout, RUNWAY_CAP, SLOT_KEYS, teamsOfKey, workTypeViews } from '../../../engine/v2';
+import { chanceCertainty, dateOf, divisionView, engine, fmtDate, hasPublicModel, isUnknown, labSpeedLimits, lossOfControlRisk, poolsOf, researchSpeedReadout, RUNWAY_CAP, SLOT_KEYS, teamsOfKey, workTypeViews } from '../../../engine/v2';
 import type { GameStateV2 } from '../../../engine/v2';
 import { TrendingDown, TrendingUp } from 'lucide-react';
 import { store } from '../store';
 import { ACT_NAMES, ActBtn, Limit, Term, Tip, TipCard, WhyCard } from '../ui';
-import { GoBtn, Spark2 } from '../kit';
+import { GoBtn, Spark2, Trend } from '../kit';
 import * as F from '../fmt';
 import { ICON } from '../icons';
 import { C, STATE_COLOR } from '../theme';
@@ -63,10 +63,25 @@ function SpeedChip({ s }: { s: GameStateV2 }) {
 }
 const LIMIT_WORD: Record<string, string> = { 'compute-bound': 'compute', 'labor-bound': 'research engineers', 'human-bound': 'research engineers', 'taste-bound': 'idea quality' };
 
-/** L0 #5 Lead · nearest (UB-5): "154 d behind Meridian"; each lab's estimate with its 90% range in the tooltip (B·intel). */
+/** L0 #5 Lead · nearest (UB-5): "154 d behind Meridian"; each lab's estimate with its 90% range in the tooltip (B·intel).
+ *  Only labs with a lead estimate (a public model on both sides); without one of your own, the chip says so. */
 function LeadChip({ s }: { s: GameStateV2 }) {
   const { nearest, all } = nearestRival(s);
-  if (!nearest) return null;
+  if (!nearest) {
+    const why = hasPublicModel(s, 'player') ? 'no rival model yet' : 'no public model yet';
+    return (
+      <Tip as="div" className="ts-stat" content={() => (
+        <TipCard title={<Term id="lead">Lead</Term>} value={why}>
+          {hasPublicModel(s, 'player') ? 'No other lab has released a model to compare with yours.' : 'Your lead compares your newest model in a live product with each lab’s newest public model. You have none in a product yet.'}
+        </TipCard>
+      )}>
+        <div className="ts-click" data-test="lead" onClick={() => store.goto('powers', { anchor: 'leadtrack' })}>
+          <span className="ts-ic"><ICON.lead size={16} /></span>
+          <div className="ts-col"><span className="ts-l"><Term id="lead">LEAD</Term></span><span className="ts-v" data-home="leadNearest"><span className="ts-sub">{why}</span></span></div>
+        </div>
+      </Tip>
+    );
+  }
   const d = Math.round(nearest.est);
   const word = d >= 0 ? 'ahead of' : 'behind';
   const rng = (r: { est: number; sd: number }) => `${Math.round(r.est - 1.64 * r.sd)} to ${Math.round(r.est + 1.64 * r.sd)} d`;
@@ -74,6 +89,7 @@ function LeadChip({ s }: { s: GameStateV2 }) {
     <Tip as="div" className="ts-stat" content={() => (
       <TipCard title={<Term id="lead">Lead</Term>} value={`${Math.abs(d)} d ${word} ${nearest.name}`} rows={all.map((r) => ({ label: r.name, value: <span>{Math.round(r.est) >= 0 ? '+' : '−'}{Math.abs(Math.round(r.est))} d <span className="dim">({rng(r)})</span></span>, tone: r.est >= 0 ? 'pos' as const : 'neg' as const }))}>
         Days your newest public model is ahead of each lab's newest (minus = behind): estimates from intel, with a 90% range.
+        <div className="row-i"><span className="dim">Nearest lab, last year</span><Trend s={s} data={s.series.leadNearest} fmt={(v) => `${v >= 0 ? '+' : '−'}${Math.abs(Math.round(v))} d`} w={130} h={24} zero /></div>
       </TipCard>
     )}>
       <div className="ts-click" data-test="lead" onClick={() => store.goto('powers', { anchor: 'leadtrack' })}>
@@ -120,14 +136,14 @@ function DivisionCashChip({ s }: { s: GameStateV2 }) {
   return (
     <Tip as="div" className="ts-stat" content={() => (
       <WhyCard
-        s={s} k="cash" title={<span><Term id="cash">Cash</Term> · <Term id="parentBudget">parent budget</Term></span>} value={F.money(f.cash)} fmt={(x) => F.money(x)}
+        s={s} k="cash" title={<span><Term id="cash">Cash</Term> · <Term id="ownerBudget">parent budget</Term></span>} value={F.money(f.cash)} fmt={(x) => F.money(x)}
         rows={[
-          { label: <Term id="parentBudget">Budget this year</Term>, value: F.money(v.budget) },
+          { label: <Term id="ownerBudget">Budget this year</Term>, value: F.money(v.budget) },
           { label: 'Spent so far', value: F.money(v.spent) },
           { label: 'At the review (projected)', value: F.money(v.projectedEnd, { signed: true }), tone: v.projectedEnd < 0 ? 'neg' : 'pos' },
           { label: st.tone === 'good' ? 'Within budget' : 'Over budget', value: st.short, tone: st.tone === 'good' ? 'pos' : 'neg' },
         ]}
-        body="A division of the parent: cash is what is left of the budget. Below zero the parent pays the bills (a division cannot go broke) and its later payments repay it first; at each yearly review it minds any overspend it is still covering (parent confidence, which sets the next budget)."
+        body="Cash is what is left of your budget. Below zero the parent pays the bills and repays itself from later payments; overspending lowers its confidence in you at the yearly review."
         levers={<GoBtn to={{ panel: 'finance', tab: 'owners', anchor: 'board' }} label="Budget" testId="cash.parent" />}
       />
     )}>
@@ -161,6 +177,7 @@ function CashChip({ s }: { s: GameStateV2 }) {
           { label: <Term id="revenueRun">Revenue · 30-day average</Term>, value: F.money(f.revenueRun, { perYear: true }) },
           ...(flips ? [{ label: <span>Board review {fmtDate(review)}</span>, value: <span style={{ color: STATE_COLOR[live] }}>{official} → {live}</span> }] : []),
         ]}
+        history={<div className="trend-rows"><span className="row-i"><span className="dim">Revenue</span><Trend s={s} data={s.series.revenue} fmt={(v) => F.money(v, { perYear: true })} w={120} /></span><span className="row-i"><span className="dim">Profit from products</span><Trend s={s} data={s.series.profit} fmt={(v) => F.money(v, { perYear: true })} w={120} /></span></div>}
         body={`Projected cash over the next ${RUNWAY_CAP} quarters, each payment in the quarter it falls due (rows: per quarter, next 4 quarters). Runway zones: [[distress]] < 3q, [[tight]] < 6q, else [[healthy]].`}
         levers={<><GoBtn to={{ panel: 'finance', anchor: 'raise' }} label="Raise" testId="cash.raise" /><GoBtn to={{ panel: 'finance', anchor: 'ledger' }} label="Contracts" testId="cash.ledger" /></>}
       />

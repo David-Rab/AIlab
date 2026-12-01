@@ -3,9 +3,9 @@
 // product.launch, product.update (model, lineup, monitor, price tier, safeguards, KYC, features — the
 // product stays live; the change applies at the next tick, D7, with a before → after preview), product.retire,
 // product.serving (a hand-set share: turns the Auto serving policy off), feature.build (engineers' build queue + cash),
-// feature.toggle, and the product policies (Auto serving, upgrade to newest, auto-evaluate).
+// and the product policies (Auto serving, upgrade to newest, auto-evaluate).
 import { PRODUCT_DEFS } from '../../../data/v2/features';
-import { PRODUCT_TOOL_BY_ID, type ProductToolId } from '../../../data/v2/tools';
+import { PRODUCT_TOOL_BY_ID, toolOffered, type ProductToolId } from '../../../data/v2/tools';
 import { buildWaitNew, LAUNCH_TW, pendingLaunch, queueBuild } from '../departments/build';
 import { bookCash } from '../finance/ledger';
 import type { ActionDef, Channel, CostLine, Deployment, EngineSystem, GameStateV2, ModelVersion, PriceStance, SystemCtx } from '../types';
@@ -14,9 +14,9 @@ import { inheritGoing } from '../worldfx/mix';
 import { RECIPE_LEAK_SHARE } from '../production/diffusion';
 import { DISTILL_S } from '../../../data/v2/calibration';
 import * as shock from '../npc/shocks';
-import { CHANNEL_VARIANTS, deployGate, releaseOpen, setServing, withdraw } from './deployments';
+import { deployGate, releaseOpen, setServing, withdraw } from './deployments';
 import { activeRivals, versionById } from './labs';
-import { leadDays } from '../actors/intel';
+import { leadDays, rivalLeads } from '../actors/intel';
 import { MONITOR_AUTO } from '../../../data/v2/agents';
 import { autoEvaluate, featureBuildBlock, featureToggleBlock, isProduct, launchFeatures, newestCleared, productMonitorVersion } from './products';
 import { relaunchCerts } from './certs';
@@ -96,7 +96,6 @@ export function editBlock(s: GameStateV2, d: Deployment, c: ProductChanges): str
     }
   }
   if (c.lineup !== undefined) {
-    const allowed = CHANNEL_VARIANTS[d.channel] ?? [];
     const seen = new Set<string>();
     for (const id of c.lineup) {
       if (id === n.versionId || seen.has(id)) return 'A model is in the lineup twice';
@@ -108,7 +107,6 @@ export function editBlock(s: GameStateV2, d: Deployment, c: ProductChanges): str
       // SR-19 x RD-P01a: every lineup model is sold, so it passes the Safety framework as the main model does.
       const held = frameworkDeployBlock(s, m, d.channel, { safeguards: n.safeguards, guards: n.guards ?? [] });
       if (held) return `${m.name}: ${held}`;
-      if (!allowed.includes(m.variant) && !(m.variant === 'mini' && allowed.includes('full'))) return `${PRODUCT_DEFS[d.channel]?.name ?? d.channel} cannot sell a ${m.variant} model`;
     }
   }
   if (n.monitorId && n.monitorId !== d.monitorId && n.monitorId !== MONITOR_AUTO) {
@@ -223,9 +221,9 @@ function launchWaitText(s: GameStateV2): string {
   return Number.isFinite(d) ? `${d} d` : 'never at today\'s engineering (upkeep takes it all)';
 }
 
-/** Default model for a launch on a channel: the newest usable version of an accepted variant. */
-function launchVersion(s: GameStateV2, ch: Channel): ModelVersion | undefined {
-  return [...s.player.models.versions].reverse().find((v) => usable(v) && CHANNEL_VARIANTS[ch].includes(v.variant));
+/** Default model for a launch: the newest usable version. */
+function launchVersion(s: GameStateV2): ModelVersion | undefined {
+  return [...s.player.models.versions].reverse().find(usable);
 }
 
 export const PRODUCT_ACTIONS: ActionDef[] = [
@@ -234,7 +232,7 @@ export const PRODUCT_ACTIONS: ActionDef[] = [
     available: (s) => (s.player.models.versions.some(usable) ? true : 'No evaluated version'),
     preview: (s, p) => {
       const ch = str(p, 'channel', 'api') as Channel;
-      const v = versionById(s, str(p, 'versionId', '')) ?? launchVersion(s, ch);
+      const v = versionById(s, str(p, 'versionId', '')) ?? launchVersion(s);
       const costs: CostLine[] = [];
       const gains: CostLine[] = [];
       const exposure: CostLine[] = [];
@@ -265,7 +263,7 @@ export const PRODUCT_ACTIONS: ActionDef[] = [
       const ch = str(p, 'channel', 'api') as Channel;
       if (ch === 'internal') return fail('Internal use is set on Company (internal agents)');
       if (ch === 'open') return fail('Open weights are a release act on a model: Models › Release open weights');
-      const v = versionById(s, str(p, 'versionId', '')) ?? launchVersion(s, ch);
+      const v = versionById(s, str(p, 'versionId', '')) ?? launchVersion(s);
       if (!v) return fail('No version for this product');
       if (s.player.deployments.some((d) => d.channel === ch && d.status !== 'withdrawn')) return fail(`${PRODUCT_DEFS[ch]?.name ?? ch} is already live: update it instead`);
       if (pendingLaunch(s, ch)) return fail(`${PRODUCT_DEFS[ch]?.name ?? ch} is already being built`);
@@ -303,14 +301,13 @@ export const PRODUCT_ACTIONS: ActionDef[] = [
       // the best open-weight model; the gap shown is your estimate of China's lead gap (intel), a band.
       const cn = s.china.lab;
       if (cn.core.status === 'active') {
-        const { est, sd } = leadDays(s, 'china');
-        costs.push({ currency: 'progress', amount: -Math.round(RECIPE_LEAK_SHARE.openWeights * 100), unit: '%', target: `of China's recipe gap to you: it absorbs the weights, if they beat the best open-weight model (you estimate China ${Math.max(0, Math.round(est - sd))}–${Math.round(est + sd)} days behind)` });
+        const cl = leadDays(s, 'china');
+        costs.push({ currency: 'progress', amount: -Math.round(RECIPE_LEAK_SHARE.openWeights * 100), unit: '%', target: `of China's recipe gap to you: it absorbs the weights, if they beat the best open-weight model${cl ? ` (you estimate China ${Math.max(0, Math.round(cl.est - cl.sd))}–${Math.round(cl.est + cl.sd)} days behind)` : ''}` });
       }
       // Rivals: each distils it at full access, closing up to DISTILL_S of its gap to this model at its next post-training
       // (distillLift; less for a small lab); the nearest rival's gap is your estimate (intel), a band.
-      const near = activeRivals(s).reduce<typeof cn | undefined>((m, r) => (!m || leadDays(s, r.core.id).est < leadDays(s, m.core.id).est ? r : m), undefined);
-      const nl = near ? leadDays(s, near.core.id) : undefined;
-      if (near && nl) costs.push({ currency: 'progress', amount: -Math.round(DISTILL_S * 100), unit: '%', target: `at most, of each rival's gap to this model: it distils the weights at its next post-training (you estimate the nearest, ${near.core.name}, ${Math.max(0, Math.round(nl.est - nl.sd))}–${Math.round(nl.est + nl.sd)} days behind)` });
+      const nl = rivalLeads(s).sort((a, b) => a.est - b.est)[0];
+      if (activeRivals(s).length) costs.push({ currency: 'progress', amount: -Math.round(DISTILL_S * 100), unit: '%', target: `at most, of each rival's gap to this model: it distils the weights at its next post-training${nl ? ` (you estimate the nearest, ${nl.lab.core.name}, ${Math.max(0, Math.round(nl.est - nl.sd))}–${Math.round(nl.est + nl.sd)} days behind)` : ''}` });
       costs.push({ currency: 'progress', amount: 1, unit: 'release', target: `${v.name}'s weights are public for good: anyone runs and fine-tunes them; misuse safeguards reduce to the hazard filter` });
       return { costs, gains: [], exposure: [] };
     },
@@ -396,7 +393,7 @@ export const PRODUCT_ACTIONS: ActionDef[] = [
       const gains: CostLine[] = [];
       if (f && !s.player.features.includes(f.id)) {
         // Expected return: every product that offers it, with it on.
-        const offers = (ch: Channel) => (f.products as Channel[]).includes(ch);
+        const offers = (ch: Channel) => toolOffered(f, ch);
         const deps = s.player.deployments.map((d) => (isProduct(d) && d.status !== 'withdrawn' && offers(d.channel) ? { ...d, features: [...d.features, f.id] } : d));
         const anyId = deps.find((d) => isProduct(d) && offers(d.channel))?.id;
         if (anyId) {
@@ -410,39 +407,21 @@ export const PRODUCT_ACTIONS: ActionDef[] = [
     },
     apply: (s, ctx, p) => {
       const id = str(p, 'id', '');
+      const on = str(p, 'product', '');
+      const queued = s.player.build.queue.find((it) => it.kind === 'feature' && it.ref === id);
+      if (queued && on) { // already being built: only add the product to switch it on for
+        const d = productOf(s, on);
+        if (!d || !toolOffered(PRODUCT_TOOL_BY_ID[id as ProductToolId], d.channel)) return fail('Not offered on this product');
+        if (!(queued.onFor ??= []).includes(on)) queued.onFor.push(on);
+        return;
+      }
       fail(featureBuildBlock(s, id));
       const f = PRODUCT_TOOL_BY_ID[id as ProductToolId];
-      queueBuild(s, 'feature', id, f.buildTW);
+      const bid = queueBuild(s, 'feature', id, f.buildTW);
+      const built = on ? s.player.build.queue.find((it) => it.id === bid) : undefined;
+      if (built) built.onFor = [on];
       if (f.cash > 0) bookCash(s, ctx, -f.cash, 'opex', 'tool build', f.name);
       ctx.log('company', `Engineers start building ${f.name}.`, 1, id);
-    },
-  },
-  {
-    id: 'feature.toggle', verb: 'launch', system: 'products', sphere: 'models', owner: 'WS1', title: 'Tool on/off',
-    available: (s) => (firstProduct(s) ? true : 'No live product'),
-    preview: (s, p) => {
-      const d = productOf(s, str(p, 'product', '')) ?? firstProduct(s);
-      const id = str(p, 'feature', '');
-      const costs: CostLine[] = [];
-      const gains: CostLine[] = [];
-      if (d && id) {
-        const on = p.on !== false;
-        const feats = on ? [...new Set([...d.features, id])] : d.features.filter((x) => x !== id);
-        if (!editBlock(s, d, { features: feats })) {
-          const dl = deltaLines(previewEdit(s, d, { features: feats }));
-          costs.push(...dl.costs);
-          gains.push(...dl.gains);
-        }
-      }
-      return { costs, gains, exposure: [] };
-    },
-    apply: (s, ctx, p) => {
-      const d = productOf(s, str(p, 'product', ''));
-      if (!d) return fail('Unknown product');
-      const id = str(p, 'feature', '');
-      const on = p.on !== false;
-      const feats = on ? [...new Set([...d.features, id])] : d.features.filter((x) => x !== id);
-      fail(applyEdit(s, ctx, d, { features: feats }));
     },
   },
   {
@@ -466,7 +445,7 @@ export const PRODUCT_ACTIONS: ActionDef[] = [
       if (p.autoEvaluate === true) {
         const pv = evalPolicyView(s);
         if (pv.perSuite) {
-          costs.push({ currency: 'staffTime', amount: Math.round(pv.perSuite.reTW * 100) / 100, target: `research-engineer team-weeks per ${pv.depth} re-run (changed ≥ ${pv.reevalDG} OOM or every ${pv.reevalDays} days)` });
+          costs.push({ currency: 'staffTime', amount: Math.round(pv.perSuite.reTW * 100) / 100, target: `research-engineer team-weeks per ${pv.depth} re-run (when the model has changed a lot, or every ${pv.reevalDays} days)` });
           costs.push({ currency: 'compute', amount: Math.round(pv.perSuite.h100eDays), target: 'H100e-days per re-run, from experiments' });
         }
       }

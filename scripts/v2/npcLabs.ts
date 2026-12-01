@@ -6,7 +6,7 @@ import { tick } from '../../src/engine/v2/core/loop';
 import { decimalYear } from '../../src/engine/v2/core/time';
 import { DIFFUSION_TAU_DAYS } from '../../src/data/v2/calibration';
 import { KINDS, REALISTIC_CAST, RELEASE_CADENCE_DAYS } from '../../src/data/v2/npcLabs';
-import { DAYS_PER_MONTH, npcCapabilityDay, npcTarget, npcTrainDays, startLagDays } from '../../src/engine/v2/npc/lab';
+import { npcCapabilityDay, npcTarget, npcTrainDays, refSlopePerDay, startLagDays } from '../../src/engine/v2/npc/lab';
 import { refGAt } from '../../src/engine/v2/npc/reference';
 import type { GameStateV2, RivalLab } from '../../src/engine/v2/types';
 import { check, finish } from './lib';
@@ -21,8 +21,8 @@ const y0 = decimalYear(s);
 const cast = new Map(REALISTIC_CAST.map((e) => [e.kind === 'china' ? 'china' : e.id, e]));
 for (const r of labs(s)) {
   const e = cast.get(r.core.id)!;
-  const want = e.kind === 'leader' ? 0 : DAYS_PER_MONTH * (e.start.publicLagMonths ?? e.start.publicLagBandMonths ?? 0);
-  check(!!r.npc && Math.abs(r.npc.d - want) <= 1 && Math.abs(startLagDays(e) - want) <= 1, `(c) ${r.core.name} start lag ${r.npc?.d.toFixed(1)} d = cast ${want.toFixed(1)} d`);
+  const want = startLagDays(e, refSlopePerDay(s, y0));
+  check(!!r.npc && Math.abs(r.npc.d - want) <= 1, `(c) ${r.core.name} start lag ${r.npc?.d.toFixed(1)} d = cast ${want.toFixed(1)} d`);
   check(Math.abs(r.internal.G - refGAt(s, y0 - (r.npc!.d + npcTrainDays(s)) / 365.25)) < 1e-9, `(c) ${r.core.name} start internal G on the reference at its lag`);
 }
 check(s.rivals.some((r) => r.npc?.kind === 'leader'), '(c) the leader-kind lab is in a breakaway game');

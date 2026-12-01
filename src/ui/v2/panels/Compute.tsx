@@ -4,7 +4,7 @@
 // HOME of idle chips, empty racks, vendor fill, the forecast, sites & power, the split, orders, cloud contracts and the
 // chip market. Compute online lives in Company (its flow tab) and is only linked here.
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { actionView, campusMW, cancellablePricePerYear, chipFit, chipQuote, cloudPricePerYear, computeForecast, computeHistory, dateOf, dayOfQuarter, fmtMonth, leaseGuarantor, leaseRate, leverEffects, oppositionLevel, oppositionOdds, oppositionParts, payOptions, qOf, refWaitQ, rentQuote, siteBars, siteBuildingLiveInQ, siteBuildingsView, siteBuildQ, siteCapex, siteCapexParts, siteFit, siteLeasePerYear, siteLiveMW, sitePermitQ, sitePowerQ, siteRVG, siteSchedule, siteSizeError, siteSizeView, spotPrice, spotRentalView, supplierTerms, SUPPLIER, waitBreakdown } from '../../../engine/v2';
+import { campusMW, cancellablePricePerYear, chipFit, chipQuote, cloudPricePerYear, computeForecast, computeHistory, dateOf, dayOfQuarter, fmtMonth, leaseGuarantor, leaseRate, leverEffects, oppositionLevel, oppositionOdds, oppositionParts, payOptions, qOf, refWaitQ, rentQuote, siteBars, siteBuildingLiveInQ, siteBuildingsView, siteBuildQ, siteCapex, siteCapexParts, siteFit, siteLeasePerYear, siteLiveMW, sitePermitQ, sitePowerQ, siteRVG, siteSchedule, siteSizeError, siteSizeView, spotPrice, spotRentalView, supplierTerms, SUPPLIER, waitBreakdown } from '../../../engine/v2';
 import type { ChipOrder, ForecastEvent, ForecastQ, GameStateV2, LeverEffect, LeverKey, PayOption, Site, SiteBars, SiteBuildingsView } from '../../../engine/v2';
 
 /** The lessor's rate at your rating (FIN4b: below B only with a partner's guarantee, named). */
@@ -18,7 +18,7 @@ import { CAMPUS, CHIP_TIERS, LEVERS, OPPOSITION, RENT, SITE_TIERS, SOURCES, type
 import { store } from '../store';
 import { act as engineAct, runwayOf } from '../../../engine/v2';
 import type { ActionView, CostLine } from '../../../engine/v2';
-import { ActBtn, Limit, Gate, Rich, Seg, Term, Tip, TipCard, Toggle } from '../ui';
+import { ActBtn, cachedView, Limit, Gate, Rich, Seg, Term, Tip, TipCard, Toggle } from '../ui';
 import { Card, HBar, KV, OptionTile, PanelHead, Ref, Spark2, tabOf, Tabs } from '../kit';
 import * as F from '../fmt';
 import { ICON } from '../icons';
@@ -283,7 +283,7 @@ function PaymentLine({ c, tail }: { c: CostLine; tail?: ReactNode }) {
 /** `custom` lets a card draw its own cost and gain lines from the action's preview (and what applying it does to cash,
  *  once computed); the cash and runway line below stays. */
 function ComputePreview({ s, id, params, arrives, custom }: { s: GameStateV2; id: string; params: Record<string, number | string | boolean>; arrives?: ReactNode; custom?: (v: ActionView, w: WhatIf | undefined) => ReactNode }) {
-  const v = actionView(s, id, params);
+  const v = cachedView(s, id, params);
   const week = Math.floor(s.time.day / 7);
   const key = `${week}|${id}|${JSON.stringify(params)}`;
   const [memo, setMemo] = useState<{ key: string; r: ReturnType<typeof whatIf>; rw: number; racks: ReturnType<typeof peakNoRacks> } | undefined>(undefined);
@@ -470,7 +470,7 @@ function DcTip({ title, value, body, foot, children }: { title: ReactNode; value
 
 /** Racks the engine's build preview adds for these card options, all buildings together (H100e). */
 const siteGains = (s: GameStateV2, params: Record<string, number | string | boolean>) =>
-  actionView(s, 'cmp.newSite', params).gains.filter((g) => g.currency === 'compute').reduce((a, g) => a + g.amount, 0);
+  cachedView(s, 'cmp.newSite', params).gains.filter((g) => g.currency === 'compute').reduce((a, g) => a + g.amount, 0);
 /** Quarter label of `q` quarters from now. */
 const qAhead = (s: GameStateV2, q: number) => qLabel(s, qOf(s) + q);
 const gwLabel = (gw: number) => `${gw >= 10 ? Math.round(gw) : gw.toFixed(1)} GW`;
@@ -898,7 +898,7 @@ interface SiteRow { x: Site; bars?: SiteBars; view?: SiteBuildingsView; full: bo
 const qRange = (s: GameStateV2, a: number, b: number) => (a === b ? qLabel(s, a) : `${qLabel(s, a)} → ${qLabel(s, b)}`);
 
 /** The community package's price for one site: what the action's preview charges. */
-const packagePrice = (s: GameStateV2, x: Site) => -actionView(s, 'cmp.community', { siteId: x.id }).costs.filter((c) => c.currency === 'cash').reduce((a, c) => a + c.amount, 0);
+const packagePrice = (s: GameStateV2, x: Site) => -cachedView(s, 'cmp.community', { siteId: x.id }).costs.filter((c) => c.currency === 'cash').reduce((a, c) => a + c.amount, 0);
 
 /** What a site's opposition odds are made of (the block pill's tooltip). */
 function OppositionTip({ s, x }: { s: GameStateV2; x: Site }) {

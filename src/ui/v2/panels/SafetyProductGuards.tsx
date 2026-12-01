@@ -52,12 +52,12 @@ function ProductGuards({ s, d }: { s: GameStateV2; d: Deployment }) {
           {usable(s).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
         </select>
         <Tip content={() => <TipCard title={<Term id="safeguards">Product safeguards</Term>} rows={[
-          { label: 'Misuse hazard', value: 'minimal ×1 · standard ×0.7 · classifiers ×0.4 · hardened ×0.15' },
+          { label: 'Misuse risk', value: 'minimal ×1 · standard ×0.7 · classifiers ×0.4 · hardened ×0.15' },
           { label: 'Skill cost', value: `classifiers ×${(10 ** SAFEGUARD_DG.classifiers).toFixed(2)} · hardened ×${(10 ** SAFEGUARD_DG.hardened).toFixed(2)} effective compute` },
         ]}>Misuse protection: higher levels block more bio and cyber misuse and cost some skill.</TipCard>}><span className="k"><Term id="safeguards">Level</Term></span></Tip>
         <Seg testId={`pg-level.${d.id}`} value={n.safeguards} options={LEVELS.map((g) => ({ v: g, label: LEVEL_WORD[g], tip: LEVEL_SUB[g] }))} onChange={(g) => set({ safeguards: g })} />
         {kyc && <>
-          <Tip content={() => <TipCard title={<Term id="kyc">KYC</Term>}>Each level verifies ten times more of the anonymous buyers distillers hide among: the leak through this product falls by about a quarter; {F.pct(KYC_REFUSE, 0)} of those asked leave rather than verify (demand ×{F.num(kycDemandFactor(n), 3)}).</TipCard>}><span className="k"><Term id="kyc">KYC</Term></span></Tip>
+          <Tip content={() => <TipCard title={<Term id="kyc">KYC</Term>}>Each level leaves ten times fewer of the anonymous buyers distillers hide among: the leak through this product falls tenfold; {F.pct(KYC_REFUSE, 0)} of those asked leave rather than verify (demand ×{F.num(kycDemandFactor(n), 3)}).</TipCard>}><span className="k"><Term id="kyc">KYC</Term></span></Tip>
           <Seg testId={`pg-kyc.${d.id}`} value={n.kyc} options={[0, 1, 2, 3].map((k) => ({ v: k as Deployment['kyc'], label: String(k) }))} onChange={(k) => set({ kyc: k })} />
         </>}
       </div>

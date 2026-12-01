@@ -2,17 +2,18 @@
 // terms, unlock rules (§1.5, §6.8), small charts. Selectors only — never hidden truth.
 import type { ReactNode } from 'react';
 import { Ban, Lock, type LucideIcon } from 'lucide-react';
-import { actionView, actionVote, causeStrip, VOTE } from '../../engine/v2';
+import { actionCheck, actionView, actionVote, causeStrip, VOTE } from '../../engine/v2';
 import type { ActionView, BoardSeat, BoardVote, CostLine, GameStateV2 } from '../../engine/v2';
 import { ICON } from './icons';
 import { GLOSSARY_V2 } from '../../data/v2/glossary';
+import type { Term as TermEntry } from '../../data/glossary';
 import { LIMIT_BY_ID } from '../../data/v2/limits';
 import { SIGNALS, TRAIT_BY_ID } from '../../data/v2/traits';
-import { Tip, TipCard as BaseTipCard } from './Tooltip';
+import { Tip, TipCard as BaseTipCard, isPhrase } from './Tooltip';
 import { fmtNum } from './components';
 import { store, useV2 } from './store';
 
-export { fmtB, fmtNum, fmtPct, fmtMult, fmtSigned, fmtDays, Meter, Bipolar, Spark, Slider, Seg, Toggle, Section, Row, Soon } from './components';
+export { fmtB, fmtNum, fmtPct, fmtMult, fmtSigned, fmtDays, Meter, Bipolar, Slider, Seg, Toggle, Section, Row, Soon } from './components';
 export { Tip } from './Tooltip';
 
 /** TipCard whose string children render [[glossary]] links as nested tooltips. */
@@ -89,13 +90,13 @@ export function Term({ id, children }: { id: string; children?: ReactNode }) {
   const g = termEntry(id);
   if (!g) return <span data-term={id} data-term-missing="1">{children ?? id}</span>;
   return (
-    <Tip className="term" content={() => <TipCard title={g.title} footer={playerSource(g.src) ? `Designer: ${playerSource(g.src)}` : undefined}><Rich text={g.body} /></TipCard>}>
+    <Tip className="term" content={() => <TipCard title={g.title} rows={g.details?.map((d) => ({ label: <Rich text={d.label} />, value: <Rich text={d.value} />, text: isPhrase(d.value) }))} footer={playerSource(g.src) ? `Designer: ${playerSource(g.src)}` : undefined}><Rich text={g.body} /></TipCard>}>
       <span data-term={id}>{children ?? g.title}</span>
     </Tip>
   );
 }
 /** Glossary entry, or a generated one for trait:<ID> and sig:<ID> (from the trait data). */
-export function termEntry(id: string): { title: string; body: string; src?: string } | undefined {
+export function termEntry(id: string): TermEntry | undefined {
   if (id.startsWith('trait:')) {
     const t = TRAIT_BY_ID[id.slice(6) as keyof typeof TRAIT_BY_ID];
     return t && { title: t.name, body: `${t.desc} ${t.protective ? 'Protective: higher is better.' : 'A [[traits|hidden trait]]: you see your [[belief]] (best guess and range), never the truth.'}`, src: `research/04 ${t.r04}` };
@@ -200,6 +201,23 @@ export function PreviewInline({ v }: { v: Pick<ActionView, 'costs' | 'gains' | '
   );
 }
 
+/** An action's full preview, remembered while nothing it depends on can have changed (same game day, no action or
+ *  decision taken since): an open tooltip or a button redrawn every tick does not redo a year-ahead calculation. */
+let viewStamp = '';
+const viewMemo = new Map<string, ActionView>();
+export function cachedView(s: GameStateV2, id: string, params: Params): ActionView {
+  const stamp = `${s.time.day}|${store.changes}`;
+  if (stamp !== viewStamp) { viewStamp = stamp; viewMemo.clear(); }
+  const key = `${id}|${JSON.stringify(params)}`;
+  let v = viewMemo.get(key);
+  if (!v) { v = actionView(s, id, params); viewMemo.set(key, v); }
+  return v;
+}
+
+/** The view an action button reads: the full preview when it shows costs inline, else just whether it can be done. A copy,
+ *  so the block reason set on it must not reach the cache. */
+const headOf = (s: GameStateV2, id: string, params: Params, inline: boolean) => ({ ...(inline ? cachedView(s, id, params) : actionCheck(s, id)) });
+
 /** Action button: label, inline cost/gain preview, full preview + unavailable reason on hover. */
 export function ActBtn({
   id, params = {}, label, primary, small = true, onDone, inline = false, testId, block, icon: Icon, reason = false, anchor, ariaLabel,
@@ -207,7 +225,7 @@ export function ActBtn({
   const st = useV2();
   const s = st.state;
   if (!s) return null;
-  const v = actionView(s, id, params);
+  const v = headOf(s, id, params, inline);
   if (v.ok === true && block) v.ok = block;
   // FIN3a: a major decision shows the board's vote before you ask; a failed vote disables it (a founder majority can
   // force it at a confidence cost).
@@ -220,7 +238,7 @@ export function ActBtn({
       className="act-wrap"
       content={() => (
         <TipCard title={v.title} value={off ? <span className="tone-neg">{v.ok}</span> : undefined}>
-          <PreviewRows v={actionView(s, id, params)} />
+          <PreviewRows v={cachedView(s, id, params)} />
         </TipCard>
       )}
     >
@@ -237,7 +255,7 @@ export function ActBtn({
         >
           {Icon && <Icon size={13} />}
           <span>{label ?? v.title}</span>
-          {inline && <PreviewInline v={v} />}
+          {inline && <PreviewInline v={cachedView(s, id, params)} />}
         </button>
         {reason && off && <span className="act-reason">{v.ok}</span>}
       </span>
@@ -324,10 +342,11 @@ export function CauseBars({ s, k, fmt = (x) => x.toFixed(1), days: d = 30, inver
   );
 }
 /** Tooltip card for a meter (§2.6, DESIGN-SYSTEM §5.1): value, optional breakdown rows, cause bars, levers. */
-export function WhyCard({ s, k, title, value, body, rows, fmt, levers, invert }: { s: GameStateV2; k: string; title: ReactNode; value?: ReactNode; body?: ReactNode; rows?: { label: ReactNode; value: ReactNode; tone?: 'pos' | 'neg' | 'neutral' }[]; fmt?: (x: number) => string; levers?: ReactNode; invert?: boolean }) {
+export function WhyCard({ s, k, title, value, body, rows, fmt, levers, invert, history }: { history?: ReactNode; s: GameStateV2; k: string; title: ReactNode; value?: ReactNode; body?: ReactNode; rows?: { label: ReactNode; value: ReactNode; tone?: 'pos' | 'neg' | 'neutral' }[]; fmt?: (x: number) => string; levers?: ReactNode; invert?: boolean }) {
   return (
     <TipCard title={title} value={value} rows={rows}>
       {body && <div className="why-body">{typeof body === 'string' ? <Rich text={body} /> : body}</div>}
+      {history && <div className="tip-sec"><div className="tip-cap">Last year</div>{history}</div>}
       <div className="tip-sec"><div className="tip-cap">Why it moved · 30 d</div><CauseBars s={s} k={k} fmt={fmt} invert={invert} /></div>
       {levers && <div className="tip-sec"><div className="tip-cap">Levers</div><div className="btn-row wrap">{levers}</div></div>}
     </TipCard>
@@ -349,38 +368,6 @@ export function Band({ lo, hi, mid, max = 1, color = 'var(--accent)', width = 90
       <div className="bandbar-fill" style={{ left: f(lo), width: `calc(${f(hi)} - ${f(lo)})`, background: color }} />
       {mid !== undefined && <div className="bandbar-mid" style={{ left: f(mid) }} />}
     </div>
-  );
-}
-/** Domain radar with error bars (model card). */
-export function Radar({ values, err = 0.4, max = 15, size = 170, compare }: { values: Record<string, number>; err?: number; max?: number; size?: number; compare?: Record<string, number> }) {
-  const keys = Object.keys(values);
-  const c = size / 2;
-  const R = size / 2 - 18;
-  const pt = (i: number, v: number) => {
-    const a = (Math.PI * 2 * i) / keys.length - Math.PI / 2;
-    const r = (Math.max(0, Math.min(max, v)) / max) * R;
-    return [c + r * Math.cos(a), c + r * Math.sin(a)];
-  };
-  const poly = (vals: Record<string, number>) => keys.map((k, i) => pt(i, vals[k]).join(',')).join(' ');
-  return (
-    <svg width={size} height={size} className="radar">
-      {[0.25, 0.5, 0.75, 1].map((f) => (
-        <polygon key={f} points={keys.map((_, i) => pt(i, max * f).join(',')).join(' ')} className="radar-grid" />
-      ))}
-      {compare && <polygon points={poly(compare)} className="radar-cmp" />}
-      <polygon points={poly(values)} className="radar-val" />
-      {keys.map((k, i) => {
-        const [x1, y1] = pt(i, values[k] - err);
-        const [x2, y2] = pt(i, values[k] + err);
-        const [lx, ly] = pt(i, max * 1.13);
-        return (
-          <g key={k}>
-            <line x1={x1} y1={y1} x2={x2} y2={y2} className="radar-err" />
-            <text x={lx} y={ly + 3} className="radar-lbl" textAnchor="middle">{k}</text>
-          </g>
-        );
-      })}
-    </svg>
   );
 }
 export const pct = (x: number, d = 0) => `${(x * 100).toFixed(d)}%`;

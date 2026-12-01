@@ -66,7 +66,7 @@ export function FootholdsTab({ s }: { s: GameStateV2 }) {
       <div className="sf-fh-list">
       <Card title={<span className="row-i"><ICON.foothold size={14} /><Term id="foothold">Footholds</Term></span>} home="footholds" id="ctl-footholds"
         sub={<Tip content={() => <TipCard title={<Term id="foothold">Footholds you know of</Term>} rows={[{ label: <Term id="footholdSuspected">Suspected</Term>, value: String(fv.suspected) }, { label: <Term id="footholdLocated">Located</Term>, value: String(fv.located) }, { label: 'Removed', value: String(fv.removed) }]}>Only what your monitors, accounting, evals, cases and security have turned up. Others may exist.</TipCard>}><span>{fv.suspected} suspected · {fv.located} located · {fv.removed} removed</span></Tip>}
-        right={<Ref id="effectiveControl" to={{ panel: 'safety', tab: 'risks' }}>Loss-of-control risk</Ref>}>
+        right={<Ref id="lossRisk" to={{ panel: 'safety', tab: 'risks' }}>Loss-of-control risk</Ref>}>
         <div className="tip-cap"><Term id="symptom">Symptoms</Term> · suspected</div>
         {sus.map((r) => (
           <div className="sf-fh-row sus" key={r.id} data-foothold={r.id} data-status="suspected">
@@ -116,7 +116,7 @@ export function FootholdsTab({ s }: { s: GameStateV2 }) {
 export function PackageRow({ s, depId, testId }: { s: GameStateV2; depId: string; testId: string }) {
   return (
     <span className="row-i small" data-test={testId}>
-      <Tip content={() => { const d = s.player.deployments.find((x) => x.id === depId); return <TipCard title="Framework safeguards">Adds what {d ? packageMeets(s, d) : 'your Safety framework asks'} that this deployment lacks. Your Safety framework applies it by itself when a rule starts asking (once per model and safeguard; the log says what it cost); use this to put back a part you removed. Safeguards you already run stay; each part's cost in the preview is the engine's own charge.</TipCard>; }}><span className="dim">Framework safeguards</span></Tip>
+      <Tip content={() => { const d = s.player.deployments.find((x) => x.id === depId); return <TipCard title="Framework safeguards">Adds what {d ? packageMeets(s, d) : 'your Safety framework asks'} that this deployment lacks. Your framework does this by itself when a rule starts asking; use this to put back a part you removed. The preview shows each part's cost.</TipCard>; }}><span className="dim">Framework safeguards</span></Tip>
       <ActBtn id="safety.package" testId={`${testId}.framework`} params={{ deploymentId: depId }} label={PACKAGE_LABEL} />
     </span>
   );

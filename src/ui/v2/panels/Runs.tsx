@@ -109,7 +109,7 @@ function Timeline({ s, rows, alloc, evals, onOpen }: { s: GameStateV2; rows: Run
                 );
               })}
               {ln.id === 'evals' && evalBars.map((e, i) => (
-                <Tip key={e.id} content={() => <TipCard title={<Term id="evals">{e.name}</Term>} value={e.open ? `due ${fmtDate(dateOf(s, e.b))}` : 'measured'} rows={[{ label: 'From', value: fmtDate(dateOf(s, e.a)) }, { label: e.open ? 'Due' : 'Measured', value: fmtDate(dateOf(s, e.b)) }]}>{e.open ? 'Evals in progress; their share of people and compute is set on LAB.' : 'Evals measured this model.'}</TipCard>}>
+                <Tip key={e.id} content={() => <TipCard title={<Term id="evals">{e.name}</Term>} value={e.open ? `due ${fmtDate(dateOf(s, e.b))}` : 'measured'} rows={[{ label: 'From', value: fmtDate(dateOf(s, e.a)) }, { label: e.open ? 'Due' : 'Measured', value: fmtDate(dateOf(s, e.b)) }]}>{e.open ? 'Evals in progress; their share of people and compute is set on the Lab panel.' : 'Evals measured this model.'}</TipCard>}>
                   <span className={`rn-bar evals ${e.open ? 'open' : ''}`} data-eval={e.id} style={{ left: pc(e.a), width: `calc(${pc(Math.max(e.b, e.a + 2))} - ${pc(e.a)})`, top: `${22 + (i % 2) * 16}px` }}>
                     <span className={`rn-lab ${i % 2 ? 'lo' : ''}`}>{e.name} {e.note}{e.open ? ` · due ${fmtDate(dateOf(s, e.b)).replace(/, \d{4}$/, '')}` : ''}</span>
                   </span>
@@ -204,7 +204,7 @@ function PoolShares({ s, rows, alloc }: { s: GameStateV2; rows: RunHistoryRow[];
   const unusedNote = unused > 0.005;
   return (
     <Card className="rn-pool" home="runShares" title={<span className="row-i"><Cpu size={15} /><Term id="trainingPool">Training compute</Term></span>} sub="what each running run asks for, and what it gets"
-      right={<button className="dv-chip" onClick={() => store.goto('lab')}>LAB <ChevronRight size={11} /></button>}>
+      right={<button className="dv-chip" onClick={() => store.goto('lab')}>Lab <ChevronRight size={11} /></button>}>
       <div className="rn-pbar" data-test="pool-bar">
         {live.map((r) => {
           const got = alloc.get(r.run.id) ?? 0;

@@ -192,11 +192,11 @@ export function StoryCard({ s }: { s: GameStateV2 }) {
           { label: 'All private labs\' weights', value: st.labs.reduce((a, x) => a + x.weight, 0).toFixed(2) },
           { label: 'At the last mark', value: F.pct(markShare, 1) },
           { label: 'Next mark (half-way)', value: F.pct(nextShare, 1) },
-        ]}>Your weight ÷ every private lab's. Weight = credibility × governance × the four drivers below. Each quarter the mark moves half-way from the last share to today's.</TipCard>}>
+        ]}>{"Your slice of the sector value, set by the tiles below. Each quarter your valuation moves half-way from its last share toward today's."}</TipCard>}>
           <span className="story-term"><span className="dim small"><Term id="storyShare">Your share</Term></span><b className="num">{F.pct(st.share, 1)}</b></span>
         </Tip>
         <span className="story-op">→</span>
-        <Tip content={() => <TipCard title="Next mark" value={F.money(nextV)} rows={[{ label: 'Sector value today', value: F.money(sec.S) }, { label: 'Share at the mark', value: F.pct(nextShare, 1) }, { label: <Term id="valuationCap">Valuation cap</Term>, value: `${F.money(me.cap ?? 0)}${nextCapped ? ` · binds (${capWhy(me)})` : ''}`, tone: nextCapped ? 'neg' as const : 'neutral' as const }, { label: 'Date', value: fmtDate(dateOf(s, nextDay)) }]}>If the quarter ended today: the sector value × the share at the mark, at most your valuation cap. The valuation now is the last mark (or the last round's post-money).</TipCard>}>
+        <Tip content={() => <TipCard title="Next mark" value={F.money(nextV)} rows={[{ label: 'Sector value today', value: F.money(sec.S) }, { label: 'Share at the mark', value: F.pct(nextShare, 1) }, { label: <Term id="valuationCap">Valuation cap</Term>, value: `${F.money(me.cap ?? 0)}${nextCapped ? ` · binds (${capWhy(me)})` : ''}`, tone: nextCapped ? 'neg' as const : 'neutral' as const }, { label: 'Date', value: fmtDate(dateOf(s, nextDay)) }]}>{"Your valuation if the quarter ended today. It changes only at the quarter's mark or when you close a round."}</TipCard>}>
           <span className="story-term"><span className="dim small">next mark</span><b className={`num ${nextV > f.valuation * 1.005 ? 'tone-pos' : nextV < f.valuation * 0.995 ? 'tone-neg' : ''}`} data-test="story-next">{F.money(nextV)}</b></span>
         </Tip>
       </div>

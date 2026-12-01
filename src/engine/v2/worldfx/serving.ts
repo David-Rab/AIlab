@@ -31,7 +31,7 @@ import {
 } from '../../../data/v2/serving';
 import { P05_ORCHESTRATION, TOOL_BY_ID, enablerNeed, type ToolId, type FeatureFx, type WorkScope } from '../../../data/v2/features';
 import { MARKET } from '../../../data/v2/deals';
-import { PRODUCT_TOOLS, PRODUCT_TOOL_BY_ID, type ProductToolId } from '../../../data/v2/tools';
+import { PRODUCT_TOOLS, PRODUCT_TOOL_BY_ID, toolOffered, type ProductToolId } from '../../../data/v2/tools';
 import { ECON, REGION_SCALE, SECTORS } from '../../../data/v2/sectors';
 import { DISTILL, REFERENCE_BASE, PARAM_RANGE } from '../../../data/v2/runDesign';
 import { COVER, TOK_MIN, TOK_PER_RL_OOM, U_DECODE, type WorkTypeId } from '../../../data/v2/workTypes';
@@ -43,7 +43,7 @@ import { versionById } from '../models/labs';
 import { activeFeatures } from '../models/products';
 import { adopted } from '../models/paradigms';
 import { decodeUtilNow, rlGOfBuild } from '../models/stacks';
-import type { Deployment, DomainId, GameStateV2, ModelVersion, RegionId, SectorId, SimpleModel, TimelineWorld } from '../types';
+import type { Channel, Deployment, DomainId, GameStateV2, ModelVersion, RegionId, SectorId, SimpleModel, TimelineWorld } from '../types';
 
 const sig = (x: number) => 1 / (1 + Math.exp(-x));
 type Fitted = Pick<ModelVersion, 'G' | 'build'>;
@@ -206,17 +206,17 @@ export function fxOn(fx: FeatureFx[], wt: SectorId | WorkTypeId | 'CHAT'): WorkF
 /** Typed effects of the product tools a product has switched on (MK-11: data/v2/tools.ts; a harness's fit on its
  *  sectors is its scaffold here). */
 export const productFx = (s: GameStateV2, d: Deployment): FeatureFx[] => activeFeatures(s, d).flatMap((f) => f.fx);
-/** MK-11 (M11): a rival's or China's offer opts from its lab's product tools (RivalLab.tools): the same typed effects
- *  as the player's (scaffold ΔG, horizon ×; no token multiplier: the business token profile is already agentic) on one
- *  work type. */
-export function labToolOpts(tools: readonly string[] | undefined, sid: SectorId | 'CHAT'): Pick<OfferOpts, 'dG' | 'hMult'> {
-  const fx: FeatureFx[] = [];
-  for (const id of tools ?? []) {
+/** MK-11 (M11): a rival's or China's offer opts from its lab's product tools (RivalLab.tools) on one work type, sold on
+ *  product `ch` (consumer for Chat): the same typed effects as the player's (scaffold ΔG, horizon ×; no token multiplier:
+ *  the business token profile is already agentic), and only the tools that product offers (toolOffered, the player's
+ *  rule). `tools`: those tools, for toolGap. */
+export function labToolOpts(tools: readonly string[] | undefined, sid: SectorId | 'CHAT', ch: Channel): Pick<OfferOpts, 'dG' | 'hMult' | 'tools'> {
+  const on = (tools ?? []).filter((id) => {
     const t = PRODUCT_TOOL_BY_ID[id as ProductToolId];
-    if (t) fx.push(...t.fx);
-  }
-  const x = fxOn(fx, sid);
-  return { dG: x.dG, hMult: x.hMult };
+    return !!t && toolOffered(t, ch);
+  });
+  const x = fxOn(on.flatMap((id) => PRODUCT_TOOL_BY_ID[id as ProductToolId].fx), sid);
+  return { dG: x.dG, hMult: x.hMult, tools: on };
 }
 /** Typed effects on the lab's internal agents on an internal work type: the internal tools it owns (RD-A06, DD-03:
  *  data/v2/features.ts INTERNAL_TOOLS, built by engineers; product features act only inside their product's offer) and
@@ -253,7 +253,7 @@ export function chatToolAppeal(tools?: readonly string[]): number {
   let x = 0;
   for (const id of tools ?? []) {
     const f = PRODUCT_TOOL_BY_ID[id as ProductToolId];
-    if (f) for (const e of f.fx) if (e.kind === 'enabler' && e.consumer) x += e.share;
+    if (f && toolOffered(f, 'consumer')) for (const e of f.fx) if (e.kind === 'enabler' && e.consumer) x += e.share;
   }
   return 1 + x;
 }

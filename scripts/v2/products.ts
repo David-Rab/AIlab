@@ -226,7 +226,7 @@ function cloneVersion(s: GameStateV2, from: ModelVersion, id: string, over: Part
   check(!!no && /Needs the idea/.test(no) && !sp.player.features.includes('memory') && !sp.player.build.queue.some((it) => it.kind === 'feature' && it.ref === 'memory'),
     'P7 a feature whose idea is unknown cannot be built', no ?? '');
   const chat = prod(s, 'consumer');
-  const early = act(s, 'feature.toggle', { product: chat.id, feature: 'companion', on: true });
+  const early = act(s, 'product.update', { id: chat.id, features: [...chat.features, 'companion'].join(',') });
   check(!!early && /not built/.test(early), 'P7 a feature cannot be switched on before it is built', early ?? '');
   const err = act(s, 'feature.build', { id: 'companion' });
   check(!err && s.player.build.queue.some((it) => it.kind === 'feature' && it.ref === 'companion') && s.player.finance.cash < cash0, 'P7 Companion mode goes on the engineers\' build queue and costs cash', err ?? '');
@@ -239,7 +239,7 @@ function cloneVersion(s: GameStateV2, from: ModelVersion, id: string, over: Part
   const c = prod(s, 'consumer');
   const pv = previewEdit(s, c, { features: [...c.features, 'companion'] }, undefined, 0); // the product's other tools stay on (RF-P1 start tools); the first day
   const yr = previewEdit(s, c, { features: [...c.features, 'companion'] }); // and the year: users arrive as the customer stock moves
-  const on = act(s, 'feature.toggle', { product: c.id, feature: 'companion', on: true });
+  const on = act(s, 'product.update', { id: c.id, features: [...c.features, 'companion'].join(',') });
   // RD-B11 (B14): the enabler acts once, in the users' app choice: the preview shows it in the users at the target
   // share (the customer stock moves there gradually), not as a same-day jump in demand.
   const uT = (x: typeof pv.before) => x?.cust.usersTarget ?? 0;
@@ -247,7 +247,7 @@ function cloneVersion(s: GameStateV2, from: ModelVersion, id: string, over: Part
     'P7 switched on for Chat: the companion segment (a task enabler) raises the users at the target share (preview); no jump in demand the first day, demand rises over the year as the customer stock moves',
     `target users ${(uT(pv.before) / 1e6).toFixed(0)}M → ${(uT(pv.after) / 1e6).toFixed(0)}M; demand first day ${pv.before!.demand.toFixed(2)} → ${pv.after!.demand.toFixed(2)}, year ${yr.before!.demand.toFixed(2)} → ${yr.after!.demand.toFixed(2)}`);
   const api = prod(s, 'api');
-  const wrong = act(s, 'feature.toggle', { product: api.id, feature: 'companion', on: true });
+  const wrong = act(s, 'product.update', { id: api.id, features: [...api.features, 'companion'].join(',') });
   check(!!wrong, 'P7 a feature is offered only on its products', wrong ?? '');
 }
 
@@ -451,7 +451,7 @@ function cloneVersion(s: GameStateV2, from: ModelVersion, id: string, over: Part
   const idle = fl(s).find((l) => l.ref === 'companion')?.tw ?? NaN;
   const u1 = engDemand(s).upkeep;
   check(near(idle, (0.1 * 0.5 * comp.buildTW) / 52, 1e-9) && near(u1 - u0, idle, 1e-6), 'C2c a built feature off everywhere costs a keep-alive (a tenth of ½ buildTW a year) on the upkeep need', `${idle.toFixed(4)} t-wk/wk`);
-  const e = act(s, 'feature.toggle', { product: prod(s, 'consumer').id, feature: 'companion', on: true });
+  const e = (() => { const cp = prod(s, 'consumer'); return act(s, 'product.update', { id: cp.id, features: [...cp.features, 'companion'].join(',') }); })();
   const full = fl(s).find((l) => l.ref === 'companion')?.tw ?? NaN;
   check(!e && near(full, (0.5 * comp.buildTW) / 52, 1e-9) && near(engDemand(s).upkeep - u0, full, 1e-6), 'C2c switched on for a live product it costs ½ its build team-weeks a year', `${full.toFixed(4)} t-wk/wk ${e ?? ''}`);
   // CP4b: Memory is built at the leader start (RF-P1) and on Chat / Enterprise. Since RD-A06 features no longer act on
@@ -482,7 +482,7 @@ function cloneVersion(s: GameStateV2, from: ModelVersion, id: string, over: Part
   check(!!fin && fin.certDone - CERT_DAYS <= 1 && !(ent.certs ?? []).some((c) => c.sector === 'GOV'),
     'MK-11 a product carrying a harness that covers a certification sector starts that certification (Research agent → Finance)', JSON.stringify(ent.certs));
   s.player.features.push('backOffice');
-  const tg = act(s, 'feature.toggle', { product: ent.id, feature: 'backOffice', on: true });
+  const tg = act(s, 'product.update', { id: ent.id, features: [...ent.features, 'backOffice'].join(',') });
   const cash1 = s.player.finance.cash;
   run(s, 1);
   const gov = (ent.certs ?? []).find((c) => c.sector === 'GOV');
@@ -523,7 +523,7 @@ function cloneVersion(s: GameStateV2, from: ModelVersion, id: string, over: Part
   const c = clone(s);
   const ce = prod(c, 'enterprise');
   c.player.features.push('clinical');
-  act(c, 'feature.toggle', { product: ce.id, feature: 'clinical', on: true });
+  act(c, 'product.update', { id: ce.id, features: [...ce.features, 'clinical'].join(',') });
   const certCauses = () => Object.values(c.causes.byKey).flat().filter((x) => x.source === 'sector certification');
   const n0 = certCauses().length;
   run(c, 1);
@@ -545,11 +545,11 @@ function cloneVersion(s: GameStateV2, from: ModelVersion, id: string, over: Part
   // the distillation line is whatever the retirement really ends (possibly none), not always > 0.
   check(only(rt, ['revenue', 'compute', 'leadDays']) && Math.abs(signed(rt, 'revenue') - yearRev(1)) <= 0.006 && Math.abs(yearRev(0) - (revenueReadout(r).total - rd0)) <= 0.006 && Math.abs(lead + Math.round(distillDaysPerYear(r) - dd0)) <= 0.5,
     'RD-B20 retire preview: the revenue over the coming year without the product (its first day exactly what the withdrawal leaves) and the distillation it really ends; no trust risk', `${JSON.stringify(rt)} real rev ${revenueReadout(r).total - rd0} lead ${distillDaysPerYear(r) - dd0}`);
-  // Update (model swap), serving share, feature toggle, product policy: no product-team time, no invented lead / approval risks.
+  // Update (model swap), serving share, tool change, product policy: no product-team time, no invented lead / approval risks.
   const up = pvOf(s, 'product.update', { id: api.id, stance: 'share' });
   const sv = pvOf(s, 'product.serving', { id: api.id, share: 0.1 });
   s.player.features.push('agentMode');
-  const ft = pvOf(s, 'feature.toggle', { product: api.id, feature: 'agentMode', on: true });
+  const ft = pvOf(s, 'product.update', { id: api.id, features: [...api.features, 'agentMode'].join(',') });
   const po = pvOf(s, 'products.policy', { upgradeToNewest: true, autoEvaluate: false });
   check(only(up, ['revenue', 'compute', 'leadDays']) && only(sv, ['revenue', 'compute']) && only(ft, ['revenue', 'compute', 'leadDays']) && lines(po).length === 0,
     'RD-B20 update / serving / feature / policy previews carry only market and distillation lines', JSON.stringify({ up, sv, ft, po }));
