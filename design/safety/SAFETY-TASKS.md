@@ -18,7 +18,7 @@ schema, no migrations); architecture brief paragraph (ARCHITECTURE.md "For agent
 | ID | Task | Model | Status |
 |---|---|---|---|
 | S0a | Capability scale (level ↔ G, V0, horizon growth, domain levels; safety's OOM ↔ level) moved to a shared basic below models and safety; fixtures byte-identical | Sonnet high | |
-| S0b | Delete the 7 unused safety readouts (safety/view.ts lineBadges, validationPanel, techniqueRows, findingRows, beliefView, incidentRows, uModeCards) and their selector exports | Sonnet medium | |
+| S0b | Delete the 7 "unused" safety readouts | Sonnet medium | **dropped**: premise wrong (they feed `safetyView`; the UI reads 4 of its 13 fields). Folded into M12: trim `safetyView` to sightLimit, validation, findings, framework and delete lineBadges, techniqueRows, incidentRows, uModeCards, beliefView, lineRows/safetyUtilisation if then unused |
 
 ## Phase 1: specs (design, read-only on code)
 
@@ -35,4 +35,4 @@ line), the calibration impact, and the cleanup list for M12.
 ## Phase 2+: build (task lists come from the specs)
 
 ## Log
-- 2026-12-01: plan approved; `saf` branch created; S0a, S0b, D1, D2, D4 started.
+- 2026-12-01: plan approved; `saf` branch created; S0a, S0b, D1, D2, D4 started. S0b stopped correctly (lead's premise wrong); folded into M12. Worktree AI27-saf-s0b unused (clean with clean-worktrees.sh).

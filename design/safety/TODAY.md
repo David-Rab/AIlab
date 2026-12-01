@@ -73,7 +73,9 @@ tolerance (threshold + noise) · organism realism · hidden method strength per 
 5. **Safety research is a different machine from capability research**: one works / doesn't draw per project, which
    unlocks techniques in three roles. There is a known bug where programmes stop after one finished project and teams
    sit idle (OPEN.md § Safety).
-6. **Dead code.** Seven old v2 readouts are no longer used anywhere: line badges, validation panel, technique rows,
-   finding rows, belief view, incident rows and unknown-mode cards.
+6. **Dead work.** The SAFETY screen's main readout bundle computes 13 readouts every time it is drawn; the screens read
+   4 of them (sight limit, validation, results, framework). Five old v2 readouts (line badges, technique rows, incident
+   rows, unknown-mode cards, belief view) feed only the unread fields. (Corrected 2026-12-01: an earlier version of
+   this note said seven readouts were unused anywhere.)
 7. **The trait graph is the best-grounded part** (sourced links, run quantities as pressures). The complexity sits
    mostly downstream of it, in seeing and in harm.
