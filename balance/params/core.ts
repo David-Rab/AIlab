@@ -576,12 +576,6 @@ export const PARAMS_CORE = defineParams([
   },
   // ───────────────────────────── bots/common.ts ─────────────────────────────
   {
-    id: 'bots.common.BOT_IDEAS',
-    ref: { kind: 'inline', file: COM, anchor: 'export const BOT_IDEAS: Partial<Record<AgendaId, string[]>> = {' },
-    value: 'AG18:T-INOC,T-CONFESS,T-ANTISCHEME; AG15:T-FILTER,safetyPretrain,T-UNDO; AG02:T-DECEPT,T-NLA; AG08:T-HONEY,T-AUDIT; AG07:T-RESAMPLE,T-CEVAL,T-LOCK', ...BOT, kind: 'untagged',
-    evidence: 'no tag; common.ts:82-83 "The ideas bots want first from a line, in order (then the tree\'s next open idea): the ones their recipes use."',
-  },
-  {
     id: 'bots.common.LEADER_CAP_STAFF',
     ref: { kind: 'inline', file: COM, anchor: 'const LEADER_CAP_STAFF = 1930;' },
     value: 1930, unit: 'heads', ...BOT, kind: 'untagged', notes: 'A7: literal copy of the leader start (L15: 6 x 100 + 21 x 50 + 14 x 20 = 1930; was 4 x 150 + 11 x 100 + 8 x 40 = 2020); original untagged.',
@@ -661,9 +655,9 @@ export const PARAMS_CORE = defineParams([
   },
   {
     id: 'core.init.beliefNoise',
-    ref: { kind: 'inline', file: 'src/engine/v2/core/init.ts', anchor: 'TRAIT_START[t] + rng.normal(0, 0.08)' },
+    ref: { kind: 'inline', file: 'src/engine/v2/safety/traits.ts', anchor: 'TRAIT_START[t] + rng.normal(0, 0.08)' },
     value: 0.08, unit: 'SD of the start belief around the true trait', area: 'safety', layer: 'world', actor: 'player', kind: 'untagged',
-    evidence: 'no tag; init.ts:171',
+    evidence: 'no tag; safety/traits.ts startAlignment (the start belief draw)',
   },
   {
     id: 'core.init.leaderProductShares',
