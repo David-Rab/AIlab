@@ -49,11 +49,6 @@ export function latentReasoningLive(s: GameStateV2): boolean {
   return s.player.models.versions.some((v) => v.status !== 'retired' && v.status !== 'rolledBack' && v.design.cot === 'latent');
 }
 
-/** TRUE agenda efficacy (the world's draw). Engine only. */
-export function trueEfficacy(s: GameStateV2, ag: AgendaId): number {
-  return clamp01(s.hidden.agendaEfficacy[ag] ?? 0);
-}
-
 /** BELIEVED efficacy: the posterior mean. Safe for UI and for U. */
 export function believedEfficacy(s: GameStateV2, ag: AgendaId): number {
   const p = s.player.safety.agendas[ag].posterior;

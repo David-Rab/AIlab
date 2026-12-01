@@ -10,7 +10,7 @@ import { publishedStrength } from '../../src/data/v2/safetyItems';
 import { VAL_N } from '../../src/data/v2/agendas';
 import { defaultSetupV2, newGame } from '../../src/engine/v2/core/init';
 import { makeCtx } from '../../src/engine/v2/core/loop';
-import { adoptFinishedResults } from '../../src/engine/v2/safety/findings';
+import { adoptFinishedResults } from '../../src/engine/v2/safety/results';
 import { instruments, reliability } from '../../src/engine/v2/safety/instruments';
 import { ITEM_MAX, adoptItem, startTruth } from '../../src/engine/v2/safety/items';
 import { completeValidation, plantedRecall, trueRecall } from '../../src/engine/v2/safety/validation';
@@ -88,12 +88,12 @@ const near = (a: number, b: number, tol = 1e-12) => Math.abs(a - b) <= tol;
     log.push(r);
   };
   push(1.4, 0.8);
-  const f0 = s.player.safety.findings.length;
+  const f0 = s.player.safety.results.filter((r) => !r.from).length;
   adoptFinishedResults(s, ctx);
   adoptFinishedResults(s, ctx);
   const t = s.player.safety.items['T-HONEY'];
-  check(!!t && t.version === 1 && t.truth === ITEM_MAX && t.est === 0.8 && t.estSd === 0.08 && s.player.safety.findings.length === f0 + 1 && s.player.safety.cursors.finished === log.length,
-    '(4) an instrument result is adopted once into an owned item, its unclamped truth 1.4 clamped to ITEM_MAX', t ? `v${t.version} truth ${t.truth} est ${t.est}; findings +${s.player.safety.findings.length - f0}` : 'not adopted');
+  check(!!t && t.version === 1 && t.truth === ITEM_MAX && t.est === 0.8 && t.estSd === 0.08 && s.player.safety.results.filter((r) => !r.from).length === f0 + 1 && s.player.safety.cursors.finished === log.length,
+    '(4) an instrument result is adopted once into an owned item, its unclamped truth 1.4 clamped to ITEM_MAX', t ? `v${t.version} truth ${t.truth} est ${t.est}; findings +${s.player.safety.results.filter((r) => !r.from).length - f0}` : 'not adopted');
   push(0.7, 0.75);
   adoptFinishedResults(s, ctx);
   const t2 = s.player.safety.items['T-HONEY'];

@@ -22,6 +22,7 @@ import { routineWatch, watchStrength } from './acts';
 import { takesEaPenalty } from '../core/traitInputs';
 import { productWatcher } from './restraint';
 import { P_HAT_MIN, SD_MAX, priorBelief, withReading } from './beliefs';
+import { learnWorldK } from './worldK';
 
 /** CoT controllability at x OOM of effective compute above V0: ctl(x) = 0.8·σ((x − 1.0)/0.3) (anchors 1.7% → 16% →
  *  61%, R14 §1.6A). RD-L05: was 0.8·σ((L − 7)/0.6) in display levels; L 7 = 1.0 OOM above V0 on ai2027 and 0.6 levels
@@ -277,6 +278,7 @@ export function releaseReadings(s: GameStateV2, rng: RngLike, day: number, v: Mo
       takeReading(s, rng, day, v, trait, fam, base, depth, outside ? 'external' : 'suite');
     }
   }
+  learnWorldK(s, v.id, day); // DL6: the version's first evaluation also teaches the lab about the world's k
 }
 
 /**

@@ -18,7 +18,7 @@ import { assignSafTeams, idleTeams, nodeKnown, programmeCurrent, programmeProjec
 import { defaultSetupV2, newGame } from '../../src/engine/v2/core/init';
 import { makeCtx } from '../../src/engine/v2/core/loop';
 import { deserialize, serialize } from '../../src/engine/v2/core/save';
-import { adoptFinishedResults } from '../../src/engine/v2/safety/findings';
+import { adoptFinishedResults } from '../../src/engine/v2/safety/results';
 import {
   HEADS_PER_LABOUR_UNIT, beliefSd, candidateScore, candidateX, dropRule, ideaTaste, isSafetyProject, pickCandidate, priorMean, projectDraw,
   candidateTruth, capState, freshCap, newCandidate, readBelief, safResearchDay, safetyEta, safetyPub, safetyRates,
@@ -275,14 +275,14 @@ function cleanCase(n: TreeNodeDef): { s: GameStateV2; days: number; seed: number
   const ctx = makeCtx(s);
   for (let d = 0; d < c.days + 60; d++) safResearchDay(s, ctx, [n.id], () => refInputs(n));
   const recs = s.player.research.finished.filter((r) => r.node === n.id);
-  const f0 = s.player.safety.findings.length;
+  const f0 = s.player.safety.results.filter((r) => !r.from).length;
   adoptFinishedResults(s, ctx);
-  const f1 = s.player.safety.findings.length;
+  const f1 = s.player.safety.results.filter((r) => !r.from).length;
   const cur = s.player.safety.cursors.finished;
   adoptFinishedResults(s, ctx);
   const item = s.player.safety.items['T-DECEPT'];
   const clampT = (x: number) => Math.max(0, Math.min(ITEM_MAX, x));
-  check(recs.length === 1 && recs[0].kind === 'instrument' && recs[0].item === 'T-DECEPT' && s.player.tree[n.id].status === 'known' && f1 === f0 + 1 && cur === s.player.research.finished.length && s.player.safety.findings.length === f1
+  check(recs.length === 1 && recs[0].kind === 'instrument' && recs[0].item === 'T-DECEPT' && s.player.tree[n.id].status === 'known' && f1 === f0 + 1 && cur === s.player.research.finished.length && s.player.safety.results.filter((r) => !r.from).length === f1
     && item?.version === 1 && item.truth === clampT(recs[0].truth) && item.est === clampT(recs[0].est) && item.estSd === recs[0].estSd && !item.rigged,
     '(d) R3/R5a a finished result lands in the finished-results log exactly once; safety adopts it once into an owned item (truth clamped, its cursor moves past it)',
     `${recs.length} record(s): est ${recs[0]?.est.toFixed(3)} ± ${recs[0]?.estSd.toFixed(3)}, truth ${recs[0]?.truth.toFixed(3)} → item v${item?.version} truth ${item?.truth.toFixed(3)}; findings ${f0} → ${f1}; cursor ${cur}`);
@@ -330,7 +330,7 @@ function cleanCase(n: TreeNodeDef): { s: GameStateV2; days: number; seed: number
 }
 
 // 3.–4. (taste on the belief noise; result types follow the hidden efficacy) gone with the one-test stepper (R3): taste is
-// checked in 1 (c); a follow-up's result is still today's finding draw (fireFinding) until R4.
+// checked in 1 (c); a follow-up's result is the next version of the programme's main item (results.ts itemVersion).
 
 // ───────────────────────────── 5. AI labour enters through the same effective-labour input ─────────────────────────────
 {

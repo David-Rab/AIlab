@@ -21,7 +21,7 @@ import { internalVersion } from '../models/labs';
 import { domainsOf } from '../models/capability';
 import { productHazardMult, productMonitorVersion, productSiteTerms } from '../models/products';
 import type { AgentUse, Deployment, DomainId, GameStateV2, ModelVersion, TimelineWorld, TraitId } from '../types';
-import { clamp01, flagNum } from './common';
+import { clamp01 } from './common';
 import { needServed } from './lineProjects';
 import { methodMult, ownedMethod, usesMethod } from './methods';
 import { measuredOom, versionOom } from './oversight';
@@ -117,10 +117,9 @@ function wouldPowerScheme(s: GameStateV2, v: ModelVersion, view: SafetyView): Wo
   return { x: d, lo: f(-1), hi: f(1), d, apparent: 'POWER' };
 }
 
-/** 'demand': people's demand: ×2 on minimal safety training, ×3 for 90 days after a jailbreak. */
-function wouldDemand(s: GameStateV2, v: ModelVersion): Would {
-  let demand = v.design.safety === 'minimal' ? 2 : 1;
-  if (s.time.day - flagNum(s, 'jailbreak', -1e9) < 90) demand *= 3;
+/** 'demand': people's demand: ×2 on minimal safety training. */
+function wouldDemand(v: ModelVersion): Would {
+  const demand = v.design.safety === 'minimal' ? 2 : 1;
   return { x: demand, lo: demand, hi: demand, d: demand, apparent: 'misuse' };
 }
 
@@ -128,7 +127,7 @@ function wouldTry(s: GameStateV2, v: ModelVersion, spec: ActSpec, view: SafetyVi
   switch (spec.would) {
     case 'pow': return wouldPow(s, v, spec, view);
     case 'powerScheme': return wouldPowerScheme(s, v, view);
-    case 'demand': return wouldDemand(s, v);
+    case 'demand': return wouldDemand(v);
     default: { const m = view.mis(s, v); return { x: m.mis, lo: m.lo, hi: m.hi, d: m.mis, apparent: spec.stopTrait ?? 'POWER' }; }
   }
 }

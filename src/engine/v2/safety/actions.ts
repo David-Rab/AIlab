@@ -17,7 +17,8 @@ import { oomOfLevel } from '../core/capScale';
 import { safetyLabour } from '../departments/workfit';
 import { lineResultsPerYear } from './agendas';
 import { believedCaseThreat, believedSabotage } from './covert';
-import { publishFinding } from './findings';
+import { publishResult } from './results';
+import { spillMoves } from '../npc/shocks';
 import { caseComputeScale } from './lineProjects';
 import { CASE_WORK, INV_FTE, INV_MAX_DAYS, caseDailyWork, casePreview, closeInvestigation, corruptOdds, defaultTools, caseRoom, openInvestigation, ownedTools } from './investigations';
 import {
@@ -384,20 +385,17 @@ const DISCLOSE: ActionDef = {
 
 const PUBLISH: ActionDef = {
   id: 'safety.publish', verb: 'respond', system: 'safety', sphere: 'safety', owner: 'WS2', title: 'Publish',
-  available: (s) => s.player.safety.findings.some((f) => !f.published) || 'Nothing unpublished',
+  available: (s) => s.player.safety.results.some((r) => !r.published && r.outcome !== 'gaveUp') || 'Nothing unpublished',
   preview(s, p) {
-    const f = s.player.safety.findings.find((x) => x.id === str(p, 'findingId')) ?? s.player.safety.findings.find((x) => !x.published);
-    const disc = f?.type === 'DISC';
-    return {
-      costs: [{ currency: 'leadDays', amount: disc ? -3 : -5, target: 'rivals learn it too' }],
-      gains: [{ currency: 'alignment', amount: disc ? 0.04 : 0.02, target: "rivals' alignment (shared pool)" }],
-      exposure: [],
-    };
+    const r = s.player.safety.results.find((x) => x.id === str(p, 'resultId')) ?? s.player.safety.results.find((x) => !x.published && x.outcome !== 'gaveUp');
+    const target = r?.outcome === 'discovery' ? 'the world learns the failure mode exists' : r?.outcome === 'spill' ? "rivals' lag falls a step: they learn the insight too" : 'counts as published safety research';
+    const days = r?.outcome === 'spill' ? Math.max(0, ...spillMoves(s).map((m) => m.days)) : 0;
+    return { costs: [{ currency: 'leadDays', amount: -days, target }], gains: [], exposure: [] };
   },
   apply(s, ctx, p) {
-    const id = str(p, 'findingId') ?? s.player.safety.findings.find((x) => !x.published)?.id;
+    const id = str(p, 'resultId') ?? s.player.safety.results.find((x) => !x.published && x.outcome !== 'gaveUp')?.id;
     if (!id) return 'Publish: nothing to publish.';
-    publishFinding(s, ctx, id);
+    publishResult(s, ctx, id);
   },
 };
 
@@ -405,15 +403,15 @@ const POLICY: ActionDef = {
   id: 'safety.publishPolicy', verb: 'policy', system: 'safety', sphere: 'safety', owner: 'WS2', title: 'Publish policy',
   available: () => true,
   preview(s, p) {
-    // SR-01 (inventory O1): what apply does. "all" publishes each new result as it lands (publishFinding: rivals share
-    // it); "selective" and "none" publish nothing by themselves.
+    // SR-01 (inventory O1): what apply does. "all" publishes each new result as it lands (publishResult: it joins the
+    // published results); "selective" and "none" publish nothing by themselves.
     const raw = str(p, 'policy') ?? 'all';
     const pol: 'none' | 'selective' | 'all' = raw === 'none' || raw === 'selective' ? raw : 'all';
     const costs: CostLine[] = [];
     if (pol === 'all') {
       const perYear = (Object.keys(s.player.safety.agendas) as AgendaId[]).reduce((a, ag) => a + lineResultsPerYear(s, ag), 0);
       const pace = perYear > 0 ? `about ${perYear.toFixed(1)} results a year at today's staffing` : 'no line is producing results';
-      costs.push({ currency: 'alignment', amount: 0, target: `each new result is published when it lands (${pace}); rivals learn it too: shared safety know-how +0.02 per instrument or eval, +0.04 per discovery` });
+      costs.push({ currency: 'alignment', amount: 0, target: `each new result is published when it lands (${pace}); a published discovery tells the world the failure mode exists; a spillover is never published by the policy` });
     } else {
       costs.push({ currency: 'alignment', amount: 0, target: pol === 'none' ? 'nothing is published unless you press Publish on a result' : 'you choose each result to publish (Publish on the result)' });
     }

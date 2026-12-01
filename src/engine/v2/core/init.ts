@@ -210,7 +210,7 @@ function buildPlayer(rng: Rng, s: Pick<GameStateV2, 'setup' | 'hidden'>, startDa
       ];
   // Known safety ideas come with their tools (research/18 §5: probes, SAEs): known instruments are owned items.
   const known = leader ? [] : def.known;
-  const safety = initialSafetyDept(frameworkHighL(medianExpertLevel(hidden.timeline)), { [V0.id]: align0, ...Object.fromEntries(minis.map((m) => [m.id, distilledAlignment(align0, V0.id)])) }, setup.seed, known); // CAL2-S decision 11
+  const safety = initialSafetyDept(frameworkHighL(medianExpertLevel(hidden.timeline)), { [V0.id]: align0, ...Object.fromEntries(minis.map((m) => [m.id, distilledAlignment(align0, V0.id)])) }, setup.seed, known, setup.alignment); // CAL2-S decision 11
   safety.endCheck.theta = lossThreshold({ hidden }); // the end check reads the world's tolerance from day 0
   const compute = leader ? undefined : startCompute(def, kind, startDate);
   return {
@@ -352,7 +352,7 @@ export function newGame(setupIn: SetupV2): GameStateV2 {
     capital: initialCapital(rSector),
     world: initialWorld(labIds),
     labour: initialLabour({ rng: rngState, hidden }, player),
-    knowledge: { publishedFindings: [], openWeightsG: openGs.length ? Math.max(...openGs) : g0 - 1.2 /* was 1 progress-year */ },
+    knowledge: { publishedResults: [], namedBlindSpots: [], openWeightsG: openGs.length ? Math.max(...openGs) : g0 - 1.2 /* was 1 progress-year */ },
     events: { pending: [], fired: {}, director: { tension: 0, lastCrisisDay: -999, quietUntil: 0, concurrentCrises: 0 }, requests: [] },
     rivalIncidents: [],
     endingProgress: { retired: false, overtakenDays: {} },

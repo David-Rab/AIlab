@@ -493,7 +493,7 @@ export function endingView(s: GameStateV2): EndingView | null {
   const agendas: AgendaTruth[] = AGENDAS.filter((a) => {
     const st = s.player.safety.agendas[a.id];
     if (!st) return false;
-    return st.status === 'active' || st.deadEndTM > 0 || st.posterior.a !== a.prior[0] || st.posterior.b !== a.prior[1] || s.player.safety.findings.some((f) => f.agenda === a.id);
+    return st.status === 'active' || st.deadEndTM > 0 || st.posterior.a !== a.prior[0] || st.posterior.b !== a.prior[1] || s.player.safety.results.some((r) => r.programme === a.id);
   }).map((a) => {
     const b = posteriorBand(s.player.safety.agendas[a.id]);
     const truth = r3(clamp(fin(s.hidden.agendaEfficacy[a.id]), 0, 1));

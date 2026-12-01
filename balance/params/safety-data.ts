@@ -1,4 +1,4 @@
-// Parameter inventory B3: safety data tables (agendas, techniques, edges, danger, findings, limits, oversight,
+// Parameter inventory B3: safety data tables (agendas, techniques, edges, danger, limits, oversight,
 // safetyIdeas, framework, postures, traits, blindSpots). Registry only; never changes the game.
 import { defineParams } from '../schema';
 
@@ -443,16 +443,6 @@ export const PARAMS_SAFETY_DATA = defineParams([
     kind: 'designer',
     evidence: 'edges.ts "DL3 (SPEC-DIALS §3.2) [D, re-check in calibration]: E19\'s power of k ... e^{0.5·λ6} ≈ k^0.71 ..., so a = 1 + 0.7."',
     notes: 'DL3 fold of the old e^{0.5·λ6} on E19 (cap.hidden.edgeSchemingScale, deleted). Every other link\'s power is 1 into the difficulty traits, else 0 (LINK_K_EXP, derived).',
-  },
-  // ───────────────────────── findings.ts ─────────────────────────
-  {
-    id: 'saf.FINDINGS.effects',
-    ref: { kind: 'export', module: 'src/data/v2/findings.ts', symbol: 'FINDINGS', path: ['*', 'effects'] },
-    unit: 'effect strings (clarity x, s0 multiplier, oHalf shift in OOM, trust n)',
-    area: 'safety', layer: 'world',
-    kind: 'designer',
-    evidence: 'findings.ts:2 "Effects are [D] translations of R14\'s \\"Effect\\" column into the engine\'s effect vocabulary"; records carry per-record sources in field `source`',
-    notes: 'Numbers are embedded in strings such as "clarity:PERSONA,EA:0.10", "s0:T-SAE:0.8", "oHalf:AG07:-1.11".',
   },
   // ───────────────────────── oversight.ts ─────────────────────────
   {

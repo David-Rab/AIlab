@@ -49,12 +49,12 @@ export { knownLeads, leadDays, riskLevers, riskSources, RISK_LEVERS } from '../a
 export type { Lead } from '../actors/intel';
 export { raiseCeiling } from '../finance/equity';
 // WS2 safety-panel selectors (beliefs, posteriors, incidents as the player sees them). `safetyTruth` is END SCREEN ONLY.
-export { beliefView, findingRows, incidentRows, lineBadges, lineRows, riskFamilies, safetyTruth, safetyUtilisation, safetyView, blindSpotCards, validationPanel } from '../safety/view';
-export type { FindingRow, LineRow, SafetyUtilisation } from '../safety/view';
+export { lineRows, resultRows, riskFamilies, safetyTruth, safetyView, validationPanel } from '../safety/view';
+export type { LineRow, ResultRow, ResultType } from '../safety/view';
 export { footholdView } from '../safety/footholdDetection';
 export { controlView } from '../safety/control';
 export type { FootholdRow } from '../safety/footholdDetection';
-export { lineMult, lineResultsPerYear, posteriorBand, promisingIdle, safetyRe } from '../safety/agendas';
+export { lineMult, lineResultsPerYear, posteriorBand, safetyRe } from '../safety/agendas';
 export { safetySpend, type SafetySpend, type SafetyNeedRow } from '../safety/spend';
 export { basePressure, plannedPressure, postPressure, signalPushes, storedBaseRows, successorPullView, versionPressure } from '../safety/pressureView';
 export type { FamilyId, ImitationView, PressureRow, PushTarget, RunPressure, SuccessorPartView, SuccessorPullView } from '../safety/pressureView';

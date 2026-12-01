@@ -9,7 +9,7 @@ const BEL = 'src/engine/v2/safety/beliefs.ts';
 const INS = 'src/engine/v2/safety/instruments.ts';
 const AEV = 'src/engine/v2/safety/alignmentEvals.ts';
 const COMMON = 'src/engine/v2/safety/common.ts';
-const FIND = 'src/engine/v2/safety/findings.ts';
+const FIND = 'src/engine/v2/safety/results.ts';
 const INC = 'src/engine/v2/safety/incidents.ts';
 const OUT = 'src/engine/v2/safety/outcomes.ts';
 const INV = 'src/engine/v2/safety/investigations.ts';
@@ -92,14 +92,29 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
     area: 'safety', layer: 'world', kind: 'derived',
     evidence: 'instruments.ts: sd of (1 − vis)/(1 − d), vis ~ U(RETRAIN_VISIBLE), d ~ U(RETRAIN_TRUE) (traits.ts goodhartTrain), closed form; checked in scripts/v2/beliefs.ts',
   },
-  // ───────────────────────── findings.ts ─────────────────────────
+  // ───────────────────────── results.ts ─────────────────────────
   {
-    id: 'sfe.findings.SPILL_G',
+    id: 'sfe.results.SPILL_G',
     ref: { kind: 'inline', file: FIND, anchor: 'const SPILL_G = 0.024;' },
     value: 0.024, unit: 'OOM of G-equivalent know-how',
     area: 'safety', layer: 'world', kind: 'untagged',
-    evidence: 'no tag; findings.ts:32-34 "Safety spillover (a SPILL finding): 0.024 OOM of G-equivalent know-how (was 0.02 progress-years; model v3 F3)"',
+    evidence: 'no tag; results.ts "Safety spillover: 0.024 OOM of G-equivalent know-how (was 0.02 progress-years; model v3 F3)"',
     notes: 'F1: the lab own finding: an own scale-invariant idea in the pretraining stack (stacks.ts addOwnInsight), part of own know-how, not the diffused level.',
+  },
+  {
+    id: 'sfe.results.SPILL_P',
+    ref: { kind: 'inline', file: FIND, anchor: 'const SPILL_P = 0.1;' },
+    value: 0.1, unit: 'probability per adopted internals instrument',
+    area: 'safety', layer: 'world', kind: 'untagged',
+    evidence: 'no tag; SPEC-RESEARCH §2.6 "[D: the old SPILL weight; AI 2027 Agent-4]"',
+  },
+  {
+    id: 'sfe.results.REVEAL_P',
+    ref: { kind: 'inline', file: FIND, anchor: 'const REVEAL_P = { present: 0.15, absent: 0.05 };' },
+    value: [0.15, 0.05], unit: 'probability per finished frontier test and blind spot (present in a live model, absent)',
+    area: 'safety', layer: 'world', kind: 'untagged',
+    evidence: 'no tag; SPEC-RESEARCH §2.6 "p_present = 0.15 ... p_absent = 0.05 [D: the old DISC weights]"',
+    notes: 'Which programmes can reveal which blind spot: data/v2/blindSpots.ts revealedBy (SPEC-DIALS R-2).',
   },
   // ───────────────────────── incidents.ts ─────────────────────────
   {
@@ -717,14 +732,6 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
     evidence: 'detection.ts RELEASE_DEPTH: framework depth standard 1, deep 2 (SPEC-HARM §2.8) [D]; basic 0.5 is the lighter suite [D]',
   },
   {
-    id: 'sfe.findings.outcomeWeights',
-    ref: { kind: 'inline', file: FIND, anchor: "{ item: 'DEAD', weight: 0.5 * (1 - e) }," },
-    value: [0.5, 0.3, 0.3, 0.15, 0.05, 0.1, 0.1], unit: 'relative weight',
-    area: 'safety', layer: 'world', kind: 'untagged',
-    evidence: 'no tag; findings.ts:335-341 weights of the finding-type draw: DEAD 0.5(1-e), NEG 0.3 (+0.3 false tool), DISC 0.15/0.05/0.1 per U-mode/row, SPILL 0.1',
-    notes: 'Array order = DEAD factor, NEG base, NEG false-tool, DISC present, DISC absent, DISC rows, SPILL (DISC rows and SPILL also repeated at findings.ts:411-413).',
-  },
-  {
     id: 'sfe.incidents.dispositionExponent',
     ref: { kind: 'inline', file: 'src/engine/v2/safety/acts.ts', anchor: 'Math.pow(Math.max(0, x), 1.5)' },
     value: 1.5, unit: 'exponent',
@@ -733,8 +740,8 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.incidents.misuseDemand',
-    ref: { kind: 'inline', file: 'src/engine/v2/safety/acts.ts', anchor: "if (s.time.day - flagNum(s, 'jailbreak', -1e9) < 90) demand *= 3;" },
-    value: [2, 3, 90], unit: 'demand x (minimal safety training), x (after jailbreak), days',
+    ref: { kind: 'inline', file: 'src/engine/v2/safety/acts.ts', anchor: "const demand = v.design.safety === 'minimal' ? 2 : 1;" },
+    value: 2, unit: 'demand x (minimal safety training)',
     area: 'safety', layer: 'world', kind: 'untagged',
     evidence: 'no tag; acts.ts wouldDemand "demand ×2 on minimal safety training, ×3 for 90 days after a jailbreak" (§3.5.10 spec pointer)',
     notes: 'The x2 is `v.design.safety === \'minimal\' ? 2 : 1` two lines above the anchor.',
@@ -757,11 +764,11 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.investigations.outcomeWeights',
-    ref: { kind: 'inline', file: INV, anchor: "weight: powerBenign ? (flag(s, 'forensics') ? 0.45 : 0.3) : 0.08 * (1 - x) }," },
-    value: [0.45, 0.3, 0.08], unit: 'relative weight (benign draw)',
+    ref: { kind: 'inline', file: INV, anchor: "weight: powerBenign ? 0.3 : 0.08 * (1 - x) }," },
+    value: [0.3, 0.08], unit: 'relative weight (benign draw)',
     area: 'safety', layer: 'world', kind: 'untagged',
-    evidence: 'no tag; investigations.ts:264-267 weights of a case verdict: benign 0.45 (with forensics) / 0.3 on a low POWER trait, else 0.08(1-x); inconclusive 0.5 / 0.05 (+0.5 for BB-only on EA > 0.4)',
-    notes: 'Array = [benign with forensics, benign without, benign base]. Other verdict weights and the discovery odds 0.5·c are overflow.',
+    evidence: 'no tag; investigations.ts:264-267 weights of a case verdict: benign 0.3 on a low POWER trait, else 0.08(1-x); inconclusive 0.5 / 0.05 (+0.5 for BB-only on EA > 0.4)',
+    notes: 'Array = [benign on a low POWER trait, benign base]. Other verdict weights and the discovery odds 0.5·c are overflow.',
   },
   {
     id: 'sfe.security.wslFloor',

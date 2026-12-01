@@ -109,7 +109,7 @@ const FOLLOWER_GROW_TEAMS: Record<TeamRole, number> = { eng: Math.round(150 / TE
 /** (settings.ideaTeams, 3 standard teams = 6 teams of 20 since L15) */
 /** The safe bot's extra research: faithful-CoT architecture, paced like its old gate (tier 3, an AG09 technique). */
 export const SAFE_TREE_EXTRA: TreeGoal[] = [
-  { id: 'P23', when: (s) => Lg(s, GATE_OOM.L85) && s.player.safety.findings.some((f) => f.agenda === 'AG09' && f.type === 'TECH') },
+  { id: 'P23', when: (s) => Lg(s, GATE_OOM.L85) && s.player.safety.results.some((r) => r.programme === 'AG09' && r.outcome === 'adopted') },
 ];
 /** (settings.baseEvery, 270: a base every 9 months) */
 /** RefBot's base run length at its requested share (60% of the pool): v2's reference run (1 × F(t) = 91 days of 80% of
