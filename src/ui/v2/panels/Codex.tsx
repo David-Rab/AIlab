@@ -51,7 +51,7 @@ export function codexEntries(s: GameStateV2): CodexEntry[] {
   const verbRows = VERBS.map(([v, label]) => [label, ACTION_DEFS.filter((a) => a.verb === v).map((a) => a.title).join(' · ')] as [string, string]);
   out.push({ id: 's:verbs', cat: 'Structure', title: 'One verb set', src: 'design/archive/STRUCTURE.md R2', body: 'Every action in the game is one of seven verbs, and every action and engine system belongs to one system of the loop. Hover an action button for its live cost, gain and exposure.', rows: verbRows });
   for (const l of LIMITS) out.push({ id: `lim:${l.id}`, cat: 'Limits', title: l.title, body: l.rule, src: l.source, design: D(l.source), rows: [['Shown on', l.home.panel === 'codex' ? 'this codex (an internal rule)' : `${l.home.panel}${l.home.tab ? ' › ' + l.home.tab : ''}`], ...(dev ? [['Enforced in', l.engine] as [string, string]] : [])] });
-  for (const [id, g] of Object.entries(GLOSSARY_V2)) out.push({ id: `g:${id}`, cat: 'Glossary', title: g.title, body: g.body, src: g.src, design: D(g.src) });
+  for (const [id, g] of Object.entries(GLOSSARY_V2)) out.push({ id: `g:${id}`, cat: 'Glossary', title: g.title, body: g.body, src: g.src, design: D(g.src), rows: g.details?.map((d) => [d.label, d.value] as [string, string]) });
   for (const a of AGENDAS) out.push({ id: `ag:${a.id}`, cat: 'Agendas', title: a.name, body: `Reads ${(INSTRUMENT_KIND_OF_FAMILY as Record<string, string>)[a.family] ?? a.family}; finds ${a.coverage.map((c) => TRAIT_NAME[c] ?? c).join(', ') || '—'}. First result in about ${a.T1} months with a full team. Whether it works in this world is hidden: watch the programme's outlook.`, src: 'research/14 §1.2', design: true, rows: [['Experiment compute need', `${a.computeNeed.toFixed(1)}× a capability project's`], ...(dev ? [['Goodhart G', a.G.toFixed(2)], ['Half strength', a.oHalf >= 1e8 ? 'never' : a.id === 'AG05' ? 'overseer gap' : `${a.oHalf.toFixed(1)} OOM above the 2025 model`]] as [string, string][] : [])] });
   for (const f of FINDINGS) out.push({ id: `f:${f.id}`, cat: 'Findings', title: f.title, body: `Type ${f.type} · programme ${AGENDA_NAME[f.agenda] ?? f.agenda}.${f.effects.length ? '' : ' No effect in play: a result on the way to the next finding.'}`, src: f.source, design: D(f.source) });
   for (const t of TRAITS_V2) out.push({ id: `t:${t.id}`, cat: 'Traits', title: t.name, body: t.desc, src: `research/04 ${t.r04}`, rows: [['Layer', t.layer], ['Protective', t.protective ? 'yes' : 'no'], ['Scales with difficulty', t.difficulty ? 'yes' : 'no']] });
@@ -95,7 +95,7 @@ export function Codex({ s }: { s: GameStateV2 }) {
             <div className="dim small">{sel.cat}{sel.design && designerOverlay() ? ' · contains [D] design values (no direct empirical estimate)' : ''}</div>
             {sel.diagram === 'loop' && <div className="codex-diagram"><CoreLoop s={s} /></div>}
             <p><Rich text={sel.body} /></p>
-            {sel.rows && sel.rows.length > 0 && <table className="tbl"><tbody>{sel.rows.map(([k, v]) => <tr key={k}><td className="dim">{k}</td><td>{v}</td></tr>)}</tbody></table>}
+            {sel.rows && sel.rows.length > 0 && <table className="tbl"><tbody>{sel.rows.map(([k, v]) => <tr key={k}><td className="dim"><Rich text={k} /></td><td><Rich text={v} /></td></tr>)}</tbody></table>}
             {paperSources(sel.src) && <div className="tipcard-foot">Based on: {paperSources(sel.src)}</div>}
             {playerSource(sel.src) && <div className="tipcard-foot dim">Designer: {playerSource(sel.src)}</div>}
           </>

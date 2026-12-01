@@ -2534,7 +2534,7 @@ await page.evaluate(() => window.ai27v2.step(5));
 await closeModals();
 ok('Big tech: a division', (await get('s.setup.labKind')) === '"bigtech"' && (await get('s.player.finance.ownership.strat.Azimuth')) === '1' && (await get('s.player.finance.stratVoting.Azimuth')) === 'true');
 await nav('finance');
-ok('Big tech Finance: no raise card or ownership; the budget is in the Board card', !(await page.$('#ctl-raise-card')) && !(await page.$('[data-home=ownership]')) && !(await page.$('[data-home=parentBudget]')));
+ok('Big tech Finance: no raise card or ownership; the budget is in the Board card', !(await page.$('#ctl-raise-card')) && !(await page.$('[data-home=ownership]')) && !(await page.$('[data-home=ownerBudget]')));
 await iaScan('finance:bigtech');
 ok('J1 F2: big tech: parent budget is the inflow bar; no runway or distress readout', !!(await page.$('[data-wf=parent]')) && !!(await page.$('[data-test=division-budget]')) && !(await page.locator('.topstrip2').innerText()).match(/distress|tight/i));
 await shot('60-bigtech-finance');
@@ -2545,7 +2545,7 @@ ok('C8 big tech Board: the header names the structure and controller, the votes 
 // FIN5c (FINANCE-V3 §13): the division readout: budget this year, spent so far, over / within budget, the review, the
 // goals (home: What we owe), next year's budget; parent confidence lives on this card (the Board card links to it).
 ok('FIN5c big tech: Parent budget shows the year (budget, spent), the verdict, review, goals and next year; parent confidence home here',
-  !!(await page.$('[data-home=parentBudget] [data-test=division-year]')) && (await page.getAttribute('[data-test=division-status]', 'data-status')) === 'within' && !!(await page.$('[data-home=board] [data-home=parentConf]')) && (await page.$$('[data-test=division-goals] [data-goal]')).length === 3 && (await page.locator('[data-test=division-status]').innerText()).includes('Within budget'));
+  !!(await page.$('[data-home=ownerBudget] [data-test=division-year]')) && (await page.getAttribute('[data-test=division-status]', 'data-status')) === 'within' && !!(await page.$('[data-home=board] [data-home=parentConf]')) && (await page.$$('[data-test=division-goals] [data-goal]')).length === 3 && (await page.locator('[data-test=division-status]').innerText()).includes('Within budget'));
 await page.evaluate(() => { window.ai27v2.state.player.finance.cash = -30; window.ai27v2.notify(); });
 await wait(120);
 await tabTo('owners');

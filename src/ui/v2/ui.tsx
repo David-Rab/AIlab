@@ -6,6 +6,7 @@ import { actionCheck, actionView, actionVote, causeStrip, VOTE } from '../../eng
 import type { ActionView, BoardSeat, BoardVote, CostLine, GameStateV2 } from '../../engine/v2';
 import { ICON } from './icons';
 import { GLOSSARY_V2 } from '../../data/v2/glossary';
+import type { Term as TermEntry } from '../../data/glossary';
 import { LIMIT_BY_ID } from '../../data/v2/limits';
 import { SIGNALS, TRAIT_BY_ID } from '../../data/v2/traits';
 import { Tip, TipCard as BaseTipCard } from './Tooltip';
@@ -89,13 +90,13 @@ export function Term({ id, children }: { id: string; children?: ReactNode }) {
   const g = termEntry(id);
   if (!g) return <span data-term={id} data-term-missing="1">{children ?? id}</span>;
   return (
-    <Tip className="term" content={() => <TipCard title={g.title} footer={playerSource(g.src) ? `Designer: ${playerSource(g.src)}` : undefined}><Rich text={g.body} /></TipCard>}>
+    <Tip className="term" content={() => <TipCard title={g.title} rows={g.details?.map((d) => ({ label: <Rich text={d.label} />, value: <Rich text={d.value} /> }))} footer={playerSource(g.src) ? `Designer: ${playerSource(g.src)}` : undefined}><Rich text={g.body} /></TipCard>}>
       <span data-term={id}>{children ?? g.title}</span>
     </Tip>
   );
 }
 /** Glossary entry, or a generated one for trait:<ID> and sig:<ID> (from the trait data). */
-export function termEntry(id: string): { title: string; body: string; src?: string } | undefined {
+export function termEntry(id: string): TermEntry | undefined {
   if (id.startsWith('trait:')) {
     const t = TRAIT_BY_ID[id.slice(6) as keyof typeof TRAIT_BY_ID];
     return t && { title: t.name, body: `${t.desc} ${t.protective ? 'Protective: higher is better.' : 'A [[traits|hidden trait]]: you see your [[belief]] (best guess and range), never the truth.'}`, src: `research/04 ${t.r04}` };

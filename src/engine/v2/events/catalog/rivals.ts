@@ -2,7 +2,7 @@
 // comparisons use the player's best INTERNAL version (E3).
 //
 // E32 "Merger offer" (FIN3c, FINANCE-V3 §9): a private rival in distress (finance/rivalFinance.ts rivalMoneyQ requests
-// it the quarter its cash runs out, or the quarter a bust pushes it into distress) is for sale at half its valuation, for cash or your stock. You get 70% of its staff (and
+// it the quarter a bust pushes it into distress) is for sale at half its valuation, for cash or your stock. You get 70% of its staff (and
 // its compute, as before) and take on its contracts and debt (finance/acquire.ts); the board
 // votes on the merger. Declined, if it is still failing next quarter the largest big-tech rival licenses its models and
 // hires its team (FIN5b), or it goes bankrupt when there is none.
@@ -75,12 +75,12 @@ const buyVote = (pay: PayWith) => (s: GameStateV2, d?: Record<string, number | s
 export const RIVALS_EVENTS: EventDefV2[] = [
   ev({
     id: 'E32', title: 'Merger offer', icon: 'rival', crisis: false, cooldown: 365, deadlineDays: 30, defaultChoice: 2,
-    // FIN3c: offered only when a private rival runs out of money (requested by rivalFinanceQ), never for your lead.
+    // Offered only when a bust pushes a private rival into distress (requested by rivalFinanceQ), never for your lead.
     when: requestOnly,
     text: (s, d) => {
       const r = activeLab(s, d.lab);
       const price = r ? acquireTerms(s, r).price : 0;
-      return `${labName(s, d.lab)} is in financial distress and open to a buyer${price > 0 ? ` at $${price.toFixed(0)}B, half its valuation` : ''}. You would take on its contracts and debt; antitrust regulators will look closely.`;
+      return `${labName(s, d.lab)} is in financial distress and open to a buyer${price > 0 ? ` at $${price.toFixed(0)}B, half its valuation` : ''}. You would take on its contracts and debt.`;
     },
     choices: [
       ch('Pay cash', ['race', 'acquire'], buyPreview('cash'), buyApply('cash'), buyAvailable('cash'), buyVote('cash')),

@@ -136,9 +136,9 @@ function DivisionCashChip({ s }: { s: GameStateV2 }) {
   return (
     <Tip as="div" className="ts-stat" content={() => (
       <WhyCard
-        s={s} k="cash" title={<span><Term id="cash">Cash</Term> · <Term id="parentBudget">parent budget</Term></span>} value={F.money(f.cash)} fmt={(x) => F.money(x)}
+        s={s} k="cash" title={<span><Term id="cash">Cash</Term> · <Term id="ownerBudget">parent budget</Term></span>} value={F.money(f.cash)} fmt={(x) => F.money(x)}
         rows={[
-          { label: <Term id="parentBudget">Budget this year</Term>, value: F.money(v.budget) },
+          { label: <Term id="ownerBudget">Budget this year</Term>, value: F.money(v.budget) },
           { label: 'Spent so far', value: F.money(v.spent) },
           { label: 'At the review (projected)', value: F.money(v.projectedEnd, { signed: true }), tone: v.projectedEnd < 0 ? 'neg' : 'pos' },
           { label: st.tone === 'good' ? 'Within budget' : 'Over budget', value: st.short, tone: st.tone === 'good' ? 'pos' : 'neg' },
