@@ -585,9 +585,9 @@ export const MECHANISMS: Mechanism[] = [
   },
   {
     id: 'safetyLines', label: 'Safety research finds tools, facts', cadence: 'daily',
-    what: 'Safety scientists ideate, safety engineers and line compute run experiments and a validation on the frontier model; each result, from the line\'s hidden efficacy, unlocks tools or moves line health.',
+    what: 'Safety projects run the research lifecycle: scientists ideate candidates (hidden effects drawn per project around the published value), safety engineers and compute run a small test and a frontier test; a finished result goes to research\'s outbox, which safety adopts (tools, line health).',
     inputs: ['sciOnProjects', 'safAlloc', 'chProjectQueue', 'versions'], outputs: ['lineResults', 'techniques', 'knownIdeas'],
-    spec: 'design/MODEL-V3.md §11.7', code: `${E}models/tree.ts:researchDay (line part); ${E}safety/lineProjects.ts:lineRates; ${E}safety/findings.ts:fireFinding`,
+    spec: 'design/safety/SPEC-RESEARCH.md §2.1–2.3', code: `${E}models/tree.ts:researchDay (safety part); ${E}models/research.ts:safResearchDay; ${E}safety/findings.ts:adoptFinishedResults`,
   },
   {
     id: 'detection', label: 'Evals and monitors update beliefs', cadence: 'daily',

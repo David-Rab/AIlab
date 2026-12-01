@@ -9,16 +9,13 @@
 // priority assignment of models/research.ts (planAssignment); safety science teams by the same planner (RD-R03).
 // Capacity = Σ heads/40 × 1.5 in the team's specialty column. RD-R04: there is no rolled path; every safety
 // node has a research line (P27 is a project of line AG17).
-//  - Safety nodes (a node with an agenda; RD-R02b): its own one-test stepper (safety/lineProjects.ts stepSafetyTest, until R3;
-//    rates in safety/lineProjects.ts lineRates): one "does it work" test that the safety scientists and the
-//    research engineers with compute work through. Then the hidden works draw: works → the node's own technique or
-//    finding (findings.ts nodeTestResult) and the node is known; doesn't → a dead end for this attempt (posterior toward
-//    failure, the attempt's team-months to the line's dead-end count) and the project retries at the posterior odds. A
-//    line's follow-up is its open study: each test ends in an event (findings.ts fireFinding). When a node becomes known its teams move on to the line's next
-//    open node, else the line's follow-up project.
+//  - Safety nodes (a node with a programme; SPEC-RESEARCH R3): the research lifecycle of models/research.ts
+//    (safResearchDay) at inputs gathered on the safety side (safety/lineProjects.ts safProjectInputs: science taste, AI
+//    labour, the engineers and compute of the safety needs list). A finished project or a give-up goes to research's
+//    finished-results log; safety's daily step adopts it. When a node becomes known its teams move on to the line's
+//    next open node, else the line's follow-up project.
 // Product-feature nodes wait for live products (R6).
 import { AG17_MIN_L, SERIOUS_CAP } from '../../../data/v2/agendas';
-import { posteriorBand } from '../safety/agendas';
 import { positionOf } from '../../../data/v2/starts';
 import {
   CAPACITY_UNIT, OPTION_NODE, PROJECT_BY_ID, TREE, isLineNode, lineNodeId,
@@ -28,15 +25,14 @@ import { COLUMN_DEPT } from '../../../data/v2/teams';
 import { teamCapacity } from '../departments/capacity';
 import type { AgendaId, Column, EngineSystem, GameStateV2, ResearchState, SetupV2, SystemCtx, Team, TeamDept, TreeNodeState } from '../types';
 import { PARADIGM_BY_ID } from './paradigms';
-import { freshSaf, lineLabourMult, lineCycleDays, lineEtaDays, lineRates, resetSafAllocation, safAllocation, safProgress, safState, stepSafetyTest } from '../safety/lineProjects';
+import { lineLabourMult, lineCycleDays, lineEtaDays, resetSafAllocation, safAllocation, safProjectInputs } from '../safety/lineProjects';
 import { queueBuild } from '../departments/build';
 import { researchMods } from '../departments/workfit';
 import {
-  assignCapTeams, attemptOdds, capEta, capResearchDay, isCapProject, openMidGameLines, planAssignment, believedSciOn, sciWorkRate, takesTeams,
-  type ProjectValueFn,
+  assignCapTeams, attemptOdds, capEta, capResearchDay, effortOfNode, isCapProject, isSafetyProject, openMidGameLines, planAssignment, believedSciOn,
+  safResearchDay, sciWorkRate, takesTeams, type ProjectValueFn,
 } from './research';
 import { safetyAgentL } from '../safety/agents';
-import { fireFinding, nodeTestResult } from '../safety/findings';
 import { DEFAULT_LINES, DEFAULT_TEAMS_WANTED, DEFAULT_RE_ALLOC, DEFAULT_SAF_RE_ALLOC, SAF_LINE_WEIGHT } from '../../../data/v2/research';
 import { initialStacks } from './stacks';
 
@@ -94,11 +90,11 @@ export function assignCapNow(s: GameStateV2) {
 /** Model v3 V2 research fields (stacks from initialStacks; the start lag is applied by core/init). The software-rate
  *  readout (gRate) starts unset and warms up over its 14-day average (RD-L03: no seed; no lead reader reads it, the
  *  pace readers use frontierGPerYear). */
-export function initialCapResearch(): Pick<ResearchState, 'want' | 'wantAuto' | 'risk' | 're' | 'safRe' | 'stacks' | 'diffused' | 'adopted' | 'adoptedResults' | 'hist' | 'domainG'> {
+export function initialCapResearch(): Pick<ResearchState, 'want' | 'wantAuto' | 'risk' | 're' | 'safRe' | 'stacks' | 'diffused' | 'adopted' | 'adoptedResults' | 'finished' | 'hist' | 'domainG'> {
   return {
     want: {}, wantAuto: [], risk: 'balanced', re: { order: [...DEFAULT_RE_ALLOC.order], max: { ...DEFAULT_RE_ALLOC.max }, share: { ...DEFAULT_RE_ALLOC.share } },
     safRe: { order: [...DEFAULT_SAF_RE_ALLOC.order], max: {}, share: {} },
-    stacks: initialStacks(0), diffused: 0, adopted: [], adoptedResults: [], hist: [], domainG: {},
+    stacks: initialStacks(0), diffused: 0, adopted: [], adoptedResults: [], finished: [], hist: [], domainG: {},
   };
 }
 
@@ -137,14 +133,12 @@ export function nodeStatus(s: GameStateV2, id: string): NodeStatus {
 }
 
 
-/** Odds of the next attempt: capability projects attemptOdds (× ½ per speculative reopening); a research-line node shows
- *  its line's estimated chance of a working result (the posterior mean, never the hidden efficacy); others the paradigm
- *  prior or the node's odds. */
+/** Odds of the next attempt: projects on the lifecycle attemptOdds (× ½ per speculative reopening; a safety node its
+ *  programme's odds, SPEC-RESEARCH §2.2); others the paradigm prior or the node's odds. */
 export function nodeOdds(s: GameStateV2, id: string): number {
   const n = node(id);
   if (!n) return 0;
-  if (isLineNode(n)) return posteriorBand(s.player.safety.agendas[n.agenda as AgendaId]).mean;
-  if (isCapProject(n)) {
+  if (isCapProject(n) || isSafetyProject(n)) {
     const st = s.player.tree[id];
     // A failed project's odds are those of a speculative reopening.
     const spec = (st?.cap?.spec ?? 0) + (st?.status === 'failed' ? 1 : 0);
@@ -325,8 +319,8 @@ export function nextLineProject(s: GameStateV2, ag: AgendaId): string | undefine
 }
 
 /** RD-R03: a safety project's term in the science-team planner (models/research.ts planAssignment), the value proxy
- *  [D]: the science part of its results per day ((m_ideas × C ÷ SERIOUS_CAP)^λ × speed ÷ 30, sciWorkRate as lineRates, over
- *  the test's work) × the chance it works (nodeOdds: the line's estimate, never the hidden efficacy) × the line's
+ *  [D]: the science part of its results per day ((m_ideas × C ÷ SERIOUS_CAP)^λ × speed ÷ 30, sciWorkRate as safetyRates, over
+ *  a clean pass's work, T₁) × the chance it works (nodeOdds: the programme's odds, × ½ per retry) × the line's
  *  weight (SAF_LINE_WEIGHT, default 1). Square-root returns per team, so spares spread. */
 export function safProjectValue(s: GameStateV2, id: string): ProjectValueFn {
   const n = node(id);
@@ -335,7 +329,8 @@ export function safProjectValue(s: GameStateV2, id: string): ProjectValueFn {
   const lam = s.hidden.timeline.prod.lam;
   const m = lineLabourMult(s, ag, false).ideas;
   const speed = researchMods(s).speed;
-  const need = Math.max(1e-9, freshSaf(n).workNeed);
+  const e = effortOfNode(n);
+  const need = Math.max(1e-9, e.sci + e.exp); // T₁: a clean pass at reference inputs
   const v = (nodeOdds(s, id) * (SAF_LINE_WEIGHT[ag] ?? 1)) / need;
   return (cap) => sciWorkRate(lam, m, { cap: cap / SERIOUS_CAP }, speed) * v;
 }
@@ -372,25 +367,6 @@ export function safIdleFlag(s: GameStateV2): string | undefined {
   return safReady(s).length ? `${head}: ${(idle[0].why ?? 'Idle').replace(/^Idle: /, '')}` : `${head} — add projects to the priority list`;
 }
 
-/** A safety project's test is done (RD-R02b): a node's result (`works` = the hidden draw) or its open study's event.
- *  Returns true if the project is done (its node became known); otherwise its next attempt starts. */
-function resolveLine(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, st: TreeNodeState, works: boolean | undefined): boolean {
-  const ag = n.agenda as AgendaId;
-  const line = s.player.safety.agendas[ag];
-  const rec = works === undefined ? fireFinding(s, ctx, ag, n.id) : nodeTestResult(s, ctx, n, works);
-  if (rec?.trueType === 'DEAD') line.deadEndTM = Math.round(((line.deadEndTM ?? 0) + (st.tm ?? 0)) * 100) / 100;
-  st.tm = 0;
-  st.progress = 0;
-  st.saf = freshSaf(n);
-  st.attempts = (st.attempts ?? 1) + 1;
-  if (!nodeKnown(s, n.id)) return false;
-  st.status = 'known';
-  st.progress = 1;
-  st.day = ctx.day;
-  delete st.saf;
-  return true;
-}
-
 /** One day of research projects: drop teams from projects that cannot run, plan both departments' teams, progress, resolve. */
 export function researchDay(s: GameStateV2, ctx: SystemCtx) {
   const p = s.player;
@@ -412,35 +388,25 @@ export function researchDay(s: GameStateV2, ctx: SystemCtx) {
   const capReady = q.filter((id) => isCapProject(node(id)) && projectReady(s, id) === true);
   capResearchDay(s, ctx, capReady, (id, tw) => queueBuild(s, 'adopt', id, tw));
   assignSafTeams(s);
-  // Model v3 E1: today's safety research engineers and line compute for the line projects in experiments (a test that
-  // starts today gets its engineers and FLOP from tomorrow's allocation, as capability projects).
+  // Safety projects (SPEC-RESEARCH R3): today's safety research engineers and compute for the projects in their tests (a test
+  // that starts today gets its engineers and FLOP from tomorrow's allocation, as capability projects); the lifecycle runs in
+  // models/research.ts at the inputs the safety side gathers.
   resetSafAllocation(s);
   const salloc = safAllocation(s);
-  for (const id of [...q]) {
-    const n = node(id);
-    if (!n || !isLineNode(n)) continue;
-    const cap = projectCapacity(s, id);
-    if (cap <= 0) continue;
-    let st = p.tree[id];
-    // A new attempt starts (progress restarts).
-    if (!st || st.status !== 'researching') st = p.tree[id] = { status: 'researching', progress: 0, attempts: (st?.attempts ?? 0) + 1 };
+  const safIds = q.filter((id) => isSafetyProject(node(id)) && projectCapacity(s, id) > 0);
+  for (const id of safIds) {
+    const st = (p.tree[id] ??= { status: 'researching', progress: 0, attempts: 1 });
     let tm = 0;
     for (const t of p.teams) if (t.projectId === id) tm += t.heads / CAPACITY_UNIT / 30;
     st.tm = (st.tm ?? 0) + tm;
-    const teams = teamsOn(s, id);
-    const ts = st;
-    let done = false;
-    const r = lineRates(s, id, salloc);
-    stepSafetyTest(s, n, safState(s, ts, n), {
-      sciRate: r.sci, expRate: r.exp, flopDay: r.flop,
-      onResult: (works) => { done = resolveLine(s, ctx, n, ts, works); },
-    });
-    const live = p.tree[id];
-    if (live && live.status === 'researching') live.progress = safProgress(live.saf);
-    if (!done) continue;
+  }
+  safResearchDay(s, ctx, safIds, (id) => safProjectInputs(s, id, salloc));
+  for (const id of safIds) {
+    if (p.tree[id]?.status !== 'known') continue;
     q.splice(q.indexOf(id), 1);
     // RD-R03: the teams are free; tomorrow's plan places them (the line's next project only if the player queues it).
-    for (const t of teams) {
+    for (const t of p.teams) {
+      if (t.projectId !== id) continue;
       delete t.projectId;
       delete t.manual;
     }

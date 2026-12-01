@@ -3,7 +3,7 @@
 // compute online, the player's policies) comes through `safetyInputs`; safety imports nothing from those parts for it.
 // Event logs are owned by their writer; safety keeps a cursor (last entry id read, `SafetyDept.cursors`) and never edits
 // a list. `readLogs` advances the cursors: call it once per pass that consumes the new entries.
-import type { AdoptedResult, Day, FinishedEval, FinishedRun, GameStateV2, StaffLanes } from '../types';
+import type { AdoptedResult, Day, FinishedEval, FinishedRun, FinishedSafetyResult, GameStateV2, StaffLanes } from '../types';
 
 export interface SafetyInputs {
   day: Day;
@@ -21,6 +21,8 @@ export interface SafetyInputs {
   newRuns: FinishedRun[];
   newEvals: FinishedEval[];
   newAdopted: AdoptedResult[];
+  /** Finished safety projects (research's log, R3). */
+  newFinished: FinishedSafetyResult[];
 }
 
 const since = <T extends { id: number }>(log: T[], cursor: number): T[] => {
@@ -44,11 +46,12 @@ export function safetyInputs(s: GameStateV2): SafetyInputs {
     newRuns: since(p.models.finishedRuns, c.runs),
     newEvals: since(p.models.finishedEvals, c.evals),
     newAdopted: since(p.research.adoptedResults, c.adopted),
+    newFinished: since(p.research.finished, c.finished),
   };
 }
 
 /** Mark the entries of a snapshot as read (cursors move to their last ids): each entry is delivered exactly once. */
-export function markRead(s: GameStateV2, inp: Pick<SafetyInputs, 'newRuns' | 'newEvals' | 'newAdopted'>, which: 'runs' | 'evals' | 'adopted'): void {
-  const list = which === 'runs' ? inp.newRuns : which === 'evals' ? inp.newEvals : inp.newAdopted;
+export function markRead(s: GameStateV2, inp: Pick<SafetyInputs, 'newRuns' | 'newEvals' | 'newAdopted' | 'newFinished'>, which: 'runs' | 'evals' | 'adopted' | 'finished'): void {
+  const list = which === 'runs' ? inp.newRuns : which === 'evals' ? inp.newEvals : which === 'adopted' ? inp.newAdopted : inp.newFinished;
   if (list.length) s.player.safety.cursors[which] = list[list.length - 1].id;
 }

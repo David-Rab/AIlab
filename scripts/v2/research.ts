@@ -20,11 +20,11 @@ import { engine } from '../../src/engine/v2/index';
 import { DEFAULT_RE_ALLOC, DROP_FRAC, IDEA_DEFAULT_TM, MAX_DROPS, UNLOCK_EFFORT_REFIT, PICK_AT, RE_FULL_PROJECT, RISK_KAPPA, SMALL_TO_TEST, SURVIVE_FRAC } from '../../src/data/v2/research';
 import { PROJECT_BY_ID, TREE_BY_ID, type TreeNodeDef } from '../../src/data/v2/tree';
 import { makeCtx } from '../../src/engine/v2/core/loop';
-import { C_UNIT_FLOP_PER_DAY, RE_LABOUR_UNIT } from '../../src/data/v2/workTypes';
+import { C_UNIT_FLOP_PER_DAY } from '../../src/data/v2/workTypes';
 import { Phi } from '../../src/engine/v2/production/ces';
 import {
   allocate,assignmentValue, attemptOdds, capEta, effortClassOf, effortOfNode, isCapProject, isUnlockProject, candidateTruth, beliefSd, capState, stepProject, capSciTeams, completeAdoption, dropRule, giveUpText, stagesOf, expShares, experimentRate, freshCap, hasTypedEffect, linePool, newCandidate, pickCandidate,
-  planAssignment, poolMean, priorMean, projectFlopPerDay, reAllocation, reopenProject, researchInputs, softwareProgressDay,
+  planAssignment, poolMean, priorMean, projectFlopPerDay, reAllocation, reopenProject, researchInputs, sciOn, softwareProgressDay,
 } from '../../src/engine/v2/models/research';
 import {
   addIdea, playerRecipeG, raiseDiffused, STACK_KEYS, initialStacks, latestBaseFlop, researchG, stackAt, stacksGEquiv,
@@ -112,12 +112,14 @@ function runUnlock(s: GameStateV2, n: TreeNodeDef, maxDays: number): { days: num
   s.player.teams = [...s.player.teams.filter((t) => !(t.role === 'sci' && t.dept === 'cap')), { id: 'UT', role: 'sci', dept: 'cap', size: 40, heads: 40, projectId: n.id } as Team];
   s.player.tree[n.id] = { status: 'researching', progress: 0, attempts: 1 };
   const ctx = makeCtx(s);
-  const inp = { mExp: 1, mIdeas: 1, speed: 1, flopDay: REF_FLOP, reRes: RE_LABOUR_UNIT, c: 1, l: 1, X: 1 };
   const st = capState(s, n.id);
   let days = 0;
   while (days < maxDays && st.stage !== 'adopting' && st.stage !== 'failed') {
     days++;
-    stepProject(s, ctx, n, { inp, reCap: refRe(s), flopDay: REF_FLOP, queueBuild: () => 'b1' });
+    // Unit inputs: one science capacity unit at m_IDEAS 1, speed 1 (ideation as capResearchDay: capacity^λ ÷ (idea × 30)).
+    const sci = sciOn(s, n.id);
+    const ideasPerDay = Math.pow(sci.cap, s.hidden.timeline.prod.lam) / (stagesOf(n).idea * 30);
+    stepProject(s, ctx, n, { sci, ideasPerDay, rate: experimentRate(s, { speed: 1 }, refRe(s), REF_FLOP), flopDay: REF_FLOP, X: 1, queueBuild: () => 'b1' });
   }
   return { days, st, built: st.stage === 'adopting' };
 }

@@ -12,12 +12,11 @@
 // use the hidden paradigm draw on their first attempt; other nodes hash32(seed, 'node:'+id). A failed project can be
 // reopened as speculative (half the odds, a wider prior).
 //
-// Safety nodes (alignment, interpretability, evals & control) are projects for safety science teams (R8). A node with a
-// research line (`agenda`) does not roll odds: each time its progress reaches 1 the line produces one result
-// (safety/findings.ts fireFinding, drawn from the line's hidden efficacy); a working-tool result unlocks the node's
-// technique and makes the node known, any other result (dead end, negative, discovery…) restarts the project. Its effort
-// is the line's T₁ at serious staffing (data/v2/agendas.ts SERIOUS_CAP). Every line also has a follow-up project
-// (LINE_NODES, not drawn on the tree) that keeps producing results once its ideas are known.
+// Safety nodes (alignment, interpretability, evals & control) are projects for safety science teams (R8). Since R3 of
+// design/safety/SPEC-RESEARCH.md they run the research lifecycle (models/research.ts): candidates with a hidden effect in
+// the unit of the node's `output`, a small test and a frontier test, the direction working at its programme's odds; its
+// effort is the programme's T₁ at reference inputs (serious staffing, data/v2/agendas.ts SERIOUS_CAP). Every programme
+// also has a follow-up project (LINE_NODES, not drawn on the tree) that keeps producing results once its ideas are known.
 // Product-feature nodes (Scaffold) are projects like any other; a known feature node lets the engineers build the feature (R6).
 // RD-T10: a node carries its research effect (`effect`) and nothing it unlocks; what it unlocks is derived from the
 // unlock tables (OPTION_NODE here, FeatureDef.node, DEMO_BUILD.needs). Nodes never cost cash: purchases are actions.

@@ -22,6 +22,7 @@ import { investigationsStep, safetyReHeads } from './investigations';
 import { initialTechniques, strengthTrue } from './techniques';
 import { initialValidation, validationStep } from './validation';
 import { caseOnModel } from './footholdDetection';
+import { adoptFinishedResults } from './findings';
 
 /** Player safety department at game start (lines are idle until teams work their projects; models/tree.ts puts the
  *  start teams on their lines). */
@@ -29,7 +30,7 @@ export function initialSafetyDept(highL?: number, models: Record<string, ModelAl
   const agendas = {} as Record<AgendaId, AgendaState>;
   for (const a of AGENDAS) agendas[a.id] = { computeShare: 0, posterior: { a: a.prior[0], b: a.prior[1] }, status: 'idle', deadEndTM: 0 };
   return {
-    cursors: { runs: 0, evals: 0, adopted: 0 },
+    cursors: { runs: 0, evals: 0, adopted: 0, finished: 0 },
     models,
     agendas,
     techniques: initialTechniques(),
@@ -178,7 +179,8 @@ function suiteHook(s: GameStateV2, ctx: SystemCtx) {
 }
 
 /** safetyResearch (70, daily): line compute and status; validation jobs (SR-09); investigations; eval-suite hook; weekly runtime
- *  monitoring (no belief drift: SR-06). Line projects progress and resolve in the research system (models/tree.ts). U is computed
+ *  monitoring (no belief drift: SR-06). Safety projects run in the research system (models/research.ts); their finished
+ *  results reach safety here, from research's finished-results log. U is computed
  *  on demand by understanding(). */
 export const safetyResearchSystem: EngineSystem = {
   id: 'safetyResearch', owner: 'WS2', cadence: 'daily', order: 70, system: 'safety',
@@ -189,6 +191,7 @@ export const safetyResearchSystem: EngineSystem = {
       const st = dept.agendas[a.id];
       st.status = lineStaffed(s, a.id) ? 'active' : 'idle';
     }
+    adoptFinishedResults(s, ctx); // research's finished-results log (R3; until R5a / R9 through the findings path)
     validationStep(s, ctx);
     investigationsStep(s, ctx);
     auditStep(s, ctx);
