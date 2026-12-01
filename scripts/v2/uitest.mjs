@@ -53,7 +53,7 @@ const fails = [];
 const KNOWN = {};
 const KNOWN_LIMITS = {
   'research.rePerProject': 'OPEN.md § UI: Two registry limits have no readout where they bind: research.rePerProject has no data-limit readout on Research › Projects (the number shows on Lab › Work as "Base need each")',
-  'response.hardenFloor': 'OPEN.md § UI: Two registry limits have no readout where they bind: response.hardenFloor has no readout on Safety › Cases (hardenLevel() in safety/responses.ts is unused by the UI)',
+  'response.hardenFloor': 'OPEN.md § UI: Two registry limits have no readout where they bind: response.hardenFloor shows on Safety › Cases only on an incident that has an automatic fix (L8, SafetyIncidents.tsx), and the test's incidents carry none',
 };
 let warn = 0;
 const gaps = [];
