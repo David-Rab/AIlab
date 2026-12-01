@@ -3,6 +3,8 @@
 //   y_i = clamp01(o_i / p̂_i)   (+ a stream version's predicted change since the reading)   de-biased reading
 //   s_i = σ_i / p̂_i                                                                          its random noise
 //   per kind c:  ŷ_c = Σ y_i/s_i² ÷ Σ 1/s_i²,   var_c = 1/Σ 1/s_i²  +  (ŷ_c · sd_p,c / p̂_c)²
+//   a reading clamped at 0 or 1 is censored ("≤ 0" / "≥ 1", safety/censored.ts), not a value: a kind holding one takes ŷ_c and
+//   its random variance from the peak and curvature of the readings' censored likelihood
 //   belief:      1/sd² = 1/sd0² + Σ_c 1/var_c,   est = sd² · (est0/sd0² + Σ_c ŷ_c/var_c)
 // The second term of var_c is the kind's systematic floor: readings through one kind share its believed penalty's error
 // (eval awareness, legibility, the lab's own masks), so many readings through one kind cannot make the belief more certain
@@ -10,6 +12,7 @@
 // model's belief changes only when evidence arrives. Pure functions on player-visible numbers only.
 import type { BeliefEvidence, BeliefPrior, ToolFamily, TraitBelief } from '../types';
 import { clamp01 } from './common';
+import { type TobitItem, tobitFit } from './censored';
 
 /** The widest belief sd (a belief with no evidence); clarity = 1 − sd / SD_MAX. */
 export const SD_MAX = 0.35;
@@ -55,25 +58,48 @@ export type ChannelRisk = (c: BeliefChannel) => { f: number; relSd: number } | u
 /** One kind's combined reading: ŷ, its random variance 1/Σ 1/s², its systematic variance (ŷ·rel)², the readings. */
 export interface ChannelSum { channel: BeliefChannel; y: number; varRandom: number; varSys: number; n: number }
 
+/** A reading at exactly 0 or 1 is clamped (detection.ts read): it says "z ≤ 0" / "z ≥ 1", and on the trait's scale
+ *  z = trait + noise (sd s) lies below / above a bound. Undefined for a reading inside (0, 1). */
+function tobitOf(e: BeliefEvidence): TobitItem | undefined {
+  if (e.reading > 0 && e.reading < 1) return undefined;
+  const p = Math.max(P_HAT_MIN, e.pHat), s = deBiased(e).s;
+  const [n, rest] = e.of ?? [1, 0], d = e.drift?.[0] ?? 0;
+  return e.reading <= 0 ? { kind: 'lo', bound: d - rest, s } : { kind: 'hi', bound: d + n / p - rest, s };
+}
+
+/** One kind's readings combined: the precision-weighted mean of the unclamped ones, or, when any is clamped, the peak and
+ *  curvature of the readings' likelihood with the clamped ones censored (safety/censored.ts). */
+function combined(group: readonly BeliefEvidence[]): { y: number; varRandom: number } {
+  const cens = group.map(tobitOf);
+  if (cens.every((c) => !c)) {
+    let W = 0, Y = 0;
+    for (const e of group) { const { y, s } = deBiased(e); W += 1 / (s * s); Y += y / (s * s); }
+    return { y: Y / W, varRandom: 1 / W };
+  }
+  const items = group.map((e, i): TobitItem => cens[i] ?? { kind: 'at', y: deBiased(e).y, s: deBiased(e).s });
+  const fit = tobitFit(items);
+  return { y: fit.y, varRandom: Math.max(1e-6, fit.v) };
+}
+
 /** The evidence combined per kind (only items passing `keep`), in first-seen order. */
 export function channelSums(evidence: readonly BeliefEvidence[], risk?: ChannelRisk, keep?: (e: BeliefEvidence) => boolean): ChannelSum[] {
-  const by = new Map<BeliefChannel, { W: number; Y: number; R: number; n: number }>();
+  const by = new Map<BeliefChannel, { items: BeliefEvidence[]; W: number; R: number }>();
   for (const e of evidence) {
     if (keep && !keep(e)) continue;
     const c = channelOf(e);
-    const { y, s, rel } = deBiased(e);
-    const w = 1 / (s * s);
-    const g = by.get(c) ?? { W: 0, Y: 0, R: 0, n: 0 };
-    g.W += w; g.Y += w * y; g.R += w * rel; g.n++;
+    const { s, rel } = deBiased(e);
+    const g = by.get(c) ?? { items: [], W: 0, R: 0 };
+    g.items.push(e); g.W += 1 / (s * s); g.R += rel / (s * s);
     by.set(c, g);
   }
   const out: ChannelSum[] = [];
   for (const [channel, g] of by) {
     const r = risk?.(channel);
     const f = r?.f ?? 1;
-    const y = clamp01(g.Y / g.W / f);
+    const k = combined(g.items);
+    const y = clamp01(k.y / f);
     const rel = Math.hypot(g.R / g.W, r?.relSd ?? 0); // the kind's relative error: its readings' precision-weighted mean
-    out.push({ channel, y, varRandom: 1 / g.W / (f * f), varSys: (y * rel) ** 2, n: g.n });
+    out.push({ channel, y, varRandom: k.varRandom / (f * f), varSys: (y * rel) ** 2, n: g.items.length });
   }
   return out;
 }
@@ -107,7 +133,7 @@ const r3 = (x: number) => Math.round(x * 1000) / 1000;
 /** `b` with reading `e` added (numbers to 3 decimals; beyond BELIEF_CHANNEL_CAP the least precise reading of its kind
  *  dropped) and recomputed. */
 export function withReading(b: TraitBelief, e: BeliefEvidence): TraitBelief {
-  const item: BeliefEvidence = { day: e.day, source: e.source, reading: r3(e.reading), noise: r3(e.noise), pHat: r3(e.pHat), sdP: r3(e.sdP), ...(e.of ? { of: [e.of[0], r3(e.of[1]), r3(e.of[2])] as [number, number, number] } : {}) };
+  const item: BeliefEvidence = { day: e.day, source: e.source, reading: r3(e.reading), noise: r3(e.noise), pHat: r3(e.pHat), sdP: r3(e.sdP), ...(e.of ? { of: [e.of[0], r3(e.of[1]), r3(e.of[2])] as [number, number, number] } : {}), ...(e.r0 !== undefined ? { r0: r3(e.r0) } : {}) };
   const c = channelOf(item);
   const evidence = [...b.evidence, item];
   if (evidence.filter((x) => channelOf(x) === c).length > BELIEF_CHANNEL_CAP) {

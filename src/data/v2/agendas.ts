@@ -135,7 +135,7 @@ export const VAL_COMPUTE_FRAC = 0.25;
 export const VAL_N = 20;
 /** SR-24b organism realism (OD-7 (a)): recall on planted model organisms overstates recall on the real model's natural
  *  traits: real recall = planted recall × r, r a hidden per-world draw from U[lo, hi] (HiddenWorld.organismRealism); the
- *  lab knows only the range [D: proxy, research/RD-SR24-safety-params.md §1b R3, R4: low end AuditBench arXiv 2602.22755
+ *  lab knows the range (its prior r̂, learned from there: safety/realism.ts) [D: proxy, research/RD-SR24-safety-params.md §1b R3, R4: low end AuditBench arXiv 2602.22755
  *  §4 Fig. 4 (TD+KTO 22.2% ÷ SDF+SFT 51.3% = 0.43); high end Goldowsky-Dill et al. 2025 arXiv 2502.03407 (AUROC
  *  0.96–0.999 from simple to realistic prompted deception); R2: no measured organism → natural ratio exists (Smith,
  *  Chughtai, Nanda 2025 arXiv 2511.22662)]. CAL-S: kept as the proxy; abstracts re-checked (AuditBench: demonstration-
@@ -171,8 +171,6 @@ export const METHOD_TESTED_OOM: Record<string, { oom: number; src: string }> = {
 export const METHOD_SCALE = { lo: 0, hi: 2, k: 2 } as const;
 /** The lab's belief about q: the range's midpoint (a uniform belief over [lo, hi]). */
 export const METHOD_SCALE_BELIEVED = (METHOD_SCALE.lo + METHOD_SCALE.hi) / 2;
-/** The lab's belief about r: the stated range's midpoint (a uniform belief over [lo, hi]). */
-export const ORGANISM_REALISM_BELIEVED = (ORGANISM_REALISM.lo + ORGANISM_REALISM.hi) / 2;
 /** SR-09: believed reliability away from the measured model is extrapolated: its 90% range widens by VAL_WIDEN_PER_OOM
  *  per OOM of capability gap; never measured (start tools, unlocked tools before a job): VAL_UNMEASURED_HALF on top [D]. */
 export const VAL_WIDEN_PER_OOM = 0.06;

@@ -16,6 +16,7 @@ import { deserialize } from '../../src/engine/v2/core/save';
 import { defaultSetupV2, newGame } from '../../src/engine/v2/core/init';
 import { resetWorkContext } from '../../src/engine/v2/departments/workfit';
 import { alignOf } from '../../src/engine/v2/safety/align';
+import { priorBelief } from '../../src/engine/v2/safety/beliefs';
 import { applyTrigger, believedPerYear, deepLooksStep, lookOrder, lookStaffing, openLooks, publishTriggers } from '../../src/engine/v2/safety/deepLooks';
 import { dayTerms, noteCovert, safetySabotage, caseThreat, covertOutcome } from '../../src/engine/v2/safety/covert';
 import { covertDraw } from '../../src/engine/v2/safety/outcomes';
@@ -113,6 +114,9 @@ const incident = (s: GameStateV2, v: ModelVersion, day: number, act: Incident['a
 {
   const { s, v, D } = lab();
   const ev = (src: string, o: number) => ({ day: D - 1, source: src, reading: o, noise: 0.02, pHat: 1, sdP: 0 });
+  const al = alignOf(s, v.id);
+  al.beliefs.SCHEME = priorBelief(D - 1, 'prior', 0.2, 0.3); // no earlier readings: the only disagreements are these
+  al.beliefs.POWER = priorBelief(D - 1, 'prior', 0.2, 0.3);
   storeReading(s, v, 'SCHEME', ev('suite/COT', 0.9));
   storeReading(s, v, 'SCHEME', ev('suite/BB', 0.05));
   storeReading(s, v, 'POWER', ev('suite/COT', 0.9));
@@ -120,7 +124,7 @@ const incident = (s: GameStateV2, v: ModelVersion, day: number, act: Incident['a
   const dis = s.player.safety.disagreements ?? [];
   const t = publishTriggers(s, D);
   const mine = dis.filter((d) => d.look);
-  check(mine.length === 1 && mine[0].trait === 'POWER' && dis.some((d) => d.trait === 'SCHEME' && !d.look), '(iii) both new readings disagree; the record a deep look reading made is marked as the look\'s', JSON.stringify(dis.map((d) => [d.trait, d.look ?? false])));
+  check(dis.length === 2 && mine.length === 1 && mine[0].trait === 'POWER', '(iii) both new readings disagree; the record a deep look reading made is marked as the look\'s', JSON.stringify(dis.map((d) => [d.trait, d.look ?? false])));
   check(t.length === dis.length - 1 && t.every((x) => x.why === 'disagreement' && x.traits.join() === 'SCHEME'), '(iii) every other record fires a look, the look\'s own none (no loop)', JSON.stringify(t.map((x) => x.traits)));
   check(publishTriggers(s, D + 1).length === 0, '(iii) a disagreement record fires once');
 }

@@ -12,6 +12,7 @@ import type { BeliefEvidence, GameStateV2, ModelAlign, TraitId, WorldKBelief } f
 import { Phi } from '../production/ces';
 import { DIFFICULTY_RANGE, DIFFICULTY_SCALE } from '../../../data/v2/edges';
 import { P_HAT_MIN } from './beliefs';
+import { censoredMoments, phi } from './censored';
 
 /** σ_s: the per-link draws' spread at one trait, added to every reading's variance [D] (SPEC-DIALS §3.3). */
 export const K_LINK_SD = 0.05;
@@ -25,27 +26,6 @@ export const K_LN_SUPPORT: readonly [number, number] = [Math.log(DIFFICULTY_SCAL
 
 /** One stored evaluation reading as the believed model sees it: o = clamp01(p̂·x + ε), ε ~ N(0, sd²); `sdP` = the sd of p̂. */
 export interface KReading { o: number; p: number; sd: number; sdP: number }
-
-const phi = (x: number) => Math.exp(-0.5 * x * x) / Math.sqrt(2 * Math.PI);
-/** φ(t)/Φ(t) (the lower-tail inverse Mills ratio); the continued fraction of the Mills ratio beyond −3, where Φ's series is too coarse. */
-function lowerLambda(t: number): number {
-  if (t > -3) return phi(t) / Phi(t);
-  const u = -t;
-  let f = u;
-  for (let n = 8; n >= 1; n--) f = u + n / f;
-  return f;
-}
-
-/** Mean and variance of z ~ N(m, S) given z ≤ 0 (`side` 'lo': the reading clamped at 0) or z ≥ 1 ('hi': clamped at 1). */
-function censoredMoments(side: 'lo' | 'hi', m: number, S: number): { mean: number; v: number } {
-  const sd = Math.sqrt(S);
-  if (side === 'lo') {
-    const b = (0 - m) / sd, l = lowerLambda(b);
-    return { mean: m - sd * l, v: S * Math.max(0, 1 - b * l - l * l) };
-  }
-  const a = (1 - m) / sd, l = lowerLambda(-a);
-  return { mean: m + sd * l, v: S * Math.max(0, 1 + a * l - l * l) };
-}
 
 /** The belief N(mu, v) on ln k cut to the support [lo, hi] (truncated-normal moments). */
 export function cutToSupport(wk: WorldKBelief, [lo, hi]: readonly [number, number] = K_LN_SUPPORT): WorldKBelief {

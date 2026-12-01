@@ -19,6 +19,11 @@ import { lossOfControlRisk, unstoppedHarmPerYear } from '../../src/engine/v2/saf
 import { BELIEF, TRUTH, type SafetyView } from '../../src/engine/v2/safety/safetyView';
 import { believedRunView } from '../../src/engine/v2/safety/traits';
 import { worldKRange } from '../../src/engine/v2/safety/worldK';
+import { realismMean, realismRange } from '../../src/engine/v2/safety/realism';
+import { instruments } from '../../src/engine/v2/safety/instruments';
+import { realUseRange } from '../../src/engine/v2/safety/validation';
+import { instrumentRange } from '../../src/engine/v2/safety/readoutsInstruments';
+import { methodQRange, ownedMethods } from '../../src/engine/v2/safety/methods';
 import { setStaffControl } from '../../src/engine/v2/safety/safeguards';
 import type { DomainId, FootholdKind, GameStateV2, ModelVersion } from '../../src/engine/v2/types';
 import { FIXTURE_DIR, check, finish } from './lib';
@@ -61,7 +66,9 @@ function readings(s: GameStateV2, view: SafetyView) {
     parts: view.rdParts(s).map((p) => [p.slot, p.v.id, p.share]),
   }));
   // DL6: what the lab believes about the world's k (k̂, its range, the believed run view's link strengths).
-  return json({ rdShare: view.rdShare(s), models, tables: tables(s, view), worldK: [s.player.safety.worldK, worldKRange(s), believedRunView(s, undefined).w] });
+  // DL7: what the lab believes about organism realism (r̂, its range) and the validation readouts built on it.
+  const realism = [s.player.safety.realism, realismMean(s), realismRange(s), realUseRange(s, 14, 20), s.player.models.versions.map((v) => instruments(s).map((t) => instrumentRange(s, t, v))), ownedMethods(s).map((m) => methodQRange(s, m))];
+  return json({ rdShare: view.rdShare(s), models, tables: tables(s, view), worldK: [s.player.safety.worldK, worldKRange(s), believedRunView(s, undefined).w], realism });
 }
 
 /** Perturb every hidden value of the state (a copy): the truth moves, what the player can see does not. */
@@ -91,6 +98,7 @@ function perturb(s: GameStateV2): GameStateV2 {
   for (const f of p.player.safety.footholds) if (f.status === 'hidden') f.size *= 1.7;
   // DL6: the world's links (k and every draw) are hidden; k̂ reads results only.
   p.hidden.links = { k: p.hidden.links.k * 1.35, w: Object.fromEntries(Object.entries(p.hidden.links.w).map(([e, w]) => [e, w * 1.6])) };
+  p.hidden.organismRealism = 1.0 - (p.hidden.organismRealism ?? 0.7) + 0.4; // DL7: the world's organism realism is hidden; r̂ reads readings only
   p.hidden.toleranceNoise = (p.hidden.toleranceNoise ?? 0) + 0.15;
   p.hidden.doomThreshold = Math.min(0.9, p.hidden.doomThreshold + 0.1);
   resetWorkContext(p);
