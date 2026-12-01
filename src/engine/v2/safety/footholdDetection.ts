@@ -6,7 +6,8 @@
 //                            fleets (the stop function's monitor watchers, safety/stop.ts monitorCaught)
 //                accounting  hidden compute: (its share of the installed fleet ÷ accounting noise) per 90 days
 //                evals       steered successor: Σ_t |δ_t| · the stack's detection of t on the successor ÷ 0.1 per 30 days
-//                traffic     an escaped copy security missed (model v3 E9): copyTrace × WSL/5 per day
+//                traffic     an escaped copy nobody caught (model v3 E9): copyTrace × WSL/5 per day. It is not a suspicion:
+//                            the copy is located at once and the hunt starts (E25 reads `security.loose`).
 //              and at once when a caught act of the same kind by the same lineage prompts a sweep (footholds.ts).
 //   detected   a case (an investigation at its resolution) on a model of the foothold's
 //              lineage (or its steered successor) at clarity c, trait relevance ρ: a suspected foothold is located with
@@ -141,6 +142,20 @@ function markDetected(ctx: SystemCtx, f: Foothold, how: string) {
   ctx.log('alert', `Foothold located by ${how}: ${FOOTHOLD_NAME[f.kind].toLowerCase()}. Remove it on Safety › Footholds.`, 4, f.id);
 }
 
+/** An escaped copy's outbound traffic gives it away (CHOICES B2): it is located and the hunt starts: the lab's one known
+ *  loose copy (read by the E25 decision and the endings' rogue clock; a copy already being hunted stays the one record). */
+function escapeSurfaced(s: GameStateV2, ctx: SystemCtx, f: Foothold) {
+  const sec = s.player.security;
+  f.status = 'detected';
+  f.suspectedDay = ctx.day;
+  f.detectedDay = ctx.day;
+  f.symptom = 'unexplained outbound traffic from the weights store: a copy has left';
+  ctx.log('alert', `A copy of ${versionById(s, f.versionId)?.name ?? 'your model'} has escaped your servers: unexplained outbound traffic from the weights store.`, 5, f.versionId);
+  if (sec.loose) return;
+  sec.loose = { day: ctx.day, versionId: f.versionId, mis: f.mis ?? 0 };
+  delete sec.hunt;
+}
+
 /** Daily (incidents system): symptoms of hidden footholds may raise suspicion; finished removals free their engineers. */
 export function footholdsStep(s: GameStateV2, ctx: SystemCtx): void {
   const fs = footholdsOf(s);
@@ -150,7 +165,9 @@ export function footholdsStep(s: GameStateV2, ctx: SystemCtx): void {
     if (f.status !== 'hidden') continue;
     const t = suspicionRate(s, f);
     if (t.total <= 0) continue;
-    if (draw(s, `${f.id}:${ctx.day}`) < 1 - Math.exp(-t.total)) markSuspected(ctx, f, symptomOf(s, f, t));
+    if (draw(s, `${f.id}:${ctx.day}`) >= 1 - Math.exp(-t.total)) continue;
+    if (f.kind === 'exfiltratedCopy') escapeSurfaced(s, ctx, f);
+    else markSuspected(ctx, f, symptomOf(s, f, t));
   }
 }
 

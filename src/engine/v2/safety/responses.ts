@@ -16,7 +16,6 @@ import { AGENT_USES } from '../../../data/v2/agents';
 import { agentVersion, syncInternalControl } from '../departments/agents';
 import { TRAIT_BY_ID } from '../../../data/v2/traits';
 import { reportingLaw } from '../../../data/v2/laws';
-import { approvalPush, PUBLIC } from '../world/public';
 import { alignOf } from './align';
 /** An incident's model, by name, for log lines (VOCAB §4: names, never ids). */
 const incModel = (s: GameStateV2, inc: Incident) => versionById(s, inc.versionId)?.name ?? 'a model';
@@ -292,7 +291,7 @@ export function setIncidentDisclosure(s: GameStateV2, ctx: SystemCtx, inc: Incid
 export function discloseIncident(s: GameStateV2, ctx: SystemCtx, inc: Incident): void {
   inc.status = 'disclosed';
   delete inc.publicTimerDays;
-  approvalPush(s, ctx, PUBLIC.disclosedPerSeverity * inc.severity, 'An incident disclosed');
+  inc.public = { day: ctx.day, how: 'disclosed' };
   ctx.log('company', `Incident on ${incModel(s, inc)} disclosed to government and evaluators.`, 2, inc.id);
 }
 

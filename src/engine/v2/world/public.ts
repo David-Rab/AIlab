@@ -86,9 +86,26 @@ export function stepPublic(s: GameStateV2, ctx?: SystemCtx): void {
   }
 }
 
+/** The player's incidents that became public (Incident.public, set by safety) move approval once each: disclosed
+ *  disclosedPerSeverity × severity, leaked leakedPerSeverity × severity, a cover-up exposed the leak plus coverupExposed. The
+ *  world reads them as state; safety pushes nothing. */
+export function readPublicIncidents(s: GameStateV2, ctx: SystemCtx): void {
+  const incs = s.player.safety.incidents;
+  const read = (s.public.incidentsRead ??= []);
+  for (const inc of incs) {
+    if (!inc.public || read.includes(inc.id)) continue;
+    read.push(inc.id);
+    const how = inc.public.how;
+    if (how === 'disclosed') approvalPush(s, ctx, PUBLIC.disclosedPerSeverity * inc.severity, 'An incident disclosed');
+    else if (how === 'leaked') approvalPush(s, ctx, PUBLIC.leakedPerSeverity * inc.severity, 'An incident leaks');
+    else approvalPush(s, ctx, PUBLIC.coverupExposed + PUBLIC.leakedPerSeverity * inc.severity, 'Cover-up exposed: the incident leaks');
+  }
+  s.public.incidentsRead = read.filter((id) => incs.some((i) => i.id === id)); // dropped incidents leave the list
+}
+
 export const publicDailySystem: EngineSystem = {
   id: 'publicDaily', owner: 'WS4', cadence: 'daily', order: 121, system: 'relations',
-  run(s, ctx) { stepPublic(s, ctx); },
+  run(s, ctx) { readPublicIncidents(s, ctx); stepPublic(s, ctx); },
 };
 
 /** The pieces of concern's target (the four terms of concernTarget), the target, today's concern, and where concern stands in 90 days if

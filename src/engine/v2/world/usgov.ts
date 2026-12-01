@@ -287,6 +287,8 @@ function lawRules(s: GameStateV2, ctx: SystemCtx, sarSeen: boolean) {
 /** Daily (122): the stage ladder, the player's requirements, the hard path, and (monthly) trust checks and the laws. */
 export function stepUsgov(s: GameStateV2, ctx: SystemCtx): void {
   const g = s.usgov;
+  // Severe misuse of the player's model today (a severity-5 misuse incident, safety/outcomes.ts) costs trust.
+  for (const i of s.player.safety.incidents) if (i.day === ctx.day && i.trueSource === 'misuse' && i.severity === 5) trustPush(s, ctx, USGOV.misuseSev5, 'Severe misuse of your model');
   const board = govMilestones(s);
   hold(g, 'concern', s.public.concern > USGOV.consolidateConcern);
   hold(g, 'lowTrust', g.trust < USGOV.hardTrust);

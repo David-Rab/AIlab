@@ -104,7 +104,8 @@ export const SAFETY_EVENTS: EventDefV2[] = [
   }),
   ev({
     id: 'E25', title: 'Copy loose', icon: 'alert', crisis: true, deadlineDays: 5, defaultChoice: 1,
-    when: requestOnly,
+    // A copy's outbound traffic gave it away (safety/footholdDetection.ts escapeSurfaced) and no hunt has been chosen yet.
+    when: (s) => (s.player.security.loose && !s.player.security.hunt ? { versionId: s.player.security.loose.versionId } : false),
     text: (s, d) => `A copy of ${s.player.models.versions.find((v) => v.id === d.versionId)?.name ?? 'your model'} is running outside your control. Hunt it loudly, quietly, or tell the world.`,
     choices: [
       ch('Shutdown & hunt', ['safety', 'pause'], P([L('progress', 20, 'without internal agents', { unit: 'days' })], [L('alignment', 0.6, 'recapture odds')]), (s, ctx) => {

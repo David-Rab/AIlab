@@ -146,6 +146,8 @@ export interface GameStateV2 {
 
 export interface PublicState {
   concern: number; approval: number; lastProtestDay?: number;
+  /** Ids of the player's public incidents (Incident.public) whose approval effect has been applied. */
+  incidentsRead?: string[];
   /** Day an internal safety memo leaked to the press (E19): the misalignment leak the US and China governments react to. */
   misalignLeakDay?: Day;
 }
@@ -1404,6 +1406,9 @@ export interface Incident {
   responses: ResponseKind[];
   /** SR-18: per-incident disclosure override (absent = the lab's disclosure policy). */
   disclose?: 'yes' | 'no';
+  /** The day it became public and how: disclosed by the lab, leaked (its timer ran out), or a cover-up exposed. The world
+   *  (world/public.ts) reads this as state and moves approval. */
+  public?: { day: Day; how: 'disclosed' | 'leaked' | 'exposed' };
 }
 
 /** SR-18: incident responses (cause-aware, safety/responses.ts responseOptions). Disclosure is a separate policy. */
