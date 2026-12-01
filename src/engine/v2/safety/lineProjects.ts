@@ -25,7 +25,7 @@
 // the SAF_IDEAS / SAF_EXP work types (lineLabour, model v3 E2). Taste (safSciOn: the capabilities' human/AI mixture,
 // models/research.ts sciTasteOf, on the safety model's SAF_IDEAS fit) is a readout here; no safety rate reads it.
 import { HUMAN_REVIEW } from '../../../data/v2/danger';
-import { AGENDA_BY_ID, LINE_MULT_MAX, SAF_RE_ASK, SERIOUS_CAP } from '../../../data/v2/agendas';
+import { AGENDA_BY_ID, LINE_MULT_MAX, SAF_RE_ASK, SAF_STAGES, SERIOUS_CAP } from '../../../data/v2/agendas';
 import { C_UNIT_FLOP_PER_DAY, RE_LABOUR_UNIT, RE_UNIT_HEADS } from '../../../data/v2/workTypes';
 import { PHI_FLOP_PER_H100E_DAY } from '../../../data/v2/calibration';
 import { DEFAULT_SAF_RE_ALLOC, SAF_RE_NEEDS } from '../../../data/v2/research';
@@ -40,7 +40,6 @@ import { Xces } from '../production/ces';
 import { trainNow } from '../models/stacks';
 import type { AgendaId, GameStateV2, SafReNeed, SafProjectState, TreeNodeState } from '../types';
 import type { SciTaste } from '../models/research';
-import { aiShareOf } from './agents';
 import { spotCheckFte } from './workPackage';
 import { safetySandbag } from './covert';
 import { investigationFte, safeguardFte, safetyReHeads } from './investigations';
@@ -119,11 +118,12 @@ export function lineLabour(s: GameStateV2, ag: AgendaId, truth = true): { ideas:
   const one = (x: LabourOf) => {
     if (x.aiFte <= 0) return { m: 1, A: 0 };
     const f = shiftFit(s.hidden.timeline, x.wt, truth ? x.fit : measuredLabour(s, x).fit, dG);
-    return handedLabour(P, f.a * auto, sl.t, x.H, x.AI * kept, f.assist);
+    return handedLabour(P, f.a * auto, x.t, x.H, x.AI * kept, f.assist);
   };
   const e = one(sl.exp);
   const i = one(sl.ideas);
-  return { ideas: i.m, exp: e.m, aiShare: aiShareOf(i.A, e.A) };
+  // The share of the line's work AI does on its own: the ideas and experiments jobs' A weighted by their stage shares (the weight of a false result, findings.ts).
+  return { ideas: i.m, exp: e.m, aiShare: SAF_STAGES.idea * i.A + (1 - SAF_STAGES.idea) * e.A };
 }
 /** The multipliers alone (E1's plug). */
 export function lineLabourMult(s: GameStateV2, ag: AgendaId, truth = true): { ideas: number; exp: number } {

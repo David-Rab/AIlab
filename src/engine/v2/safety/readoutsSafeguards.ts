@@ -18,7 +18,7 @@ import { CONTROL_SETTINGS, controlComputeShare, controlOn, guardOf, isRestricted
 import { riskTableOf, unstoppedBySeverity } from './safetyReadouts';
 import { schemingReading, trustOf } from './trusted';
 
-const USE_JOB: Record<AgentUse, string> = { eng: 'Engineering', capRoutine: 'Experiments', capFrontier: 'Ideas', safety: 'Safety' };
+const USE_JOB: Record<AgentUse, string> = { eng: 'Engineering', capRoutine: 'Experiments', capFrontier: 'Ideas', safetyRe: 'Safety engineers', safetySci: 'Safety scientists' };
 const liveInternal = (s: GameStateV2) => s.player.deployments.find((d) => d.channel === 'internal' && d.status === 'live');
 
 /** A stop rate's spread over a table's act rows (the composite row and rows nothing stops are left out). */

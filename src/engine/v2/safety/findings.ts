@@ -217,7 +217,7 @@ const NODE_ROWS = new Set(TREE.filter((n) => n.agenda && !n.followUp).map((n) =>
  *  internal incident, the result is lost), 'rigged' (uncaught: a working tool becomes a FALSE result, a discovery or a
  *  cross-check a dead end) or no outcome, with the foothold noted. */
 function sabotage(s: GameStateV2, ctx: SystemCtx, agenda: AgendaId, threat: number, rigsTool: boolean, u: () => number): { out?: 'caught' | 'rigged'; fh?: Foothold } {
-  const sv = threat > 0 ? safetyAgentVersion(s) : undefined;
+  const sv = threat > 0 ? safetyAgentVersion(s, 'safetyRe') : undefined;
   const sab = sv ? safetySabotage(s, lineLabour(s, agenda).aiShare, threat) : undefined;
   if (!sv || !sab || sab.attempts <= 0) return {};
   const out = covertOutcome(sab, u());
@@ -282,7 +282,7 @@ export function nodeTestResult(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, w
     st.posterior.b += 1;
     return record(s, ctx, agenda, nextId(s, `${agenda}-DEAD`), 'DEAD', 'DEAD', `${n.name}: does not work on this attempt`, n.id, exp0);
   }
-  const sv = safetyAgentVersion(s);
+  const sv = safetyAgentVersion(s, 'safetyRe');
   const sab = sabotage(s, ctx, agenda, sv ? lineThreat(s, agenda, sv) : 0, true, () => rng.float());
   if (sab.out === 'caught') return undefined;
   st.posterior.a += 1;
@@ -346,7 +346,7 @@ export function fireFinding(s: GameStateV2, ctx: SystemCtx, agenda: AgendaId, no
   // validates); a discovery or a cross-check is sandbagged into a dead end. Caught → an internal incident, the result is
   // lost. Dead ends, plain negatives and spillovers are never touched.
   const onTrack = type === 'TECH' || type === 'DISC' || (type === 'NEG' && !!falseT);
-  const sv = onTrack ? safetyAgentVersion(s) : undefined;
+  const sv = onTrack ? safetyAgentVersion(s, 'safetyRe') : undefined;
   const threat = sv ? (type === 'NEG' ? 1 : lineThreat(s, agenda, sv)) : 0;
   const sab = sabotage(s, ctx, agenda, threat, type === 'TECH', () => rng.float());
   const fh = sab.fh;

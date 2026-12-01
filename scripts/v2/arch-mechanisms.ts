@@ -80,7 +80,7 @@ export const QUANTITIES: Quantity[] = [
   { id: 'chTeamMoves', label: 'Let go, move teams', unit: 'team', kind: 'choice', statePaths: ['player.teams.[]'], targets: [] },
   { id: 'chStar', label: 'Star hires', unit: 'named researcher', kind: 'choice', statePaths: ['labour.stars.[]'], targets: [] },
   { id: 'chPoach', label: 'Poach a team', unit: 'rival lab', kind: 'choice', statePaths: ['player.actionDay.{}'], targets: [] },
-  { id: 'chAgents', label: 'Agent packages', unit: 'model per internal use', kind: 'choice', statePaths: ['player.agents.safety', 'player.agents'], targets: [] },
+  { id: 'chAgents', label: 'Agent packages', unit: 'model per internal use', kind: 'choice', statePaths: ['player.agents.safetyRe', 'player.agents.safetySci', 'player.agents'], targets: [] },
   { id: 'chTrusted', label: 'Trusted to AI', unit: 'share of safety work', kind: 'choice', statePaths: ['player.policies.trustedToAI'], targets: [] },
   { id: 'chProduct', label: 'Product line-up', unit: 'channel, models, stance, safeguards, usage terms', kind: 'choice', statePaths: ['player.deployments.[]'], targets: [] },
   { id: 'chNoDropIn', label: 'No drop-in agents', unit: 'pledge on/off', kind: 'choice', statePaths: ['player.deployments.[]'], targets: [] },
@@ -161,7 +161,7 @@ export const QUANTITIES: Quantity[] = [
   { id: 'pay', label: 'Pay per head', unit: '$/yr per role', kind: 'price', statePaths: ['player.pay.eng', 'player.pay.re', 'player.pay.sci'], targets: [] },
   { id: 'morale', label: 'Staff morale', unit: '0-100 (overall, safety)', kind: 'level', statePaths: ['player.morale'], targets: [] },
   { id: 'payroll', label: 'Payroll', unit: '$B/yr', kind: 'rate', statePaths: ['player.pay.eng', 'player.teams.[]'], targets: [] },
-  { id: 'aiLabour', label: 'AI labour by work', unit: 'effective labour multiplier, AI FTE', kind: 'level', statePaths: ['player.agents.safety', 'player.agents'], targets: ['T2.labour.SCband'] },
+  { id: 'aiLabour', label: 'AI labour by work', unit: 'effective labour multiplier, AI FTE', kind: 'level', statePaths: ['player.agents.safetyRe', 'player.agents.safetySci', 'player.agents'], targets: ['T2.labour.SCband'] },
   { id: 'buildQueue', label: 'Build queue', unit: 'team-weeks', kind: 'stock', statePaths: ['player.build.queue', 'player.build.nextId'], targets: [] },
   { id: 'upkeepServed', label: 'Upkeep met', unit: 'share of upkeep need', kind: 'level', statePaths: ['player.build'], targets: [] },
 

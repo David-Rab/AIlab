@@ -1,14 +1,15 @@
 // Internal agent packages (STRUCTURE §4.9, BUILD-PLAN R7). Owner: WS1.
 //
-// Four internal uses, each a package of model + optional monitor + compute; each supplies AI labour to one work type
+// Five internal uses, each a package of model + optional monitor + compute; each supplies AI labour to one work type
 // (departments/workfit.ts useLabour):
 //   eng          engineering agents: software engineering (SWE) → build capacity (departments/teams.ts buildCapacity)
 //   capRoutine   routine research: research experiments (EXP; spare serving compute lent to research adds to it)
 //   capFrontier  frontier research: research ideas (IDEAS) and the AI research taste sdAI; its compute counts in the
 //                readout's k with routine's
-//   safety       safety research agents (the safety work types)
+//   safetyRe     safety engineers: safety experiments (SAF_EXP: tests, validations, cases, evals)
+//   safetySci    safety scientists: safety ideas (SAF_IDEAS)
 // RD-A05a: every use runs on its own line of the flat compute allocation (split.engineering / routine / frontier /
-// safetyAgents, shares of total compute; departments/split.ts). Monitors watch internal uses on their own line
+// safetyRe / safetySci, shares of total compute; departments/split.ts). Monitors watch internal uses on their own line
 // (split.monitors, the monitoring budget, SAFMECH)
 // buys coverage = budget ÷ (watched compute × the monitor's cost ratio) (AI 2027 fn 51). A monitor's strength = coverage × min(1, catch ÷ 85%): a monitor as capable as the
 // watched model, fully funded, is today's runtime monitoring exactly (strength 1).
@@ -33,12 +34,12 @@ export function initialAgents(versionId = 'V0'): Record<AgentUse, AgentPackage> 
     eng: {},
     capRoutine: { versionId, monitorId: MONITOR_AUTO },
     capFrontier: { monitorId: MONITOR_AUTO },
-    safety: {},
+    safetyRe: {},
+    safetySci: {},
   };
 }
 
 const live = (v: ModelVersion | undefined): v is ModelVersion => !!v && v.status !== 'retired' && v.status !== 'rolledBack';
-export const isCapUse = (u: AgentUse): u is CapUse => u !== 'safety';
 
 /** The routine-research model (the production function's internal model; formerly `internalAgent`). */
 export function routineVersion(s: GameStateV2): ModelVersion | undefined {
@@ -89,7 +90,7 @@ export function monitorVersion(s: GameStateV2, use: AgentUse): ModelVersion | un
 }
 
 /** RD-A05a: the allocation line each use runs on (departments/split.ts; shares of total compute). */
-export const AGENT_LINE: Record<AgentUse, keyof ComputeSplit> = { eng: 'engineering', capRoutine: 'routine', capFrontier: 'frontier', safety: 'safetyAgents' };
+export const AGENT_LINE: Record<AgentUse, keyof ComputeSplit> = { eng: 'engineering', capRoutine: 'routine', capFrontier: 'frontier', safetyRe: 'safetyRe', safetySci: 'safetySci' };
 
 /** Share of the research agents' compute (routine + frontier) a research use runs on; engineering 1 (its own line).
  *  A readout of the flat allocation (the frontier share sets the research taste lift, workfit). */
@@ -201,7 +202,7 @@ export function monitorStrength(s: GameStateV2, use: AgentUse, budget: ReturnTyp
 }
 
 /** Uses in fleet order (routine research first: the old internal agent's fleet). */
-const FLEET_ORDER: AgentUse[] = ['capRoutine', 'capFrontier', 'eng', 'safety'];
+const FLEET_ORDER: AgentUse[] = ['capRoutine', 'capFrontier', 'eng', 'safetyRe', 'safetySci'];
 
 /** Internal fleets: each distinct model running internal uses, with its share of internal agent compute (usage of the
  *  internal incident hazard; 1 when everything runs on one model, 0 with no agent compute). Routine research's model

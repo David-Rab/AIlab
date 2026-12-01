@@ -154,7 +154,7 @@ export function actReadouts(t: ActTable): ActReadout[] {
 /** Human reviewer and watcher gaps per AI staff job, in levels. Home: SAFETY › Safeguards · L2 (watcher gap) and the
  *  human review line. Unit: levels (0 = no gap). Basis: M (measured levels; human reviewers at the best-human level,
  *  10). */
-const USE_NAME: Record<AgentUse, string> = { eng: 'engineering', capRoutine: 'experiments', capFrontier: 'ideas', safety: 'safety' };
+const USE_NAME: Record<AgentUse, string> = { eng: 'engineering', capRoutine: 'experiments', capFrontier: 'ideas', safetyRe: 'safety engineers', safetySci: 'safety scientists' };
 export interface OversightGapRow { use: AgentUse; job: string; model: string; measured: boolean; humanGap: number; watcher?: string; watcherGap?: number }
 export function oversightGaps(s: GameStateV2): OversightGapRow[] {
   const w = s.hidden.timeline; // public level scale only

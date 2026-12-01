@@ -211,7 +211,7 @@ export function usageOf(s: GameStateV2, d: Deployment, v?: Pick<ModelVersion, 'i
 }
 
 /** Work type each internal use does (its task horizon is the work type's H). */
-const USE_WORK: Record<AgentUse, WorkTypeId> = { eng: 'SWE', capRoutine: 'EXP', capFrontier: 'IDEAS', safety: 'SAF_EXP' };
+const USE_WORK: Record<AgentUse, WorkTypeId> = { eng: 'SWE', capRoutine: 'EXP', capFrontier: 'IDEAS', safetyRe: 'SAF_EXP', safetySci: 'SAF_IDEAS' };
 
 /** AI share of the lab's own R&D labour: 1 − humans ÷ effective labour over SWE, EXP and IDEAS (V3 work types). */
 export function aiRdShare(s: GameStateV2): number {

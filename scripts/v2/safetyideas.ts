@@ -41,7 +41,8 @@ const lineSpeed = (s: GameStateV2, _ag: string) => researchMods(s).speed;
 import { applyRunToTraits, playerEnv, postSignals, stepTraits, zeroSignals } from '../../src/engine/v2/safety/traits';
 import { gOfLevel } from '../../src/engine/v2/core/capScale';
 import type { GameStateV2, ModelVersion, PostDesign, Team, TrainingRun } from '../../src/engine/v2/types';
-import { FIXTURE_DIR, check, finish } from './lib';
+import { FIXTURE_DIR, check, finish, setSafetyAgents } from './lib';
+import { safetyAgents } from '../../src/engine/v2/departments/split';
 
 const near = (a: number, b: number, tol: number) => Math.abs(a - b) <= tol;
 const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
@@ -52,7 +53,7 @@ const post = (o: Partial<PostDesign> = {}): PostDesign => ({ ...REFERENCE_POST, 
 /** Hand safety work to the agents: Trusted to AI t on the internal model with 20% of the safety pool. */
 function trust(s: GameStateV2, t: number) {
   s.player.policies.trustedToAI = t;
-  s.player.split.safetyAgents = Math.max(s.player.split.safetyAgents, 0.2);
+  setSafetyAgents(s.player.split, Math.max(safetyAgents(s.player.split), 0.2));
   resetSafAllocation(s);
 }
 
@@ -140,7 +141,7 @@ function postRun(s: GameStateV2, design: PostDesign, from?: ModelVersion): Model
   const o = aiOversight(s);
   const A = safetyLabour(s).exp.A;
   const iv = internalVersion(s)!;
-  const sv = s.player.models.versions.find((v) => v.id === s.player.agents.safety.versionId) ?? iv;
+  const sv = s.player.models.versions.find((v) => v.id === s.player.agents.safetyRe.versionId) ?? iv;
   check(o.A > 0 && near(o.A, A, 1e-12) && suiteWorkCost(s, 'swe', 'harden').cashB < base && near(suiteWorkCost(s, 'swe', 'harden').cashB, base * (1 - A * (1 - P15_OVERSIGHT.aiCostRatio)), 1e-12),
     'P15: the safety agents do the AI share A of SAF_EXP (E2) of the red-teaming at $4/h vs $150/h: cash × (1 − A·(1 − 4/150))',
     `A ${A.toFixed(3)}; cash $${(base * 1000).toFixed(1)}M → $${(suiteWorkCost(s, 'swe', 'harden').cashB * 1000).toFixed(1)}M`);
@@ -164,7 +165,7 @@ function postRun(s: GameStateV2, design: PostDesign, from?: ModelVersion): Model
   const other: ModelVersion = { ...clone(sv), id: 'V-other', baseId: 'B-other' };
   s.player.models.bases.push({ ...clone(s.player.models.bases.find((b) => b.id === sv.baseId)!), id: 'B-other', lineage: 'L-other' });
   s.player.models.versions.push(other);
-  s.player.agents.safety.versionId = other.id;
+  s.player.agents.safetyRe.versionId = other.id;
   resetSafAllocation(s);
   const o2 = aiOversight(s);
   check(!o2.collusion && o2.A > 0 && near(o2.Aeff, o2.A, 1e-12), 'P15: a critic from another lineage gets full credit', `A ${o2.A.toFixed(3)}, A_eff ${o2.Aeff.toFixed(3)}`);

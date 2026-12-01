@@ -45,7 +45,7 @@ import { RESTRICT } from './safeguards';
 export { RESTRICT };
 /** z of the 90% range on a belief (est ± 1.64 sd). */
 const Z90 = 1.64;
-const USE_WORK: Record<AgentUse, WorkTypeId> = { eng: 'SWE', capRoutine: 'EXP', capFrontier: 'IDEAS', safety: 'SAF_EXP' };
+const USE_WORK: Record<AgentUse, WorkTypeId> = { eng: 'SWE', capRoutine: 'EXP', capFrontier: 'IDEAS', safetyRe: 'SAF_EXP', safetySci: 'SAF_IDEAS' };
 
 export type ActGroup = 'misbehaviour' | 'lab' | 'misuse';
 export type ActId = TraitId | CovertActId | 'TAKEOVER' | 'EXFIL' | 'MISUSE_BIO' | 'MISUSE_CYBER';
@@ -315,8 +315,8 @@ function labRows(s: GameStateV2, a: ActSite, believed: boolean): ActRow[] {
   const out: ActRow[] = [dayRow(s, a, 'BACKDOOR', believed), dayRow(s, a, 'HIDCOMP', believed)];
   // Item acts: safety sabotage when v runs the safety work; steering and successor steering on the R&D parts v does
   // (the largest part's terms; per-item probabilities do not add across parts).
-  if (safetyAgentVersion(s)?.id === v.id) {
-    const share = safetyFleet(s).aiShare;
+  if (safetyAgentVersion(s, 'safetyRe')?.id === v.id) {
+    const share = safetyFleet(s, 'safetyRe').aiShare;
     const eng = believed ? undefined : safetySabotage(s, share);
     if (share > 0) out.push(itemRow(s, v, 'SAFSAB', share, WORK_TYPES.SAF_EXP.H, believed, eng));
   }

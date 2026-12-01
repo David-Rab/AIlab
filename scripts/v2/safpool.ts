@@ -15,7 +15,7 @@ import { evalM } from '../../src/engine/v2/models/evals';
 import { safetyAgentVersion } from '../../src/engine/v2/safety/agents';
 import { lineLabourMult, lineRates, resetSafAllocation, safAllocation, safSciOn, type SafAlloc } from '../../src/engine/v2/safety/lineProjects';
 import type { GameStateV2, ModelVersion, Team } from '../../src/engine/v2/types';
-import { check, finish } from './lib';
+import { check, finish, setSafetyAgents } from './lib';
 
 const UNIT = RE_LABOUR_UNIT * RE_UNIT_HEADS; // heads x quality in one experiment-labour unit
 const N = 6; // programmes in experiments
@@ -37,10 +37,10 @@ function lab(hx: number, m: number, n: number, ai = false): { s: GameStateV2; id
     p.tree[id] = { status: 'researching', progress: 0, attempts: 1 };
   });
   p.research.queue = ids;
-  p.split.safetyAgents = ai ? 0.3 : 0;
+  setSafetyAgents(p.split, ai ? 0.3 : 0);
   p.computeOnline = 1e6;
   if (ai) {
-    const v = safetyAgentVersion(s) as ModelVersion;
+    const v = safetyAgentVersion(s, 'safetyRe') as ModelVersion;
     if (v.build) v.build.dg += 6;
     p.policies.trustedToAI = 1;
   }

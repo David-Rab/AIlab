@@ -63,7 +63,7 @@ for (const day of [0, 400, 900]) {
     const wv = workTypeViews(s);
     const av = agentsView(s);
     check(SLOTS.every((k) => { const a = wv.find((x) => x.slot === k)?.margins; const b = labourMargins(s, k); return !!a && JSON.stringify(a) === JSON.stringify(b); }), `${tag}: workTypeViews carries labourMargins for every slot`);
-    const laneOf = { SWE: 'eng', EXP: 'capRoutine', IDEAS: 'capFrontier', SAF_EXP: 'safety', SAF_IDEAS: 'safety' } as const;
+    const laneOf = { SWE: 'eng', EXP: 'capRoutine', IDEAS: 'capFrontier', SAF_EXP: 'safetyRe', SAF_IDEAS: 'safetySci' } as const;
     check(SLOTS.every((k) => JSON.stringify(av.lanes[laneOf[k]].margins?.[k]) === JSON.stringify(labourMargins(s, k))), `${tag}: agentsView lanes carry labourMargins for each job`);
   }
 }

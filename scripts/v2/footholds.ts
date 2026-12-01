@@ -25,7 +25,7 @@ import { resolveInvestigation, safetyReHeads } from '../../src/engine/v2/safety/
 import { resetSafAllocation, lineLabour } from '../../src/engine/v2/safety/lineProjects';
 import { pulledTraits, successorPull } from '../../src/engine/v2/safety/traits';
 import type { DomainId, Foothold, GameStateV2, Investigation, ModelVersion } from '../../src/engine/v2/types';
-import { FIXTURE_DIR, check, finish } from './lib';
+import { FIXTURE_DIR, check, finish, setSafetyAgents } from './lib';
 
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x));
 const DOMS: DomainId[] = ['CODE', 'RSCH', 'REASON', 'AGENCY', 'SOCIAL', 'MEDIA', 'CYBER', 'BIO', 'PHYS'];
@@ -105,7 +105,7 @@ const uncaught = (s: GameStateV2, act: 'BACKDOOR' | 'HIDCOMP', v: ModelVersion, 
   v.traitsTrue.SAND = 0.5; v.traitsTrue.SCHEME = 0.5;
   s.player.policies.trustedToAI = 1;
   if (v.build) v.build.dg += 6;
-  s.player.split.safetyAgents = 0.3;
+  setSafetyAgents(s.player.split, 0.3);
   resetSafAllocation(s);
   s.player.policies.publishSafety = 'none';
   const ctx = makeCtx(s);

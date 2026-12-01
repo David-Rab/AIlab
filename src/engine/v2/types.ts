@@ -341,14 +341,15 @@ export interface StaffByRole { cap: number; saf: number; }
 
 /** Compute pools a lab splits its online compute into (§3.4.2). Fractions sum to 1. */
 /** RD-A05a: ONE flat allocation of a lab's compute to its uses, each a share of total compute, summing to 1 with
- *  `idle` (departments/split.ts). The other labs' engineering, safetyAgents and monitors are 0. */
+ *  `idle` (departments/split.ts). The other labs' engineering, safety AI staff and monitors are 0. */
 export interface ComputeSplit {
   training: number; synthetic: number; experiments: number;
   /** Routine and frontier research agents. */
   routine: number; frontier: number;
   /** Engineering agents (coding for the build queue). */
   engineering: number;
-  safetyAgents: number;
+  /** Safety AI staff: engineers (experiments, validations, cases, evals) and scientists (ideas). */
+  safetyRe: number; safetySci: number;
   /** Monitors on the internal fleets (the monitoring budget). */
   monitors: number;
   /** Safety research: open cases first, the research lines the rest. */
@@ -1429,11 +1430,11 @@ export interface DataPortfolio {
   synJob?: SynJob;
 }
 
-/** Internal uses of the lab's own models (R7): engineering, capabilities routine and frontier research, safety. */
-export type AgentUse = 'eng' | 'capRoutine' | 'capFrontier' | 'safety';
+/** Internal uses of the lab's own models (R7): engineering, capabilities routine and frontier research, safety engineers and safety scientists. */
+export type AgentUse = 'eng' | 'capRoutine' | 'capFrontier' | 'safetyRe' | 'safetySci';
 /** One internal use: the model (absent = the routine-research model; routine research always names one), the monitor
  *  (absent = none; 'same' = a copy of the watched model) and compute: for engineering and capabilities research a share
- *  of the capabilities agent pool (the three sum to 1); for safety a share of the safety pool. */
+ *  of the capabilities agent pool (the three sum to 1); for safety a line of the flat allocation. */
 export interface AgentPackage {
   /** RD-A06: the package's own model; unset = the newest internal model (departments/agents.ts newestInternal), shown
    *  as such. Routine research always names one (the internal deployment follows it). */
@@ -1441,7 +1442,7 @@ export interface AgentPackage {
   monitorId?: string;
   /** RD-A06: the control layer (trusted monitoring with deferral, safety/oversight.ts useControl) on this package. */
   control?: boolean;
-  /** SR-22 (safety package only): the human spot-check share, the fraction of AI-done safety work the safety engineers
+  /** SR-22 (safety engineers' package only): the human spot-check share, the fraction of AI-done safety work the safety engineers
    *  re-check (0, 0.02 or 0.1; absent = 0). Its staff are the 'spotCheck' need in the safety needs list. */
   spotCheck?: number;
 }

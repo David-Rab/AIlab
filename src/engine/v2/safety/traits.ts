@@ -206,7 +206,7 @@ export function graderOoms(s: GameStateV2, believed = false): { human: number; c
   const w = s.hidden.timeline;
   const human = w.v3.gSC - w.v3.dBM - gV0(w);
   const ai = aiOversight(s);
-  const cv = ai.Aeff > 0 ? agentVersion(s, 'safety') : undefined;
+  const cv = ai.Aeff > 0 ? agentVersion(s, 'safetyRe') : undefined;
   const c = cv ? (believed ? measuredOom(s, cv) : versionOom(s, cv)) : human;
   return { human, critic: Math.max(human, c), aiShare: cv ? clamp01(ai.Aeff) : 0 };
 }

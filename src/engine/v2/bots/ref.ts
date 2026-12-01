@@ -24,14 +24,14 @@ import { POOL_SHARE_RANGE, paramsOfVersion, runFlopPerShareDay } from '../models
 import { sectorFit, studentParamsFor } from '../worldfx/serving';
 import { flopPerToken, workFit } from '../departments/workfit';
 import { agentCompute, agentVersion, monitorBudget } from '../departments/agents';
-import { MONITOR_SAME } from '../../../data/v2/agents';
+import { MONITOR_SAME, SAFETY_JOB_SHARES, SAFETY_USES } from '../../../data/v2/agents';
 import { FREE_TIER, LINEUP } from '../../../data/v2/serving';
 import { positionOf } from '../../../data/v2/starts';
 import { PRODUCT_TOOLS } from '../../../data/v2/tools';
 import { deployGate } from '../models/deployments';
 import { EVENT_BY_ID } from '../core/registry';
 import { decimalYear } from '../core/time';
-import { playerShareRef, shareRefAt, SPLIT_KEYS, withFixed } from '../departments/split';
+import { playerShareRef, safetyAgents, shareRefAt, SPLIT_KEYS, withFixed } from '../departments/split';
 import { financeAutopilot } from '../finance/plan';
 import { runwayOf } from '../finance/runway';
 import { hRef } from '../production/ces';
@@ -146,7 +146,7 @@ export function refAlignShare(year: number, c: RefBotSettings = DEFAULT_REF): nu
 }
 
 /** RD-A05a: the lab's safety compute = its three allocation lines (safety research, monitors, safety agents). */
-const safetyTotal = (sp: ComputeSplit) => sp.safety + sp.monitors + sp.safetyAgents;
+const safetyTotal = (sp: ComputeSplit) => sp.safety + sp.monitors + safetyAgents(sp);
 
 /** Share of the safety compute that is not safety research: the monitors' used compute and open investigations. */
 function safetyReserved(s: GameStateV2): number {
@@ -175,7 +175,7 @@ export function refSafetyShare(s: GameStateV2, c: RefBotSettings = DEFAULT_REF):
 }
 
 /**
- * S5R: RefBot's safety agents (the safety package's share of the safety pool): the safety research is mixed like the
+ * S5R: RefBot's safety agents (the two safety jobs' share of the safety pool, split 81 : 19 as capability's reference): the safety research is mixed like the
  * capabilities research pool (agents ÷ (experiments + agents) of the lab's split, RefBot's table mix since RD-A02), so the safety
  * agents' compute is the alignment share of the lab's research automation (the table's 3% of the automation row) and the
  * safety AI labour a/(1 − a) of the capabilities agents' on the same model. (Before S5R RefBot kept the package default, 20%
@@ -188,8 +188,8 @@ export function refSafetyAgents(s: GameStateV2, api: EngineApi, c: RefBotSetting
   const ag = sp.routine + sp.frontier;
   const res = sp.experiments + ag;
   const want = safetyTotal(sp) * Math.max(1e-3, res > 0 ? Math.max(0, 1 - safetyReserved(s)) * (ag / res) : 0);
-  const cur = sp.safetyAgents;
-  if (Math.abs(want - cur) > c.safetyAgentsTolerance * Math.max(want, cur) + 1e-6) tryAct(s, api, 'agents.set', { use: 'safety', compute: want });
+  const cur = safetyAgents(sp);
+  if (Math.abs(want - cur) > c.safetyAgentsTolerance * Math.max(want, cur) + 1e-6) for (const use of SAFETY_USES) tryAct(s, api, 'agents.set', { use, compute: want * SAFETY_JOB_SHARES[use] });
 }
 
 /** SAFMECH: AI 2027's monitoring of the internal fleet [S]. The compute forecast derives its monitoring row from "a model
@@ -336,7 +336,7 @@ export function refPlay(s: GameStateV2, api: EngineApi, o: RefPlayOpts = {}): vo
       const tot = safetyTotal(p.split);
       const src = tot > 0 ? p.split : ref;
       const st = safetyTotal(src) || 1;
-      ref = withFixed(ref, { safety: (safShare * src.safety) / st, monitors: (safShare * src.monitors) / st, safetyAgents: (safShare * src.safetyAgents) / st });
+      ref = withFixed(ref, { safety: (safShare * src.safety) / st, monitors: (safShare * src.monitors) / st, safetyRe: (safShare * src.safetyRe) / st, safetySci: (safShare * src.safetySci) / st });
     }
     const diff = SPLIT_KEYS.some((k) => Math.abs(ref[k] - p.split[k]) > 1e-3);
     if (diff) tryAct(s, api, 'setSplit', { ...ref });
@@ -741,7 +741,7 @@ export const TRUST_SAB_MAX = DEFAULT_REF.trustSabMax;
  */
 export function refTrusted(s: GameStateV2, api: EngineApi, c: RefBotSettings = DEFAULT_REF): void {
   if (s.time.day % 30 !== 20) return;
-  const v = safetyAgentVersion(s) ?? internalVersion(s);
+  const v = safetyAgentVersion(s, 'safetyRe') ?? internalVersion(s);
   if (!v || v.evals.measuredL === undefined) return;
   const o = believedInternalOversight(s, v).oversight;
   const [lo, hi] = c.trustOversight;

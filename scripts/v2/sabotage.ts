@@ -31,7 +31,7 @@ import { lineLabour, resetSafAllocation } from '../../src/engine/v2/safety/lineP
 import { applyRunToTraits, applySuccessorPull, successorPull } from '../../src/engine/v2/safety/traits';
 import { flagNum, setFlag } from '../../src/engine/v2/safety/common';
 import type { AgendaId, DomainId, GameStateV2, ModelVersion, PostDesign, TraitId, TrainingRun } from '../../src/engine/v2/types';
-import { FIXTURE_DIR, check, finish } from './lib';
+import { FIXTURE_DIR, check, finish, setSafetyAgents } from './lib';
 
 const game = (seed = 2027) => newGame(defaultSetupV2({ world: 'tl-central', alignment: 'medium', seed, tutorial: false }));
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x));
@@ -160,7 +160,7 @@ const f3 = (x: number) => x.toFixed(3);
     v.traitsTrue.SCHEME = sab / 2;
     s.player.policies.trustedToAI = t;
     if (v.build) v.build.dg += 6;
-    s.player.split.safetyAgents = 0.3;
+    setSafetyAgents(s.player.split, 0.3);
     resetSafAllocation(s);
     s.player.policies.publishSafety = 'none';
     return s;
@@ -386,10 +386,10 @@ const f3 = (x: number) => x.toFixed(3);
 {
   const s = game(6);
   const before = internalScale(s);
-  const v = safetyAgentVersion(s)!;
+  const v = safetyAgentVersion(s, 'safetyRe')!;
   if (v.build) v.build.dg += 6;
   s.player.policies.trustedToAI = 1;
-  s.player.split.safetyAgents = 0.6;
+  setSafetyAgents(s.player.split, 0.6);
   resetSafAllocation(s);
   resetWorkContext(s);
   check(internalScale(s) > before, 'internal scale: the safety fleet\'s copies join the internal agents\' (E5\'s N)', `${f3(before)} → ${f3(internalScale(s))}`);

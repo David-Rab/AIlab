@@ -7,7 +7,7 @@
 //   agents.set {use, control: true | false}                                          — RD-A06: the control layer per package
 //   tooling.build {id}                                                               — RD-A06: queue an internal tool (Coding harness …)
 import {
-  AGENT_USES, AGENT_USE_DEF, MONITOR_AUTO, MONITOR_SAME, SAFETY_AGENT_DEFAULT_SHARE, type CapUse,
+  AGENT_USES, AGENT_USE_DEF, MONITOR_AUTO, MONITOR_SAME, SAFETY_AGENT_DEFAULT_SHARE, SAFETY_JOB_SHARES, SAFETY_USES, isSafetyUse, type CapUse, type SafetyUse,
 } from '../../../data/v2/agents';
 import { decimalYear } from '../core/time';
 import { measuredLOf, versionById } from '../models/labs';
@@ -24,14 +24,14 @@ import { believedResultThreat, believedSabotage } from '../safety/covert';
 import { resultsPerYearAt } from '../safety/agendas';
 import { underControl, useControl, type ControlReadout } from '../safety/oversight';
 import { autoWatcher } from '../safety/trusted';
-import { locksOf } from './split';
+import { locksOf, safetyAgents } from './split';
 import type { ComputeSplit, ActionDef, AgentPackage, AgentUse, CostLine, GameStateV2, SystemCtx, ModelVersion, ProductionReadout } from '../types';
 import {
   agentSplitShare, agentVersion, capShare, monitorBudget, syncInternalControl, monitorH100e, monitorStrength, monitorVersion, riskBadges, type MonitorBudget,
   type RiskBadge,
 } from './agents';
 import { buildCapacity } from './teams';
-import { agentFpt, copiesOf, labourMargins, workContext, type LabourMargins, type LabourSlot } from './workfit';
+import { agentFpt, copiesOf, labourMargins, safetyLabour, workContext, type LabourMargins, type LabourSlot } from './workfit';
 import { adopted } from '../models/paradigms';
 
 type Params = Record<string, number | string | boolean>;
@@ -71,7 +71,7 @@ export function withAgentChange(s: GameStateV2, use: AgentUse, c: AgentChange): 
 export function computeChangeLocked(s: GameStateV2, use: AgentUse, c: AgentChange): boolean {
   if (c.compute === undefined || use === 'eng') return false;
   const lk = locksOf(s.player.policies).lines;
-  return use === 'safety' ? lk.includes('safety') : lk.includes('routine') || lk.includes('frontier');
+  return isSafetyUse(use) ? lk.includes('safety') : lk.includes('routine') || lk.includes('frontier');
 }
 
 /** The allocation with one package's compute change applied (copy; RD-A05a). */
@@ -79,10 +79,10 @@ export function splitWithChange(s: GameStateV2, use: AgentUse, c: AgentChange): 
   const sp = { ...s.player.split };
   if (c.compute === undefined || use === 'eng') return sp;
   if (computeChangeLocked(s, use, c)) return sp;
-  if (use === 'safety') {
-    const v = Math.max(0, Math.min(sp.safetyAgents + sp.safety, c.compute));
-    sp.safety -= v - sp.safetyAgents;
-    sp.safetyAgents = v;
+  if (isSafetyUse(use)) {
+    const v = Math.max(0, Math.min(sp[use] + sp.safety, c.compute));
+    sp.safety -= v - sp[use];
+    sp[use] = v;
     return sp;
   }
   const r = sp.routine + sp.frontier;
@@ -160,6 +160,8 @@ export interface AgentsView {
   build: number;
   sdAI: number;
   safetyAiFte: number;
+  /** AI research taste (SD) of the safety scientists' model. */
+  safetySdAI: number;
   /** Total agent compute and cost (all four uses and their monitors). */
   total: number;
   totalCost: number;
@@ -173,7 +175,7 @@ export interface AgentsView {
 const viewMemo = new WeakMap<object, Map<string, AgentsView>>();
 const viewKey = (s: GameStateV2) => {
   const p = s.player;
-  return `${s.time.day}|${p.computeOnline}|${(p.split.routine + p.split.frontier)}|${p.split.safety}|${p.split.experiments}|${p.split.engineering}|${p.policies.trustedToAI}|${p.split.monitors}|${p.split.safetyAgents}|${p.models.versions.length}|${p.teams.length}|${adopted(s, 'P27') ? 1 : 0}|${p.research.last?.x?.mExp ?? 0}|${JSON.stringify(p.agents)}|${underControl(s) ? 1 : 0}|${(p.tooling ?? []).join(',')}`;
+  return `${s.time.day}|${p.computeOnline}|${(p.split.routine + p.split.frontier)}|${p.split.safety}|${p.split.experiments}|${p.split.engineering}|${p.policies.trustedToAI}|${p.split.monitors}|${p.split.safetyRe}|${p.split.safetySci}|${p.models.versions.length}|${p.teams.length}|${adopted(s, 'P27') ? 1 : 0}|${p.research.last?.x?.mExp ?? 0}|${JSON.stringify(p.agents)}|${underControl(s) ? 1 : 0}|${(p.tooling ?? []).join(',')}`;
 };
 
 /** Everything the Agents-at-work panel shows, for the current packages (or a hypothetical state). */
@@ -190,7 +192,7 @@ export function agentsView(s: GameStateV2): AgentsView {
 }
 
 /** The labour jobs each agent use staffs (L2 margins). */
-const USE_SLOTS: Record<AgentUse, LabourSlot[]> = { eng: ['SWE'], capRoutine: ['EXP'], capFrontier: ['IDEAS'], safety: ['SAF_EXP', 'SAF_IDEAS'] };
+const USE_SLOTS: Record<AgentUse, LabourSlot[]> = { eng: ['SWE'], capRoutine: ['EXP'], capFrontier: ['IDEAS'], safetyRe: ['SAF_EXP'], safetySci: ['SAF_IDEAS'] };
 const marginsOf = (s: GameStateV2, u: AgentUse) => Object.fromEntries(USE_SLOTS[u].map((k) => [k, labourMargins(s, k)])) as Partial<Record<LabourSlot, LabourMargins>>;
 
 function computeAgentsView(s: GameStateV2): AgentsView {
@@ -199,8 +201,7 @@ function computeAgentsView(s: GameStateV2): AgentsView {
   const tco = tcoPerH100eYear(s, yr);
   const budget = monitorBudget(s);
   const speed = pr?.labor.speed ?? 0;
-  const fleet = safetyFleet(s);
-  const tr = fleet.aiShare;
+  const fleets = { safetyRe: safetyFleet(s, 'safetyRe'), safetySci: safetyFleet(s, 'safetySci') };
   const lanes = {} as Record<AgentUse, AgentLane>;
   let total = 0;
   let totalCost = 0;
@@ -212,13 +213,13 @@ function computeAgentsView(s: GameStateV2): AgentsView {
     const monH = monitorH100e(s, u, budget);
     // Model v3 V2b: engineers' AI share is the AI part of the labour margin (1 − humans' share), as for research engineers;
     // coverage has its home on Lab › AI staff & needs.
-    const aiShare = u === 'eng' ? 1 - workContext(s).slots.SWE.wH : u === 'capRoutine' ? 1 - 1 / Math.max(1, workContext(s).slots.EXP.m) : u === 'capFrontier' ? Phi(pr?.sdAI ?? -3) : tr;
+    const aiShare = u === 'eng' ? 1 - workContext(s).slots.SWE.wH : u === 'capRoutine' ? 1 - 1 / Math.max(1, workContext(s).slots.EXP.m) : u === 'capFrontier' ? Phi(pr?.sdAI ?? -3) : fleets[u as SafetyUse].aiShare;
     lanes[u] = {
       use: u, version: v, L: measuredLOf(s, v).L, newest: u !== 'capRoutine' && !live(versionById(s, s.player.agents[u].versionId)),
       monitor: mon, monitorSame: s.player.agents[u].monitorId === MONITOR_SAME || (s.player.agents[u].monitorId === MONITOR_AUTO && !!mon && mon.id === v?.id),
       monitorAuto: s.player.agents[u].monitorId === MONITOR_AUTO, monitorReason: s.player.agents[u].monitorId === MONITOR_AUTO ? autoWatcher(s, v).reason : undefined,
       catch: ms.catch, strength: ms.strength, gap: ms.gap, copy: ms.copy, catchColl: ms.catchColl, control: useControl(s, v, mon, !!s.player.agents[u].control, true),
-      compute, share: u === 'safety' ? s.player.split.safetyAgents : capShare(s, u as CapUse),
+      compute, share: isSafetyUse(u) ? s.player.split[u] : capShare(s, u as CapUse),
       copies: v ? copiesOf(compute, agentFpt(s, v)) : 0, speed,
       aiShare, margins: marginsOf(s, u), cost: compute * tco, monitorCost: monH * tco, monitorH100e: monH, risk: riskBadges(v),
     };
@@ -226,9 +227,9 @@ function computeAgentsView(s: GameStateV2): AgentsView {
     totalCost += (compute + monH) * tco;
   }
   return {
-    lanes, mExp: workContext(s).slots.EXP.m, mIdeas: workContext(s).slots.IDEAS.m, build: buildCapacity(s).capacity, sdAI: pr?.sdAI ?? 0, safetyAiFte: fleet.aiFte, total, totalCost,
+    lanes, mExp: workContext(s).slots.EXP.m, mIdeas: workContext(s).slots.IDEAS.m, build: buildCapacity(s).capacity, sdAI: pr?.sdAI ?? 0, safetyAiFte: fleets.safetyRe.aiFte + fleets.safetySci.aiFte, safetySdAI: safetyLabour(s).sdAI, total, totalCost,
     monitors: budget,
-    trusted: { policy: s.player.policies.trustedToAI, effective: fleet.compute > 0 && fleet.versionId ? s.player.policies.trustedToAI : 0, aiShare: tr },
+    trusted: { policy: s.player.policies.trustedToAI, effective: safetyLabour(s).t, aiShare: fleets.safetyRe.aiShare },
   };
 }
 
@@ -244,15 +245,19 @@ export function previewAgentChange(s: GameStateV2, use: AgentUse, c: AgentChange
 export function previewTrusted(s: GameStateV2, share: number): { findingsBefore: number; findingsAfter: number; aiShareBefore: number; aiShareAfter: number } {
   const t = Math.max(0, Math.min(1, share));
   const s2 = hypo(s, s.player.agents, t, startAgents(s, t));
-  return { findingsBefore: resultsPerYearAt(s), findingsAfter: resultsPerYearAt(s2), aiShareBefore: safetyFleet(s).aiShare, aiShareAfter: safetyFleet(s2).aiShare };
+  return { findingsBefore: resultsPerYearAt(s), findingsAfter: resultsPerYearAt(s2), aiShareBefore: safetyFleet(s, 'safetyRe').aiShare, aiShareAfter: safetyFleet(s2, 'safetyRe').aiShare };
 }
 
-/** Allocation after turning Trusted to AI on: safety agents get the default share of the safety research line if none
- *  run (taken from that line, explicitly). */
+/** Allocation after turning Trusted to AI on: the safety agents get the default share of the safety research line if none
+ *  run (taken from that line, explicitly), split between the two jobs as capability's research is (81 : 19). */
 function startAgents(s: GameStateV2, t: number): ComputeSplit {
   const sp = s.player.split;
-  if (t > 0 && sp.safetyAgents <= 0) return splitWithChange(s, 'safety', { compute: SAFETY_AGENT_DEFAULT_SHARE * sp.safety });
-  return sp;
+  if (!(t > 0) || safetyAgents(sp) > 0 || computeChangeLocked(s, 'safetyRe', { compute: 1 })) return sp;
+  const out = { ...sp };
+  const take = SAFETY_AGENT_DEFAULT_SHARE * sp.safety;
+  out.safety -= take;
+  for (const u of SAFETY_USES) out[u] = take * SAFETY_JOB_SHARES[u];
+  return out;
 }
 
 /** Change from action params (absent keys = no change; versionId '' = follow routine research; monitorId '' = none). */
@@ -316,7 +321,7 @@ const AGENTS_SET: ActionDef = {
     const dMon = a.monitors.used - b.monitors.used;
     if (Math.abs(dMon) > 1e-6) (dMon > 0 ? costs : gains).push({ currency: 'compute', amount: r3(Math.abs(dMon) * 100), target: dMon > 0 ? '% of compute: the monitors use more of their line' : '% of compute: the monitors use less of their line (unused, shown)' });
     const dAg = a.lanes[use].compute - b.lanes[use].compute;
-    if (Math.abs(dAg) > 1e-6) (dAg > 0 ? costs : gains).push({ currency: 'compute', amount: Math.round(Math.abs(dAg)), unit: 'H100e', target: use === 'safety' ? (dAg > 0 ? 'from the safety research lines' : 'back to the safety research lines') : (dAg > 0 ? 'from the other research agents' : 'to the other research agents') });
+    if (Math.abs(dAg) > 1e-6) (dAg > 0 ? costs : gains).push({ currency: 'compute', amount: Math.round(Math.abs(dAg)), unit: 'H100e', target: isSafetyUse(use) ? (dAg > 0 ? 'from the safety research lines' : 'back to the safety research lines') : (dAg > 0 ? 'from the other research agents' : 'to the other research agents') });
     // RD-B18 (B33): build capacity before → after, also when a routine / frontier compute change re-normalises the
     // engineering share (withAgentChange). The old constant "security −0.05" line is gone: nothing applied it.
     const dB = r3(a.build - b.build);
@@ -350,7 +355,7 @@ const AGENTS_TRUSTED: ActionDef = {
     const pv = previewTrusted(s, share);
     const sab = believedSabotage(s, pv.aiShareAfter, believedResultThreat(s));
     const dY = r3(pv.findingsAfter - pv.findingsBefore);
-    const startsFleet = share > 0 && s.player.split.safetyAgents <= 0;
+    const startsFleet = share > 0 && safetyAgents(s.player.split) <= 0;
     return {
       costs: [{ currency: 'compute', amount: startsFleet ? SAFETY_AGENT_DEFAULT_SHARE * 100 : 0, target: startsFleet ? '% of the safety research line to start safety agents' : 'shares the safety agents' }],
       gains: dY !== 0 ? [{ currency: 'alignment', amount: dY, target: 'safety findings / yr' }] : [],
@@ -363,7 +368,7 @@ const AGENTS_TRUSTED: ActionDef = {
     const share = num(p, 'share');
     if (share === undefined) throw new Error('Trusted to AI: give a share');
     const t = Math.max(0, Math.min(1, share));
-    if (t > 0 && s.player.split.safetyAgents <= 0) {
+    if (t > 0 && safetyAgents(s.player.split) <= 0) {
       s.player.split = startAgents(s, t);
       ctx.log('company', `Safety agents started on ${Math.round(SAFETY_AGENT_DEFAULT_SHARE * 100)}% of the safety research line.`, 1);
     }

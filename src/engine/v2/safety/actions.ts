@@ -725,7 +725,7 @@ const SPOT_CHECK: ActionDef = {
     const q0 = spotCheckChosen(s);
     const r1 = (x: number) => Math.round(x * 10) / 10;
     const dFte = r1(spotCheckFte(s, q) - spotCheckFte(s, q0));
-    const v = safetyAgentVersion(s);
+    const v = safetyAgentVersion(s, 'safetyRe');
     const c0 = v ? believedSpotCatch(s, v, q0) : 0;
     const c1 = v ? believedSpotCatch(s, v, q) : 0;
     const costs: CostLine[] = [];
@@ -740,7 +740,7 @@ const SPOT_CHECK: ActionDef = {
   },
   apply(s, ctx, p) {
     const q = clamp01(typeof p.share === 'number' ? p.share : 0);
-    const pkg = (s.player.agents.safety ??= {});
+    const pkg = (s.player.agents.safetyRe ??= {});
     if (q > 0) pkg.spotCheck = q;
     else delete pkg.spotCheck;
     ctx.log('company', `Spot-checks of AI safety work: ${q > 0 ? `${Math.round(q * 100)}%` : 'none'}.`, 1);
