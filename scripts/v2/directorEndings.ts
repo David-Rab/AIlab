@@ -38,7 +38,7 @@ import { bestG, internalVersion, publicG } from '../../src/engine/v2/models/labs
 import { footholdFromEscape } from '../../src/engine/v2/safety/footholds';
 import { gOfLevel, lagDays, levelOfG } from '../../src/engine/v2/models/capability';
 /** Lead of lab a over lab b in days (the lead clock; RD-L03 deleted the engine alias). */
-const leadBetween = (s: GameStateV2, a: LabId, b: LabId): number => lagDays(s, b, a);
+const leadBetween = (s: GameStateV2, a: LabId, b: LabId): number => lagDays(s, b, a) ?? NaN; // NaN: a side has no public model
 import { LEVEL_KNOTS } from '../../src/data/v2/calibration';
 import { PRE_GAME_G_PER_YEAR } from '../../src/data/v2/runDesign';
 import type { EndingId, EngineSystem, GameStateV2, LabId, MilestoneIdx, TraitVector } from '../../src/engine/v2/types';

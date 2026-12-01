@@ -39,10 +39,10 @@ export function effectiveDefence(sec: SecurityState, gulf = 0): number {
  *  tree preview reads it). */
 export const P25_DEFENCE = 0.5;
 
-/** Daily theft hazard on a target with security `sec` holding a model `leadDays` ahead of China, with attention `att` on
+/** Daily theft hazard on a target with security `sec` holding a model `leadDays` ahead of China (undefined: no public model on a side, nothing to steal), with attention `att` on
  *  it (§3.6; W6: China attempts from tension CHINAGOV.theftRung, on labs outsiders pay attention to, observe.ts). */
-export function theftHazardOn(s: GameStateV2, sec: SecurityState, leadDays: number, att: number, gulf = 0): number {
-  if (leadDays <= 90 || att < USGOV.attentionMin || s.china.lab.core.status !== 'active' || s.chinagov.tension < CHINAGOV.theftRung) return 0; // nothing worth stealing, or no push to steal
+export function theftHazardOn(s: GameStateV2, sec: SecurityState, leadDays: number | undefined, att: number, gulf = 0): number {
+  if (leadDays === undefined || leadDays <= 90 || att < USGOV.attentionMin || s.china.lab.core.status !== 'active' || s.chinagov.tension < CHINAGOV.theftRung) return 0; // nothing worth stealing, or no push to steal
   // P25 Formal verification at scale (model v3 V2): verified infrastructure, +0.5 defence level for the player.
   const p = theftP2mo(effectiveDefence(sec, gulf) + (sec === s.player.security && adopted(s, 'P25') ? P25_DEFENCE : 0), attackerLevel(s));
   return (-Math.log(1 - Math.min(0.999, p)) / 61) * (theftIntent(s) / 100);
@@ -71,7 +71,7 @@ export function theftYearOdds(s: GameStateV2, o: { lead: number; attention: numb
 /** Daily theft hazard against an NPC US lab (half the player's rate: §3.6). */
 export function rivalTheftHazard(s: GameStateV2, r: RivalLab): number {
   const lead = lagDays(s, CHINA_ID, r.core.id);
-  if (s.chinagov.tension < CHINAGOV.theftRung || lead <= 90) return 0;
+  if (s.chinagov.tension < CHINAGOV.theftRung || lead === undefined || lead <= 90) return 0;
   return 0.5 * theftHazardOn(s, r.core.security, lead, attention(s, r.core.id, frontier(s)));
 }
 
