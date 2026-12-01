@@ -51,7 +51,6 @@ export class StreamRng implements RngLike {
   chance(p: number) { return this.save(this.load().chance(p)); }
   normal(mean = 0, sd = 1) { return this.save(this.load().normal(mean, sd)); }
   normal80(p10: number, p90: number) { return this.save(this.load().normal80(p10, p90)); }
-  lognormal80(p10: number, p90: number) { return this.save(this.load().lognormal80(p10, p90)); }
   gamma(shape: number) { return this.save(this.load().gamma(shape)); }
   beta(a: number, b: number) { return this.save(this.load().beta(a, b)); }
   pick<T>(xs: readonly T[]): T { return this.save(this.load().pick(xs)); }

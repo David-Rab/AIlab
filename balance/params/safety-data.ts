@@ -15,15 +15,6 @@ export const PARAMS_SAFETY_DATA = defineParams([
     notes: 'Header-level tag only; no per-record source.',
   },
   {
-    id: 'saf.AGENDAS.loadings',
-    ref: { kind: 'export', module: 'src/data/v2/agendas.ts', symbol: 'AGENDAS', path: ['*', 'loadings'] },
-    unit: 'latent loading',
-    area: 'safety', layer: 'world',
-    kind: 'designer',
-    evidence: 'agendas.ts:15 "Latent loadings: e = clamp(Beta + Σ load·λ, 0, 1). Magnitudes [D] (M2: spread × 0.75 for S1): ++ .15, + .09, weak .045, λ6 adversary −.09."',
-    notes: 'Object per record keyed by latent; magnitudes come from a 4-step scale.',
-  },
-  {
     id: 'saf.AGENDAS.T1',
     ref: { kind: 'export', module: 'src/data/v2/agendas.ts', symbol: 'AGENDAS', path: ['*', 'T1'] },
     unit: 'months',
@@ -442,6 +433,16 @@ export const PARAMS_SAFETY_DATA = defineParams([
     kind: 'designer',
     evidence: 'edges.ts:82-83 "M4 [D]: ... keeps the factor within [½, 2]×w̄"',
     notes: 'Array order = lo, hi.',
+  },
+  {
+    id: 'saf.E19_K_EXP',
+    ref: { kind: 'export', module: 'src/data/v2/edges.ts', symbol: 'E19_K_EXP' },
+    value: 1.7,
+    unit: 'power of the link factor k',
+    area: 'safety', layer: 'world',
+    kind: 'designer',
+    evidence: 'edges.ts "DL3 (SPEC-DIALS §3.2) [D, re-check in calibration]: E19\'s power of k ... e^{0.5·λ6} ≈ k^0.71 ..., so a = 1 + 0.7."',
+    notes: 'DL3 fold of the old e^{0.5·λ6} on E19 (cap.hidden.edgeSchemingScale, deleted). Every other link\'s power is 1 into the difficulty traits, else 0 (LINK_K_EXP, derived).',
   },
   // ───────────────────────── findings.ts ─────────────────────────
   {
@@ -1159,7 +1160,7 @@ export const PARAMS_SAFETY_DATA = defineParams([
     unit: 'per day',
     area: 'safety', layer: 'world', actor: 'model',
     kind: 'designer',
-    evidence: 'danger.ts:282-283 "A hidden compute reservation grows by `hidCompGrowth` of itself per day × its lineage\'s exposure E × D_w ... up to the agent pool [D]"',
+    evidence: 'danger.ts:282-283 "A hidden compute reservation grows by `hidCompGrowth` of itself per day × its lineage\'s exposure E × k ... up to the agent pool [D]"',
   },
   {
     id: 'saf.CONTROL.containK',
@@ -1178,6 +1179,14 @@ export const PARAMS_SAFETY_DATA = defineParams([
     area: 'safety', layer: 'world',
     kind: 'untagged',
     evidence: 'no tag; danger.ts:288-289 "World tolerance spread: ε_w ~ Logistic(0, toleranceSd) (v1\'s doom-curve width 0.06)."',
+  },
+  {
+    id: 'saf.THETA_PRIOR',
+    ref: { kind: 'export', module: 'src/data/v2/danger.ts', symbol: 'THETA_PRIOR' },
+    value: [0.4, 0.3, 0.5], unit: 'exposure (centre, lo, hi)',
+    area: 'safety', layer: 'world', kind: 'designer', source: 'V2-SPEC (doomThreshold 0.40, U(0.30, 0.50))',
+    evidence: 'no tag; danger.ts "The loss threshold\'s published prior (V2-SPEC: doomThreshold 0.40, U(0.30, 0.50) when the alignment level is unknown)"',
+    notes: 'DL3: one home for the world draw (world/hidden.ts sampleHidden: the doomThreshold) and the readout (lossRisk.ts). Array order = centre, lo, hi.',
   },
   {
     id: 'saf.CONTROL.suspectedF',

@@ -32,6 +32,7 @@ import { planRun } from '../../src/engine/v2/models/runs';
 import { completeSuiteWork, exploitFloor, hardenCut, suiteWorkCost, suiteWorkEffect } from '../../src/engine/v2/models/suites';
 import { cotControllability, familyPenalty } from '../../src/engine/v2/safety/detection';
 import { oomOfLevel } from '../../src/engine/v2/core/capScale';
+import { unlockItem } from '../../src/engine/v2/safety/items';
 import { aarAuto, aarFindingOom, aiOversight, probeSteer, steerGrowth } from '../../src/engine/v2/safety/ideas';
 import { lineLabour, resetSafAllocation } from '../../src/engine/v2/safety/lineProjects';
 import { addSafeguard } from '../../src/engine/v2/safety/safeguards';
@@ -151,16 +152,12 @@ function postRun(s: GameStateV2, design: PostDesign, from?: ModelVersion): Model
     'P15 collusion: a critic of the trained model\'s lineage counts × (1 − 0.4) (E6/J2 same-lineage rule); cut = 0.4 × (1 + 0.5·A_eff)',
     `cut ${SUITE_HARDEN.cut} → ${hardenCut(s).toFixed(4)}`);
   // CP3 rewrite (SR-13): the comms lockdown is a safeguard item on the internal deployment (replaces owning T-LOCK).
-  const lock = s.player.safety.techniques['T-LOCK'];
   const dep = s.player.deployments.find((d) => d.channel === 'internal' && d.status === 'live');
-  if (lock && dep) {
-    const was = { u: lock.unlocked, a: lock.active, g: [...(dep.guards ?? [])] };
-    lock.unlocked = true;
-    lock.active = true;
+  if (dep) {
+    const was = { owned: !unlockItem(s, 'T-LOCK'), g: [...(dep.guards ?? [])] };
     const why = addSafeguard(s, dep, 'lockdown');
     check(!why && near(aiOversight(s).Aeff, A * (1 - COPY_COLLUSION * 0.5), 1e-12), 'P15 collusion: a comms lockdown (safeguard item) halves the penalty (as for monitors)', why ?? '');
-    lock.unlocked = was.u;
-    lock.active = was.a;
+    if (!was.owned) delete s.player.safety.items['T-LOCK'];
     dep.guards = was.g;
   }
   // A critic from another lineage: full credit.

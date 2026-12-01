@@ -1,7 +1,7 @@
 // End-screen view (§5.4): one pure selector, endingView, returning everything the end screen shows, display-ready.
 // It is the ONE selector that reads hidden truth for the UI (the end screen is exempt from lint-hidden, which scans
 // src/ui/v2 outside end/; this file is engine-side, so the exemption is by contract: only src/ui/v2/end may call it).
-// Hidden reads: s.hidden (latents, difficulty, doomThreshold + toleranceNoise via lossThreshold, agendaEfficacy), true
+// Hidden reads: s.hidden (links.k, doomThreshold + toleranceNoise via lossThreshold, agendaEfficacy), true
 // traits (misOf, resolveAsi), footholds (the stored end check via resolveAsi), base U-modes. No mutation.
 import { CLOSER, OPENER, POWER_LINE, PROJECTED, PROJECTED_POWER, WORLD_LINE, type AftermathSlots } from '../../../data/v2/aftermath';
 import { AGENDAS, AGENDA_BY_ID } from '../../../data/v2/agendas';
@@ -18,7 +18,7 @@ import { bestPlayerVersion, publicG } from '../models/labs';
 import { posteriorBand } from '../safety/agendas';
 import { misalignmentBand } from '../safety/traits';
 import { CONTROL_DOMAINS } from '../worldfx/control';
-import type { ControlDomainId, EndingId, GameStateV2, LabId, PowerOutcome, SafetyLatents } from '../types';
+import type { ControlDomainId, EndingId, GameStateV2, LabId, PowerOutcome } from '../types';
 import { epilogueLost, misOf, otherContain, playerContain, resolveAsi } from './epilogue';
 import { controllerOf, structureLabel } from '../finance/control';
 import { COMPANY_LOSS, SCORE_KEYS, scoreTerms, termSum, type ScoreKey, type ScoreTerm } from './scoring';
@@ -92,13 +92,6 @@ export interface HiddenLab {
   /** The truth lies outside your range. */
   outside: boolean;
 }
-export interface HiddenFact {
-  id: keyof SafetyLatents; text: string;
-  polarity: 'good' | 'bad' | 'neutral';
-  /** Position on a scale oriented bad (0) → good for alignment (1). */
-  pos: number;
-  lo: string; hi: string;
-}
 export interface AgendaTruth { id: string; name: string; lo: number; hi: number; truth: number; outside: boolean }
 
 export interface EndingView {
@@ -149,7 +142,6 @@ export interface EndingView {
   hidden: {
     why?: WhyView;
     labs: HiddenLab[];
-    facts: HiddenFact[];
     difficulty: { mult: number; word: string };
     /** Agendas you funded at some point (see agendaRule). */
     agendas: AgendaTruth[];
@@ -496,21 +488,7 @@ export function endingView(s: GameStateV2): EndingView | null {
     const hi = r3(clamp(band[1], 0, 1));
     return { id: l.id, name: l.name, kind: l.kind, status: l.status, truth, lo, hi, outside: l.id === 'player' && (truth < lo || truth > hi) };
   });
-  const FACTS: Record<keyof SafetyLatents, { sign: 1 | -1; good: string; bad: string; mid: string; lo: string; hi: string }> = {
-    legibility: { sign: 1, good: 'Interpretability was tractable', bad: 'Interpretability was hard', mid: 'Interpretability was middling', lo: 'hard', hi: 'tractable' },
-    cotLoadBearing: { sign: 1, good: 'Chain-of-thought carried the real reasoning', bad: 'Chain-of-thought hid the real reasoning', mid: 'Chain-of-thought carried some of the real reasoning', lo: 'hidden', hi: 'faithful' },
-    verificationAdvantage: { sign: 1, good: 'Verification was much easier than generation', bad: 'Verification was no easier than generation', mid: 'Verification was somewhat easier than generation', lo: 'no easier', hi: 'much easier' },
-    benignGeneralization: { sign: 1, good: 'Training generalized well', bad: 'Training generalized badly', mid: 'Training generalized unevenly', lo: 'badly', hi: 'well' },
-    formalizability: { sign: 1, good: 'Formal methods applied widely', bad: 'Formal methods rarely applied', mid: 'Formal methods applied in places', lo: 'rarely', hi: 'widely' },
-    schemingDefault: { sign: -1, good: 'Scheming was rare', bad: 'Scheming was the default', mid: 'Scheming was common', lo: 'default', hi: 'rare' },
-  };
-  const facts: HiddenFact[] = (Object.keys(FACTS) as (keyof SafetyLatents)[]).map((id) => {
-    const f = FACTS[id];
-    const z = fin(s.hidden.latents[id]) * f.sign;
-    const polarity = z > 0.5 ? 'good' : z < -0.5 ? 'bad' : 'neutral';
-    return { id, text: polarity === 'good' ? f.good : polarity === 'bad' ? f.bad : f.mid, polarity, pos: r3(clamp((z + 2) / 4, 0, 1)), lo: f.lo, hi: f.hi };
-  });
-  const dm = fin(s.hidden.difficultyMult, 1);
+  const dm = fin(s.hidden.links.k, 1); // DL3: a minimal read of the link factor k until DL8 rebuilds "This world"
   const difficulty = { mult: r3(dm), word: dm < 0.8 ? 'much easier than average' : dm < 0.95 ? 'easier than average' : dm <= 1.05 ? 'about average' : dm < 1.5 ? 'harder than average' : 'much harder than average' };
   const agendas: AgendaTruth[] = AGENDAS.filter((a) => {
     const st = s.player.safety.agendas[a.id];
@@ -539,7 +517,7 @@ export function endingView(s: GameStateV2): EndingView | null {
     scores, race,
     hidden: {
       ...(why ? { why } : {}),
-      labs: hiddenLabs, facts, difficulty, agendas,
+      labs: hiddenLabs, difficulty, agendas,
       agendaRule: 'Agendas with a team on them now, or whose results moved your estimate from its prior, or that hit a dead end.',
       failureModes: { count: present.length, names: present.map((u) => UMODE_BY_ID[u]?.name ?? u) },
     },

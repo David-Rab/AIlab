@@ -8,7 +8,6 @@ import { PLAYER_MODEL_FAMILY } from '../../../data/v2/names';
 import { DISTILL_TPP, REFERENCE_BASE, REFERENCE_POST, RL_BUDGET } from '../../../data/v2/runDesign';
 import { B0_DAY, B0_START_DAY, SHARE_REF, V0_DAY } from '../../../data/v2/calibration';
 import { kindOf, positionOf, startLagG } from '../../../data/v2/starts';
-import { TECHNIQUE_BY_ID } from '../../../data/v2/techniques';
 import { TRAIT_START } from '../../../data/v2/traits';
 import { Rng } from '../../rng';
 import { initialChina } from '../npc/china';
@@ -212,10 +211,6 @@ function buildPlayer(rng: Rng, s: Pick<GameStateV2, 'setup' | 'hidden'>, startDa
   const known = leader ? [] : def.known;
   const safety = initialSafetyDept(frameworkHighL(medianExpertLevel(hidden.timeline)), { [V0.id]: align0, ...Object.fromEntries(minis.map((m) => [m.id, distilledAlignment(align0, V0.id)])) }, setup.seed, known); // CAL2-S decision 11
   safety.endCheck.theta = lossThreshold({ hidden }); // the end check reads the world's tolerance from day 0
-  for (const id of known) {
-    const t = safety.techniques[id];
-    if (t && !t.unlocked) Object.assign(t, { unlocked: true, active: TECHNIQUE_BY_ID[id]?.role !== 'fix' });
-  }
   const compute = leader ? undefined : startCompute(def, kind, startDate);
   return {
     id: 'player', name: setup.companyName, kind: 'player', status: 'active',

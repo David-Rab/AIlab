@@ -67,7 +67,7 @@ export function labControlSetting(s: GameStateV2): ControlSetting {
   return 'defer10';
 }
 
-const unlocked = (s: GameStateV2, id: string) => !!s.player.safety.techniques[id]?.unlocked;
+const unlocked = (s: GameStateV2, id: string) => !!s.player.safety.items[id];
 /** Why an item cannot be added (undefined = it can). AG07 research unlocks resampling and the lockdown. */
 export function cannotAdd(s: GameStateV2, d: Deployment, kind: SafeguardKind, setting?: ControlSetting): string | undefined {
   if (d.status === 'withdrawn') return 'Deployment is withdrawn';

@@ -1,14 +1,10 @@
 // Weight and secrets security, spies, siloing (V2-SPEC §3.6; research/11 #17, #24). Owner: WS4.
 import { clamp } from '../../rng';
 import { decimalYear } from '../core/time';
-import { bestPlayerVersion, activeRivals, CHINA_ID } from '../models/labs';
-import { exfiltrationHazard } from '../safety/acts';
+import { activeRivals, CHINA_ID } from '../models/labs';
 import { distillationLeak } from '../models/deployments';
 /** RD-X04 [D]: the old sustained-distillation line (0.00048 OOM a day) over an 8-week post-training interval. */
 const DISTILL_SUSTAINED_OOM = 0.00048 * 56;
-import { misalignment } from '../core/traitGraph';
-import { footholdFromEscape } from '../safety/footholds';
-import { escapeNoticed } from '../safety/control';
 import type { EngineSystem, GameStateV2, SecurityState, StaffByRole } from '../types';
 import { openWeightsReleased, postureOf } from '../actors/rivals';
 import { request } from '../events/request';
@@ -53,7 +49,7 @@ export function whistleHazard(s: GameStateV2, extraFlags = 0): number {
  *  flags: what continuing past a red flag adds (Safety framework override previews). */
 export const whistleOddsYear = (s: GameStateV2, extraFlags = 0) => 1 - Math.pow(1 - whistleHazard(s, extraFlags), 365);
 
-/** security (90, daily): WSL movement, spies, theft hazard, insider leaks, distillation flow, exfiltration hazard. */
+/** security (90, daily): WSL movement, spies, theft hazard, insider leaks, distillation flow. (The escape roll is safety's: incidents.ts rollEscape.) */
 export const securitySystem: EngineSystem = {
   id: 'security', owner: 'WS4', cadence: 'daily', order: 90, system: 'relations',
   run(s, ctx) {
@@ -98,25 +94,6 @@ export const securitySystem: EngineSystem = {
       if (Math.abs(days) > 1e-6) ctx.cause('china.lag', -days, 'secrets leak');
       // Sustained distillation: China's next post-training would take > DISTILL_SUSTAINED_OOM from the player's products.
       sec.distillDays = distillationLeak(s, CHINA_ID).dG > DISTILL_SUSTAINED_OOM ? sec.distillDays + 1 : 0;
-    }
-
-    // Exfiltration of an internal agent (WS2 hazard) → E25 and the hunt. Model v3 E9: security notices it with the
-    // lab's effective control of the model (safety/control.ts escapeNoticed), else the copy is a hidden foothold (no
-    // alert, no hunt). Either way the copy grows outside the lab and takes control once it can (endings 'rogue').
-    if (!sec.loose) {
-      const hz = exfiltrationHazard(s);
-      if (hz > 0 && rng.chance(hz)) {
-        const v = bestPlayerVersion(s);
-        if (v) {
-          const mis = misalignment(s.player.safety.models[v.id].traitsTrue);
-          if (escapeNoticed(s, v, ctx.day)) {
-            sec.loose = { day: ctx.day, versionId: v.id, mis };
-            footholdFromEscape(s, ctx.day, v, mis); // model v3 E8: the copy is a foothold outside the lab (located: the alert)
-            ctx.log('alert', `A copy of ${v.name} has escaped your servers.`, 5, v.id);
-            request(s, 'E25', { versionId: v.id });
-          } else footholdFromEscape(s, ctx.day, v, mis, false);
-        }
-      }
     }
 
     // Insider leak to the press (whistleblower). With a channel (A6) the concern is raised and handled internally

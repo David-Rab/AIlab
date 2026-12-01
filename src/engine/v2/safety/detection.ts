@@ -47,7 +47,7 @@ export function eaSuppression(s: GameStateV2): number {
 /**
  * TRUE family penalty on observing `trait` in version `v` (engine; reads masks, true EA and undiscovered U-modes).
  *  BB  : (1 − 0.8·EA) for B-nodes and SYC/RH; × (1 − mask_BB)
- *  COT : monitorability · (1 − max(ctl(L)·(1 − resist), obf(OBF))) · (1 − mask_COT) · [λ2_eff > −1]; resist = 0.5 on
+ *  COT : monitorability · (1 − max(ctl(L)·(1 − resist), obf(OBF))) · (1 − mask_COT); 0 on a latent-reasoning model; resist = 0.5 on
  *        a faithful-CoT version (P23, data/v2/safetyIdeas.ts FAITHFUL_COT), else 0
  *  WB  : (1 − mask_WB) · (1 − 0.5[U05]) · (1 − 0.6[U22])   (undiscovered)
  *  OR  : 1
@@ -100,7 +100,7 @@ export function believedPenaltyParts(s: GameStateV2, v: AlignedVersion, trait: T
   return { tests, legible, mask: family === 'OR' ? 0 : mask };
 }
 
-/** BELIEVED family penalty (for U): believed EA, the player's own training-against history, known λ2 shift. */
+/** BELIEVED family penalty (for U): believed EA, the player's own training-against history, the known latent-reasoning rule. */
 export function believedPenalty(s: GameStateV2, v: AlignedVersion, trait: TraitId, family: ToolFamily, L: number): number {
   const p = believedPenaltyParts(s, v, trait, family, oomOfLevel(s.hidden.timeline, L));
   return Math.max(0, p.tests * p.legible * (1 - p.mask));
@@ -139,7 +139,7 @@ export function penaltyBelief(s: GameStateV2, v: AlignedVersion, trait: TraitId,
 
 /**
  * Combine detection strengths of several tools (§3.5.6 "correlated tools"): tools whose agendas share a main latent
- * combine as d1 + 0.3·d2·(1 − d1) + …; groups on different latents combine independently.
+ * combine as d1 + 0.3·d2·(1 − d1) + …; groups on different assumptions combine independently.
  */
 export function combineTools(items: { agenda: string; d: number }[]): number {
   const ds: number[] = [];

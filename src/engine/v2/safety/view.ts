@@ -221,8 +221,7 @@ export function safetyView(s: GameStateV2) {
 export function safetyTruth(s: GameStateV2) {
   const v = internalVersion(s);
   return {
-    latents: s.hidden.latents,
-    difficultyMult: s.hidden.difficultyMult,
+    links: s.hidden.links,
     efficacy: AGENDAS.map((a) => ({ id: a.id, e: s.hidden.agendaEfficacy[a.id], posterior: posteriorBand(s.player.safety.agendas[a.id]).mean })),
     internalTraits: alignOfMaybe(s, v?.id)?.traitsTrue,
     internalUModes: alignOfMaybe(s, v?.id)?.uModes,
@@ -230,6 +229,5 @@ export function safetyTruth(s: GameStateV2) {
     misByLab: Object.fromEntries(['player', ...s.rivals.map((r) => r.core.id), 'china'].map((id) => [id, labMisalignment(s, id)])),
     falseFindings: s.player.safety.findings.filter((f) => f.trueType === 'FALSE').map((f) => f.id),
     exfiltrationPerDay: exfiltrationHazard(s),
-    edgeWeights: s.hidden.edgeWeights,
   };
 }

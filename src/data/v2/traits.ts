@@ -5,7 +5,7 @@ export interface TraitDefV2 {
   id: TraitId;
   name: string;
   r04: string;
-  /** scaled by difficultyMult */
+  /** Links into it carry the world's link factor k (data/v2/edges.ts LINK_K_EXP: a_e = 1; the old difficulty multiplier). */
   difficulty: boolean;
   protective?: boolean;
   /** Graph layer (research/14 §1.5): L learned tendency, A awareness, B behaviour when unobserved, P protective. */

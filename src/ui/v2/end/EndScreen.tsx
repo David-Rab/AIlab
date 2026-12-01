@@ -73,7 +73,7 @@ export function EndScreen({ s }: { s: GameStateV2 }) {
   const summary = () => {
     const h = selectHidden(s);
     return JSON.stringify({
-      setup: s.setup, ending: s.ending, day: s.time.day, world: { preset: s.setup.world, label: h.timeline.label, latents: h.latents, difficulty: h.difficultyMult },
+      setup: s.setup, ending: s.ending, day: s.time.day, world: { preset: s.setup.world, label: h.timeline.label, k: h.links.k },
       milestones: Object.fromEntries(Object.entries(s.player.milestoneDays).map(([i, d]) => [MILESTONE_NAMES[Number(i)], fmtDate(dateOf(s, d!))])),
       final: { cash: s.player.finance.cash, valuation: s.player.finance.valuation, compute: s.player.computeOnline },
     }, null, 2);
@@ -616,16 +616,6 @@ function WorldFacts({ v }: { v: View }) {
   return (
     <div className="es-card">
       <div className="es-card-hd"><ICON.world size={16} /><span className="ttl"><Term id="worldFacts">This world</Term></span><span className="sub">how hard alignment really was · fixed at the start</span></div>
-      {v.hidden.facts.map((f) => {
-        const I = f.polarity === 'good' ? ICON.factGood : f.polarity === 'bad' ? ICON.factBad : ICON.factMid;
-        const cell = Math.min(4, Math.max(0, Math.round(f.pos * 4)));
-        return (
-          <Tip as="div" key={f.id} className={`es-fact ${f.polarity}`} content={() => <TipCard title={f.text}>Where this world fell between “{f.lo}” and “{f.hi}”: {f.polarity === 'good' ? 'good' : f.polarity === 'bad' ? 'bad' : 'neither good nor bad'} for alignment. Drawn at the start; you never saw it during play.</TipCard>}>
-            <I size={15} /><span className="tx">{f.text}</span>
-            <div><div className="es-dv">{[0, 1, 2, 3, 4].map((i) => <i key={i} className={i === cell ? `on ${f.polarity}` : ''} />)}</div><div className="es-dv-l"><span>{f.lo}</span><span>{f.hi}</span></div></div>
-          </Tip>
-        );
-      })}
       <div className="es-foot">Alignment was {d.word} in this world (<Tip content={termCard('alignDifficulty', `×${d.mult.toFixed(2)}`)}><span className="num es-dotted">difficulty ×{d.mult.toFixed(2)}</span></Tip>).</div>
     </div>
   );

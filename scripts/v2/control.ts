@@ -2,14 +2,16 @@
 // Guards: E9 control (falls with footholds and the gap, recovery, E15 believed control reads no hidden truth, endings resolve). Cost: ~30 ticks, 2 fixtures x few, ~25 CPU-s (endings: ~7 newGame). Tier: quick, full.
 //   Effective control C = 1 − E, exposure E = Mis · (1 − O_eff) · (1 + F): it falls with undetected footholds and the
 //   capability gap and recovers with removal and oversight; footholds grow once control is low (escaped copies acquire
-//   compute, hidden compute launches more jobs, a backdoor raises exfiltration odds, an escape can go unnoticed); loss of
+//   compute, hidden compute launches more jobs, a backdoor raises exfiltration odds); loss of
 //   control comes only from the process (E above the world's tolerance θ_w = doomThreshold + ε_w while the AI can act),
 //   never from a roll; a lab with strong oversight and no footholds keeps control through ASI; difficulty shifts the
 //   threshold; the endings still resolve.
 import { setControl, controlOn } from '../../src/engine/v2/safety/safeguards';
+import { unlockItem } from '../../src/engine/v2/safety/items';
+import { SAFETY_ITEMS, publishedStrength } from '../../src/data/v2/safetyItems';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { ACTS, CONTROL } from '../../src/data/v2/danger';
+import { CONTROL } from '../../src/data/v2/danger';
 import { LEVEL_KNOTS } from '../../src/data/v2/calibration';
 import { TRAIT_IDS, TRAIT_START } from '../../src/data/v2/traits';
 import { defaultSetupV2, newGame } from '../../src/engine/v2/core/init';
@@ -19,14 +21,13 @@ import { resetWorkContext } from '../../src/engine/v2/departments/workfit';
 import { resolveAsi } from '../../src/engine/v2/endings/epilogue';
 import { bestPlayerVersion, internalVersion } from '../../src/engine/v2/models/labs';
 import {
-  controlStep, controlTerms, controlThreshold, controlView, copyGrowthRate, escapeNoticed, lossThreshold, storeEndCheck,
+  controlStep, controlTerms, controlThreshold, controlView, copyGrowthRate, lossThreshold, storeEndCheck,
 } from '../../src/engine/v2/safety/control';
 import { footholdFromEscape, footholdsOf, lineageOf } from '../../src/engine/v2/safety/footholds';
 import { controlDangerDelta, controlReadout } from '../../src/engine/v2/safety/dangerView';
 import { applyResponse } from '../../src/engine/v2/safety/responses';
 import { ACTION_BY_ID } from '../../src/engine/v2/core/registry';
 import { exfiltrationHazard } from '../../src/engine/v2/safety/acts';
-import { securitySystem } from '../../src/engine/v2/security/security';
 import { misalignment } from '../../src/engine/v2/core/traitGraph';
 import { gOfLevel } from '../../src/engine/v2/core/capScale';
 import { toleranceNoiseOf } from '../../src/engine/v2/world/hidden';
@@ -60,14 +61,14 @@ function plant(s: GameStateV2, kind: FootholdKind, v: ModelVersion, size: number
   s.player.safety.footholds.push(f);
   return f;
 }
-/** Strong oversight: the control layer on every internal deployment and every AG07 containment safeguard at full
- *  strength at any capability (efficacy 1, no decay). */
+/** Strong oversight: the control layer on every internal deployment and every AG07 containment safeguard owned at its full
+ *  data strength at any capability (truth = estimate = s0, built far above any model: no decay). */
 function strongOversight(s: GameStateV2) {
   for (const d of s.player.deployments) if (d.channel === 'internal') setControl(d, true); for (const a of Object.values(s.player.agents)) a.control = true;
-  s.hidden.agendaEfficacy.AG07 = 1;
-  for (const t of Object.values(s.player.safety.techniques)) {
-    if (t.agenda !== 'AG07') continue;
-    Object.assign(t, { unlocked: true, active: true, oHalf: 99 });
+  for (const d of SAFETY_ITEMS) {
+    if (d.kind !== 'safeguard' || d.programme !== 'AG07') continue;
+    unlockItem(s, d.id);
+    Object.assign(s.player.safety.items[d.id], { truth: d.s0, est: d.s0, built: { on: null, oom: 1e3 } });
   }
 }
 
@@ -174,7 +175,7 @@ for (const fx of ['day400.json', 'day900.json']) {
   const e = storeEndCheck(s).find((x) => x.versionId === v.id)!.exposure; // growth reads the stored exposure
   const ctx = makeCtx(s);
   for (let d = 0; d < 30; d++) controlStep(s, ctx);
-  const want = h0 * Math.pow(1 + CONTROL.hidCompGrowth * e * s.hidden.difficultyMult, 30);
+  const want = h0 * Math.pow(1 + CONTROL.hidCompGrowth * e * s.hidden.links.k, 30);
   const a = lab(12);
   const av = routine(a);
   for (const x of a.player.models.versions) alignOf(a, x.id).traitsTrue = { ...TRAIT_START, SCHEME: 0, POWER: 0, AF: 0, SUCC: 0, HONEST: 1, CORRIG: 1 };
@@ -182,16 +183,16 @@ for (const fx of ['day400.json', 'day900.json']) {
   storeEndCheck(a);
   for (let d = 0; d < 30; d++) controlStep(a, makeCtx(a));
   check(hc.size > h0 * 1.05 && Math.abs(hc.size / want - 1) < 0.05 && Math.abs(ah.size - h0) < 1e-6 * h0,
-    'growth: hidden compute launches more jobs the less the lab sees (1/120 per day × E × D_w); an aligned fleet (E = 0) adds none',
+    'growth: hidden compute launches more jobs the less the lab sees (1/120 per day × E × k); an aligned fleet (E = 0) adds none',
     `30 d at E ${f3(e)}: ×${f3(hc.size / h0)} (rule ×${f3(want / h0)}); aligned ×${f3(ah.size / h0)}`);
-  // Escaped copy: acquires compute (doubling in 30 d · misRef/Mis / D_w / (1 − cyber defence)).
+  // Escaped copy: acquires compute (doubling in 30 d · misRef/Mis / k / (1 − cyber defence)).
   const c = lab(12);
   const cv = routine(c);
   const cp = footholdFromEscape(c, c.time.day, cv, 0.4);
   const rate = copyGrowthRate(c, cp);
   for (let d = 0; d < 30; d++) controlStep(c, makeCtx(c));
-  check(Math.abs(cp.size - Math.pow(2, 30 * rate)) < 1e-9 && cp.size > 1.3, 'growth: an escaped copy acquires compute (×2 per 30 d at Mis 0.4, D_w 1, no cyber defence)',
-    `30 d: ${f3(cp.size)} copies (D_w ${f3(c.hidden.difficultyMult)})`);
+  check(Math.abs(cp.size - Math.pow(2, 30 * rate)) < 1e-9 && cp.size > 1.3, 'growth: an escaped copy acquires compute (×2 per 30 d at Mis 0.4, k 1, no cyber defence)',
+    `30 d: ${f3(cp.size)} copies (k ${f3(c.hidden.links.k)})`);
   // Backdoor: raises exfiltration odds (its reach bypasses weight security and containment).
   const x = lab(14);
   const xv = internalVersion(x)!;
@@ -201,35 +202,6 @@ for (const fx of ['day400.json', 'day900.json']) {
   plant(x, 'backdoor', xv, 0.5);
   const p1 = exfiltrationHazard(x);
   check(p0 > 0 && p1 > p0 * 1.2, 'growth: a backdoor raises the exfiltration hazard (reach bypasses weight security and containment)', `${p0.toExponential(2)} → ${p1.toExponential(2)} per day`);
-  // Unnoticed escape: security notices with P = C (hash draws over many days).
-  const u = lab(12);
-  const uv = routine(u);
-  const cu = controlTerms(u, uv).control;
-  let seen = 0;
-  const N = 4000;
-  for (let d = 0; d < N; d++) if (escapeNoticed(u, uv, d)) seen++;
-  check(Math.abs(seen / N - cu) < 0.03, 'growth: an escape goes unnoticed with P = 1 − C (a hidden copy: no alert, no hunt)', `noticed ${f3(seen / N)} vs C ${f3(cu)}`);
-  // Integration: the security system books an unnoticed escape as a hidden copy (no loose record, no E25).
-  // (κ × 1000 so escapes happen every few days; restored after.)
-  const w = lab(14);
-  for (const y of w.player.models.versions) alignOf(w, y.id).traitsTrue = { ...alignOf(w, y.id).traitsTrue, SCHEME: 0.7, POWER: 0.7, AF: 0.5, SUCC: 0.5 };
-  const kappa = ACTS.EXFIL.kappa;
-  ACTS.EXFIL.kappa *= 1000;
-  let hidden = 0;
-  let loud = 0;
-  for (let k = 0; k < 400 && (hidden === 0 || loud === 0); k++) {
-    w.time.day += 1;
-    const before = footholdsOf(w).length;
-    securitySystem.run(w, makeCtx(w));
-    for (const f of footholdsOf(w).slice(before)) {
-      if (f.kind !== 'exfiltratedCopy') continue;
-      if (f.status === 'hidden' && !w.player.security.loose) hidden++;
-      if (f.status === 'detected' && w.player.security.loose?.day === w.time.day) loud++;
-    }
-    delete w.player.security.loose;
-  }
-  ACTS.EXFIL.kappa = kappa;
-  check(hidden > 0 && loud > 0, 'growth: escapes split into noticed (located, the hunt) and unnoticed (hidden, no alert) copies', `${loud} noticed, ${hidden} unnoticed`);
 }
 
 // ───────────── loss of control only through the process ─────────────
@@ -343,12 +315,12 @@ for (const fx of ['day400.json', 'day900.json']) {
   for (let seed = 1; seed <= N; seed++) if (mis > 0.4 + toleranceNoiseOf(seed)) lost++;
   const want = 1 / (1 + Math.exp(-(mis - 0.4) / 0.06));
   check(Math.abs(lost / N - want) < 0.01, 'difficulty: the world\'s tolerance noise reproduces v1\'s doom curve over worlds (Mis 0.45, θ 0.4)', `${f3(lost / N)} vs σ = ${f3(want)}`);
-  // D_w sets how fast footholds grow (an escaped copy's compute).
+  // The world's link factor k sets how fast footholds grow (an escaped copy's compute).
   const c = lab(12);
   const cp = footholdFromEscape(c, c.time.day, routine(c), 0.4);
   const r1 = copyGrowthRate(c, cp);
-  c.hidden.difficultyMult *= 1.5;
-  check(Math.abs(copyGrowthRate(c, cp) / r1 - 1.5) < 1e-9, 'difficulty: the world\'s difficulty D_w scales foothold growth (×1.5 D_w → ×1.5 copy growth)');
+  c.hidden.links.k *= 1.5;
+  check(Math.abs(copyGrowthRate(c, cp) / r1 - 1.5) < 1e-9, 'difficulty: the world\'s link factor k scales foothold growth (×1.5 k → ×1.5 copy growth)');
 }
 
 // ───────────── the endings still resolve ─────────────
@@ -361,11 +333,8 @@ for (const fx of ['day400.json', 'day900.json']) {
     asiContested: (s) => {
       s.player.milestoneDays[6] = 0;
       for (const d of s.player.deployments) if (d.channel === 'internal') setControl(d, true); for (const a of Object.values(s.player.agents)) a.control = true;
-      s.flags['ws2.gatekeeper'] = s.time.day;
-      const gate = s.player.safety.techniques['T-GATE'];
-      if (gate) Object.assign(gate, { unlocked: true, active: true });
-      s.player.safety.agendas.AG10.status = 'active';
-      s.hidden.agendaEfficacy.AG10 = 0.9;
+      unlockItem(s, 'T-GATE'); // a gatekeeper 1.5 x its published strength: the end check's full +0.3
+      s.player.safety.items['T-GATE'].truth = 1.5 * publishedStrength('T-GATE');
       // Exposure just over the tolerance (1.1 θ_w): a narrow loss that containment can hold.
       const scale = (1.1 * lossThreshold(s)) / Math.max(1e-9, storeEndCheck(s)[0].exposure);
       for (const x of s.player.models.versions) for (const id of TRAIT_IDS) if (id !== 'HONEST' && id !== 'CORRIG') alignOf(s, x.id).traitsTrue[id] = Math.min(1, alignOf(s, x.id).traitsTrue[id] * scale);

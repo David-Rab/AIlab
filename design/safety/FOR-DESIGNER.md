@@ -10,12 +10,16 @@ session. Presented as one page (with screenshots for UI) before `saf` merges to 
 ## Decisions taken by the lead (designer to confirm or reverse)
 | # | When | Decision | Why | Reversible how |
 |---|---|---|---|---|
+| 1 | R5c | The gatekeeper's end-check bonus scales with its owned strength (0.2 at the published value, cap 0.3) instead of +0.2 plus +0.1 when a hidden programme efficacy was high | the old rule read a hidden value; owned items carry their own strength | restore a flat bonus in control.ts storeEndCheck |
+| 2 | R5c | Negative research findings (e.g. 'control protocols underperform at high capability') no longer lower owned safeguards' strength; weak tools read weak in their own tests instead (SPEC-RESEARCH §2.12) | one machine: a result's strength is its own measured truth | R9 can turn such findings back into events |
 
 ## Already decided by the designer during the build
 - 2026-12-01: unlock projects' fitted effort ×0.5 (`UNLOCK_EFFORT_REFIT`) so capability milestones keep their timing.
 - 2026-12-01: CPU time over budget deferred (not part of this rework).
 
 ## For the calibration session (after the merge)
+- Hidden world (DL3): one link factor k replaces six latents; world draw order changed; E19 (successor/AF chain) 5–15% weaker in hard worlds; rival healing no longer varies with the alignment level. Rival misalignment at ASI: 0.31 / 0.45 / 0.53 / 0.57 (easy / medium / central-hard / hard).
+- Escapes (H6, choice B2): now depend on the watchers' catch; a caught escape is stopped; hidden copies surface only through their traffic → the rogue ending's frequency moves.
 - F6 persistence of scheming through standard safety training (was 64–66% vs the sourced ~80%): healing now reads the owned Safety training item's per-world truth (R5b); seed-1 probe 0.78 → 0.68.
 - Readings changed (H8): release evaluations read once per evaluation, internals read at release, monitor noise follows √coverage, the hidden audit and research readings are gone.
 - Safety research pace (A1) and the version law (two [D] values, r = 0.25, μ₁ = 0.15 logit; R4).

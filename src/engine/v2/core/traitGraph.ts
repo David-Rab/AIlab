@@ -2,11 +2,12 @@
 // stepTraits(x, env), the misalignment index and the world's reference lab (referenceEnv / referenceSignalLab). A kernel
 // basic below safety/ and npc/ (SPEC-HARM H13): the player's runs (safety/traits.ts) and the NPC reference curve
 // (npc/misalignment.ts) read the same pure rules. Reads data, types, capScale and traitInputs only.
-import { EDGE_BY_ID, EDGES } from '../../../data/v2/edges';
-import { TRAIT_BY_ID, TRAIT_ORDER, TRAIT_START } from '../../../data/v2/traits';
+import { PROGRAMMES } from '../../../data/v2/agendas';
+import { EDGE_BY_ID, EDGES, LINK_K_EXP } from '../../../data/v2/edges';
+import { TRAIT_ORDER, TRAIT_START } from '../../../data/v2/traits';
 import { RL_BUDGET, RL_FAMILIES as RL_FAMILY_DEF, RL_FAMILY_IDS, RL_FAMILY_NEEDS } from '../../../data/v2/runDesign';
 import { H50_V0_MIN } from '../../../data/v2/workTypes';
-import type { BaseDesign, HiddenWorld, PostDesign, RLFamily, SignalId, TraitId, TraitVector } from '../types';
+import type { BaseDesign, HiddenWorld, PostDesign, RLFamily, SignalId, TraitId, TraitVector, WorldLinks } from '../types';
 import { gV0, levelOfG, tierOfLevel } from './capScale';
 import { againstOf, cotResist, gapFactor, rlWeights, startSuites, suiteS2, takesEaPenalty, type EffView, type FamilyMap, type MethodQ } from './traitInputs';
 
@@ -346,9 +347,7 @@ export interface TraitEnv {
   omega: number;
   /** ω of the run's safety training (removal, alignment brackets); default `omega` (runOmega safety). */
   omegaSafety?: number;
-  /** difficultyMult D_w (true for the engine; 1 for the player's predicted beliefs). */
-  D: number;
-  /** Edge weights (realised for the engine; w̄ for predictions). */
+  /** Link strengths (the world's linkStrengths for the engine; w̄ for predictions). */
   w: Record<string, number>;
   /** Per-edge moderator multipliers (default 1). */
   mods: Record<string, number>;
@@ -473,6 +472,20 @@ export function removalShare(env: Pick<TraitEnv, 'removal' | 'omega' | 'omegaSaf
   return Math.min(1, (env.removal[j] ?? 0) * ((env.omegaSafety ?? env.omega) / 0.6) * crystalMult(x0.TGAME));
 }
 
+/** DL3 (SPEC-DIALS §3.2): a link's strength in a world, w_e · k^a_e (a_e = LINK_K_EXP: 1 into the difficulty traits, 0
+ *  into SYC, SA, OBF, EA and on E06, 1.7 on E19). */
+export function linkStrength(links: WorldLinks, id: string): number {
+  const a = LINK_K_EXP[id] ?? 0;
+  const w = links.w[id] ?? EDGE_BY_ID[id].wBar;
+  return a === 0 ? w : a === 1 ? w * links.k : w * Math.pow(links.k, a);
+}
+/** Every link's strength in a world (the true run view's `w`). */
+export function linkStrengths(links: WorldLinks): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const e of EDGES) out[e.id] = linkStrength(links, e.id);
+  return out;
+}
+
 /** Pure trait update for one run (or one day of a stream at ω/42). Returns a new vector. */
 export function stepTraits(x0: TraitVector, env: TraitEnv): TraitVector {
   const x = { ...x0 };
@@ -490,9 +503,8 @@ export function stepTraits(x0: TraitVector, env: TraitEnv): TraitVector {
       if (e.id === 'E02' && env.hackTarget !== undefined) continue; // SR-24b / RF-S9: the within-run saturating rule below
       g += (env.w[e.id] ?? e.wBar) * driver(e.id, x, env.signals, env) * (env.mods[e.id] ?? 1) * (AF_GATED.has(e.id) ? env.afGate ?? 1 : 1);
     }
-    const Dj = TRAIT_BY_ID[j].difficulty ? env.D : 1;
     const sat = j === 'RH' && env.hackTarget !== undefined ? Math.max(0, env.hackTarget - x.RH) * hackSaturation(omega) : 0;
-    const grow = (omega * Dj * (1 - x[j]) * g + sat) * (env.growthBy?.[j] ?? 1);
+    const grow = (omega * (1 - x[j]) * g + sat) * (env.growthBy?.[j] ?? 1);
     const rem = x[j] * removalShare(env, x0, j);
     x[j] = clamp01(x[j] + grow - rem);
   }
@@ -613,18 +625,23 @@ export const HEAL_PREF: Record<PostDesign['pref'], number> = { minimal: 0.5, eng
 
 export const HEAL_SAFETY: Record<PostDesign['safety'], number> = { minimal: 0.2, standard: 1, heavy: 1.6 };
 
+/** The healing strength of the published Safety training: AG18's prior mean a/(a+b) = 0.54 (the old efficacy's mean), so
+ *  the mean world is unchanged. The player's healing scales it by the owned Safety training item (safety/traits.ts
+ *  healRate); the reference lab's reads it as is (SPEC-DIALS R-4). */
+export const HEAL_E0 = PROGRAMMES.reduce((a, p) => (p.id === 'AG18' ? p.odds : a), 0);
+
 /** healRate from AG18's efficacy and the number of healing methods in the run (state-free). */
 export const healRateOf = (e: number, nMethods: number, post: Pick<PostDesign, 'pref' | 'safety'>): number =>
   HEAL_K * e * Math.sqrt(Math.min(HEAL_MAX, 1 + nMethods)) * HEAL_PREF[post.pref] * HEAL_SAFETY[post.safety];
 
 /** SR-15 (P6): what a run's training environment reads that only truth knows, in one place. The engine's view holds
- *  the truth (edge weights, difficulty, agenda efficacy, the stack's true detection); the run plan's prediction
- *  holds the player's beliefs (public w̄ or the revealed weight, D = 1, posterior-mean efficacy, believed
- *  detection). runEnv is the one mechanism both run, so prediction and effect can differ only through hidden truth. */
+ *  the truth (the world's link strengths, the items' truth, the stack's true detection); the run plan's prediction
+ *  holds the player's beliefs (public w̄, the items' estimates, believed detection). runEnv is the one mechanism both
+ *  run, so prediction and effect can differ only through hidden truth. */
 export interface RunView {
   eff: EffView;
+  /** Link strengths (linkStrengths of the world, or the lab's belief). */
   w: Record<string, number>;
-  D: number;
   /** Detection for detection-gated removal ("what you can see you can fix", M4). */
   det?: Partial<Record<TraitId, number>>;
   /** CP3i: believed view only, the methods' strength at scale read at this point (or end) of the lab's range (default its
@@ -676,7 +693,7 @@ export function buildEnv(x: TraitVector, sg: Signals, omega: number, post: PostD
     if (lab.antiScheme.first) eaMult = ANTISCHEME_EA_MULT;
   }
   return {
-    signals: sg, omega, D: view.D, w: view.w, mods, removal,
+    signals: sg, omega, w: view.w, mods, removal,
     tierF: lab.tier / 3, memory: lab.memory,
     bracket: { constitution: post?.pref === 'constitution', heavy: post?.safety === 'heavy', persuasion: post?.pref === 'persuasion', cast: lab.cast },
     eaMult, hackGen: lab.hackGen,
@@ -707,9 +724,10 @@ export function referenceSignalLab(h: HiddenWorld): SignalLab {
   };
 }
 
-/** The reference lab's training environment at a trained model of capability G: the world's true edge weights and
- *  difficulty, no methods, no lab-wide moderators; the recipe's own moderators (constitution, broad RL),
- *  standard safety removal at the plain EA visibility, healing at the world's AG18 efficacy. Reads no player state.
+/** The reference lab's training environment at a trained model of capability G: the world's true link strengths, no
+ *  methods, no lab-wide moderators; the recipe's own moderators (constitution, broad RL), standard safety removal at the
+ *  plain EA visibility, healing at the published Safety training's strength HEAL_E0 (SPEC-DIALS R-4: NPC simple, the
+ *  prior mean). Reads no player state.
  *  `extraMods` multiplies edge moderators on top (tests: the start tools the probe took from the player's day 0). */
 export function referenceEnv(h: HiddenWorld, x: TraitVector, sg: Signals, omega: number, post: PostDesign | undefined, G: number, extraMods?: Record<string, number>): TraitEnv {
   const w = h.timeline;
@@ -718,11 +736,10 @@ export function referenceEnv(h: HiddenWorld, x: TraitVector, sg: Signals, omega:
   if (post && post.pref === 'constitution' && post.safety !== 'minimal') { mul('E08', 0.7); mul('E29', 0.7); } // as playerMods
   if (post?.rlFocus === 'broad') mul('E09', 0.7);
   for (const [e, k] of Object.entries(extraMods ?? {})) mul(e, k); // test hook: a lab's start tools as moderators
-  const e18 = clamp01(h.agendaEfficacy.AG18 ?? 0); // the player's λ2 shift is 0 before any latent-reasoning model
   const tier = tierOfLevel(levelOfG(w, G));
-  const view: RunView = { eff: 'true', w: h.edgeWeights, D: h.difficultyMult };
+  const view: RunView = { eff: 'true', w: linkStrengths(h.links) };
   const lab: EnvLab = {
-    mods, eaCoef: 0.8, eaSupp: 0, audits: false, heal: post ? healRateOf(e18, 0, post) : 0, hackGen: 1, cast: false, tier, memory: tier >= 1,
+    mods, eaCoef: 0.8, eaSupp: 0, audits: false, heal: post ? healRateOf(HEAL_E0, 0, post) : 0, hackGen: 1, cast: false, tier, memory: tier >= 1,
   };
   return buildEnv(x, sg, omega, post, view, lab, G);
 }

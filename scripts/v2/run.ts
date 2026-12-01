@@ -90,6 +90,8 @@ const JOBS: Job[] = [
   // E13 (merged in M5).
   { id: 'safetyitems', script: 'safetyitems.ts', budget: { quick: 10, full: 10 }, ...S(ALL, 3) } as Job, // safety rework R1: item / programme / node-output data shape
   { id: 'methoditems', script: 'methoditems.ts', budget: { quick: 30, full: 30 }, ...S(ALL, 3) } as Job, // safety rework R5b: methods as owned items (start truth, strength reads the item, healing, adoption, validation, F2 / F5 cuts)
+  { id: 'worldLinks', script: 'worldLinks.ts', budget: { quick: 15, full: 15 }, ...S(ALL, 3) } as Job, // safety rework DL3: the links object and the fold (stepTraits equals the pre-DL3 one with D = k, ln k's draw per level, the loss threshold draw)
+  { id: 'safeguarditems', script: 'safeguarditems.ts', budget: { quick: 10, full: 10 }, ...S(ALL, 3) } as Job, // safety rework R5c: safeguards as owned items (start truth, containment, adoption, gatekeeper, classifiers)
   { id: 'instrumentitems', script: 'instrumentitems.ts', budget: { quick: 10, full: 10 }, ...S(ALL, 3) } as Job, // safety rework R5a: instruments as owned items (start truth, believed vs true, validation, adoption)
   { id: 'safetyideas', script: 'safetyideas.ts', budget: { quick: 12, full: 12 }, ...S(ALL, 30) } as Job,
   // E10: safety-rate mechanisms (directions and identities) on one typical probe world; the sourced bands are estimates (estimates/safety.ts).

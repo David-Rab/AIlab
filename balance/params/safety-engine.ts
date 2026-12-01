@@ -11,8 +11,8 @@ const AEV = 'src/engine/v2/safety/alignmentEvals.ts';
 const COMMON = 'src/engine/v2/safety/common.ts';
 const FIND = 'src/engine/v2/safety/findings.ts';
 const INC = 'src/engine/v2/safety/incidents.ts';
+const OUT = 'src/engine/v2/safety/outcomes.ts';
 const INV = 'src/engine/v2/safety/investigations.ts';
-const LOSS = 'src/engine/v2/safety/lossRisk.ts';
 const METH = 'src/engine/v2/safety/methods.ts';
 const SAFEG = 'src/engine/v2/safety/safeguards.ts';
 const SIGHT = 'src/engine/v2/safety/sightLimit.ts';
@@ -158,14 +158,6 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'safetyView.ts "Years of the table\'s expected unstopped covert acts counted as unfound footholds [D]."',
     notes: 'readout (A10). Feeds the believed loss-of-control readout, not the engine loss test.',
-  },
-  {
-    id: 'sfe.THETA_PRIOR',
-    ref: { kind: 'export', module: LOSS, symbol: 'THETA_PRIOR' },
-    value: [0.4, 0.3, 0.5], unit: 'exposure (centre, lo, hi)',
-    area: 'safety', layer: 'world', kind: 'designer', source: 'V2-SPEC (doomThreshold 0.40, U(0.30, 0.50))',
-    evidence: 'no tag; lossRisk.ts:41 "The published centre of what the world tolerates and the sampled range (data/world.ts: 0.40; U(0.30, 0.50))"',
-    notes: 'readout. A7: copy of the data/world.ts doom-threshold prior (V2-SPEC states it). Array order = centre, lo, hi.',
   },
   // ───────────────────────── methods.ts ─────────────────────────
   {
@@ -764,10 +756,10 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.incidents.publicTimer',
-    ref: { kind: 'inline', file: INC, anchor: 'let t = Math.round(rng.range(14, 60));' },
+    ref: { kind: 'inline', file: OUT, anchor: 'let t = Math.round(rng.range(14, 60));' },
     value: [14, 60, 15, 3], unit: 'days (lo, hi, SB 53 cap, RAISE cap)',
     area: 'safety', layer: 'world', kind: 'untagged',
-    evidence: 'no tag; incidents.ts "Days until a customer incident goes public (§3.5.10): 14–60 d; SB 53 ≤ 15 d, RAISE ≤ 3 d."',
+    evidence: 'no tag; outcomes.ts "Days until a customer incident goes public (§3.5.10): 14–60 d; SB 53 ≤ 15 d, RAISE ≤ 3 d."',
     notes: 'Array = [14, 60, SB 53 15, RAISE 3]. The outsider cut (0.1 each) went with the relation stocks (W1c).',
   },
   {
