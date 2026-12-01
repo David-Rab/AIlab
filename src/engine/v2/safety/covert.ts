@@ -11,7 +11,7 @@
 //             "detector" that validates) or a corrupted case; caught → the tampered result is discarded (the line
 //             re-runs it). The AI's sandbagged share of its own safety labour slows the lines (lineProjects.ts).
 //             SAFMECH: targeted: only work that would expose the saboteur's own tendencies, × that threat (below).
-//   STEER     per adopted capability result (models/research.ts completeAdoption): uncaught → the result is built in
+//   STEER     per adopted capability result (the research log, read by readAdoptedResults): uncaught → the result is built in
 //             toward the model's ends: its OOM join a hidden steered stock that adds STEER_S4 per OOM to the TRUE CoT
 //             pressure (S4) of later post-training runs (safety/traits.ts), so new models obfuscate more (E15); the
 //             capability, the lab's estimate and its predicted signals are unchanged (symptom: CoT monitors and
@@ -35,6 +35,7 @@ import type { AgendaId } from '../types';
 import { believedEfficacy } from './common';
 import { WORK_TYPES, type WorkTypeId } from '../../../data/v2/workTypes';
 import { hash32 } from '../core/rng';
+import { markRead, safetyInputs } from './inputs';
 import { internalFleets } from '../departments/agents';
 import { workContext, type CapSlot } from '../departments/workfit';
 import type { GameStateV2, ModelVersion, SystemCtx, TraitId } from '../types';
@@ -315,7 +316,7 @@ function rollParts(ts: CovertTerms[], u: number): { i: number; outcome: CovertOu
  * build). Records the adopted effect (`oom`, stack results) and, when an uncaught act steered it, adds it to the hidden
  * steered stock. Returns whether it was steered.
  */
-export function steerAdoption(s: GameStateV2, ctx: SystemCtx, k: string, oom: number): boolean {
+function steerAdoption(s: GameStateV2, ctx: SystemCtx, k: string, oom: number): boolean {
   const parts = rdParts(s);
   if (!parts.length) return false;
   setFlag(s, key('STEER', 'oom'), flagNum(s, key('STEER', 'oom')) + Math.abs(oom));
@@ -331,6 +332,13 @@ export function steerAdoption(s: GameStateV2, ctx: SystemCtx, k: string, oom: nu
   if (r.outcome !== 'uncaught') return false;
   setFlag(s, key('STEER', 'steered'), flagNum(s, key('STEER', 'steered')) + Math.abs(oom));
   return true;
+}
+
+/** STEER rolls for the capability results adopted since safety's cursor (the research log; SPEC-HARM §2.11). */
+export function readAdoptedResults(s: GameStateV2, ctx: SystemCtx): void {
+  const inp = safetyInputs(s);
+  markRead(s, inp, 'adopted');
+  for (const r of inp.newAdopted) steerAdoption(s, ctx, `${r.project}:${r.buildId}`, r.oom);
 }
 
 /** Hidden: share of the adopted capability effect (OOM, stack results) that was steered (engine readout; E8/E10). */

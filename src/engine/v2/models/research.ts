@@ -64,7 +64,6 @@ import { PARADIGM_BY_ID } from './paradigms';
 import { evalM, evalStaffToday, evalsDay } from './evals';
 import { addBelief, addIdea, diffusedLift, latestBaseFlop, researchG, STACK_KEYS, trainNow, stacksGEquiv } from './stacks';
 import { lentTrainingH100e } from './runs';
-import { steerAdoption } from '../safety/covert';
 
 const node = (id: string): TreeNodeDef | undefined => PROJECT_BY_ID[id];
 
@@ -884,7 +883,7 @@ export function completeAdoption(s: GameStateV2, ctx: SystemCtx, id: string, bui
   const xTest = at.xTest;
   // Model v3 E7: the models doing the lab's R&D may steer the build toward their own ends (safety/covert.ts STEER): the
   // full effect still lands; an uncaught act adds hidden CoT pressure to later runs. Nothing the lab sees changes.
-  if (eff?.stack || eff?.domains) steerAdoption(s, ctx, `${id}:${buildId}`, eff.stack ? xTest : 0);
+  if (eff?.stack || eff?.domains) res.adoptedResults.push({ id: res.adoptedResults.length + 1, day: s.time.day, project: id, buildId, oom: eff.stack ? xTest : 0, stack: !!eff.stack });
   let realised = 0;
   if (eff?.stack) {
     // RD-B17: a batch counts its b ideas; the second stack an idea also moves adds no idea.

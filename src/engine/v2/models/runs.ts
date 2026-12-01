@@ -880,6 +880,7 @@ function completePretrain(s: GameStateV2, ctx: SystemCtx, run: TrainingRun, rec:
   if (b.nm) b.name = baseLabel(s, b.nm);
   m.bases.push(b);
   run.resultId = b.id;
+  logFinishedRun(s, run, b.id);
   applyBaseToLineage(s, ctx, run, b); // WS2 hook: new lineage traits and U-modes (§3.4.4, §3.5.5); continued: step the lineage (ω 0.5)
   if (src.from === 'design') ctx.log('research', `Base model ${b.name} finished pretraining.`, 2, b.id, 'runDone');
   else ctx.log('research', `Continued pretraining: ${b.name}.`, 1, b.id, 'runDone');
@@ -926,9 +927,16 @@ function fallbackBuild(v: ModelVersion): VersionBuild {
   return { gPre: v.G, flopPre: 1, rlFlop: 0, rlW: {}, eRL: 0, aRL: 0, dgRL: 0, dgRLd: {}, dg: 0, sD: {}, dgD: {}, h80Mult: 1, signals: {} };
 }
 
+/** Append a finished run to the log safety reads (SPEC-HARM §2.11); ids count up from 1. */
+export function logFinishedRun(s: GameStateV2, run: TrainingRun, resultId: string): void {
+  const log = s.player.models.finishedRuns;
+  log.push({ id: log.length + 1, day: s.time.day, runId: run.id, kind: run.kind, resultId, ...(run.baseId ? { baseId: run.baseId } : {}), ...(run.teacherVersionId ? { teacherVersionId: run.teacherVersionId } : {}) });
+}
+
 /** WS2 trait hooks for a finished post/distill/IDA run (§3.5.4). An IDA cycle (P18) is WS2's applyIdaCycle on the
  *  teacher's traits (ω 0.4, misalignment × 1.1); applyRunToTraits still sets its masks, U-modes and beliefs. */
 function afterVersion(s: GameStateV2, ctx: SystemCtx, run: TrainingRun, v: ModelVersion, idaTeacher?: ModelVersion) {
+  logFinishedRun(s, run, v.id);
   applyRunToTraits(s, ctx, run, v);
   if (idaTeacher) applyIdaCycle(s, v, run, idaTeacher);
   ctx.log('research', `${v.name} finished training (evaluating).`, 2, v.id, 'runDone');
