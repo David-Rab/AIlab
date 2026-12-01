@@ -13,7 +13,7 @@ import { clamp } from '../../rng';
 import { labOf } from '../actors/rivals';
 import { publicOf } from '../npc/public';
 import { dateOf, dayOfDate, decimalYear, fmtDate } from '../core/time';
-import { lagDays, MILESTONE_NAMES } from '../models/capability';
+import { lagDays, lagDaysOrLevel, MILESTONE_NAMES } from '../models/capability';
 import { bestPlayerVersion, publicG } from '../models/labs';
 import { posteriorBand } from '../safety/agendas';
 import { lossThreshold, rogueCopy } from '../safety/control';
@@ -232,6 +232,17 @@ function lagsTo(s: GameStateV2, lab: LabId): { ref: LabRef; lag: number }[] {
 /** Labs still racing within 90 days of `lab` (alignedPower's 'near' rule), nearest first. */
 const nearLabs = (s: GameStateV2, lab: LabId) => lagsTo(s, lab).filter((x) => Math.abs(x.lag) < 90).sort((a, b) => Math.abs(a.lag) - Math.abs(b.lag));
 
+const roundOrNull = (x: number | undefined) => (x === undefined ? null : Math.round(x));
+
+/** The aftermath's two China-race slots: how far the US lab leads China (`lag` > 0) and the sentence about it; `lag`
+ *  undefined: one of them has no public model to compare. */
+function chinaRaceText(china: string, us: string | undefined, lag: number | undefined): { usLag: string; raceLine: string } {
+  const usLag = lag === undefined ? 'far' : lagText(lag);
+  if (!us) return { usLag, raceLine: `${china} had the field to itself.` };
+  if (lag === undefined) return { usLag, raceLine: `${us} and ${china} had no public models to compare.` };
+  return { usLag, raceLine: lag >= 0 ? `${us} was ${usLag} ahead of ${china}.` : `${china} was ${usLag} ahead of ${us}.` };
+}
+
 /** Nearest lab still racing behind `lab` (any distance). */
 const nearestRival = (s: GameStateV2, lab: LabId) => lagsTo(s, lab).sort((a, b) => a.lag - b.lag)[0];
 
@@ -315,15 +326,14 @@ export function endingView(s: GameStateV2): EndingView | null {
     asiMonth: monthDate(s, e.epilogue.asiDay ?? day), asiYear: String(dateOf(s, e.epilogue.asiDay ?? day).getUTCFullYear()),
     endDate: longDate(s, day),
     wait: lagText((e.epilogue.asiDay ?? day) - day),
-    playerLag: X && X !== 'player' ? lagText(lagDays(s, 'player', X) ?? 0) : 'a few days',
+    playerLag: X && X !== 'player' ? lagText(lagDaysOrLevel(s, 'player', X)) : 'a few days',
     ratio: ratioText(exposureOfWhy, why?.tolerance ?? lossThreshold(s)),
     nearLine: nearLineOf(near),
     systems: `${word(1 + near.length)} systems, ${countries.size === 1 ? 'one country' : `${word(countries.size)} countries`}`,
     treatyLine: TREATY_LINE[s.chinagov.talks],
     nearest: nearest ? `${nearest.ref.name}, the nearest rival, is ${lagText(nearest.lag)} behind` : 'No other lab is still racing',
     gov: pct(gov), infra: pct(infra),
-    usLab: us?.name ?? 'No American lab', usLag: chinaVsUs !== undefined ? lagText(chinaVsUs) : 'far',
-    raceLine: !us ? `${s.china.lab.core.name} had the field to itself.` : chinaVsUs === undefined ? `${us.name} and ${s.china.lab.core.name} had no public models to compare.` : chinaVsUs >= 0 ? `${us.name} was ${lagText(chinaVsUs)} ahead of ${s.china.lab.core.name}.` : `${s.china.lab.core.name} was ${lagText(chinaVsUs)} ahead of ${us.name}.`,
+    usLab: us?.name ?? 'No American lab', ...chinaRaceText(s.china.lab.core.name, us?.name, chinaVsUs),
     frontier,
     model: escVid ? s.player.models.versions.find((v) => v.id === escVid)?.name ?? 'one of its models' : 'one of its models',
     escapeDate: escDay !== undefined ? longDate(s, escDay) : 'an unknown day',
@@ -520,7 +530,7 @@ export function endingView(s: GameStateV2): EndingView | null {
     world: {
       power: powerTiles,
       economy: { gdpChange: r3(gdpChange), gdpSince: shortMonth(s, 0), gdpIndex, unemployment: r3(s.world.unemployment.US), unemploymentChange: r3(s.world.unemployment.US - (S.unemp[0] ?? s.world.unemployment.US)), aiIncomeShare: r3(fin(s.world.aiIncomeShare)) },
-      geopolitics: { taiwan, taiwanLabel: TAIWAN_LABEL[taiwan], tension: s.chinagov.tension, tensionName: TENSION_NAMES[s.chinagov.tension], treaty: s.chinagov.treaty, treatyLabel: TALKS_NAMES[s.chinagov.talks], chinaLagDays: chinaVsUs === undefined ? null : Math.round(chinaVsUs) },
+      geopolitics: { taiwan, taiwanLabel: TAIWAN_LABEL[taiwan], tension: s.chinagov.tension, tensionName: TENSION_NAMES[s.chinagov.tension], treaty: s.chinagov.treaty, treatyLabel: TALKS_NAMES[s.chinagov.talks], chinaLagDays: roundOrNull(chinaVsUs) },
       company: {
         name: s.player.name, valuation: r3(valuation), multiple: r3(valuation / Math.max(1e-9, v0)), valuationHistory: sampleIdx(S.valuation.length).map((i) => r3(S.valuation[i])),
         status,

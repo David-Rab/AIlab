@@ -916,6 +916,14 @@ function Partners({ s }: { s: GameStateV2 }) {
   );
 }
 
+/** The cash-flow card's header: revenue run-rate and net (or budget minus spend, in a division) over the last year. */
+function RevenueTrends({ s, division }: { s: GameStateV2; division: boolean }) {
+  const f = s.player.finance;
+  return (
+    <span className="row-i small"><Why k="revenueRun" title="Revenue run-rate" value={F.money(f.revenueRun, { perYear: true })} fmt={(x) => F.money(x)} levers={<GoBtn to={{ panel: 'products' }} label="Products" />}><span className="dim"><Term id="revenueRun">revenue</Term>{division ? ' goes to the parent' : ''} · in the Cash tooltip</span></Why><Trend s={s} data={s.series.revenue} fmt={(v) => F.money(v, { perYear: true })} w={80} /><span className="dim">{division ? 'budget − spend' : 'net'}</span><Trend s={s} data={s.series.net} fmt={(v) => F.money(v, { signed: true, perQ: true })} w={80} /></span>
+  );
+}
+
 export function Finance({ s }: { s: GameStateV2 }) {
   const f = s.player.finance;
   const dLeft = Math.max(0, nextQDay(s) - s.time.day);
@@ -938,7 +946,7 @@ export function Finance({ s }: { s: GameStateV2 }) {
       {tab === 'cash' && <>
       <div className="fin-top">
         <Card title={<Term id="netBurn">Cash flow this quarter</Term>} sub="$ per quarter · hover a bar for its lines"
-          right={<span className="row-i small"><Why k="revenueRun" title="Revenue run-rate" value={F.money(f.revenueRun, { perYear: true })} fmt={(x) => F.money(x)} levers={<GoBtn to={{ panel: 'products' }} label="Products" />}><span className="dim"><Term id="revenueRun">revenue</Term>{division ? ' goes to the parent' : ''} · in the Cash tooltip</span></Why><Trend s={s} data={s.series.revenue} fmt={(v) => F.money(v, { perYear: true })} w={80} /><span className="dim">{division ? 'budget − spend' : 'net'}</span><Trend s={s} data={s.series.net} fmt={(v) => F.money(v, { signed: true, perQ: true })} w={80} /></span>}>
+          right={<RevenueTrends s={s} division={division} />}>
           <Waterfall s={s} />
         </Card>
         <Card title="Cash history" sub={s.series.day.length > 1 ? 'weekly · current cash is in the top strip' : 'weekly from the first week · the projection starts today'}

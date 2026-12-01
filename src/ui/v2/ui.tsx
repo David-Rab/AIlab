@@ -214,6 +214,10 @@ export function cachedView(s: GameStateV2, id: string, params: Params): ActionVi
   return v;
 }
 
+/** The view an action button reads: the full preview when it shows costs inline, else just whether it can be done. A copy,
+ *  so the block reason set on it must not reach the cache. */
+const headOf = (s: GameStateV2, id: string, params: Params, inline: boolean) => ({ ...(inline ? cachedView(s, id, params) : actionCheck(s, id)) });
+
 /** Action button: label, inline cost/gain preview, full preview + unavailable reason on hover. */
 export function ActBtn({
   id, params = {}, label, primary, small = true, onDone, inline = false, testId, block, icon: Icon, reason = false, anchor, ariaLabel,
@@ -221,7 +225,7 @@ export function ActBtn({
   const st = useV2();
   const s = st.state;
   if (!s) return null;
-  const v = { ...(inline ? cachedView(s, id, params) : actionCheck(s, id)) }; // a copy: the block reason below must not reach the cache
+  const v = headOf(s, id, params, inline);
   if (v.ok === true && block) v.ok = block;
   // FIN3a: a major decision shows the board's vote before you ask; a failed vote disables it (a founder majority can
   // force it at a confidence cost).

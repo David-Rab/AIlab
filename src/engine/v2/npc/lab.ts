@@ -173,6 +173,13 @@ export function postureOfKind(kind: NpcKindId, base: SafetyPosture = KIND_POSTUR
 /** Start finance by archetype (cash; revenue, valuation and raised when the cast has none): actors/rivals.ts FIN. */
 type Fin = { cash: number; revenueRun: number; valuation: number; raised: number };
 
+/** The realistic cast's entry for a kind (every kind in it is always present). */
+function realisticEntry(kind: NpcKindId): NpcCastEntry {
+  const e = REALISTIC_CAST.find((x) => x.kind === kind);
+  if (!e) throw new Error(`the realistic cast has no ${kind} lab`);
+  return e;
+}
+
 /** Lag (days) of a cast entry at the start, the leader 0. A lab with a measured public lag has 30.4 days a month of (its lag - the
  *  leader's). A lab with none (the upstart: no public model) has the lag its compute implies, the rule npcTarget uses for a shortfall:
  *  its start compute's shortfall against the leader's, in OOM (0 if it has as much), divided by `slopePerDay` (the reference's
@@ -180,9 +187,9 @@ type Fin = { cash: number; revenueRun: number; valuation: number; raised: number
 export function startLagDays(e: NpcCastEntry, slopePerDay: number): number {
   if (e.kind === 'leader') return 0;
   const { publicLagMonths: pub, startLagMonths: set } = e.start;
-  if (pub !== null) return DAYS_PER_MONTH * Math.max(0, pub - (REALISTIC_CAST.find((x) => x.kind === 'leader')?.start.publicLagMonths ?? 0));
+  if (pub !== null) return DAYS_PER_MONTH * Math.max(0, pub - (realisticEntry('leader').start.publicLagMonths ?? 0));
   if (set !== undefined) return DAYS_PER_MONTH * set;
-  const leaderC = REALISTIC_CAST.find((x) => x.kind === 'leader')!.start.computeH100e;
+  const leaderC = realisticEntry('leader').start.computeH100e;
   return Math.max(0, Math.log10(leaderC / e.start.computeH100e)) / slopePerDay;
 }
 
@@ -266,7 +273,7 @@ export function castOf(setup: Pick<SetupV2, 'cast' | 'labKind' | 'custom'>): Cas
   const out: CastLab[] = [];
   for (const c of setup.cast) {
     if (c.kind === 'china' || c.kind === replaces) continue;
-    const base = REALISTIC_CAST.find((x) => x.kind === c.kind)!;
+    const base = realisticEntry(c.kind);
     const nth = (seen[c.kind] = (seen[c.kind] ?? 0) + 1);
     const m = Math.max(0, Math.min(36, c.lagMonths));
     const sfx = nth > 1 ? ' ' + (ROMAN[nth] ?? String(nth)) : '';
@@ -285,7 +292,7 @@ export function castOf(setup: Pick<SetupV2, 'cast' | 'labKind' | 'custom'>): Cas
   }
   return out;
 }
-export const chinaCast = () => REALISTIC_CAST.find((e) => e.kind === 'china')!;
+export const chinaCast = () => realisticEntry('china');
 
 /** Split of a non-player lab's compute: the shares track shareRef(t), keeping the lab's own safety share (set from its posture). */
 export function labReferenceSplit(s: GameStateV2, r: RivalLab): void {

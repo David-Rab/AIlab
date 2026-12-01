@@ -9,7 +9,7 @@
 //   leader's recorded line; NPC: the public view's reported lag), so the two sit on one axis.
 import { hasCommitment } from '../actors/commitments';
 import { versionMilestones } from '../departments/workfit';
-import { lagDays } from '../models/capability';
+import { lagDays, lagDaysOrLevel } from '../models/capability';
 import { CHINA_ID, otherLabs, PLAYER_ID, versionById } from '../models/labs';
 import { DAYS_PER_MONTH, persOf } from '../npc/lab';
 import { publicOf, sigmaOf } from '../npc/public';
@@ -133,7 +133,7 @@ export function frontier(s: GameStateV2): Frontier {
   }
   if (Number.isFinite(gDep)) {
     gOf[PLAYER_ID] = gDep;
-    lag[PLAYER_ID] = ref ? (lagDays(s, gDep, ref) ?? 0) / DAYS_PER_MONTH : 0;
+    lag[PLAYER_ID] = ref ? lagDaysOrLevel(s, gDep, ref) / DAYS_PER_MONTH : 0;
   }
   for (const r of otherLabs(s)) {
     const m = r.publicModel;

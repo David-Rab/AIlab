@@ -49,16 +49,17 @@ export function CapRadar({ axes, range, max }: { axes: RadarAxis[]; range: numbe
         const cos = Math.cos(ang(i)), sin = Math.sin(ang(i));
         const [lx, ly] = [CX + (R + 12) * cos, CY + (R + 12) * sin];
         const anchor = Math.abs(cos) < 0.25 ? 'middle' : cos > 0 ? 'start' : 'end';
-        const known = a.value !== undefined;
+        const val = a.value;
+        const at = val === undefined ? undefined : (v: number) => pt(i, val + v);
         return (
           <Tip key={a.key} as="g" content={a.tip}>
-            <g className={`cr-ax ${known ? '' : 'none'}`} data-skill={a.key} data-test="radar-axis">
+            <g className={`cr-ax ${at ? '' : 'none'}`} data-skill={a.key} data-test="radar-axis">
               <text className="cr-lbl" x={lx} y={ly + (sin > 0.5 ? 10 : sin < -0.5 ? -2 : 4)} textAnchor={anchor}>{a.label}</text>
-              {known && <>
-                <line className="cr-err" {...whisker(pt(i, a.value! - range), pt(i, a.value! + range))} />
-                <circle className="cr-dot" cx={pt(i, a.value!)[0]} cy={pt(i, a.value!)[1]} r={4.2} />
+              {at && <>
+                <line className="cr-err" {...whisker(at(-range), at(range))} />
+                <circle className="cr-dot" cx={at(0)[0]} cy={at(0)[1]} r={4.2} />
               </>}
-              <circle className="cr-hit" cx={known ? pt(i, a.value!)[0] : lx} cy={known ? pt(i, a.value!)[1] : ly} r={known ? 12 : 4} />
+              <circle className="cr-hit" cx={at ? at(0)[0] : lx} cy={at ? at(0)[1] : ly} r={at ? 12 : 4} />
               <rect className="cr-hit" x={anchor === 'start' ? lx : anchor === 'end' ? lx - 70 : lx - 35} y={ly - 10} width={70} height={18} />
             </g>
           </Tip>

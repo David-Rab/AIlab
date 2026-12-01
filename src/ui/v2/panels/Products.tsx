@@ -812,6 +812,17 @@ function FeatureFxLine({ f, ch }: { f: ProductToolDef; ch: Channel }) {
 }
 
 // ───────── L2: the tools popover: remove a tool from a product, or add one (built, to build, or locked) ─────────
+/** A tool row whose build is queued: its build status, and a click switches it on for this product when built. */
+function QueuedToolRow({ tip, id, product, name, fx, marked, eta, close }: { tip: () => ReactNode; id: string; product: string; name: ReactNode; fx: ReactNode; marked: boolean; eta: number | undefined; close: () => void }) {
+  return (
+    <Tip as="div" content={tip}>
+      <button className="po tl" data-feature={id} data-opt={id} disabled={marked} onClick={() => { if (!store.act('feature.build', { id, product })) close(); }}>
+        {name}{fx}<span className="n t2 span4">{marked ? 'building, then on here' : 'building'}{eta !== undefined && Number.isFinite(eta) ? ` · ${F.days(eta)}` : ''}{!marked && ' · click to switch it on here when built'}</span>
+      </button>
+    </Tip>
+  );
+}
+
 function ToolPop({ s, at, base, close }: { s: GameStateV2; at: PopAt; base: MarketBase; close: () => void }) {
   const fit = usePopFit(at);
   const d = s.player.deployments.find((x) => x.id === at.id);
@@ -842,17 +853,7 @@ function ToolPop({ s, at, base, close }: { s: GameStateV2; at: PopAt; base: Mark
       </Tip>
     );
     const item = queue.find((it) => it.kind === 'feature' && it.ref === f.id);
-    if (item) {
-      const marked = item.onFor?.includes(d.id);
-      const eta = etas.get(item.id);
-      return (
-        <Tip key={f.id} as="div" content={tip}>
-          <button className="po tl" data-feature={f.id} data-opt={f.id} disabled={marked} onClick={() => { if (!store.act('feature.build', { id: f.id, product: d.id })) close(); }}>
-            {name}{fx}<span className="n t2 span4">{marked ? 'building, then on here' : 'building'}{eta !== undefined && Number.isFinite(eta) ? ` · ${F.days(eta)}` : ''}{!marked && ' · click to switch it on here when built'}</span>
-          </button>
-        </Tip>
-      );
-    }
+    if (item) return <QueuedToolRow key={f.id} tip={tip} id={f.id} product={d.id} name={name} fx={fx} marked={!!item.onFor?.includes(d.id)} eta={etas.get(item.id)} close={close} />;
     const why = featureBuildBlock(s, f.id);
     const gate = f.node ? TREE_BY_ID[f.node]?.name ?? f.node : '';
     if (f.node && !nodeKnown(s, f.node)) return (

@@ -16,7 +16,7 @@ import { DISTILL_S } from '../../../data/v2/calibration';
 import * as shock from '../npc/shocks';
 import { deployGate, releaseOpen, setServing, withdraw } from './deployments';
 import { activeRivals, versionById } from './labs';
-import { knownLeads, leadDays } from '../actors/intel';
+import { leadDays, rivalLeads } from '../actors/intel';
 import { MONITOR_AUTO } from '../../../data/v2/agents';
 import { autoEvaluate, featureBuildBlock, featureToggleBlock, isProduct, launchFeatures, newestCleared, productMonitorVersion } from './products';
 import { relaunchCerts } from './certs';
@@ -306,7 +306,7 @@ export const PRODUCT_ACTIONS: ActionDef[] = [
       }
       // Rivals: each distils it at full access, closing up to DISTILL_S of its gap to this model at its next post-training
       // (distillLift; less for a small lab); the nearest rival's gap is your estimate (intel), a band.
-      const nl = knownLeads(s).filter((l) => l.lab.core.kind !== 'china').sort((a, b) => a.est - b.est)[0];
+      const nl = rivalLeads(s).sort((a, b) => a.est - b.est)[0];
       if (activeRivals(s).length) costs.push({ currency: 'progress', amount: -Math.round(DISTILL_S * 100), unit: '%', target: `at most, of each rival's gap to this model: it distils the weights at its next post-training${nl ? ` (you estimate the nearest, ${nl.lab.core.name}, ${Math.max(0, Math.round(nl.est - nl.sd))}–${Math.round(nl.est + nl.sd)} days behind)` : ''}` });
       costs.push({ currency: 'progress', amount: 1, unit: 'release', target: `${v.name}'s weights are public for good: anyone runs and fine-tunes them; misuse safeguards reduce to the hazard filter` });
       return { costs, gains: [], exposure: [] };
@@ -418,7 +418,8 @@ export const PRODUCT_ACTIONS: ActionDef[] = [
       fail(featureBuildBlock(s, id));
       const f = PRODUCT_TOOL_BY_ID[id as ProductToolId];
       const bid = queueBuild(s, 'feature', id, f.buildTW);
-      if (on) s.player.build.queue.find((it) => it.id === bid)!.onFor = [on];
+      const built = on ? s.player.build.queue.find((it) => it.id === bid) : undefined;
+      if (built) built.onFor = [on];
       if (f.cash > 0) bookCash(s, ctx, -f.cash, 'opex', 'tool build', f.name);
       ctx.log('company', `Engineers start building ${f.name}.`, 1, id);
     },

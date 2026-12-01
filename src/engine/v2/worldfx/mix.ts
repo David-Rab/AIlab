@@ -504,14 +504,15 @@ function sectorLines(s: GameStateV2, providers: readonly Provider[], playerIdx: 
   const keys: string[][] = [];
   // A rival's tools act on the products that offer them (data/v2/tools.ts toolOffered), so its offer to the three business
   // markets can differ: `ch` the product it is sold on.
-  const tierOffer = (p: Provider, v: SimpleModel | ModelVersion, fpt: number, ch: Deployment['channel']) => offerOf(s, [{ v, fpt, w: 1 }], sid, { markup: p.markup, rate, ud: p.ud, ...labToolOpts(p.tools, sid, ch) });
+  const tierOffer: TierOfferFn = (p, v, fpt, ch) => offerOf(s, [{ v, fpt, w: 1 }], sid, { markup: p.markup, rate, ud: p.ud, ...labToolOpts(p.tools, sid, ch) });
   for (let i = 0; i < n; i++) {
     const p = providers[i];
-    if (p.model) row[i] = tierOffer(p, p.model, p.fpt ?? 2e12, GROUP_CHANNEL[BUYER_GROUP_IDS[0]]);
-    lines.push(row[i] ? [row[i]!] : []);
-    kind.push(row[i] ? ['model'] : []);
-    keys.push(row[i] ? [p.model!.id] : []);
-    if (!row[i] || i === playerIdx) continue;
+    const own = p.model ? tierOffer(p, p.model, p.fpt ?? 2e12, GROUP_CHANNEL[BUYER_GROUP_IDS[0]]) : undefined;
+    row[i] = own;
+    lines.push(own ? [own] : []);
+    kind.push(own ? ['model'] : []);
+    keys.push(p.model ? [p.model.id] : []);
+    if (!own || i === playerIdx) continue;
     for (const x of p.tiers ?? []) {
       lines[i].push(tierOffer(p, x.model, x.fpt, GROUP_CHANNEL[BUYER_GROUP_IDS[0]]));
       kind[i].push('student');
@@ -520,7 +521,16 @@ function sectorLines(s: GameStateV2, providers: readonly Provider[], playerIdx: 
   }
   const pt: { c: number; k: number }[] = [];
   if (playerIdx >= 0) playerLines(s, cands, sid, { row, lines, kind, keys, pt }, playerIdx, offerBy, lineupBy);
-  // The other business markets: the first's lines, with a rival's own replaced where its tools differ there.
+  const { rows, lineBy, variant } = otherMarketLines(providers, playerIdx, sid, row, lines, tierOffer);
+  return { rows, lineBy, variant, kind, keys, pt };
+}
+
+type TierOfferFn = (p: Provider, v: SimpleModel | ModelVersion, fpt: number, ch: Deployment['channel']) => Offer;
+
+/** sectorLines' other business markets: the first market's lines, with a rival's own replaced where its tools differ there
+ *  (`variant[g]`: the first market whose lines market g shares). */
+function otherMarketLines(providers: readonly Provider[], playerIdx: number, sid: SectorId, row: (Offer | undefined)[], lines: Offer[][], tierOffer: TierOfferFn) {
+  const first = GROUP_CHANNEL[BUYER_GROUP_IDS[0]];
   const rows = [row];
   const lineBy = [lines];
   const variant = [0];
@@ -528,18 +538,18 @@ function sectorLines(s: GameStateV2, providers: readonly Provider[], playerIdx: 
     const ch = GROUP_CHANNEL[BUYER_GROUP_IDS[g]];
     const rg = row.slice();
     const lg = lines.slice();
-    for (let i = 0; i < n; i++) {
-      const p = providers[i];
-      if (!p.model || i === playerIdx || sameToolEffect(p.tools, sid, GROUP_CHANNEL[BUYER_GROUP_IDS[0]], ch)) continue;
-      rg[i] = tierOffer(p, p.model, p.fpt ?? 2e12, ch);
-      lg[i] = [rg[i]!, ...(p.tiers ?? []).map((x) => tierOffer(p, x.model, x.fpt, ch))];
-    }
+    providers.forEach((p, i) => {
+      if (!p.model || i === playerIdx || sameToolEffect(p.tools, sid, first, ch)) return;
+      const own = tierOffer(p, p.model, p.fpt ?? 2e12, ch);
+      rg[i] = own;
+      lg[i] = [own, ...(p.tiers ?? []).map((x) => tierOffer(p, x.model, x.fpt, ch))];
+    });
     const same = lg.every((L, i) => L === lines[i]);
     rows.push(same ? row : rg);
     lineBy.push(same ? lines : lg);
     variant.push(same ? 0 : g);
   }
-  return { rows, lineBy, variant, kind, keys, pt };
+  return { rows, lineBy, variant };
 }
 
 /** Whether a rival's tools do the same to its offer on sector `sid`'s work sold on product `a` as on product `b`. */
@@ -750,16 +760,16 @@ function marketCustomers(sh: readonly number[], here: (i: number) => boolean, gv
 interface BaseOffers { cover: number[]; prices: number[]; autonomy: number[]; gate: number[]; buyerCost: number[]; phys: number[]; fit: number[]; tierW: number[][]; stairs: (Stair[] | undefined)[] }
 function otherOffers(c: SecCtx, v: SecView, ch0: Choice): BaseOffers {
   const { providers, pi } = c;
-  const has = (i: number) => i !== pi && !!v.offers[i];
-  const other = providers.map((_, i) => (has(i) ? offerTo(v, i, tierMix(ch0, i, v.lines[i].length), () => c.pg[i]![PHYS]) : undefined));
+  const ownOffer = (i: number) => (i !== pi ? v.offers[i] : undefined);
+  const other = providers.map((_, i) => (ownOffer(i) ? offerTo(v, i, tierMix(ch0, i, v.lines[i].length), () => c.pg[i]![PHYS]) : undefined));
   return {
-    cover: providers.map((_, i) => (has(i) ? v.offers[i]!.a : 0)), // its own model's coverage
+    cover: providers.map((_, i) => ownOffer(i)?.a ?? 0), // its own model's coverage
     prices: other.map((o) => o?.price ?? 0),
     autonomy: other.map((o) => o?.autonomy ?? 1),
     gate: other.map((o) => o?.gate ?? 0),
     buyerCost: other.map((o) => o?.bc ?? v.wage),
     phys: other.map((o) => o?.phys ?? 0),
-    fit: providers.map((_, i) => (has(i) ? v.offers[i]!.fit : -Infinity)),
+    fit: providers.map((_, i) => ownOffer(i)?.fit ?? -Infinity),
     tierW: providers.map((_, i) => other[i]?.tw ?? filled(v.lines[i].length, 0)),
     stairs: other.map((o, i) => (o ? stairsOf(v, i, o.tw) : undefined)),
   };
@@ -1008,6 +1018,23 @@ function overMarkets(v: SecView, views: readonly SecView[], mk: SectorMix['mk'])
   return { ...v, tierPrice, priced: v.priced.map((L, i) => L.map((o, k) => (o.price === tierPrice[i][k] ? o : { ...o, price: tierPrice[i][k] }))) };
 }
 
+/** A tier's going rate is one per sector (its stock is the seller's list price for that model): the mean of the rates against
+ *  each market's lines (the same lines in every market unless a rival's tools differ between them). */
+function sectorGoingRates(providers: readonly Provider[], playerIdx: number, x: { lineBy: Offer[][][]; pt: { c: number }[] }): number[][] {
+  const seller = (lines: Offer[][]) => providers.map((p, i) => ({ lab: p.lab, closed: !p.open, tiers: lines[i], ...(i === playerIdx ? { lineup: x.pt.map((y) => y.c) } : {}) }));
+  const cache = new Map<Offer[][], number[][]>();
+  const ratesOf = (L: Offer[][]) => {
+    let r = cache.get(L);
+    if (!r) cache.set(L, (r = goingRateTargets(seller(L), GOING_MARKUP)));
+    return r;
+  };
+  const per = x.lineBy.map(ratesOf);
+  return providers.map((_, i) => x.lineBy[0][i].map((__, k) => {
+    const v = per.map((r) => r[i][k]).filter(Number.isFinite);
+    return v.length ? v.reduce((a, b) => a + b, 0) / v.length : NaN;
+  }));
+}
+
 /** The domain G of buyers taking tiers by `tw`: the tiers' G vectors (`tierG`) by the mix. */
 function mixG(tw: readonly number[], tierG: readonly number[][]): number[] {
   const gv = filled(ND, 0);
@@ -1068,15 +1095,7 @@ function computeMix(s: GameStateV2): WorldMix {
   for (let si = 0; si < S; si++) {
     const t = SECTOR_TASKS[si];
     const x = sectorLines(s, providers, playerIdx, cands, t.id, rate, offerBy, lineupBy);
-    // A tier's going rate is one per sector (its stock is the seller's list price for that model): the mean of the rates
-    // against each market's lines (the same lines in every market unless a rival's tools differ between them).
-    const seller = (lines: Offer[][]) => providers.map((p, i) => ({ lab: p.lab, closed: !p.open, tiers: lines[i], ...(i === playerIdx ? { lineup: x.pt.map((y) => y.c) } : {}) }));
-    const byVariant = new Map<Offer[][], number[][]>();
-    for (const L of x.lineBy) if (!byVariant.has(L)) byVariant.set(L, goingRateTargets(seller(L), GOING_MARKUP));
-    const target = providers.map((_, i) => x.lineBy[0][i].map((__, k) => {
-      const v = x.lineBy.map((L) => byVariant.get(L)![i][k]).filter(Number.isFinite);
-      return v.length ? v.reduce((a, b) => a + b, 0) / v.length : NaN;
-    }));
+    const target = sectorGoingRates(providers, playerIdx, x);
     going[t.id] = { key: x.keys, target };
     keys.push(x.keys);
     goingNow.push(listedGoing(s.world.fx.going?.[t.id], providers, going[t.id]));

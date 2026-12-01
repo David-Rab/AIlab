@@ -2,7 +2,7 @@
 import { clamp } from '../../rng';
 import { hasPublicModel, publicG, otherLabs } from '../models/labs';
 import type { EndingV2, GameStateV2, LabId, PowerOutcome } from '../types';
-import { lagDays } from '../models/capability';
+import { lagDays, lagDaysOrLevel } from '../models/capability';
 import { pMisOf, projectedMisAtAsi } from './epilogue';
 import { lawsInForce } from '../../../data/v2/laws';
 import { controllerOf } from '../finance/control';
@@ -44,7 +44,7 @@ export function epilogueSurvival(s: GameStateV2): number {
   let wsum = 0;
   let acc = 0;
   for (const id of withModel) { // a lab with no public model is out of the comparison
-    const behind = Math.max(0, lagDays(s, id, leader) ?? 0);
+    const behind = Math.max(0, lagDaysOrLevel(s, id, leader));
     const w = Math.exp(-behind / 180);
     wsum += w;
     acc += w * pMisOf(s, projectedMisAtAsi(s, id).mis);
@@ -66,6 +66,15 @@ const POWER_LABEL: Record<PowerOutcome, string> = {
   democratic: 'democratic control', treaty: 'a verified treaty', multipolar: 'several powers', committee: 'an oversight committee',
   government: 'the government', corporate: 'one company', beijing: 'Beijing', none: 'no one',
 };
+
+/** The geopolitics terms: the starting point, the lead over (or lag behind) China where both have a public model, the Taiwan crisis. */
+function geopoliticsTerms(s: GameStateV2): ScoreTerm[] {
+  const leadChina = s.china.lab.core.status === 'active' ? lagDays(s, 'china', 'player') : 180;
+  const terms: ScoreTerm[] = [{ label: 'Starting point', value: 50 }];
+  if (leadChina !== undefined) terms.push({ label: leadChina >= 0 ? 'Lead over China' : 'Behind China', value: clamp(leadChina / 6, -30, 30) });
+  if (s.market.taiwanEver) terms.push({ label: 'Taiwan crisis', value: -15 });
+  return terms;
+}
 
 /** The terms of each score (§5.3); a score is round(clamp(Σ terms, 0, 100)) (scoreOf). `power` is the ending's power
  *  outcome (epilogue power for company-loss/overtaken). */
@@ -109,10 +118,7 @@ export function scoreTerms(s: GameStateV2, id: EndingV2['id'], power: PowerOutco
     if (independentAtEnd(s)) company.push({ label: 'Independent at the end', value: 20 });
   }
   // Geopolitics
-  const leadChina = s.china.lab.core.status === 'active' ? lagDays(s, 'china', 'player') : 180;
-  const geopolitics: ScoreTerm[] = [{ label: 'Starting point', value: 50 }];
-  if (leadChina !== undefined) geopolitics.push({ label: leadChina >= 0 ? 'Lead over China' : 'Behind China', value: clamp(leadChina / 6, -30, 30) });
-  if (s.market.taiwanEver) geopolitics.push({ label: 'Taiwan crisis', value: -15 });
+  const geopolitics = geopoliticsTerms(s);
   return { survival, freedom, prosperity, company, geopolitics };
 }
 

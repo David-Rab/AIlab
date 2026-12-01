@@ -9,7 +9,7 @@ import { activeRivals } from '../models/labs';
 import { defenceIndex } from '../worldfx/readouts';
 import type { EndingV2, EngineSystem, GameStateV2, LabId, PowerOutcome, RivalLab, SystemCtx } from '../types';
 import { labOf } from '../actors/rivals';
-import { lagDays } from '../models/capability';
+import { lagDaysOrLevel } from '../models/capability';
 import { escapeResolved } from '../safety/footholds';
 import { rogueCopy } from '../safety/control';
 import { alignedPower, epilogueLost, leadingCompetitor, resolveAsi, runEpilogue } from './epilogue';
@@ -144,7 +144,7 @@ export const endingsSystem: EngineSystem = {
     for (const r of (observer ? [] : [...activeRivals(s), ...(s.china.lab.core.status === 'active' ? [s.china.lab] : [])]) as RivalLab[]) {
       const id = r.core.id;
       if (r.core.milestoneDays[5] !== undefined && pSAR === undefined) return lossEnding(s, ctx, 'overtaken', id);
-      if (r.core.milestoneDays[3] !== undefined && (lagDays(s, 'player', id) ?? 0) >= 365) ep.overtakenDays[id] = (ep.overtakenDays[id] ?? 0) + 1;
+      if (r.core.milestoneDays[3] !== undefined && lagDaysOrLevel(s, 'player', id) >= 365) ep.overtakenDays[id] = (ep.overtakenDays[id] ?? 0) + 1;
       else delete ep.overtakenDays[id];
       if ((ep.overtakenDays[id] ?? 0) >= 180) return lossEnding(s, ctx, 'overtaken', id);
     }
