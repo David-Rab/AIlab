@@ -2469,6 +2469,8 @@ export interface SeriesV2 {
   speed?: number[]; speedAI?: number[];
   /** W8b-3: US work done by AI (automationShare), AI companies' share of US income and robots built a month; weekly, aligned to day from the end. */
   aiWork?: number[]; aiIncome?: number[]; robots?: number[];
+  /** Weekly, aligned to day from the end: the LEAD chip's value, the nearest lab's estimated lead in days; null = no estimate. */
+  leadNearest?: (number | null)[];
 }
 
 export interface TutorialState { act: 1 | 2 | 3 | 4; unlocked: string[]; seen: string[]; }
@@ -2616,7 +2618,7 @@ export interface EngineApi {
   /** SR-11: the sight limit (believed; level L with its range) of the internal model, its measured level and the gap. */
   sightLimit(s: GameStateV2): { none: boolean; L: number; lo: number; hi: number; level: number; gap: number; versionId?: string; perTrait: Partial<Record<TraitId, number>> };
   riskSources(s: GameStateV2): RiskSource[];
-  leadDays(s: GameStateV2, other: LabId): { est: number; sd: number };
+  leadDays(s: GameStateV2, other: LabId): { est: number; sd: number } | undefined;
   raiseCeiling(s: GameStateV2): { max: Money; bound: 'pool' | 'dilution' | 'ask'; parts: Record<string, Money> };
 }
 

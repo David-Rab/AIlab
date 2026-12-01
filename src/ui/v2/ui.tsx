@@ -365,38 +365,6 @@ export function Band({ lo, hi, mid, max = 1, color = 'var(--accent)', width = 90
     </div>
   );
 }
-/** Domain radar with error bars (model card). */
-export function Radar({ values, err = 0.4, max = 15, size = 170, compare }: { values: Record<string, number>; err?: number; max?: number; size?: number; compare?: Record<string, number> }) {
-  const keys = Object.keys(values);
-  const c = size / 2;
-  const R = size / 2 - 18;
-  const pt = (i: number, v: number) => {
-    const a = (Math.PI * 2 * i) / keys.length - Math.PI / 2;
-    const r = (Math.max(0, Math.min(max, v)) / max) * R;
-    return [c + r * Math.cos(a), c + r * Math.sin(a)];
-  };
-  const poly = (vals: Record<string, number>) => keys.map((k, i) => pt(i, vals[k]).join(',')).join(' ');
-  return (
-    <svg width={size} height={size} className="radar">
-      {[0.25, 0.5, 0.75, 1].map((f) => (
-        <polygon key={f} points={keys.map((_, i) => pt(i, max * f).join(',')).join(' ')} className="radar-grid" />
-      ))}
-      {compare && <polygon points={poly(compare)} className="radar-cmp" />}
-      <polygon points={poly(values)} className="radar-val" />
-      {keys.map((k, i) => {
-        const [x1, y1] = pt(i, values[k] - err);
-        const [x2, y2] = pt(i, values[k] + err);
-        const [lx, ly] = pt(i, max * 1.13);
-        return (
-          <g key={k}>
-            <line x1={x1} y1={y1} x2={x2} y2={y2} className="radar-err" />
-            <text x={lx} y={ly + 3} className="radar-lbl" textAnchor="middle">{k}</text>
-          </g>
-        );
-      })}
-    </svg>
-  );
-}
 export const pct = (x: number, d = 0) => `${(x * 100).toFixed(d)}%`;
 export const days = (d: number) => `${d >= 0 ? '+' : '−'}${Math.abs(Math.round(d))}d`;
 export function tone(x: number, good = 0) {

@@ -14,7 +14,7 @@ import { labOf } from '../actors/rivals';
 import { publicOf } from '../npc/public';
 import { dateOf, dayOfDate, decimalYear, fmtDate } from '../core/time';
 import { lagDays, MILESTONE_NAMES } from '../models/capability';
-import { bestPlayerVersion, publicG } from '../models/labs';
+import { bestPlayerVersion, hasPublicModel, publicG } from '../models/labs';
 import { posteriorBand } from '../safety/agendas';
 import { lossThreshold, rogueCopy } from '../safety/control';
 import { misalignmentBand } from '../safety/traits';
@@ -223,17 +223,18 @@ function allLabs(s: GameStateV2): LabRef[] {
 }
 const nameOf = (s: GameStateV2, id: LabId | undefined) => (!id ? '' : id === 'player' ? s.player.name : id === 'player:open' ? `${s.player.name} open weights` : labOf(s, id)?.core.name ?? 'Another lab');
 
-/** Labs still racing within 90 days of `lab` (alignedPower's 'near' rule), nearest first. */
-function nearLabs(s: GameStateV2, lab: LabId): { ref: LabRef; lag: number }[] {
-  return allLabs(s).filter((l) => l.id !== lab && l.status === 'active').map((l) => ({ ref: l, lag: lagDays(s, l.id, lab) }))
-    .filter((x) => Math.abs(x.lag) < 90).sort((a, b) => Math.abs(a.lag) - Math.abs(b.lag));
+/** Every other lab still racing and its lag behind `lab` on the public models; none when either has no public model
+ *  (nothing to compare). */
+function lagsTo(s: GameStateV2, lab: LabId): { ref: LabRef; lag: number }[] {
+  if (!hasPublicModel(s, lab)) return [];
+  return allLabs(s).filter((l) => l.id !== lab && l.status === 'active' && hasPublicModel(s, l.id)).map((l) => ({ ref: l, lag: lagDays(s, l.id, lab) }));
 }
 
+/** Labs still racing within 90 days of `lab` (alignedPower's 'near' rule), nearest first. */
+const nearLabs = (s: GameStateV2, lab: LabId) => lagsTo(s, lab).filter((x) => Math.abs(x.lag) < 90).sort((a, b) => Math.abs(a.lag) - Math.abs(b.lag));
+
 /** Nearest lab still racing behind `lab` (any distance). */
-function nearestRival(s: GameStateV2, lab: LabId): { ref: LabRef; lag: number } | undefined {
-  return allLabs(s).filter((l) => l.id !== lab && l.status === 'active').map((l) => ({ ref: l, lag: lagDays(s, l.id, lab) }))
-    .sort((a, b) => a.lag - b.lag)[0];
-}
+const nearestRival = (s: GameStateV2, lab: LabId) => lagsTo(s, lab).sort((a, b) => a.lag - b.lag)[0];
 
 /** Best US lab still racing (the player when active), by its latest public model (F7). */
 function bestUsLab(s: GameStateV2): LabRef | undefined {

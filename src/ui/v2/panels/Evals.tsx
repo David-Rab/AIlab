@@ -255,7 +255,7 @@ function OrderCard({ s, v }: { s: GameStateV2; v?: ModelVersion }) {
 
 // ───────── measurement ─────────
 // UB-F (OQ-6): each model's capability as a skill bar on the job scale (the shared SkillBars track: the median-expert
-// and best-human ticks of skillMarksOf, the measured bar and its 90% range), not a raw level axis.
+// and best-human ticks of skillMarksOf, the measured bar and its 90% range), with its level as a number beside the bar.
 function MeasureCard({ s, rows, sel }: { s: GameStateV2; rows: EvalMeasureRow[]; sel?: string }) {
   const shown = rows.filter((r) => r.measuredL !== undefined || r.open.length > 0 || r.status === 'evaluating');
   const mk = skillMarksOf(s, 'CODE');
@@ -266,7 +266,7 @@ function MeasureCard({ s, rows, sel }: { s: GameStateV2; rows: EvalMeasureRow[];
       <div className="ev-mgrid" data-test="eval-measure">
         <span className="ch">Model</span>
         <span className="ch ev-axis"><SkillHead marks={mk} hi={hi} /></span>
-        <span className="ch r"><Term id="measureBand">±</Term></span><span className="ch r">Rounds · full eq.</span><span className="ch">Last evals</span><span className="ch">Next</span>
+        <span className="ch r">Level</span><span className="ch r"><Term id="measureBand">±</Term></span><span className="ch r">Rounds · full eq.</span><span className="ch">Last evals</span><span className="ch">Next</span>
         {shown.map((r) => <MeasureRow key={r.versionId} s={s} r={r} on={r.versionId === sel} mk={mk} hi={hi} />)}
       </div>
       {!shown.length && <div className="dim small ev-empty">No model measured yet.</div>}
@@ -295,6 +295,7 @@ function MeasureRow({ s, r, on, mk, hi }: { s: GameStateV2; r: EvalMeasureRow; o
       <Tip content={levelTip}>
         <span className="ev-band" data-test="eval-band"><SkillTrack marks={mk} hi={hi} now={L} nowRange={L !== undefined ? [L - sd90, L + sd90] : undefined} notMeasured={evaluating ? 'in testing' : 'not measured yet'} /></span>
       </Tip>
+      <Tip content={levelTip}><span className="num ev-r ev-lv" data-test="eval-level">{L !== undefined ? F.num(L, 1) : '—'}</span></Tip>
       <Tip content={levelTip}><span className="num small ev-r" data-test="eval-sd">{L !== undefined ? band(sd90) : '—'}</span></Tip>
       <Tip content={() => <TipCard title="Evals behind the reading" rows={[{ label: 'Rounds run', value: String(r.nSuites) }, { label: 'Worth in full rounds', value: F.num(r.nEff, 1) }]}>A basic round counts 0.2, full 1, deep 4.</TipCard>}>
         <span className="num small ev-r">{r.nSuites}<span className="dim"> · {F.num(r.nEff, 1)}</span></span>
@@ -306,7 +307,7 @@ function MeasureRow({ s, r, on, mk, hi }: { s: GameStateV2; r: EvalMeasureRow; o
         {r.open.length > 0 ? (
           <button className="ref-chip" data-ref="evalQueue" onClick={(e) => { e.stopPropagation(); openEvalQueue(); }}>in queue <ICON.go size={11} /></button>
         ) : r.nextDay !== undefined ? (
-          <Tip content={() => <TipCard title={<Term id="rerunRule">Next re-test</Term>} value={fmtDate(dateOf(s, r.nextDay!))}>On schedule; sooner if the model changes a lot in place.</TipCard>}><span className="dim">re-test {fmtDate(dateOf(s, Math.max(s.time.day, r.nextDay)))}</span></Tip>
+          <Tip content={() => <TipCard title={<Term id="rerunRule">Next re-test</Term>} value={fmtDate(dateOf(s, r.nextDay!))}>On schedule; sooner if the model changes a lot in place.</TipCard>}><span className="dim">re-test {fmtDate(dateOf(s, Math.max(s.time.day, r.nextDay))).replace(/, 20dd$/, '')}</span></Tip>
         ) : <span className="dim">—</span>}
       </span>
     </div>

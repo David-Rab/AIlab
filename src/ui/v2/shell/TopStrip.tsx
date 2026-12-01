@@ -2,7 +2,7 @@
 // risk (small) · help · menu. The alert channel is the bottom bar. Capability and catastrophe risk left L0 (UI-IA §0).
 // Each item is the HOME of its datum (data-home); hover = why, click = the panel that changes it.
 import { useState } from 'react';
-import { chanceCertainty, dateOf, divisionView, engine, fmtDate, isUnknown, labSpeedLimits, lossOfControlRisk, poolsOf, researchSpeedReadout, RUNWAY_CAP, SLOT_KEYS, teamsOfKey, workTypeViews } from '../../../engine/v2';
+import { chanceCertainty, dateOf, divisionView, engine, fmtDate, hasPublicModel, isUnknown, labSpeedLimits, lossOfControlRisk, poolsOf, researchSpeedReadout, RUNWAY_CAP, SLOT_KEYS, teamsOfKey, workTypeViews } from '../../../engine/v2';
 import type { GameStateV2 } from '../../../engine/v2';
 import { TrendingDown, TrendingUp } from 'lucide-react';
 import { store } from '../store';
@@ -63,10 +63,25 @@ function SpeedChip({ s }: { s: GameStateV2 }) {
 }
 const LIMIT_WORD: Record<string, string> = { 'compute-bound': 'compute', 'labor-bound': 'research engineers', 'human-bound': 'research engineers', 'taste-bound': 'idea quality' };
 
-/** L0 #5 Lead · nearest (UB-5): "154 d behind Meridian"; each lab's estimate with its 90% range in the tooltip (B·intel). */
+/** L0 #5 Lead · nearest (UB-5): "154 d behind Meridian"; each lab's estimate with its 90% range in the tooltip (B·intel).
+ *  Only labs with a lead estimate (a public model on both sides); without one of your own, the chip says so. */
 function LeadChip({ s }: { s: GameStateV2 }) {
   const { nearest, all } = nearestRival(s);
-  if (!nearest) return null;
+  if (!nearest) {
+    const why = hasPublicModel(s, 'player') ? 'no rival model yet' : 'no public model yet';
+    return (
+      <Tip as="div" className="ts-stat" content={() => (
+        <TipCard title={<Term id="lead">Lead</Term>} value={why}>
+          {hasPublicModel(s, 'player') ? 'No other lab has released a model to compare with yours.' : 'Your lead compares your newest model in a live product with each lab’s newest public model. You have none in a product yet.'}
+        </TipCard>
+      )}>
+        <div className="ts-click" data-test="lead" onClick={() => store.goto('powers', { anchor: 'leadtrack' })}>
+          <span className="ts-ic"><ICON.lead size={16} /></span>
+          <div className="ts-col"><span className="ts-l"><Term id="lead">LEAD</Term></span><span className="ts-v" data-home="leadNearest"><span className="ts-sub">{why}</span></span></div>
+        </div>
+      </Tip>
+    );
+  }
   const d = Math.round(nearest.est);
   const word = d >= 0 ? 'ahead of' : 'behind';
   const rng = (r: { est: number; sd: number }) => `${Math.round(r.est - 1.64 * r.sd)} to ${Math.round(r.est + 1.64 * r.sd)} d`;
@@ -74,6 +89,7 @@ function LeadChip({ s }: { s: GameStateV2 }) {
     <Tip as="div" className="ts-stat" content={() => (
       <TipCard title={<Term id="lead">Lead</Term>} value={`${Math.abs(d)} d ${word} ${nearest.name}`} rows={all.map((r) => ({ label: r.name, value: <span>{Math.round(r.est) >= 0 ? '+' : '−'}{Math.abs(Math.round(r.est))} d <span className="dim">({rng(r)})</span></span>, tone: r.est >= 0 ? 'pos' as const : 'neg' as const }))}>
         Days your newest public model is ahead of each lab's newest (minus = behind): estimates from intel, with a 90% range.
+        <div className="row-i"><span className="dim">Nearest lab, last year</span><Trend s={s} data={s.series.leadNearest} fmt={(v) => `${v >= 0 ? '+' : '−'}${Math.abs(Math.round(v))} d`} w={130} h={24} zero /></div>
       </TipCard>
     )}>
       <div className="ts-click" data-test="lead" onClick={() => store.goto('powers', { anchor: 'leadtrack' })}>

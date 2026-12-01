@@ -155,8 +155,9 @@ export function licensedGap(s: GameStateV2, lab: LabId, noThreshold = false): nu
   return Math.max(0, v.G - Math.max(r.internal.G, r.publicModel?.G ?? -Infinity));
 }
 
-/** The player's estimate of its lead over a rival lab (days; > 0 = ahead), from intel: what the UI may show. */
-export const leadEstimate = (s: GameStateV2, lab: LabId): number => leadDays(s, lab).est;
+/** The player's estimate of its lead over a rival lab (days; > 0 = ahead), from intel: what the UI may show. No estimate
+ *  (no public model on either side) is no lead: 0. Its readers count only a lead (IP access, partner interest). */
+export const leadEstimate = (s: GameStateV2, lab: LabId): number => leadDays(s, lab)?.est ?? 0;
 
 /** copyrightQ (442, quarterly): the copyright-suit roll (exposure above). */
 export const copyrightQSystem: EngineSystem = {

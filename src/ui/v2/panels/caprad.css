@@ -1,0 +1,13 @@
+.caprad { display: block; overflow: visible; }
+.cr-ring { fill: none; stroke: var(--line); }
+.cr-spoke { stroke: var(--line); }
+.cr-scale { fill: var(--text-2); paint-order: stroke; stroke: var(--panel); stroke-width: 3px; font-size: 9.5px; font-family: var(--mono); }
+.cr-val { fill: rgba(155,107,224,.22); stroke: var(--cap, #9b6be0); stroke-width: 1.8; stroke-linejoin: round; }
+.cr-cmp { fill: rgba(240,180,60,.10); stroke: #f0b43c; stroke-width: 2; stroke-dasharray: 6 3; stroke-linejoin: round; }
+.cr-err { stroke: #fff; stroke-width: 2.4; opacity: .55; stroke-linecap: round; }
+.cr-dot { fill: var(--cap, #9b6be0); stroke: var(--bg-2); stroke-width: 1.5; }
+.cr-lbl { fill: var(--text); font-size: 13px; }
+.cr-ax.none .cr-lbl { fill: var(--text-3); }
+.cr-hit { fill: transparent; cursor: default; }
+.cr-ax:hover .cr-lbl { fill: #fff; font-weight: 600; }
+.cr-ax:hover .cr-dot { r: 4.5; }
