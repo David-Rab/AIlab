@@ -259,15 +259,17 @@ export function autoEvaluate(s: GameStateV2) {
   }
 }
 
-/** Days a new suite of `depth` would take at today's rates (readout: the Blueprint's ready date, the gate's preview):
- *  its research-engineer work at what the 'evals' need could give it (up to its whole remaining work done today). */
+/** Days a new suite of `depth` would take at today's rates (readout: the Blueprint's ready date, the gate's preview): it
+ *  queues behind the lab's unfinished suites, so the 'evals' need works off their remaining work and then its own, at the
+ *  people the need gets today plus what one more suite would add (SR-21, at its place in the order), × m. */
 export function evalDaysEstimate(s: GameStateV2, depth: EvalDepth): number {
   const reTW = evalReTW(depth);
   const m = evalM(s);
-  const want = (reTW * 7) / m;
-  // SR-21: what the safety needs list would give one more suite at its place in the order (heads → team-equivalents).
-  const h = Math.min(want, needRoom(s, 'evals', want * RE_UNIT_HEADS) / RE_UNIT_HEADS);
-  return h > 0 ? Math.max(1, Math.ceil(reTW / ((h * m) / 7) - 1e-9)) : Infinity;
+  const ahead = evalsOf(s).reduce((a, t) => a + (t.by === 'self' && t.progress < 1 ? (1 - t.progress) * t.reTW : 0), 0);
+  const want = ((ahead + reTW) * 7) / m;
+  const got = safAllocation(s).got.evals ?? 0;
+  const h = (got + needRoom(s, 'evals', Math.max(0, want * RE_UNIT_HEADS - got))) / RE_UNIT_HEADS;
+  return h > 0 ? Math.max(1, Math.ceil((ahead + reTW) / ((h * m) / 7) - 1e-9)) : Infinity;
 }
 /** Days the framework's capability assessment adds to a release today (0 when it asks for none; readout, at most a year
  *  when no research engineer is free for evals). */
