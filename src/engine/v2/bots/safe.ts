@@ -51,7 +51,7 @@ export const safeBot: BotPolicy = {
     if (every(s, 30, 11)) {
       const iv = internalVersion(s);
       if (iv) for (const t of SAFE_RED_FLAGS) {
-        const b = iv.beliefs[t];
+        const b = s.player.safety.models[iv.id].beliefs[t];
         if (!b || b.est <= SAFE_FLAG_EST || b.clarity <= 0.3) continue;
         tryAct(s, api, 'safety.respond', { kind: 'patchSignal', versionId: iv.id, trait: t });
         tryAct(s, api, 'safety.respond', { kind: 'addMethod', versionId: iv.id, trait: t });

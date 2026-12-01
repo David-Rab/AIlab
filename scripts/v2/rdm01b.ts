@@ -7,6 +7,7 @@ import { runEvalSuite } from '../../src/engine/v2/models/benchmarks';
 import { measuredDomain } from '../../src/engine/v2/core/capScale';
 import type { DomainId, GameStateV2, ModelVersion } from '../../src/engine/v2/types';
 import { check, finish } from './lib';
+import { alignOf } from '../../src/engine/v2/safety/align';
 
 const DS: DomainId[] = ['MEDIA', 'PHYS'];
 const TRUE = { MEDIA: 4, PHYS: 3 } as Record<DomainId, number>;
@@ -17,7 +18,7 @@ function read(sand: number, n = 12) {
     const s: GameStateV2 = newGame(defaultSetupV2({ seed: 200 + i, world: 'tl-central', alignment: 'medium', tutorial: false }));
     const v = s.player.models.versions[0] as ModelVersion;
     for (const d of DS) v.domains[d] = TRUE[d];
-    v.traitsTrue.SAND = sand;
+    alignOf(s, v.id).traitsTrue.SAND = sand;
     // The set levels are not a new build (changedSinceSuite stays false), so the readings newGame already pooled for the old levels
     // would be averaged in: clear them, as a changed version's first suite does.
     v.evals.bench = {};

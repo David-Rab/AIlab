@@ -26,6 +26,7 @@ import { methodMult, usesMethod } from './methods';
 import { againstOf } from '../core/traitInputs';
 import { OMEGA_KIND, OMEGA_RL_EXP, INOC_MULT, aiDataShare, missedExploit, policyOf, deploymentS8, kappaSucc, referenceBaseShares, runOmega } from './traits';
 import { COT_S4, G_S5_0, K_GAO, K_S3, K_S5G, PREF_S1, RHO_REF, S5_AI, S5_LONG, S6_NARROW_HARMFUL, S7_BASE, S7_EVAL_ENV, S7_PER_BB, S9_PER_BB, LH_FULL, S8_FTE_REF, LH_ONSET, runTaskH, s9OfDetectors, hackShare, learnedHackingOf, optimisationPressure, prefShare, s7OfRl } from '../core/traitGraph';
+import { alignOf, aligned } from './align';
 
 export type FamilyId = (typeof RISK_FAMILIES)[number]['id'];
 /** Where a signal's direct edge lands: one of the four risk families, or awareness (situational awareness has no family). */
@@ -240,7 +241,7 @@ function believedCatchSucc(s: GameStateV2, v: ModelVersion, x: number, L: number
       const cov = t.coverage.SUCC ?? 0;
       if (cov > 0) items.push({ agenda: t.agenda, d: cov * strengthBelieved(s, t, x) });
     }
-    if (items.length) miss *= 1 - combineTools(items) * believedPenalty(s, v, 'SUCC', fam, L);
+    if (items.length) miss *= 1 - combineTools(items) * believedPenalty(s, aligned(s, v), 'SUCC', fam, L);
   }
   return clamp01((1 - miss) * (0.5 + 0.5 * fleetMonitor(s, v, 'SUCC', true)));
 }
@@ -273,7 +274,7 @@ export function successorPullView(s: GameStateV2): SuccessorPullView {
     const human = (labReviewOn(s) ? reviewCatch(s) : 0) * (1 - r) * gapFactor(oversightGap(tl, Lv, HUMAN_REVIEW_L).oom);
     const caught = clamp01(1 - (1 - mon) * (1 - human) * controlMiss);
     const oversight = clamp01(1 - (1 - block) * (1 - caught));
-    const b = v.beliefs.SUCC ?? { est: 0, sd: 0.35 };
+    const b = alignOf(s, v.id).beliefs.SUCC ?? { est: 0, sd: 0.35 };
     const kappa = kappaSucc(b.est);
     const kappaBand: [number, number] = [kappaSucc(b.est - 1.64 * b.sd), kappaSucc(b.est + 1.64 * b.sd)];
     const f = share * (1 - oversight);

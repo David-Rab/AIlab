@@ -46,6 +46,7 @@ import { safetyAgentVersion, safetyFleet } from './agents';
 import { spotCatch } from './workPackage';
 import { ACT_FOOTHOLD, backdoorReach, footholdFromAct, footholdsOf, lineageOf, sweepOnCaught } from './footholds';
 import type { Foothold } from '../types';
+import { alignOf } from './align';
 
 /** One covert act's terms for one model at one opportunity (tests; E11's danger view). Engine only. */
 export interface CovertTerms {
@@ -69,12 +70,12 @@ export interface CovertTerms {
 
 /** Disposition x of an act in model v (clamped weighted sum of its traits) and the trait
  *  that carries most of it. */
-export function covertDisposition(v: ModelVersion, def: CovertActDef): { x: number; apparent: TraitId } {
+export function covertDisposition(s: GameStateV2, v: ModelVersion, def: CovertActDef): { x: number; apparent: TraitId } {
   let x = 0;
   let apparent = Object.keys(def.traits)[0] as TraitId;
   let best = -1;
   for (const [t, w] of Object.entries(def.traits) as [TraitId, number][]) {
-    const c = w * v.traitsTrue[t];
+    const c = w * alignOf(s, v.id).traitsTrue[t];
     x += c;
     if (c > best) { best = c; apparent = t; }
   }
@@ -95,7 +96,7 @@ function internalContain(s: GameStateV2, v: ModelVersion): number {
  */
 export function itemTerms(s: GameStateV2, v: ModelVersion, act: CovertActId, share: number, hours: number, withCatch = true): CovertTerms {
   const def = COVERT_ACTS[act];
-  const { x, apparent } = covertDisposition(v, def);
+  const { x, apparent } = covertDisposition(s, v, def);
   const disposition = dispositionOf(x);
   const capability = actCapability(s.hidden.timeline, v.domains[def.domain], def);
   const af = autonomyOf(hours) * CHANNEL_AFFORD.internal;
@@ -125,7 +126,7 @@ export const oversightOpen = (s: GameStateV2, v: ModelVersion) => 1 - backdoorRe
  *  escape-like acts). */
 export function dayTerms(s: GameStateV2, v: ModelVersion, act: CovertActId, usage: number, withCatch = true): CovertTerms {
   const def = COVERT_ACTS[act];
-  const { x, apparent } = covertDisposition(v, def);
+  const { x, apparent } = covertDisposition(s, v, def);
   const disposition = dispositionOf(x);
   const capability = actCapability(s.hidden.timeline, v.domains[def.domain], def);
   const dep = s.player.deployments.find((d) => d.channel === 'internal' && d.status !== 'withdrawn');
@@ -218,7 +219,7 @@ const HIDE: readonly TraitId[] = TRAITS_V2.filter((t) => t.difficulty).map((t) =
 
 /** Share of model v's misaligned tendencies (by their level) that work covering `traits` would expose (0–1). `x` reads a
  *  trait level: the TRUE traits by default (engine), the lab's estimates for previews. */
-export function sabotageThreat(v: ModelVersion, traits: readonly TraitId[], x: (t: TraitId) => number = (t) => v.traitsTrue[t]): number {
+export function sabotageThreat(s: GameStateV2, v: ModelVersion, traits: readonly TraitId[], x: (t: TraitId) => number = (t) => alignOf(s, v.id).traitsTrue[t]): number {
   let tot = 0;
   let hit = 0;
   for (const t of HIDE) {
@@ -231,7 +232,7 @@ export function sabotageThreat(v: ModelVersion, traits: readonly TraitId[], x: (
 
 /** Threat of an agenda's work (its coverage) to the safety agents' model (TRUE traits; engine only). */
 export function lineThreat(s: GameStateV2, ag: AgendaId, v: ModelVersion | undefined = safetyAgentVersion(s, 'safetyRe')): number {
-  return v ? sabotageThreat(v, AGENDA_BY_ID[ag].coverage) : 0;
+  return v ? sabotageThreat(s, v, AGENDA_BY_ID[ag].coverage) : 0;
 }
 
 /** The safety agents' model and SAF_EXP horizon: the terms of sabotaging one safety work item of which AI does `share`
@@ -257,7 +258,7 @@ export function safetySandbag(s: GameStateV2, ag?: AgendaId): number {
   const v = safetyAgentVersion(s, 'safetyRe');
   if (!v) return 0;
   const def = COVERT_ACTS.SAFSAB;
-  const d = dispositionOf(covertDisposition(v, def).x);
+  const d = dispositionOf(covertDisposition(s, v, def).x);
   if (d <= 0) return 0;
   const threat = ag ? lineThreat(s, ag, v) : 1;
   if (threat <= 0) return 0;
@@ -420,7 +421,7 @@ export function believedSabotage(s: GameStateV2, share: number, threat = 1): num
   const v = safetyAgentVersion(s, 'safetyRe');
   if (!v || share <= 0) return 0;
   const def = COVERT_ACTS.SAFSAB;
-  const x = clamp01((v.beliefs.SAND?.est ?? 0) + (v.beliefs.SCHEME?.est ?? 0));
+  const x = clamp01((alignOf(s, v.id).beliefs.SAND?.est ?? 0) + (alignOf(s, v.id).beliefs.SCHEME?.est ?? 0));
   const af = autonomyOf(WORK_TYPES.SAF_EXP.H) * CHANNEL_AFFORD.internal;
   return clamp01(def.kappa * dispositionOf(x) * actCapability(s.hidden.timeline, v.evals.measuredL ?? 0, def) * (1 - def.alpha + def.alpha * af) * clamp01(share)) * clamp01(threat);
 }
@@ -431,7 +432,7 @@ export function believedSabotage(s: GameStateV2, share: number, threat = 1): num
 export function believedResultThreat(s: GameStateV2): number {
   const v = safetyAgentVersion(s, 'safetyRe');
   if (!v) return 0;
-  const est = (t: TraitId) => v.beliefs[t]?.est ?? 0;
+  const est = (t: TraitId) => alignOf(s, v.id).beliefs[t]?.est ?? 0;
   const ags = new Set<AgendaId>();
   for (const t of s.player.teams) {
     const ag = t.role === 'sci' && t.projectId ? (PROJECT_BY_ID[t.projectId]?.agenda as AgendaId | undefined) : undefined;
@@ -439,7 +440,7 @@ export function believedResultThreat(s: GameStateV2): number {
   }
   if (!ags.size) return 0;
   let sum = 0;
-  for (const ag of ags) sum += believedEfficacy(s, ag) * sabotageThreat(v, AGENDA_BY_ID[ag].coverage, est);
+  for (const ag of ags) sum += believedEfficacy(s, ag) * sabotageThreat(s, v, AGENDA_BY_ID[ag].coverage, est);
   return sum / ags.size;
 }
 
@@ -450,11 +451,11 @@ export function believedCaseThreat(s: GameStateV2, versionId: string, traits: re
   const v = safetyAgentVersion(s, 'safetyRe');
   const target = versionById(s, versionId);
   if (!v || !target || lineageOf(s, target) !== lineageOf(s, v)) return 0;
-  return sabotageThreat(v, traits, (t) => v.beliefs[t]?.est ?? 0);
+  return sabotageThreat(s, v, traits, (t) => alignOf(s, v.id).beliefs[t]?.est ?? 0);
 }
 
 /** SAFMECH: the TRUE threat of a case on `target` (its lineage) and `traits` to the safety model (engine only). */
 export function caseThreat(s: GameStateV2, target: ModelVersion, traits: readonly TraitId[]): number {
   const v = safetyAgentVersion(s, 'safetyRe');
-  return v && lineageOf(s, target) === lineageOf(s, v) ? sabotageThreat(v, traits) : 0;
+  return v && lineageOf(s, target) === lineageOf(s, v) ? sabotageThreat(s, v, traits) : 0;
 }

@@ -21,6 +21,7 @@ import { FAMILY_ICON } from '../icons';
 import { useSafetyPick } from './SafetyRisks';
 import { RangeVal, SfDrawer } from './safetyKit';
 import './safetyModel.css';
+import { aligned } from '../../../engine/v2/safety/align';
 
 const TAB = (tab: string) => ({ panel: 'safety', tab });
 /** Traits outside the four risk families (situational awareness and the protective traits). */
@@ -136,7 +137,7 @@ function TraitTable({ s, v, ev, onOpen, sel }: { s: GameStateV2; v: ModelVersion
 // ───────── In tests vs in real use ─────────
 
 function TestGapCard({ s, v }: { s: GameStateV2; v: ModelVersion }) {
-  const g = useMemo(() => testsVsUse(v), [v, store.version]);
+  const g = useMemo(() => testsVsUse(aligned(s, v)), [s, v, store.version]);
   const max = Math.min(1, Math.max(0.5, Math.ceil(Math.max(0, ...g.rows.map((r) => r.realHi)) * 10) / 10));
   const X = (x: number) => `${Math.min(100, (x / max) * 100)}%`;
   const ticks = Array.from({ length: Math.round(max * 10) + 1 }, (_, i) => i / 10).filter((_, i, a) => a.length <= 6 || i % 2 === 0);
@@ -261,7 +262,7 @@ function EvidenceBody({ s, v, t, e }: { s: GameStateV2; v: ModelVersion; t: Trai
         <div className="sfm-cap">How often each instrument would show it, if present</div>
         {inst.length ? <div className="sfm-ir">
           {inst.map((r) => {
-            const has = instrumentHasReading(v, t, s.player.safety.techniques[r.id] ?? { family: 'BB' });
+            const has = instrumentHasReading(s, v, t, s.player.safety.techniques[r.id] ?? { family: 'BB' });
             const one = r.pct > 0.005 ? Math.max(1, Math.round(1 / r.pct)) : 0;
             return (
               <Tip key={r.id} as="div" className="sfm-irr" content={() => <TipCard title={<Term id="technique">{r.name}</Term>} value={F.pct(r.pct)} rows={[

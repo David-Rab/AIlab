@@ -71,6 +71,7 @@ export const GLOSSARY: Record<string, Meaning> = {
   "player.safety.framework": { meaning: "Your Safety framework: capability thresholds, required safeguards and evidence, and the holds it currently applies. \"Safety framework\".", changedBy: "player edits; the daily framework check" },
   "player.safety.incidents": { meaning: "Safety incidents (misuse, misbehaviour) at your lab: severity, status, who knows.", changedBy: "the daily incident check; player responses" },
   "player.safety.investigations": { meaning: "Open cases where safety staff investigate a suspected model trait or an incident.", changedBy: "player action: investigate" },
+  "player.safety.models": { meaning: "Each of your model versions' alignment: its true traits, hidden masks and failure modes, and what you believe about them.", changedBy: "training runs finishing; safety evals, probes and investigations; the daily trait step" },
   "player.safety.monitorabilityCommitment": { meaning: "Switch: you pledged to keep the model's reasoning readable. \"Faithful-CoT pledge\".", changedBy: "player action: safety pledge" },
   "player.safety.useAllMethods": { meaning: "Switch: new run plans list every safety method you own. \"Use all known methods\".", changedBy: "player action: policy toggle" },
   "player.safety.validation": { meaning: "Safety-test validation jobs (checking a test works on a planted flaw) and the auto-validate policy.", changedBy: "player orders; policy on each new internal model" },

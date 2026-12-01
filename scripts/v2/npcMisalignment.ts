@@ -18,6 +18,7 @@ import { tierOfLevel } from '../../src/engine/v2/core/capScale';
 import { playerEnv, postHack, postSignals } from '../../src/engine/v2/safety/traits';
 import { basePrior, misalignment, stepTraits, zeroSignals, S5_AI, K_S5G, G_S5_0, RHO_REF } from '../../src/engine/v2/core/traitGraph';
 import type { GameStateV2, TraitVector } from '../../src/engine/v2/types';
+import { alignOf } from '../../src/engine/v2/safety/align';
 
 const arg = (k: string, d: string) => { const i = process.argv.indexOf(`--${k}`); return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : d; };
 const N = Number(arg('seeds', '12'));
@@ -112,7 +113,7 @@ check(med(builds) < 50, `curve build median ${med(builds).toFixed(1)} ms (< 50 m
 {
   const s = newGame(defaultSetupV2({ seed: 5, alignment: 'medium', world: 'tl-central' }));
   for (const b of s.player.models.bases) b.uModes = ['U03', 'U05', 'U06', 'U08', 'U22'];
-  for (const v of s.player.models.versions) v.uModes = ['U03', 'U05', 'U06', 'U08', 'U22'];
+  for (const v of s.player.models.versions) alignOf(s, v.id).uModes = ['U03', 'U05', 'U06', 'U08', 'U22'];
   let d = 0;
   for (const g of [gV0(s.hidden.timeline), gOfLevel(s.hidden.timeline, 12)]) {
     const a = referenceLineage(s.hidden, g, START_TOOL_MODS), b = probeLineage(s, g);

@@ -45,6 +45,7 @@ import { instrumentName, instruments } from './instruments';
 import { believedSpotCatch, spotCheckChosen, spotCheckFte } from './workPackage';
 import { safetyAgentVersion } from './agents';
 import { SUITE_ACTIONS, suiteWorkBlock } from '../models/suites';
+import { alignOf, alignOfMaybe, aligned } from './align';
 
 type P = Record<string, number | string | boolean>;
 type Preview = { costs: CostLine[]; gains: CostLine[]; exposure: CostLine[] };
@@ -58,7 +59,7 @@ const isTrait = (x: string | undefined): x is TraitId => !!x && (TRAIT_IDS as st
 function defaultTarget(s: GameStateV2): { versionId: string; trait: TraitId } | undefined {
   const v = internalVersion(s);
   if (!v) return undefined;
-  return { versionId: v.id, trait: responseTrait(v) };
+  return { versionId: v.id, trait: responseTrait(s, v) };
 }
 
 /** F6e / RF-S12: the case's believed reliability (caseReliability's rule at BELIEVED strength and penalty on the measured
@@ -71,7 +72,7 @@ function caseOutlook(s: GameStateV2, versionId: string, traits: TraitId[], tools
   const L = v.evals.measuredL ?? 0;
   const x = oomOfLevel(s.hidden.timeline, L);
   let g = 0;
-  for (const k of traits) g = Math.max(g, combineTools(tools.map((t) => ({ agenda: t.agenda, d: (t.coverage[k] ?? 0) * strengthBelieved(s, t, x) * believedPenalty(s, v, k, t.family, L) }))));
+  for (const k of traits) g = Math.max(g, combineTools(tools.map((t) => ({ agenda: t.agenda, d: (t.coverage[k] ?? 0) * strengthBelieved(s, t, x) * believedPenalty(s, aligned(s, v), k, t.family, L) }))));
   return { reliability: g, perDay };
 }
 
@@ -187,8 +188,8 @@ function respondPreview(s: GameStateV2, kind: ResponseKind, versionId: string | 
   if (kind === 'removeFoothold') return removalPreview(s, o.footholdId);
   const v = versionById(s, versionId) ?? internalVersion(s);
   const inc = incidentId ? s.player.safety.incidents.find((i) => i.id === incidentId) : undefined;
-  const trait = v ? responseTrait(v, inc, o.trait) : 'SCHEME';
-  const est = v?.beliefs[trait]?.est ?? 0;
+  const trait = v ? responseTrait(s, v, inc, o.trait) : 'SCHEME';
+  const est = alignOfMaybe(s, v?.id)?.beliefs[trait]?.est ?? 0;
   const none = (why: string): Preview => ({ costs: [{ currency: 'progress', amount: 0, target: why }], gains: [], exposure: [] });
   // SR-18: only the believed cause's responses apply (applyResponse refuses the others); safeguard off-switches always.
   if (v && !UNDO_RESPONSES.includes(kind)) {
@@ -292,7 +293,7 @@ function respondPreview(s: GameStateV2, kind: ResponseKind, versionId: string | 
       const na = Object.values(s.player.agents).filter((a) => a.versionId === v.id || a.monitorId === v.id).length;
       const Lv = measuredLOf(s, v).L;
       const Lp = measuredLOf(s, parent).L;
-      const pEst = parent.beliefs[trait]?.est ?? 0;
+      const pEst = alignOf(s, parent.id).beliefs[trait]?.est ?? 0;
       const stream = s.player.models.stream?.versionId === v.id ? '; its training stream stops' : '';
       const where = `${plural(nd, 'deployment')} and ${plural(na, 'agent lane')} move to ${parent.name}; ${v.name} is shelved${stream}`;
       const traitLine: CostLine = { currency: 'alignment', amount: est - pEst, unit: trait, target: `believed ${f2(est)} (${v.name}) → ${f2(pEst)} (${parent.name})` };

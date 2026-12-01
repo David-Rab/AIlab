@@ -9,8 +9,8 @@ import { DISTILL_TPP, REFERENCE_BASE, REFERENCE_POST, RL_BUDGET } from '../../..
 import { B0_DAY, B0_START_DAY, SHARE_REF, V0_DAY } from '../../../data/v2/calibration';
 import { kindOf, positionOf, startLagG } from '../../../data/v2/starts';
 import { TECHNIQUE_BY_ID } from '../../../data/v2/techniques';
-import { TRAIT_IDS, TRAIT_START } from '../../../data/v2/traits';
-import { Rng, clamp } from '../../rng';
+import { TRAIT_START } from '../../../data/v2/traits';
+import { Rng } from '../../rng';
 import { initialChina } from '../npc/china';
 import { FIN } from '../actors/rivals';
 import { initialNpcLab, castOf, postureOfKind } from '../npc/lab';
@@ -33,7 +33,7 @@ import { initialStacks, ownKnowhowOf } from '../models/stacks';
 import { fillRecipe } from '../models/runs';
 import { distillGap, flopOfDesign, rlFamiliesAvailable, fptOfDesign } from '../models/effective';
 import { rlWeights } from './traitInputs';
-import { distilledBeliefs, distilledStart } from '../safety/traits';
+import { distilledAlignment, startAlignment } from '../safety/traits';
 import { lineupSizes } from '../worldfx/serving';
 import { LINEUP } from '../../../data/v2/serving';
 import { PLAYER_ID } from '../models/labs';
@@ -52,7 +52,7 @@ import { drawLineageUModes } from '../safety/umodes';
 import { initSectorStart, initialWorld } from '../worldfx/sectors';
 import { initChatShare } from '../worldfx/mix';
 import type {
-  Deployment, DomainId, EvalRecord, GameStateV2, LabourState, ModelVersion, PlayerLab, SetupV2, TimelineWorld, ToolFamily, TraitBelief, TraitId, TrainingRun, VersionBuild, Star,
+  Deployment, DomainId, EvalRecord, GameStateV2, LabourState, ModelVersion, PlayerLab, SetupV2, TimelineWorld, TrainingRun, VersionBuild, Star,
 } from '../types';
 import { emptySeries, sampleSeries } from './record';
 import { seedStreams, stream } from './rng';
@@ -165,17 +165,11 @@ function buildPlayer(rng: Rng, s: Pick<GameStateV2, 'setup' | 'hidden'>, startDa
   const domains = domainsOf(w, G0, build);
   const lineage = 'L-player-1';
   const uModes = drawLineageUModes(rng, false);
-  const beliefs = {} as Record<TraitId, TraitBelief>;
-  const masks = {} as Record<TraitId, Partial<Record<ToolFamily, number>>>;
-  for (const t of TRAIT_IDS) {
-    const est = clamp(TRAIT_START[t] + rng.normal(0, 0.08), 0, 1);
-    beliefs[t] = { est, sd: 0.2, clarity: 1 - 0.2 / 0.35, lastObsDay: -20, evidence: [{ day: -20, source: 'start', reading: Math.round(est * 1000) / 1000, noise: 0.2 }] };
-    masks[t] = {};
-  }
+  const align0 = startAlignment(rng, uModes);
   const V0: ModelVersion = {
     id: 'V0', name: def.imported ? 'Open-weight import' : `${PLAYER_MODEL_FAMILY}-1.0`, baseId: 'B0', day: -20, variant: def.imported ? 'imported' : 'full', design: { ...REFERENCE_POST },
-    G: G0, Lg, domains, traitsTrue: { ...TRAIT_START }, masks, uModes, monitorability: 0.9, fpt: sm.fpt,
-    evals: startEvals(domains, -20), beliefs, status: 'deployed', flags: {}, build, appeal: 1,
+    G: G0, Lg, domains, monitorability: 0.9, fpt: sm.fpt,
+    evals: startEvals(domains, -20), status: 'deployed', flags: {}, build, appeal: 1,
   };
   applyFit(hidden.timeline, V0, () => 0, false); // RD-M01: the start scores are the original editions, survive not 'hard'
   // RD-P01b (DD-01): the start lineup is real models. V0's distilled students at the lineup sizes (data/v2/serving.ts
@@ -191,12 +185,10 @@ function buildPlayer(rng: Rng, s: Pick<GameStateV2, 'setup' | 'hidden'>, startDa
     const G = gOfBuild(b);
     const L = levelOfG(w, G);
     const ds = domainsOf(w, G, b);
-    const mk = {} as Record<TraitId, Partial<Record<ToolFamily, number>>>;
-    for (const t of TRAIT_IDS) mk[t] = { ...masks[t] };
     return {
       id: `V0-${i + 1}`, name: `${V0.name}-${START_MINI_NAMES[i] ?? `mini${i + 1}`}`, baseId: 'B0', parentVersionId: 'V0', day: -20, variant: 'mini', design: { ...REFERENCE_POST },
-      G, Lg: L, domains: ds, traitsTrue: distilledStart(V0.traitsTrue), masks: mk, uModes: [...uModes], monitorability: V0.monitorability, fpt: sm.fpt * r,
-      params: nS, evals: startEvals(ds, -20), beliefs: distilledBeliefs(beliefs), status: 'deployed', flags: {}, build: b, appeal: 1,
+      G, Lg: L, domains: ds, monitorability: V0.monitorability, fpt: sm.fpt * r,
+      params: nS, evals: startEvals(ds, -20), status: 'deployed', flags: {}, build: b, appeal: 1,
     };
   });
   for (const m of minis) applyFit(hidden.timeline, m, () => 0, false); // RD-M01: measured like V0, from its start scores
@@ -217,7 +209,7 @@ function buildPlayer(rng: Rng, s: Pick<GameStateV2, 'setup' | 'hidden'>, startDa
         ...def.products.map((x, i) => ({ ...dep(`D${i + 1}`, x.channel, x.servingShare, x.channel === 'api' ? 1 : 0), features: [...(x.features ?? [])] })),
         dep(`D${def.products.length + 1}`, 'internal', 0, 0),
       ];
-  const safety = initialSafetyDept(frameworkHighL(medianExpertLevel(hidden.timeline))); // CAL2-S decision 11
+  const safety = initialSafetyDept(frameworkHighL(medianExpertLevel(hidden.timeline)), { [V0.id]: align0, ...Object.fromEntries(minis.map((m) => [m.id, distilledAlignment(align0)])) }); // CAL2-S decision 11
   // Known safety ideas come with their tools (research/18 §5: probes, SAEs).
   for (const id of def.known) {
     const t = leader ? undefined : safety.techniques[id];

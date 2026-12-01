@@ -259,13 +259,13 @@ export function usesOf(s: GameStateV2, versionId: string): { model: AgentUse[]; 
 
 export type RiskBadge = 'low' | 'watch' | 'unseen';
 /** Risk badge per family from the model's trait beliefs (estimates, never truth). */
-export function riskBadges(v: ModelVersion | undefined): Record<(typeof RISK_FAMILIES)[number]['id'], { badge: RiskBadge; est: number; clarity: number }> {
+export function riskBadges(s: GameStateV2, v: ModelVersion | undefined): Record<(typeof RISK_FAMILIES)[number]['id'], { badge: RiskBadge; est: number; clarity: number }> {
   const out = {} as Record<(typeof RISK_FAMILIES)[number]['id'], { badge: RiskBadge; est: number; clarity: number }>;
   for (const f of RISK_FAMILIES) {
     let est = 0;
     let clar = 0;
     for (const t of f.traits) {
-      const b = v?.beliefs[t];
+      const b = (v ? s.player.safety.models[v.id] : undefined)?.beliefs[t];
       est = Math.max(est, b?.est ?? 0);
       clar += b?.clarity ?? 0;
     }

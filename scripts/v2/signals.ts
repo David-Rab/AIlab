@@ -19,6 +19,7 @@ import { basePrior, hackRates, OC_VIS, optimisationPressure, prefShare, RHO_REF,
 import { TRAIT_START } from '../../src/data/v2/traits';
 import type { BaseDesign, GameStateV2, ModelVersion, OwnedDataAsset, PostDesign, TrainingRun, TraitVector } from '../../src/engine/v2/types';
 import { check, finish } from './lib';
+import { alignOf } from '../../src/engine/v2/safety/align';
 
 const near = (a: number, b: number, tol: number) => Math.abs(a - b) <= tol;
 const proto = newGame(defaultSetupV2({ world: 'tl-central', alignment: 'medium', seed: 2027, tutorial: false }));
@@ -118,9 +119,10 @@ function distillTo(sameFamily: boolean, withTeacher = true): TraitVector {
   const v0 = s.player.models.versions[0];
   const teacher: ModelVersion = JSON.parse(JSON.stringify(v0));
   teacher.id = 'VT';
-  teacher.uModes = [];
-  teacher.traitsTrue.PERSONA = 0.8;
-  teacher.traitsTrue.AF = 0.8;
+  s.player.safety.models.VT = JSON.parse(JSON.stringify(s.player.safety.models[v0.id]));
+  alignOf(s, teacher.id).uModes = [];
+  alignOf(s, teacher.id).traitsTrue.PERSONA = 0.8;
+  alignOf(s, teacher.id).traitsTrue.AF = 0.8;
   if (!sameFamily) {
     const other = { ...JSON.parse(JSON.stringify(s.player.models.bases[0])), id: 'BX', lineage: 'L-other' };
     s.player.models.bases.push(other);
@@ -132,7 +134,7 @@ function distillTo(sameFamily: boolean, withTeacher = true): TraitVector {
   s.player.models.bases[0].uModes = [];
   const run = { id: 'RD', kind: 'distill', name: 'distill', startDay: 0, flopNeeded: 1, flopDone: 1, poolShare: 0.1, cashCost: 0, status: 'done', baseId: 'B0', ...(withTeacher ? { teacherVersionId: 'VT' } : {}) } as unknown as TrainingRun;
   applyRunToTraits(s, ctx, run, student);
-  return student.traitsTrue;
+  return alignOf(s, student.id).traitsTrue;
 }
 // Model v3 E19: a distilled student is a new network (no shared initialisation with the teacher or its base), so no
 // subliminal pull (Cloud et al. 2025: "we do not observe the effect when the teacher and student have different base
@@ -156,8 +158,9 @@ check(near(xSame.PERSONA, xCross.PERSONA, 2e-3) && near(xSame.AF, xCross.AF, 2e-
 {
   const sT = game();
   const vt: ModelVersion = { ...JSON.parse(JSON.stringify(sT.player.models.versions[0])), id: 'VT' };
-  vt.traitsTrue.PERSONA = 0.8;
-  vt.traitsTrue.AF = 0.8;
+  sT.player.safety.models.VT = JSON.parse(JSON.stringify(sT.player.safety.models.V0));
+  alignOf(sT, vt.id).traitsTrue.PERSONA = 0.8;
+  alignOf(sT, vt.id).traitsTrue.AF = 0.8;
   sT.player.models.versions.push(vt);
   const asset = sT.player.dataPortfolio.assets.find((a) => a.kind === 'synthetic') as OwnedDataAsset;
   asset.teacherId = 'VT';

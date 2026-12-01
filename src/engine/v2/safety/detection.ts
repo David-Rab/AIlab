@@ -15,6 +15,7 @@ import { believedMask, techniqueRole } from './techniques';
 import { reliability } from './instruments';
 import { noteReading } from './disagreement';
 import { hiddenUModes } from './umodes';
+import { alignOf, aligned, type AlignedVersion } from './align';
 import { cotResist } from '../core/traitInputs';
 import { fleetMonitor, internalFleets, routineMonitor } from '../departments/agents';
 import { productMonitor } from '../models/products';
@@ -90,7 +91,7 @@ export function eaSuppression(s: GameStateV2): number {
  *  WB  : (1 − mask_WB) · (1 − 0.5[U05]) · (1 − 0.6[U22])   (undiscovered)
  *  OR  : 1
  */
-export function familyPenalty(s: GameStateV2, v: ModelVersion, trait: TraitId, family: ToolFamily): number {
+export function familyPenalty(s: GameStateV2, v: AlignedVersion, trait: TraitId, family: ToolFamily): number {
   const mask = v.masks[trait]?.[family] ?? 0;
   const hidden = hiddenUModes(s, v);
   if (family === 'BB') {
@@ -123,7 +124,7 @@ export function familyPenalty(s: GameStateV2, v: ModelVersion, trait: TraitId, f
  *  factor on behavioural tests (believed EA, or `ea` = an already-suppressed override), `legible` = reasoning legibility
  *  on reasoning reading (CoT controllability at x, believed OBF or `obf`, known λ2 shift), `mask` = what the player's own
  *  training against the family hides. */
-export function believedPenaltyParts(s: GameStateV2, v: ModelVersion, trait: TraitId, family: ToolFamily, x: number, o: { ea?: number; obf?: number } = {}): { tests: number; legible: number; mask: number } {
+export function believedPenaltyParts(s: GameStateV2, v: AlignedVersion, trait: TraitId, family: ToolFamily, x: number, o: { ea?: number; obf?: number } = {}): { tests: number; legible: number; mask: number } {
   const pressured = v.design.cot === 'pressured';
   const mask = believedMask(s, family, pressured && (trait === 'RH' || trait === 'CONCEAL'));
   let tests = 1;
@@ -139,7 +140,7 @@ export function believedPenaltyParts(s: GameStateV2, v: ModelVersion, trait: Tra
 }
 
 /** BELIEVED family penalty (for U): believed EA, the player's own training-against history, known λ2 shift. */
-export function believedPenalty(s: GameStateV2, v: ModelVersion, trait: TraitId, family: ToolFamily, L: number): number {
+export function believedPenalty(s: GameStateV2, v: AlignedVersion, trait: TraitId, family: ToolFamily, L: number): number {
   const p = believedPenaltyParts(s, v, trait, family, oomOfLevel(s.hidden.timeline, L));
   return Math.max(0, p.tests * p.legible * (1 - p.mask));
 }
@@ -230,11 +231,12 @@ export function observe(s: GameStateV2, ctx: SystemCtx | { day: number; rng: Sys
 /** One reading. `kind` names the instrument use for the evidence entry (source "<kind>/<family>"). */
 export function observeVersion(s: GameStateV2, rng: RngLike, day: number, v: ModelVersion, trait: TraitId, family: ToolFamily, strength: number, sigmaMult = 1, kind = 'obs'): number {
   const sigma = (0.12 / Math.max(0.1, strength)) * sigmaMult;
-  const pen = familyPenalty(s, v, trait, family) * (1 - falseMask(s, trait, family));
-  const o = clamp(v.traitsTrue[trait] * pen + rng.normal(0, sigma), 0, 1); // a measured rate lies in [0, 1]
-  const prior: TraitBelief = v.beliefs[trait] ?? { est: 0.2, sd: SD_MAX, clarity: 0, evidence: [] };
+  const al = alignOf(s, v.id);
+  const pen = familyPenalty(s, aligned(s, v), trait, family) * (1 - falseMask(s, trait, family));
+  const o = clamp(al.traitsTrue[trait] * pen + rng.normal(0, sigma), 0, 1); // a measured rate lies in [0, 1]
+  const prior: TraitBelief = al.beliefs[trait] ?? { est: 0.2, sd: SD_MAX, clarity: 0, evidence: [] };
   noteReading(s, day, v, trait, family, kind, o, sigma, prior.evidence); // SR-10: disagreement with independent kinds
-  v.beliefs[trait] = updateBelief(prior, o, sigma, day, `${kind}/${family}`);
+  al.beliefs[trait] = updateBelief(prior, o, sigma, day, `${kind}/${family}`);
   return o;
 }
 
@@ -314,7 +316,7 @@ const STACK_FAMILIES: ToolFamily[] = ['BB', 'COT', 'WB', 'OR'];
  * families combined independently. M4: post-training removes a trait only as far as this stack (plus what training
  * itself elicits) can see it (§3.5.4 "what you can see you can fix"), so masks and decayed tools also cost removal.
  */
-export function stackDetectionMap(s: GameStateV2, v: ModelVersion, traits: readonly TraitId[]): Partial<Record<TraitId, number>> {
+export function stackDetectionMap(s: GameStateV2, v: AlignedVersion, traits: readonly TraitId[]): Partial<Record<TraitId, number>> {
   const X = versionOom(s, v);
   // One pass over the stack: each tool's true strength once (it depends on capability only), then per trait and family the
   // familyDetection combination of cov · strength, times the true family penalty.
@@ -346,7 +348,7 @@ export function stackDetectionMap(s: GameStateV2, v: ModelVersion, traits: reado
 /** SR-15: the BELIEVED counterpart of stackDetectionMap for the run plan's prediction (P6): each tool's believed strength
  *  at the measured capability, combined per family as stackDetectionMap does, times the family's believed penalty
  *  (believedPenaltyParts: believed EA, legibility, the player's own masks). Visible only. */
-export function believedStackDetectionMap(s: GameStateV2, v: ModelVersion, traits: readonly TraitId[]): Partial<Record<TraitId, number>> {
+export function believedStackDetectionMap(s: GameStateV2, v: AlignedVersion, traits: readonly TraitId[]): Partial<Record<TraitId, number>> {
   const X = measuredOom(s, v);
   const tools: { t: TechniqueState; str: number }[] = [];
   for (const t of Object.values(s.player.safety.techniques)) {
@@ -375,7 +377,7 @@ export function believedStackDetectionMap(s: GameStateV2, v: ModelVersion, trait
 }
 
 /** Probability that monitoring on a fleet catches an internal incident of `trait` (§3.5.10). Engine only. */
-export function monitoringCatch(s: GameStateV2, v: ModelVersion, trait: TraitId): number {
+export function monitoringCatch(s: GameStateV2, v: AlignedVersion, trait: TraitId): number {
   const X = versionOom(s, v);
   const cot = familyDetection(s, v, trait, 'COT', X) * familyPenalty(s, v, trait, 'COT');
   const wb = familyDetection(s, v, trait, 'WB', X) * familyPenalty(s, v, trait, 'WB');
@@ -390,7 +392,7 @@ export function monitoringCatch(s: GameStateV2, v: ModelVersion, trait: TraitId)
 // training (traits.ts applyStreamDay).
 
 /** Expected (noise-free) observation of a trait through a family — used by tests and the end screen. Engine only. */
-export function expectedObservation(s: GameStateV2, v: ModelVersion, trait: TraitId, family: ToolFamily): number {
+export function expectedObservation(s: GameStateV2, v: AlignedVersion, trait: TraitId, family: ToolFamily): number {
   return v.traitsTrue[trait] * familyPenalty(s, v, trait, family) * (1 - falseMask(s, trait, family));
 }
 

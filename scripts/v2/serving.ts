@@ -85,7 +85,7 @@ import { decodeUtilNow, decodeUtilOf, rlGOfBuild, serveFlopOomOf, serveNow, SERV
 import { serveTechMult } from '../../src/engine/v2/models/runs';
 import { agentFpt, agentFptEq, computeHoursPerWorkHour, lambdaOf } from '../../src/engine/v2/departments/workfit';
 import type { BuyerGroupId, Deployment, GameStateV2, ModelVersion, SectorId } from '../../src/engine/v2/types';
-import { FIXTURE_DIR, SMOKE, check, finish } from './lib';
+import { FIXTURE_DIR, SMOKE, check, finish, pushVersionCopy } from './lib';
 import { cheapestAt } from './cheapest';
 
 
@@ -112,7 +112,7 @@ const near = (a: number, b: number, rel = 1e-9) => Math.abs(a - b) <= rel * Math
 const fixture = (d: number) => deserialize(readFileSync(join(FIXTURE_DIR, `day${d}.json`), 'utf8'));
 function cloneVersion(s: GameStateV2, from: ModelVersion, id: string, over: Partial<ModelVersion>): ModelVersion {
   const v = { ...JSON.parse(JSON.stringify(from)), id, name: `${from.name}-${id}`, status: 'ready', ...over } as ModelVersion;
-  s.player.models.versions.push(v);
+  pushVersionCopy(s, v, from.id);
   return v;
 }
 

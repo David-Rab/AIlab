@@ -65,7 +65,7 @@ export function makeMixedBot(S: MixedBotSettings = DEFAULT_MIXED): BotPolicy {
         const iv = internalVersion(s);
         if (iv) {
           for (const t of S.redFlags) {
-            const b = iv.beliefs[t];
+            const b = s.player.safety.models[iv.id].beliefs[t];
             if (!b || b.est <= S.redFlagThresholds[0] || b.clarity <= S.redFlagThresholds[1]) continue;
             tryAct(s, api, 'safety.respond', { kind: 'patchSignal', versionId: iv.id, trait: t });
             tryAct(s, api, 'safety.respond', { kind: 'addMethod', versionId: iv.id, trait: t });

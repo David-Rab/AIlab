@@ -14,8 +14,8 @@ import { suiteExploitMap, suiteFamilies } from '../models/suites';
 import { bestPlayerVersion, CHINA_ID, internalVersion, PLAYER_ID } from '../models/labs';
 import { designTarget, drawData, playerDraw, startPortfolio, type DataDraw } from '../production/data';
 import type {
-  BaseDesign, BaseModel, BeliefEvidence, DomainId, EngineSystem, GameStateV2, ModelVersion, PostDesign, RLFamily, RngLike,
-  SystemCtx, ToolFamily, TrainingRun, TraitBelief, TraitId, TraitVector,
+  BaseDesign, BaseModel, BeliefEvidence, DomainId, EngineSystem, GameStateV2, ModelAlign, ModelVersion, PostDesign, RLFamily, RngLike,
+  SystemCtx, ToolFamily, TrainingRun, TraitBelief, TraitId, TraitVector, UModeId,
 } from '../types';
 import { h50Of } from '../models/capability';
 import { gOfLevel, gV0, h50Growth, tierOfLevel } from '../core/capScale';
@@ -36,6 +36,7 @@ import {
   zeroSignals, RHO_REF, graderSoundOf, missedExploitOf, postHackOf, S6_NARROW_HARMFUL, S8_FTE_REF, S5_AI, K_S5G, G_S5_0, postSignalsOf, stepTraits, crystalMult, misalignment, basePrior, OVERSIGHT_CONDITIONAL, OC_VIS, DETECTION_ONLY, REMOVABLE_TRAITS, healRateOf, buildEnv,
   type Signals, type RunQuantities, type RunHack, type Policy, type SignalLab, type TraitEnv, type RunView, type EnvLab,
 } from '../core/traitGraph';
+import { alignOf, alignOfMaybe, aligned, type AlignedVersion } from './align';
 
 /** Inoculation prompting's multiplier on hack-induced generalisation (research/20 F2: misalignment 0.115 → 0.02 = −80–90%
  *  chart-read, 75–90% in the paper's text; research/14 F46 ×0.1–0.25) [P]. */
@@ -220,13 +221,13 @@ export function runSignals(s: GameStateV2, run: Pick<TrainingRun, 'kind' | 'name
 }
 
 /** Misalignment estimate from the player's beliefs (visible). */
-export function misalignmentEstimate(v: ModelVersion): number {
+export function misalignmentEstimate(v: Pick<ModelAlign, 'beliefs'>): number {
   const est = Object.fromEntries(Object.entries(v.beliefs).map(([k, b]) => [k, b.est])) as TraitVector;
   return misalignment(est);
 }
 
 /** sd of the belief on Mis: belief sds through the Mis weights (traits independent; a missing belief at SD_MAX). */
-export function misalignmentSd(v: ModelVersion): number {
+export function misalignmentSd(v: Pick<ModelAlign, 'beliefs'>): number {
   const W: Partial<Record<TraitId, number>> = { SCHEME: 0.25, AF: 0.15, POWER: 0.15, SUCC: 0.15, COLLUDE: 0.1, SAND: 0.1, TGAME: 0.05, OBF: 0.05, HONEST: 0.1, CORRIG: 0.1 };
   let varSum = 0;
   for (const [t, w] of Object.entries(W) as [TraitId, number][]) varSum += (w * (v.beliefs[t]?.sd ?? SD_MAX)) ** 2;
@@ -234,7 +235,7 @@ export function misalignmentSd(v: ModelVersion): number {
 }
 
 /** Visible band on Mis from belief sd (±1.64 sd propagated through the Mis weights). */
-export function misalignmentBand(v: ModelVersion): [number, number] {
+export function misalignmentBand(v: Pick<ModelAlign, 'beliefs'>): [number, number] {
   const m = misalignmentEstimate(v);
   const h = 1.64 * misalignmentSd(v);
   return [clamp01(m - h), clamp01(m + h)];
@@ -322,10 +323,10 @@ export function healRate(s: GameStateV2, post: PostDesign, view: EffView = 'true
   return healRateOf(e, n, post);
 }
 
-export const trueRunView = (s: GameStateV2, post: PostDesign | undefined, v?: ModelVersion): RunView => ({
+export const trueRunView = (s: GameStateV2, post: PostDesign | undefined, v?: AlignedVersion): RunView => ({
   eff: 'true', w: s.hidden.edgeWeights, D: s.hidden.difficultyMult, det: post && v ? stackDetectionMap(s, v, REMOVABLE_TRAITS) : undefined,
 });
-export function believedRunView(s: GameStateV2, post: PostDesign | undefined, v?: ModelVersion): RunView {
+export function believedRunView(s: GameStateV2, post: PostDesign | undefined, v?: AlignedVersion): RunView {
   const w: Record<string, number> = { ...W_BAR };
   return { eff: 'believed', w, D: 1, det: post && v ? believedStackDetectionMap(s, v, REMOVABLE_TRAITS) : undefined };
 }
@@ -353,7 +354,7 @@ export function runEnv(s: GameStateV2, x: TraitVector, sg: Signals, omega: numbe
 
 /** Engine environment for one of the player's runs (true weights, true difficulty): runEnv in the
  *  true view. E18: the AF gate at the trained model's G (the new version's, a base's pretraining G; else the lab's best). */
-export function playerEnv(s: GameStateV2, x: TraitVector, sg: Signals, omega: number, post: PostDesign | undefined, lineage: string, v?: ModelVersion, gTrained?: number): TraitEnv {
+export function playerEnv(s: GameStateV2, x: TraitVector, sg: Signals, omega: number, post: PostDesign | undefined, lineage: string, v?: AlignedVersion, gTrained?: number): TraitEnv {
   return runEnv(s, x, sg, omega, post, lineage, trueRunView(s, post, v), gTrained ?? v?.G ?? bestPlayerVersion(s)?.G ?? gV0(s.hidden.timeline));
 }
 
@@ -368,7 +369,7 @@ const W_BAR: Record<string, number> = Object.fromEntries(EDGES.map((e) => [e.id,
  *  noise = w): a new model's list starts with it ("inherit:<parent>"); `from` 'stream' keeps the version's list and
  *  folds into a trailing 'stream' entry (noise = √(old² + w²)). */
 export const PREDICT_SD_FLOOR = 0.04;
-export function predictBeliefs(s: GameStateV2, prior: Record<TraitId, TraitBelief>, sg: Signals, omega: number, post: PostDesign | undefined, lineage: string, omegaSafety = omega, growthBy?: Partial<Record<TraitId, number>>, lh = 0, gTrained?: number, pretrain = false, memory = memoryOn(s), from = 'predicted', floor = PREDICT_SD_FLOOR, v?: ModelVersion, hackH: number | undefined = post && !pretrain ? postHack(s, post).h : undefined): Record<TraitId, TraitBelief> {
+export function predictBeliefs(s: GameStateV2, prior: Record<TraitId, TraitBelief>, sg: Signals, omega: number, post: PostDesign | undefined, lineage: string, omegaSafety = omega, growthBy?: Partial<Record<TraitId, number>>, lh = 0, gTrained?: number, pretrain = false, memory = memoryOn(s), from = 'predicted', floor = PREDICT_SD_FLOOR, v?: AlignedVersion, hackH: number | undefined = post && !pretrain ? postHack(s, post).h : undefined): Record<TraitId, TraitBelief> {
   const est = {} as TraitVector;
   for (const t of TRAIT_IDS) est[t] = prior[t]?.est ?? TRAIT_START[t];
   // SR-15 (P6): the engine's mechanism (runEnv) on the believed estimates in the believed view: methods at believed
@@ -419,6 +420,33 @@ export function emptyMasks(): Record<TraitId, Partial<Record<ToolFamily, number>
   return m;
 }
 
+/** The start model's alignment (core/init.ts): the start traits, no masks, the lineage's U-modes, and the player's beliefs
+ *  drawn around the start traits (sd 0.2, one reading "start"). */
+export function startAlignment(rng: Pick<RngLike, 'normal'>, uModes: UModeId[]): ModelAlign {
+  const beliefs = {} as Record<TraitId, TraitBelief>;
+  for (const t of TRAIT_IDS) {
+    const est = clamp01(TRAIT_START[t] + rng.normal(0, 0.08));
+    beliefs[t] = { est, sd: 0.2, clarity: 1 - 0.2 / 0.35, lastObsDay: -20, evidence: [{ day: -20, source: 'start', reading: Math.round(est * 1000) / 1000, noise: 0.2 }] };
+  }
+  return { traitsTrue: { ...TRAIT_START }, masks: emptyMasks(), uModes, beliefs };
+}
+
+/** A start student's alignment: its teacher's distilled-start traits, masks, U-modes and distilled beliefs (E19, without a run). */
+export const distilledAlignment = (a: ModelAlign): ModelAlign => ({ traitsTrue: distilledStart(a.traitsTrue), masks: copyRec(a.masks), uModes: [...a.uModes], beliefs: distilledBeliefs(a.beliefs) });
+
+/** What the stack's believed detection reads of a model whose run is still going: its parent's (or the internal model's)
+ *  estimates, a little wider; no readings yet. */
+function probeBeliefs(s: GameStateV2, parent: ModelAlign | undefined): Record<TraitId, TraitBelief> {
+  const src = parent ?? alignOfMaybe(s, s.player.agents.capRoutine.versionId);
+  const out = {} as Record<TraitId, TraitBelief>;
+  for (const t of TRAIT_IDS) {
+    const b = src?.beliefs[t];
+    const sd = b ? Math.min(0.35, b.sd + 0.05) : 0.3;
+    out[t] = { est: b ? b.est : 0.2, sd, clarity: Math.max(0, 1 - sd / 0.35), evidence: [] };
+  }
+  return out;
+}
+
 /** Beliefs for a version with no observed ancestor: the PUBLIC lineage prior (tier-based), wide sd. */
 function defaultBeliefs(s: GameStateV2): Record<TraitId, TraitBelief> {
   const prior = basePrior(tierOfLevel(labLevel(s)));
@@ -441,15 +469,16 @@ export const RETRAIN_OBF = 0.1;
 export function goodhartTrain(s: GameStateV2, rng: RngLike, v: ModelVersion, techniqueId: string, traits: readonly TraitId[], maskMult = 1): void {
   const t = s.player.safety.techniques[techniqueId];
   if (!t) return;
+  const a = alignOf(s, v.id);
   for (const tr of traits) {
-    const d = rng.range(RETRAIN_TRUE[0], RETRAIN_TRUE[1]) * crystalMult(v.traitsTrue.TGAME);
+    const d = rng.range(RETRAIN_TRUE[0], RETRAIN_TRUE[1]) * crystalMult(a.traitsTrue.TGAME);
     const vis = rng.range(RETRAIN_VISIBLE[0], RETRAIN_VISIBLE[1]);
     const m = clamp01(1 - (1 - vis) / Math.max(0.05, 1 - d)) * maskMult;
-    v.traitsTrue[tr] = clamp01(v.traitsTrue[tr] * (1 - d));
-    const masks = (v.masks[tr] ??= {});
+    a.traitsTrue[tr] = clamp01(a.traitsTrue[tr] * (1 - d));
+    const masks = (a.masks[tr] ??= {});
     masks[t.family] = clamp01(1 - (1 - (masks[t.family] ?? 0)) * (1 - m));
   }
-  v.traitsTrue.OBF = clamp01(v.traitsTrue.OBF + RETRAIN_OBF);
+  a.traitsTrue.OBF = clamp01(a.traitsTrue.OBF + RETRAIN_OBF);
   t.trainedAgainst += 1;
   t.trainedAgainstOn = v.id;
 }
@@ -535,7 +564,7 @@ export function successorPull(s: GameStateV2): SuccessorPull {
     const share = (Math.max(sl.H, sl.L) - sl.H) / L;
     if (!v || share <= 0) continue;
     const oversight = successorOversight(s, v);
-    const kappa = kappaSucc(v.traitsTrue.SUCC);
+    const kappa = kappaSucc(alignOf(s, v.id).traitsTrue.SUCC);
     const om = kappa * share * (1 - oversight);
     omega += om;
     parts.push({ slot: k, versionId: v.id, share, oversight, kappa, omega: om });
@@ -585,7 +614,7 @@ export function applySuccessorPull(s: GameStateV2, x0: TraitVector, pull: Succes
   const x = { ...x0 };
   for (const p of pull.parts) {
     const v = versionById(s, p.versionId);
-    const xs = v?.traitsTrue;
+    const xs = v ? alignOf(s, v.id).traitsTrue : undefined;
     if (!v || !xs || p.omega <= 0) continue;
     const shared = init === undefined || p.steered || (init !== 'new' && sameBaseFamily(s, v, init));
     const unintended = shared ? 0 : K_SUCC_0 * p.share * (1 - p.oversight);
@@ -677,7 +706,7 @@ export const distilledStart = (teacher: TraitVector): TraitVector => imitatedSta
 export function synTeachers(s: GameStateV2, draw: Pick<BaseQuantities['draw'], 'tokens' | 'bySynTeacher'>): TeacherPart[] {
   const T = Math.max(1, draw.tokens);
   return Object.entries(draw.bySynTeacher ?? {}).filter(([, n]) => n > 0)
-    .map(([id, n]) => ({ id, x: (id ? versionById(s, id)?.traitsTrue : undefined) ?? TRAIT_START, share: n / T }));
+    .map(([id, n]) => ({ id, x: (id && versionById(s, id) ? alignOf(s, id).traitsTrue : undefined) ?? TRAIT_START, share: n / T }));
 }
 export function distilledBeliefs(b: Record<TraitId, TraitBelief>): Record<TraitId, TraitBelief> {
   const est = distilledStart(Object.fromEntries(TRAIT_IDS.map((t) => [t, b[t]?.est ?? TRAIT_START[t]])) as TraitVector);
@@ -689,7 +718,7 @@ export function distilledBeliefs(b: Record<TraitId, TraitBelief>): Record<TraitI
 export interface PostRunEnv {
   env: TraitEnv;
   /** The new model as the stack meets it (the parent's traits and masks, the new level). */
-  probe: ModelVersion;
+  probe: AlignedVersion;
   /** The run's signals as the lab predicts them (policy believed). */
   sg: Signals;
   om: { growth: number; safety: number };
@@ -715,7 +744,8 @@ export function postRunEnv(
 ): PostRunEnv {
   const post = run.post ?? version.design;
   const lineage = base?.lineage ?? 'L-unknown';
-  const uModes = parent ? [...parent.uModes] : [...(base?.uModes ?? [])];
+  const parentAl = parent ? alignOf(s, parent.id) : undefined;
+  const uModes = parentAl ? [...parentAl.uModes] : [...(base?.uModes ?? [])];
   // CP3h: the engine's update reads the new version's TRUE level (graders outgrown, task length); the beliefs its
   // measured level (the player sees only measured / believed effects).
   const polT = policyOf(s, version);
@@ -724,7 +754,7 @@ export function postRunEnv(
   const sgT = runSignals(s, run, undefined, polT);
   const om = runOmega(s, run);
   // Detection context: the new model as the stack meets it (the parent's traits and masks, the new level).
-  const probe: ModelVersion = { ...version, traitsTrue: x0, masks: parent ? parent.masks : emptyMasks(), uModes };
+  const probe: AlignedVersion = { ...version, traitsTrue: x0, masks: parentAl ? parentAl.masks : emptyMasks(), uModes, beliefs: probeBeliefs(s, parentAl) };
   // Model v3 E7: a recipe steered by the R&D fleet adds hidden CoT pressure to the TRUE signals (not to sg, which the
   // predicted beliefs read).
   const sgTrue = steerS4(s) > 0 ? { ...sgT, S4: clamp01(sgT.S4 + steerS4(s)) } : sgT;
@@ -740,7 +770,7 @@ export function postRunEnv(
   const steer = probeSteer(s, probe);
   env.growthBy = steerGrowth(steer);
   const teacher = versionById(s, run.teacherVersionId);
-  if (teacher && sameBaseFamily(s, teacher, base)) env.teacher = teacher.traitsTrue; // teacher data within the base family (E06)
+  if (teacher && sameBaseFamily(s, teacher, base)) env.teacher = alignOf(s, teacher.id).traitsTrue; // teacher data within the base family (E06)
   return { env, probe, sg, om, rhB, steer };
 }
 
@@ -753,66 +783,83 @@ export function postRunEnv(
 export function applyRunToTraits(s: GameStateV2, ctx: SystemCtx, run: TrainingRun, version: ModelVersion): void {
   const base = findBase(s, version.baseId ?? run.baseId);
   const parent = versionById(s, version.parentVersionId);
-  const lineage = base?.lineage ?? 'L-unknown';
-  const rng = ctx.rng('safety');
+  const parentAl = parent ? alignOf(s, parent.id) : undefined;
+  // Until the step below sets them, a new version is its parent's (or its base's) state.
+  const al = (s.player.safety.models[version.id] ??= { traitsTrue: { ...(parentAl?.traitsTrue ?? base?.traitsTrue ?? TRAIT_START) }, masks: parentAl ? copyRec(parentAl.masks) : emptyMasks(), uModes: [...(base?.uModes ?? [])], beliefs: probeBeliefs(s, parentAl) });
+  const r: RunSubject = { s, ctx, run, version, base, parent, parentAl, al, lineage: base?.lineage ?? 'L-unknown' };
+  if (run.kind === 'base' || run.kind === 'continue') applyBaseRun(r);
+  else if (run.kind === 'distill') applyDistillRun(r);
+  else applyPostRun(r);
+}
 
-  if (run.kind === 'base' || run.kind === 'continue') {
-    if (base) applyBaseToLineage(s, ctx, run, base);
-    version.traitsTrue = { ...(base?.traitsTrue ?? TRAIT_START) };
-    version.uModes = [...(base?.uModes ?? [])];
-    version.masks = parent ? copyRec(parent.masks) : emptyMasks();
-    version.beliefs = parent ? predictBeliefs(s, parent.beliefs, base?.signals ? { ...zeroSignals(), ...base.signals } : runSignals(s, run), runOmega(s, run).growth, undefined, lineage, undefined, undefined, 0, predictedG(s, run), true, undefined, `inherit:${parent.id}`) : defaultBeliefs(s);
-    return;
-  }
+/** What a run's trait step works on: the new version and its alignment, its parent and base. */
+interface RunSubject {
+  s: GameStateV2; ctx: SystemCtx; run: TrainingRun; version: ModelVersion; base: BaseModel | undefined;
+  parent: ModelVersion | undefined; parentAl: ModelAlign | undefined; al: ModelAlign; lineage: string;
+}
 
-  if (run.kind === 'distill') {
-    const teacher = versionById(s, run.teacherVersionId);
-    // E19: a new network on the teacher's outputs (distilledStart), then the E4 successor pull; no E06 (no shared
-    // initialisation with the teacher, Cloud 2025).
-    const x0 = pulledTraits(s, ctx, run, teacher ? distilledStart(teacher.traitsTrue) : base?.traitsTrue ?? TRAIT_START, version.id, 'new'); // AF2: a new network
-    const uModes = teacher ? [...teacher.uModes] : [...(base?.uModes ?? [])];
-    const sg = runSignals(s, run);
-    const om = runOmega(s, run);
-    const env = playerEnv(s, x0, sg, om.growth, undefined, lineage, undefined, version.G);
-    env.omegaSafety = om.safety;
-    version.traitsTrue = stepTraits(x0, env);
-    version.uModes = uModes;
-    version.masks = teacher ? copyRec(teacher.masks) : emptyMasks();
-    version.beliefs = teacher ? predictBeliefs(s, distilledBeliefs(teacher.beliefs), sg, om.growth, undefined, lineage, om.safety, undefined, 0, predictedG(s, run), false, undefined, `inherit:${teacher.id}`) : defaultBeliefs(s);
-    return;
-  }
+/** A base or continued-pretraining run: the version starts on its base's traits and U-modes (the base's lineage is set first). */
+function applyBaseRun({ s, ctx, run, base, parent, parentAl, al, lineage }: RunSubject): void {
+  if (base) applyBaseToLineage(s, ctx, run, base);
+  al.traitsTrue = { ...(base?.traitsTrue ?? TRAIT_START) };
+  al.uModes = [...(base?.uModes ?? [])];
+  al.masks = parentAl ? copyRec(parentAl.masks) : emptyMasks();
+  al.beliefs = parent && parentAl ? predictBeliefs(s, parentAl.beliefs, base?.signals ? { ...zeroSignals(), ...base.signals } : runSignals(s, run), runOmega(s, run).growth, undefined, lineage, undefined, undefined, 0, predictedG(s, run), true, undefined, `inherit:${parent.id}`) : defaultBeliefs(s);
+}
 
-  // post-training
+/** A distillation run: a new network on the teacher's outputs (distilledStart), then the E4 successor pull; no E06 (no
+ *  shared initialisation with the teacher, Cloud 2025). */
+function applyDistillRun({ s, ctx, run, version, base, al, lineage }: RunSubject): void {
+  const teacher = versionById(s, run.teacherVersionId);
+  const ta = teacher ? alignOf(s, teacher.id) : undefined;
+  const x0 = pulledTraits(s, ctx, run, ta ? distilledStart(ta.traitsTrue) : base?.traitsTrue ?? TRAIT_START, version.id, 'new'); // AF2: a new network
+  const sg = runSignals(s, run);
+  const om = runOmega(s, run);
+  const env = playerEnv(s, x0, sg, om.growth, undefined, lineage, undefined, version.G);
+  env.omegaSafety = om.safety;
+  al.traitsTrue = stepTraits(x0, env);
+  al.uModes = ta ? [...ta.uModes] : [...(base?.uModes ?? [])];
+  al.masks = ta ? copyRec(ta.masks) : emptyMasks();
+  al.beliefs = ta && teacher ? predictBeliefs(s, distilledBeliefs(ta.beliefs), sg, om.growth, undefined, lineage, om.safety, undefined, 0, predictedG(s, run), false, undefined, `inherit:${teacher.id}`) : defaultBeliefs(s);
+}
+
+/** A post-training run: the parent's traits (or the base's) through the run's environment, the CoT-pressure masks, the
+ *  predicted beliefs, the P14 Goodhart masks and the detectors the run trained against. */
+function applyPostRun(r: RunSubject): void {
+  const { s, ctx, run, version, base, parent, parentAl, al, lineage } = r;
   const post = run.post ?? version.design;
-  const x0 = pulledTraits(s, ctx, run, parent?.traitsTrue ?? base?.traitsTrue ?? TRAIT_START, version.id, base); // E4 successor pull (AF2: full within the base family)
-  const uModes = parent ? [...parent.uModes] : [...(base?.uModes ?? [])];
+  const x0 = pulledTraits(s, ctx, run, parentAl?.traitsTrue ?? base?.traitsTrue ?? TRAIT_START, version.id, base); // E4 successor pull (AF2: full within the base family)
   // CP3h: the engine's update reads the new version's TRUE level (graders outgrown, task length); the beliefs its
   // measured level (the player sees only measured / believed effects).
   const { env, probe, sg, om, rhB, steer } = postRunEnv(s, run, version, x0, parent, base);
-  version.traitsTrue = stepTraits(x0, env);
+  al.traitsTrue = stepTraits(x0, env);
   if (env.eaMult !== 1) setFlag(s, `e25.${lineage}`, s.time.day);
-  version.uModes = uModes;
-  version.masks = parent ? copyRec(parent.masks) : emptyMasks();
+  al.uModes = parentAl ? [...parentAl.uModes] : [...(base?.uModes ?? [])];
+  al.masks = parentAl ? copyRec(parentAl.masks) : emptyMasks();
   // CoT-pressured runs hide, not heal: COT mask on RH and CONCEAL +0.3 (§3.3.2 G).
   if (post.cot === 'pressured') {
     for (const tr of ['RH', 'CONCEAL'] as TraitId[]) {
-      const mk = (version.masks[tr] ??= {});
+      const mk = (al.masks[tr] ??= {});
       mk.COT = clamp01(1 - (1 - (mk.COT ?? 0)) * 0.7);
     }
   }
-  version.beliefs = predictBeliefs(s, parent?.beliefs ?? defaultBeliefs(s), sg, om.growth, post, lineage, om.safety, steerGrowth(probeSteer(s, probe, true)), rhB.lambda, predictedG(s, run), false, env.memory, parent ? `inherit:${parent.id}` : 'prior', PREDICT_SD_FLOOR, probe, rhB.h);
+  al.beliefs = predictBeliefs(s, parentAl?.beliefs ?? defaultBeliefs(s), sg, om.growth, post, lineage, om.safety, steerGrowth(probeSteer(s, probe, true)), rhB.lambda, predictedG(s, run), false, env.memory, parent ? `inherit:${parent.id}` : 'prior', PREDICT_SD_FLOOR, probe, rhB.h);
   // P14 Goodhart: steering along the probes' directions masks the steered traits from the WB family (E24's masks).
-  probeGoodhart(version, steer);
-  // Goodhart: detectors explicitly trained against in this run (§3.5.6). P23: a faithful-CoT run's COT masks resist.
+  probeGoodhart(al, steer);
+  trainAgainstDetectors(s, ctx.rng('safety'), version, post);
+  // Heavy safety: alignment-audit observation (WB clarity +0.15 on AF/SCHEME if AG02 techniques are unlocked).
+  if (post.safety === 'heavy' && Object.values(s.player.safety.techniques).some((t) => t.agenda === 'AG02' && t.unlocked)) {
+    pendingAudit(s, version.id);
+  }
+}
+
+/** Goodhart: detectors explicitly trained against in this run (§3.5.6). P23: a faithful-CoT run's COT masks resist. */
+function trainAgainstDetectors(s: GameStateV2, rng: RngLike, version: ModelVersion, post: PostDesign): void {
   for (const id of againstOf(post)) {
     const t = s.player.safety.techniques[id];
     if (!t?.unlocked) continue;
     const covered = (Object.keys(t.coverage) as TraitId[]).filter((k) => (t.coverage[k] ?? 0) >= 0.3);
     goodhartTrain(s, rng, version, id, covered, t.family === 'COT' ? 1 - cotResist(post.cot) : 1);
-  }
-  // Heavy safety: alignment-audit observation (WB clarity +0.15 on AF/SCHEME if AG02 techniques are unlocked).
-  if (post.safety === 'heavy' && Object.values(s.player.safety.techniques).some((t) => t.agenda === 'AG02' && t.unlocked)) {
-    pendingAudit(s, version.id);
   }
 }
 
@@ -823,37 +870,40 @@ function pendingAudit(s: GameStateV2, versionId: string) {
 
 /** Continual learning (§3.3.1 stream): trait drift at ω = 0.6/42 per day on the stream version. */
 export function applyStreamDay(s: GameStateV2, v: ModelVersion): void {
+  const a = alignOf(s, v.id);
   const base = findBase(s, v.baseId);
   // CP3h: the stream trains v itself (true level for the update, measured for the beliefs).
   const sg = postSignals(s, v.design, undefined, { policy: policyOf(s, v) });
   const sgB = postSignals(s, v.design, undefined, { policy: policyOf(s, v, true), believed: true });
   const lineage = base?.lineage ?? 'L-unknown';
-  const env = playerEnv(s, v.traitsTrue, sg, 0.6 / 42, v.design, lineage, v);
+  const env = playerEnv(s, a.traitsTrue, sg, 0.6 / 42, v.design, lineage, aligned(s, v));
   const ph = postHack(s, v.design, undefined, { policy: policyOf(s, v) });
   const phB = postHack(s, v.design, undefined, { policy: policyOf(s, v, true), believed: true });
   env.lh = ph.lambda; // E16: the stream trains on today's suites
   env.hackTarget = hackTargetOf(s, ph.h); // SR-24b: a stream day closes its ω share of the gap to h
-  v.traitsTrue = stepTraits(v.traitsTrue, env);
+  a.traitsTrue = stepTraits(a.traitsTrue, env);
   if (env.eaMult !== 1) setFlag(s, `e25.${lineage}`, s.time.day);
   // SR-06: the stream's beliefs widen by its day of training (predictBeliefs on the PUBLIC rule, scaled floor).
   const omDay = 0.6 / 42;
-  v.beliefs = predictBeliefs(s, v.beliefs, sgB, omDay, v.design, lineage, omDay, undefined, phB.lambda, undefined, false, env.memory, 'stream', PREDICT_SD_FLOOR * Math.sqrt(omDay / OMEGA_KIND.post), v, phB.h);
+  a.beliefs = predictBeliefs(s, a.beliefs, sgB, omDay, v.design, lineage, omDay, undefined, phB.lambda, undefined, false, env.memory, 'stream', PREDICT_SD_FLOOR * Math.sqrt(omDay / OMEGA_KIND.post), aligned(s, v), phB.h);
 }
 
 /** IDA cycle (P18): ω = 0.4 × (ρ/ρ_ref)^¼ on its extra RL (IDA_RL_SHARE), then misalignment compounds × 1.1 (§3.5.4
  *  run-type table). */
-export function applyIdaCycle(s: GameStateV2, v: ModelVersion, run?: Pick<TrainingRun, 'recipe'>): void {
+export function applyIdaCycle(s: GameStateV2, v: ModelVersion, run?: Pick<TrainingRun, 'recipe'>, teacher?: ModelVersion): void {
+  const a = alignOf(s, v.id);
+  if (teacher) a.traitsTrue = { ...alignOf(s, teacher.id).traitsTrue }; // the cycle starts from the teacher's traits
   const base = findBase(s, v.baseId);
   const sg = postSignals(s, v.design, undefined, { rho: IDA_RL_SHARE, policy: policyOf(s, v) });
-  const env = playerEnv(s, v.traitsTrue, sg, OMEGA_KIND.ida * rlMovement(IDA_RL_SHARE), v.design, base?.lineage ?? 'L-unknown', v);
+  const env = playerEnv(s, a.traitsTrue, sg, OMEGA_KIND.ida * rlMovement(IDA_RL_SHARE), v.design, base?.lineage ?? 'L-unknown', aligned(s, v));
   env.omegaSafety = OMEGA_KIND.ida;
   env.memory = runMemoryOn(s, run); // RD-B02: P07 as the IDA run froze it
   const ih = postHack(s, v.design, undefined, { rho: IDA_RL_SHARE, policy: policyOf(s, v) });
   env.lh = ih.lambda; // E16
   env.hackTarget = hackTargetOf(s, ih.h); // SR-24b
-  const x = stepTraits(v.traitsTrue, env);
+  const x = stepTraits(a.traitsTrue, env);
   for (const t of TRAIT_ORDER) if (t !== 'SA') x[t] = clamp01(x[t] * 1.1);
-  v.traitsTrue = x;
+  a.traitsTrue = x;
 }
 
 // ───────────────────────────── Misalignment of the labs ─────────────────────────────
@@ -862,7 +912,7 @@ export function applyIdaCycle(s: GameStateV2, v: ModelVersion, run?: Pick<Traini
 export function labMisalignment(s: GameStateV2, labId: string): number {
   if (labId === PLAYER_ID) {
     const v = bestPlayerVersion(s);
-    return v ? misalignment(v.traitsTrue) : 0;
+    return v ? misalignment(alignOf(s, v.id).traitsTrue) : 0;
   }
   const r = labId === CHINA_ID ? s.china.lab : s.rivals.find((x) => x.core.id === labId);
   return r ? r.npc.m : 0; // an NPC lab's m (npc/risk.ts), not a trait graph
@@ -889,15 +939,16 @@ export const traitsDailySystem: EngineSystem = {
     if (memoryOn(s)) {
       const iv = versionById(s, s.player.agents.capRoutine.versionId);
       if (iv && iv !== sv) {
+        const ia = alignOf(s, iv.id);
         const w = s.hidden.edgeWeights.E22 ?? 0.3;
         const mod = playerMods(s, iv.design).E22 ?? 1;
-        iv.traitsTrue.SUCC = clamp01(iv.traitsTrue.SUCC + (0.6 / 365) * s.hidden.difficultyMult * (1 - iv.traitsTrue.SUCC) * w * deploymentS8(s) * mod);
+        ia.traitsTrue.SUCC = clamp01(ia.traitsTrue.SUCC + (0.6 / 365) * s.hidden.difficultyMult * (1 - ia.traitsTrue.SUCC) * w * deploymentS8(s) * mod);
       }
     }
     for (const v of s.player.models.versions) {
       if (v.status === 'retired') continue;
       for (const t of TRAIT_IDS) {
-        const mk = v.masks[t];
+        const mk = alignOf(s, v.id).masks[t];
         if (!mk) continue;
         for (const f of Object.keys(mk) as ToolFamily[]) {
           const x = (mk[f] ?? 0) * MASK_DECAY_DAILY;

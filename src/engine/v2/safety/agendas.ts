@@ -10,7 +10,7 @@
 import { AGENDAS, LINE_MULT_MAX, SERIOUS_CAP } from '../../../data/v2/agendas';
 import { PROJECT_BY_ID, isLineNode } from '../../../data/v2/tree';
 import { teamCapacity } from '../departments/capacity';
-import type { AgendaId, AgendaState, EngineSystem, GameStateV2, SafetyDept, SystemCtx, Team } from '../types';
+import type { AgendaId, AgendaState, EngineSystem, GameStateV2, ModelAlign, SafetyDept, SystemCtx, Team } from '../types';
 import { defaultFramework } from '../../../data/v2/framework';
 import { frameworkOf } from './framework';
 import { clamp01, flagNum, setFlag, versionById } from './common';
@@ -24,10 +24,11 @@ import { caseOnModel } from './footholdDetection';
 
 /** Player safety department at game start (lines are idle until teams work their projects; models/tree.ts puts the
  *  start teams on their lines). */
-export function initialSafetyDept(highL?: number): SafetyDept {
+export function initialSafetyDept(highL?: number, models: Record<string, ModelAlign> = {}): SafetyDept {
   const agendas = {} as Record<AgendaId, AgendaState>;
   for (const a of AGENDAS) agendas[a.id] = { computeShare: 0, posterior: { a: a.prior[0], b: a.prior[1] }, status: 'idle', deadEndTM: 0 };
   return {
+    models,
     agendas,
     techniques: initialTechniques(),
     findings: [],

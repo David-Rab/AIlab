@@ -15,7 +15,7 @@ import { EDGES } from '../../src/data/v2/edges';
 import { REFERENCE_POST } from '../../src/data/v2/runDesign';
 import { WORK_TYPES } from '../../src/data/v2/workTypes';
 import type { TraitVector } from '../../src/engine/v2/types';
-import { check, finish } from './lib';
+import { check, finish, withAlign } from './lib';
 import { probes, typicalWorld } from './estimates/safety';
 
 const s = typicalWorld();
@@ -23,7 +23,7 @@ const p = probes(s);
 // The believed run view is w̄ on every edge, whatever this world drew.
 check(EDGES.every((e) => believedRunView(s, undefined).w[e.id] === e.wBar), 'the believed run view uses w̄ on every edge', `${EDGES.length} edges`);
 const f3 = (x: number) => x.toFixed(3);
-const sab = (x: TraitVector) => itemTerms(s, { ...p.v0, traitsTrue: x, uModes: [] }, 'SAFSAB', 1, WORK_TYPES.SAF_EXP.H, false).attempts;
+const sab = (x: TraitVector) => withAlign(s, p.v0.id, { traitsTrue: x, uModes: [] }, () => itemTerms(s, p.v0, 'SAFSAB', 1, WORK_TYPES.SAF_EXP.H, false).attempts);
 
 // F2: learned hacking raises the traits it feeds; inoculation takes part of the rise back.
 check(p.hack.RH > p.ctrl.RH, 'learned hacking raises RH over the hacking-prevented run', `${f3(p.ctrl.RH)} → ${f3(p.hack.RH)}`);

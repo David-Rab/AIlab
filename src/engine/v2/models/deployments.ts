@@ -3,6 +3,7 @@
 import { commitmentDeployBlock, committedUsagePolicy } from '../actors/commitments';
 import { charterReleaseBlock } from '../finance/charter';
 import { frameworkDeployBlock } from '../safety/framework';
+import { clearMasks } from '../safety/align';
 import { applyFrameworkParts, frameworkCandidate } from '../safety/packages';
 import { inheritGoing } from '../worldfx/mix';
 import type { Channel, Deployment, GameStateV2, LabId, ModelVersion, SystemCtx, Variant } from '../types';
@@ -212,7 +213,7 @@ export function compactRetired(s: GameStateV2, keep = 12) {
   for (const v of retired.slice(keep)) {
     if (!Object.keys(v.evals.bench).length && !Object.keys(v.evals.safety).length) continue;
     v.evals = { bench: {}, safety: {}, ...(v.evals.suiteDay !== undefined ? { suiteDay: v.evals.suiteDay } : {}), ...(v.evals.measuredL !== undefined ? { measuredL: v.evals.measuredL } : {}), ...(v.evals.measuredDom ? { measuredDom: v.evals.measuredDom } : {}) };
-    for (const t of Object.keys(v.masks)) v.masks[t as keyof typeof v.masks] = {};
+    clearMasks(s, v.id);
   }
 }
 

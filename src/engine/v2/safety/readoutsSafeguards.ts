@@ -17,6 +17,7 @@ import { modelLossRisk } from './lossRisk';
 import { CONTROL_SETTINGS, controlComputeShare, controlOn, guardOf, isRestricted, labControlSetting, lockdownOnDep, reviewOn, totalSlowdown } from './safeguards';
 import { riskTableOf, unstoppedBySeverity } from './safetyReadouts';
 import { schemingReading, trustOf } from './trusted';
+import { alignOf } from './align';
 
 const USE_JOB: Record<AgentUse, string> = { eng: 'Engineering', capRoutine: 'Experiments', capFrontier: 'Ideas', safetyRe: 'Safety engineers', safetySci: 'Safety scientists' };
 const liveInternal = (s: GameStateV2) => s.player.deployments.find((d) => d.channel === 'internal' && d.status === 'live');
@@ -128,12 +129,12 @@ export function productGuardRows(s: GameStateV2): ProductGuardRow[] {
 // ───────────────────────────── stop rate, step by step ─────────────────────────────
 
 /** The act's trait the monitor reads (a trait act: itself; a covert act: its largest believed part). */
-function actTrait(v: ModelVersion, id: string): TraitId {
+function actTrait(s: GameStateV2, v: ModelVersion, id: string): TraitId {
   const def = COVERT_ACTS[id as CovertActId];
   if (!def) return id as TraitId;
   let best: TraitId = Object.keys(def.traits)[0] as TraitId;
   let bw = -1;
-  for (const [t, w] of Object.entries(def.traits) as [TraitId, number][]) { const c = w * (v.beliefs[t]?.est ?? 0); if (c > bw) { bw = c; best = t; } }
+  for (const [t, w] of Object.entries(def.traits) as [TraitId, number][]) { const c = w * (alignOf(s, v.id).beliefs[t]?.est ?? 0); if (c > bw) { bw = c; best = t; } }
   return best;
 }
 
@@ -161,7 +162,7 @@ export function stopSteps(s: GameStateV2, t: ActTable, actId: string): StopSteps
   const monitor = (1 - b) * m;
   const human = (1 - b) * (1 - m) * h;
   const deferred = Math.max(0, 1 - b - monitor - human - through);
-  const trait = actTrait(v, actId);
+  const trait = actTrait(s, v, actId);
   const strength = fleetMonitor(s, v, trait, true);
   const det = site.internal ? believedMonitorCatch(s, v, trait) / Math.max(1e-9, 0.5 + 0.5 * strength) : 0;
   const jobs = staffJobRows(s).filter((j) => j.running && j.modelId === v.id && j.watcher);
@@ -299,7 +300,7 @@ export function frameworkRuleRows(s: GameStateV2, versionId: string | undefined)
     };
     if (r.trigger.kind === 'capability') return { ...base, domain: r.trigger.domain, level: r.trigger.level, ...(v ? { skill: measuredDomainOf(s, v, r.trigger.domain) } : {}) };
     let top: { t: TraitId; hi: number } | undefined;
-    if (v) for (const t of RED_FLAG_TRAITS) { const hi = beliefHi(v.beliefs[t]); if (!top || hi > top.hi) top = { t, hi }; }
+    if (v) for (const t of RED_FLAG_TRAITS) { const hi = beliefHi(alignOf(s, v.id).beliefs[t]); if (!top || hi > top.hi) top = { t, hi }; }
     const sch = v ? schemingReading(s.hidden.timeline, v) : undefined;
     return { ...base, level: r.trigger.est, ...(top ? { topTrait: top.t, top: top.hi } : {}), ...(sch && sch.L !== undefined ? { able: !sch.below } : {}) };
   });

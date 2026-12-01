@@ -18,6 +18,7 @@ import { CASE_WORK, INV_FTE, caseDailyWork, caseDays, caseH100e, caseRoom, defau
 import { jobAiShare } from './workPackage';
 import { frameworkOf } from './framework';
 import { SEVERITY_WORDS } from './safetyReadouts';
+import { alignOf, alignOfMaybe, aligned } from './align';
 
 const Z90 = 1.64;
 /** The compute share a case asks of the safety line when the player does not pick one (safety.investigate's default). */
@@ -136,7 +137,7 @@ function believedCaseReliability(s: GameStateV2, v: ModelVersion, traits: TraitI
   const L = v.evals.measuredL ?? 0;
   const x = oomOfLevel(s.hidden.timeline, L); // the public level scale (as the Open case preview reads it)
   let g = 0;
-  for (const k of traits) g = Math.max(g, combineTools(tools.map((t) => ({ agenda: t.agenda, d: (t.coverage[k] ?? 0) * strengthBelieved(s, t, x) * believedPenalty(s, v, k, t.family, L) }))));
+  for (const k of traits) g = Math.max(g, combineTools(tools.map((t) => ({ agenda: t.agenda, d: (t.coverage[k] ?? 0) * strengthBelieved(s, t, x) * believedPenalty(s, aligned(s, v), k, t.family, L) }))));
   return g;
 }
 
@@ -182,11 +183,11 @@ export function caseDraft(s: GameStateV2, versionId: string, trait: TraitId, fte
     `footholds of ${v.name}'s family`,
     ...(fams.size >= 2 ? [`a false instrument (${fams.size} independent kinds cross-check)`] : []),
   ];
-  const b = v.beliefs[trait];
+  const b = alignOf(s, v.id).beliefs[trait];
   const sd = b?.sd ?? 0.35;
   const est = b?.est ?? 0;
   const onlyTests = fams.size === 1 && fams.has('BB');
-  const ea = v.beliefs.EA?.est ?? 0;
+  const ea = alignOf(s, v.id).beliefs.EA?.est ?? 0;
   const fpr = tools.reduce((a, t) => a + (TECHNIQUE_BY_ID[t.id]?.fpr ?? 0.01), 0);
   const odds = (x: number): Record<CaseVerdict, number> => {
     const pd = failureModes.length ? 0.5 * c : 0;
@@ -204,7 +205,7 @@ export function caseDraft(s: GameStateV2, versionId: string, trait: TraitId, fte
     instruments: tools.map((t) => ({ id: t.id, name: TECHNIQUE_BY_ID[t.id]?.name ?? t.id, family: t.family })), kinds: fams.size,
     reliability: rel, days, done, h100e: caseH100e(s, CASE_COMPUTE_SHARE * scale), aiShare: caseAiShare(s),
     canFind, failureModes,
-    beliefs: traits.map((k) => { const bb = v.beliefs[k]; const e = bb?.est ?? 0; const d = bb?.sd ?? 0.35; return { trait: k, est: e, sd: d, lo: clamp01(e - Z90 * d), hi: clamp01(e + Z90 * d) }; }),
+    beliefs: traits.map((k) => { const bb = alignOf(s, v.id).beliefs[k]; const e = bb?.est ?? 0; const d = bb?.sd ?? 0.35; return { trait: k, est: e, sd: d, lo: clamp01(e - Z90 * d), hi: clamp01(e + Z90 * d) }; }),
     odds: Object.fromEntries(ks.map((k) => [k, { p: mid[k], lo: Math.min(a[k], z[k], mid[k]), hi: Math.max(a[k], z[k], mid[k]) }])) as CaseDraft['odds'],
   };
 }
@@ -220,7 +221,7 @@ export function draftTrait(s: GameStateV2, versionId: string): TraitId {
   }
   const top = [...counts.entries()].sort((a, b) => b[1] - a[1])[0];
   if (top) return top[0];
-  return CRITICAL_TRAITS.reduce((a, b) => ((v?.beliefs[b]?.est ?? 0) > (v?.beliefs[a]?.est ?? 0) ? b : a), CRITICAL_TRAITS[0]);
+  return CRITICAL_TRAITS.reduce((a, b) => ((alignOfMaybe(s, v?.id)?.beliefs[b]?.est ?? 0) > (alignOfMaybe(s, v?.id)?.beliefs[a]?.est ?? 0) ? b : a), CRITICAL_TRAITS[0]);
 }
 
 /** An open case's days left at its staffing and today's compute grant. Basis: F (estimate). */

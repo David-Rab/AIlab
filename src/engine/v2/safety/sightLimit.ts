@@ -18,6 +18,7 @@ import { oomOfLevel } from '../core/capScale';
 import { combineKeyed, combineTools, groupKeyOf, cotObfuscation, eaSuppression } from './detection';
 import { techniqueRole } from './techniques';
 import { reliability } from './instruments';
+import { alignOf, aligned, type AlignedVersion } from './align';
 
 /** The sight limit as the player sees it, for the internal model. `level`: that model's measured level; `gap` =
  *  L − level (negative: the model is beyond what your instruments read); `perTrait`: the reading of each hidden-goal
@@ -53,8 +54,8 @@ type Det = (trait: TraitId, L: number) => number;
  *  the level, combined over the covering instruments; the covering rows per trait are computed once. */
 function detector(s: GameStateV2, v: ModelVersion, tools: TechniqueState[], L0: number, draw?: BeliefDraw): Det {
   const w = s.hidden.timeline;
-  const ea0 = (v.beliefs.EA?.est ?? 0.15) * (1 - eaSuppression(s));
-  const obf = cotObfuscation(v.beliefs.OBF?.est ?? 0);
+  const ea0 = (alignOf(s, v.id).beliefs.EA?.est ?? 0.15) * (1 - eaSuppression(s));
+  const obf = cotObfuscation(alignOf(s, v.id).beliefs.OBF?.est ?? 0);
   const tl = tools.map((t) => ({ t, eff: draw?.eff?.[t.agenda] }));
   const rows = new Map<TraitId, { i: number; cov: number }[]>();
   const rowKeys = new Map<TraitId, string[]>();
@@ -157,7 +158,7 @@ export function sightLimit(s: GameStateV2): SightLimit {
   if (!v) return { none: true, L: 0, lo: 0, hi: 0, level, gap: Math.round(-level * 100) / 100, perTrait: {} };
   const tools = detTools(s);
   const dept = s.player.safety;
-  const key = `${s.time.day}|${v.id}|${level}|${dept.findings.length}|${tools.map((t) => `${t.id}:${t.validatedOom}:${t.trainedAgainst}`).join(',')}|${JSON.stringify(v.beliefs.EA)}|${JSON.stringify(v.beliefs.OBF)}`;
+  const key = `${s.time.day}|${v.id}|${level}|${dept.findings.length}|${tools.map((t) => `${t.id}:${t.validatedOom}:${t.trainedAgainst}`).join(',')}|${JSON.stringify(alignOf(s, v.id).beliefs.EA)}|${JSON.stringify(alignOf(s, v.id).beliefs.OBF)}`;
   const hit = memo.get(s);
   if (hit?.key === key) return hit.r;
   const det = detector(s, v, tools, level);
@@ -244,10 +245,11 @@ export function trueSightLimit(s: GameStateV2): { L: number; level: number } {
   if (!v) return { L: 0, level: 0 };
   const tools = detTools(s);
   const L0 = v.Lg;
-  const cache = new Map<number, ModelVersion>();
+  const av = aligned(s, v);
+  const cache = new Map<number, AlignedVersion>();
   const at = (L: number) => {
     let pv = cache.get(L);
-    if (!pv) cache.set(L, (pv = { ...v, Lg: L, traitsTrue: { ...v.traitsTrue, EA: eaAt(v.traitsTrue.EA, L - L0) } }));
+    if (!pv) cache.set(L, (pv = { ...av, Lg: L, traitsTrue: { ...av.traitsTrue, EA: eaAt(av.traitsTrue.EA, L - L0) } }));
     return pv;
   };
   const mean = (L: number) => {

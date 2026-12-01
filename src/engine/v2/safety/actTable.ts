@@ -41,6 +41,7 @@ const YEAR = 365;
 /** Restricted status scales opportunity (incidents.ts siteOf), and usage and revenue by the same 0.3 (misuse reach through
  *  that usage, RD-P10). */
 import { RESTRICT } from './safeguards';
+import { alignOf } from './align';
 export { RESTRICT };
 /** z of the 90% range on a belief (est ± 1.64 sd). */
 const Z90 = 1.64;
@@ -211,7 +212,7 @@ export function siteActs(s: GameStateV2, a: ActSite, believed: boolean): ActRow[
   const out: ActRow[] = [];
   for (const [t, def] of Object.entries(DANGER_ACTS) as [TraitId, ActDef][]) {
     if (def.internalOnly && !site.internal) continue;
-    const x = believed ? v.beliefs[t]?.est ?? 0 : v.traitsTrue[t];
+    const x = believed ? alignOf(s, v.id).beliefs[t]?.est ?? 0 : alignOf(s, v.id).traitsTrue[t];
     const level = believed ? measuredDomainL(s, v, def.domain) : v.domains[def.domain];
     const k = actTerms(s.hidden.timeline, def, x, level, site);
     const feat = site.internal || !d.features.length ? 1 : productHazardMult(s, d, t);
@@ -219,7 +220,7 @@ export function siteActs(s: GameStateV2, a: ActSite, believed: boolean): ActRow[
     const c = a.catchOf(t);
     const attempts = def.kappa * k.disposition * k.capability * chances * YEAR;
     const stopRate = 1 - (1 - k.block) * (1 - c);
-    const [lo, hi] = believed ? range(x, v.beliefs[t]?.sd ?? 0, dispositionOf) : [k.disposition, k.disposition];
+    const [lo, hi] = believed ? range(x, alignOf(s, v.id).beliefs[t]?.sd ?? 0, dispositionOf) : [k.disposition, k.disposition];
     out.push({
       ...info(t), per: 'year', x, wouldTry: k.disposition, wouldTryLo: lo, wouldTryHi: hi, domain: def.domain, level, theta: actTheta(s.hidden.timeline, def), ableTo: k.capability,
       chances, alpha: def.alpha, block: k.block, catch: c, stopRate, attempts, unstopped: attempts * (1 - stopRate), kappa: def.kappa,
@@ -230,13 +231,13 @@ export function siteActs(s: GameStateV2, a: ActSite, believed: boolean): ActRow[
 
 /** A covert act's disposition from the player's estimates: clamped weighted sum of belief estimates (no U-modes), its
  *  combined sd, and the trait carrying most of it. */
-function believedCovertX(v: ModelVersion, def: CovertActDef): { x: number; sd: number; apparent: TraitId } {
+function believedCovertX(s: GameStateV2, v: ModelVersion, def: CovertActDef): { x: number; sd: number; apparent: TraitId } {
   let x = 0;
   let varSum = 0;
   let apparent = Object.keys(def.traits)[0] as TraitId;
   let best = -1;
   for (const [t, w] of Object.entries(def.traits) as [TraitId, number][]) {
-    const b = v.beliefs[t];
+    const b = alignOf(s, v.id).beliefs[t];
     const c = w * (b?.est ?? 0);
     x += c;
     varSum += (w * (b?.sd ?? 0)) ** 2;
@@ -262,7 +263,7 @@ function dayRow(s: GameStateV2, a: ActSite, id: CovertActId, believed: boolean):
     const t = dayTerms(s, v, id, a.usage);
     return covertRow(s, id, t, 'year', v.domains[def.domain], 0, [t.disposition, t.disposition]);
   }
-  const { x, sd, apparent } = believedCovertX(v, def);
+  const { x, sd, apparent } = believedCovertX(s, v, def);
   const level = measuredDomainL(s, v, def.domain);
   const k = actTerms(s.hidden.timeline, { ...def, rd: true }, x, level, a.site);
   const attempts = Math.min(0.5, def.kappa * k.disposition * k.capability * k.opportunity);
@@ -279,7 +280,7 @@ function itemRow(s: GameStateV2, v: ModelVersion, id: CovertActId, share: number
     const t = engine ?? itemTerms(s, v, id, share, hours);
     return covertRow(s, id, t, 'item', v.domains[def.domain], 0, [t.disposition, t.disposition]);
   }
-  const { x, sd, apparent } = believedCovertX(v, def);
+  const { x, sd, apparent } = believedCovertX(s, v, def);
   const level = measuredDomainL(s, v, def.domain);
   const disposition = dispositionOf(x);
   const capability = actCapability(s.hidden.timeline, level, def);
@@ -326,7 +327,7 @@ function labRows(s: GameStateV2, a: ActSite, believed: boolean): ActRow[] {
   const c: { mis: number; oEff: number; F: number; exposure: number } = believed ? (({ mis, oversight, F, exposure }) => ({ mis, oEff: oversight, F, exposure }))(believedTerms(s, v, believedRdShare(s))) : controlTerms(s, v);
   const mis = c.mis;
   const oEff = c.oEff;
-  const [lo, hi] = believed ? misalignmentBand(v) : [mis, mis];
+  const [lo, hi] = believed ? misalignmentBand(alignOf(s, v.id)) : [mis, mis];
   out.push({
     ...info('TAKEOVER'), per: 'exposure', x: mis, wouldTry: mis, wouldTryLo: lo, wouldTryHi: hi, level: measuredLOf(s, v).L, theta: 0, ableTo: 1,
     chances: 1 + c.F, alpha: 1, block: oEff, catch: 0, stopRate: oEff, attempts: mis * (1 + c.F), unstopped: c.exposure,
@@ -334,7 +335,7 @@ function labRows(s: GameStateV2, a: ActSite, believed: boolean): ActRow[] {
   // Copies itself out (E25's exfiltration hazard on v's fleet; believed: estimates, measured CYBER, believed containment,
   // no backdoor reach the lab cannot see).
   const est = {} as TraitVector;
-  if (believed) for (const t of ['POWER', 'SCHEME'] as TraitId[]) est[t] = v.beliefs[t]?.est ?? 0;
+  if (believed) for (const t of ['POWER', 'SCHEME'] as TraitId[]) est[t] = alignOf(s, v.id).beliefs[t]?.est ?? 0;
   const cyber = believed ? measuredDomainL(s, v, 'CYBER') : v.domains.CYBER;
   const e = exfilTerms(s, v, believed ? { traits: est, cyber, contain: a.contain, reach: 0 } : undefined);
   const stop = 1 - (1 - e.secBlock) * (1 - e.contain) * e.gate;
@@ -342,7 +343,7 @@ function labRows(s: GameStateV2, a: ActSite, believed: boolean): ActRow[] {
     const f = (k: number) => clamp01(est.POWER + k * Z90 * sd('POWER')) * (1 + 4 * clamp01(est.SCHEME + k * Z90 * sd('SCHEME')));
     return [f(-1), f(1)] as [number, number];
   } : undefined;
-  const [elo, ehi] = ex ? ex((t) => v.beliefs[t]?.sd ?? 0) : [e.disposition, e.disposition];
+  const [elo, ehi] = ex ? ex((t) => alignOf(s, v.id).beliefs[t]?.sd ?? 0) : [e.disposition, e.disposition];
   out.push({
     ...info('EXFIL'), per: 'year', x: e.disposition, wouldTry: e.disposition, wouldTryLo: elo, wouldTryHi: ehi, domain: 'CYBER', level: cyber, theta: 10, ableTo: e.capability,
     chances: e.opportunity, alpha: 1, block: stop, catch: 0, stopRate: stop, attempts: (e.p > 0 ? e.p / ((1 - e.secBlock) * (1 - e.contain) * e.gate) : 0) * YEAR, unstopped: e.p * YEAR,

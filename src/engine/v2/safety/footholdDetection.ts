@@ -31,6 +31,7 @@ import { FOOTHOLD_ACT, FOOTHOLD_NAME, footholdsOf, lineageOf } from './footholds
 import { needRoom, resetSafAllocation } from './lineProjects';
 import { versionOom } from './oversight';
 import { strengthTrue } from './techniques';
+import { alignOf, aligned } from './align';
 
 /** Uniform in [0, 1) from the seed and a key (foothold draws never move a named RNG stream). */
 const draw = (s: GameStateV2, k: string) => hash32(s.setup.seed, `foothold:${k}`) / 4294967296;
@@ -82,7 +83,7 @@ export function suspicionRate(s: GameStateV2, f: Foothold): SuspicionTerms {
   if (trace > 0) {
     const trait = mainTrait(f);
     let c = 0;
-    for (const fl of internalFleets(s)) if (fl.usage > 0 && fl.v.status !== 'retired' && lineageOf(s, fl.v) === f.lineage) c = Math.max(c, monitoringCatch(s, fl.v, trait));
+    for (const fl of internalFleets(s)) if (fl.usage > 0 && fl.v.status !== 'retired' && lineageOf(s, fl.v) === f.lineage) c = Math.max(c, monitoringCatch(s, aligned(s, fl.v), trait));
     out.monitors = trace * c;
   }
   if (f.kind === 'hiddenCompute') {
@@ -93,7 +94,7 @@ export function suspicionRate(s: GameStateV2, f: Foothold): SuspicionTerms {
     const v = successorOf(s, f);
     if (v) {
       const ts = Object.keys(f.delta) as TraitId[];
-      const det = stackDetectionMap(s, v, ts);
+      const det = stackDetectionMap(s, aligned(s, v), ts);
       let g = 0;
       for (const t of ts) g += Math.abs(f.delta[t] ?? 0) * (det[t] ?? 0);
       out.evals = g / FOOTHOLD.anomalyGap / FOOTHOLD.anomalyDays;
@@ -234,7 +235,7 @@ export function removeFoothold(s: GameStateV2, ctx: SystemCtx, id: string): stri
     const base = s.player.models.bases.find((b) => b.id === f.ref);
     const strip = (x: Record<TraitId, number>) => { for (const [t, d] of Object.entries(f.delta ?? {}) as [TraitId, number][]) x[t] = clamp01(x[t] - d); };
     if (base) strip(base.traitsTrue);
-    for (const v of targets) strip(v.traitsTrue);
+    for (const v of targets) strip(alignOf(s, v.id).traitsTrue);
   }
   if (f.kind === 'corruptedTool' && f.ref && s.player.safety.techniques[f.ref]?.falseValidated) revealFalse(s, ctx, f.ref);
   if (c.downtime > 0) s.player.safety.agentsOffUntil = Math.max(s.player.safety.agentsOffUntil ?? -1, ctx.day + c.downtime);

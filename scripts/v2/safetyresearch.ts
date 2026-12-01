@@ -25,6 +25,7 @@ import type { AgendaId, FindingType, GameStateV2, ModelVersion, Team } from '../
 import { check, finish, KNOWN, setSafetyAgents } from './lib';
 import { RE_LABOUR_UNIT } from '../../src/data/v2/workTypes';
 import { RE_UNIT_HEADS } from '../../src/data/v2/workTypes';
+import { alignOf } from '../../src/engine/v2/safety/align';
 
 /** A serious programme's line-experiment engineers in heads × quality (RD-R02a: SAF_RE_ASK labour units). */
 const REF_RE_HEADS = SAF_RE_ASK * RE_LABOUR_UNIT * RE_UNIT_HEADS;
@@ -354,9 +355,9 @@ function aiLab(ag: AgendaId, o: { t: number; pkg?: number; dg?: number; seed?: n
   const rate = (t: number, sand: number) => {
     const { s } = aiLab('AG08', { t, dg: 6, seed: 6 });
     const v = safetyAgentVersion(s, 'safetyRe') as ModelVersion;
-    v.uModes = [];
-    v.traitsTrue.SAND = sand;
-    v.traitsTrue.SCHEME = 0;
+    alignOf(s, v.id).uModes = [];
+    alignOf(s, v.id).traitsTrue.SAND = sand;
+    alignOf(s, v.id).traitsTrue.SCHEME = 0;
     s.player.policies.publishSafety = 'none';
     const share = lineLabour(s, 'AG08').aiShare;
     const snap = JSON.stringify(s.player.safety);

@@ -31,7 +31,8 @@ import { lineLabour, resetSafAllocation } from '../../src/engine/v2/safety/lineP
 import { applyRunToTraits, applySuccessorPull, successorPull } from '../../src/engine/v2/safety/traits';
 import { flagNum, setFlag } from '../../src/engine/v2/safety/common';
 import type { AgendaId, DomainId, GameStateV2, ModelVersion, PostDesign, TraitId, TrainingRun } from '../../src/engine/v2/types';
-import { FIXTURE_DIR, check, finish, setSafetyAgents } from './lib';
+import { FIXTURE_DIR, check, finish, setSafetyAgents, withAlign } from './lib';
+import { alignOf } from '../../src/engine/v2/safety/align';
 
 const game = (seed = 2027) => newGame(defaultSetupV2({ world: 'tl-central', alignment: 'medium', seed, tutorial: false }));
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x));
@@ -40,8 +41,8 @@ const atLevel = (v: ModelVersion, L: number) => { for (const d of DOMS) v.domain
 const COVERT_TRAITS: TraitId[] = ['SAND', 'SCHEME', 'POWER', 'PROXY', 'SUCC'];
 const setAll = (s: GameStateV2, x: number, L?: number) => {
   for (const v of s.player.models.versions) {
-    for (const t of COVERT_TRAITS) v.traitsTrue[t] = x;
-    v.uModes = [];
+    for (const t of COVERT_TRAITS) alignOf(s, v.id).traitsTrue[t] = x;
+    alignOf(s, v.id).uModes = [];
     if (L !== undefined) atLevel(v, L);
   }
   resetWorkContext(s);
@@ -75,16 +76,16 @@ const f3 = (x: number) => x.toFixed(3);
 {
   const s = game();
   const v = s.player.models.versions[0];
-  v.uModes = [];
-  v.traitsTrue.SAND = COVERT_ANCHOR_X;
-  v.traitsTrue.SCHEME = 0;
+  alignOf(s, v.id).uModes = [];
+  alignOf(s, v.id).traitsTrue.SAND = COVERT_ANCHOR_X;
+  alignOf(s, v.id).traitsTrue.SCHEME = 0;
   const a = itemTerms(s, v, 'SAFSAB', 1, WORK_TYPES.SAF_EXP.H);
   check(Math.abs(a.attempts - COVERT_ANCHOR) < 0.005, `anchor: the learned-hacking model organism (start model, RSCH 4.5, SAND + SCHEME ${COVERT_ANCHOR_X}: model v3 E16) with all of the safety work attempts sabotage on 12% of items (MacDiarmid et al. 2025)`, `attempts ${pct(a.attempts)}, C ${f3(a.capability)}, O ${f3(a.opportunity)}`);
   // E17: the R&D acts keep their own κ (E7's reading: a fully disposed start model with all of the work attempts 12%);
   // only SAFSAB uses the organism anchor.
-  const rd = { ...v, traitsTrue: { ...v.traitsTrue, SCHEME: 1, POWER: 1, PROXY: 1, SUCC: 1 } };
-  const st = itemTerms(s, rd, 'STEER', 1, 8).attempts;
-  const su = itemTerms(s, rd, 'SUCCSTEER', 1, 8).attempts;
+  const rdTraits = { ...alignOf(s, v.id).traitsTrue, SCHEME: 1, POWER: 1, PROXY: 1, SUCC: 1 };
+  const st = withAlign(s, v.id, { traitsTrue: rdTraits }, () => itemTerms(s, v, 'STEER', 1, 8).attempts);
+  const su = withAlign(s, v.id, { traitsTrue: rdTraits }, () => itemTerms(s, v, 'SUCCSTEER', 1, 8).attempts);
   check(Math.abs(st - COVERT_ANCHOR) < 0.005 && Math.abs(su - COVERT_ANCHOR) < 0.005 && COVERT_ACTS.STEER.kappa < COVERT_ACTS.SAFSAB.kappa,
     'anchor: steering and successor steering keep E7\'s κ (a fully disposed start model with all of an 8-h task attempts 12%; no per-item source of their own)',
     `STEER ${pct(st)}, SUCCSTEER ${pct(su)}; κ ${f3(COVERT_ACTS.STEER.kappa)} vs SAFSAB ${f3(COVERT_ACTS.SAFSAB.kappa)}`);
@@ -155,9 +156,9 @@ const f3 = (x: number) => x.toFixed(3);
   const lab = (t: number, sab: number) => {
     const s = clone(base);
     const v = s.player.models.versions[0];
-    v.uModes = [];
-    v.traitsTrue.SAND = sab / 2;
-    v.traitsTrue.SCHEME = sab / 2;
+    alignOf(s, v.id).uModes = [];
+    alignOf(s, v.id).traitsTrue.SAND = sab / 2;
+    alignOf(s, v.id).traitsTrue.SCHEME = sab / 2;
     s.player.policies.trustedToAI = t;
     if (v.build) v.build.dg += 6;
     setSafetyAgents(s.player.split, 0.3);
@@ -218,7 +219,7 @@ const f3 = (x: number) => x.toFixed(3);
   // Work that would not expose the saboteur is left alone: AG16 (robustness, covers no trait) and AG03 (sycophancy,
   // persona, eval awareness) with no persona in the model.
   const ag16 = run(1, 0.8, 'AG16');
-  const lab3 = (sab: number) => { const s = lab(1, sab); s.player.models.versions[0].traitsTrue.PERSONA = 0; return s; };
+  const lab3 = (sab: number) => { const s = lab(1, sab); s.player.safety.models[s.player.models.versions[0].id].traitsTrue.PERSONA = 0; return s; };
   check(ag16.threat === 0 && ag16.f === 0 && ag16.inc === 0 && ag16.sandbagged === 0 && lineThreat(lab3(0.8), 'AG03') === 0 && safetySandbag(lab3(0.8), 'AG03') === 0,
     'sabotage (SAFMECH): a line whose work would see none of the saboteur\'s tendencies is untouched (no FALSE, no incidents, no sandbagging)', `AG16 threat ${f3(ag16.threat)}, FALSE ${pct(ag16.f)}; AG03 without persona threat ${f3(lineThreat(lab3(0.8), 'AG03'))}`);
   check(c.m < c0.m && safetySandbag(lab(1, 0.8), 'AG08') > 0 && safetySandbag(lab(1, 0), 'AG08') === 0 && ag16.m === c0.m && safetySandbag(lab(1, 0.8), 'AG16') === 0,
@@ -254,7 +255,7 @@ const f3 = (x: number) => x.toFixed(3);
   setAll(clean, 0);
   const bad = fixture('day900.json');
   // E17: STEER keeps E7's κ (0.395, its own anchor), so a fully disposed fleet (x = 1) is the test again (E16 used 0.4).
-  for (const v of bad.player.models.versions) { v.traitsTrue.SCHEME = 1; v.traitsTrue.POWER = 1; v.traitsTrue.PROXY = 1; v.uModes = []; }
+  for (const v of bad.player.models.versions) { alignOf(bad, v.id).traitsTrue.SCHEME = 1; alignOf(bad, v.id).traitsTrue.POWER = 1; alignOf(bad, v.id).traitsTrue.PROXY = 1; alignOf(bad, v.id).uModes = []; }
   resetWorkContext(bad);
   const honest = trial(clean, 'B-0').eff;
   const N = 400;
@@ -283,25 +284,25 @@ const f3 = (x: number) => x.toFixed(3);
     setFlag(g, 'covert.STEER.steered', steer);
     const v0 = g.player.models.versions[0];
     g.player.models.bases[0].uModes = [];
-    v0.uModes = [];
+    alignOf(g, v0.id).uModes = [];
     const nv: ModelVersion = clone(v0);
     nv.id = 'VN';
     nv.parentVersionId = v0.id;
     const run = { id: 'RP', kind: 'post', name: 'post', startDay: 0, flopNeeded: 1, flopDone: 1, poolShare: 0.1, cashCost: 0, status: 'done', baseId: v0.baseId, post } as unknown as TrainingRun;
     applyRunToTraits(g, makeCtx(g), run, nv);
-    return nv;
+    return { nv, al: alignOf(g, nv.id) };
   };
   const a = train(0);
   const b = train(1);
-  check(b.traitsTrue.OBF > a.traitsTrue.OBF && JSON.stringify(a.beliefs) === JSON.stringify(b.beliefs) && b.G === a.G,
+  check(b.al.traitsTrue.OBF > a.al.traitsTrue.OBF && JSON.stringify(a.al.beliefs) === JSON.stringify(b.al.beliefs) && b.nv.G === a.nv.G,
     'steering: a steered recipe makes the next model obfuscate more (hidden S4 → OBF), while its predicted beliefs and capability are identical',
-    `OBF ${f3(a.traitsTrue.OBF)} → ${f3(b.traitsTrue.OBF)} (steered stock 1 OOM: S4 +${STEER_S4})`);
+    `OBF ${f3(a.al.traitsTrue.OBF)} → ${f3(b.al.traitsTrue.OBF)} (steered stock 1 OOM: S4 +${STEER_S4})`);
 }
 
 // ───────────── successor steering: raises the pull only when uncaught ─────────────
 {
   const s = fixture('day400.json');
-  for (const v of s.player.models.versions) { v.traitsTrue.SUCC = 1; v.uModes = []; atLevel(v, 12); }
+  for (const v of s.player.models.versions) { alignOf(s, v.id).traitsTrue.SUCC = 1; alignOf(s, v.id).uModes = []; atLevel(v, 12); }
   resetWorkContext(s);
   const ctx = makeCtx(s);
   const pull = successorPull(s);
@@ -330,7 +331,7 @@ const f3 = (x: number) => x.toFixed(3);
     check(ok && s.player.safety.incidents.length - n0 === f.filter((x) => x === 'caught').length,
       'successor steering: an uncaught act raises that model\'s pull to its share of the work (κ 1, past oversight); the others keep E4\'s pull',
       `run ${kU}: ω ${f3(pull.omega)} → ${f3(out.omega)}`);
-    const x0 = { ...s.player.models.versions[0].traitsTrue, SUCC: 0, SCHEME: 0 };
+    const x0 = { ...alignOf(s, s.player.models.versions[0].id).traitsTrue, SUCC: 0, SCHEME: 0 };
     const a0 = applySuccessorPull(s, x0, pull);
     const b0 = applySuccessorPull(s, x0, out);
     check(out.omega > pull.omega && b0.SUCC > a0.SUCC, 'successor steering: the steered pull moves the new model further toward its makers', `ω ${f3(pull.omega)} → ${f3(out.omega)}; new SUCC ${f3(a0.SUCC)} → ${f3(b0.SUCC)}`);
@@ -352,7 +353,7 @@ const f3 = (x: number) => x.toFixed(3);
 // ───────────── backdoors and hidden compute: caught → incidents, uncaught → hidden records ─────────────
 {
   const s = fixture('day400.json'); // monitors still catch a third at day 400 (day 900: ≈ 2%)
-  for (const v of s.player.models.versions) { v.traitsTrue.SCHEME = 1; v.traitsTrue.POWER = 1; v.uModes = []; atLevel(v, 12); }
+  for (const v of s.player.models.versions) { alignOf(s, v.id).traitsTrue.SCHEME = 1; alignOf(s, v.id).traitsTrue.POWER = 1; alignOf(s, v.id).uModes = []; atLevel(v, 12); }
   resetWorkContext(s);
   const ctx = makeCtx(s);
   const inc0 = s.player.safety.incidents.length;

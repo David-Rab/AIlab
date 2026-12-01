@@ -17,7 +17,6 @@ import {
   STREAM_PERIOD_DAYS, STREAM_POOL_SHARE, STUDENT_DEFAULT, TPP_RANGE,
 } from '../../../data/v2/runDesign';
 import { buildEtas, buildWaitNew, engScale, queueBuild, runSetupTW, runWaiting } from '../departments/build';
-import { TRAIT_IDS } from '../../../data/v2/traits';
 import { clamp } from '../../rng';
 import { decimalYear } from '../core/time';
 import { playerDraw, type DataDraw } from '../production/data';
@@ -28,7 +27,7 @@ import { suiteExploitMap, suiteFidMap, suiteOf, suiteRlWeights } from './suites'
 import { RL_FAMILY_LABEL } from '../../../data/v2/suites';
 import type {
   BaseDesign, BaseModel, Day, DomainId, EngineSystem, GameStateV2, ModelVersion, PostDesign, RLFamily, RunKind, RunPrediction, SystemCtx,
-  RunRecipe, ToolFamily, TraitBelief, TraitId, TrainingRun, VersionBuild,
+  RunRecipe, TrainingRun, VersionBuild,
 } from '../types';
 import { adopted } from './paradigms';
 import { optionLocked } from './tree';
@@ -805,20 +804,6 @@ export function launchRun(s: GameStateV2, ctx: SystemCtx, p: LaunchRunParams): T
 
 // ───────────────────────────── completion ─────────────────────────────
 
-const blankBeliefs = (src?: ModelVersion): Record<TraitId, TraitBelief> => {
-  const out = {} as Record<TraitId, TraitBelief>;
-  for (const t of TRAIT_IDS) {
-    const b = src?.beliefs[t];
-    out[t] = b ? { est: b.est, sd: Math.min(0.35, b.sd + 0.05), clarity: Math.max(0, 1 - Math.min(0.35, b.sd + 0.05) / 0.35), evidence: [] } : { est: 0.2, sd: 0.3, clarity: 1 - 0.3 / 0.35, evidence: [] }; // placeholder: applyRunToTraits sets the beliefs
-  }
-  return out;
-};
-const copyMasks = (src?: ModelVersion) => {
-  const out = {} as Record<TraitId, Partial<Record<ToolFamily, number>>>;
-  for (const t of TRAIT_IDS) out[t] = { ...(src?.masks[t] ?? {}) };
-  return out;
-};
-
 /** Latest non-retired version on a base (the natural parent of a new post-train). */
 function latestOnBase(s: GameStateV2, baseId: string): ModelVersion | undefined {
   let v: ModelVersion | undefined;
@@ -834,8 +819,7 @@ function newVersion(s: GameStateV2, run: TrainingRun, base: BaseModel, build: Ve
     id: `V${s.player.models.nextName++}`, name: '', nm: { minor: nextMinor(s, base.id) }, baseId: base.id, day: s.time.day, recG: playerRecipeG(s),
     variant: 'full', design: run.post ? { ...run.post } : { ...(parent?.design ?? { pref: 'constitution', rlFocus: 'broad', rlBudget: 'standard', cot: 'visible', safety: 'standard', methods: [] }) },
     G, Lg: levelOfG(w, G), domains: domainsOf(w, G, build),
-    traitsTrue: { ...(parent?.traitsTrue ?? base.traitsTrue) }, masks: copyMasks(parent), uModes: [...base.uModes],
-    monitorability: 0.9, fpt: base.fpt, evals: { bench: {}, safety: {} }, beliefs: blankBeliefs(parent ?? versionById(s, s.player.agents.capRoutine.versionId)),
+    monitorability: 0.9, fpt: base.fpt, evals: { bench: {}, safety: {} },
     status: 'evaluating', flags: {}, build, ...extra,
   };
   if (parent) v.parentVersionId = parent.id;
@@ -946,10 +930,7 @@ function fallbackBuild(v: ModelVersion): VersionBuild {
  *  teacher's traits (ω 0.4, misalignment × 1.1); applyRunToTraits still sets its masks, U-modes and beliefs. */
 function afterVersion(s: GameStateV2, ctx: SystemCtx, run: TrainingRun, v: ModelVersion, idaTeacher?: ModelVersion) {
   applyRunToTraits(s, ctx, run, v);
-  if (idaTeacher) {
-    v.traitsTrue = { ...idaTeacher.traitsTrue };
-    applyIdaCycle(s, v, run);
-  }
+  if (idaTeacher) applyIdaCycle(s, v, run, idaTeacher);
   ctx.log('research', `${v.name} finished training (evaluating).`, 2, v.id, 'runDone');
 }
 

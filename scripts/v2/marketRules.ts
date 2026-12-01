@@ -36,7 +36,7 @@ import { revenueReadout, sectorSpendParts } from '../../src/engine/v2/worldfx/re
 import { serveDollarsPerHour, wagePerHour } from '../../src/engine/v2/worldfx/serving';
 import { settleAiWork } from '../../src/engine/v2/worldfx/sectors';
 import type { Deployment, GameStateV2, ModelVersion, RegionId } from '../../src/engine/v2/types';
-import { FIXTURE_DIR, check, finish } from './lib';
+import { FIXTURE_DIR, check, finish, pushVersionCopy } from './lib';
 
 const REGIONS: RegionId[] = ['US', 'CN', 'ROW'];
 const fixture = (d: number) => deserialize(readFileSync(join(FIXTURE_DIR, `day${d}.json`), 'utf8'));
@@ -119,7 +119,7 @@ function swapped(s0: GameStateV2, dG: number, k: number): GameStateV2 {
   nv.fpt *= k;
   nv.domainDg = { ...(nv.domainDg ?? {}) };
   for (const d of DOMAIN_IDS) nv.domainDg[d] = (nv.domainDg[d] ?? 0) + dG;
-  s.player.models.versions.push(nv);
+  pushVersionCopy(s, nv, v0.id);
   for (const ch of ['api', 'enterprise'] as const) {
     const d = prod(s, ch);
     if (!d) continue;

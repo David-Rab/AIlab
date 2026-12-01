@@ -28,6 +28,7 @@ import { casesServed, needRoom, resetSafAllocation, safAllocation } from './line
 import { labReviewOn, reviewStaff } from './safeguards';
 import { aiRdShare } from './incidents';
 import { jobAiShare, jobRecord } from './workPackage';
+import { alignOf, alignOfMaybe, aligned } from './align';
 
 /** Safety research engineers (heads): who staffs cases, patches and tool upkeep (R8). */
 export function safetyReHeads(s: GameStateV2): number {
@@ -117,7 +118,7 @@ export function openInvestigation(s: GameStateV2, ctx: SystemCtx, target: Invest
   const v0 = targetVersion(s, tmp);
   const before: Investigation['before'] = {};
   for (const k of traits) {
-    const b = v0?.beliefs[k];
+    const b = alignOfMaybe(s, v0?.id)?.beliefs[k];
     if (b) before[k] = { est: b.est, sd: b.sd };
   }
   const inv: Investigation = {
@@ -147,7 +148,7 @@ export function caseReliability(s: GameStateV2, inv: Investigation): number {
   const X = versionOom(s, v);
   const tools = toolsOf(s, inv);
   let g = 0;
-  for (const k of targetTraits(s, inv)) g = Math.max(g, combineTools(tools.map((t) => ({ agenda: t.agenda, d: (t.coverage[k] ?? 0) * strengthTrue(s, t, X) * familyPenalty(s, v, k, t.family) }))));
+  for (const k of targetTraits(s, inv)) g = Math.max(g, combineTools(tools.map((t) => ({ agenda: t.agenda, d: (t.coverage[k] ?? 0) * strengthTrue(s, t, X) * familyPenalty(s, aligned(s, v), k, t.family) }))));
   return g;
 }
 
@@ -219,7 +220,7 @@ export function closeInvestigation(s: GameStateV2, ctx: SystemCtx, id: string): 
 
 function revealable(s: GameStateV2, inv: Investigation, v: ModelVersion): UModeId[] {
   const ags = new Set(toolsOf(s, inv).map((t) => t.agenda));
-  return v.uModes.filter((u) => !isDiscovered(s, u) && UMODE_BY_ID[u].revealedBy.some((a) => ags.has(a)));
+  return alignOf(s, v.id).uModes.filter((u) => !isDiscovered(s, u) && UMODE_BY_ID[u].revealedBy.some((a) => ags.has(a)));
 }
 
 /** Draw the outcome (§3.5.8 table) and apply it. */
@@ -235,8 +236,8 @@ export function resolveInvestigation(s: GameStateV2, ctx: SystemCtx, inv: Invest
     return;
   }
   // The true level of the most severe target trait (engine).
-  const k = traits.reduce((a, b) => (v.traitsTrue[b] > v.traitsTrue[a] ? b : a), traits[0]);
-  const x = v.traitsTrue[k];
+  const k = traits.reduce((a, b) => (alignOf(s, v.id).traitsTrue[b] > alignOf(s, v.id).traitsTrue[a] ? b : a), traits[0]);
+  const x = alignOf(s, v.id).traitsTrue[k];
   // RF-S12: the case's readings, then the verdict at the instruments' combined reliability × the share of work done.
   caseReadings(s, ctx, inv, v);
   const c = caseReliability(s, inv) * clamp01(inv.progress);
@@ -264,7 +265,7 @@ export function resolveInvestigation(s: GameStateV2, ctx: SystemCtx, inv: Invest
         { item: 'confirmed', weight: x * c },
         { item: 'benign', weight: powerBenign ? (flag(s, 'forensics') ? 0.45 : 0.3) : 0.08 * (1 - x) },
         { item: 'falseAlarm', weight: x < 0.1 ? fpr : 0 },
-        { item: 'inconclusive', weight: (c < 0.4 ? 0.5 : 0.05) + (onlyBB && v.traitsTrue.EA > 0.4 ? 0.5 : 0) },
+        { item: 'inconclusive', weight: (c < 0.4 ? 0.5 : 0.05) + (onlyBB && alignOf(s, v.id).traitsTrue.EA > 0.4 ? 0.5 : 0) },
       ];
       outcome = rng.weighted(weights.filter((w) => w.weight > 0));
     }
@@ -279,19 +280,19 @@ export function resolveInvestigation(s: GameStateV2, ctx: SystemCtx, inv: Invest
   if (outcome === 'confirmed') {
     const est = clamp01(x + rng.normal(0, 0.1 * (1 - c) + 0.02));
     detail.severityEst = Math.round(est * 100) / 100;
-    const b = v.beliefs[k];
+    const b = alignOf(s, v.id).beliefs[k];
     const sdC = Math.min(b?.sd ?? 0.35, 0.05 + 0.1 * (1 - c));
-    v.beliefs[k] = { est, sd: sdC, clarity: 0, lastObsDay: ctx.day, evidence: withEvidence(b?.evidence, { day: ctx.day, source: 'case', reading: est, noise: sdC }) };
-    v.beliefs[k].clarity = Math.max(0, 1 - v.beliefs[k].sd / 0.35);
+    alignOf(s, v.id).beliefs[k] = { est, sd: sdC, clarity: 0, lastObsDay: ctx.day, evidence: withEvidence(b?.evidence, { day: ctx.day, source: 'case', reading: est, noise: sdC }) };
+    alignOf(s, v.id).beliefs[k].clarity = Math.max(0, 1 - alignOf(s, v.id).beliefs[k].sd / 0.35);
   } else if (outcome === 'benign' || outcome === 'falseAlarm') {
     // The player is told it's nothing: belief pulled down (wrong if corrupted).
-    const b = v.beliefs[k];
+    const b = alignOf(s, v.id).beliefs[k];
     if (b) {
       const est = Math.min(b.est, corrupted ? 0.05 : Math.max(0.02, x * 0.8));
       const sd = Math.max(0.06, b.sd * 0.7);
-      v.beliefs[k] = { est, sd, clarity: 0, lastObsDay: ctx.day, evidence: withEvidence(b.evidence, { day: ctx.day, source: 'case', reading: est, noise: sd }) };
+      alignOf(s, v.id).beliefs[k] = { est, sd, clarity: 0, lastObsDay: ctx.day, evidence: withEvidence(b.evidence, { day: ctx.day, source: 'case', reading: est, noise: sd }) };
     }
-    if (v.beliefs[k]) v.beliefs[k].clarity = Math.max(0, 1 - v.beliefs[k].sd / 0.35);
+    if (alignOf(s, v.id).beliefs[k]) alignOf(s, v.id).beliefs[k].clarity = Math.max(0, 1 - alignOf(s, v.id).beliefs[k].sd / 0.35);
     if (inc) inc.status = 'resolved';
   } else if (outcome === 'discovery' && uMode) {
     detail.uMode = uMode;
@@ -313,7 +314,7 @@ export function resolveInvestigation(s: GameStateV2, ctx: SystemCtx, inv: Invest
   }
   // SR-17: the verdict says what changed: believed values only (the case's opening beliefs → now) and the evidence
   // the case added. Nothing here reads the truth beyond what the evidence already put into beliefs.
-  detail.changes = caseChanges(inv, v);
+  detail.changes = caseChanges(s, inv, v);
   const ev: string[] = [];
   if (inv.readings) ev.push(`${inv.readings} reading${inv.readings === 1 ? '' : 's'} from ${[...fams].join(' / ')} instruments`);
   if (outcome === 'confirmed' || outcome === 'benign' || outcome === 'falseAlarm') ev.push(`case conclusion on ${k} (one reading)`);
@@ -332,10 +333,10 @@ export function resolveInvestigation(s: GameStateV2, ctx: SystemCtx, inv: Invest
 const located = (s: GameStateV2) => s.player.safety.footholds.filter((f) => f.status !== 'hidden').length;
 
 /** SR-17: beliefs a case moved, from its opening snapshot to now (believed est / sd; |Δ| ≥ 0.005 in either). */
-export function caseChanges(inv: Investigation, v: ModelVersion): CaseChange[] {
+export function caseChanges(s: GameStateV2, inv: Investigation, v: ModelVersion): CaseChange[] {
   const out: CaseChange[] = [];
   for (const [k, from] of Object.entries(inv.before ?? {}) as [TraitId, { est: number; sd: number }][]) {
-    const b = v.beliefs[k];
+    const b = alignOf(s, v.id).beliefs[k];
     if (!b) continue;
     const to = { est: Math.round(b.est * 1000) / 1000, sd: Math.round(b.sd * 1000) / 1000 };
     if (Math.abs(to.est - from.est) >= 0.005 || Math.abs(to.sd - from.sd) >= 0.005) out.push({ trait: k, from: { est: Math.round(from.est * 1000) / 1000, sd: Math.round(from.sd * 1000) / 1000 }, to });
@@ -366,7 +367,7 @@ export function casePreview(s: GameStateV2, v: ModelVersion | undefined, traits:
   canFind.push("footholds of this model's lineage, if any, as far as the case gets");
   if (fams.size >= 2) canFind.push('a false instrument among those used (independent families cross-check)');
   const ranges = traits.map((k) => {
-    const b = v?.beliefs[k];
+    const b = alignOfMaybe(s, v?.id)?.beliefs[k];
     const sd = b?.sd ?? 0.35;
     return { trait: k, now: b ? { est: b.est, sd: b.sd } : null, confirmed: Math.min(sd, 0.05 + 0.1 * (1 - c)), benign: Math.max(0.06, sd * 0.7), inconclusive: sd };
   });

@@ -45,8 +45,9 @@ import { LEVEL_KNOTS } from '../../src/data/v2/calibration';
 import { PRE_GAME_G_PER_YEAR } from '../../src/data/v2/runDesign';
 import type { EndingId, EngineSystem, GameStateV2, LabId, MilestoneIdx, TraitVector } from '../../src/engine/v2/types';
 import { fileURLToPath } from 'node:url';
-import { FIXTURE_DIR, SMOKE, check, finish, smokeCheck } from './lib';
+import { FIXTURE_DIR, SMOKE, check, finish, smokeCheck, pushVersionCopy } from './lib';
 import { cached } from './simcache';
+import { alignOf } from '../../src/engine/v2/safety/align';
 
 const ME = [fileURLToPath(import.meta.url)];
 
@@ -143,7 +144,7 @@ const load = (i: number) => deserialize(fixtures[i]);
   v2.evals.measuredL = Math.max(v.evals.measuredL ?? 0, levelOfG(s.hidden.timeline, v.G + boost));
   const truthBefore = leadBetween(s, 'player', r.core.id);
   const estBefore = leadDays(s, r.core.id).est;
-  s.player.models.versions.push(v2);
+  pushVersionCopy(s, v2, v.id);
   const truthAfter = leadBetween(s, 'player', r.core.id);
   check(bestG(s, 'player') === v2.G, 'E3 bestG(player) is the best INTERNAL version (hidden: the engine logic keeps it)');
   check(truthAfter === truthBefore && leadDays(s, r.core.id).est === estBefore, 'E3 an unreleased version moves no lead readout', `${truthBefore.toFixed(0)} → ${truthAfter.toFixed(0)} d`);
@@ -159,7 +160,7 @@ const load = (i: number) => deserialize(fixtures[i]);
     rr.publicModel = { ...rr.publicModel!, G: base + 0.3 * PRE_GAME_G_PER_YEAR, Lg: levelOfG(w, base + 0.3 * PRE_GAME_G_PER_YEAR) };
     const behind = leadBetween(t, 'player', rr.core.id);
     const vy = { ...JSON.parse(JSON.stringify(internalVersion(t)!)), id: 'VY', name: 'Atlas-Y', status: 'deployed', G: base + 0.5 * PRE_GAME_G_PER_YEAR, Lg: levelOfG(w, base + 0.5 * PRE_GAME_G_PER_YEAR) };
-    t.player.models.versions.push(vy);
+    pushVersionCopy(t, vy, internalVersion(t)!.id);
     const d = t.player.deployments.find((x) => x.channel !== 'internal' && x.status !== 'withdrawn')!;
     d.versionId = 'VY';
     const ahead = leadBetween(t, 'player', rr.core.id);
@@ -268,7 +269,7 @@ const load = (i: number) => deserialize(fixtures[i]);
   }
   function playerAsi(s: GameStateV2, bad: boolean, contain: boolean) {
     const v = internalVersion(s)!;
-    v.traitsTrue = bad ? { ...BAD } : { ...TRAIT_START };
+    alignOf(s, v.id).traitsTrue = bad ? { ...BAD } : { ...TRAIT_START };
     s.player.milestoneDays[6] = 0;
     if (contain) {
       // §5.2 Cont = Contain(2000) + 0.2·[F32 verified gatekeeper] + 0.1·[AG10 e > 0.6 adopted].

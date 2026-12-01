@@ -2119,8 +2119,9 @@ await page.evaluate(() => { window.ai27v2.state.player.finance.revenueRun = wind
     const c = JSON.parse(JSON.stringify(fulls[fulls.length - 1]));
     c.id = 'V-ui-held'; c.name = 'Held-1'; c.status = 'ready';
     s.player.models.versions.push(c);
-    window.__schemeSave = Object.fromEntries(fulls.map((v) => [v.id, JSON.stringify(v.beliefs.SCHEME ?? null)]));
-    for (const v of [...fulls, c]) v.beliefs.SCHEME = { est: 0.6, sd: 0.1, clarity: 0.7, lastObsDay: s.time.day };
+    s.player.safety.models[c.id] = JSON.parse(JSON.stringify(s.player.safety.models[fulls[fulls.length - 1].id]));
+    window.__schemeSave = Object.fromEntries(fulls.map((v) => [v.id, JSON.stringify(s.player.safety.models[v.id].beliefs.SCHEME ?? null)]));
+    for (const v of [...fulls, c]) s.player.safety.models[v.id].beliefs.SCHEME = { est: 0.6, sd: 0.1, clarity: 0.7, lastObsDay: s.time.day };
     window.ai27v2.notify();
   });
   await nav('finance');
@@ -2177,11 +2178,12 @@ await page.evaluate(() => { window.ai27v2.state.player.finance.revenueRun = wind
     if (o.warn === undefined) delete s.player.finance.ws3.boardWarnDay;
     if (o.critics === undefined) delete s.player.finance.ws3.criticsDay;
     s.player.models.versions = s.player.models.versions.filter((x) => x.id !== 'V-ui-held');
+    delete s.player.safety.models['V-ui-held'];
     for (const x of s.player.models.versions) {
       const b = window.__schemeSave?.[x.id];
       if (b === undefined) continue;
       const o2 = JSON.parse(b);
-      if (o2) x.beliefs.SCHEME = o2; else delete x.beliefs.SCHEME;
+      if (o2) s.player.safety.models[x.id].beliefs.SCHEME = o2; else delete s.player.safety.models[x.id].beliefs.SCHEME;
     }
     s.causes.byKey['board.confidence'] = o.causes;
     window.ai27v2.notify();

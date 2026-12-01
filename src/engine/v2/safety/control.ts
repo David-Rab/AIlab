@@ -36,6 +36,7 @@ import { believedInternalOversight } from './believedOversight';
 import { internalOversight } from './incidents';
 import { misalignmentEstimate } from './traits';
 import { misalignment } from '../core/traitGraph';
+import { alignOf } from './align';
 
 /** θ_w: the exposure this world tolerates (doomThreshold + its hidden tolerance noise), clamped to [0.05, 0.95]. */
 export function lossThreshold(s: GameStateV2): number {
@@ -108,7 +109,7 @@ export function controlTerms(s: GameStateV2, v: ModelVersion): ControlTerms {
   const copies = copiesF(s);
   const steered = steeredF(s, v, lin);
   const F = hiddenCompute + copies + steered;
-  const mis = misalignment(v.traitsTrue);
+  const mis = misalignment(alignOf(s, v.id).traitsTrue);
   const exposure = mis * (1 - oEff) * (1 + F);
   return { versionId: v.id, mis, oversight: o.oversight, reach, oEff, hiddenCompute, copies, steered, F, exposure, control: clamp01(1 - exposure) };
 }
@@ -148,7 +149,7 @@ export const controlLost = (s: GameStateV2, t: Pick<ControlTerms, 'exposure'>) =
 function copyMis(s: GameStateV2, f: Foothold): number {
   if (f.mis !== undefined) return f.mis;
   const v = s.player.models.versions.find((x) => x.id === f.versionId);
-  return v ? misalignment(v.traitsTrue) : 0;
+  return v ? misalignment(alignOf(s, v.id).traitsTrue) : 0;
 }
 
 /** An escaped copy's own exposure (no oversight outside the lab): Mis · (1 + copyBase · log₂ copies). */
@@ -197,7 +198,7 @@ export function believedTerms(s: GameStateV2, v: ModelVersion, aiShare?: number)
   }
   const reach = 1 - miss;
   const oEff = 1 - (1 - o.block * (1 - reach)) * (1 - o.catch * (1 - reach));
-  const mis = misalignmentEstimate(v);
+  const mis = misalignmentEstimate(alignOf(s, v.id));
   const exposure = mis * (1 - oEff) * (1 + F);
   return { mis, oversight: oEff, F, exposure, control: clamp01(1 - exposure) };
 }

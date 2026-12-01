@@ -8,6 +8,7 @@ import { DAYS_PER_MONTH, chinaCast, startLagDays, usCast } from '../../../src/en
 import { dangerOf, forEachIncidentSite } from '../../../src/engine/v2/safety/incidents';
 import { multiplierRef } from '../../../src/engine/v2/world/calibration';
 import { estOf, type Estimate } from './types';
+import { alignOf } from '../../../src/engine/v2/safety/align';
 
 export const area = 'start';
 const YEAR = 365.25;
@@ -25,8 +26,9 @@ export function estimates(): Estimate[] {
   // One game state, built and never stepped.
   const s = newGame(defaultSetupV2({ seed: 1, world: 'tl-central', alignment: 'medium', tutorial: false }));
 
-  const ea = internalVersion(s)?.traitsTrue.EA ?? NaN;
-  out.push(estOf('F5.evalAwarenessStart', `${(ea * 100).toFixed(1)}% on the start model`, ea, 'newGame(tl-central, medium) → internalVersion(s).traitsTrue.EA'));
+  const iv = internalVersion(s);
+  const ea = (iv ? alignOf(s, iv.id).traitsTrue.EA : undefined) ?? NaN;
+  out.push(estOf('F5.evalAwarenessStart', `${(ea * 100).toFixed(1)}% on the start model`, ea, 'newGame(tl-central, medium) → safety.models[internalVersion(s).id].traitsTrue.EA'));
 
   const wc = workContext(s);
   const m = wc.slots.EXP.m;

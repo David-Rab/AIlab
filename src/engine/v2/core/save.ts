@@ -25,7 +25,8 @@ import type { GameStateV2 } from '../types';
 // 134: safety rework DL1: the folded unknown failure modes are gone (the per-world mode odds and the revealed-to-world list are removed).
 // 135: safety rework R7, two safety AI staff jobs: agents.safety becomes agents.safetyRe + agents.safetySci; split.safetyAgents becomes split.safetyRe + split.safetySci.
 // 136: safety rework R2, capability unlock projects run the candidate lifecycle: CapProjectState.trial and the 'test' stage are gone.
-export const SCHEMA_REV = 136;
+// 137: safety rework H1: per-version alignment state (true traits, masks, U-modes, beliefs) moves from ModelVersion to player.safety.models[versionId].
+export const SCHEMA_REV = 137;
 /** The oldest save that loads: a save below it is refused. */
 export const MIN_SCHEMA_REV = SCHEMA_REV;
 /** What the player is told when a save is older than MIN_SCHEMA_REV. */

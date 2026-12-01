@@ -25,6 +25,7 @@ import { RISK_FAMILIES, RISK_UNSEEN_CLARITY, SAFETY_USES } from '../../../data/v
 import { CRITICAL_TRAITS } from '../../../data/v2/traits';
 import { PROJECT_BY_ID, TREE, isLineNode, lineNodeId } from '../../../data/v2/tree';
 import { nextLineProject, nodeKnown, projectEta, projectReady } from '../models/tree';
+import { alignOf, alignOfMaybe } from './align';
 
 /** A research line as the Safety screen shows it (R8): health from the Beta posterior, teams, projects, results. */
 export interface LineRow {
@@ -87,10 +88,10 @@ export function riskFamilies(s: GameStateV2, versionId?: string) {
     let worst: TraitId = f.traits[0];
     let clar = 0;
     for (const t of f.traits) {
-      if ((v?.beliefs[t]?.est ?? 0) > (v?.beliefs[worst]?.est ?? 0)) worst = t;
-      clar += v?.beliefs[t]?.clarity ?? 0;
+      if ((alignOfMaybe(s, v?.id)?.beliefs[t]?.est ?? 0) > (alignOfMaybe(s, v?.id)?.beliefs[worst]?.est ?? 0)) worst = t;
+      clar += alignOfMaybe(s, v?.id)?.beliefs[t]?.clarity ?? 0;
     }
-    const b = v?.beliefs[worst];
+    const b = alignOfMaybe(s, v?.id)?.beliefs[worst];
     const est = b?.est ?? 0;
     const sd = b?.sd ?? 0.35;
     const investigating = !!v && s.player.safety.investigations.some((i) => !i.outcome && ((i.target.kind === 'trait' && i.target.versionId === v.id && f.traits.includes(i.target.trait))
@@ -152,7 +153,7 @@ export function findingRows(s: GameStateV2): FindingRow[] {
 export function beliefView(s: GameStateV2, versionId?: string): { versionId: string; beliefs: Record<TraitId, TraitBelief>; misEst: number; misBand: [number, number] } | undefined {
   const v = versionById(s, versionId) ?? internalVersion(s);
   if (!v) return undefined;
-  return { versionId: v.id, beliefs: v.beliefs, misEst: misalignmentEstimate(v), misBand: misalignmentBand(v) };
+  return { versionId: v.id, beliefs: alignOf(s, v.id).beliefs, misEst: misalignmentEstimate(alignOf(s, v.id)), misBand: misalignmentBand(alignOf(s, v.id)) };
 }
 
 /** Player-visible incident rows (apparent cause only; trueSource is never exposed). */
@@ -239,9 +240,9 @@ export function safetyTruth(s: GameStateV2) {
     latents: s.hidden.latents,
     difficultyMult: s.hidden.difficultyMult,
     efficacy: AGENDAS.map((a) => ({ id: a.id, e: s.hidden.agendaEfficacy[a.id], posterior: posteriorBand(s.player.safety.agendas[a.id]).mean })),
-    internalTraits: v?.traitsTrue,
-    internalUModes: v?.uModes,
-    misInternal: v ? misalignment(v.traitsTrue) : 0,
+    internalTraits: alignOfMaybe(s, v?.id)?.traitsTrue,
+    internalUModes: alignOfMaybe(s, v?.id)?.uModes,
+    misInternal: v ? misalignment(alignOf(s, v.id).traitsTrue) : 0,
     misByLab: Object.fromEntries(['player', ...s.rivals.map((r) => r.core.id), 'china'].map((id) => [id, labMisalignment(s, id)])),
     falseFindings: s.player.safety.findings.filter((f) => f.trueType === 'FALSE').map((f) => f.id),
     exfiltrationPerDay: exfiltrationHazard(s),

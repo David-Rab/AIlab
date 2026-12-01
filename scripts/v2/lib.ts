@@ -9,7 +9,7 @@ import { refPlay } from '../../src/engine/v2/bots/ref';
 import { engine } from '../../src/engine/v2/index';
 import { refTotal } from '../../src/engine/v2/production/ces';
 import { SAFETY_JOB_SHARES, SAFETY_USES } from '../../src/data/v2/agents';
-import type { ComputeSplit, EngineSystem, GameStateV2, SetupV2, TickOptions } from '../../src/engine/v2/types';
+import type { ComputeSplit, EngineSystem, GameStateV2, ModelAlign, ModelVersion, SetupV2, TickOptions } from '../../src/engine/v2/types';
 
 /** Give the safety AI staff `total` of the compute, split between the two jobs as the game starts them (81 : 19). */
 export function setSafetyAgents(sp: ComputeSplit, total: number) {
@@ -120,4 +120,17 @@ export function finish(name: string) {
   if (SMOKE) console.log(`\n${name}: SMOKE mode (reduced seeds/horizons): ${smokeSkipped} calibration target(s) informational; run without --smoke for the binding checks`);
   console.log(failures ? `\n${name}: ${failures} failure(s)` : `\n${name}: all passed`);
   process.exit(failures ? 1 : 0);
+}
+
+/** A hypothetical model for a constructed case: run `f` with a version's alignment state partly replaced, then put it back. */
+export function withAlign<T>(s: GameStateV2, versionId: string, over: Partial<ModelAlign>, f: () => T): T {
+  const was = s.player.safety.models[versionId];
+  s.player.safety.models[versionId] = { ...was, ...over };
+  try { return f(); } finally { s.player.safety.models[versionId] = was; }
+}
+
+/** Add a test copy of version `fromId` to the lab: the version, and its alignment state copied from the original's. */
+export function pushVersionCopy(s: GameStateV2, v: ModelVersion, fromId: string): void {
+  s.player.models.versions.push(v);
+  s.player.safety.models[v.id] = structuredClone(s.player.safety.models[fromId]);
 }

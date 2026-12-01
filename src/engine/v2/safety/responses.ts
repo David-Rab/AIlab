@@ -17,6 +17,7 @@ import { agentVersion, syncInternalControl } from '../departments/agents';
 import { TRAIT_BY_ID } from '../../../data/v2/traits';
 import { reportingLaw } from '../../../data/v2/laws';
 import { approvalPush, PUBLIC } from '../world/public';
+import { alignOf } from './align';
 /** An incident's model, by name, for log lines (VOCAB §4: names, never ids). */
 const incModel = (s: GameStateV2, inc: Incident) => versionById(s, inc.versionId)?.name ?? 'a model';
 
@@ -48,10 +49,10 @@ function lineageOf(s: GameStateV2, v: ModelVersion): string {
 }
 
 /** The trait a response acts on: explicit, the incident's apparent trait, or the most-believed critical trait. */
-export function responseTrait(v: ModelVersion, inc?: Incident, trait?: TraitId): TraitId {
+export function responseTrait(s: GameStateV2, v: ModelVersion, inc?: Incident, trait?: TraitId): TraitId {
   if (trait) return trait;
   if (inc && inc.apparent !== 'misuse') return inc.apparent;
-  return CRITICAL_TRAITS.reduce((a, b) => ((v.beliefs[b]?.est ?? 0) > (v.beliefs[a]?.est ?? 0) ? b : a), CRITICAL_TRAITS[0]);
+  return CRITICAL_TRAITS.reduce((a, b) => ((alignOf(s, v.id).beliefs[b]?.est ?? 0) > (alignOf(s, v.id).beliefs[a]?.est ?? 0) ? b : a), CRITICAL_TRAITS[0]);
 }
 
 /** Best active detector covering a trait (by believed strength): the default "train against" target. F6e: at the
@@ -163,7 +164,7 @@ export function applyResponse(s: GameStateV2, ctx: SystemCtx, kind: ResponseKind
   if (!v) return 'Unknown model';
   const inc = incidentId ? s.player.safety.incidents.find((i) => i.id === incidentId) : undefined;
   if (incidentId && !inc) return 'Unknown incident';
-  const trait = responseTrait(v, inc, opts.trait);
+  const trait = responseTrait(s, v, inc, opts.trait);
   // SR-18: only the responses for the believed cause apply (safeguard off-switches always do).
   const opt = responseOptions(s, v, inc, opts.trait);
   if (!UNDO_RESPONSES.includes(kind) && !opt.kinds.includes(kind)) return `not a response to ${opt.label}`;
