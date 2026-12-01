@@ -4,7 +4,6 @@
 //   clarity:<T1,T2>:<x>           an observation on the internal version that raises clarity on those traits by ≈ x
 //   revealTrait:<T>               a strong observation (σ 0.05) of one trait on the internal version
 //   reveal:<U-mode>               DISC: discover a U-mode (present → card + relabel; absent → the world learns)
-//   revealEdge:<edge>             show the realised weight of a trait-graph edge
 //   s0:<technique>:<×>            scale one technique's base strength
 //   s0Agenda:<agenda>:<×>         scale every technique of an agenda
 //   oHalf:<agenda>:<ΔOOM>         shift the half-strength point of every technique of an agenda (capability robustness;
@@ -51,7 +50,7 @@ export const FINDINGS: FindingDef[] = [
   { id: 'F22', agenda: 'AG07', type: 'EVAL', title: 'Control evaluation with a red-team model', effects: ['unlock:T-CEVAL'], source: 'Greenblatt & Shlegeris' },
   { id: 'F23', agenda: 'AG08', type: 'DISC', title: 'Alignment-faking model organism', effects: ['revealTrait:AF'], source: 'Greenblatt 2024: 12% → 78% after RL' },
   { id: 'F24', agenda: 'AG08', type: 'DISC', title: 'Narrow fine-tune → broad misalignment', effects: ['reveal:U02'], source: 'Betley 2025' },
-  { id: 'F25', agenda: 'AG08', type: 'DISC', title: 'Production reward hacking → sabotage and faking', effects: ['revealEdge:E04', 'unlock:T-INOC'], source: 'MacDiarmid 2025: 12% sabotage' },
+  { id: 'F25', agenda: 'AG08', type: 'DISC', title: 'Production reward hacking → sabotage and faking', effects: ['unlock:T-INOC'], source: 'MacDiarmid 2025: 12% sabotage' },
   { id: 'F26', agenda: 'AG08', type: 'EVAL', title: 'Realistic honeypots lower eval awareness', effects: ['unlock:T-HONEY'], source: 'GDM 2026 honeypots' },
   { id: 'F27', agenda: 'AG08', type: 'NEG', title: 'Precursor evals do not predict', effects: ['s0:T-MO:0.5'], source: 'Apollo 2025 precursor evals' },
   { id: 'F28', agenda: 'AG08', type: 'EVAL', title: '"Self-preservation" explained by instruction ambiguity', effects: ['flag:forensics'], source: 'GDM model forensics 2026' },

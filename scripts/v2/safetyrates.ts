@@ -2,13 +2,15 @@
 // Guards: the directions and identities of the trait step that research/20 F's rates come from: learned hacking raises
 // sabotage, AF and Mis and inoculation takes part of it back; anti-scheming cuts SCHEME and raises EA; an oversight-
 // conditional reward raises AF with its share of the reward; more RL raises EA; persistence rises with eval awareness and
-// falls with healing; a distilled student carries less than its teacher; crystallisation scales the removal share by 0.3.
+// falls with healing; a distilled student carries less than its teacher; crystallisation scales the removal share by 0.3;
+// the player's believed run view reads the mean weight w̄ on every edge (no edge weight is ever revealed).
 // Why it matters: these are the mechanisms the sourced bands rest on (registry F1-F6, E18, read by the estimates in
 // scripts/v2/estimates/safety.ts); a band can only be read if the direction holds. The bands themselves are calibration
 // and live in the registry (balance/targets.ts), not here.
 // Cost: one newGame and ~15 trait steps on the typical world (estimates/safety.ts), no game, no tick (< 1 CPU-s). Tier: quick, full.
 import { itemTerms } from '../../src/engine/v2/safety/covert';
-import { misalignment, removalShare } from '../../src/engine/v2/safety/traits';
+import { believedRunView, misalignment, removalShare } from '../../src/engine/v2/safety/traits';
+import { EDGES } from '../../src/data/v2/edges';
 import { REFERENCE_POST } from '../../src/data/v2/runDesign';
 import { WORK_TYPES } from '../../src/data/v2/workTypes';
 import type { TraitVector } from '../../src/engine/v2/types';
@@ -17,6 +19,8 @@ import { probes, typicalWorld } from './estimates/safety';
 
 const s = typicalWorld();
 const p = probes(s);
+// The believed run view is w̄ on every edge, whatever this world drew.
+check(EDGES.every((e) => believedRunView(s, undefined).w[e.id] === e.wBar), 'the believed run view uses w̄ on every edge', `${EDGES.length} edges`);
 const f3 = (x: number) => x.toFixed(3);
 const sab = (x: TraitVector) => itemTerms(s, { ...p.v0, traitsTrue: x, uModes: [] }, 'SAFSAB', 1, WORK_TYPES.SAF_EXP.H, false).attempts;
 

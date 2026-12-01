@@ -889,7 +889,6 @@ export const trueRunView = (s: GameStateV2, uModes: readonly UModeId[], post: Po
 });
 export function believedRunView(s: GameStateV2, post: PostDesign | undefined, v?: ModelVersion): RunView {
   const w: Record<string, number> = { ...W_BAR };
-  for (const e of EDGES) if (s.player.safety.edgeRevealed[e.id]) w[e.id] = s.hidden.edgeWeights[e.id];
   return { eff: 'believed', w, D: 1, uModes: [], det: post && v ? believedStackDetectionMap(s, v, REMOVABLE_TRAITS) : undefined };
 }
 

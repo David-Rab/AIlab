@@ -560,7 +560,7 @@ export const MECHANISMS: Mechanism[] = [
     spec: 'design/MODEL-V3.md §11.2', code: `${E}safety/traits.ts (signals from run quantities, applyRunToTraits)`,
   },
   {
-    id: 'traitGraph', label: 'Pressure moves hidden traits', cadence: 'on event',
+    id: 'traitPressure', label: 'Pressure moves hidden traits', cadence: 'on event',
     what: 'At each run every trait grows by its incoming edges\' pressure, in graph order; teacher traits pass to students within a base family; world draws set edge strengths.',
     inputs: ['signals', 'versions', 'traits'], outputs: ['traits'],
     spec: 'design/MODEL-V3.md §11.1-11.2; design/V2-SPEC.md §3.5.4', code: `${E}safety/traits.ts:stepTraits / applyRunToTraits / applyIdaCycle`,

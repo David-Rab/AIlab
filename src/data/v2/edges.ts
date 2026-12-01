@@ -84,14 +84,4 @@ export const GRADE_SIGMA: Record<EdgeGrade, number> = { A: 0.5, B: 0.8, C: 1.2, 
 export const EDGE_SIGMA_SCALE = 0.5;
 export const EDGE_FACTOR_RANGE: [number, number] = [0.5, 2];
 
-/** Edges that are not growth terms (§3.5.4), shown in the trait panel as notes. */
-export const EDGE_NOTES: { id: string; text: string; grade: EdgeGrade }[] = [
-  { id: 'E12', text: 'Eval awareness → observation gap: observed = true × (1 − 0.8·EA) on behavioural evals', grade: 'A' },
-  { id: 'E16', text: 'Obfuscation + training against a probe → white-box evasion (Goodhart G)', grade: 'B' },
-  { id: 'E20', text: 'Scheming + assigned to alignment R&D → sabotage of safety work', grade: 'C' },
-  { id: 'E24', text: 'Retrain against a detector → mask: visible falls 70-90%, true 20-40%', grade: 'A' },
-  { id: 'E25', text: 'Anti-scheming training → scheming −95%, eval awareness ×2', grade: 'A' },
-  { id: 'E26', text: 'Gradient hacking (only if present): removal effects × 0.5', grade: 'D' },
-];
-
 export const EDGE_BY_ID = Object.fromEntries(EDGES.map((e) => [e.id, e])) as Record<string, EdgeDef>;

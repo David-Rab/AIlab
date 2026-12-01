@@ -11,7 +11,6 @@ import { lineLabour } from './lineProjects';
 import { covertOutcome, lineThreat, noteCovert, noteSandbagged, safetySabotage } from './covert';
 import { safetyAgentVersion } from './agents';
 import { AGENDA_BY_ID } from '../../../data/v2/agendas';
-import { EDGES } from '../../../data/v2/edges';
 import { FINDINGS, FINDING_BY_ID, type FindingDef } from '../../../data/v2/findings';
 import { OOM_PER_HALVING } from '../../../data/v2/oversight';
 import { TECHNIQUES, TECHNIQUE_BY_ID } from '../../../data/v2/techniques';
@@ -123,10 +122,6 @@ export function applyEffects(s: GameStateV2, ctx: SystemCtx, ag: AgendaId, effec
       case 'reveal':
         discoverUMode(s, ctx, a as UModeId);
         break;
-      case 'revealEdge':
-        dept.edgeRevealed[a] = true;
-        dept.edgeGrades[a] = dept.edgeGrades[a] === 'C' || dept.edgeGrades[a] === 'D' ? 'B' : dept.edgeGrades[a];
-        break;
       case 's0': {
         const t = dept.techniques[a];
         if (t) t.s0 = clamp01(t.s0 * Number(b));
@@ -165,17 +160,6 @@ function genericPositive(s: GameStateV2, ctx: SystemCtx, ag: AgendaId, type: 'TE
   }
   const cov = AGENDA_BY_ID[ag].coverage.filter((t) => t !== 'CORRIG');
   clarityBoost(s, ctx, ag, cov.length ? cov : ['SYC'], 0.05);
-  if (ag === 'AG08') {
-    // Evals science raises an edge grade and reveals its weight in this world (§3.5.4).
-    const order = { D: 0, C: 1, B: 2, A: 3 } as const;
-    const e = EDGES.filter((x) => !dept.edgeRevealed[x.id]).sort((p, q) => order[dept.edgeGrades[p.id] ?? p.grade] - order[dept.edgeGrades[q.id] ?? q.grade])[0];
-    if (e) {
-      dept.edgeRevealed[e.id] = true;
-      const g = dept.edgeGrades[e.id];
-      dept.edgeGrades[e.id] = g === 'D' ? 'C' : g === 'C' ? 'B' : g;
-      return `Evals sharpened; edge ${e.id} measured`;
-    }
-  }
   return 'Evals sharpened';
 }
 

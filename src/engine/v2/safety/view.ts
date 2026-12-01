@@ -3,14 +3,12 @@
 // U-modes, revealed edge weights. `safetyTruth` is the only truth selector and is for the END SCREEN only.
 import { AGENDAS, AGENDA_BY_ID } from '../../../data/v2/agendas';
 import { lineExpectedObserved } from './workPackage';
-import { EDGES, EDGE_NOTES } from '../../../data/v2/edges';
 import { FINDING_BY_ID } from '../../../data/v2/findings';
 import { TECHNIQUE_BY_ID } from '../../../data/v2/techniques';
-import { TRAITS_V2 } from '../../../data/v2/traits';
 import { UMODE_BY_ID } from '../../../data/v2/umodes';
 import { internalVersion, measuredLOf } from '../models/labs';
 import type { AgendaId, FindingType, GameStateV2, SafJobResult, Incident, TraitBelief, TraitId, UModeId } from '../types';
-import { flagNum, versionById } from './common';
+import { versionById } from './common';
 import { levelOfOom, oomOfLevel } from '../core/capScale';
 import { deadEndTotal, lineCapacity, lineMult, lineResultsPerYear, lineTeams, posteriorBand, promisingIdle, safetyRe, type LineHealth } from './agendas';
 import { decayAt, strengthBelieved, techniqueRole } from './techniques';
@@ -163,20 +161,6 @@ export function incidentRows(s: GameStateV2): Omit<Incident, 'trueSource'>[] {
 /** Discovered U-mode cards. */
 export function uModeCards(s: GameStateV2): { id: UModeId; name: string; mapsTo: TraitId; source: string; disclosed: boolean }[] {
   return s.player.safety.discoveredUModes.map((u) => ({ id: u, name: UMODE_BY_ID[u].name, mapsTo: UMODE_BY_ID[u].mapsTo, source: UMODE_BY_ID[u].source, disclosed: s.knowledge.revealedUModes.includes(u) }));
-}
-
-/** Trait graph: nodes, edges with grade and w̄ (or the realised weight once revealed), notes. */
-export function traitGraph(s: GameStateV2) {
-  const dept = s.player.safety;
-  return {
-    nodes: TRAITS_V2.map((t) => ({ id: t.id, name: t.name, layer: t.layer, desc: t.desc })),
-    edges: EDGES.map((e) => ({
-      id: e.id, from: e.from, to: e.to, grade: dept.edgeGrades[e.id] ?? e.grade, cite: e.cite, moderator: e.moderator,
-      weight: dept.edgeRevealed[e.id] ? Math.round(s.hidden.edgeWeights[e.id] * 100) / 100 : e.wBar, revealed: !!dept.edgeRevealed[e.id],
-    })),
-    notes: EDGE_NOTES,
-    signalS8: flagNum(s, 'S8'),
-  };
 }
 
 /** What the safety department's people, compute and agents are doing right now (R8: science teams on research lines,
