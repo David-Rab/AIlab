@@ -175,20 +175,8 @@ export const labReviewOn = (s: GameStateV2) => staffItems(s).review;
 // ───────── SR-13b: the costs each line shows are charged ─────────
 
 /** Control protocol compute as a share of the watched deployment's compute: the deferred / resampled share × the trusted
- *  model's cost ratio (safeguardLines' `compute`). Internal: out of each AI staff job's own compute
- *  (departments/agents.ts jobControlShare); products: to the product's serving (worldfx/revenue.ts). */
+ *  model's cost ratio (safeguardLines' `compute`). Internal: out of each AI staff job's own compute; products: to the
+ *  product's serving (safety/restraintOut.ts writes both as the restraint outputs). */
 export const controlComputeShare = (setting: ControlSetting = 'defer10') => CONTROL_SETTINGS[setting].deferShare * CONTROL_TRUSTED_COST;
-/** A product's serving overhead from its safeguards (share of its serving need): the control protocol's compute. */
-export function productSafeguardOverhead(s: GameStateV2, d: Deployment): number {
-  const c = controlOf(s, d);
-  return c ? controlComputeShare(c) : 0;
-}
-/** Usage kept on a product by its safeguards: restriction × RESTRICT and the control protocol's Slowdown at the full
- *  trusted gap (products defer to the trusted model with no measured gap: actTable's product line). */
-export function productUsageMult(s: GameStateV2, d: Deployment): number {
-  if (d.held) return 0; // SR-19: held by the Safety framework (serves nobody until released or overridden)
-  const c = controlOf(s, d);
-  return restrictMult(s, d) * (c ? 1 - controlTerms(c, undefined).slowdown : 1);
-}
 /** Human-review staff (safety research engineers) at a human share of the lab's R&D work (safeguardLines' `people`). */
 export const reviewStaff = (humanShare: number) => Math.round(REVIEW_STAFF * 10 * Math.max(0, Math.min(1, humanShare)));

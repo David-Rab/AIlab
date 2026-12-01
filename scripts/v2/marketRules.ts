@@ -24,15 +24,13 @@ import { levelValueG } from '../../src/data/v2/market';
 import { SECTORS } from '../../src/data/v2/sectors';
 import { deserialize } from '../../src/engine/v2/core/save';
 import { applyEdit } from '../../src/engine/v2/models/productOps';
-import { monitorOverhead } from '../../src/engine/v2/models/products';
-import { productSafeguardOverhead } from '../../src/engine/v2/core/safeguards';
 import { offerHoursIn, ratioChoice, type MarketWork, type Tier } from '../../src/engine/v2/worldfx/choice';
 import { levelOfCover, levelQuantile } from '../../src/engine/v2/worldfx/levels';
 import { worldMix } from '../../src/engine/v2/worldfx/mix';
 import { goingRateTargets, type PriceSeller } from '../../src/engine/v2/worldfx/prices';
 import { productReadouts } from '../../src/engine/v2/worldfx/productView';
 import { workBilling } from '../../src/engine/v2/worldfx/readouts';
-import { revenueReadout, sectorSpendParts } from '../../src/engine/v2/worldfx/revenue';
+import { revenueReadout, sectorSpendParts, servingOverhead } from '../../src/engine/v2/worldfx/revenue';
 import { serveDollarsPerHour, wagePerHour } from '../../src/engine/v2/worldfx/serving';
 import { settleAiWork } from '../../src/engine/v2/worldfx/sectors';
 import type { Deployment, GameStateV2, ModelVersion, RegionId } from '../../src/engine/v2/types';
@@ -229,7 +227,7 @@ for (const d of [0, 400, 900]) {
   const bad: string[] = [];
   for (const x of rd.deps) {
     const dep = s.player.deployments.find((y) => y.id === x.id)!;
-    const mon = 1 + monitorOverhead(s, dep) + productSafeguardOverhead(s, dep);
+    const mon = servingOverhead(s, dep);
     if (x.channel === 'consumer') {
       nChat++;
       // subscribers × the allowance: the serving need of the paying users in dollars a month = subscribers × cost per subscriber-month

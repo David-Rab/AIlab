@@ -17,9 +17,8 @@ import { versionById } from './common';
 import { internalFleets } from '../departments/agents';
 import { covertOutcome } from './covert';
 import { covertDraw, landOutcome } from './outcomes';
-import { escapeTerms, misuseActs, siteOf, siteStop, stopActOf, traitActs, usageOf, type ActTerms } from './acts';
+import { escapeTerms, misuseActs, productMonitor, siteOf, siteStop, stopActOf, traitActs, usageOf, type ActTerms } from './acts';
 import { TRUTH } from './safetyView';
-import { productMonitor } from '../models/products';
 import { stopAt } from './stop';
 
 /** Open (unresolved) incidents of the player, for WS4 events and WS5 headlines. */

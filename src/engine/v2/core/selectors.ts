@@ -62,7 +62,7 @@ export { DEEP_LOOK } from '../../../data/v2/agendas';
 export { safetyAgentVersion, safetyFleet, trustedShare } from '../safety/agents';
 export { lineLabour } from '../safety/lineProjects';
 // R7 internal agent packages (Lab › AI staff & needs).
-export { agentVersion, jobMonitor, monitorH100e, newestInternal, monitoredUses, monitorVersion, riskBadges, usesOf } from '../departments/agents';
+export { agentVersion, monitorH100e, newestInternal, monitoredUses, monitorVersion, riskBadges, usesOf } from '../departments/agents';
 export type { RiskBadge } from '../departments/agents';
 export { agentChangeBlock, agentsView, toolingView, previewAgentChange, previewTrusted, withAgentChange } from '../departments/agentActions';
 export type { AgentChange, AgentLane, AgentPreview, AgentsView } from '../departments/agentActions';
@@ -144,7 +144,7 @@ export { editBlock, editedProduct, previewEdit } from '../models/productOps';
 export type { ProductChanges } from '../models/productOps';
 export { monitorRead } from '../safety/actTable';
 export { sameLineage } from '../safety/stop';
-export { activeFeatures, featureBuildBlock, featureToggleBlock, isProduct, measuredHorizonH, monitorOverhead } from '../models/products';
+export { activeFeatures, featureBuildBlock, featureToggleBlock, isProduct, measuredHorizonH } from '../models/products';
 export { type ControlReadout } from '../core/oversight';
 export { idleServing, servingPool } from '../worldfx/revenue';
 // Model v3 V2b research UI: projects, recipe stacks, allocations, AI labour per work type, milestones, research speed.

@@ -186,7 +186,7 @@ export function actTable(s: GameStateV2, target: ActTarget, view: SafetyView, o:
     const m = view.measured(a.v, r.domain);
     if (m !== undefined) r.measured = m;
   }
-  const gap = a.use ? useControl(s, a.v, monitorVersion(s, a.use), true, view.believed).gapOom : undefined;
+  const gap = a.use ? useControl(s, a.v, monitorVersion(s, a.use), labControlSetting(s), view.believed).gapOom : undefined;
   return { site: a, rows, guards: safeguardLines(s, a.d, { gapOom: gap, humanShare: a.site.internal ? 1 - a.site.rd : 0 }) };
 }
 

@@ -2,8 +2,8 @@
 //
 // A product is a Deployment of kind 'product': a model (optionally a mini serving its free tier), its watcher (the
 // player's pick or the watcher rule's, paid from its serving need at its restraint level's monitor budget), a price tier, safeguards, KYC and product tools (MK-11, data/v2/tools.ts). This module holds the package
-// effects every engine reader uses (the product's display domain levels, incident-hazard multipliers, monitor model and
-// overhead; its stop is safety/stop.ts's) and the product policies (upgrade to newest, auto-evaluate). Model v3
+// effects every engine reader uses (the product's display domain levels, incident-hazard multipliers, watcher model; its
+// stop is safety/stop.ts's; what its restraint costs and watches is safety's restraint outputs, core/restraint.ts productOut) and the product policies (upgrade to newest, auto-evaluate). Model v3
 // V4: the typed tool effects, cost, price and capacity live in worldfx/serving.ts; revenue and the Auto serving split in
 // worldfx/revenue.ts.
 import { PRODUCT_TOOL_BY_ID, toolOffered, type ProductToolDef, type ProductToolId } from '../../../data/v2/tools';
@@ -11,8 +11,7 @@ import type { Deployment, GameStateV2, ModelVersion, TraitId } from '../types';
 import { versionById } from './labs';
 import { nodeKnown } from './tree';
 import { PROJECT_BY_ID } from '../../../data/v2/tree';
-import { flopPerToken } from '../departments/workfit';
-import { newProductRestraint, productItems, productWatcher, watchTerms } from '../core/restraint';
+import { productWatcher } from '../core/restraint';
 
 
 /** Products customers buy (external, paid). */
@@ -74,23 +73,6 @@ export function productMonitorVersion(s: GameStateV2, d: Pick<Deployment, 'id' |
   const edit = productWatcher(d);
   return liveModel(edit ? versionById(s, edit) : undefined) ?? liveModel(versionById(s, s.player.safety.watch.products[d.id] ?? ''));
 }
-
-/** Cost ratio of a product's watcher: its FLOP per token ÷ the watched model's (0 with no watcher). */
-export function productMonitorCostRatio(s: GameStateV2, d: Deployment): number {
-  const mon = productMonitorVersion(s, d);
-  const v = versionById(s, d.versionId);
-  if (!mon || !v) return 0;
-  return flopPerToken(s, mon) / Math.max(1e-6, flopPerToken(s, v));
-}
-
-/** A product's monitor (SPEC-LEVERS §3.3): its watched share of the product's traffic and its compute as a share of the
- *  product's serving need, at the product level's monitor budget (restraint.ts watchTerms; AI 2027 fn 51). */
-export function productMonitor(s: GameStateV2, d: Deployment): { coverage: number; spend: number } {
-  return watchTerms(productItems(s, d.restraint ?? newProductRestraint()).monitorBudget, productMonitorCostRatio(s, d));
-}
-
-/** Serving overhead of the product's monitor, as a share of its serving need (SR-12: billed to the product's serving). */
-export const monitorOverhead = (s: GameStateV2, d: Deployment) => productMonitor(s, d).spend;
 
 // ───────────────────────────── gates ─────────────────────────────
 

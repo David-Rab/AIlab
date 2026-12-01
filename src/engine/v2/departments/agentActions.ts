@@ -22,13 +22,13 @@ import { safetyFleet } from '../safety/agents';
 import { believedResultThreat, believedSabotage } from '../safety/covert';
 import { monitorRead } from '../safety/actTable';
 import { resultsPerYearAt } from '../safety/agendas';
-import { useControl, type ControlReadout } from '../core/oversight';
-import { setStaffRestraint, staffWatcher } from '../core/restraint';
-import { staffControlOn } from '../core/safeguards';
+import type { ControlReadout } from '../core/oversight';
+import { jobOut, setStaffRestraint, staffWatcher } from '../core/restraint';
+import { jobControl, withRestraintOut } from '../safety/restraintOut';
 import { locksOf, safetyAgents } from './split';
 import type { ComputeSplit, ActionDef, AgentPackage, AgentUse, CostLine, GameStateV2, SystemCtx, ModelVersion, ProductionReadout, Restraint, StaffItems } from '../types';
 import {
-  agentSplitShare, agentVersion, capShare, jobMonitor, monitorH100e, monitorVersion, riskBadges, type RiskBadge,
+  agentSplitShare, agentVersion, capShare, monitorH100e, monitorVersion, riskBadges, type RiskBadge,
 } from './agents';
 import { buildCapacity } from './teams';
 import { agentFpt, copiesOf, labourMargins, safetyLabour, workContext, type LabourMargins, type LabourSlot } from './workfit';
@@ -101,7 +101,8 @@ export function agentChangeBlock(s: GameStateV2, use: AgentUse, c: AgentChange):
   return undefined;
 }
 
-const hypo = (s: GameStateV2, agents: Record<AgentUse, AgentPackage>, trusted?: number, split?: ComputeSplit, staff?: Restraint<StaffItems>): GameStateV2 => ({
+/** A copy of the state with a package change, its restraint outputs refreshed (what safety's next step writes). */
+const hypo = (s: GameStateV2, agents: Record<AgentUse, AgentPackage>, trusted?: number, split?: ComputeSplit, staff?: Restraint<StaffItems>): GameStateV2 => withRestraintOut({
   ...s, player: { ...s.player, agents, ...(staff ? { safety: { ...s.player.safety, staff } } : {}), ...(split ? { split } : {}), ...(trusted !== undefined ? { policies: { ...s.player.policies, trustedToAI: trusted } } : {}) },
 });
 
@@ -216,8 +217,8 @@ function computeAgentsView(s: GameStateV2): AgentsView {
     lanes[u] = {
       use: u, version: v, L: measuredLOf(s, v).L, newest: u !== 'capRoutine' && !live(versionById(s, s.player.agents[u].versionId)),
       monitor: mon, monitorSame: !!mon && mon.id === v?.id, monitorAuto: rule, monitorReason: rule && !mon ? 'No model you trust to watch: the level’s monitor budget buys nothing.' : undefined,
-      coverage: jobMonitor(s, u).coverage,
-      catch: ms.stop, strength: ms.strength, gap: ms.gap, copy: ms.copy, catchColl: ms.stopColl, control: useControl(s, v, mon, staffControlOn(s), true),
+      coverage: jobOut(s, u).coverage,
+      catch: ms.stop, strength: ms.strength, gap: ms.gap, copy: ms.copy, catchColl: ms.stopColl, control: jobControl(s, u, true),
       compute, share: isSafetyUse(u) ? s.player.split[u] : capShare(s, u as CapUse),
       copies: v ? copiesOf(compute, agentFpt(s, v)) : 0, speed,
       aiShare, margins: marginsOf(s, u), cost: compute * tco, monitorCost: monH * tco, monitorH100e: monH, risk: riskBadges(s, v),

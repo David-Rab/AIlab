@@ -51,6 +51,7 @@ import { initialSecurity } from '../security/security';
 import { sampleHidden } from '../world/hidden';
 import { startBlindSpots } from '../safety/blindSpots';
 import { pickWatchers } from '../safety/watchers';
+import { writeRestraintOut } from '../safety/restraintOut';
 import { initSectorStart, initialWorld } from '../worldfx/sectors';
 import { initChatShare } from '../worldfx/mix';
 import type {
@@ -375,6 +376,7 @@ export function newGame(setupIn: SetupV2): GameStateV2 {
   for (const r of s.rivals) placeLabOrder(s, r.core.id, r.core.computeOnline * RIVAL_GROWTH_Q, 1, 1.2);
   startMarket(s); // L12: the labour market's start reference E0, U0 per kind (departments/market.ts)
   pickWatchers(s); // SPEC-LEVERS §3.3: day 0's watchers by the watcher rule (safety's daily step picks them from then on)
+  writeRestraintOut(s); // L3: day 0's restraint outputs (safety's daily step writes them from then on)
   // Readout: the player only (NPC labs have no production readout; leaving the key out keeps the state plain JSON).
   s.player.prodCache = computeProduction(s, PLAYER_ID);
   // RD-B02: the start run's launch snapshot (its RL recipe is its launch day's; suites, domain effects, P07 and the

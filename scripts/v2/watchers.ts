@@ -8,10 +8,10 @@
 //     (ten times the coverage for a small catch loss), a cheaper but far weaker one loses to the dear strong one.
 // Cost: one newGame and a few dozen stop evaluations (about 5 CPU-seconds, mostly the start). Tier: quick and full.
 import { defaultSetupV2, newGame } from '../../src/engine/v2/core/init';
-import { agentVersion, jobMonitor, monitorVersion } from '../../src/engine/v2/departments/agents';
+import { agentVersion, monitorVersion } from '../../src/engine/v2/departments/agents';
 import { workContext } from '../../src/engine/v2/departments/workfit';
-import { monitorOverhead, productMonitor } from '../../src/engine/v2/models/products';
-import { laneRestraint } from '../../src/engine/v2/safety/acts';
+import { jobMonitor, laneRestraint, productMonitor } from '../../src/engine/v2/safety/acts';
+import { writeRestraintOut } from '../../src/engine/v2/safety/restraintOut';
 import { newProductRestraint, setStaffWatcher, watchTerms } from '../../src/engine/v2/core/restraint';
 import { pickWatchers, ruleWatcher, trustedWatchers } from '../../src/engine/v2/safety/watchers';
 import type { GameStateV2, ModelVersion } from '../../src/engine/v2/types';
@@ -43,6 +43,8 @@ function copyAt(s: GameStateV2, from: ModelVersion, id: string, fpt: number, L =
     '(1) Standard (5% budget) with a 1/10-cost watcher: the job is watched at 0.5 and the watcher takes 5% of its compute', JSON.stringify(jm));
   const none = structuredClone(s);
   none.player.safety.staff.edits.monitorBudget = 0;
+  writeRestraintOut(s); // safety's step writes the job's spend; workfit reads it
+  writeRestraintOut(none);
   const h1 = workContext(s).slots.EXP.h100e;
   const h0 = workContext(none).slots.EXP.h100e;
   check(h0 > 0 && near(h1 / h0, 0.95, 1e-9), "(1) the job's work compute falls by the 5% its watcher takes (workfit)", `${h1.toFixed(1)} / ${h0.toFixed(1)} H100e`);
@@ -50,7 +52,7 @@ function copyAt(s: GameStateV2, from: ModelVersion, id: string, fpt: number, L =
   const pv = agentVersion(s, 'capRoutine')!;
   api.versionId = pv.id;
   api.restraint = newProductRestraint('strict', { watcher: w.id });
-  check(near(productMonitor(s, api).coverage, 1) && near(monitorOverhead(s, api), 0.1), "(1) a product at Strict (10% of serving) with a 1/10-cost watcher watches all its traffic, billed 10% to its serving need", JSON.stringify(productMonitor(s, api)));
+  check(near(productMonitor(s, api).coverage, 1) && near(productMonitor(s, api).spend, 0.1), "(1) a product at Strict (10% of serving) with a 1/10-cost watcher watches all its traffic, billed 10% to its serving need", JSON.stringify(productMonitor(s, api)));
 }
 
 // (2) No trusted model → no watcher; an edit overrides the rule.

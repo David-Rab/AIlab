@@ -9,7 +9,7 @@
 //   monitorCatchAt(gapOom)                    a monitor's catch rate at that gap (Engels Backdoor Code; core/traitInputs)
 // Every stop (watchers, control on the monitors' flags, containment) is the one stop function's (safety/stop.ts); the
 // control protocol here is its cost: usefulness and tax.
-import { controlMissMult, controlTerms, labControlSetting } from './safeguards';
+import { controlMissMult, controlTerms } from './safeguards';
 import type { ControlSetting } from '../types';
 
 import { CONTROL_GAP_FULL, ELO_PER_OOM } from '../../../data/v2/oversight';
@@ -75,13 +75,13 @@ export function controlProtocol(gapOom: number | undefined, setting: ControlSett
   return { on: true, defer: t.deferShare, usefulness: t.usefulness, tax: t.slowdown, missMult: controlMissMult(setting), gapOom: gapOom ?? CONTROL_GAP_FULL };
 }
 
-/** Control on one internal use (its model watched, its monitor the trusted model; a copy of itself = no gap). True
- *  levels (Lg): the usefulness tax applies to the lab's work; `believed` (readouts) reads the measured levels (RD-M01
- *  follow-up). Off when the package's control layer is off (`on`, RD-A06). */
-export function useControl(s: GameStateV2, model: ModelVersion | undefined, monitor: ModelVersion | undefined, on: boolean, believed: boolean): ControlReadout {
-  if (!on || !model) return NO_CONTROL;
+/** Control on one internal use at a protocol setting (undefined = none; its model watched, its monitor the trusted
+ *  model; a copy of itself = no gap). True levels (Lg): the usefulness tax applies to the lab's work; `believed`
+ *  (readouts) reads the measured levels (RD-M01 follow-up). The setting is the AI staff restraint's (safety resolves it). */
+export function useControl(s: GameStateV2, model: ModelVersion | undefined, monitor: ModelVersion | undefined, setting: ControlSetting | undefined, believed: boolean): ControlReadout {
+  if (!setting || !model) return NO_CONTROL;
   const w = s.hidden.timeline;
   const lv = (v: ModelVersion) => (believed ? measuredLOf(s, v).L : v.Lg);
   const gap = monitor ? oversightGap(w, lv(model), lv(monitor)).oom : undefined;
-  return controlProtocol(gap, labControlSetting(s));
+  return controlProtocol(gap, setting);
 }

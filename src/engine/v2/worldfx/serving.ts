@@ -24,11 +24,10 @@
 // Rivals and China serve their own designs (model v3 F1, actors/rivalModel.ts): FLOP per token 2·N_active of their base,
 // fit their G. Nothing here reads a relative serve cost, the research-speed multiplier M or the level bridge for prices, costs or
 // coverage.
-import { controlOn } from '../core/safeguards';
-import { newProductRestraint, productItems } from '../core/restraint';
+import { productOut } from '../core/restraint';
 import {
-  ATTENDED_AI_SHARE, BUSINESS_TOKENS, CHAT_WORK, CONSUMER_MKT, CONTROL_LAYER_DG, LINEUP, WIN_SHARE_FRACTION,
-  SAFEGUARD_DG, SECTOR_REF, SECTOR_WORK, type TokenProfile,
+  ATTENDED_AI_SHARE, BUSINESS_TOKENS, CHAT_WORK, CONSUMER_MKT, LINEUP, WIN_SHARE_FRACTION,
+  SECTOR_REF, SECTOR_WORK, type TokenProfile,
 } from '../../../data/v2/serving';
 import { P05_ORCHESTRATION, TOOL_BY_ID, enablerNeed, type ToolId, type FeatureFx, type WorkScope } from '../../../data/v2/features';
 import { MARKET } from '../../../data/v2/deals';
@@ -436,8 +435,9 @@ export function buyerCostMixOf(line: readonly Offer[], tw: readonly number[] | u
   return n > 0 ? { gate, bc, autonomy: au } : { gate: 0, bc: wageH, autonomy: 1 };
 }
 
-/** ΔG of a product's settings (safeguards, control layer). */
-export const settingsDG = (s: GameStateV2, d: Deployment) => (d.channel === 'open' ? 0 : SAFEGUARD_DG[productItems(s, d.restraint ?? newProductRestraint()).misuse]) + (controlOn(s, d) ? CONTROL_LAYER_DG : 0);
+/** ΔG of a product's restraint: its misuse filter's capability cost (safety's restraint outputs; open weights none). A
+ *  product's control protocol costs usage only (CHOICES §E), not capability. */
+export const settingsDG = (s: GameStateV2, d: Deployment) => productOut(s, d).dG;
 
 /** A product's offer on a sector. RD-B11 (B16): at its serving cost (markup 1): MK-6 the market (mix.ts) adds the lab's
  *  margin per region, and the revenue reads those prices (SectorMix.playerLines). RD-P07: its tools (productTools) widen

@@ -14,7 +14,7 @@ import { ACTS, actIdsOf, CHANNEL_AFFORD, CHANNEL_HORIZON_H, COPIES_GAMMA, COPIES
 import { AGENT_USES } from '../../../data/v2/agents';
 import { WORK_TYPES, type WorkTypeId } from '../../../data/v2/workTypes';
 import { gV0 } from '../core/capScale';
-import { agentSplitShare, agentVersion, jobMonitor, monitorVersion, routineVersion } from '../departments/agents';
+import { agentSplitShare, agentVersion, monitorVersion, routineVersion } from '../departments/agents';
 import { copiesOf, flopPerToken } from '../departments/workfit';
 import { staffLane } from './inputs';
 import { internalVersion, versionById } from '../models/labs';
@@ -237,11 +237,24 @@ export function laneRestraint(s: GameStateV2, use: AgentUse, watcher?: ModelVers
   return { ...staffRestraint(s), monitors: watchedBy(s, staffItems(s).monitorBudget, m, v) };
 }
 
+/** Cost ratio of watcher m on model v: its FLOP per token ÷ the watched model's (one watcher forward pass per watched
+ *  forward pass; AI 2027 fn 51's "10% of the cost"). 0 with no watcher. */
+const costRatio = (s: GameStateV2, m: ModelVersion | undefined, v: ModelVersion | undefined) => (m && v ? flopPerToken(s, m) / Math.max(1e-6, flopPerToken(s, v)) : 0);
+
 /** Watcher m on model v at monitor budget b: the stop function's monitor entry (none when it watches nothing). */
 function watchedBy(s: GameStateV2, b: number, m: ModelVersion | undefined, v: ModelVersion | undefined): StopRestraint['monitors'] {
-  const c = m && v ? watchTerms(b, flopPerToken(s, m) / Math.max(1e-6, flopPerToken(s, v))).coverage : 0;
+  const c = watchTerms(b, costRatio(s, m, v)).coverage;
   return m && c > 0 ? [{ m, watched: c }] : [];
 }
+
+/** A job's monitor today (SPEC-LEVERS §3.3): its watched share and the share of the job's own compute it uses, at the AI
+ *  staff level's monitor budget (restraint.ts watchTerms). Nothing with no watcher. Readers outside safety read the
+ *  stored outputs (core/restraint.ts jobOut). */
+export const jobMonitor = (s: GameStateV2, use: AgentUse) => watchTerms(staffItems(s).monitorBudget, costRatio(s, monitorVersion(s, use), agentVersion(s, use)));
+/** A product's monitor today: its watched share of the product's traffic and its compute as a share of the product's
+ *  serving need, at the product level's monitor budget (none on open weights). Readers outside safety: productOut. */
+export const productMonitor = (s: GameStateV2, d: Deployment) =>
+  watchTerms(productItems(s, d.restraint ?? newProductRestraint()).monitorBudget, costRatio(s, productMonitorVersion(s, d), versionById(s, d.versionId)));
 
 /** An internal fleet's restraint (model v over the jobs it runs): each job's watcher watches its job's share of the
  *  fleet's compute × the job's watched share; unwatched jobs add nothing. */
