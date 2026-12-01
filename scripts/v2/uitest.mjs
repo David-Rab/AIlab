@@ -2467,7 +2467,7 @@ for (const x of iaIssues.slice(8, 30)) console.log('     ' + x);
     const V = window.ai27v2Views.actionView;
     const v = s.player.models.versions.find((x) => x.id === s.player.agents.capRoutine.versionId);
     if (!v) return {};
-    const kinds = ['patchSignal', 'addMethod', 'rollback', 'restrictContext', 'addControl', 'addLockdown'];
+    const kinds = ['patchSignal', 'addMethod', 'restrictContext', 'addControl', 'addLockdown'];
     const bad = kinds.filter((k) => { const p = V(s, 'safety.respond', { kind: k, versionId: v.id }); return [...p.gains, ...p.exposure].some((x) => x.currency === 'alignment' && !x.unit && x.amount !== 0); });
     return { n: kinds.length, bad };
   })()`));
@@ -2568,7 +2568,6 @@ await page.evaluate(() => {
   const st = window.ai27v2;
   const s = st.state;
   s.setup.tutorial = false;
-  s.flags.paused = true;
   let inc = s.player.safety.incidents.find((i) => i.status === 'open');
   // FIN5b: the regenerated day-900 fixture may hold no open incident (the world drifts with every engine change); open
   // one on a live deployment so the incident limits have something to bind on.
@@ -2617,7 +2616,6 @@ ok(`R10 limits: every registry limit is shown where it binds (${LIMIT_DEFS.lengt
 ok('R10 codex: every limit listed under Limits', codexLimits.length === LIMIT_DEFS.length, `${codexLimits.length} of ${LIMIT_DEFS.length}`);
 const unknownLimits = [...limitSeen].filter((id) => !LIMIT_DEFS.some((l) => l.id === id));
 ok('R10 limits: every data-limit is in the registry', unknownLimits.length === 0, unknownLimits.join(', '));
-await page.evaluate(() => { window.ai27v2.state.flags.paused = false; window.ai27v2.notify(); });
 // Codex opens on the structure diagram; the simulated-world note is there.
 await page.click('[data-codex-cat="Structure"]');
 await wait(80);

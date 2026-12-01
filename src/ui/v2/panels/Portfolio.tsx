@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight, GripVertical, X } from 'lucide-react';
 import {
-  addableProjects, capPriorityList, engine, lineRows, PROJECT_MAX_TEAMS, programmeGets, programmeRates, reAllocView, researchMods,
+  addableProjects, capPriorityList, engine, lineRows, PROJECT_MAX_TEAMS, programmeGets, programmeRates, reAllocView,
   safetyProgrammes, safReAllocView, STAGES, teamGain, teamsOfKey, UNLOCK_STAGES,
 } from '../../../engine/v2';
 import type { CapProjectView, Column, GameStateV2, LineRow, ProgrammeGets, ProgrammeRate, SafetyProgramme, StageId } from '../../../engine/v2';
@@ -76,12 +76,11 @@ function limitSegs(s: GameStateV2): Seg[] {
   const nRE = teamsOfKey(p, 're.cap').length;
   const nSci = teamsOfKey(p, 'sci.cap').length;
   const exp = p.split.experiments * p.computeOnline;
-  const held = researchMods(s).frontierExp <= 0;
   const idleSci = capPriorityList(s).idleTeams.length;
   const reShort = re.needs.some((n) => n.short > 1e-6 && Number.isFinite(n.demand));
   const sciGain = teamGain(s, { role: 'sci', dept: 'cap', specialty: 'pretraining' }).amount;
-  const compute: Seg = exp <= 0 || held
-    ? { k: 'compute', name: 'Compute', term: 'computeBound', icon: ICON.compute, st: 'bad', word: held ? 'Experiments held' : 'None for experiments', tip: held ? 'Frontier work is paused: capability experiments get no compute.' : 'No compute on research experiments: no capability project can test anything.' }
+  const compute: Seg = exp <= 0
+    ? { k: 'compute', name: 'Compute', term: 'computeBound', icon: ICON.compute, st: 'bad', word: 'None for experiments', tip: 'No compute on research experiments: no capability project can test anything.' }
     : lim === 'compute-bound' ? { k: 'compute', name: 'Compute', term: 'computeBound', icon: ICON.compute, st: 'on', word: 'Limits most', tip: 'More experiment compute would speed research up the most (your estimate).' }
     : { k: 'compute', name: 'Compute', term: 'computeBound', icon: ICON.compute, st: 'off', word: 'Not limiting', tip: 'Experiments have more compute than the people can use well.' };
   const reSeg: Seg = nRE === 0
@@ -354,7 +353,6 @@ function CapColumn({ s }: { s: GameStateV2 }) {
         </Tip>
         <span className="sp" /><span className="dim small">priority order · drag to change</span>
       </div>
-      {researchMods(s).frontierExp <= 0 && <div className="pf-note tone-warn small" data-test="exp-held">Experiments held: frontier work is paused, so capability projects get no experiment compute.</div>}
       {pl.list.length === 0 && <div className="dim small pf-note">No capability programmes. Add one with Add project, or from Discoveries.</div>}
       {pl.list.map((v, i) => <CapCard key={v.id} v={v} rate={rates.get(v.id)} rank={i + 1} q={q} capQ={capQ} />)}
       {pl.failed.map((v) => <CapCard key={v.id} v={v} rank={0} q={q} capQ={capQ} />)}
