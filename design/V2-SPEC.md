@@ -184,9 +184,8 @@ Within a cadence, systems run in ascending `order`.
 | 45 | `continual` (WS1+WS2) | daily | If a stream is active: version pm tracks pa (lag 7 d); trait drift at 1/42 of a post-train run per day. |
 | 50 | `milestones` (WS1) | daily | First-crossing record per lab (fix of v1 bug #3); era and act transitions. |
 | 60 | `revenue` (WS5) | daily | Sector demand × share vs serving capacity → revenue per deployment; cash += revenue/365. |
-| 70 | `safetyResearch` (WS2) | daily | Agenda hazards → findings. Investigations → outcomes. Technique strength recompute. Understanding U. |
-| 75 | `traitsDaily` (WS2) | daily | Deployment-driven signals (S8 many copies, memory). Masking decay. |
-| 80 | `incidents` (WS2) | daily | Hazard per deployment × trait/U-mode. Detection and exposure timers. Misuse incidents. |
+| 70 | `safetyResearch` (WS2) | daily | Superseded: safety is one system, order 75 (see below and [safety/AS-BUILT.md](safety/AS-BUILT.md)). |
+| 75 | `safety` | daily | One safety system, one daily step: finished runs and results, readings and beliefs, acts and stops (incidents, footholds, escapes), deep looks, fixes, holds, outputs. Replaces `safetyResearch`, `traitsDaily` and `incidents`. |
 | 90 | `security` (WS4) | daily | Theft hazard, insider leaks, distillation flow, exfiltration hazard. |
 | 100 | `rivalsChina` (WS4) | daily | Their runs, releases, posture pressure and incidents. China meters and ladder hold-days. |
 | 110 | `worldDaily` (WS5) | daily | Sector Bass diffusion, control penetration, tech progress, robots. |

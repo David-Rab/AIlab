@@ -1,3 +1,5 @@
+Historical: the system before the 2026-12 rework; see [AS-BUILT.md](AS-BUILT.md).
+
 # The safety system today (as built, master 2026-12-01)
 
 A map of what the code does now, for the safety discussion. Diagram sources: [today-diagrams.md](today-diagrams.md)

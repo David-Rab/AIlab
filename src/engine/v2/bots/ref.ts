@@ -57,7 +57,7 @@ import { missingNeeds, nodeKnown, optionLocked } from '../models/tree';
 import { suiteRef, unbuiltSuiteFamilies } from '../models/suites';
 import { TREE_BY_ID } from '../../../data/v2/tree';
 import { COLUMN_DEPT } from '../../../data/v2/teams';
-import { answerFramework, setRestraintLevels, sizedTarget, staffLines, type LinePlan } from './common';
+import { setRestraintLevels, sizedTarget, staffLines, type LinePlan } from './common';
 import { adopted } from '../models/paradigms';
 import { DEFAULT_REF, type AskShares, type GateKey, type RefBotSettings } from './settings';
 
@@ -737,7 +737,7 @@ export function choiceByLabel(d: PendingDecision, label: string): number {
   return i >= 0 ? i : (def?.defaultChoice ?? 0);
 }
 
-/** RefBot's decisions (§7.4): every event takes its default (E17 Continue is now an override of the framework's training holds, answerFramework). (The
+/** RefBot's decisions (§7.4): every event takes its default (it never overrides a framework hold: it waits for the evidence). (The
  *  board is handled by the finance autopilot: FIN3b dropped E37 for the critics' seat action.) */
 export function refDecide(_s: GameStateV2, d: PendingDecision): number {
   return EVENT_BY_ID.get(d.id)?.defaultChoice ?? 0;
@@ -783,7 +783,6 @@ export function refAct(
   if (s.time.day === 0) tryAct(s, api, 'teams.target', { key: 'sci.saf', n: sizedTarget(s, sciTeams) });
   staffLines(s, api, lines);
   setRestraintLevels(s, api, 'standard', 'standard'); // SPEC-LEVERS §8 L14: the AI 2027 monitoring reference
-  answerFramework(s, api);
   refTrusted(s, api, c);
   refPlay(s, api, o);
   refSafetyAgents(s, api, c);

@@ -1,7 +1,7 @@
 // Safety rework L1 (design/safety/SPEC-LEVERS.md §3.1, §3.4; task L1): restraint data and state. Guards:
 // (1) data: every item of every kind lists four values in ladder order (monitor budget, control protocol, misuse filter,
 // review, spot-checks, lockdown, restriction);
-// (2) defaults: a new game's AI staff are Light with human review raised (watchers by the rule, no picks) and its products
+// (2) defaults: a new game's AI staff are Standard with no edits (watchers by the rule, no picks) and its products
 // Standard, which resolve to the items today's start deployments have; open weights carry none;
 // (3) the resolver: edits above and below a level, "the highest level met (edited)" label, the unlock fallbacks (resampling
 // replaces a held deferral once owned and falls back to defer 20% before; the lockdown is absent until owned);
@@ -64,13 +64,13 @@ const label = (s: GameStateV2) => deploymentLevel(dep(s, 'internal'), s)!.label;
   check(MONITOR_BUDGET.staff.join() === '0.01,0.05,0.1,0.2' && SPOT.join() === '0,0.02,0.1,0.1', '(1) the sourced values: monitor budget 1/5/10/20%, spot-checks none/2/10/10%');
 }
 
-// (2) Defaults resolve to today's start deployments.
+// (2) Defaults: products Standard, the AI staff Standard with no edits.
 {
   const s = fresh();
   const st = staffItems(s);
-  check(st.review && st.control === 'off' && !st.lockdown && st.spot === 0 && st.monitorBudget === 0.01 && !Object.keys(st.watchers).length,
-    '(2) AI staff default: human review on, no control protocol, no lockdown, no spot-checks, the Light level’s 1% monitor budget, watchers by the rule (no picks)', JSON.stringify(st));
-  check(label(s) === 'Light (edited)', '(2) the AI staff default reads as Light (edited): review raised above the level', label(s));
+  check(!st.review && st.control === 'off' && !st.lockdown && st.spot === 0.02 && st.monitorBudget === 0.05 && !Object.keys(st.watchers).length,
+    '(2) AI staff default: no review, no control protocol, no lockdown, the Standard level’s 2% spot-checks and 5% monitor budget, watchers by the rule (no picks)', JSON.stringify(st));
+  check(label(s) === 'Standard', '(2) the AI staff default reads as Standard (no edits)', label(s));
   for (const ch of ['consumer', 'api', 'enterprise'] as const) {
     const d = dep(s, ch);
     const it = restraintItems(d, s) as ProductItems;
@@ -187,7 +187,9 @@ for (const level of ['strict', 'locked'] as const) {
 {
   const RESOLVERS = /\b(restraintItems|staffItems|productItems|productLevelItems|staffLevelItems|controlOf|controlOn|reviewOn|isRestricted|lockdownOnDep|lockdownOn|restrictMult|labControlSetting|staffControlOn|labReviewOn|safeguardLines|totalSlowdown)\s*\(/;
   const src = join(HERE, '..', '..', 'src');
-  const allowed = (f: string) => f.startsWith('engine/v2/safety/') || f === 'engine/v2/core/restraint.ts' || f === 'engine/v2/core/safeguards.ts';
+  // Scope (lead, CP3): engine systems must read the slot; UI panels may resolve items to SHOW the player's own choices
+  // (the Restrain item editor), they never charge costs.
+  const allowed = (f: string) => f.startsWith('engine/v2/safety/') || f === 'engine/v2/core/restraint.ts' || f === 'engine/v2/core/safeguards.ts' || f.startsWith('ui/');
   const bad: string[] = [];
   const walk = (dir: string) => {
     for (const n of readdirSync(dir)) {
@@ -197,7 +199,7 @@ for (const level of ['strict', 'locked'] as const) {
     }
   };
   walk(src);
-  check(bad.length === 0, '(8) no file outside safety/ and core/restraint.ts, core/safeguards.ts resolves restraint items (readers read the slot)', bad.join(', '));
+  check(bad.length === 0, '(8) no engine file outside safety/ and core/restraint.ts, core/safeguards.ts resolves restraint items (readers read the slot)', bad.join(', '));
 }
 
 finish('restraint');

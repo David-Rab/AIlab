@@ -1,5 +1,12 @@
 # SPEC-DIALS: unknown failure modes and hidden world dials (D4: M8, M9)
 
+> **As built (2026-12-02), see [AS-BUILT.md](AS-BUILT.md).** Where the build differs from this spec:
+> - Three blind spots as specified; one link factor k replaces the six latents and the difficulty multiplier; the world draw order changed (rival misalignment at ASI moved: 0.31 / 0.45 / 0.53 / 0.57).
+> - Learned world difficulty (DL6) and planted-vs-real recall (DL7) use censored updates because clamped readings of near-zero traits biased them upward; k is cut to its known support on read.
+> - Named blind spots are one list in the safety department; the belief view applies found spots exactly and named-unchecked spots as risk (H-1 as now worded in section 6).
+> - The end screen's 'This world' card shows truth next to belief; the loss tolerance is shown as a range and never learnt.
+
+
 > **Amended by [CHOICES.md](CHOICES.md) (approved by the designer 2026-12-01): all ★ recommendations chosen; its §E
 > (lead's cross-spec resolutions) is binding over this spec where they differ.**
 
@@ -284,7 +291,7 @@ delete).
 **From SPEC-HARM (D2)**
 - **H-1** pen_K(v, t) has a truth-side blind-spot factor per (kind, line). The belief view uses *found* blind spots
   (exact f) and, under C3, named-unchecked ones as a risk. D2 §2.4 says "belief view: no blind spots"; it should read
-  "found and named ones only".
+  "the belief view applies found spots exactly and named-unchecked spots as risk" (as built).
 - **H-2** D2 §2.1 and §2.7 let blind spots "add rows of an existing act at a fixed disposition, labelled
   unexplained". **D4 cuts those rows**: blind spots are factors only. D2's SAFSAB disposition should be
   (SAND + SCHEME)^1.5 without "+ blind spots" (U17 folded).

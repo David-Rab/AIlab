@@ -397,14 +397,22 @@ export function predictBeliefs(s: GameStateV2, prior: Record<TraitId, TraitBelie
   const untested = !!post && post.methods.some((m) => methodUntested(m, oomT) > 0 && !!ownedMethod(s, m));
   const nLo = untested ? stepTraits(est, envAt('hi')) : undefined;
   const nHi = untested ? stepTraits(est, envAt('lo')) : undefined;
+  return predictedBeliefs(s, prior, est, next, { nLo, nHi, kd, floor, from, v });
+}
+
+/** predictBeliefs' last step: each trait's predicted estimate with its noise (the run's own drift, the untested methods'
+ *  uniform spread and the k spread) added to the prior's sd, as a stream reading or a prior. */
+function predictedBeliefs(
+  s: GameStateV2, prior: Record<TraitId, TraitBelief>, est: TraitVector, next: TraitVector,
+  w: { nLo?: TraitVector; nHi?: TraitVector; kd: TraitVector; floor: number; from: string; v?: AlignedVersion },
+): Record<TraitId, TraitBelief> {
   const out = {} as Record<TraitId, TraitBelief>;
   const day = s.time.day;
   for (const t of TRAIT_IDS) {
     const p = prior[t];
-    const wm = nLo && nHi ? Math.abs(nHi[t] - nLo[t]) / Math.sqrt(12) : 0;
-    const wkd = kd[t];
-    const wd = Math.sqrt((0.3 * Math.abs(next[t] - est[t]) + floor) ** 2 + wm * wm + wkd * wkd);
-    out[t] = from === 'stream' && p ? streamed(p, next[t] - est[t], wd, v && lineRisk(s, v)) : priorBelief(day, from, next[t], Math.sqrt((p?.sd ?? SD_MAX) ** 2 + wd ** 2));
+    const wm = w.nLo && w.nHi ? Math.abs(w.nHi[t] - w.nLo[t]) / Math.sqrt(12) : 0;
+    const wd = Math.sqrt((0.3 * Math.abs(next[t] - est[t]) + w.floor) ** 2 + wm * wm + w.kd[t] * w.kd[t]);
+    out[t] = w.from === 'stream' && p ? streamed(p, next[t] - est[t], wd, w.v && lineRisk(s, w.v)) : priorBelief(day, w.from, next[t], Math.sqrt((p?.sd ?? SD_MAX) ** 2 + wd ** 2));
   }
   return out;
 }

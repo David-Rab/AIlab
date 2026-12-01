@@ -61,7 +61,7 @@ const external = (v: ModelVersion) => { const k = Object.keys(v.evals.bench)[0];
   check(!!refused && /framework/i.test(refused) && d.restraint.level === 'strict', '(1) below the raised minimum is refused without the override', refused ?? 'not refused');
   // The AI staff.
   const t = played();
-  t.player.safety.staff = initialStaffRestraint(); // Light with human review: no control protocol
+  t.player.safety.staff = initialStaffRestraint(); // the Standard default: no control protocol
   trigger(t, 'aird-critical');
   const was = t.player.safety.staff.level;
   applyMinimums(t);

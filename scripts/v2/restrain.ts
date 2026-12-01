@@ -15,7 +15,7 @@ import { act } from '../../src/engine/v2/core/loop';
 import { CONTROL_SETTINGS, RESTRICT } from '../../src/data/v2/restraint';
 import { SAFEGUARD_DG } from '../../src/data/v2/serving';
 import { newProductRestraint, productItems, productOut, staffItems } from '../../src/engine/v2/core/restraint';
-import { restraintLevels } from '../../src/engine/v2/core/restraintView';
+import { previewRestraint, restraintLevels } from '../../src/engine/v2/core/restraintView';
 import { reviewStaff } from '../../src/engine/v2/core/safeguards';
 import { staffSafeguardH100e } from '../../src/engine/v2/departments/agents';
 import { actTable } from '../../src/engine/v2/safety/actTable';
@@ -24,6 +24,7 @@ import { frameworkOf } from '../../src/engine/v2/safety/framework';
 import { stopSpread } from '../../src/engine/v2/safety/readoutsSafeguards';
 import { writeRestraintOut } from '../../src/engine/v2/safety/restraintOut';
 import { BELIEF } from '../../src/engine/v2/safety/safetyView';
+import { restrainDeployment } from '../../src/engine/v2/safety/restrain';
 import { pickWatchers } from '../../src/engine/v2/safety/watchers';
 import { settingsDG } from '../../src/engine/v2/worldfx/serving';
 import type { Deployment, GameStateV2, RestraintLevel } from '../../src/engine/v2/types';
@@ -129,8 +130,8 @@ for (const [what, id, level] of [['a Strict product', 'api', 'strict'], ['a Lock
   // The AI staff: the training rule asks a control protocol and human review.
   const s3 = fresh();
   trigger(s3, 'aird-critical');
-  const light = act(s3, 'safety.restraint', { deploymentId: 'staff', level: 'standard' });
-  check(!!light && /framework/i.test(light) && s3.player.safety.staff.level === 'light', '(3) the AI staff: Standard (no control, no review) is below what the training rule asks: refused', light ?? 'not refused');
+  const light = act(s3, 'safety.restraint', { deploymentId: 'staff', level: 'light' });
+  check(!!light && /framework/i.test(light) && s3.player.safety.staff.level === 'standard', '(3) the AI staff: Light (no control, no review) is below what the training rule asks: refused', light ?? 'not refused');
   const strict = act(s3, 'safety.restraint', { deploymentId: 'staff', level: 'strict' });
   check(!strict && staffItems(s3).control !== 'off' && staffItems(s3).review && frameworkOf(s3).overrides.length === 0, '(3) the AI staff: Strict meets it, no override', strict ?? '');
   const edit = act(s3, 'safety.restraint', { deploymentId: 'staff', level: 'strict', review: false });
@@ -156,6 +157,18 @@ for (const [what, id, level] of [['a Strict product', 'api', 'strict'], ['a Lock
   own(s, 'T-LOCK');
   check(!st({ level: 'strict', lockdown: true }) && staffItems(s).lockdown, '(4) once owned it is an edit on the AI staff');
   check(!st({ level: 'light', 'watchers.capRoutine': w }) && s.player.safety.staff.edits.watchers?.capRoutine === w && !st({ level: 'light', 'watchers.capRoutine': '' }) && !s.player.safety.staff.edits.watchers, '(4) a job watcher pick is an edit, and "" returns it to the watcher rule');
+}
+
+// (5) The AI staff's People line: a new game's staff restraint is Standard with no edits (no review: 0 people); Light with the
+//     review edit asks the review's engineers on the believed human share of R&D, and the pure Light level none.
+{
+  const s = fresh();
+  const d = restrainDeployment(s, 'staff')!;
+  check(s.player.safety.staff.level === 'standard' && Object.keys(s.player.safety.staff.edits).length === 0, '(5) a new game starts the AI staff at Standard with no edits', JSON.stringify(s.player.safety.staff));
+  const edited = previewRestraint(s, d, { level: 'light', edits: { review: true } });
+  const want = reviewStaff(1 - BELIEF.rdShare(s));
+  check(want > 0 && edited.people === want, '(5) Light with the review edit reads the review staff on the believed human share of R&D', `${edited.people} vs ${want}`);
+  check(previewRestraint(s, d, { level: 'light', edits: {} }).people === 0, '(5) the pure Light level asks no review staff');
 }
 
 finish('restrain');
