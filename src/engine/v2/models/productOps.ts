@@ -8,9 +8,8 @@ import { PRODUCT_DEFS } from '../../../data/v2/features';
 import { PRODUCT_TOOL_BY_ID, toolOffered, type ProductToolId } from '../../../data/v2/tools';
 import { buildWaitNew, LAUNCH_TW, pendingLaunch, queueBuild } from '../departments/build';
 import { bookCash } from '../finance/ledger';
-import type { ActionDef, Channel, CostLine, Deployment, EngineSystem, GameStateV2, ModelVersion, PriceStance, RestraintLevel, SystemCtx } from '../types';
-import { RESTRAINT_LEVELS } from '../../../data/v2/restraint';
-import { newProductRestraint, productRestraintOf, productWatcher, setProductWatcher } from '../core/restraint';
+import type { ActionDef, Channel, CostLine, Deployment, EngineSystem, GameStateV2, ModelVersion, PriceStance, SystemCtx } from '../types';
+import { newProductRestraint, productWatcher, setProductWatcher } from '../core/restraint';
 import { hypothetical, previewDeployments, type EditPreview, type MarketBase } from '../worldfx/productView';
 import { inheritGoing } from '../worldfx/mix';
 import { RECIPE_LEAK_SHARE } from '../production/diffusion';
@@ -41,8 +40,6 @@ export interface ProductChanges {
   monitorId?: string | null;
   /** MK-6 (M6): the price stance. */
   stance?: PriceStance;
-  /** The restraint level (data/v2/restraint.ts; the edits stay). */
-  level?: RestraintLevel;
   kyc?: Deployment['kyc'];
   features?: string[];
 }
@@ -54,7 +51,6 @@ export function changesFromParams(p: Params): ProductChanges {
   if (typeof p.lineup === 'string') c.lineup = p.lineup.split(',').map((x) => x.trim()).filter((x) => x && x !== 'none');
   if (typeof p.monitorId === 'string') c.monitorId = p.monitorId && p.monitorId !== 'none' ? p.monitorId : null;
   if (p.stance === 'profit' || p.stance === 'share') c.stance = p.stance;
-  if (typeof p.level === 'string' && (RESTRAINT_LEVELS as readonly string[]).includes(p.level)) c.level = p.level as RestraintLevel;
   if (typeof p.kyc === 'number') c.kyc = Math.max(0, Math.min(3, Math.round(p.kyc))) as Deployment['kyc'];
   if (typeof p.features === 'string') c.features = p.features.split(',').map((x) => x.trim()).filter(Boolean);
   return c;
@@ -70,8 +66,6 @@ export function editedProduct(d: Deployment, c: ProductChanges): Deployment {
   }
   if (c.monitorId !== undefined) setProductWatcher(n, c.monitorId ?? undefined);
   if (c.stance) n.stance = c.stance;
-  const r = c.level ? productRestraintOf(n) : undefined;
-  if (r && c.level) r.level = c.level;
   if (c.kyc !== undefined) n.kyc = c.kyc;
   return n;
 }
@@ -87,13 +81,6 @@ export function editBlock(s: GameStateV2, d: Deployment, c: ProductChanges): str
     if (!v) return 'Unknown version';
     const g = deployGate(s, v, d.channel, { restraint: n.restraint, usagePolicy: n.usagePolicy, frameworkApplied: n.frameworkApplied });
     if (g !== true) return g;
-  }
-  if (c.level && c.level !== d.restraint?.level) {
-    const v = versionById(s, n.versionId);
-    if (v) {
-      const g = deployGate(s, v, d.channel, { restraint: n.restraint, usagePolicy: n.usagePolicy });
-      if (g !== true && g.startsWith('Blocked')) return g;
-    }
   }
   if (c.lineup !== undefined) {
     const seen = new Set<string>();

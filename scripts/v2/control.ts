@@ -7,7 +7,6 @@
 //   never from a roll; a lab with strong oversight and no footholds keeps control through ASI; difficulty shifts the
 //   threshold; the endings still resolve.
 import { publishLanes } from '../../src/engine/v2/departments/staffLanes';
-import { setStaffControl } from '../../src/engine/v2/core/safeguards';
 import { unlockItem } from '../../src/engine/v2/safety/items';
 import { SAFETY_ITEMS, publishedStrength } from '../../src/data/v2/safetyItems';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -46,7 +45,7 @@ const setLevel = (v: ModelVersion, L: number) => { v.Lg = L; for (const d of DOM
  *  oversight themselves (strongOversight) against a lab without it. */
 function lab(L = 12): GameStateV2 {
   const s = fixture('day400.json');
-  setStaffControl(s, 'off');
+  s.player.safety.staff.edits.control = 'off';
   for (const v of s.player.models.versions) {
     alignOf(s, v.id).traitsTrue = { ...TRAIT_START, SCHEME: 0.6, POWER: 0.6, AF: 0.4, SUCC: 0.3 };
     alignOf(s, v.id).blindSpots = [];
@@ -64,7 +63,7 @@ function plant(s: GameStateV2, kind: FootholdKind, v: ModelVersion, size: number
 /** Strong oversight: the control layer on every internal deployment and every AG07 containment safeguard owned at its full
  *  data strength at any capability (truth = estimate = s0, built far above any model: no decay). */
 function strongOversight(s: GameStateV2) {
-  setStaffControl(s, 'defer10');
+  s.player.safety.staff.edits.control = 'defer10';
   for (const d of SAFETY_ITEMS) {
     if (d.kind !== 'safeguard' || d.programme !== 'AG07') continue;
     unlockItem(s, d.id);
@@ -196,7 +195,7 @@ for (const fx of ['day400.json', 'day900.json']) {
   const x = lab(14);
   const xv = internalVersion(x)!;
   setLevel(xv, 14);
-  setStaffControl(x, 'defer10');
+  x.player.safety.staff.edits.control = 'defer10';
   const p0 = exfiltrationHazard(x);
   plant(x, 'backdoor', xv, 0.5);
   const p1 = exfiltrationHazard(x);
@@ -331,7 +330,7 @@ for (const fx of ['day400.json', 'day900.json']) {
     asiTakeover: (s) => { s.player.safety.models[internalVersion(s)!.id].traitsTrue = { ...BAD }; s.player.milestoneDays[6] = 0; },
     asiContested: (s) => {
       s.player.milestoneDays[6] = 0;
-      setStaffControl(s, 'defer10');
+      s.player.safety.staff.edits.control = 'defer10';
       // No monitor budget: the scaling below reaches 1.1 θ_w only from a start exposure the traits can be scaled to (with
       // the start model watched by the watcher rule the start exposure is ~100× lower and the traits saturate at 1).
       s.player.safety.staff.edits.monitorBudget = 0;

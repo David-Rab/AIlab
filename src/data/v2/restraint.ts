@@ -7,7 +7,7 @@
 // order of an item's values (low to high restraint) for "the highest level met".
 //
 // Sources: [S] sourced, [D] designer value, as in SPEC-LEVERS §3.1.
-import type { ControlItem, MisuseFilter, RestraintLevel } from '../../engine/v2/types';
+import type { ControlItem, ControlSetting, MisuseFilter, RestraintLevel } from '../../engine/v2/types';
 
 export const RESTRAINT_LEVELS: readonly RestraintLevel[] = ['light', 'standard', 'strict', 'locked'];
 export const LEVEL_LABEL: Record<RestraintLevel, string> = { light: 'Light', standard: 'Standard', strict: 'Strict', locked: 'Locked down' };
@@ -70,3 +70,25 @@ export const ITEM_ORDER = {
   control: ['off', 'defer10', 'defer20', 'resample'],
   misuse: ['policy', 'classifiers', 'hardened'],
 } as const;
+
+// Control protocol and restriction numbers (moved from core/safeguards.ts so restraint's pure default can read them).
+/** Greenblatt et al. 2023 trusted-monitoring table rows (research/20 F4) and Ctrl-Z (Bhatt et al. 2025) by setting.
+ *  safety0 / safety = the protocol's safety without / with the setting; usefulness = share of useful work kept at the
+ *  full trusted-model gap (≈ 1 OOM: GPT-3.5 trusted for GPT-4). */
+export const CONTROL_SETTINGS: Record<ControlSetting, { label: string; safety0: number; safety: number; usefulness: number; deferShare: number; src: string }> = {
+  // [S] 62% safe at 97% usefulness (no deferral) → 83% at 93% with 10% deferred.
+  defer10: { label: 'Defer 10% to trusted', safety0: 0.62, safety: 0.83, usefulness: 0.93, deferShare: 0.1, src: 'S: Greenblatt F4' },
+  // [S] 92% at 83% with 20% deferred.
+  defer20: { label: 'Defer 20% to trusted', safety0: 0.62, safety: 0.92, usefulness: 0.83, deferShare: 0.2, src: 'S: Greenblatt F4' },
+  // [S] Ctrl-Z resampling: attack success 58% → 7% at 5% usefulness cost; [D] its attack success read as "acts slipping
+  // past" (safety = 1 − 0.07 against 1 − 0.58), its bash setting mapped onto every internal act.
+  resample: { label: 'Resample suspicious actions', safety0: 0.42, safety: 0.93, usefulness: 0.95, deferShare: 0.05, src: 'S: Ctrl-Z F4; D: mapping' },
+};
+/** Greenblatt's no-deferral usefulness (audits and false alarms on 2% of actions) [S: F4]. */
+export const CONTROL_U0 = 0.97;
+/** Usage kept under a restriction (revenue, misuse reach, incident chances) [D, unchanged from restrictContext]. */
+export const RESTRICT = 0.3;
+/** Control-protocol compute: the trusted model reruns the deferred / resampled share of actions at its cost ratio [D:
+ *  trusted model ≈ 1/10 of the watched model's FLOP per token]. */
+export const CONTROL_TRUSTED_COST = 0.1;
+

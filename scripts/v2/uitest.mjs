@@ -785,14 +785,9 @@ if (await page.$('[data-test=product-guards-edit]')) {
   const pid = await page.$eval('[data-test=product-guards-drawer] [data-test^="pg."]', (e) => e.getAttribute('data-test').slice(3)).catch(() => '');
   const lvl = JSON.parse(await get(`s.player.deployments.find((d) => d.id === "${pid}")?.restraint?.level ?? ''`));
   const to = lvl === 'strict' ? 'standard' : 'strict';
-  await page.click(`[data-test="pg-level.${pid}"] [data-opt=${to}]`);
-  await wait(150);
-  const pv = await page.$eval(`[data-test="pg-preview.${pid}"]`, (e) => e.innerText).catch(() => '');
-  ok('SAFETY › Safeguards (UB-F): a product safeguard edit shows its stop rate and revenue before → after', /Stop rate, misuse/.test(pv) && /→/.test(pv) && /Revenue, coming year/.test(pv), pv.replace(/\n/g, ' ').slice(0, 140));
-  await check('SAFETY › Safeguards (UB-F): Apply sets the product safeguard level', `s.player.deployments.find((d) => d.id === "${pid}")?.restraint?.level ?? ''`, () => page.click(`[data-act="pg-apply.${pid}"]`));
+  // L4: the level is its own action (safety.restraint), applied at once; the editor's draft keeps the monitor and KYC.
+  await check('SAFETY › Safeguards (L4): picking a product level applies it through safety.restraint', `s.player.deployments.find((d) => d.id === "${pid}")?.restraint?.level ?? ''`, () => page.click(`[data-test="pg-level.${pid}"] [data-opt=${to}]`));
   await page.click(`[data-test="pg-level.${pid}"] [data-opt=${lvl}]`, { timeout: 3000 }).catch(() => {});
-  await wait(100);
-  await page.click(`[data-act="pg-apply.${pid}"]`, { timeout: 3000 }).catch(() => {});
   await wait(100);
   await page.click('[data-test=sf-drawer-close]', { timeout: 3000 }).catch(() => {});
   await wait(100);

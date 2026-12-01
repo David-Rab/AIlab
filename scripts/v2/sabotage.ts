@@ -11,7 +11,6 @@
 //   while capability, estimates and predicted beliefs are unchanged; successor steering raises the pull only when uncaught; caught acts become incidents; the safety fleet's
 //   copies count in the internal scale.
 import { publishLanes } from '../../src/engine/v2/departments/staffLanes';
-import { setStaffControl } from '../../src/engine/v2/core/safeguards';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ACTS, COVERT_ANCHOR, COVERT_ANCHOR_X, COVERT_IDS, STEER_S4, type CovertActId } from '../../src/data/v2/danger';
@@ -149,7 +148,7 @@ const f3 = (x: number) => x.toFixed(3);
   // its internal deployments (RF-S13 auto-apply once a version measures CYBER ≥ θ_SCHEME), so the fixture itself is "on".
   const arm = (ctlOn: boolean, share = 1) => {
     const c = clone(s);
-    setStaffControl(c, ctlOn ? 'defer10' : 'off');
+    c.player.safety.staff.edits.control = ctlOn ? 'defer10' : 'off';
     publishLanes(c);
     return itemTerms(c, c.player.models.versions.find((x) => x.id === v.id)!, 'STEER', share, 8);
   };

@@ -75,7 +75,7 @@ export interface FrameworkCandidate { restraint?: Restraint<ProductItems> }
 
 /** Whether a rule's required safeguard `g` is met: a deploy rule on the candidate's resolved items, a training rule on the AI
  *  staff's (with no live internal deployment there is no internal AI work to guard: control and review count as met). */
-function safeguardMet(s: GameStateV2, g: FrameworkRule['safeguards'][number], holds: FrameworkRule['holds'], cand?: FrameworkCandidate): boolean {
+export function safeguardMet(s: GameStateV2, g: FrameworkRule['safeguards'][number], holds: FrameworkRule['holds'], cand?: FrameworkCandidate): boolean {
   const items = cand?.restraint ? productItems(s, cand.restraint) : undefined;
   if (g === 'classifiers') return items?.misuse === 'classifiers' || items?.misuse === 'hardened';
   if (g === 'hardened') return items?.misuse === 'hardened';
@@ -156,25 +156,34 @@ export function trainingHolds(s: GameStateV2): Omit<FrameworkHold, 'since'>[] {
   return out;
 }
 
-/** RF-S2: the safeguards your framework's triggered (not overridden) rules ask of deployment `d`: a product, the deploy
- *  rules on any model it sells (main and lineup); internal AI work, the training rules (they ask it of every live
- *  internal deployment). The "meet my framework" package (safety/packages.ts) adds what of this is missing. */
-export function requiredSafeguards(s: GameStateV2, d: Deployment): Set<FrameworkRule['safeguards'][number]> {
-  const out = new Set<FrameworkRule['safeguards'][number]>();
+/** A framework rule that asks safeguards of a deployment for one model: triggered and not overridden. */
+export interface RuleAsk { rule: FrameworkRule; versionId: string }
+/** The rules that ask safeguards of deployment `d` (RF-S2): for a product, the deploy rules on any model it sells (main and
+ *  lineup); for internal AI work, the training rules (they ask it of every live internal deployment). */
+export function askingRules(s: GameStateV2, d: Deployment): RuleAsk[] {
+  const out: RuleAsk[] = [];
   if (d.channel === 'open') return out;
   const fw = frameworkOf(s);
   if (d.channel === 'internal') {
     for (const rule of fw.rules) {
       if (rule.holds !== 'training') continue;
-      if (trainingSubjects(s, rule).some((v) => !overridden(s, rule.id, v.id) && ruleTriggered(s, rule, v))) for (const g of rule.safeguards) out.add(g);
+      for (const v of trainingSubjects(s, rule)) if (!overridden(s, rule.id, v.id) && ruleTriggered(s, rule, v)) out.push({ rule, versionId: v.id });
     }
     return out;
   }
   for (const vid of [d.versionId, ...(d.lineup ?? [])]) {
     const v = s.player.models.versions.find((x) => x.id === vid);
     if (!v) continue;
-    for (const rule of fw.rules) if (rule.holds === 'deploy' && !overridden(s, rule.id, v.id) && ruleTriggered(s, rule, v)) for (const g of rule.safeguards) out.add(g);
+    for (const rule of fw.rules) if (rule.holds === 'deploy' && !overridden(s, rule.id, v.id) && ruleTriggered(s, rule, v)) out.push({ rule, versionId: v.id });
   }
+  return out;
+}
+
+/** RF-S2: the safeguards your framework's triggered (not overridden) rules ask of deployment `d`. The "meet my framework"
+ *  package (safety/packages.ts) adds what of this is missing. */
+export function requiredSafeguards(s: GameStateV2, d: Deployment): Set<FrameworkRule['safeguards'][number]> {
+  const out = new Set<FrameworkRule['safeguards'][number]>();
+  for (const a of askingRules(s, d)) for (const g of a.rule.safeguards) out.add(g);
   return out;
 }
 

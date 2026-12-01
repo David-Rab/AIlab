@@ -1,7 +1,7 @@
 // Safety rework H3 (design/safety/SPEC-HARM.md 2.4; src/engine/v2/safety/safetyView.ts): the belief view reads no hidden truth, the truth view does.
 // Guards: perturbing EVERY hidden value (true traits, masks, blind spots, true levels and labour, true tool efficacy and rigged items, the world's links (DL6: k̂ and the believed run view stay), the sabotage odds and tamper log (R6),
 //   hidden footholds, the world's tolerance) leaves unchanged (1) every BELIEF view reading, (2) the believed act table of every site (product,
-//   internal fleet, internal lane) and (3) the loss-of-control risk and control readout; and the TRUTH view's exposure and act table DO change
+//   internal fleet, internal lane) (3) the loss-of-control risk and control readout and (4) the restrain preview; and the TRUTH view's exposure and act table DO change
 //   (so the check can fail). Cost: 2 fixtures x one perturbed copy x all sites, ~3 CPU-s. Tier: quick, full.
 import { publishLanes } from '../../src/engine/v2/departments/staffLanes';
 import { readFileSync } from 'node:fs';
@@ -26,7 +26,7 @@ import { realUseRange } from '../../src/engine/v2/safety/validation';
 import { instrumentRange } from '../../src/engine/v2/safety/readoutsInstruments';
 import { methodQRange, ownedMethods } from '../../src/engine/v2/safety/methods';
 import { LOOK_NOW } from '../../src/engine/v2/safety/lookNow';
-import { setStaffControl } from '../../src/engine/v2/core/safeguards';
+import { restraintLevels } from '../../src/engine/v2/core/restraintView';
 import type { DomainId, FootholdKind, GameStateV2, ModelVersion } from '../../src/engine/v2/types';
 import { FIXTURE_DIR, check, finish } from './lib';
 
@@ -110,7 +110,7 @@ function perturb(s: GameStateV2): GameStateV2 {
 for (const fx of ['day400.json', 'day900.json']) {
   const s = fixture(fx);
   // The control layer on every internal deployment, so containment and review count in the readings.
-  setStaffControl(s, 'defer10');
+  s.player.safety.staff.edits.control = 'defer10';
   // Beliefs (visible to the player) high enough that the risk readout is not zero in both arms.
   for (const v of s.player.models.versions) for (const k of TRAIT_IDS) alignOf(s, v.id).beliefs[k] = { ...alignOf(s, v.id).beliefs[k], est: 0.6, sd: 0.15 };
   publishLanes(s);
@@ -131,6 +131,11 @@ for (const fx of ['day400.json', 'day900.json']) {
   const lp0 = json(live.map((v) => LOOK_NOW.preview(s, { versionId: v.id })));
   const lp1 = json(live.map((v) => LOOK_NOW.preview(p, { versionId: v.id })));
   check(lp0 === lp1 && live.length > 0, `${label}: the look-into-this-now preview is unchanged by every hidden value`, lp0 === lp1 ? `${lp0.length} chars compared` : firstDiff(lp0, lp1));
+  // L4: the restrain preview (every level of the AI staff and of each product) reads beliefs, measured levels and the lab's own state only.
+  const ids = ['staff', ...s.player.deployments.filter((d) => d.channel !== 'internal' && d.channel !== 'open' && d.status !== 'withdrawn').map((d) => d.id)];
+  const rp0 = json(ids.map((id) => restraintLevels(s, id)));
+  const rp1 = json(ids.map((id) => restraintLevels(p, id)));
+  check(rp0 === rp1 && rp0.length > 100, `${label}: the restrain preview (stop per act group, slowdown, compute, people, risk at every level) is unchanged by every hidden value`, rp0 === rp1 ? `${rp0.length} chars compared` : firstDiff(rp0, rp1));
   // The check can fail: the truth view moves under the same perturbation (exposure, the truth act tables).
   const t0 = readings(s, TRUTH);
   const t1 = readings(p, TRUTH);

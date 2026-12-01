@@ -15,15 +15,15 @@
 // revenue 60) read yesterday's outputs and readers after it today's; a restraint change or a new product counts from the
 // next safety step. Previews refresh the slot on their hypothetical state (withRestraintOut).
 import { AGENT_USES } from '../../../data/v2/agents';
-import { SAFEGUARD_DG } from '../../../data/v2/serving';
 import { agentVersion, monitorVersion } from '../departments/agents';
 import { resetWorkContext } from '../departments/workfit';
 import { isProduct } from '../models/products';
 import { useControl, type ControlReadout } from '../core/oversight';
-import { LOCKDOWN_SLOWDOWN, RESTRICT, controlComputeShare, controlTerms } from '../core/safeguards';
-import { newProductRestraint, productItems, staffItems } from '../core/restraint';
+import { LOCKDOWN_SLOWDOWN, controlComputeShare } from '../core/safeguards';
+import { newProductRestraint, productItems, productOutOf, staffItems } from '../core/restraint';
 import type { AgentUse, ControlItem, ControlSetting, Deployment, GameStateV2, JobRestraintOut, ProductRestraintOut, RestraintOut } from '../types';
 import { jobMonitor, productMonitor } from './acts';
+import { watcherPicks } from './watchers';
 import { resetSafAllocation, safeguardFte } from './lineProjects';
 import { spotCheckFte } from './workPackage';
 
@@ -44,16 +44,11 @@ export function jobRestraintOut(s: GameStateV2, use: AgentUse): JobRestraintOut 
   return { workKept: jobControl(s, use, false).usefulness * lock, monitorSpend: m.spend, controlSpend: setting ? controlComputeShare(setting) : 0, coverage: m.coverage };
 }
 
-/** One product's outputs today (products defer to the trusted model with no measured gap: the full loss). */
+/** One product's outputs today: the pure default of its items (core/restraint.ts productOutOf) with its watcher's spend and
+ *  coverage (products defer to the trusted model with no measured gap: the full loss). */
 export function productRestraintOut(s: GameStateV2, d: Deployment): ProductRestraintOut {
-  const it = productItems(s, d.restraint ?? newProductRestraint());
-  const setting = settingOf(it.control);
   const m = productMonitor(s, d);
-  const restrictKept = it.restrict ? RESTRICT : 1;
-  return {
-    usageKept: restrictKept * (setting ? controlTerms(setting, undefined).usefulness : 1), restrictKept,
-    monitorSpend: m.spend, controlSpend: setting ? controlComputeShare(setting) : 0, coverage: m.coverage, dG: SAFEGUARD_DG[it.misuse],
-  };
+  return { ...productOutOf(productItems(s, d.restraint ?? newProductRestraint())), monitorSpend: m.spend, coverage: m.coverage };
 }
 
 /** The whole slot from the state as it stands (every AI staff job, every product not withdrawn, the people). */
@@ -77,4 +72,10 @@ export function writeRestraintOut(s: GameStateV2): void {
  *  original state is not touched. */
 export function withRestraintOut(h: GameStateV2): GameStateV2 {
   return { ...h, player: { ...h.player, safety: { ...h.player.safety, restraintOut: restraintOutputs(h) } } };
+}
+
+/** The state as safety's next daily step leaves it for a restraint change: the watcher rule's picks for the new restraint,
+ *  then the slot (steps 7 and 9, SPEC-HARM §2.12). Previews read this copy (the original state is not touched). */
+export function afterSafetyStep(h: GameStateV2): GameStateV2 {
+  return withRestraintOut({ ...h, player: { ...h.player, safety: { ...h.player.safety, watch: watcherPicks(h) } } });
 }

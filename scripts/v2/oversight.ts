@@ -9,7 +9,6 @@
 // level map, < 3 CPU-s; tier quick.
 import { publishLanes } from '../../src/engine/v2/departments/staffLanes';
 import { writeRestraintOut } from '../../src/engine/v2/safety/restraintOut';
-import { setStaffControl } from '../../src/engine/v2/core/safeguards';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { AG05_OVERSIGHT, ENGELS_400, MONITOR_CATCH_BASE, OOM_PER_400_ELO } from '../../src/data/v2/oversight';
@@ -219,7 +218,7 @@ const mon = (s: GameStateV2, v: ModelVersion, m: ModelVersion, o: StopCase = {})
   for (const k of Object.keys(alignOf(s, v.id).traitsTrue) as TraitId[]) alignOf(s, v.id).traitsTrue[k] = 0.4;
   reset(s);
   const offSwe = labourOf(s, 'SWE');
-  setStaffControl(s, 'defer10');
+  s.player.safety.staff.edits.control = 'defer10';
   reset(s);
   // CP3: three controlLayer-era checks deleted (SR-13: control is a safeguard item with settings; its Slowdown and stop
   // rates are scripts/v2/_sr13/check.ts @ d212135c's): EXP ×0.97 / SWE ×0.93 labour, misses ×0.45, lane taxes 3% / 7%.
@@ -228,7 +227,7 @@ const mon = (s: GameStateV2, v: ModelVersion, m: ModelVersion, o: StopCase = {})
   mini.evals.measuredL = (v.evals.measuredL ?? v.Lg) - 1;
   const c1 = useControl(s, v, mini, 'defer10', false);
   check(c1.tax > 0.03 && c1.tax <= 0.07 + 1e-12, 'control tax: grows with the gap to the trusted model (between 3% and 7%)', `${c1.gapOom.toFixed(2)} OOM: ${(c1.tax * 100).toFixed(1)}%`);
-  setStaffControl(s, 'off');
+  s.player.safety.staff.edits.control = 'off';
   reset(s);
   check(!agentsView(s).lanes.eng.control.on && near(labourOf(s, 'SWE').aiFte, offSwe.aiFte), 'control tax: none without the control layer');
 }

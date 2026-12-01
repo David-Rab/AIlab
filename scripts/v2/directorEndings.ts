@@ -16,7 +16,6 @@
 // in full (every pair + a few repeats); quick 31 seeds (every mask once, mixed fixtures).
 // E4: the pacing limits are per-tick invariants; the spam fires the same crises each day, so one seed already sees ~30
 // crises (check: > 50 in all); 3 seeds in full.
-import { setStaffControl } from '../../src/engine/v2/core/safeguards';
 import { newProductRestraint } from '../../src/engine/v2/core/restraint';
 import { storeEndCheck } from '../../src/engine/v2/safety/control';
 import { unlockItem } from '../../src/engine/v2/safety/items';
@@ -286,7 +285,7 @@ const load = (i: number) => deserialize(fixtures[i]);
     s.player.milestoneDays[6] = 0;
     if (contain) {
       // §5.2 Cont = Contain(2000) + the owned verified gatekeeper (0.2 at its published strength, 0.3 at 1.5 x).
-      setStaffControl(s, 'defer10');
+      s.player.safety.staff.edits.control = 'defer10';
       unlockItem(s, 'T-GATE');
       s.player.safety.items['T-GATE'].truth = 1.5 * publishedStrength('T-GATE');
     }

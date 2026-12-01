@@ -8,7 +8,7 @@
 // (4) the stop function's restraint builders read the resolved items (control, review, lockdown, spot-checks, product
 // control, product watcher) and the engine charges follow them (a Locked down product keeps usage × RESTRICT × the defer-20%
 // usefulness);
-// (5) the writers: the old verbs write edits (lockdown refused until owned; spot-checks; product level and watcher);
+// (5) the writers: the lockdown item (refused until owned), spot-checks and the product level and watcher write edits and levels through safety.restraint;
 // L3 (SPEC-HARM §2.11 O2, SPEC-LEVERS §3.2, CHOICES §E), the restraint output slot safety's step writes:
 // (6) Strict on the AI staff (defer 10%, a 1/10-cost watcher far below the watched model, 10% budget): the job's outputs
 //     are work kept 93% (the stated 7% slowdown), watcher 10% and control 1% of its compute, and workfit gives exactly
@@ -19,17 +19,16 @@
 // (8) guard: no file outside safety/ and core/restraint.ts, core/safeguards.ts resolves restraint items (they read the
 //     slot: core/restraint.ts jobOut, productOut).
 // Cost: a handful of calls on one newGame and a grep of src/ (about 6 CPU-seconds, mostly the start). Tier: quick and full.
-import { CONTROL, ITEM_ORDER, LOCKDOWN, MISUSE, MONITOR_BUDGET, RESTRAINT_LEVELS, RESTRICT_ON, REVIEW, SPOT } from '../../src/data/v2/restraint';
+import { CONTROL, CONTROL_SETTINGS, ITEM_ORDER, LOCKDOWN, MISUSE, MONITOR_BUDGET, RESTRAINT_LEVELS, RESTRICT, RESTRICT_ON, REVIEW, SPOT } from '../../src/data/v2/restraint';
 import { defaultSetupV2, newGame } from '../../src/engine/v2/core/init';
 import { act } from '../../src/engine/v2/core/loop';
 import { fleetRestraint, laneRestraint, productRestraint } from '../../src/engine/v2/safety/acts';
 import { needServed } from '../../src/engine/v2/safety/lineProjects';
-import { CONTROL_SETTINGS, RESTRICT, addSafeguard, removeSafeguard } from '../../src/engine/v2/core/safeguards';
+import { addSafeguard } from '../../src/engine/v2/core/safeguards';
 import { deploymentLevel, jobOut, newProductRestraint, productItems, productOut, restraintItems, setStaffWatcher, staffItems } from '../../src/engine/v2/core/restraint';
 import { writeRestraintOut } from '../../src/engine/v2/safety/restraintOut';
 import { agentSplitShare, agentVersion } from '../../src/engine/v2/departments/agents';
 import { workContext } from '../../src/engine/v2/departments/workfit';
-import { previewEdit } from '../../src/engine/v2/models/productOps';
 import { hypothetical, marketBase, previewDeployments } from '../../src/engine/v2/worldfx/productView';
 import { settingsDG } from '../../src/engine/v2/worldfx/serving';
 import { SAFEGUARD_DG } from '../../src/data/v2/serving';
@@ -138,12 +137,11 @@ const label = (s: GameStateV2) => deploymentLevel(dep(s, 'internal'), s)!.label;
   check(!!addSafeguard(s, internal, 'lockdown'), '(5) the lockdown is refused until owned');
   own(s, 'T-LOCK');
   check(!addSafeguard(s, internal, 'lockdown') && s.player.safety.staff.edits.lockdown === true && staffItems(s).lockdown, '(5) adding the lockdown writes the AI staff edit');
-  check(removeSafeguard(s, internal, 'lockdown') && !staffItems(s).lockdown, '(5) removing it clears the item');
-  check(!act(s, 'safety.spotCheck', { share: 0.1 }) && staffItems(s).spot === 0.1 && s.player.safety.staff.edits.spot === 0.1, '(5) safety.spotCheck writes the spot-check item of the AI staff');
+  check(!act(s, 'safety.restraint', { deploymentId: 'staff', level: s.player.safety.staff.level, spot: 0.1 }) && staffItems(s).spot === 0.1 && s.player.safety.staff.edits.spot === 0.1, '(5) safety.restraint writes the spot-check item of the AI staff as an edit');
   const api = dep(s, 'api');
-  const err = act(s, 'product.update', { id: api.id, level: 'strict', monitorId: s.player.models.versions[0].id });
+  const err = act(s, 'safety.restraint', { deploymentId: api.id, level: 'strict', watcher: s.player.models.versions[0].id });
   check(!err && api.restraint?.level === 'strict' && api.restraint.edits.watcher === s.player.models.versions[0].id && productItems(s, api.restraint).misuse === 'hardened',
-    '(5) product.update level and monitor write the product restraint (Strict: hardened filter; the monitor is its watcher edit)', err ?? '');
+    '(5) safety.restraint writes the product restraint (Strict: hardened filter; the monitor is its watcher edit)', err ?? '');
   check(!act(s, 'agents.set', { use: 'eng', monitorId: s.player.models.versions[0].id }) && staffItems(s).watchers.eng === s.player.models.versions[0].id, '(5) agents.set monitorId writes the AI staff watcher edit');
 }
 
@@ -173,10 +171,10 @@ const label = (s: GameStateV2) => deploymentLevel(dep(s, 'internal'), s)!.label;
 for (const level of ['strict', 'locked'] as const) {
   const s = fresh();
   const p = dep(s, 'api');
-  const pv = previewEdit(s, p, { level }, undefined, 0);
   const deps = s.player.deployments.map((x) => (x.id === p.id ? { ...x, restraint: newProductRestraint(level) } : x));
+  const pv = previewDeployments(s, deps, p.id, {}, marketBase(s), 0);
   const hypoOut = productOut(hypothetical(s, deps), p);
-  const err = act(s, 'product.update', { id: p.id, level });
+  const err = act(s, 'safety.restraint', { deploymentId: p.id, level });
   writeRestraintOut(s); // safety's next step
   const got = productOut(s, p);
   const now = previewDeployments(s, s.player.deployments, p.id, {}, marketBase(s), 0).before;

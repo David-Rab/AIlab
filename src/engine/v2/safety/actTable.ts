@@ -34,7 +34,7 @@ import { monitorStrength, placeStop, stopAt, type PlaceStop, type StopRestraint 
 const YEAR = 365;
 /** Restricted status scales opportunity (incidents.ts siteOf), and usage and revenue by the same 0.3 (misuse reach through
  *  that usage, RD-P10). */
-import { RESTRICT } from '../core/safeguards';
+import { RESTRICT } from '../../../data/v2/restraint';
 export { RESTRICT };
 export type { ActGroup, ActId };
 
