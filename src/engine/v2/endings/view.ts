@@ -2,7 +2,7 @@
 // It is the ONE selector that reads hidden truth for the UI (the end screen is exempt from lint-hidden, which scans
 // src/ui/v2 outside end/; this file is engine-side, so the exemption is by contract: only src/ui/v2/end may call it).
 // Hidden reads: s.hidden (latents, difficulty, doomThreshold + toleranceNoise via lossThreshold, agendaEfficacy), true
-// traits (misOf, resolveAsi), footholds (asiControl via resolveAsi), base U-modes. No mutation.
+// traits (misOf, resolveAsi), footholds (the stored end check via resolveAsi), base U-modes. No mutation.
 import { CLOSER, OPENER, POWER_LINE, PROJECTED, PROJECTED_POWER, WORLD_LINE, type AftermathSlots } from '../../../data/v2/aftermath';
 import { AGENDAS, AGENDA_BY_ID } from '../../../data/v2/agendas';
 import { AI2027_COMPUTE_TABLE } from '../../../data/v2/calibration';
@@ -16,7 +16,6 @@ import { dateOf, dayOfDate, decimalYear, fmtDate } from '../core/time';
 import { lagDays, lagDaysOrLevel, MILESTONE_NAMES } from '../models/capability';
 import { bestPlayerVersion, publicG } from '../models/labs';
 import { posteriorBand } from '../safety/agendas';
-import { lossThreshold, rogueCopy } from '../safety/control';
 import { misalignmentBand } from '../safety/traits';
 import { CONTROL_DOMAINS } from '../worldfx/control';
 import type { ControlDomainId, EndingId, GameStateV2, LabId, PowerOutcome, SafetyLatents } from '../types';
@@ -297,7 +296,7 @@ export function endingView(s: GameStateV2): EndingView | null {
     const asiDay = e.epilogue.asiDay ?? day;
     why = {
       lab: X, labName: Xname, day: asiDay, when: `~${shortMonth(s, asiDay)}`, projected: true,
-      wouldTry: r3(clamp(e.epilogue.misAtAsi, 0, 1)), tolerance: r3(lossThreshold(s)),
+      wouldTry: r3(clamp(e.epilogue.misAtAsi, 0, 1)), tolerance: r3(s.player.safety.endCheck.theta),
       outcome: epilogueLost(s, e.epilogue.misAtAsi) ? 'lost' : 'held',
     };
   }
@@ -312,7 +311,7 @@ export function endingView(s: GameStateV2): EndingView | null {
   const gov = s.world.control.GOV?.P ?? 0;
   const infra = s.world.control.INFRA?.P ?? 0;
   const loose = s.player.security.loose;
-  const rogue = rogueCopy(s);
+  const rogue = s.player.safety.endCheck.rogue;
   const escVid = loose?.versionId ?? rogue?.versionId;
   const escDay = loose?.day ?? rogue?.day;
   const topMs = Math.max(0, ...labs.flatMap((l) => Object.keys(l.id === 'player' ? s.player.milestoneDays : labOf(s, l.id)?.core.milestoneDays ?? {}).map(Number)));
@@ -327,7 +326,7 @@ export function endingView(s: GameStateV2): EndingView | null {
     endDate: longDate(s, day),
     wait: lagText((e.epilogue.asiDay ?? day) - day),
     playerLag: X && X !== 'player' ? lagText(lagDaysOrLevel(s, 'player', X)) : 'a few days',
-    ratio: ratioText(exposureOfWhy, why?.tolerance ?? lossThreshold(s)),
+    ratio: ratioText(exposureOfWhy, why?.tolerance ?? s.player.safety.endCheck.theta),
     nearLine: nearLineOf(near),
     systems: `${word(1 + near.length)} systems, ${countries.size === 1 ? 'one country' : `${word(countries.size)} countries`}`,
     treatyLine: TREATY_LINE[s.chinagov.talks],

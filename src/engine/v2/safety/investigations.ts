@@ -17,7 +17,7 @@ import { UMODE_BY_ID } from '../../../data/v2/umodes';
 import type { CaseChange, GameStateV2, Incident, Investigation, ModelVersion, OwnedItem, SystemCtx, ToolFamily, TraitId, UModeId } from '../types';
 import { clamp01, flag, versionById } from './common';
 import { versionOom } from './oversight';
-import { combineTools, familyPenalty, observeVersion, withEvidence } from './detection';
+import { combineTools, familyPenalty, takeReading, withEvidence } from './detection';
 import { revealFalse } from './findings';
 import { coverageOf, familyOf, instrumentName, instrumentStrength, instruments, itemDef, ownedInstrument, programmeOf } from './instruments';
 import { discoverUMode, isDiscovered } from './umodes';
@@ -194,17 +194,17 @@ export function investigationsStep(s: GameStateV2, ctx: SystemCtx): void {
   }
 }
 
-/** RF-S12: the case's readings when it concludes: one per instrument family on each target trait, at the family's
- *  combined strength × the share of the work done. */
+/** RF-S12: the case's readings when it concludes (deep look, SPEC-HARM §2.8 occasion 3): one per instrument family on each
+ *  target trait, at the family's combined reliability, depth = the share of the work done (engineer-days ÷ 30). */
 function caseReadings(s: GameStateV2, ctx: SystemCtx, inv: Investigation, v: ModelVersion): void {
   const X = versionOom(s, v);
   const done = clamp01(inv.progress);
   for (const k of targetTraits(s, inv)) {
     for (const fam of ['BB', 'COT', 'WB', 'OR'] as ToolFamily[]) {
       const items = toolsOf(s, inv).filter((t) => familyOf(t) === fam).map((t) => ({ agenda: programmeOf(t), d: coverageOf(t, k) * instrumentStrength(s, t, X, false) }));
-      const d = combineTools(items) * done;
-      if (d > 0.05) {
-        observeVersion(s, ctx.rng('safety'), ctx.day, v, k, fam, d, 1, 'case');
+      const base = combineTools(items);
+      if (base * done > 0.05) {
+        takeReading(s, ctx.rng('safety'), ctx.day, v, k, fam, base, done, 'case');
         inv.readings = (inv.readings ?? 0) + 1;
       }
     }

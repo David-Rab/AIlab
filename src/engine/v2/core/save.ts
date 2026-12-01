@@ -31,8 +31,10 @@ import type { GameStateV2 } from '../types';
 // 137: safety rework H1: per-version alignment state (true traits, masks, U-modes, beliefs) moves from ModelVersion to player.safety.models[versionId].
 // 141: safety rework R5a: instruments are owned items (SafetyDept.items); TechniqueState keeps methods and safeguards only.
 // 142: master (DATA-TRAINING rebuild, playtest fixes) merged into the safety rework.
-// 143: safety rework H6: Incident.public (how an incident became public, read by the world) and public.incidentsRead.
-export const SCHEMA_REV = 143;
+// 143: safety rework H7: SafetyDept.endCheck (the stored end check: theta, takeover rows, loose copies, rogue); security.huntEnd.
+// 144: safety rework H8: SafetyDept.deepLooks (heavy safety training asks for a deep look; the ws2.audit flags are gone).
+// 145: safety rework H6: Incident.public (how an incident became public, read by the world) and public.incidentsRead.
+export const SCHEMA_REV = 145;
 /** The oldest save that loads: a save below it is refused. */
 export const MIN_SCHEMA_REV = SCHEMA_REV;
 /** What the player is told when a save is older than MIN_SCHEMA_REV. */

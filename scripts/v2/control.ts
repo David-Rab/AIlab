@@ -19,7 +19,7 @@ import { resetWorkContext } from '../../src/engine/v2/departments/workfit';
 import { resolveAsi } from '../../src/engine/v2/endings/epilogue';
 import { bestPlayerVersion, internalVersion } from '../../src/engine/v2/models/labs';
 import {
-  asiControl, controlStep, controlTerms, controlThreshold, controlView, copyExposure, copyGrowthRate, labControl, lossThreshold, rogueCopy,
+  controlStep, controlTerms, controlThreshold, controlView, copyGrowthRate, lossThreshold, storeEndCheck,
 } from '../../src/engine/v2/safety/control';
 import { footholdFromEscape, footholdsOf, lineageOf } from '../../src/engine/v2/safety/footholds';
 import { controlDangerDelta, controlReadout } from '../../src/engine/v2/safety/dangerView';
@@ -90,6 +90,15 @@ function strongOversight(s: GameStateV2) {
   check(t2.hiddenCompute > 0.3 && t2.control < t1.control, 'control: hidden compute (≈ 2% of the fleet) adds capacity outside oversight (F += share ÷ 5%)', `F ${f3(t2.F)}, C ${f3(t2.control)}`);
   check(Math.abs(t3.copies - CONTROL.copyBase) < 1e-12 && t3.control < t2.control, 'control: an escaped copy (even a located one, outside the lab) adds 0.25', `F ${f3(t3.F)}, C ${f3(t3.control)}`);
   check(Math.abs(t4.steered - CONTROL.steeredPerPull * 0.1) < 1e-12 && t4.control < t3.control, 'control: a steered successor in the lineage adds 2·Σ|δ|', `F ${f3(t4.F)}, C ${f3(t4.control)}`);
+  // The end check stores the takeover row's result: exposure = Mis · (1 + F) · (1 − stop) from the shared parts, per candidate and per copy.
+  storeEndCheck(s);
+  const ec = s.player.safety.endCheck;
+  const row = ec.rows.find((r) => r.versionId === v.id);
+  const copy = ec.copies.find((c) => c.id === cp.id);
+  check(!!row && Math.abs(row.exposure - row.mis * (1 + row.F) * (1 - row.stop)) < 1e-12 && Math.abs(row.exposure - t4.exposure) < 1e-12 && Math.abs(row.mis - t4.mis) < 1e-12 && Math.abs(row.stop - t4.oEff) < 1e-12 && Math.abs(row.F - t4.F) < 1e-12,
+    'end check: the stored row of a candidate is the takeover row: exposure = Mis · (1 + F) · (1 − stop), the same parts as controlTerms', row ? `Mis ${f3(row.mis)}, F ${f3(row.F)}, stop ${f3(row.stop)}, E ${f3(row.exposure)}` : 'no row');
+  check(!!copy && Math.abs(copy.exposure - copy.mis * (1 + CONTROL.copyBase * Math.log2(cp.size))) < 1e-12 && ec.theta === lossThreshold(s),
+    'end check: a loose copy row is the same row outside (stop 0, F its own size term); θ_w is stored with it', copy ? `E ${f3(copy.exposure)}` : 'no copy row');
   // Capability gap: the same model 3 levels above its overseers' reach (human review falls, monitors at a larger gap).
   const g = lab(12);
   const gv = routine(g);
@@ -114,7 +123,7 @@ function strongOversight(s: GameStateV2) {
   check(n.player.safety.effectiveControl.level === 1 && footholdsOf(n).length === 0, 'state: a new game starts at full control with no footholds');
   const sv = clone(s);
   controlStep(sv, makeCtx(sv));
-  const lc = labControl(sv)!;
+  const lc = storeEndCheck(sv).reduce((w, x) => (x.exposure > w.exposure ? x : w));
   const view = controlView(sv);
   check(sv.player.safety.effectiveControl.level === Math.round(lc.control * 1e4) / 1e4 && view.believed === sv.player.safety.effectiveControl.believed && !('level' in view) && !('exposure' in view),
     'state: the daily step stores the lab\'s lowest control; the view shows only the believed estimate', `C ${f3(lc.control)} (${lc.versionId}), believed ${f3(view.believed)}`);
@@ -161,7 +170,7 @@ for (const fx of ['day400.json', 'day900.json']) {
   for (const x of s.player.models.versions) alignOf(s, x.id).traitsTrue = { ...alignOf(s, x.id).traitsTrue, SCHEME: 1, POWER: 1, AF: 1, SUCC: 1, COLLUDE: 1, HONEST: 0, CORRIG: 0 };
   const h0 = 0.1 * s.player.computeOnline * (s.player.split.routine + s.player.split.frontier); // inside the agent pool it hides in
   const hc = plant(s, 'hiddenCompute', v, h0);
-  const e = controlTerms(s, v).exposure;
+  const e = storeEndCheck(s).find((x) => x.versionId === v.id)!.exposure; // growth reads the stored exposure
   const ctx = makeCtx(s);
   for (let d = 0; d < 30; d++) controlStep(s, ctx);
   const want = h0 * Math.pow(1 + CONTROL.hidCompGrowth * e * s.hidden.difficultyMult, 30);
@@ -169,6 +178,7 @@ for (const fx of ['day400.json', 'day900.json']) {
   const av = routine(a);
   for (const x of a.player.models.versions) alignOf(a, x.id).traitsTrue = { ...TRAIT_START, SCHEME: 0, POWER: 0, AF: 0, SUCC: 0, HONEST: 1, CORRIG: 1 };
   const ah = plant(a, 'hiddenCompute', av, h0);
+  storeEndCheck(a);
   for (let d = 0; d < 30; d++) controlStep(a, makeCtx(a));
   check(hc.size > h0 * 1.05 && Math.abs(hc.size / want - 1) < 0.05 && Math.abs(ah.size - h0) < 1e-6 * h0,
     'growth: hidden compute launches more jobs the less the lab sees (1/120 per day × E × D_w); an aligned fleet (E = 0) adds none',
@@ -204,6 +214,8 @@ for (const fx of ['day400.json', 'day900.json']) {
     const src = readFileSync(f, 'utf8');
     for (const m of src.matchAll(/chance\(([^;\n]*)/g)) if (/pMis|doomThreshold|sigmoid\(\s*\(\s*\w*mis/i.test(m[1])) bad.push(`${f.split(/[\\/]/).slice(-2).join('/')}: chance(${m[1].slice(0, 60)}`);
   }
+  const reads = files.filter((f) => /[\\/]endings[\\/]/.test(f) && /^import (?!type).*from '\.\.\/safety\//m.test(readFileSync(f, 'utf8'))).map((f) => f.split(/[\\/]/).pop());
+  check(reads.every((f) => f === 'view.ts'), 'end check: endings and the epilogue import no safety function (they read s.player.safety.endCheck; view.ts reads two belief-band helpers)', reads.join(', ') || 'none');
   check(bad.length === 0, 'process: no engine file rolls a chance on P_mis, the doom curve or doomThreshold (no single-roll path)', bad.join('; ') || `${files.length} files scanned`);
   // Deterministic given the state: resolveAsi takes no RNG, and the endings system gives the same ASI ending whatever the
   // 'endings' stream holds. The ending is compared with resolveAsi on the state the tick resolved it on: within the tick
@@ -228,10 +240,11 @@ for (const fx of ['day400.json', 'day900.json']) {
     const y = lab(15);
     y.player.milestoneDays[6] = y.time.day;
     const v = bestPlayerVersion(y)!;
-    const t = asiControl(y)!;
+    const t = storeEndCheck(y)[0];
     const scale = (k * lossThreshold(y)) / t.exposure;
     for (const x of y.player.models.versions) for (const id of TRAIT_IDS) if (id !== 'HONEST' && id !== 'CORRIG') alignOf(y, x.id).traitsTrue[id] = Math.min(1, alignOf(y, x.id).traitsTrue[id] * scale);
     void v;
+    storeEndCheck(y);
     return resolveAsi(y, 'player');
   };
   const under = near(0.9);
@@ -246,13 +259,17 @@ for (const fx of ['day400.json', 'day900.json']) {
   const md = c.player.milestoneDays;
   for (let i = 0; i <= 4; i++) md[i as MilestoneIdx] ??= c.time.day;
   const cp = footholdFromEscape(c, c.time.day, cv, Math.min(1, thr / 1.1));
-  const small = rogueCopy(c);
+  storeEndCheck(c);
+  const small = c.player.safety.endCheck.rogue;
   cp.size = 4; // 1 + 0.25·2 = 1.5× → above θ_w
-  const grown = rogueCopy(c);
+  storeEndCheck(c);
+  const grown = c.player.safety.endCheck.rogue;
+  const copyE = c.player.safety.endCheck.copies.find((x) => x.id === cp.id)!.exposure;
   delete md[4];
-  const early = rogueCopy(c);
-  check(!small && grown === cp && !early && copyExposure(c, cp) > thr, 'process: an escaped copy takes control only once it holds ≥ 2 copies, its exposure is above θ_w and the frontier is at SAR',
-    `exposure ${f3(copyExposure(c, cp))} vs θ_w ${f3(thr)}`);
+  storeEndCheck(c);
+  const early = c.player.safety.endCheck.rogue;
+  check(!small && grown?.versionId === cp.versionId && !early && copyE > thr, 'process: an escaped copy takes control only once it holds ≥ 2 copies, its exposure is above θ_w and the frontier is at SAR',
+    `exposure ${f3(copyE)} vs θ_w ${f3(thr)}`);
 }
 
 // ───────────── strong oversight, no footholds: control kept through ASI ─────────────
@@ -262,8 +279,10 @@ for (const fx of ['day400.json', 'day900.json']) {
   s.player.milestoneDays[6] = s.time.day;
   const v = bestPlayerVersion(s)!;
   const mis = misalignment(alignOf(s, v.id).traitsTrue);
+  storeEndCheck(s);
   const weak = resolveAsi(s, 'player');
   strongOversight(s);
+  storeEndCheck(s);
   const strong = resolveAsi(s, 'player');
   const y = clone(s);
   tick(y);
@@ -276,12 +295,14 @@ for (const fx of ['day400.json', 'day900.json']) {
 {
   const s = lab(15);
   s.player.milestoneDays[6] = s.time.day;
-  const e = asiControl(s)!.exposure;
+  const e = storeEndCheck(s)[0].exposure;
   s.hidden.toleranceNoise = 0;
   s.hidden.doomThreshold = e + 0.05;
+  storeEndCheck(s);
   const easy = resolveAsi(s, 'player');
   const cEasy = controlThreshold(s);
   s.hidden.doomThreshold = e - 0.05;
+  storeEndCheck(s);
   const hard = resolveAsi(s, 'player');
   check(!easy.misaligned && hard.misaligned && controlThreshold(s) > cEasy, 'difficulty: a lower doomThreshold (harder world) raises the control the lab needs; the same state keeps control in the easy world and loses it in the hard one',
     `C needed ${f3(cEasy)} → ${f3(controlThreshold(s))}; E ${f3(e)}`);
@@ -316,7 +337,7 @@ for (const fx of ['day400.json', 'day900.json']) {
       s.player.safety.agendas.AG10.status = 'active';
       s.hidden.agendaEfficacy.AG10 = 0.9;
       // Exposure just over the tolerance (1.1 θ_w): a narrow loss that containment can hold.
-      const scale = (1.1 * lossThreshold(s)) / Math.max(1e-9, asiControl(s)!.exposure);
+      const scale = (1.1 * lossThreshold(s)) / Math.max(1e-9, storeEndCheck(s)[0].exposure);
       for (const x of s.player.models.versions) for (const id of TRAIT_IDS) if (id !== 'HONEST' && id !== 'CORRIG') alignOf(s, x.id).traitsTrue[id] = Math.min(1, alignOf(s, x.id).traitsTrue[id] * scale);
     },
     rogue: (s) => {

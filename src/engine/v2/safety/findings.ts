@@ -20,11 +20,10 @@ import { markRead, safetyInputs } from './inputs';
 import { MAX_DROPS } from '../../../data/v2/research';
 import { UMODE_BY_ID, UMODES } from '../../../data/v2/umodes';
 import { CHINA_ID, internalVersion } from '../models/labs';
-import type { AgendaId, FindingRecord, FindingType, FinishedSafetyResult, GameStateV2, OwnedItem, SystemCtx, TechniqueState, ToolFamily, TraitId, UModeId } from '../types';
+import type { AgendaId, FindingRecord, FindingType, FinishedSafetyResult, GameStateV2, OwnedItem, SystemCtx, TechniqueState, UModeId } from '../types';
 import { believedEfficacy, clamp01, setFlag, trueEfficacy } from './common';
 import { jobAiShare, jobRecord } from './workPackage';
 import { versionOom } from './oversight';
-import { observeVersion } from './detection';
 import { addOwnInsight } from '../models/stacks';
 import * as shock from '../npc/shocks';
 import { instrumentKind, instrumentName, instruments, ownedInstrument, programmeOf } from './instruments';
@@ -95,21 +94,6 @@ function anyFalseActive(s: GameStateV2): OwnedItem | undefined {
   return instruments(s).find((t) => t.rigged);
 }
 
-/** Observation that raises clarity on `traits` of the internal version by ≈ `amount` (finding "clarity +x"). */
-function clarityBoost(s: GameStateV2, ctx: SystemCtx, ag: AgendaId, traits: TraitId[], amount: number) {
-  const v = internalVersion(s);
-  if (!v) return;
-  const fam: ToolFamily = (['BB', 'COT', 'WB', 'OR'] as ToolFamily[]).includes(AGENDA_BY_ID[ag].family as ToolFamily) ? (AGENDA_BY_ID[ag].family as ToolFamily) : 'BB';
-  for (const t of traits) {
-    const b = alignOf(s, v.id).beliefs[t];
-    if (!b) continue;
-    // Choose σ so the posterior sd shrinks by `amount`·0.35 (clarity = 1 − sd/0.35).
-    const target = Math.max(0.02, b.sd - amount * 0.35);
-    const sigma = target >= b.sd ? 0.5 : Math.sqrt(1 / Math.max(1e-6, 1 / (target * target) - 1 / (b.sd * b.sd)));
-    observeVersion(s, ctx.rng('safety'), ctx.day, v, t, fam, 0.12 / sigma, 1, 'finding');
-  }
-}
-
 /** Apply a catalog row's effect list (data/v2/findings.ts vocabulary). */
 export function applyEffects(s: GameStateV2, ctx: SystemCtx, effects: readonly string[]): void {
   const dept = s.player.safety;
@@ -119,11 +103,6 @@ export function applyEffects(s: GameStateV2, ctx: SystemCtx, effects: readonly s
       case 'unlock':
         if (unlockTechnique(s, a)) ctx.log('research', `New tool: ${TECHNIQUES.find((t) => t.id === a)?.name ?? a}.`, 2, a);
         break;
-      case 'revealTrait': {
-        const v = internalVersion(s);
-        if (v) observeVersion(s, ctx.rng('safety'), ctx.day, v, a as TraitId, 'OR', 0.12 / 0.05, 1, 'finding');
-        break;
-      }
       case 'reveal':
         discoverUMode(s, ctx, a as UModeId);
         break;
@@ -146,7 +125,7 @@ export function applyEffects(s: GameStateV2, ctx: SystemCtx, effects: readonly s
 }
 
 /** Generic upgrade when the catalog is exhausted (§3.5.3 "Content selection"). */
-function genericPositive(s: GameStateV2, ctx: SystemCtx, ag: AgendaId, type: 'TECH' | 'EVAL'): string {
+function genericPositive(s: GameStateV2, ag: AgendaId, type: 'TECH' | 'EVAL'): string {
   const dept = s.player.safety;
   if (type === 'TECH') {
     // Instruments come from their own nodes' projects (owned items); a generic upgrade unlocks methods and safeguards.
@@ -159,9 +138,7 @@ function genericPositive(s: GameStateV2, ctx: SystemCtx, ag: AgendaId, type: 'TE
     for (const t of ts) t.s0 = clamp01(t.s0 * 1.1);
     return ts.length ? 'Tools sharpened (+10% strength)' : 'Incremental progress';
   }
-  const cov = AGENDA_BY_ID[ag].coverage.filter((t) => t !== 'CORRIG');
-  clarityBoost(s, ctx, ag, cov.length ? cov : ['SYC'], 0.05);
-  return 'Evals sharpened';
+  return 'Incremental progress';
 }
 
 function nextId(s: GameStateV2, base: string): string {
@@ -366,7 +343,7 @@ export function fireFinding(s: GameStateV2, ctx: SystemCtx, agenda: AgendaId, no
       } else {
         shown = def.family === 'BB' || def.family === 'BB+' ? 'EVAL' : 'TECH';
         id = nextId(s, `${agenda}-${shown}`);
-        title = genericPositive(s, ctx, agenda, shown as 'TECH' | 'EVAL');
+        title = genericPositive(s, agenda, shown as 'TECH' | 'EVAL');
       }
       st.posterior.a += 1;
       break;

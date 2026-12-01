@@ -45,6 +45,7 @@ import { startPortfolio, startStockCtx, stockOf } from '../production/data';
 import { startSuites } from './traitInputs';
 import { emptyStaffLanes } from '../departments/staffLanes';
 import { initialSafetyDept } from '../safety/agendas';
+import { lossThreshold } from '../safety/control';
 import { frameworkHighL } from '../../../data/v2/framework';
 import { initialSecurity } from '../security/security';
 import { sampleHidden } from '../world/hidden';
@@ -210,6 +211,7 @@ function buildPlayer(rng: Rng, s: Pick<GameStateV2, 'setup' | 'hidden'>, startDa
   // Known safety ideas come with their tools (research/18 §5: probes, SAEs): known instruments are owned items.
   const known = leader ? [] : def.known;
   const safety = initialSafetyDept(frameworkHighL(medianExpertLevel(hidden.timeline)), { [V0.id]: align0, ...Object.fromEntries(minis.map((m) => [m.id, distilledAlignment(align0)])) }, setup.seed, known); // CAL2-S decision 11
+  safety.endCheck.theta = lossThreshold({ hidden }); // the end check reads the world's tolerance from day 0
   for (const id of known) {
     const t = safety.techniques[id];
     if (t && !t.unlocked) Object.assign(t, { unlocked: true, active: TECHNIQUE_BY_ID[id]?.role !== 'fix' });

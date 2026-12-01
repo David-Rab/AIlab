@@ -1,16 +1,17 @@
 // Detection: observations, family penalties, belief updates, masks (V2-SPEC §3.5.6). Owner: WS2.
 //
-// Truth → proxy. Every observation is o = x_true · penalty_family + N(0, σ), σ = 0.12 / max(0.1, strength), and
-// beliefs update by the Gaussian rule. Eval awareness, masks and undiscovered U-modes bias the observation; the
-// player only ever sees beliefs (est ± sd), safety-eval rates and incidents.
+// Truth → proxy. ONE reading rule (SPEC-HARM §2.8): o = x_true · penalty_family + N(0, σ), σ = σ0 · m_occ / (max(0.1,
+// base) · √depth), and beliefs update by the Gaussian rule. Three automatic occasions call it: release evaluations
+// (releaseReadings, from the finished-evaluations log), live monitors (runtimeMonitoring, depth = coverage) and deep
+// looks (cases: investigations.ts). Eval awareness, masks and undiscovered U-modes bias the reading; the player only
+// ever sees beliefs (est ± sd), safety-eval rates and incidents.
 import { AGENDA_BY_ID } from '../../../data/v2/agendas';
 import { TRAIT_BY_ID, TRAIT_IDS } from '../../../data/v2/traits';
 import { UMODE_BY_ID } from '../../../data/v2/umodes';
-import type { BeliefEvidence, GameStateV2, ModelVersion, OwnedItem, RngLike, SystemCtx, ToolFamily, TraitBelief, TraitId } from '../types';
-import { clamp, clamp01, lambda2Delta, sigmoid, versionById } from './common';
+import type { BeliefEvidence, FinishedEval, GameStateV2, ModelVersion, OwnedItem, RngLike, SystemCtx, ToolFamily, TraitBelief, TraitId } from '../types';
+import { clamp, clamp01, sigmoid, versionById } from './common';
 import { measuredOom, versionOom } from './oversight';
 import { oomOfLevel } from '../core/capScale';
-import { cotAlive } from './latents';
 import { believedMask, coverageOf, familyOf, instrumentStrength, instruments, ownedInstrument, programmeOf, reliability } from './instruments';
 import { noteReading } from './disagreement';
 import { hiddenUModes } from './umodes';
@@ -100,7 +101,7 @@ export function familyPenalty(s: GameStateV2, v: AlignedVersion, trait: TraitId,
     return Math.max(0, p * (1 - mask) * (1 - extraMask));
   }
   if (family === 'COT') {
-    if (!cotAlive(s)) return 0;
+    if (v.design.cot === 'latent') return 0; // H-7: latent reasoning leaves nothing to read (a known rule, no hidden λ2)
     let p = v.monitorability * (1 - Math.max(cotControllability(versionOom(s, v)) * (1 - cotResist(v.design?.cot)), cotObfuscation(v.traitsTrue.OBF))) * (1 - mask);
     for (const u of hidden) p *= 1 - (UMODE_BY_ID[u].effect.cotPenalty ?? 0);
     return Math.max(0, p);
@@ -115,7 +116,7 @@ export function familyPenalty(s: GameStateV2, v: AlignedVersion, trait: TraitId,
 
 /** SR-08: the BELIEVED penalty's parts, each a factor in [0, 1] (product = believedPenalty): `tests` = the eval-awareness
  *  factor on behavioural tests (believed EA, or `ea` = an already-suppressed override), `legible` = reasoning legibility
- *  on reasoning reading (CoT controllability at x, believed OBF or `obf`, known λ2 shift), `mask` = what the player's own
+ *  on reasoning reading (CoT controllability at x, believed OBF or `obf`, 0 on latent reasoning), `mask` = what the player's own
  *  training against the family hides. */
 export function believedPenaltyParts(s: GameStateV2, v: AlignedVersion, trait: TraitId, family: ToolFamily, x: number, o: { ea?: number; obf?: number } = {}): { tests: number; legible: number; mask: number } {
   const pressured = v.design.cot === 'pressured';
@@ -127,7 +128,7 @@ export function believedPenaltyParts(s: GameStateV2, v: AlignedVersion, trait: T
     tests = Math.max(0, 1 - eaCoef(s) * ea);
   } else if (family === 'COT') {
     const obf = o.obf ?? cotObfuscation(v.beliefs.OBF?.est ?? 0);
-    legible = lambda2Delta(s) <= -2 ? 0 : Math.max(0, v.monitorability * (1 - Math.max(cotControllability(x) * (1 - cotResist(v.design?.cot)), obf)));
+    legible = v.design.cot === 'latent' ? 0 : Math.max(0, v.monitorability * (1 - Math.max(cotControllability(x) * (1 - cotResist(v.design?.cot)), obf)));
   }
   return { tests, legible, mask: family === 'OR' ? 0 : mask };
 }
@@ -209,25 +210,38 @@ export function falseMask(s: GameStateV2, trait: TraitId, family: ToolFamily): n
   return 0;
 }
 
-/**
- * One observation of `trait` on version `versionId` through a tool family with combined detection `strength`.
- * Updates the version's belief and returns the observed value (undefined if the version is unknown).
- */
-export function observe(s: GameStateV2, ctx: SystemCtx | { day: number; rng: SystemCtx['rng'] }, versionId: string, trait: TraitId, family: ToolFamily, strength: number, sigmaMult = 1, kind = 'obs'): number | undefined {
-  const v = versionById(s, versionId);
-  if (!v) return undefined;
-  return observeVersion(s, ctx.rng('safety'), ctx.day, v, trait, family, strength, sigmaMult, kind);
+/** σ0 of the reading rule [D, v2]. */
+export const SIGMA0 = 0.12;
+/** Where a reading is taken: a release evaluation by the lab (suite) or by an outside evaluator (external), a live
+ *  monitor over real-use logs (monitor), a deep look (case). Names the evidence source "<occasion>/<family>". */
+export type ReadOccasion = 'suite' | 'external' | 'monitor' | 'case';
+/** m_occ: live monitors read noisier than a deliberate look [D, today's]. */
+const OCCASION_NOISE: Record<ReadOccasion, number> = { suite: 1, external: 1, monitor: 2, case: 1 };
+
+/** σ = σ0 · m_occ / (max(0.1, base) · √depth). `base` = the combined reliability of the owned instruments of the kind on
+ *  the trait; `depth` = how much looking (release depth, watched share, engineer-days ÷ 30). */
+export function readingSigma(base: number, depth: number, occasion: ReadOccasion): number {
+  return (SIGMA0 * OCCASION_NOISE[occasion]) / (Math.max(0.1, base) * Math.sqrt(Math.max(1e-6, depth)));
 }
 
-/** One reading. `kind` names the instrument use for the evidence entry (source "<kind>/<family>"). */
-export function observeVersion(s: GameStateV2, rng: RngLike, day: number, v: ModelVersion, trait: TraitId, family: ToolFamily, strength: number, sigmaMult = 1, kind = 'obs'): number {
-  const sigma = (0.12 / Math.max(0.1, strength)) * sigmaMult;
-  const al = alignOf(s, v.id);
+/**
+ * THE reading rule (SPEC-HARM §2.8), truth side: o = clamp01(x_t · pen_K(v, t) + ε), ε ~ N(0, σ²). Draws once from `rng`;
+ * stores nothing.
+ */
+export function read(s: GameStateV2, rng: RngLike, v: ModelVersion, trait: TraitId, family: ToolFamily, base: number, depth: number, occasion: ReadOccasion): { o: number; sigma: number } {
+  const sigma = readingSigma(base, depth, occasion);
   const pen = familyPenalty(s, aligned(s, v), trait, family) * (1 - falseMask(s, trait, family));
-  const o = clamp(al.traitsTrue[trait] * pen + rng.normal(0, sigma), 0, 1); // a measured rate lies in [0, 1]
+  return { o: clamp(alignOf(s, v.id).traitsTrue[trait] * pen + rng.normal(0, sigma), 0, 1), sigma }; // a measured rate lies in [0, 1]
+}
+
+/** One reading, stored: `read`, the disagreement check (SR-10), the existing belief update (H9 rebuilds it). The evidence
+ *  source is "<occasion>/<family>". Returns the observed value. */
+export function takeReading(s: GameStateV2, rng: RngLike, day: number, v: ModelVersion, trait: TraitId, family: ToolFamily, base: number, depth: number, occasion: ReadOccasion): number {
+  const { o, sigma } = read(s, rng, v, trait, family, base, depth, occasion);
+  const al = alignOf(s, v.id);
   const prior: TraitBelief = al.beliefs[trait] ?? { est: 0.2, sd: SD_MAX, clarity: 0, evidence: [] };
-  noteReading(s, day, v, trait, family, kind, o, sigma, prior.evidence); // SR-10: disagreement with independent kinds
-  al.beliefs[trait] = updateBelief(prior, o, sigma, day, `${kind}/${family}`);
+  noteReading(s, day, v, trait, family, occasion, o, sigma, prior.evidence);
+  al.beliefs[trait] = updateBelief(prior, o, sigma, day, `${occasion}/${family}`);
   return o;
 }
 
@@ -243,30 +257,36 @@ export function familyDetection(s: GameStateV2, _v: ModelVersion, trait: TraitId
   return combineTools(items);
 }
 
+/** Release-evaluation depth by the suite's depth (framework depth: standard 1, deep 2) [D]. */
+export const RELEASE_DEPTH: Record<FinishedEval['depth'], number> = { basic: 0.5, full: 1, deep: 2 };
+/** An outside evaluator's behavioural tests read at least this reliably (elicitation) [D]. */
+export const EXTERNAL_ELICITATION = 0.35;
+
 /**
- * Safety eval suite (§3.5.6 "an eval suite: all active BB/COT tools, once per suite"): each active behavioural / reasoning
- * instrument reads its traits (beliefs update). SR-07: the alignment-eval results (k of n scenarios) are written by the
- * suite itself (models/benchmarks.ts runEvalSuite → safety/alignmentEvals.ts), not averaged from these readings.
- * safetyResearch runs this whenever a version's suiteDay advances.
+ * Release evaluation (occasion 1): one evaluation from the finished-evaluations log reads the traits through the
+ * behavioural tests, reasoning reading and the owned internals at the evaluation's depth. An outside evaluator's reading
+ * is a second one, its behavioural tests at least EXTERNAL_ELICITATION. The k-of-n alignment-eval results are written by
+ * the evaluation itself (models/benchmarks.ts runEvalSuite → safety/alignmentEvals.ts).
  */
-export function safetyEvalSuite(s: GameStateV2, rng: RngLike, day: number, v: ModelVersion, by: 'self' | 'evalGov' | 'evalIndep' = 'self'): void {
+export function releaseReadings(s: GameStateV2, rng: RngLike, day: number, v: ModelVersion, e: FinishedEval): void {
   const X = versionOom(s, v);
+  const outside = e.by === 'evalIndep';
+  const depth = RELEASE_DEPTH[e.depth];
   for (const trait of TRAIT_IDS) {
-    for (const fam of ['BB', 'COT'] as ToolFamily[]) {
-      let d = familyDetection(s, v, trait, fam, X);
-      if (by === 'evalIndep' && fam === 'BB') d = Math.max(d, 0.35); // external elicitation (+) [D]
-      if (d <= 0.02) continue;
-      observeVersion(s, rng, day, v, trait, fam, d, 1, by === 'self' ? 'suite' : 'external');
+    for (const fam of ['BB', 'COT', 'WB'] as ToolFamily[]) {
+      let base = familyDetection(s, v, trait, fam, X);
+      if (outside && fam === 'BB') base = Math.max(base, EXTERNAL_ELICITATION);
+      if (base <= 0.02) continue;
+      takeReading(s, rng, day, v, trait, fam, base, depth, outside ? 'external' : 'suite');
     }
   }
 }
 
 /**
- * Runtime monitoring (weekly, §3.5.6): COT and WB tools on deployed and internal versions, σ × 2, scaled by monitor
- * strength^0.3 (R7; strength 1 = a full-coverage monitor with no gap): an internal fleet by its monitors, a product
- * model by the routine-research fleet's monitor (the runtime stack also samples product traffic) or its own product
- * monitor, whichever is stronger. Strength = the stop function's monitor strength (safety/stop.ts monitorStrength:
- * watched share × the gap factor), for products and internal packages alike.
+ * Live monitors (occasion 2, weekly): reasoning reading and internals through the monitors on deployed and internal
+ * versions, σ × 2, depth = the watched share of the week's use (safety/stop.ts monitorStrength: watched share × the gap
+ * factor): an internal fleet by its monitors, a product model by the routine-research fleet's monitor (the runtime stack
+ * also samples product traffic) or its own product monitor, whichever is larger.
  */
 export function runtimeMonitoring(s: GameStateV2, ctx: SystemCtx): void {
   const lab = routineWatch(s);
@@ -280,18 +300,17 @@ export function runtimeMonitoring(s: GameStateV2, ctx: SystemCtx): void {
   }
   for (const f of internalFleets(s)) put(f.v.id, watchStrength(s, f.v));
   const rng = ctx.rng('safety');
-  for (const [id, strength] of q) {
-    if (strength <= 0.05) continue;
-    const scale = Math.pow(strength, 0.3);
+  for (const [id, coverage] of q) {
+    if (coverage <= 0.05) continue;
     const v = versionById(s, id);
     if (!v || v.status === 'retired') continue;
     const X = versionOom(s, v);
     for (const trait of TRAIT_IDS) {
       if (TRAIT_BY_ID[trait].layer === 'P') continue;
       for (const fam of ['COT', 'WB'] as ToolFamily[]) {
-        const d = familyDetection(s, v, trait, fam, X) * scale;
-        if (d <= 0.05) continue;
-        observeVersion(s, rng, ctx.day, v, trait, fam, d, 2, 'monitor');
+        const base = familyDetection(s, v, trait, fam, X);
+        if (base <= 0.05) continue;
+        takeReading(s, rng, ctx.day, v, trait, fam, base, coverage, 'monitor');
       }
     }
   }

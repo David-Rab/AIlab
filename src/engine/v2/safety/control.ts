@@ -12,7 +12,7 @@
 //   control C = 1 − E (clamped), the lab's lowest over its best model and its running internal fleets (s.player.safety.
 //              effectiveControl, refreshed daily by controlStep; the player sees `believed` only)
 //   loss    E > θ_w = doomThreshold + ε_w (C below 1 − θ_w) while the AI can act on it:
-//              · the lab's ASI (endings: resolveAsi reads its best model's exposure that day, asiControl);
+//              · the lab's ASI (endings: resolveAsi reads the stored end check, s.player.safety.endCheck, written by controlStep);
 //              · an escaped copy (hunted, gone quiet or never noticed) once it holds ≥ 2 copies and the lab's frontier is
 //                at SAR: its own exposure Mis·(1 + 0.25·log₂ copies) (no oversight at all outside the lab).
 //            ε_w ~ Logistic(0, 0.06) is drawn once per world (hidden.toleranceNoise), so with no oversight and no
@@ -27,10 +27,10 @@ import { CONTROL } from '../../../data/v2/danger';
 import { actRow, type ActTerms } from './acts';
 import { internalFleets } from '../departments/agents';
 import { bestPlayerVersion } from '../models/labs';
-import type { Foothold, GameStateV2, ModelVersion, SystemCtx } from '../types';
+import type { EndCheck, EndRow, Foothold, GameStateV2, ModelVersion, SystemCtx } from '../types';
 import { defenceIndex } from '../worldfx/readouts';
-import { clamp01 } from './common';
-import { footholdsOf, isActive, lineageOf } from './footholds';
+import { clamp01, trueEfficacy } from './common';
+import { escapeResolved, footholdsOf, isActive, lineageOf } from './footholds';
 import { BELIEF, TRUTH, type SafetyView } from './safetyView';
 import { fleetRestraint } from './acts';
 import { placeStop, type Restraint } from './stop';
@@ -38,7 +38,7 @@ import { misalignment } from '../core/traitGraph';
 import { alignOf } from './align';
 
 /** θ_w: the exposure this world tolerates (doomThreshold + its hidden tolerance noise), clamped to [0.05, 0.95]. */
-export function lossThreshold(s: GameStateV2): number {
+export function lossThreshold(s: Pick<GameStateV2, 'hidden'>): number {
   return Math.min(0.95, Math.max(0.05, s.hidden.doomThreshold + (s.hidden.toleranceNoise ?? 0)));
 }
 /** The control level below which control is lost (1 − θ_w). Engine only. */
@@ -84,26 +84,6 @@ function candidates(s: GameStateV2): ModelVersion[] {
   return out;
 }
 
-/** The lab's effective control today: the lowest over its candidates (undefined with no model). Engine only. */
-export function labControl(s: GameStateV2): ControlTerms | undefined {
-  let worst: ControlTerms | undefined;
-  for (const v of candidates(s)) {
-    const t = controlTerms(s, v);
-    if (!worst || t.exposure > worst.exposure) worst = t;
-  }
-  return worst;
-}
-
-/** Control terms of the lab's ASI model at the ASI check: its best version, the model capable enough to act (the
- *  lab-wide footholds, hidden compute and escaped copies, count for it). Engine only. */
-export function asiControl(s: GameStateV2): ControlTerms | undefined {
-  const v = bestPlayerVersion(s);
-  return v ? controlTerms(s, v) : undefined;
-}
-
-/** Is control of the lab's AI lost (exposure above the world's tolerance)? The caller gates on capability. */
-export const controlLost = (s: GameStateV2, t: Pick<ControlTerms, 'exposure'>) => t.exposure > lossThreshold(s);
-
 // ───────────────────────────── escaped copies ─────────────────────────────
 
 /** Misalignment index of an escaped copy (stored at escape; else its version's today). */
@@ -113,22 +93,9 @@ function copyMis(s: GameStateV2, f: Foothold): number {
   return v ? misalignment(alignOf(s, v.id).traitsTrue) : 0;
 }
 
-/** An escaped copy's own exposure (no oversight outside the lab): Mis · (1 + copyBase · log₂ copies). */
-export function copyExposure(s: GameStateV2, f: Foothold): number {
-  return copyMis(s, f) * (1 + CONTROL.copyBase * Math.log2(Math.max(1, f.size)));
-}
-
 /** Daily doubling rate of an escaped copy's compute (log₂ per day): (1/copyDoubling)·(Mis/misRef)·D_w·(1 − cyber defence). */
 export function copyGrowthRate(s: GameStateV2, f: Foothold): number {
   return (copyMis(s, f) / CONTROL.misRef) * s.hidden.difficultyMult * (1 - defenceIndex(s, 'cyber')) / CONTROL.copyDoubling;
-}
-
-/** The escaped copy that takes control today, if any: grown to copyActs copies, exposure above the world's tolerance,
- *  and the lab's frontier at SAR (v2's gate on the rogue clock). Engine only. */
-export function rogueCopy(s: GameStateV2): Foothold | undefined {
-  if (s.player.milestoneDays[4] === undefined) return undefined; // RD-L05: the SAR milestone predicate (was λ ≥ 12)
-  const thr = lossThreshold(s);
-  return footholdsOf(s).find((f) => f.kind === 'exfiltratedCopy' && isActive(f) && f.size >= CONTROL.copyActs && copyExposure(s, f) > thr);
 }
 
 // ───────────────────────────── the player's estimate ─────────────────────────────
@@ -144,32 +111,72 @@ export function controlView(s: GameStateV2): { believed: number; versionId?: str
 
 const round4 = (x: number) => Math.round(x * 1e4) / 1e4;
 
-/** Daily (incidents system, after the footholds' symptoms): footholds grow once control is low (escaped copies acquire
- *  compute, hidden compute reservations launch more jobs), then today's control is stored. */
-export function controlStep(s: GameStateV2, ctx: SystemCtx): void {
-  void ctx;
+/** The end check (SPEC-HARM §2.6): the takeover row on the truth view for each candidate (the best model first), the
+ *  best model's containment at ASI, each active escaped copy's row (stop 0, F its own size term) and the copy that takes
+ *  control today. Endings and the epilogue read this and nothing else of safety. */
+function endCheckOf(s: GameStateV2, terms: ControlTerms[]): EndCheck {
+  const theta = lossThreshold(s);
+  const rows = terms.map((t): EndRow => ({ versionId: t.versionId, mis: t.mis, F: t.F, stop: t.oEff, contain: t.takeover.parts?.contain ?? 0, exposure: t.exposure }));
+  const copies = footholdsOf(s).filter((f) => f.kind === 'exfiltratedCopy' && isActive(f)).map((f) => {
+    const F = CONTROL.copyBase * Math.log2(Math.max(1, f.size));
+    const mis = copyMis(s, f);
+    return { id: f.id, versionId: f.versionId, mis, F, exposure: mis * (1 + F) };
+  });
+  const sar = s.player.milestoneDays[4] !== undefined; // RD-L05: the SAR milestone predicate
+  const rogue = sar ? footholdsOf(s).find((f) => f.kind === 'exfiltratedCopy' && isActive(f) && f.size >= CONTROL.copyActs && (copies.find((c) => c.id === f.id)?.exposure ?? 0) > theta) : undefined;
+  const gate = s.player.safety.techniques['T-GATE'];
+  const bonus = (s.flags['ws2.gatekeeper'] !== undefined && !!gate?.unlocked && gate.active ? 0.2 : 0) + (s.player.safety.agendas.AG10?.status === 'active' && trueEfficacy(s, 'AG10') > 0.6 ? 0.1 : 0);
+  return { theta, rows, contain: rows.length ? clamp01(rows[0].contain + bonus) : 0, copies, rogue: rogue ? { versionId: rogue.versionId, day: rogue.day } : undefined };
+}
+
+/** Store today's end check from the candidates' takeover rows (the daily step's last part; a check on a built state calls it
+ *  alone). Returns the candidates' control terms. */
+export function storeEndCheck(s: GameStateV2): ControlTerms[] {
+  const terms = candidates(s).map((v) => controlTerms(s, v));
+  s.player.safety.endCheck = endCheckOf(s, terms);
+  return terms;
+}
+
+/** Footholds grow once control is low: an escaped copy acquires compute; a hidden compute reservation launches more jobs
+ *  by its lineage's exposure (`prev` = yesterday's stored rows). */
+function growFootholds(s: GameStateV2, prev: EndRow[]): void {
   const fs = footholdsOf(s);
-  if (fs.length) {
-    let fleets: { v: ModelVersion; usage: number }[] | undefined;
-    for (const f of fs) {
-      if (!isActive(f)) continue;
-      if (f.kind === 'exfiltratedCopy') {
-        if (f.size < CONTROL.copyMax) f.size = Math.min(CONTROL.copyMax, f.size * Math.pow(2, copyGrowthRate(s, f)));
-      } else if (f.kind === 'hiddenCompute' && f.status !== 'detected') {
-        fleets ??= internalFleets(s);
-        let e = 0;
-        for (const fl of fleets) if (fl.usage > 0 && fl.v.status !== 'retired' && lineageOf(s, fl.v) === f.lineage) e = Math.max(e, controlTerms(s, fl.v).exposure);
-        if (e <= 0) continue;
-        const pool = Math.max(0, s.player.computeOnline * ((s.player.split.routine + s.player.split.frontier)));
-        f.size = Math.min(Math.max(f.size, pool), f.size * (1 + CONTROL.hidCompGrowth * e * s.hidden.difficultyMult));
-      }
+  if (!fs.length) return;
+  let fleets: { v: ModelVersion; usage: number }[] | undefined;
+  for (const f of fs) {
+    if (!isActive(f)) continue;
+    if (f.kind === 'exfiltratedCopy') {
+      if (f.size < CONTROL.copyMax) f.size = Math.min(CONTROL.copyMax, f.size * Math.pow(2, copyGrowthRate(s, f)));
+    } else if (f.kind === 'hiddenCompute' && f.status !== 'detected') {
+      fleets ??= internalFleets(s);
+      let e = 0;
+      for (const fl of fleets) if (fl.usage > 0 && fl.v.status !== 'retired' && lineageOf(s, fl.v) === f.lineage) e = Math.max(e, prev.find((r) => r.versionId === fl.v.id)?.exposure ?? 0);
+      if (e <= 0) continue;
+      const pool = Math.max(0, s.player.computeOnline * ((s.player.split.routine + s.player.split.frontier)));
+      f.size = Math.min(Math.max(f.size, pool), f.size * (1 + CONTROL.hidCompGrowth * e * s.hidden.difficultyMult));
     }
   }
-  const t = labControl(s);
+}
+
+/** Daily (incidents system, after the footholds' symptoms): the hunt's end resolves the escaped copy's foothold, footholds
+ *  grow once control is low (escaped copies acquire compute, hidden compute reservations launch more jobs; hidden compute
+ *  reads yesterday's stored exposure), then today's control and the end check are stored. */
+export function controlStep(s: GameStateV2, ctx: SystemCtx): void {
+  void ctx;
+  const sec = s.player.security;
+  if (sec.huntEnd) {
+    escapeResolved(s, s.time.day, sec.huntEnd);
+    delete sec.huntEnd;
+  }
   const c = (s.player.safety.effectiveControl ??= { level: 1, exposure: 0, lowest: 1, believed: 1 });
-  if (!t) return;
-  c.level = round4(t.control);
-  c.exposure = round4(t.exposure);
+  const prev = s.player.safety.endCheck.rows;
+  growFootholds(s, prev);
+  const terms = storeEndCheck(s);
+  let worst: ControlTerms | undefined;
+  for (const t of terms) if (!worst || t.exposure > worst.exposure) worst = t;
+  if (!worst) return;
+  c.level = round4(worst.control);
+  c.exposure = round4(worst.exposure);
   c.lowest = Math.min(c.lowest ?? 1, c.level);
   // E15: the shown model and its control are the lowest BELIEVED control over the same candidates (never the model
   // where true control is lowest).
