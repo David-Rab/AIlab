@@ -239,8 +239,9 @@ Primary sources only (memory: primary sources). One Sonnet-high agent, ~60 min, 
 | T5b stock follow-ups | dt-stock2 | Sonnet high | done; rephrasings automatic and untracked (S = real x (1 + kappa), real = web + licensed + 0.2 x users' words), no synthetic split line, no generate-data job, writer = cheapest model, stream counts users' turns raw; note C:/tmp/dataspec/T5b.md |
 | T5b | dt-stock2 | Sonnet high | merged c91da348; S = real × (1+κ) × P21, start S 411T; writer = cheapest model; open: the reference synthetic compute share (21–28%) now idle; rephrasing cost display only (~100 H100e) |
 | split fold | dataspec (lead) | — | 98f24c13: synthetic share → experiments, DAY0_EXPERIMENT_SHARE 0.56 |
-| T6 Data panel | dt-ui | Sonnet high | running |
+| T6 Data panel | dt-ui | Sonnet high | merged; one headline stock, sources card with levers in their rows, data-wall gauge; blueprint one line. Lead fix 86c5c515: eval estimate queues behind unfinished suites (was 'a year' whenever suites were queued) |
 | T7 RefBot | dt-bot | Sonnet high | merged; stream share = useful cap; licences bought by value ((10^Δ − 1) × run compute cost vs price; 4/2/1-pass sizes), runway ≥ 5 quarters, one round per base; never shrinks the base |
-| T8 cleanup, then checkpoint (ask designer) | | | waiting |
+| T8 cleanup | dt-clean | Sonnet high | running (U01 link removed, dead code, lints, docs as built, OPEN rows) |
+| Checkpoint | | | after T8: ask designer (SCHEMA_REV, fixtures, golden, uitest, full tier, a few bot games) |
 
 Merge plan: each task branch merges into `dataspec`; one checkpoint run (asked first) before `dataspec` → master.
