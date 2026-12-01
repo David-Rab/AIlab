@@ -16,6 +16,7 @@ session. Presented as one page (with screenshots for UI) before `saf` merges to 
 - 2026-12-01: CPU time over budget deferred (not part of this rework).
 
 ## For the calibration session (after the merge)
+- Escapes (H6, choice B2): now depend on the watchers' catch; a caught escape is stopped; hidden copies surface only through their traffic → the rogue ending's frequency moves.
 - F6 persistence of scheming through standard safety training (was 64–66% vs the sourced ~80%): healing now reads the owned Safety training item's per-world truth (R5b); seed-1 probe 0.78 → 0.68.
 - Readings changed (H8): release evaluations read once per evaluation, internals read at release, monitor noise follows √coverage, the hidden audit and research readings are gone.
 - Safety research pace (A1) and the version law (two [D] values, r = 0.25, μ₁ = 0.15 logit; R4).

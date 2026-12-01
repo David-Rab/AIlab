@@ -250,10 +250,6 @@ export const ANTISCHEME_REMOVAL = 0.95;
 
 // ───────────────────────────── Player environment ─────────────────────────────
 
-function techActive(s: GameStateV2, id: string) {
-  const t = s.player.safety.techniques[id];
-  return !!t && t.unlocked && t.active;
-}
 /** SR-14: a method is in a run only when the run's plan lists it (PostDesign.methods) and the lab owns it; staffing its
  *  research line switches nothing (SAF-04a). */
 function inRun(s: GameStateV2, post: PostDesign | undefined, id: string) {
@@ -283,13 +279,13 @@ export function playerMods(s: GameStateV2, post: PostDesign | undefined, view: E
   if (post?.rlFocus === 'broad') mul('E09', 0.7);
   if (ownedInstrument(s, 'T-HONEY')) mul('E10', 0.7);
   // SR-14 (SAF-04b): monitoring effects follow the monitor deployment, not AG07 staffing.
-  if (techActive(s, 'T-TMON') && routineWatch(s) >= 0.5) mul('E14', 0.5); // R7: monitors at ≥ half today's default strength
+  if (s.player.safety.items['T-TMON'] && routineWatch(s) >= 0.5) mul('E14', 0.5); // R7: monitors at ≥ half today's default strength
   if (dept.monitorabilityCommitment || s.flags['ws2.monitorabilityTax']) mul('E15', 0.5);
   meth('T-CONFESS', METHOD_MULT['T-CONFESS'], 'E17'); // SR-14b: no longer bundled in Heavy
   if (ownedInstrument(s, 'T-NOISE')) mul('E18', 0.6);
   meth('T-ANTISCHEME', 0.1, 'E19', 'E28');
   if (lockdownOn(s)) mul('E21', LOCKDOWN_COLLUSION_MULT);
-  if (techActive(s, 'T-TMON') && routineWatch(s) > 0) mul('E22', 0.5);
+  if (s.player.safety.items['T-TMON'] && routineWatch(s) > 0) mul('E22', 0.5);
   // Targeted inoculation training's lab-wide E04 multiplier (responses.ts targetedPlan patchE04). SR-16: the old
   // per-edge signal patches are gone; an environment fix is a hardening pass on one RL family (RF-S8): it lowers the family's
   // exploitability (models/suites.ts suiteExploitMap), i.e. the run's hack rate, not a trait edge.

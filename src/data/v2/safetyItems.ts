@@ -1,8 +1,8 @@
 // Safety items (safety rework, design/safety/SPEC-RESEARCH.md §2.10–2.11): the static data of every owned instrument,
 // method and safeguard, from the 36 techniques of data/v2/techniques.ts (which a later task deletes). Item ids are the old
 // technique ids. Each technique has exactly one fate (TECHNIQUE_FATE): an item, an unlock (a node output with no item),
-// or dropped. R5a / R5b: instruments and methods are owned items (engine/v2/safety/items.ts, instruments.ts, methods.ts);
-// safeguards are read from the old techniques until R5c.
+// or dropped. R5a / R5b / R5c: instruments, methods and safeguards are owned items (engine/v2/safety/items.ts, instruments.ts,
+// methods.ts, safeguardItems.ts).
 //  - instrument: reads traits (`reads` = the old coverage); `instKind` from the old tool family (BB tests, COT reasoning,
 //    WB internals, OR formal). Strength is its measured reliability.
 //  - method: a run method (strength relative to the published effect); no decay or Goodhart term (run methods have none today).

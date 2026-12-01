@@ -21,16 +21,16 @@
 //   · an escaped copy acquires compute: size × 2 per 30 d · (Mis/0.4) · k · (1 − cyber defence), ≤ 16 copies;
 //   · a hidden compute reservation grows 1/60 of itself per day × its lineage's exposure × k (the world's link factor), ≤ the agent pool;
 //   · a backdoor raises exfiltration odds: its reach bypasses weight security and containment (incidents.ts);
-//   · an escape goes unnoticed with P = 1 − C of the escaping model: a hidden copy (no alert, no hunt); its outbound
-//     traffic makes it suspected at 1/180 per day × WSL/5 (footholdDetection.ts).
+//   · an uncaught escape is a hidden copy (outcomes.ts); its outbound traffic gives it away at 1/180 per day × WSL/5 and
+//     starts the hunt (footholdDetection.ts).
 import { CONTROL } from '../../../data/v2/danger';
 import { actRow, type ActTerms } from './acts';
-import { hash32 } from '../core/rng';
 import { internalFleets } from '../departments/agents';
 import { bestPlayerVersion } from '../models/labs';
 import type { EndCheck, EndRow, Foothold, GameStateV2, ModelVersion, SystemCtx } from '../types';
 import { defenceIndex } from '../worldfx/readouts';
-import { clamp01, trueEfficacy } from './common';
+import { clamp01 } from './common';
+import { gatekeeperRelative } from './safeguardItems';
 import { escapeResolved, footholdsOf, isActive, lineageOf } from './footholds';
 import { BELIEF, TRUTH, type SafetyView } from './safetyView';
 import { fleetRestraint } from './acts';
@@ -100,12 +100,6 @@ export function copyGrowthRate(s: GameStateV2, f: Foothold): number {
   return (copyMis(s, f) / CONTROL.misRef) * s.hidden.links.k * (1 - defenceIndex(s, 'cyber')) / CONTROL.copyDoubling;
 }
 
-/** Does security notice an escape of model v today? P = the lab's control of v (hash draw; no named stream moves). */
-export function escapeNoticed(s: GameStateV2, v: ModelVersion, day: number): boolean {
-  const u = hash32(s.setup.seed, `control:escape:${v.id}:${day}`) / 4294967296;
-  return u < controlTerms(s, v).control;
-}
-
 // ───────────────────────────── the player's estimate ─────────────────────────────
 
 /** What the player sees (E11's control readout): the believed control of the lab's AI and the model it is lowest for.
@@ -118,6 +112,12 @@ export function controlView(s: GameStateV2): { believed: number; versionId?: str
 // ───────────────────────────── daily step ─────────────────────────────
 
 const round4 = (x: number) => Math.round(x * 1e4) / 1e4;
+
+/** [D] The verified gatekeeper's share of the end check's containment at its published strength (today's flat +0.2 for owning
+ *  it), scaled by the owned item's truth relative to the published value, up to GATE_CONTAIN_MAX (today's +0.2 and +0.1
+ *  with a strong AG10 line together). */
+const GATE_CONTAIN = 0.2;
+const GATE_CONTAIN_MAX = 0.3;
 
 /** The end check (SPEC-HARM §2.6): the takeover row on the truth view for each candidate (the best model first), the
  *  best model's containment at ASI, each active escaped copy's row (stop 0, F its own size term) and the copy that takes
@@ -132,8 +132,7 @@ function endCheckOf(s: GameStateV2, terms: ControlTerms[]): EndCheck {
   });
   const sar = s.player.milestoneDays[4] !== undefined; // RD-L05: the SAR milestone predicate
   const rogue = sar ? footholdsOf(s).find((f) => f.kind === 'exfiltratedCopy' && isActive(f) && f.size >= CONTROL.copyActs && (copies.find((c) => c.id === f.id)?.exposure ?? 0) > theta) : undefined;
-  const gate = s.player.safety.techniques['T-GATE'];
-  const bonus = (s.flags['ws2.gatekeeper'] !== undefined && !!gate?.unlocked && gate.active ? 0.2 : 0) + (s.player.safety.agendas.AG10?.status === 'active' && trueEfficacy(s, 'AG10') > 0.6 ? 0.1 : 0);
+  const bonus = Math.min(GATE_CONTAIN_MAX, GATE_CONTAIN * gatekeeperRelative(s, false));
   return { theta, rows, contain: rows.length ? clamp01(rows[0].contain + bonus) : 0, copies, rogue: rogue ? { versionId: rogue.versionId, day: rogue.day } : undefined };
 }
 

@@ -22,9 +22,10 @@ import { completeAdoption, freshCap, isCapProject, newCandidate, stagesOf } from
 import { latestBaseFlop } from '../../src/engine/v2/models/stacks';
 import { safetyAgentVersion } from '../../src/engine/v2/safety/agents';
 import {
-  believedResultThreat, covertDanger, readAdoptedResults, covertDraw, covertOutcome, covertRecord, dayTerms, fleetCovertTerms, itemTerms, lineThreat, partTerms, rollFleetCovert, safetySabotage,
+  believedResultThreat, covertDanger, readAdoptedResults, covertOutcome, covertRecord, dayTerms, fleetCovertTerms, itemTerms, lineThreat, partTerms, rollFleetCovert, safetySabotage,
   safetySandbag, steerS4, steerSuccessor, steeredShare,
 } from '../../src/engine/v2/safety/covert';
+import { covertDraw } from '../../src/engine/v2/safety/outcomes';
 import { TRUTH } from '../../src/engine/v2/safety/safetyView';
 import { fireFinding } from '../../src/engine/v2/safety/findings';
 import { internalScale } from '../../src/engine/v2/safety/acts';

@@ -904,10 +904,10 @@ export const PARAMS_CORE = defineParams([
   },
   {
     id: 'core.epilogue.playerContain',
-    ref: { kind: 'inline', file: 'src/engine/v2/safety/control.ts', anchor: 'gate.active ? 0.2 : 0)' },
-    value: [0.2, 0.1], unit: 'containment (verified gatekeeper; AG10 adopted)', area: 'safety', layer: 'world', actor: 'player', kind: 'designer', source: 'V2-SPEC §5.2',
+    ref: { kind: 'inline', file: 'src/engine/v2/safety/control.ts', anchor: 'GATE_CONTAIN = 0.2' },
+    value: [0.2, 0.3], unit: 'containment (verified gatekeeper at its published strength; the cap)', area: 'safety', layer: 'world', actor: 'player', kind: 'designer', source: 'V2-SPEC §5.2',
     evidence: 'no tag; safety/control.ts endCheckOf (was epilogue.ts) "Cont = Contain(ASI) + 0.2·[F32 verified gatekeeper] + 0.1·[AG10 e > 0.6 adopted], clamped 0..1" (§5.2)',
-    notes: 'A8c: spec states Cont = Contain(2000) + 0.2 [F32] + 0.1 [AG10 e > 0.6].',
+    notes: 'A8c: spec states Cont = Contain(2000) + 0.2 [F32] + 0.1 [AG10 e > 0.6]. R5c: the owned gatekeeper item scales the 0.2 by its truth relative to the published value, capped at 0.3 (the two bonuses together); the AG10 efficacy term is gone (item truth replaces it).',
   },
   // ───────────────────────────── events/ ─────────────────────────────
   {

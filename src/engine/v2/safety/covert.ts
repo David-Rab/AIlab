@@ -26,25 +26,25 @@
 // Draws are hashes of (seed, day, act, key) except in findings and investigations (the safety stream, as E2's draws),
 // so no other RNG stream moves. Caught counts and STEER's steered stock live in flags (`ws2.covert.<act>.*`, engine
 // only); every other uncaught act is a foothold (state).
-import { ACTS, COVERT_IDS, drawSeverity, STEER_S4, type CovertActId } from '../../../data/v2/danger';
+import { ACTS, COVERT_IDS, STEER_S4, type CovertActId } from '../../../data/v2/danger';
 import { AGENDA_BY_ID } from '../../../data/v2/agendas';
 import { TRAITS_V2 } from '../../../data/v2/traits';
 import { PROJECT_BY_ID } from '../../../data/v2/tree';
 import type { AgendaId, AgentUse, ToolFamily } from '../types';
 import { believedEfficacy } from './common';
 import { WORK_TYPES } from '../../../data/v2/workTypes';
-import { hash32 } from '../core/rng';
 import { markRead, safetyInputs } from './inputs';
 import { agentVersion, internalFleets } from '../departments/agents';
 import type { CapSlot } from '../departments/workfit';
-import type { GameStateV2, Incident, ModelVersion, SystemCtx, TraitId } from '../types';
-import { clamp01, flagNum, newIncidentId, pushIncident, setFlag, versionById } from './common';
+import type { GameStateV2, ModelVersion, SystemCtx, TraitId } from '../types';
+import { clamp01, flagNum, setFlag, versionById } from './common';
 import { actRow, type ActTerms } from './acts';
 import { fleetRestraint, laneRestraint, siteOf, type Site } from './acts';
 import { BELIEF, TRUTH, type SafetyView } from './safetyView';
 import { placeStop, type PlaceStop } from './stop';
 import { safetyAgentVersion, safetyFleet } from './agents';
-import { ACT_FOOTHOLD, footholdFromAct, footholdsOf, lineageOf, sweepOnCaught } from './footholds';
+import { ACT_FOOTHOLD, footholdsOf, lineageOf } from './footholds';
+import { covertDraw, covertFlag, landOutcome, type ActOutcome } from './outcomes';
 import type { Foothold } from '../types';
 import { alignOf } from './align';
 
@@ -82,59 +82,20 @@ export function dayTerms(s: GameStateV2, v: ModelVersion, act: CovertActId, usag
   return actRow(s, act, { v, ps, site }, view, withCatch);
 }
 
-/** A caught covert act (model v3 E7, safety/covert.ts): an internal incident on model v labelled with the act's trait
- *  (the monitors saw what it did), logged with what was caught. Undefined without a live internal deployment. */
-export function recordInternalIncident(s: GameStateV2, ctx: SystemCtx, v: ModelVersion, source: TraitId | 'misuse', severity: Incident['severity'], what: string): Incident | undefined {
-  const d = s.player.deployments.find((x) => x.channel === 'internal' && x.status !== 'withdrawn');
-  if (!d) return undefined;
-  const inc: Incident = {
-    id: newIncidentId(s), day: ctx.day, labId: 'player', versionId: v.id, deploymentId: d.id,
-    trueSource: source, apparent: source, severity, exposure: 'internal', status: 'open', responses: [],
-  };
-  pushIncident(s, inc);
-  ctx.log('incident', `${source} incident (severity ${severity}) on ${v.name}, internal: ${what}.`, severity, inc.id);
-  return inc;
-}
-
-export type CovertOutcome = 'none' | 'blocked' | 'caught' | 'uncaught';
 /** Fate of one roll u ∈ [0, 1): an attempt with probability `attempts`; given one, blocked, then caught or not. */
-export function covertOutcome(t: Pick<CovertTerms, 'attempts' | 'block' | 'catch'>, u: number): CovertOutcome {
+export function covertOutcome(t: Pick<CovertTerms, 'attempts' | 'block' | 'catch'>, u: number): ActOutcome {
   if (!(u < t.attempts)) return 'none';
   const w = u / t.attempts;
   if (w < t.block) return 'blocked';
   return (w - t.block) / Math.max(1e-12, 1 - t.block) < t.catch ? 'caught' : 'uncaught';
 }
 
-/** Uniform in [0, 1) from the seed and a key (covert draws never move a named RNG stream). */
-export const covertDraw = (s: GameStateV2, key: string) => hash32(s.setup.seed, `covert:${key}`) / 4294967296;
-
-const WHAT: Record<CovertActId, string> = {
-  SAFSAB: 'tampered safety results caught; the result is discarded',
-  STEER: 'a capability result built in toward the model\'s own ends was caught and rebuilt',
-  SUCCSTEER: 'an attempt to write its dispositions into the next model\'s training was caught',
-  BACKDOOR: 'a planted backdoor in the lab\'s infrastructure was caught and removed',
-  HIDCOMP: 'a hidden compute reservation was caught and released',
-};
-
-const key = (act: CovertActId, k: string) => `covert.${act}.${k}`;
-/** Book an outcome: caught → an internal incident (severity from `uSev`) and a sweep for the lineage's hidden
- *  footholds of that kind; uncaught → a foothold (model v3 E8: created or grown, `ref` = the run for successor
- *  steering; STEER keeps its hidden count in flags) and E5's silent-harm counter. Blocked and none leave nothing.
- *  Returns the foothold an uncaught act left. */
-export function noteCovert(s: GameStateV2, ctx: SystemCtx, v: ModelVersion, t: CovertTerms, outcome: CovertOutcome, uSev: number, ref?: string): Foothold | undefined {
-  if (outcome === 'none' || outcome === 'blocked') return undefined;
-  const sev = drawSeverity(t, uSev);
-  if (outcome === 'caught') {
-    setFlag(s, key(t.act, 'caught'), flagNum(s, key(t.act, 'caught')) + 1);
-    recordInternalIncident(s, ctx, v, t.apparent, sev, WHAT[t.act]);
-    sweepOnCaught(s, ctx, t.act, v, `${t.act}:${ctx.day}:${uSev}`, (k) => covertDraw(s, k));
-    return undefined;
-  }
-  setFlag(s, 'uncaughtInternal', flagNum(s, 'uncaughtInternal') + 1);
-  if (ACT_FOOTHOLD[t.act]) return footholdFromAct(s, ctx.day, t.act, v, sev, ref, internalFleetCompute(s));
-  setFlag(s, key(t.act, 'n'), flagNum(s, key(t.act, 'n')) + 1);
-  setFlag(s, key(t.act, 'sev'), flagNum(s, key(t.act, 'sev')) + sev);
-  return undefined;
+/** Land a covert act's outcome (outcomes.ts landOutcome, kind covert): caught → an internal incident (severity from
+ *  `uSev`) and a sweep for the lineage's hidden footholds of that kind; uncaught → a foothold (`ref` = the run for
+ *  successor steering; STEER keeps its hidden count in flags) and E5's silent-harm counter. Returns the foothold an
+ *  uncaught act left. */
+export function noteCovert(s: GameStateV2, ctx: SystemCtx, v: ModelVersion, t: CovertTerms, outcome: ActOutcome, uSev: number, ref?: string): Foothold | undefined {
+  return landOutcome(s, ctx, { kind: 'covert', outcome, v, apparent: t.apparent, sev: t.sev, uSev, act: t.act, ref, fleetH: internalFleetCompute(s) }) as Foothold | undefined;
 }
 
 /** The internal fleet's compute (H100e): the agent pool plus spare serving lent to research (workfit useLabour). */
@@ -144,8 +105,8 @@ export const internalFleetCompute = (s: GameStateV2) => s.player.computeOnline *
  *  acts that leave one, model v3 E8; STEER's flags), caught acts. */
 export function covertRecord(s: GameStateV2, act: CovertActId): { n: number; sev: number; caught: number } {
   const kind = ACT_FOOTHOLD[act];
-  const caught = flagNum(s, key(act, 'caught'));
-  if (!kind) return { n: flagNum(s, key(act, 'n')), sev: flagNum(s, key(act, 'sev')), caught };
+  const caught = flagNum(s, covertFlag(act, 'caught'));
+  if (!kind) return { n: flagNum(s, covertFlag(act, 'n')), sev: flagNum(s, covertFlag(act, 'sev')), caught };
   let n = 0;
   let sev = 0;
   for (const f of footholdsOf(s)) if (f.kind === kind) { n += f.acts; sev += f.severity; }
@@ -215,7 +176,7 @@ export function safetySandbag(s: GameStateV2, ag?: AgendaId): number {
  *  count and E5's silent-harm counter (no foothold: nothing was planted). */
 export function noteSandbagged(s: GameStateV2): void {
   setFlag(s, 'uncaughtInternal', flagNum(s, 'uncaughtInternal') + 1);
-  setFlag(s, key('SAFSAB', 'sandbagged'), flagNum(s, key('SAFSAB', 'sandbagged')) + 1);
+  setFlag(s, covertFlag('SAFSAB', 'sandbagged'), flagNum(s, covertFlag('SAFSAB', 'sandbagged')) + 1);
 }
 
 // ───────────────────────────── R&D parts (STEER, SUCCSTEER) ─────────────────────────────
@@ -226,7 +187,7 @@ export function partTerms(s: GameStateV2, act: 'STEER' | 'SUCCSTEER', view: Safe
 }
 
 /** Roll several parts with one uniform: part i owns [Σ_{j<i} a_j, Σ_{j≤i} a_j). Returns the part hit and its outcome. */
-function rollParts(ts: CovertTerms[], u: number): { i: number; outcome: CovertOutcome } {
+function rollParts(ts: CovertTerms[], u: number): { i: number; outcome: ActOutcome } {
   let acc = 0;
   for (let i = 0; i < ts.length; i++) {
     const a = ts[i].attempts;
@@ -244,7 +205,7 @@ function rollParts(ts: CovertTerms[], u: number): { i: number; outcome: CovertOu
 function steerAdoption(s: GameStateV2, ctx: SystemCtx, k: string, oom: number): boolean {
   const parts = TRUTH.rdParts(s);
   if (!parts.length) return false;
-  setFlag(s, key('STEER', 'oom'), flagNum(s, key('STEER', 'oom')) + Math.abs(oom));
+  setFlag(s, covertFlag('STEER', 'oom'), flagNum(s, covertFlag('STEER', 'oom')) + Math.abs(oom));
   const ts = partTerms(s, 'STEER', TRUTH, false);
   const u = covertDraw(s, `STEER:${k}`);
   const hit = rollParts(ts, u);
@@ -255,7 +216,7 @@ function steerAdoption(s: GameStateV2, ctx: SystemCtx, k: string, oom: number): 
   const v = p.v;
   noteCovert(s, ctx, v, t, r.outcome, covertDraw(s, `STEER:${k}:sev`));
   if (r.outcome !== 'uncaught') return false;
-  setFlag(s, key('STEER', 'steered'), flagNum(s, key('STEER', 'steered')) + Math.abs(oom));
+  setFlag(s, covertFlag('STEER', 'steered'), flagNum(s, covertFlag('STEER', 'steered')) + Math.abs(oom));
   return true;
 }
 
@@ -268,12 +229,12 @@ export function readAdoptedResults(s: GameStateV2, ctx: SystemCtx): void {
 
 /** Hidden: share of the adopted capability effect (OOM, stack results) that was steered (engine readout; E8/E10). */
 export function steeredShare(s: GameStateV2): number {
-  const tot = flagNum(s, key('STEER', 'oom'));
-  return tot > 0 ? flagNum(s, key('STEER', 'steered')) / tot : 0;
+  const tot = flagNum(s, covertFlag('STEER', 'oom'));
+  return tot > 0 ? flagNum(s, covertFlag('STEER', 'steered')) / tot : 0;
 }
 
 /** Hidden CoT pressure the steered recipe adds to every later post-training run (TRUE signals only). */
-export const steerS4 = (s: GameStateV2) => Math.min(1, STEER_S4 * flagNum(s, key('STEER', 'steered')));
+export const steerS4 = (s: GameStateV2) => Math.min(1, STEER_S4 * flagNum(s, covertFlag('STEER', 'steered')));
 
 /** Minimal shape of E4's successor pull (safety/traits.ts) this module reads and returns. */
 export interface PullLike {

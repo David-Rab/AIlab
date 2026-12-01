@@ -146,6 +146,8 @@ export interface GameStateV2 {
 
 export interface PublicState {
   concern: number; approval: number; lastProtestDay?: number;
+  /** Ids of the player's public incidents (Incident.public) whose approval effect has been applied. */
+  incidentsRead?: string[];
   /** Day an internal safety memo leaked to the press (E19): the misalignment leak the US and China governments react to. */
   misalignLeakDay?: Day;
 }
@@ -1112,12 +1114,9 @@ export interface SafetyDept {
   /** Per-version alignment state (true traits, masks, remaining U-modes, the player's beliefs), keyed by version id. */
   models: Record<string, ModelAlign>;
   agendas: Record<AgendaId, AgendaState>;
-  /** Safety rework R5a (SPEC-RESEARCH §2.6, §2.10): the owned instruments, adopted by safety's step from research's
-   *  finished-results log (start items at game start, CHOICES A5). Methods and safeguards stay in `techniques` until
-   *  R5b / R5c. */
+  /** Safety rework R5a (SPEC-RESEARCH §2.6, §2.10): the owned instruments, methods and safeguards, adopted by safety's step from research's
+   *  finished-results log (start items at game start, CHOICES A5). Methods and safeguards are items too (R5b, R5c). */
   items: Record<ItemId, OwnedItem>;
-  /** Methods and safeguards (the old path until R5b / R5c); instruments are `items`. */
-  techniques: Record<TechniqueId, TechniqueState>;
   findings: FindingRecord[];
   investigations: Investigation[];
   /** Deep looks asked for and not yet taken (SPEC-HARM §2.8: heavy safety training asks for one on its new model; D3's
@@ -1260,24 +1259,6 @@ export interface AgendaState {
   deadEndTM: number;
 }
 
-/** A method or safeguard on the old path (until R5b / R5c); instruments are OwnedItem. */
-export interface TechniqueState {
-  id: TechniqueId;
-  agenda: AgendaId;
-  unlocked: boolean;
-  active: boolean; // part of the deployed safety stack
-  s0: number; // base strength
-  /** Model v3 E6 / SR-08: capability gap in OOM above the model the safeguard was validated on (validatedOom) at which
-   *  its strength halves (1e9 = never decays). */
-  oHalf: number;
-  k: number;
-  /** SR-08: the model this safeguard was validated on at unlock (null = the start model V0) and its OOM above V0. */
-  validatedOn: string | null;
-  validatedOom: number;
-  /** RF-S14 (methods): the last validation's measurement (null / absent = never measured). */
-  measured?: ValidationResult | null;
-}
-
 /** What a safety project produces (SPEC-RESEARCH §2.1): an instrument, a method, a safeguard upgrade, an unlock, or (a
  *  programme's follow-up, until R4's version projects) the programme's next result. */
 export type SafetyOutputKind = 'instrument' | 'method' | 'safeguard' | 'unlock' | 'version';
@@ -1402,6 +1383,9 @@ export interface Incident {
   responses: ResponseKind[];
   /** SR-18: per-incident disclosure override (absent = the lab's disclosure policy). */
   disclose?: 'yes' | 'no';
+  /** The day it became public and how: disclosed by the lab, leaked (its timer ran out), or a cover-up exposed. The world
+   *  (world/public.ts) reads this as state and moves approval. */
+  public?: { day: Day; how: 'disclosed' | 'leaked' | 'exposed' };
 }
 
 /** SR-18: incident responses (cause-aware, safety/responses.ts responseOptions). Disclosure is a separate policy. */
