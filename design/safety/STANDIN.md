@@ -10,7 +10,7 @@ snapshot, the new log entries, staffing, deployments, usage, compute, the tree) 
 values the real game produced. Also stored per day: two hashes of the state after safety's step (safety's own state;
 everything else). Parts safety does not read are left out (`ROOTS_OUT`, `PARTS_OUT` in `scripts/v2/standinLib.ts`): rival
 and China labs, the world's sectors and effects. Stored in `scripts/v2/golden/safety-standin.json.gz`
-(656 KB, 66k edits).
+(660 KB, 67k edits).
 
 **Run it.**
 - `npx tsx scripts/v2/standin.ts` the check (full tier): a live 30-day game from the day-400 fixture, replayed, equal; the
