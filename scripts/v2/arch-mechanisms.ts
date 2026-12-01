@@ -66,7 +66,6 @@ export const QUANTITIES: Quantity[] = [
   { id: 'chSafReAlloc', label: 'Safety engineers by need', unit: 'order, caps', kind: 'choice', statePaths: ['player.research.safRe'], targets: [] },
   { id: 'chEngAlloc', label: 'Engineers by need', unit: 'order, caps', kind: 'choice', statePaths: ['player.build.alloc'], targets: [] },
   { id: 'chLicense', label: 'Data licences', unit: 'licensed text tokens, or the web crawl', kind: 'choice', statePaths: ['player.dataPortfolio.pending'], targets: [] },
-  { id: 'chSynth', label: 'Synthetic data job', unit: 'pool share, teacher, days', kind: 'choice', statePaths: ['player.dataPortfolio.synJob'], targets: [] },
   { id: 'chUsagePolicy', label: 'Usage-data policy', unit: 'none / standard / broad', kind: 'choice', statePaths: ['player.dataPortfolio.usageShare'], targets: [] },
   { id: 'chBaseDesign', label: 'Base model blueprint', unit: 'params, tokens/param, architecture, hazard filter', kind: 'choice', statePaths: ['player.models.runs'], targets: [] },
   { id: 'chPostDesign', label: 'Post-training design', unit: 'RL budget, family mix, CoT policy', kind: 'choice', statePaths: ['player.models.runs'], targets: [] },
@@ -124,7 +123,6 @@ export const QUANTITIES: Quantity[] = [
   { id: 'poolMonitors', label: 'Monitoring compute', unit: 'H100e', kind: 'level', statePaths: ['player.split', 'player.computeOnline'], targets: [] },
   { id: 'poolSafety', label: 'Safety compute', unit: 'H100e', kind: 'level', statePaths: ['player.split', 'player.computeOnline'], targets: [] },
   { id: 'poolServing', label: 'Serving compute', unit: 'H100e', kind: 'level', statePaths: ['player.split', 'player.computeOnline'], targets: [] },
-  { id: 'poolSynthetic', label: 'Synthetic-data compute', unit: 'H100e', kind: 'level', statePaths: ['player.split', 'player.computeOnline'], targets: [] },
   { id: 'idleCompute', label: 'Idle compute', unit: 'H100e', kind: 'level', statePaths: ['player.split'], targets: [] },
 
   // ── research ──
@@ -141,7 +139,7 @@ export const QUANTITIES: Quantity[] = [
   { id: 'diffused', label: 'Diffused know-how', unit: 'OOM (recipe G)', kind: 'level', statePaths: ['player.research.diffused'], targets: [] },
 
   // ── data ──
-  { id: 'dataPortfolio', label: 'Data stock', unit: 'tokens × worth by source', kind: 'stock', statePaths: ['player.dataPortfolio.pending', 'player.dataPortfolio.synJob', 'player.dataPortfolio.usageShare'], targets: [] },
+  { id: 'dataPortfolio', label: 'Data stock', unit: 'tokens × worth by source', kind: 'stock', statePaths: ['player.dataPortfolio.pending', 'player.dataPortfolio.usageShare'], targets: [] },
   { id: 'unlicensedTokens', label: 'Unlicensed web tokens', unit: 'T tokens', kind: 'stock', statePaths: ['player.dataPortfolio'], targets: [] },
 
   // ── models ──
@@ -300,8 +298,8 @@ export const MECHANISMS: Mechanism[] = [
   },
   {
     id: 'computeSplit', label: 'Compute split fills every pool', cadence: 'daily',
-    what: 'Each use gets compute online × its share: training, synthetic data, experiments, agents, monitors, safety, serving; the rest is idle. A verified treaty caps AI R&D compute.',
-    inputs: ['computeOnline', 'chSplit', 'treaty'], outputs: ['poolTraining', 'poolExperiments', 'poolAgents', 'poolMonitors', 'poolSafety', 'poolServing', 'poolSynthetic', 'idleCompute'],
+    what: 'Each use gets compute online × its share: training, experiments, agents, monitors, safety, serving; the rest is idle. A verified treaty caps AI R&D compute.',
+    inputs: ['computeOnline', 'chSplit', 'treaty'], outputs: ['poolTraining', 'poolExperiments', 'poolAgents', 'poolMonitors', 'poolSafety', 'poolServing', 'idleCompute'],
     spec: 'design/V2-SPEC.md §3.4.2; design/MODEL-V3.md §14 (compute row)', code: `${E}departments/split.ts:allocOf / setSplit; ${E}compute/power.ts:poolsOf`,
     note: 'V2-SPEC §3.4.2 has four top-level shares, an Auto research mix and minimum shares; code has one flat split of 11 lines and no Auto mix (RD-A02, RD-A05a).',
   },
@@ -367,12 +365,6 @@ export const MECHANISMS: Mechanism[] = [
     what: 'Cash buys licensed text at one price per token, delivered later; licensing the web crawl adds no tokens but ends the copyright hazard.',
     inputs: ['chLicense', 'cash'], outputs: ['dataPortfolio', 'unlicensedTokens', 'cash'],
     spec: 'design/DATA-TRAINING.md §4', code: `${E}production/dataActions.ts:data.license; ${E}production/data.ts:licenceAsset / deliverData`,
-  },
-  {
-    id: 'synthData', label: 'Compute rewrites text into data', cadence: 'daily',
-    what: 'The synthetic pool rewrites the lab\'s text at a small rephraser\'s FLOP per token; generated tokens count up to a cap of κ × the lab\'s human text; the asset carries its writing model\'s traits.',
-    inputs: ['poolSynthetic', 'chSynth', 'versions'], outputs: ['dataPortfolio'],
-    spec: 'design/MODEL-V3.md §9', code: `${E}production/data.ts:syntheticAccrual`,
   },
   {
     id: 'usageData', label: 'Products yield usage data', cadence: 'daily',

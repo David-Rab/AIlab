@@ -104,7 +104,7 @@ check(near(sp.S5, refBase.S5 - 0.15, 1e-9), 'safety pretraining filters AI-relat
 const syn = base();
 const sgSyn = baseSignals(syn, bq(s0, syn));
 const sBig = game();
-(sBig.player.dataPortfolio.assets.find((a) => a.kind === 'synthetic') as OwnedDataAsset).tokensT *= 20;
+sBig.player.research.dataFx = { synKappa: 38 }; // a synthetic-heavy stock: kappa 40
 const sgBig = baseSignals(syn, bq(sBig, syn));
 check(syntheticShare(playerDraw(sBig, syn)) > syntheticShare(dR) && sgSyn.S6 === 0 && sgBig.S6 === 0 && ref.S6 === 0 && distillSignals().S6 === 0
   && EDGES.filter((e) => (e.from as string[]).includes('S6')).map((e) => e.id).join() === 'E05',
@@ -158,9 +158,8 @@ check(near(xSame.PERSONA, xCross.PERSONA, 2e-3) && near(xSame.AF, xCross.AF, 2e-
   vt.traitsTrue.PERSONA = 0.8;
   vt.traitsTrue.AF = 0.8;
   sT.player.models.versions.push(vt);
-  const asset = sT.player.dataPortfolio.assets.find((a) => a.kind === 'synthetic') as OwnedDataAsset;
-  asset.teacherId = 'VT';
-  asset.tokensT *= 20; // a synthetic-heavy stock (the share the base draws is its share of S)
+  vt.fpt = 1e-3 * Math.min(...sT.player.models.versions.map((v) => v.fpt)); // the cheapest model writes the rephrasings
+  sT.player.research.dataFx = { synKappa: 38 }; // a synthetic-heavy stock: kappa 40
   const dT = playerDraw(sT, syn);
   const parts = synTeachers(sT, dT);
   const share = syntheticShare(dT);

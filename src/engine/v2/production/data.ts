@@ -2,42 +2,39 @@
 // design/data/R1-sources.md; data in data/v2/dataAssets.ts). Owner: WS1.
 //
 //   sources    public web (one world stock, the same for every lab, growing 7 %/yr with game time), licensed text, usage
-//              (the users' own turns), synthetic (generated tokens G: rephrased text and the products' model replies,
-//              one asset per writing model)
-//   stock      S = (real + K·(1 − e^(−G/K))) × the adopted data efficiency (P21), real = web + licensed + human usage,
-//              K = κ × real (κ = 2, P10 raises it): generated text saturates against the real text it rewrites
+//              (the users' own turns, counted at the web's quality adjustment 0.2), and the rephrasings of that real text
+//   stock      S = real × (1 + κ) × the adopted data efficiency (P21); real = web + licensed + users' words × 0.2;
+//              rephrasings = κ × real (κ = 2, P10 raises it). Rephrasing is automatic and fills its cap within days, so
+//              nothing tracks it: no generated-token count, no asset, no accrual
 //   draw       a base of D tokens repeats against S: D_eff = Muennighoff(D, S) (models/effective.ts effectiveTokens), the
 //              only data term in G (f_data, ≤ 1; nothing is lost while D ≤ S). Its tokens come from the sources in
-//              proportion to their share of S; the synthetic part splits over the writing models by their generated
-//              tokens (S5's AI-related share and the writers' traits read that split)
-//   synthetic  += pool H100e-days × the rephraser's tokens per H100e-day (2·N × serving utilisation, as any inference)
-//   usage      live products' consented reply tokens a day: × 295/441 human turns to `usage`, the replies to the
-//              serving model's synthetic asset
+//              proportion to their share of S, so its synthetic share is κ/(1+κ); that part is written by the lab's
+//              cheapest model (S5's AI-related share, U01's presence and the writer's traits read it)
+//   usage      live products' consented reply tokens a day: × 295/441 human turns to `usage`; the replies go nowhere in
+//              the stock (continual learning reads them: models/runs.ts freshTokensPerDay)
 //   deals      (actions in production/dataActions.ts) one licensed-text product, paid at signing and delivered later
-//              (`pending`); a synthetic job writes a share of the pool as a chosen model
+//              (`pending`)
 import {
-  LICENSED_QUALITY, LICENSED_START_T, PUBLIC_WEB, REPHRASE_IN_PER_OUT, REPHRASER_PARAMS, SYN_KAPPA, SYN_START_T,
-  USAGE_ELIGIBLE, USAGE_HUMAN_PER_REPLY, USAGE_POLICY_SHARE,
+  LICENSED_QUALITY, LICENSED_START_T, PUBLIC_WEB, REPHRASE_IN_PER_OUT, REPHRASER_PARAMS, SYN_KAPPA,
+  USAGE_ELIGIBLE, USAGE_HUMAN_PER_REPLY, USAGE_POLICY_SHARE, USAGE_WORDS_QUALITY,
 } from '../../../data/v2/dataAssets';
 import { PEAK_FLOPS, U_PREFILL } from '../../../data/v2/workTypes';
 import { REFERENCE_BASE } from '../../../data/v2/runDesign';
 import { effectiveTokens, fDataEff } from '../models/effective';
 import { yearOfDay } from '../models/capability';
-import { internalVersion, versionById } from '../models/labs';
 import { decodeUtilNow } from '../models/stacks';
-import type { BaseDesign, DataAsset, DataKind, DataPortfolio, Deployment, GameStateV2, ModelVersion, OwnedDataAsset, SystemCtx } from '../types';
+import type { BaseDesign, DataAsset, DataKind, DataPortfolio, Deployment, GameStateV2, OwnedDataAsset, SystemCtx } from '../types';
 
 // ───────────────────────────── sources ─────────────────────────────
 
-/** The start portfolio (every start type): the public web, 30T licensed, 20T generated before the game (its writer the
- *  start stock), no usage data yet. At mid-2025: S = 107T web + 30T licensed + 19T synthetic ≈ 156T. */
+/** The start portfolio (every start type): the public web, 30T licensed, no usage data yet. At mid-2025: real text =
+ *  107T web + 30T licensed = 137T, S = 3 × that = 411T with its rephrasings. */
 export function startPortfolio(): DataPortfolio {
   return {
     assets: [
       { id: 'public', kind: 'public', licensed: false },
       { id: 'licensed', kind: 'licensed', tokensT: LICENSED_START_T },
       { id: 'usage', kind: 'usage', tokensT: 0 },
-      { id: 'syn:start', kind: 'synthetic', tokensT: SYN_START_T },
     ],
     usageShare: USAGE_POLICY_SHARE,
     pending: [],
@@ -51,35 +48,36 @@ export const DATA_KINDS: readonly DataKind[] = ['public', 'licensed', 'usage', '
 
 export const publicUse = (p: DataPortfolio) => p.assets.find((a) => a.kind === 'public') as Extract<DataAsset, { kind: 'public' }> | undefined;
 
-/** What the stock is read against: the date (the web's size), κ (the synthetic cap's multiple of real text) and the
- *  worth multiplier of every token (P21; 1 = the 2025 learner). */
-export interface StockCtx { year: number; kappa: number; worth: number }
+/** What the stock is read against: the date (the web's size), κ (the rephrasings' multiple of real text), the worth
+ *  multiplier of every token (P21; 1 = the 2025 learner) and the writer of the rephrasings (a version id; '' = the
+ *  start's pre-game writer). */
+export interface StockCtx { year: number; kappa: number; worth: number; writerId: string }
 /** κ today: SYN_KAPPA plus adopted synthetic-flywheel effects (P10, model v3 D9). */
 export const synKappa = (s: GameStateV2) => SYN_KAPPA + Math.max(0, s.player.research.dataFx?.synKappa ?? 0);
 /** Model v3 D9: worth multiplier of every token in the stock (1 = the 2025 learner) = 10^(adopted data-efficiency OOM)
  *  (P21, brain-like sample efficiency). */
 export const tokenWorth = (s: GameStateV2) => Math.pow(10, Math.max(0, s.player.research.dataFx?.worthOom ?? 0));
-export const stockCtx = (s: GameStateV2): StockCtx => ({ year: yearOfDay(s.time.day), kappa: synKappa(s), worth: tokenWorth(s) });
+/** The lab's rephraser: its cheapest model to run (lowest FLOP per token among its versions; none: the start's pre-game
+ *  writer, ''). The rephrasings carry its traits into bases trained on them. */
+export const rephraserId = (s: GameStateV2) =>
+  s.player.models.versions.reduce<{ id: string; fpt: number }>((a, v) => (v.fpt < a.fpt ? { id: v.id, fpt: v.fpt } : a), { id: '', fpt: Infinity }).id;
+export const stockCtx = (s: GameStateV2): StockCtx => ({ year: yearOfDay(s.time.day), kappa: synKappa(s), worth: tokenWorth(s), writerId: rephraserId(s) });
 /** The context of the game's first day with nothing adopted (the start stock, the reference base's draw). */
-export const startStockCtx = (): StockCtx => ({ year: yearOfDay(0), kappa: SYN_KAPPA, worth: 1 });
+export const startStockCtx = (): StockCtx => ({ year: yearOfDay(0), kappa: SYN_KAPPA, worth: 1, writerId: '' });
 
-/** Effective synthetic tokens of G generated tokens against cap K (same units): K·(1 − e^(−G/K)) (dataAssets SYN_KAPPA). */
-export const synEffective = (G: number, K: number) => (K > 0 && G > 0 ? K * (1 - Math.exp(-G / K)) : 0);
-
-/** The stock's parts (T, before P21's worth): real text (web, licensed, human usage), generated tokens G, the cap K and
- *  the effective synthetic tokens. */
-export interface StockParts { webT: number; licensedT: number; usageT: number; realT: number; synGenT: number; synCapT: number; synT: number }
+/** The stock's parts (T, before P21's worth): real text (web, licensed, users' words x USAGE_WORDS_QUALITY) and its
+ *  rephrasings kappa x real. `usageRawT` is the users' words held, before the quality adjustment. */
+export interface StockParts { webT: number; licensedT: number; usageRawT: number; usageT: number; realT: number; synT: number }
 export function stockParts(p: DataPortfolio, ctx: StockCtx): StockParts {
-  let webT = 0, licensedT = 0, usageT = 0, synGenT = 0;
+  let webT = 0, licensedT = 0, usageRawT = 0;
   for (const a of p.assets) {
     if (a.kind === 'public') webT += webStockT(ctx.year);
     else if (a.kind === 'licensed') licensedT += LICENSED_QUALITY * a.tokensT;
-    else if (a.kind === 'usage') usageT += a.tokensT;
-    else synGenT += a.tokensT;
+    else usageRawT += a.tokensT;
   }
+  const usageT = usageRawT * USAGE_WORDS_QUALITY;
   const realT = webT + licensedT + usageT;
-  const synCapT = Math.max(0, ctx.kappa) * realT;
-  return { webT, licensedT, usageT, realT, synGenT, synCapT, synT: synEffective(synGenT, synCapT) };
+  return { webT, licensedT, usageRawT, usageT, realT, synT: Math.max(0, ctx.kappa) * realT };
 }
 
 /** The text stock S of a portfolio (tokens, not trillions): real text + effective synthetic, × P21's worth. A base whose
@@ -91,12 +89,12 @@ export function stockOf(p: DataPortfolio, ctx: StockCtx): number {
 /** The player's text stock today (tokens). */
 export const playerStock = (s: GameStateV2) => stockOf(s.player.dataPortfolio, stockCtx(s));
 
-/** Per-source readout (the Data view): tokens held (T; synthetic = generated), what they count in the stock (T, before
- *  P21) and the share that counts (1 for real text; synthetic: effective ÷ generated). */
+/** Per-source readout (the Data view): tokens held (T; synthetic = the rephrasings), what they count in the stock (T,
+ *  before P21) and the share that counts (1 for the web and licensed text, 0.2 for users' words, 1 for rephrasings). */
 export interface KindRow { kind: DataKind; tokensT: number; weightedT: number; counted: number; assets: number }
 export function portfolioByKind(p: DataPortfolio, ctx: StockCtx): KindRow[] {
   const x = stockParts(p, ctx);
-  const held: Record<DataKind, [number, number]> = { public: [x.webT, x.webT], licensed: [x.licensedT, x.licensedT], usage: [x.usageT, x.usageT], synthetic: [x.synGenT, x.synT] };
+  const held: Record<DataKind, [number, number]> = { public: [x.webT, x.webT], licensed: [x.licensedT, x.licensedT], usage: [x.usageRawT, x.usageT], synthetic: [x.synT, x.synT] };
   return DATA_KINDS.map((kind) => {
     const [tokensT, weightedT] = held[kind];
     return { kind, tokensT, weightedT, counted: tokensT > 0 ? weightedT / tokensT : 0, assets: p.assets.filter((a) => a.kind === kind).length };
@@ -115,12 +113,11 @@ export interface DataDraw {
   dEff: number;
   /** Worth multiplier of the stock (model v3 D9, P21; 1 = the 2025 learner): S includes it. */
   worth: number;
-  /** Tokens drawn per source (∝ its share of S; synthetic: its effective tokens): S5's AI-related share, U01's presence
-   *  and the writers' traits read them (safety/traits.ts, safety/umodes.ts). */
+  /** Tokens drawn per source (∝ its share of S): S5's AI-related share, U01's presence and the writer's traits read
+   *  them (safety/traits.ts, safety/umodes.ts). */
   byKind: Partial<Record<DataKind, number>>;
-  /** Synthetic tokens drawn per writing model (the asset's teacherId; '' = the start stock, written by the start
-   *  model's generation), ∝ each asset's generated tokens. Model v3 AF2: a new base imitates what its writers' outputs
-   *  show (safety/traits.ts imitatedStart). */
+  /** Synthetic tokens drawn per writing model: all of them the lab's rephraser (StockCtx.writerId; '' = the start's
+   *  pre-game writer). Model v3 AF2: a new base imitates what its writer's outputs show (safety/traits.ts imitatedStart). */
   bySynTeacher?: Record<string, number>;
 }
 
@@ -135,14 +132,7 @@ export function drawData(p: DataPortfolio, tokens: number, ctx: StockCtx): DataD
   const byKind: Partial<Record<DataKind, number>> = {};
   const put = (k: DataKind, t: number) => { if (t > 0) byKind[k] = t * unit; };
   put('public', x.webT); put('licensed', x.licensedT); put('usage', x.usageT); put('synthetic', x.synT);
-  const bySyn: Record<string, number> = {};
-  if (x.synT > 0 && x.synGenT > 0) {
-    for (const a of p.assets) {
-      if (a.kind !== 'synthetic' || !(a.tokensT > 0)) continue;
-      const id = a.teacherId ?? '';
-      bySyn[id] = (bySyn[id] ?? 0) + x.synT * (a.tokensT / x.synGenT) * unit;
-    }
-  }
+  const bySyn: Record<string, number> = x.synT > 0 ? { [ctx.writerId]: x.synT * unit } : {};
   return {
     tokens, stock, epochs: stock > 0 ? tokens / stock : tokens > 0 ? Infinity : 0, dEff: effectiveTokens(tokens, stock), worth: ctx.worth, byKind,
     ...(Object.keys(bySyn).length ? { bySynTeacher: bySyn } : {}),
@@ -168,14 +158,13 @@ export function unlicensedPublicT(s: GameStateV2): number {
 export const licenceAsset = (tokensT: number, day: number): OwnedDataAsset => ({ id: 'licensed', kind: 'licensed', tokensT, day });
 const ownedById = (p: DataPortfolio, id: string) => p.assets.find((a): a is OwnedDataAsset => a.kind !== 'public' && a.id === id);
 
-/** Add a delivered asset: merged into the asset with the same id (tokens summed; `day` = the last delivery, a synthetic
- *  asset keeps its first generation day), else appended. */
+/** Add a delivered asset: merged into the asset with the same id (tokens summed; `day` = the last delivery), else appended. */
 export function addAsset(p: DataPortfolio, x: OwnedDataAsset) {
   const a = ownedById(p, x.id);
   if (!a) p.assets.push({ ...x });
   else {
     if (x.tokensT > 0) a.tokensT += x.tokensT;
-    if (x.day !== undefined && a.kind !== 'synthetic') a.day = x.day;
+    if (x.day !== undefined) a.day = x.day;
   }
 }
 /** Queue a paid deal: the asset arrives on `due`. */
@@ -196,49 +185,20 @@ export function deliverData(s: GameStateV2, ctx?: SystemCtx) {
 }
 const fmtT = (t: number) => (t >= 1 ? `${t.toFixed(1)}T` : `${(t * 1000).toFixed(t >= 0.01 ? 0 : 1)}B`) + ' tokens';
 
-// ───────────────────────────── synthetic data ─────────────────────────────
+// ───────────────────────────── rephrasing cost ─────────────────────────────
 
-/** FLOP per generated token: the rephraser's 2·N per token read and written, at the lab's serving utilisation (prefill
+/** FLOP per rephrased token: the rephraser's 2*N per token read and written, at the lab's serving utilisation (prefill
  *  for the passage it reads, decode for the rewrite; the decode utilisation rises with the serving stack, as for any
  *  inference: models/stacks.ts decodeUtilNow). dataAssets REPHRASER_PARAMS, REPHRASE_IN_PER_OUT. */
 export const synFlopPerToken = (s: GameStateV2) => 2 * REPHRASER_PARAMS * (REPHRASE_IN_PER_OUT / U_PREFILL + 1 / decodeUtilNow(s));
-/** Generated tokens per H100e-day (an H100e-day = PEAK_FLOPS for a day; utilisation is in the FLOP per token). The same
- *  for every writer: a bigger model rephrases no better (R1 Q2). */
+/** Rephrased tokens per H100e-day (an H100e-day = PEAK_FLOPS for a day; utilisation is in the FLOP per token). */
 export const synTokensPerH100eDay = (s: GameStateV2) => (PEAK_FLOPS * 86400) / synFlopPerToken(s);
-/** Generated tokens (T) from `h100eDays` of generation. */
-export const synTokensT = (s: GameStateV2, h100eDays: number) => (h100eDays * synTokensPerH100eDay(s)) / 1e12;
-/** The default writer of the lab's generated data: its internal research model (the version whose traits the data
- *  carries; the cost is the rephraser's whatever the writer). */
-export const synTeacher = (s: GameStateV2) => internalVersion(s) ?? s.player.models.versions[s.player.models.versions.length - 1];
-
-/** Daily synthetic generation from the synthetic pool (player). The tokens go to the writer's synthetic asset (its traits
- *  pass to bases trained on it). */
-export function syntheticAccrual(s: GameStateV2) {
-  const p = s.player.dataPortfolio;
-  if (p.synJob && (p.synJob.until <= s.time.day || !versionById(s, p.synJob.teacherId))) delete p.synJob;
-  const cSyn = synPoolH100e(s);
-  if (cSyn <= 0) return;
-  const job = p.synJob;
-  if (!job) {
-    generate(s, synTeacher(s), cSyn);
-    return;
-  }
-  const f = Math.min(1, Math.max(0, job.share));
-  generate(s, versionById(s, job.teacherId), cSyn * f);
-  if (f < 1) generate(s, synTeacher(s), cSyn * (1 - f));
-}
-/** H100e generating synthetic data today: the synthetic pool (idle training compute stays idle, DD-19). */
-export function synPoolH100e(s: GameStateV2): number {
-  return s.player.computeOnline * s.player.split.synthetic;
-}
-/** The synthetic asset a writer's data goes to (`syn:<versionId>`; a base trained on it inherits the writer's traits). */
-export function synAssetFor(s: GameStateV2, t: ModelVersion | undefined, tokensT = 0): OwnedDataAsset {
-  return { id: `syn:${t?.id ?? 'start'}`, kind: 'synthetic', tokensT, day: s.time.day, teacherId: t?.id };
-}
-function generate(s: GameStateV2, t: ModelVersion | undefined, h100e: number) {
-  if (!(h100e > 0)) return;
-  addAsset(s.player.dataPortfolio, synAssetFor(s, t, synTokensT(s, h100e)));
-}
+/** The real text's growth today (T/day): the web's growth plus the users' words kept. Licensed deliveries are one-off. */
+export const realGrowthPerDayT = (s: GameStateV2) =>
+  (webStockT(yearOfDay(s.time.day)) * Math.log(1 + PUBLIC_WEB.growth)) / 365 + usageHumanT(usageRateAt(s, s.player.dataPortfolio.usageShare)) * USAGE_WORDS_QUALITY;
+/** H100e the rephraser needs to keep the cap filled: kappa x the real text's growth, at the rephraser's cost per token.
+ *  It is small against any lab's fleet and is shown as one line on the Data panel; it takes none of the allocation. */
+export const rephraseH100e = (s: GameStateV2) => (stockCtx(s).kappa * realGrowthPerDayT(s) * 1e12) / synTokensPerH100eDay(s);
 
 // ───────────────────────────── usage data ─────────────────────────────
 
@@ -256,17 +216,12 @@ export function usageTokensPerDay(s: GameStateV2, d: Deployment, share = s.playe
 export const usageRateAt = (s: GameStateV2, share: number) => s.player.deployments.reduce((a, d) => a + usageTokensPerDay(s, d, share), 0);
 /** Human-written tokens (T) in conversations whose replies are `repliesT` (WildChat's 295 : 441, dataAssets). */
 export const usageHumanT = (repliesT: number) => repliesT * USAGE_HUMAN_PER_REPLY;
-/** Daily usage data from the live products: the users' turns join `usage` (real text), each product's replies join its
- *  model's synthetic asset (generated tokens, written by that model). */
+/** Daily usage data from the live products: the users' turns join `usage` (real text, counted at 0.2). The replies add
+ *  nothing to the stock. */
 export function usageAccrual(s: GameStateV2) {
   const p = s.player.dataPortfolio;
   let human = 0;
-  for (const d of s.player.deployments) {
-    const r = usageTokensPerDay(s, d, p.usageShare);
-    if (!(r > 0)) continue;
-    human += usageHumanT(r);
-    addAsset(p, synAssetFor(s, versionById(s, d.versionId), r));
-  }
+  for (const d of s.player.deployments) human += usageHumanT(usageTokensPerDay(s, d, p.usageShare));
   if (human > 0) addAsset(p, { id: 'usage', kind: 'usage', tokensT: human });
 }
 

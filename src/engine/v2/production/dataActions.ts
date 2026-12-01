@@ -3,22 +3,16 @@
 //   data.license      buy licensed text (one product: tokens for cash at LICENCE.priceBPerT), delivered later;
 //                     domain 'web' licenses the public crawl instead (v2's blanket "License data": no tokens, ends the
 //                     copyright-suit hazard, finance copyrightQ)
-//   data.synthesize   a share of the synthetic pool writes as a chosen model for some days (tokens from
-//                     synTokensPerH100eDay, the same for every model; the asset carries the model's traits); days 0
-//                     stops the job. The rest of the pool keeps the default writer (the internal research model)
 //   (no expert-data purchase: expert data is only a suite input, bought by "Build suite" in models/suites.ts, DD-07)
 //   data.usagePolicy  none / standard / broad: the share of eligible product output kept as usage data
 // Every preview shows the data readouts before → after (dataDelta: the text stock S, the latest base design's epochs
 // over it and what repetition costs it).
-import { LICENCE, LICENCE_DELIVERY_DAYS, LICENCE_SIZE_T, SYN_JOB, USAGE_LEVELS, WEB_LICENCE, type UsageLevel } from '../../../data/v2/dataAssets';
+import { LICENCE, LICENCE_DELIVERY_DAYS, LICENCE_SIZE_T, USAGE_LEVELS, WEB_LICENCE, type UsageLevel } from '../../../data/v2/dataAssets';
 import { L, pv } from '../actors/fx';
 import { bookCash } from '../finance/ledger';
-import { gOfBuild } from '../models/capability';
-import { versionById } from '../models/labs';
-import type { ActionDef, DataPortfolio, GameStateV2, ModelVersion } from '../types';
+import type { ActionDef, DataPortfolio, GameStateV2 } from '../types';
 import {
-  addAsset, dataDelta, dataDeltaText, licenceAsset, publicUse, queueData, synAssetFor, synPoolH100e, synTeacher,
-  synTokensT, unlicensedPublicT, usageHumanT, usageRateAt,
+  addAsset, dataDelta, dataDeltaText, licenceAsset, publicUse, queueData, unlicensedPublicT, usageHumanT, usageRateAt,
 } from './data';
 
 type P = Record<string, number | string | boolean>;
@@ -74,53 +68,6 @@ const LICENSE: ActionDef = {
   },
 };
 
-// ───────────────────────────── synthetic generation ─────────────────────────────
-
-/** Default teacher for a job: the lab's version with the highest G. */
-const strongest = (s: GameStateV2): ModelVersion | undefined =>
-  s.player.models.versions.reduce<ModelVersion | undefined>((a, v) => (v.build && (!a?.build || gOfBuild(v.build) > gOfBuild(a.build)) ? v : a), undefined);
-/** A job's terms: the writing model, share of the pool, days, its H100e-days and generated tokens (the same for any
- *  writer: the cost is the rephraser's). */
-export function synJobTerms(s: GameStateV2, p: P) {
-  const teacher = (typeof p.teacher === 'string' ? versionById(s, p.teacher) : undefined) ?? strongest(s) ?? synTeacher(s);
-  const share = clamp(num(p, 'share', SYN_JOB.share), 0, 1);
-  const days = Math.round(clamp(num(p, 'days', SYN_JOB.days), 0, SYN_JOB.maxDays));
-  const h100eDays = synPoolH100e(s) * share * days;
-  const dflt = synTeacher(s);
-  return { teacher, share, days, h100eDays, tokensT: synTokensT(s, h100eDays), dflt };
-}
-
-const SYNTHESIZE: ActionDef = {
-  id: 'data.synthesize', verb: 'train', system: 'models', sphere: 'models', owner: 'WS1', title: 'Generate data',
-  available: (s) => (active(s) === true ? (s.player.models.versions.length ? true : 'No model to teach') : active(s)),
-  preview(s, p) {
-    const j = synJobTerms(s, p);
-    if (j.days === 0) {
-      const cur = s.player.dataPortfolio.synJob;
-      return pv([L('compute', 0, cur ? `data generation goes back to ${j.dflt?.name ?? 'the default teacher'}` : 'no job running', { unit: 'M H100e-days' })], [L('progress', 0, 'stop the generation job', { unit: STOCK_T })]);
-    }
-    const d = dataDelta(s, (x) => addAsset(x, synAssetFor(s, j.teacher, j.tokensT)));
-    return pv(
-      [L('compute', -r2(j.h100eDays / 1e6), `${Math.round(j.share * 100)}% of data generation compute for ${j.days} d`, { unit: 'M H100e-days' })],
-      [L('progress', r2(d.stockT[1] - d.stockT[0]), `${fmtTok(j.tokensT)} tokens written as ${j.teacher?.name ?? 'the start model'} (the same amount with any model): ${dataDeltaText(d)}`, { unit: STOCK_T })],
-      [L('alignment', 0, `the data carries ${j.teacher?.name ?? 'its teacher'}'s traits into bases trained on it`)],
-    );
-  },
-  apply(s, ctx, p) {
-    const j = synJobTerms(s, p);
-    const pf = s.player.dataPortfolio;
-    if (j.days === 0) {
-      if (!pf.synJob) throw new Error('No generation job running');
-      delete pf.synJob;
-      ctx.log('research', 'Data generation goes back to the default teacher.', 1);
-      return;
-    }
-    if (!j.teacher) throw new Error('No teacher model');
-    pf.synJob = { teacherId: j.teacher.id, share: j.share, until: s.time.day + j.days };
-    ctx.log('research', `${Math.round(j.share * 100)}% of data generation compute writes data with ${j.teacher.name} for ${j.days} days.`, 1, j.teacher.id);
-  },
-};
-
 // ───────────────────────────── usage-data policy ─────────────────────────────
 
 /** The policy level a usage share reads as (the nearest level). */
@@ -141,13 +88,12 @@ const USAGE: ActionDef = {
     const now = usageRateAt(s, USAGE_LEVELS[cur].share);
     const next = usageRateAt(s, USAGE_LEVELS[lvl].share);
     const yearT = 365 * (next - now);
-    // A year of the change at today's traffic: the users' turns to usage, the replies to generated data.
+    // A year of the change at today's traffic: the users' turns join usage (the replies add nothing to the stock).
     const d = dataDelta(s, (x: DataPortfolio) => {
-      for (const [id, kind, t] of [['usage', 'usage', usageHumanT(yearT)], ['syn:usage', 'synthetic', yearT]] as const) {
-        const a = x.assets.find((y) => y.kind === kind);
-        if (a && a.kind !== 'public') a.tokensT = Math.max(0, a.tokensT + t);
-        else if (t > 0) addAsset(x, { id, kind, tokensT: t });
-      }
+      const t = usageHumanT(yearT);
+      const a = x.assets.find((y) => y.kind === 'usage');
+      if (a && a.kind !== 'public') a.tokensT = Math.max(0, a.tokensT + t);
+      else if (t > 0) addAsset(x, { id: 'usage', kind: 'usage', tokensT: t });
     });
     const usageLine = L('progress', r2(d.stockT[1] - d.stockT[0]), `conversations kept ${(now * 1000).toFixed(1)} → ${(next * 1000).toFixed(1)}B reply tokens/day (a year at today's traffic: ${dataDeltaText(d)})`, { unit: `${STOCK_T} a year` });
     if (lvl === cur) return pv([L('progress', 0, `already ${USAGE_LEVELS[lvl].label.toLowerCase()}`, { unit: STOCK_T })]);
@@ -163,4 +109,4 @@ const USAGE: ActionDef = {
   },
 };
 
-export const DATA_ACTIONS: ActionDef[] = [LICENSE, SYNTHESIZE, USAGE];
+export const DATA_ACTIONS: ActionDef[] = [LICENSE, USAGE];

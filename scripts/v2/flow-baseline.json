@@ -113,7 +113,6 @@
   "action:compute.autoSplit": 0,
   "action:compute.lendTraining": 0,
   "action:data.license": 1,
-  "action:data.synthesize": 0,
   "action:data.usagePolicy": 0,
   "action:F3": 1,
   "action:feature.build": 0,

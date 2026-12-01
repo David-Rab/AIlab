@@ -334,7 +334,7 @@ function splitPreview(s: GameStateV2, next: ComputeSplit): Preview {
   const costs: CostLine[] = [];
   const gains: CostLine[] = [];
   const cur2cur: Record<keyof ComputeSplit, CostLine['currency']> = {
-    training: 'progress', experiments: 'progress', routine: 'progress', frontier: 'progress', synthetic: 'progress', serving: 'revenue',
+    training: 'progress', experiments: 'progress', routine: 'progress', frontier: 'progress', serving: 'revenue',
     safety: 'alignment', safetyAgents: 'alignment', monitors: 'alignment', engineering: 'progress', idle: 'compute',
   };
   const agg: Partial<Record<CostLine['currency'], number>> = {};

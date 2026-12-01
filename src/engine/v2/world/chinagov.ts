@@ -97,8 +97,8 @@ export function initialChinagov(): ChinaGovState {
   return { tension: 0, talks: 0, treaty: 'none', rejected: false, centralised: false, holdDays: {}, leadHist: [], clockLostDays: 0 };
 }
 
-/** The split keys that are AI R&D: training, synthetic data, experiments, research agents. */
-const AI_RD: readonly (keyof ComputeSplit)[] = ['training', 'synthetic', 'experiments', 'routine', 'frontier'];
+/** The split keys that are AI R&D: training, experiments, research agents. */
+const AI_RD: readonly (keyof ComputeSplit)[] = ['training', 'experiments', 'routine', 'frontier'];
 /** The player's AI R&D compute in a pool (H100e). */
 export const aiRdOf = (p: ComputeSplit) => AI_RD.reduce((a, k) => a + p[k], 0);
 /** Under a verified treaty, the player's AI R&D compute is capped at its signing-day level (the rest idles). The one

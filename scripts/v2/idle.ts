@@ -14,6 +14,8 @@
 //   npx tsx scripts/v2/idle.ts
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { USAGE_HUMAN_PER_REPLY } from '../../src/data/v2/dataAssets';
+import { usageRateAt } from '../../src/engine/v2/production/data';
 import { chipFit } from '../../src/engine/v2/compute/forecast';
 import { poolsOf } from '../../src/engine/v2/compute/power';
 import { IDLE_STOCK_IDS, idleStocks, type IdleStockId } from '../../src/engine/v2/core/limitsView';
@@ -173,6 +175,14 @@ for (const id of IDLE_STOCK_IDS) {
   none.player.dataPortfolio.usageShare = 0;
   none.player.safety.agentsOffUntil = none.time.day + 100;
   check(freshTokensPerDay(none) === 0 && streamFlopPerDay(none) === 0 && streamShare(none) === 0 && idleTrainingShare(none) === 1, 'stream: with no fresh tokens it takes no compute at all');
+
+  // (c2) fresh tokens count the users' turns too: allowed replies x (1 + 295/441), raw (not the stock's 0.2).
+  const usr = withStream(1);
+  usr.player.safety.agentsOffUntil = usr.time.day + 100;
+  const withUsage = freshTokensPerDay(usr);
+  const replies = usageRateAt(usr, usr.player.dataPortfolio.usageShare) * 1e12;
+  check(replies > 0 && near(withUsage, replies * (1 + USAGE_HUMAN_PER_REPLY)) && near(withUsage / replies, 1 + 295.58 / 441.34),
+    'stream: fresh tokens are the allowed replies x (1 + 295/441): the users\' turns count raw', `x${(withUsage / replies).toFixed(4)}`);
 
   // (d) an over-asked pool scales the runs and the stream alike.
   const over = withStream(1);

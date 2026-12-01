@@ -93,7 +93,7 @@ const REQUIRED = [
   // model v3 D5/D6: RL environment suites (Models › Suites).
   'envSuite', 'suiteFidelity', 'suiteExploit', 'expertData', 'suiteBuild', 'suiteHarden', 'suiteRlShare', 'rewardHackPressure', 'plannedRun',
   // model v3 D4: the data view (Models › Data).
-  'dataPortfolio', 'uniqueTokens', 'publicWeb', 'licensedData', 'syntheticData', 'pendingData', 'usageData', 'synJob', 'dataLicence',
+  'dataPortfolio', 'uniqueTokens', 'publicWeb', 'licensedData', 'syntheticData', 'pendingData', 'usageData', 'dataLicence',
   // model v3 E12: trait families and meanings, training pressure per run, successor pull.
   'traitBehaviour', 'traitAwareness', 'traitDisposition', 'traitProtective', 'trainingPressure', 'traitMovement', 'successorPull', 'aiRdShare', 'rdOversight',
   // model v3 D8: evaluations (Models › Evals).
