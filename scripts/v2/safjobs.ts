@@ -14,6 +14,7 @@ import { resetSafetyLabour, safetyLabour } from '../../src/engine/v2/departments
 import { SPOT_COST, spotCheckFte } from '../../src/engine/v2/safety/workPackage';
 import { lineNodeId } from '../../src/data/v2/tree';
 import { WORK_TYPES } from '../../src/data/v2/workTypes';
+import { publishLanes } from '../../src/engine/v2/departments/staffLanes';
 import { FIXTURE_DIR, check, finish, setSafetyAgents } from './lib';
 
 const s = deserialize(readFileSync(join(FIXTURE_DIR, 'day400.json'), 'utf8'));
@@ -47,10 +48,12 @@ for (const k of ['exp', 'ideas'] as const) {
 // Spot-check demand counts the engineers' AI work only.
 setSafetyAgents(p.split, TOTAL);
 const a = read();
+publishLanes(s); // spot-check demand reads the published lanes (L1)
 const q = 0.1;
 const demand = spotCheckFte(s, q);
 check(Math.abs(demand - q * SPOT_COST * a.exp.A * a.exp.H * WORK_TYPES.SAF_EXP.heads) < 1e-9 && demand > 0, 'spot-check demand = q · cost · engineers\' A · H · heads', demand.toFixed(2));
 p.split.safetySci *= 4;
 const b = read();
+publishLanes(s);
 check(b.ideas.aiFte > a.ideas.aiFte * 3 && Math.abs(spotCheckFte(s, q) - demand) < 1e-9, 'more scientists\' AI compute does not move spot-check demand', `ideas AI ${a.ideas.aiFte.toFixed(1)} → ${b.ideas.aiFte.toFixed(1)} FTE, demand ${demand.toFixed(2)} → ${spotCheckFte(s, q).toFixed(2)}`);
 finish('safjobs');

@@ -331,9 +331,9 @@ function runUnlock(s: GameStateV2, n: TreeNodeDef, maxDays: number): { days: num
 
 // ---------- failure and speculative reopening ----------
 {
-  // P05 does not work on its first attempt in the seed-2027 world (its hidden paradigm draw).
+  // P05 does not work on its first attempt: the hidden paradigm draw is set for the case (constructed, not found by seed).
   const s = mk(2027);
-  check(s.hidden.paradigmSuccess.P05 === false, 'fixture: P05 is a dud in the seed-2027 world');
+  s.hidden.paradigmSuccess.P05 = false;
   act(s, 'research.start', { id: 'P05' });
   act(s, 'research.want', { id: 'P05', n: 3 });
   // P05 is an unlock project (R2): a direction that does not work drops its approaches and the team gives up (constructed: the

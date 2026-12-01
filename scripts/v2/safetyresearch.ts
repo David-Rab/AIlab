@@ -3,7 +3,7 @@
 // T₁ pacing of a clean pass, the per-project draw's mean, taste's effect on drops and adopted truth, the finished-results log; E1 inputs
 // (engineers, compute, capacity) and E2 AI labour from the SAF_* work types (sabotage: scripts/v2/sabotage.ts). Cost: no game ticks; one
 // newGame per seed (cloned per case), projects stepped day by day on a few constructed cases, quadrature and forced-reading
-// grids for the expectations (no seed sweeps). About 20 CPU-s. Tier: quick.
+// grids for the expectations (no seed sweeps). About 7 CPU-s. Tier: quick. Sabotage symptoms (rigged readings, sandbagged ideas, caught acts) are checked in sabotage.ts.
 // Model v3 E2 (§5b): AI labour from the SAF_EXP / SAF_IDEAS work types through the capabilities labour function, the
 // Trusted-to-AI share, parity with capability work (design/archive/notes/E2.md).
 import { publishLanes } from '../../src/engine/v2/departments/staffLanes';
@@ -13,7 +13,6 @@ import { SAFETY_ITEM_BY_ID } from '../../src/data/v2/safetyItems';
 import { ITEM_MAX } from '../../src/engine/v2/safety/items';
 import { PROJECT_BY_ID, TREE, lineNodeId, type TreeNodeDef } from '../../src/data/v2/tree';
 import { DEFAULT_TEAMS_WANTED } from '../../src/data/v2/research';
-import { teamCapacity } from '../../src/engine/v2/departments/capacity';
 import { latestBaseFlop } from '../../src/engine/v2/models/stacks';
 import { assignSafTeams, idleTeams, nodeKnown, programmeCurrent, programmeProjects, rankProgramme, researchDay, safProjectValue, safTargets, teamsOn } from '../../src/engine/v2/models/tree';
 import { defaultSetupV2, newGame } from '../../src/engine/v2/core/init';
@@ -574,24 +573,29 @@ function nearlyDone(s: GameStateV2, ag: AgendaId): string {
   check(days.length === 3 && lawOk && m3 < m0 && Math.abs(m3 - law3) < 1e-12, "(b) R4 version gains diminish by the line law: the pool advances by each result's Δ and the prior mean per idea is r·log₁₀((M + q)/M)", `3 results by day ${days.at(-1)}; prior Δ ${m0.toFixed(4)} → ${m3.toFixed(4)} logit (r ${pg.r}, n₀ ${pg.n0.toFixed(2)}); truths ${recs.map((r) => r.truth.toFixed(3)).join(', ')}`);
 }
 {
-  // (c) Programmes the player has not ranked are auto: spare teams go to them by value (no idle team, no ranked programme
-  //     needed), and the plan is at least as valuable as handing out the teams down the list.
-  const s = staffedLab(6);
+  // (c) Programmes the player has not ranked are auto: every one's current project gets its first DEFAULT_TEAMS_WANTED teams,
+  //     and teams beyond that (a lab with more teams than projects × DEFAULT_TEAMS_WANTED) go by value, so the spares do not
+  //     spread evenly and the plan is worth clearly more than handing the spares out down the list. No team idles.
+  const s = staffedLab(0);
   s.player.research.programmeOrder = [];
+  const ready = safTargets(s).ready;
+  const spare = 6;
+  const sci = s.player.teams.find((x) => x.role === 'sci' && x.dept === 'saf') as Team;
+  for (let i = 0; i < ready.length * DEFAULT_TEAMS_WANTED + spare - 1; i++) s.player.teams.push({ ...structuredClone(sci), id: `R10T${i}`, heads: 40, specialty: undefined, projectId: undefined, manual: undefined });
   assignSafTeams(s);
   const t = safTargets(s);
   const teams = s.player.teams.filter((x) => x.role === 'sci' && x.dept === 'saf');
-  const placed = teams.filter((x) => x.projectId && t.auto.has(x.projectId));
-  const value = (assign: (x: Team) => string | undefined) => {
-    const by = new Map<string, number>();
-    for (const x of teams) { const id = assign(x); if (id) by.set(id, (by.get(id) ?? 0) + teamCapacity(x, PROJECT_BY_ID[id].column)); }
-    let v = 0;
-    for (const [id, cap] of by) v += safProjectValue(s, id)(cap, 1);
-    return v;
-  };
-  const got = value((x) => x.projectId);
-  const down = value((x) => t.ready[Math.floor(teams.indexOf(x) / DEFAULT_TEAMS_WANTED) % t.ready.length]);
-  check(teams.length > 0 && placed.length === teams.length && got >= down - 1e-15, '(c) R4 an unranked programme gets spare teams by value (every team placed on an auto project; the plan is worth at least the list-order hand-out)', `${placed.length} of ${teams.length} teams on ${new Set(placed.map((x) => x.projectId)).size} auto projects; value ${got.toExponential(3)} vs list order ${down.toExponential(3)}`);
+  const count = new Map<string, number>(t.ready.map((id) => [id, 0]));
+  for (const x of teams) if (x.projectId) count.set(x.projectId, (count.get(x.projectId) ?? 0) + 1);
+  const worth = (c: Map<string, number>) => { let v = 0; for (const [id, k] of c) v += safProjectValue(s, id)(k, 1); return v; }; // a team of 40 heads is capacity 1
+  const down = new Map(t.ready.map((id) => [id, DEFAULT_TEAMS_WANTED]));
+  for (let i = 0; i < spare; i++) down.set(t.ready[i % t.ready.length], (down.get(t.ready[i % t.ready.length]) as number) + 1);
+  const got = worth(count);
+  const even = [...count.values()].every((k) => k === DEFAULT_TEAMS_WANTED || k === DEFAULT_TEAMS_WANTED + 1);
+  check(teams.length === ready.length * DEFAULT_TEAMS_WANTED + spare && ready.length >= 4 && t.auto.size === ready.length && teams.every((x) => x.projectId && t.auto.has(x.projectId))
+    && [...count.values()].every((k) => k >= DEFAULT_TEAMS_WANTED) && !even && got > worth(down) * 1.02,
+  '(c) R4 unranked programmes are all auto: each gets its first teams, the spares go by value (uneven, worth > 2% more than a list-order hand-out), none idle',
+    `${teams.length} teams on ${ready.length} auto projects (${[...count.values()].join(',')}); value ${got.toFixed(3)} vs list order ${worth(down).toFixed(3)}`);
 }
 {
   // (d) Pipelining: a programme's project in its tests has released its scientists (they start the programme's next project)

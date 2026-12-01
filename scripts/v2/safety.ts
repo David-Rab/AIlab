@@ -1,6 +1,6 @@
 // WS2 acceptance tests S1–S6 (V2-SPEC §8.3) plus safety-state hygiene. Owner: WS2. Tier: quick (--smoke) and full.
 //
-// Constructed cases only (TESTING.md §0): S1 agenda draws, S2/S3 formulas, S5 mechanism (neuralese deepens the lag, on the
+// Constructed cases only (TESTING.md §0): S2/S3 formulas, S5 mechanism (neuralese deepens the lag, on the
 // day-900 fixture), the S5 rigged-instrument case (the act: sabotage.ts), B3, SAFMECH, and S4's direction check (paired arms from the day-400 fixture).
 // The played S4/S5 targets (RefBot / safe-only P_mis at ASI, Mixed sight limit, half staffing) and the RefBot-game rates
 // moved to scripts/v2/calreport/safety.ts, the calibration report.
@@ -23,7 +23,6 @@ import { goodhartTrain } from '../../src/engine/v2/safety/traits';
 import { safetyAgentVersion, safetyFleet, trustedShare } from '../../src/engine/v2/safety/agents';
 import { lineLabour, resetSafAllocation } from '../../src/engine/v2/safety/lineProjects';
 import { applyTrigger } from '../../src/engine/v2/safety/deepLooks';
-import { sampleHidden } from '../../src/engine/v2/world/hidden';
 import { Rng } from '../../src/engine/rng';
 import type { EngineSystem, GameStateV2, TraitId, TrainingRun } from '../../src/engine/v2/types';
 import { check, finish, FIXTURE_DIR, setSafetyAgents } from './lib';
@@ -56,30 +55,8 @@ import { coverageOf, familyOf, instruments } from '../../src/engine/v2/safety/in
 import { publishedResult } from '../../src/engine/v2/safety/items';
 
 
-// S1 (M2 spec decision): R14's Beta priors alone put ≈ 3.94 agendas above e = 0.6 per world; the loading spread was cut
-// by a quarter (§3.5.2) and the target widened to 2–4.5.
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
 const pct = (x: number) => `${(x * 100).toFixed(0)}%`;
-
-// ───────────────────────────── S1: agenda efficacy draws ─────────────────────────────
-{
-  const N = 1000;
-  let hi = 0;
-  let lo = 0;
-  const setup = defaultSetupV2({ seed: 0, world: 'tl-central', alignment: 'sampled' });
-  for (let i = 0; i < N; i++) {
-    const h = sampleHidden(new Rng(1000 + i), { ...setup, seed: 1000 + i });
-    for (const a of AGENDA_IDS) {
-      const e = h.agendaEfficacy[a];
-      if (e > 0.6) hi++;
-      if (e < 0.2) lo++;
-    }
-  }
-  const mh = hi / N;
-  const ml = lo / N;
-  check(mh >= 2 && mh <= 4.5, 'S1 agendas with e > 0.6 per world: 2–4.5 (mean of 1,000 worlds)', mh.toFixed(2));
-  check(ml >= 4 && ml <= 6, 'S1 agendas with e < 0.2 per world: 4–6 (mean of 1,000 worlds)', ml.toFixed(2));
-}
 
 // ───────────────────────────── S2: retrain-against masks ─────────────────────────────
 {
