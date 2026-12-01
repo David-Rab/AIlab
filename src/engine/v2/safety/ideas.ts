@@ -89,7 +89,7 @@ export function aiOversight(s: GameStateV2): AiOversight {
   if (!adopted(s, 'P15')) return NO_AI_OVERSIGHT;
   const A = safetyLabour(s).exp.A;
   if (A <= 0) return NO_AI_OVERSIGHT;
-  const critic = agentVersion(s, 'safety');
+  const critic = agentVersion(s, 'safetyRe');
   const policy = internalVersion(s);
   const collusion = !!critic && !!policy && sameLineage(critic, policy);
   const pen = collusion ? COPY_COLLUSION * (lockdownOn(s) ? LOCKDOWN_COLLUSION_MULT : 1) : 0;

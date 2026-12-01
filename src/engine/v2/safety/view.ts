@@ -16,10 +16,11 @@ import { labMisalignment, misalignment, misalignmentBand, misalignmentEstimate }
 import { sightLimit } from './sightLimit';
 import { exfiltrationHazard } from './incidents';
 import { safetyAgentVersion, safetyFleet, trustedShare } from './agents';
+import { safetyAgents } from '../departments/split';
 import { lineLabour, safAllocation } from './lineProjects';
 import { validationView } from './validation';
 import { monitorBudget } from '../departments/agents';
-import { RISK_FAMILIES, RISK_UNSEEN_CLARITY } from '../../../data/v2/agents';
+import { RISK_FAMILIES, RISK_UNSEEN_CLARITY, SAFETY_USES } from '../../../data/v2/agents';
 import { CRITICAL_TRAITS } from '../../../data/v2/traits';
 import { PROJECT_BY_ID, TREE, isLineNode, lineNodeId } from '../../../data/v2/tree';
 import { nextLineProject, nodeKnown, projectEta, projectReady } from '../models/tree';
@@ -169,7 +170,7 @@ export interface SafetyUtilisation {
   staff: { sci: number; onLines: number; idleSci: number; idleTeams: number; re: number; investigations: number; patches: number; validation: number; idleRe: number };
   /** H100e. idle = safety compute nobody uses (after monitoring, investigations, agents and the lines' shares). */
   compute: { pool: number; monitoring: number; investigations: number; evals: number; agents: number; idle: number };
-  fleet: { versionId?: string; versionName?: string; level: number; copies: number; aiFte: number; perFte: number; automated: number; idle: boolean };
+  fleet: { versionId?: string; versionName?: string; level: number; copies: number; aiFte: number; automated: number; idle: boolean };
 }
 
 export function safetyUtilisation(s: GameStateV2): SafetyUtilisation {
@@ -189,23 +190,25 @@ export function safetyUtilisation(s: GameStateV2): SafetyUtilisation {
   // unused budget and the research line's unused compute show as idle.
   const sp = s.player.split;
   const line = online * sp.safety;
-  const pool = online * (sp.safety + sp.monitors + sp.safetyAgents);
+  const pool = online * (sp.safety + sp.monitors + safetyAgents(sp));
   const monitoring = online * monitorBudget(s).used;
   const al = safAllocation(s); // SR-21: the safety line's sub-uses come from the needs list
   const invC = al.compute.cases.got;
   const evC = al.compute.evals.got;
-  const agents = online * sp.safetyAgents;
+  const agents = online * safetyAgents(sp);
   let got = 0;
   for (const a of AGENDAS) {
     got += line * dept.agendas[a.id].computeShare;
   }
-  const fl = safetyFleet(s);
-  const v = safetyAgentVersion(s);
+  const fl = SAFETY_USES.map((u) => safetyFleet(s, u));
+  const copies = fl[0].copies + fl[1].copies;
+  const aiFte = fl[0].aiFte + fl[1].aiFte;
+  const v = safetyAgentVersion(s, 'safetyRe');
   const automated = trustedShare(s) > 0 ? AGENDAS.filter((a) => lineTeams(s, a.id).length > 0).length + dept.investigations.filter((i) => !i.outcome).length : 0;
   return {
     staff: { sci, onLines, idleSci: sci - onLines, idleTeams, re: re.heads, investigations: re.investigations, patches: re.patches, validation: re.validation, idleRe: re.idle },
     compute: { pool, monitoring, investigations: invC, evals: evC, agents, idle: Math.max(0, pool - monitoring - invC - evC - agents - got) },
-    fleet: { versionId: v?.id, versionName: v?.name, level: v?.evals.measuredL ?? 0, copies: fl.copies, aiFte: fl.aiFte, perFte: fl.perFte, automated, idle: fl.compute > 0 && automated === 0 },
+    fleet: { versionId: v?.id, versionName: v?.name, level: v?.evals.measuredL ?? 0, copies, aiFte, automated, idle: fl[0].compute + fl[1].compute > 0 && automated === 0 },
   };
 }
 

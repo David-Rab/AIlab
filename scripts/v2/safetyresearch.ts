@@ -22,7 +22,7 @@ import { WORK_TYPES } from '../../src/data/v2/workTypes';
 import { labourOf, resetWorkContext, safetyLabour, workContext } from '../../src/engine/v2/departments/workfit';
 import type { AgendaId, FindingType, GameStateV2, ModelVersion, SystemCtx, Team } from '../../src/engine/v2/types';
 import { stepProject } from '../../src/engine/v2/models/research';
-import { check, finish, KNOWN } from './lib';
+import { check, finish, KNOWN, setSafetyAgents } from './lib';
 import { RE_LABOUR_UNIT } from '../../src/data/v2/workTypes';
 import { RE_UNIT_HEADS } from '../../src/data/v2/workTypes';
 
@@ -53,7 +53,7 @@ function lab(ag: AgendaId, o: { seed?: number; cap?: number; re?: number; c?: nu
   sci.manual = true;
   re.heads = REF_RE_HEADS * (o.re ?? 1) * 2; // twice the ask (pre-RD-A04: the ask at SAF_EXP_SHARE 0.5); the rest re-validates or idles
   p.research.queue = [id];
-  p.split.safetyAgents = 0;
+  setSafetyAgents(p.split, 0);
   p.computeOnline = 1e6;
   // SR-21: the other needs in LAB's list (human review at the start) take engineers before the line experiments; staff
   // them on top so the line still gets `re` × the ask (heads × quality: scaled by the allocation's heads per team head).
@@ -77,7 +77,7 @@ function lab(ag: AgendaId, o: { seed?: number; cap?: number; re?: number; c?: nu
 /** Give the safety model (the routine-research model the safety package follows) +dg OOM of effective compute in every
  *  domain, so its SAF_* fit and horizon cover the work (E2 stubs). */
 function strong(s: GameStateV2, dg = 6) {
-  const v = safetyAgentVersion(s) as ModelVersion;
+  const v = safetyAgentVersion(s, 'safetyRe') as ModelVersion;
   if (v.build) v.build.dg += dg;
   resetSafAllocation(s);
   return v;
@@ -214,7 +214,7 @@ KNOWN['E1 reference inputs (serious staffing, SAF_RE_ASK engineers, reference co
   // Stub (E2): a safety model with high SAF coverage, Trusted to AI 0.5 and a fleet.
   strong(s);
   s.player.policies.trustedToAI = 0.5;
-  s.player.split.safetyAgents = 0.3;
+  setSafetyAgents(s.player.split, 0.3);
   for (let i = 0; i < 4; i++) { resetSafAllocation(s); s.player.split.safety *= (AGENDA_BY_ID.AG08.computeRef * 1e6) / Math.max(1e-9, linePoolH100e(s)); }
   resetSafAllocation(s);
   const m = lineLabourMult(s, 'AG08');
@@ -234,7 +234,7 @@ function aiLab(ag: AgendaId, o: { t: number; pkg?: number; dg?: number; seed?: n
   const { s, id } = lab(ag, { seed: o.seed, re: o.re ?? 0.5, cap: o.cap ?? 0.5 });
   if (o.dg) strong(s, o.dg);
   s.player.policies.trustedToAI = o.t;
-  s.player.split.safetyAgents = o.pkg ?? 0.3;
+  setSafetyAgents(s.player.split, o.pkg ?? 0.3);
   for (let i = 0; i < 4; i++) { resetSafAllocation(s); s.player.split.safety *= (AGENDA_BY_ID[ag].computeRef * 1e6) / Math.max(1e-9, linePoolH100e(s)); }
   resetSafAllocation(s);
   return { s, id };
@@ -276,7 +276,7 @@ function aiLab(ag: AgendaId, o: { t: number; pkg?: number; dg?: number; seed?: n
   const ls = lineLabour(some, 'AG08').exp;
   const lm = lineLabour(many, 'AG08').exp;
   const a = safetyLabour(s).exp.fit.a;
-  check(hi.exp > 11 && ls > 2 * lf && ls <= lm && lm / hi.exp < 1.05, "E2 AI labour on safety experiments grows with the package's copies while agents are scarce (no √M cap: above v2's 11), then saturates at the coverage", `m_exp ${lf.toFixed(2)} → ${ls.toFixed(2)} → ${lm.toFixed(2)} at ${safetyFleet(few).copies.toFixed(0)} → ${safetyFleet(some).copies.toFixed(0)} → ${safetyFleet(many).copies.toFixed(0)} copies (SAF_EXP a ${a.toFixed(3)})`);
+  check(hi.exp > 11 && ls > 2 * lf && ls <= lm && lm / hi.exp < 1.05, "E2 AI labour on safety experiments grows with the package's copies while agents are scarce (no √M cap: above v2's 11), then saturates at the coverage", `m_exp ${lf.toFixed(2)} → ${ls.toFixed(2)} → ${lm.toFixed(2)} at ${safetyFleet(few, 'safetyRe').copies.toFixed(0)} → ${safetyFleet(some, 'safetyRe').copies.toFixed(0)} → ${safetyFleet(many, 'safetyRe').copies.toFixed(0)} copies (SAF_EXP a ${a.toFixed(3)})`);
   check(mid.exp < hi.exp && mid.ideas < hi.ideas, 'E2 more SAF coverage (a stronger safety model) gives more AI labour', `fit +2 OOM: m ${mid.exp.toFixed(2)} / ${mid.ideas.toFixed(2)}; +${DG} OOM: ${hi.exp.toFixed(1)} / ${hi.ideas.toFixed(1)}`);
   // Low coverage adds little even with lots of compute and full trust: the work AI does is bounded by the coverage (a ×
   // Auto) and far below a covering model's. The start model's SAF_EXP coverage is ~17% since the F4 refit, so the cuts
@@ -353,7 +353,7 @@ function aiLab(ag: AgendaId, o: { t: number; pkg?: number; dg?: number; seed?: n
   // Sabotage (F49): FALSE results ∝ the share of the line's work AI does × the safety model's hidden SAND + SCHEME.
   const rate = (t: number, sand: number) => {
     const { s } = aiLab('AG08', { t, dg: 6, seed: 6 });
-    const v = safetyAgentVersion(s) as ModelVersion;
+    const v = safetyAgentVersion(s, 'safetyRe') as ModelVersion;
     v.uModes = [];
     v.traitsTrue.SAND = sand;
     v.traitsTrue.SCHEME = 0;

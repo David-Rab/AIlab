@@ -18,7 +18,7 @@ import { openInvestigation } from '../../src/engine/v2/safety/investigations';
 import { sampleHidden } from '../../src/engine/v2/world/hidden';
 import { Rng } from '../../src/engine/rng';
 import type { GameStateV2, TraitId } from '../../src/engine/v2/types';
-import { check, finish, FIXTURE_DIR } from './lib';
+import { check, finish, FIXTURE_DIR, setSafetyAgents } from './lib';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { deserialize } from '../../src/engine/v2/core/save';
@@ -177,7 +177,7 @@ const day900 = () => deserialize(readFileSync(join(FIXTURE_DIR, 'day900.json'), 
     v.traitsTrue.SCHEME = 0.5;
     s.player.policies.trustedToAI = 1;
     if (v.build) v.build.dg += 6;
-    s.player.split.safetyAgents = 0.3;
+    setSafetyAgents(s.player.split, 0.3);
     resetSafAllocation(s);
     s.player.policies.publishSafety = 'none';
     const snap = JSON.stringify(s.player.safety);
@@ -233,7 +233,7 @@ const day900 = () => deserialize(readFileSync(join(FIXTURE_DIR, 'day900.json'), 
     s.player.policies.trustedToAI = ai;
     // E2: a safety model that covers safety work (+6 OOM) and a running fleet, so AI does about t of the work.
     if (v.build) v.build.dg += 6;
-    s.player.split.safetyAgents = 0.3;
+    setSafetyAgents(s.player.split, 0.3);
     resetSafAllocation(s);
     s.player.policies.publishSafety = 'none';
     const snap = JSON.stringify(s.player.safety);
@@ -261,19 +261,19 @@ const day900 = () => deserialize(readFileSync(join(FIXTURE_DIR, 'day900.json'), 
 {
   const s = newGame(defaultSetupV2({ seed: 7, alignment: 'medium' }));
   const ctx = makeCtx(s);
-  const v = safetyAgentVersion(s) ?? s.player.models.versions[0];
+  const v = safetyAgentVersion(s, 'safetyRe') ?? s.player.models.versions[0];
   s.player.staff.saf = Math.max(60, s.player.staff.saf);
-  s.player.split.safetyAgents = 0.3;
+  setSafetyAgents(s.player.split, 0.3);
   s.player.policies.trustedToAI = 0.5;
   resetSafAllocation(s);
-  const weak = safetyFleet(s);
+  const weak = safetyFleet(s, 'safetyRe');
   check(trustedShare(s) === 0.5 && weak.aiFte > 0 && weak.aiShare < 0.05, 'B3 the start model: Trusted to AI applies (no level gate), but low SAF coverage keeps the work AI does small', `work AI does ${(weak.aiShare * 100).toFixed(1)}%`);
   check(!act(s, 'agents.trusted', { share: 0.8 }) && s.player.policies.trustedToAI === 0.8, 'B3 Trusted to AI can be raised at any model level (no 50% cap)');
   const r = openInvestigation(s, ctx, { kind: 'trait', versionId: v.id, trait: 'SCHEME' }, 10, {});
   check(typeof r !== 'string', 'B3 investigations open with the safety agents on', String(typeof r === 'string' ? r : r.id));
   if (v.build) v.build.dg += 6;
   resetSafAllocation(s);
-  check(safetyFleet(s).aiShare > 10 * weak.aiShare && lineLabour(s, 'AG08').exp > 1.5, 'B3 a covering model does most of the handed work', `work AI does ${(safetyFleet(s).aiShare * 100).toFixed(0)}%`);
+  check(safetyFleet(s, 'safetyRe').aiShare > 10 * weak.aiShare && lineLabour(s, 'AG08').exp > 1.5, 'B3 a covering model does most of the handed work', `work AI does ${(safetyFleet(s, 'safetyRe').aiShare * 100).toFixed(0)}%`);
 }
 
 // ───────── SAFMECH: believed U's range honestly reflects how little is known (beliefs only) ─────────

@@ -305,7 +305,7 @@ export interface WorkContext {
 function useLabour(s: GameStateV2, slot: LabourSlot): { v?: ModelVersion; h100e: number; mult: number } {
   const p = s.player;
   const off = (s.player.safety.agentsOffUntil ?? -1) > s.time.day;
-  const use = slot === 'SWE' ? 'eng' : slot === 'EXP' ? 'capRoutine' : slot === 'IDEAS' ? 'capFrontier' : 'safety'; // SAF_*: the safety package
+  const use = slot === 'SWE' ? 'eng' : slot === 'EXP' ? 'capRoutine' : slot === 'IDEAS' ? 'capFrontier' : slot === 'SAF_EXP' ? 'safetyRe' : 'safetySci';
   const v = agentVersion(s, use);
   let h100e = 0;
   if (!off) {
@@ -490,20 +490,19 @@ export const resetWorkContext = (s: GameStateV2) => ctxMemo.delete(s);
 
 // ───────────────────────────── safety work (model v3 E2) ─────────────────────────────
 
-/** AI labour on safety work: the safety package (its model, its compute on the safety pool) on the two safety work types
- *  through the same functions as capabilities work (MODEL-V3 §6.3, §11.7): coverage from the safety model's SAF_EXP /
- *  SAF_IDEAS fit and horizon, copies and FTE from its compute and FLOP per token, effective labour by the coding CES.
- *  The one difference is the player's policy: Trusted to AI t is the share of safety work handed to the agents
- *  (handedLabour; at t = 1 safety work gets exactly the capabilities multiplier at the same fit). No fleet (no model or
- *  no compute) = nothing handed. The package's compute is spread over the two work types in proportion to the work AI
- *  does in each (A × human team-equivalents) [D]. AI taste on safety ideas: sd_AI from the SAF_IDEAS fit, weighted by AI's
- *  share of the SAF_IDEAS labour (aiIdeasShare, DD-13; 0 at Trusted to AI 0). P27 adds its AAR scaffold's fit (+0.3 OOM on SAF_EXP and SAF_IDEAS) and AG17's science
- *  teams their harness (+0.3 OOM × √(capacity ÷ SERIOUS_CAP); model v3 E14), data/v2/safetyIdeas.ts. */
+/** AI labour on safety work: the two safety AI staff jobs (M10: safety engineers on SAF_EXP, safety scientists on SAF_IDEAS),
+ *  each with its own model and its own compute line, through the same functions as capabilities work (MODEL-V3 §6.3, §11.7):
+ *  coverage from the job's model fit and horizon, copies and FTE from its compute and FLOP per token, effective labour by the
+ *  coding CES. The one difference is the player's policy: Trusted to AI t (one policy for both jobs) is the share of safety
+ *  work handed to the agents (handedLabour; at t = 1 safety work gets exactly the capabilities multiplier at the same fit).
+ *  A job with no model or no compute hands nothing. AI taste on safety ideas: sd_AI from the scientists' SAF_IDEAS fit,
+ *  weighted by AI's share of the SAF_IDEAS labour (aiIdeasShare, DD-13; 0 at Trusted to AI 0). P27 adds its AAR scaffold's fit
+ *  (+0.3 OOM on SAF_EXP and SAF_IDEAS) and AG17's science teams their harness (+0.3 OOM × √(capacity ÷ SERIOUS_CAP); model v3
+ *  E14), data/v2/safetyIdeas.ts. */
 export interface SafetyLabour {
-  /** Trusted to AI in effect (0 with no fleet). */
+  /** Trusted to AI in effect (0 while neither job has a fleet). */
   t: number;
-  versionId?: string;
-  h100e: number;
+  /** The safety engineers' job (SAF_EXP) and the safety scientists' (SAF_IDEAS), each with its own model and compute. */
   exp: LabourOf;
   ideas: LabourOf;
   sdAI: number;
@@ -529,35 +528,29 @@ export const resetSafetyLabour = (s: GameStateV2) => safMemo.delete(s);
 export function safetyLabour(s: GameStateV2): SafetyLabour {
   const hit = safMemo.get(s);
   if (hit && hit.day === s.time.day) return hit.x;
-  const u = useLabour(s, 'SAF_EXP');
   const P = s.hidden.timeline.prod;
-  const run = !!u.v && u.h100e > 0;
-  const t = run ? Math.max(0, Math.min(1, s.player.policies.trustedToAI ?? 0)) : 0;
+  const policy = Math.max(0, Math.min(1, s.player.policies.trustedToAI ?? 0));
   const none: WorkFit = { fit: -Infinity, best: 0, med: 0, h50: 0, a: 0, win: 0, assist: 1 };
-  const wts = ['SAF_EXP', 'SAF_IDEAS'] as const;
   // P27 (automated alignment research at scale, model v3 E13): the AAR harness is a research scaffold on safety work.
   // AG17's science teams run the harness (model v3 E14): a scaffold whose fit grows with their capacity.
   const aar = (adopted(s, 'P27') ? P27_AAR.fitOom : 0) + ag17HarnessOom(s);
-  const fx = wts.map((wt) => { const f = internalFx(s, wt); return aar ? { ...f, dG: f.dG + aar } : f; });
-  const fits = wts.map((wt, i) => (u.v ? workFit(s, u.v, wt, fx[i]) : none));
-  const H = wts.map((wt) => humansOf(s, wt));
-  const w = wts.map((_, i) => t * fits[i].a * H[i]);
-  const wSum = w[0] + w[1];
-  const hSum = H[0] + H[1];
-  const fpt = u.v ? agentFpt(s, u.v) : 1;
-  const slot = (i: number): LabourOf => {
-    const wt = wts[i];
-    const share = wSum > 0 ? w[i] / wSum : hSum > 0 ? H[i] / hSum : 0.5;
-    const h100e = u.h100e * share;
-    const aiFte = u.v ? (h100e * fteOfFpt(fpt) * u.mult) / fx[i].tok : 0;
+  const job = (wt: 'SAF_EXP' | 'SAF_IDEAS'): LabourOf => {
+    const u = useLabour(s, wt);
+    const t = u.v && u.h100e > 0 ? policy : 0;
+    const f = internalFx(s, wt);
+    const fx = aar ? { ...f, dG: f.dG + aar } : f;
+    const fit = u.v ? workFit(s, u.v, wt, fx) : none;
+    const H = humansOf(s, wt);
+    const fpt = u.v ? agentFpt(s, u.v) : 1;
+    const aiFte = u.v ? (u.h100e * fteOfFpt(fpt) * u.mult) / fx.tok : 0;
     const AI = aiFte / WORK_TYPES[wt].heads;
-    const r = aiFte > 0 ? handedLabour(P, fits[i].a, t, H[i], AI, fits[i].assist) : handedLabour(P, 0, 0, H[i], 0, 1);
-    return { wt, ...(u.v ? { versionId: u.v.id } : {}), fit: fits[i], t, A: r.A, H: H[i], AI, aiFte, h100e, copies: u.v ? copiesOf(h100e, fpt) : 0, L: r.L, m: r.m, wH: r.wH, sAI: aiFte > 0 && r.A > 0 ? aiIdeasShare(H[i], r.assist, r.L) : 0 };
+    const r = aiFte > 0 ? handedLabour(P, fit.a, t, H, AI, fit.assist) : handedLabour(P, 0, 0, H, 0, 1);
+    return { wt, ...(u.v ? { versionId: u.v.id } : {}), fit, t, A: r.A, H, AI, aiFte, h100e: u.h100e, copies: u.v ? copiesOf(u.h100e, fpt) : 0, L: r.L, m: r.m, wH: r.wH, sAI: aiFte > 0 && r.A > 0 ? aiIdeasShare(H, r.assist, r.L) : 0 };
   };
-  const exp = slot(0);
-  const ideas = slot(1);
-  const sdAI = u.v ? sdAIOf(s.hidden.timeline, fits[1].fit, 'SAF_IDEAS') : -6;
-  const x: SafetyLabour = { t, ...(u.v ? { versionId: u.v.id } : {}), h100e: u.h100e, exp, ideas, sdAI, sAI: ideas.sAI };
+  const exp = job('SAF_EXP');
+  const ideas = job('SAF_IDEAS');
+  const sdAI = ideas.versionId ? sdAIOf(s.hidden.timeline, ideas.fit.fit, 'SAF_IDEAS') : -6;
+  const x: SafetyLabour = { t: Math.max(exp.t, ideas.t), exp, ideas, sdAI, sAI: ideas.sAI };
   safMemo.set(s, { day: s.time.day, x });
   return x;
 }

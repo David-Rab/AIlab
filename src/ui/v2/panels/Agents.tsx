@@ -1,14 +1,15 @@
 // LAB › AI staff & needs, the job cards (UB-B; mockup design/ux/mockups/rd/lab-aistaff.png, DATA-b.md). HOME of the AI
 // staff per job: model (pick with a before → after preview), AI share of the work and work done (the same values as the
 // LAB board's one line), copies, compute, cost per hour of work, the teams it works with, its watcher (pick here); and
-// for safety work the AI share allowed and spot-checks. Safeguards on AI staff (control protocol, stop rates) live on
+// for safety work the AI share allowed (one policy for both safety jobs, in the section header) and, on the safety
+// engineers' card, spot-checks. Safeguards on AI staff (control protocol, stop rates) live on
 // SAFETY › Safeguards; how close AI is to each job on MODELS; Lab tools on RESEARCH › Know-how.
 import { useMemo, useState, type ReactNode } from 'react';
 import { Pencil, X } from 'lucide-react';
 import { SPOT_SHARES, believedSpotCatch, spotCheckChosen, spotCheckFte, spotShare } from '../../../engine/v2/safety/workPackage';
-import { aiShareOf, safetyAgentVersion } from '../../../engine/v2/safety/agents';
+import { safetyAgentVersion } from '../../../engine/v2/safety/agents';
 import { controlOn } from '../../../engine/v2/safety/safeguards';
-import { AGENT_USES, AGENT_USE_DEF, MONITOR_AUTO, MONITOR_SAME } from '../../../data/v2/agents';
+import { AGENT_USES, AGENT_USE_DEF, MONITOR_AUTO, MONITOR_SAME, isSafetyUse } from '../../../data/v2/agents';
 import { INTERNAL_TOOLS } from '../../../data/v2/features';
 import { agentChangeBlock, agentsView, dangerView, dateOf, fmtDate, newestInternal, previewAgentChange, previewTrusted, teamsOfKey, versionById, workTypeViews } from '../../../engine/v2';
 import type { AgentChange, AgentLane, AgentUse, AgentsView, DangerRead, GameStateV2, TeamKey, WorkTypeView } from '../../../engine/v2';
@@ -21,11 +22,12 @@ import { DangerChip } from './Danger';
 import { JobMargins, LabourBar } from './labourBar';
 import './agents.css';
 
-const USE_ICON: Record<AgentUse, typeof ICON.L> = { eng: ICON.roleEng, capRoutine: ICON.roleRE, capFrontier: ICON.roleSci, safety: ICON.safety };
-const USE_WT: Record<AgentUse, WorkTypeView['wt']> = { eng: 'SWE', capRoutine: 'EXP', capFrontier: 'IDEAS', safety: 'SAF_EXP' };
+const USE_ICON: Record<AgentUse, typeof ICON.L> = { eng: ICON.roleEng, capRoutine: ICON.roleRE, capFrontier: ICON.roleSci, safetyRe: ICON.roleRE, safetySci: ICON.roleSci };
+const USE_WT: Record<AgentUse, WorkTypeView['wt']> = { eng: 'SWE', capRoutine: 'EXP', capFrontier: 'IDEAS', safetyRe: 'SAF_EXP', safetySci: 'SAF_IDEAS' };
 const USE_TEAMS: Record<AgentUse, { keys: TeamKey[]; label: string }> = {
   eng: { keys: ['eng'], label: 'Engineers' }, capRoutine: { keys: ['re.cap'], label: 'Research engineers' },
-  capFrontier: { keys: ['sci.cap'], label: 'Scientists' }, safety: { keys: ['re.saf', 'sci.saf'], label: 'Safety staff' },
+  capFrontier: { keys: ['sci.cap'], label: 'Scientists' },
+  safetyRe: { keys: ['re.saf'], label: 'Safety research engineers' }, safetySci: { keys: ['sci.saf'], label: 'Safety scientists' },
 };
 const TEAM_WORD: Record<TeamKey, string> = { eng: 'Engineers', 're.cap': 'Research engineers', 'sci.cap': 'Scientists', 're.saf': 'Safety research engineers', 'sci.saf': 'Safety scientists' };
 /** Research taste in player words (VOCAB: no SD): the share of human scientists a taste this many SD above the median beats. */
@@ -67,10 +69,11 @@ function EditPop({ s, use, c, close }: { s: GameStateV2; use: AgentUse; c: Agent
       {block ? <div className="tone-neg small">{block}</div> : (
         <div className="pv">
           {row(<Term id="aiShareWork">AI share</Term>, lb.aiShare, la.aiShare, (x) => F.pct(x))}
-          {row(<Term id="workDone">Work done, experiments</Term>, b.mExp, a.mExp, (x) => F.mult(x))}
-          {row(<Term id="workDone">Work done, ideas</Term>, b.mIdeas, a.mIdeas, (x) => F.mult(x))}
+          {!isSafetyUse(use) && row(<Term id="workDone">Work done, experiments</Term>, b.mExp, a.mExp, (x) => F.mult(x))}
+          {!isSafetyUse(use) && row(<Term id="workDone">Work done, ideas</Term>, b.mIdeas, a.mIdeas, (x) => F.mult(x))}
           {use === 'eng' && row(<Term id="buildCapacity">Build capacity</Term>, b.build, a.build, (x) => `${x.toFixed(1)} teams`)}
           {use === 'capFrontier' && row(<Term id="researchTaste">Research taste</Term>, b.sdAI, a.sdAI, (x) => tasteWord(x))}
+          {use === 'safetySci' && row(<Term id="researchTaste">Research taste</Term>, b.safetySdAI, a.safetySdAI, (x) => tasteWord(x))}
           {row(<Term id="agentCopies">Copies</Term>, lb.copies, la.copies, (x) => F.count(x))}
           {(lb.monitor || la.monitor) && row(<Term id="catchRate">Stop rate</Term>, lb.catch, la.catch, (x) => F.pct(x))}
           {row(<Term id="runCost">Cost / yr</Term>, lb.cost + lb.monitorCost, la.cost + la.monitorCost, (x) => F.money(x), false)}
@@ -86,7 +89,7 @@ function EditPop({ s, use, c, close }: { s: GameStateV2; use: AgentUse; c: Agent
   );
 }
 
-/** AI share allowed (safety work): the share of every safety programme's and case's work handed to AI staff. */
+/** AI share allowed (safety work): the share of every safety programme's and case's work handed to AI staff; one policy for both safety jobs. */
 function Trusted({ s, v }: { s: GameStateV2; v: AgentsView }) {
   const t = v.trusted;
   const at = (x: number) => Math.max(0, Math.min(1, Math.round(x * 100) / 100));
@@ -113,7 +116,7 @@ function Trusted({ s, v }: { s: GameStateV2; v: AgentsView }) {
 function SpotCheck({ s, allowed }: { s: GameStateV2; allowed: number }) {
   const q = spotCheckChosen(s);
   const inEffect = spotShare(s);
-  const sv = safetyAgentVersion(s);
+  const sv = safetyAgentVersion(s, 'safetyRe');
   const tip = () => (
     <TipCard title={<Term id="spotCheck">Spot-checks</Term>} value={q > 0 ? F.pct(q) : 'none'} rows={[
       { label: 'In effect (staffed)', value: F.pct(inEffect) },
@@ -145,11 +148,10 @@ function JobCard({ s, v, w, ws, use, danger, draft, setDraft }: { s: GameStateV2
   const monitors = [{ value: MONITOR_AUTO, label: `auto · ${pkg.monitorId === MONITOR_AUTO && l.monitor ? (l.monitor.id === l.version?.id ? 'copy' : l.monitor.name) : 'most capable trusted'}` }, { value: '', label: 'none' }, { value: MONITOR_SAME, label: `copy of ${l.version?.name ?? 'the model'}` }, ...modelOptions(s, () => true)];
   const modelVal = draft?.versionId !== undefined ? draft.versionId ?? '' : isRoutine ? pkg.versionId ?? '' : pkg.versionId && versionById(s, pkg.versionId) ? pkg.versionId : '';
   const monVal = draft?.monitorId !== undefined ? draft.monitorId ?? '' : pkg.monitorId ?? '';
-  const isSaf = use === 'safety';
-  // L3: what AI can do (the marker) and what it does now (the filled part). Safety weights its two jobs by their stage shares.
-  const mgs = ws.map((x) => x.margins);
-  const canDo = isSaf ? (mgs[0] && mgs[1] ? aiShareOf(mgs[1].canDo, mgs[0].canDo) : v.trusted.aiShare) : (w?.margins?.canDo ?? w?.A ?? 0);
-  const A = isSaf ? (mgs[0] && mgs[1] ? aiShareOf(mgs[1].doingNow, mgs[0].doingNow) : v.trusted.aiShare) : (w?.margins?.doingNow ?? w?.A ?? 0);
+  const isSaf = isSafetyUse(use);
+  // L3: what AI can do (the marker) and what it does now (the filled part).
+  const canDo = w?.margins?.canDo ?? w?.A ?? 0;
+  const A = w?.margins?.doingNow ?? w?.A ?? 0;
   const m = Math.max(1, w?.m ?? 1);
   const online = Math.max(1, s.player.computeOnline);
   const teams = USE_TEAMS[use].keys.reduce((a, k) => a + teamsOfKey(s.player, k).length, 0);
@@ -159,6 +161,7 @@ function JobCard({ s, v, w, ws, use, danger, draft, setDraft }: { s: GameStateV2
       { label: <Term id="coverage">Can do</Term>, value: F.pct(canDo) },
       ...(isSaf ? [{ label: <Term id="trustedToAI">AI share allowed</Term>, value: F.pct(v.trusted.policy) }] : []),
       ...(use === 'capFrontier' ? [{ label: <Term id="researchTaste">Research taste</Term>, value: tasteWord(v.sdAI) }] : []),
+      ...(use === 'safetySci' ? [{ label: <Term id="researchTaste">Research taste</Term>, value: tasteWord(v.safetySdAI) }] : []),
     ]}>{isSaf ? 'Share of safety work your AI staff do now: at most the AI share allowed, and only what the model can do alone. The marker on the bar is what they can do.' : "Share of this job's work your AI staff do now. The marker on the bar is what they can do; the gap between them closes with more AI compute (Allocation)."}{w && !w.measured ? ' The model is not measured yet: a measured relative stands in.' : ''}</TipCard>
   );
   return (
@@ -186,9 +189,8 @@ function JobCard({ s, v, w, ws, use, danger, draft, setDraft }: { s: GameStateV2
       <div className="la-kvs">
         {isSaf ? (
           <>
-            <KV k={<Term id="trustedToAI">AI share allowed</Term>}><Trusted s={s} v={v} /></KV>
-            <KV k={<Term id="spotCheck">Spot-checks</Term>}><SpotCheck s={s} allowed={v.trusted.policy} /></KV>
-            <KV k={<><Term id="agentCopies">Copies</Term> · compute</>}><Tip content={() => <TipCard title="AI staff on safety" rows={[{ label: 'Copies', value: F.count(l.copies) }, { label: 'Compute', value: `${F.h100e(l.compute)} H100e` }]}>Runs on safety compute (Allocation).</TipCard>}><b className="num">{F.count(l.copies)} · {F.h100e(l.compute)}</b></Tip>{l.compute <= 0 && <span className="tag2" data-test={`lane-off.${use}`}>off</span>}</KV>
+            {use === 'safetyRe' && <KV k={<Term id="spotCheck">Spot-checks</Term>}><SpotCheck s={s} allowed={v.trusted.policy} /></KV>}
+            <KV k={<><Term id="agentCopies">Copies</Term> · compute</>}><Tip content={() => <TipCard title={def.name} rows={[{ label: 'Copies', value: F.count(l.copies) }, { label: 'Compute', value: `${F.h100e(l.compute)} H100e` }]}>Runs on safety compute (Allocation).</TipCard>}><b className="num">{F.count(l.copies)} · {F.h100e(l.compute)}</b></Tip>{l.compute <= 0 && <span className="tag2" data-test={`lane-off.${use}`}>off</span>}</KV>
           </>
         ) : (
           <>
@@ -213,7 +215,7 @@ function JobCard({ s, v, w, ws, use, danger, draft, setDraft }: { s: GameStateV2
   );
 }
 
-/** The four AI staff jobs (Engineering · Experiments · Ideas · Safety) with the totals and the links to their other homes. */
+/** The five AI staff jobs (Engineering · Experiments · Ideas · Safety engineers · Safety scientists) with the totals and the links to their other homes. */
 export function AIStaffJobs({ s }: { s: GameStateV2 }) {
   const v = useMemo(() => agentsView(s), [s, s.time.day, JSON.stringify(s.player.agents), (s.player.tooling ?? []).join(','), s.player.policies.trustedToAI, JSON.stringify(s.player.split), s.player.deployments.some((d) => d.channel === 'internal' && controlOn(d))]);
   const danger = useMemo(() => dangerView(s).lanes, [s, s.time.day, JSON.stringify(s.player.agents), JSON.stringify(s.player.split), s.player.deployments.some((d) => d.channel === 'internal' && controlOn(d))]);
@@ -227,6 +229,7 @@ export function AIStaffJobs({ s }: { s: GameStateV2 }) {
     <section id="ctl-agents" data-home="agents" className="la-jobs-w">
       <div className="la-sec">
         <span className="cap2"><ICON.agents size={12} /> AI staff by job</span>
+        <span className="small"><Term id="trustedToAI">AI share allowed</Term> <Trusted s={s} v={v} /></span>
         <span className="sp" />
         <Tip content={() => <TipCard title="All AI staff" rows={AGENT_USES.map((u) => ({ label: AGENT_USE_DEF[u].name, value: `${F.count(v.lanes[u].copies)} copies · ${F.h100e(v.lanes[u].compute)} H100e · ${F.money(v.lanes[u].cost + v.lanes[u].monitorCost, { perYear: true })}` }))}>Copies, compute and yearly cost of all your AI staff and their watchers.</TipCard>}>
           <span className="small la-tot" data-test="agents-total"><b className="num">{F.count(copies)}</b> copies · <b className="num">{F.h100e(v.total)}</b> <Term id="h100e">H100e</Term> · <b className="num">{F.money(v.totalCost)}</b>/yr</span>
@@ -235,7 +238,7 @@ export function AIStaffJobs({ s }: { s: GameStateV2 }) {
         <Ref id="jobFit" to={{ panel: 'models' }}>How close AI is to each job · Models</Ref>
       </div>
       <div className="la-jobs">
-        {AGENT_USES.map((u) => <JobCard key={u} s={s} v={v} use={u} w={wts.find((w) => w.wt === USE_WT[u])} ws={wts.filter((x) => (u === 'safety' ? x.wt === 'SAF_EXP' || x.wt === 'SAF_IDEAS' : x.wt === USE_WT[u]))} danger={danger[u]} draft={drafts[u]} setDraft={setDraft(u)} />)}
+        {AGENT_USES.map((u) => <JobCard key={u} s={s} v={v} use={u} w={wts.find((w) => w.wt === USE_WT[u])} ws={wts.filter((x) => x.wt === USE_WT[u])} danger={danger[u]} draft={drafts[u]} setDraft={setDraft(u)} />)}
       </div>
     </section>
   );

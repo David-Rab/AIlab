@@ -5,32 +5,35 @@
 //   training      training runs                       synthetic     data generation (synthetic data)
 //   experiments   research experiments                serving       products (inference for customers)
 //   engineering   engineering agents (build queue)    routine       routine research agents
-//   frontier      frontier research agents            safetyAgents  safety research agents
+//   frontier      frontier research agents            safetyRe / safetySci  safety engineers / scientists
 //   monitors      monitors on the internal fleets (the monitoring budget; coverage = budget ÷ need)
 //   safety        safety research: open cases first, the research lines take the rest
 //   idle          unallocated
 // Before RD-A05a the split was nested (training ⊃ data; research ⊃ experiments / agents ⊃ routine / frontier; safety ⊃
 // monitors → safety agents → cases → lines). Every reader reads this one allocation (allocOf / poolsOf).
-// The other labs use the same shape (their engineering, safety agents and monitors are 0).
+// The other labs use the same shape (their engineering, safety AI staff and monitors are 0).
 // AI 2027's usage table has no security compute line (research/11 #25): security is a $-spend lever only.
 import { FRONTIER_RUN_SHARE, SHARE_REF } from '../../../data/v2/calibration';
 import { ENG_REF_SHARE, MONITOR_STD_POOL_SHARE, REF_AGENT_SHARES } from '../../../data/v2/agents';
 import type { ComputeSplit, GameStateV2, LabId, PlayerPolicies } from '../types';
 
 export const SPLIT_KEYS: (keyof ComputeSplit)[] = [
-  'training', 'synthetic', 'experiments', 'routine', 'frontier', 'engineering', 'safetyAgents', 'monitors', 'safety', 'serving', 'idle',
+  'training', 'synthetic', 'experiments', 'routine', 'frontier', 'engineering', 'safetyRe', 'safetySci', 'monitors', 'safety', 'serving', 'idle',
 ];
 
 /** Player-language name of each use (the Split panel's rows). */
 export const SPLIT_LABEL: Record<keyof ComputeSplit, string> = {
   training: 'Training', synthetic: 'Data generation', experiments: 'Research experiments', routine: 'AI staff: experiments',
-  frontier: 'AI staff: ideas', engineering: 'AI staff: engineering', safetyAgents: 'AI staff: safety', monitors: 'Safeguards',
+  frontier: 'AI staff: ideas', engineering: 'AI staff: engineering', safetyRe: 'AI staff: safety engineers', safetySci: 'AI staff: safety scientists', monitors: 'Safeguards',
   safety: 'Safety work', serving: 'Products', idle: 'Idle',
 };
 
 export const emptySplit = (): ComputeSplit => ({
-  training: 0, synthetic: 0, experiments: 0, routine: 0, frontier: 0, engineering: 0, safetyAgents: 0, monitors: 0, safety: 0, serving: 0, idle: 0,
+  training: 0, synthetic: 0, experiments: 0, routine: 0, frontier: 0, engineering: 0, safetyRe: 0, safetySci: 0, monitors: 0, safety: 0, serving: 0, idle: 0,
 });
+
+/** Safety AI staff's compute (engineers + scientists). */
+export const safetyAgents = (sp: ComputeSplit) => (sp.safetyRe ?? 0) + (sp.safetySci ?? 0);
 
 /** Research agents' compute (routine + frontier), the aggregate the rivals' research model and fleet readouts use. */
 export const researchAgents = (sp: ComputeSplit) => (sp.routine ?? 0) + (sp.frontier ?? 0);
@@ -47,7 +50,7 @@ export function withResearchAgents(sp: ComputeSplit, total: number): ComputeSpli
 
 /** Reference shares at a decimal year (linear interpolation, held constant outside the table). AI 2027's table has one
  *  agent line (all agent compute; the other labs' engineering stays in it) split routine : frontier at the reference
- *  ratio, and one safety line; engineering, safety agents and monitors 0 (the player's is playerShareRef). */
+ *  ratio, and one safety line; engineering, safety AI staff and monitors 0 (the player's is playerShareRef). */
 export function shareRefAt(year: number): ComputeSplit {
   const t = SHARE_REF;
   let row = t[t.length - 1].share;
@@ -90,7 +93,7 @@ export const runDutyAt = (year: number) => frontierRunShareAt(year) / Math.max(1
 
 /** The player's reference allocation: shareRefAt with the reference lab's engineering share of its agent compute
  *  (ENG_REF_SHARE, RD-A02) on the engineering line and the standard monitoring budget (MONITOR_STD_POOL_SHARE of the
- *  safety line, the pre-RD-A05a default) on the monitors; no safety agents (started by the player). */
+ *  safety line, the pre-RD-A05a default) on the monitors; no safety AI staff (started by the player). */
 export function playerShareRef(year: number): ComputeSplit {
   const r = shareRefAt(year);
   const a = researchAgents(r);
@@ -122,7 +125,7 @@ export function withFixed(base: ComputeSplit, fixed: Partial<ComputeSplit>): Com
 
 // ── Locks (the Lab editor and Auto-split respect them) ──
 /** The group "AI staff & safety": the six small uses the Lab shows as one block (its total is set on its own row). */
-const GROUP_TUPLE = ['engineering', 'routine', 'frontier', 'safetyAgents', 'safety', 'monitors'] as const;
+const GROUP_TUPLE = ['engineering', 'routine', 'frontier', 'safetyRe', 'safetySci', 'safety', 'monitors'] as const;
 export const SPLIT_GROUP: readonly (keyof ComputeSplit)[] = GROUP_TUPLE;
 export type SplitLocks = { lines: (keyof ComputeSplit)[]; group: boolean };
 const NO_LOCKS: SplitLocks = { lines: [], group: false };
@@ -216,7 +219,7 @@ export type SplitPreset = (typeof SPLIT_PRESETS)[number];
  *  and keep the player's proportions within each group. */
 const GROUPS = {
   training: ['training', 'synthetic'], research: ['experiments', 'routine', 'frontier'], engineering: ['engineering'],
-  serving: ['serving'], safety: ['safetyAgents', 'monitors', 'safety'],
+  serving: ['serving'], safety: ['safetyRe', 'safetySci', 'monitors', 'safety'],
 } as const satisfies Record<string, readonly (keyof ComputeSplit)[]>;
 type Group = keyof typeof GROUPS;
 const GROUP_KEYS = Object.keys(GROUPS) as Group[];

@@ -40,6 +40,7 @@ import { catchOf, deploymentRows, incidentsSystem } from '../../src/engine/v2/sa
 import type { Deployment, GameStateV2, ModelVersion, SectorId } from '../../src/engine/v2/types';
 import { applyRevenue, revenueReadout, servingPool } from '../../src/engine/v2/worldfx/revenue';
 import { FIXTURE_DIR, check, finish } from './lib';
+import { safetyAgents } from '../../src/engine/v2/departments/split';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { agentSplitShare, fleetMonitor, internalFleets, monitorBudget, monitorCostRatio, monitorCoverage } from '../../src/engine/v2/departments/agents';
@@ -349,7 +350,7 @@ function cloneVersion(s: GameStateV2, from: ModelVersion, id: string, over: Part
   s.player.agents.capFrontier.monitorId = MONITOR_SAME;
   s.player.split.monitors = 0.2;
   const b = monitorBudget(s);
-  const watched = agentSplitShare(s, 'capRoutine') + agentSplitShare(s, 'capFrontier') + (s.player.agents.eng.monitorId ? agentSplitShare(s, 'eng') : 0) + (s.player.agents.safety.monitorId ? agentSplitShare(s, 'safety') : 0);
+  const watched = agentSplitShare(s, 'capRoutine') + agentSplitShare(s, 'capFrontier') + (s.player.agents.eng.monitorId ? agentSplitShare(s, 'eng') : 0) + (s.player.agents.safetyRe.monitorId ? agentSplitShare(s, 'safetyRe') : 0) + (s.player.agents.safetySci.monitorId ? agentSplitShare(s, 'safetySci') : 0);
   // RD-A05a: the monitors' line is a share of TOTAL compute (split.monitors), not of the safety pool; SR-13b: the control
   // protocol's trusted-model compute (`control`) comes out of the line first, the monitors get the rest.
   const left = b.budget - Math.min(b.budget, b.control);
@@ -394,7 +395,7 @@ function cloneVersion(s: GameStateV2, from: ModelVersion, id: string, over: Part
   check(b6.need === 0 && b6.used === Math.min(b6.budget, b6.control) && fleetMonitor(s, iv, undefined, false) === 0, 'A6 no monitors: no monitor compute reserved (only the control protocol line, SR-13b) and no monitoring of the fleet', JSON.stringify(b6));
   const t0 = s.player.policies.trustedToAI;
   const r = act(s, 'agents.trusted', { share: 0.9 });
-  check(!r && Math.abs(s.player.policies.trustedToAI - 0.9) < 1e-12 && s.player.policies.trustedToAI > t0 && s.player.split.safetyAgents > 0, 'A7 Trusted to AI: any share 0–100% (E2: no cap); starts the safety agents', `${s.player.policies.trustedToAI} · ${s.player.split.safetyAgents}`);
+  check(!r && Math.abs(s.player.policies.trustedToAI - 0.9) < 1e-12 && s.player.policies.trustedToAI > t0 && safetyAgents(s.player.split) > 0, 'A7 Trusted to AI: any share 0–100% (E2: no cap); starts the safety agents', `${s.player.policies.trustedToAI} · ${safetyAgents(s.player.split)}`);
 }
 
 // ───────── C2: every feature acts where it is offered; feature upkeep ─────────

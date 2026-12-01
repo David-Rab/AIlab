@@ -217,7 +217,7 @@ export function projectReady(s: GameStateV2, id: string): true | string {
   if (n.star) return 'Known by every lab';
   const miss = missingNeeds(s, id);
   if (miss.length) return `Needs ${miss.map((m) => node(m)?.name ?? m).join(', ')}`;
-  if (n.agenda === 'AG17' && isLineNode(n) && safetyAgentL(s) < AG17_MIN_L) return `Needs a safety-research model at measured level ≥ ${AG17_MIN_L}`;
+  if (n.agenda === 'AG17' && isLineNode(n) && Math.max(safetyAgentL(s, 'safetyRe'), safetyAgentL(s, 'safetySci')) < AG17_MIN_L) return `Needs a safety-research model at measured level ≥ ${AG17_MIN_L}`;
   const st = s.player.tree[id];
   if (isCapProject(n) && st?.status === 'failed') return 'Failed: reopen it as a speculative project';
   if (isCapProject(n) && !takesTeams(st?.cap)) return 'Finished: the engineers are building it in';

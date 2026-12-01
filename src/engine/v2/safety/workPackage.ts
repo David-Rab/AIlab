@@ -1,11 +1,11 @@
 // SR-22: the Safety work package (SAFETY-REDESIGN §3.10; RD-S08 / SAF-26). Owner: WS2.
 //
-// AI staff doing safety work run on the safety agent package (player.agents.safety: its model, RD-A06; its compute,
-// RD-A05a). The package adds a human SPOT-CHECK share q (none / 2% / 10%): the fraction of AI-done safety work the
+// AI staff doing safety work run on two jobs (M10; player.agents.safetyRe / safetySci: each its model, RD-A06; its compute,
+// RD-A05a). The safety engineers' package adds a human SPOT-CHECK share q (none / 2% / 10%): the fraction of AI-done safety work the
 // safety engineers re-check, Greenblatt et al.'s audit budget (2% in their APPS setting; research/20 F4) [S]. It is
 // the real control lever on sabotage of safety work:
-//   staff   q × SPOT_COST × the human heads the AI's share of safety work would take (Σ A_k · H_k · heads_k over SAF_EXP
-//           and SAF_IDEAS), the 'spotCheck' need in the safety needs list (SR-21); served share σ = got ÷ demand;
+//   staff   q × SPOT_COST × the human heads the AI's share of the engineers' work would take (A · H · heads over SAF_EXP
+//           only: tests can be re-checked, ideas cannot), the 'spotCheck' need in the safety needs list (SR-21); served share σ = got ÷ demand;
 //   catch   a sabotaged item in the re-checked sample is caught by the human reviewer as human review catches acts in
 //           the work humans do (HUMAN_REVIEW × the reviewer's gap factor, model v3 E6): spot = q·σ · HUMAN_REVIEW · gap;
 //           SAFSAB's catch becomes 1 − (1 − catch)(1 − spot) (covert.ts safetySabotage);
@@ -30,12 +30,12 @@ export const SPOT_SHARES = [0, 0.02, 0.1] as const;
 export const SPOT_COST = 1;
 
 /** The chosen spot-check share (0 when unset). */
-export const spotCheckChosen = (s: GameStateV2): number => clamp01(s.player.agents.safety?.spotCheck ?? 0);
+export const spotCheckChosen = (s: GameStateV2): number => clamp01(s.player.agents.safetyRe?.spotCheck ?? 0);
 
-/** Human heads the AI's share of safety work would take (Σ A · H · heads over the two safety work types). */
+/** Human heads the AI's share of the safety engineers' work would take (A · H · heads over SAF_EXP). */
 export function aiDoneHeads(s: GameStateV2): number {
   const sl = safetyLabour(s);
-  return sl.exp.A * sl.exp.H * WORK_TYPES.SAF_EXP.heads + sl.ideas.A * sl.ideas.H * WORK_TYPES.SAF_IDEAS.heads;
+  return sl.exp.A * sl.exp.H * WORK_TYPES.SAF_EXP.heads;
 }
 
 /** The 'spotCheck' need's demand (safety engineers, heads) at share q (default the chosen one). */

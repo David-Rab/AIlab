@@ -230,7 +230,7 @@ export function sabotageThreat(v: ModelVersion, traits: readonly TraitId[], x: (
 }
 
 /** Threat of an agenda's work (its coverage) to the safety agents' model (TRUE traits; engine only). */
-export function lineThreat(s: GameStateV2, ag: AgendaId, v: ModelVersion | undefined = safetyAgentVersion(s)): number {
+export function lineThreat(s: GameStateV2, ag: AgendaId, v: ModelVersion | undefined = safetyAgentVersion(s, 'safetyRe')): number {
   return v ? sabotageThreat(v, AGENDA_BY_ID[ag].coverage) : 0;
 }
 
@@ -238,7 +238,7 @@ export function lineThreat(s: GameStateV2, ag: AgendaId, v: ModelVersion | undef
  *  (E2's A: Trusted to AI × coverage × the line's automation factor) and which would expose `threat` of the model's
  *  misaligned tendencies (SAFMECH; 1 = the anchor's item). Undefined with no safety agents. */
 export function safetySabotage(s: GameStateV2, share: number, threat = 1): CovertTerms | undefined {
-  const v = safetyAgentVersion(s);
+  const v = safetyAgentVersion(s, 'safetyRe');
   if (!v || share <= 0) return undefined;
   const t0 = itemTerms(s, v, 'SAFSAB', share, WORK_TYPES.SAF_EXP.H);
   // SR-22: the package's human spot-checks re-check a share of the AI-done work: catch = 1 − (1 − catch)(1 − spot).
@@ -254,7 +254,7 @@ export function safetySabotage(s: GameStateV2, share: number, threat = 1): Cover
  *  does not stop): their AI labour on the line × (1 − this). SAFMECH: × the line's threat to them, so lines that would
  *  expose them stall and the rest run at full speed. Containment only (cheap; called per line). */
 export function safetySandbag(s: GameStateV2, ag?: AgendaId): number {
-  const v = safetyAgentVersion(s);
+  const v = safetyAgentVersion(s, 'safetyRe');
   if (!v) return 0;
   const def = COVERT_ACTS.SAFSAB;
   const d = dispositionOf(covertDisposition(v, def).x);
@@ -407,7 +407,7 @@ export function rollFleetCovert(s: GameStateV2, ctx: SystemCtx): void {
 /** Every covert act's terms today (tests, notes, E11's view): sabotage at the safety agents' share of safety work, steering
  *  and successor steering per R&D part, the fleets' daily acts. Engine only. */
 export function covertDanger(s: GameStateV2): CovertTerms[] {
-  const saf = safetySabotage(s, safetyFleet(s).aiShare);
+  const saf = safetySabotage(s, safetyFleet(s, 'safetyRe').aiShare);
   const succ = rdParts(s).map((p) => itemTerms(s, p.v, 'SUCCSTEER', p.share, WORK_TYPES[SLOT_WORK[p.slot]].H));
   return [...(saf ? [saf] : []), ...steerTerms(s), ...succ, ...fleetCovertTerms(s)];
 }
@@ -417,7 +417,7 @@ export function covertDanger(s: GameStateV2): CovertTerms[] {
  *  for capability, no oversight term (unknown to the lab), × `threat` (SAFMECH: the believed threat of the work, from
  *  the lab's estimates: believedResultThreat, believedCaseThreat). Never reads truth. */
 export function believedSabotage(s: GameStateV2, share: number, threat = 1): number {
-  const v = safetyAgentVersion(s);
+  const v = safetyAgentVersion(s, 'safetyRe');
   if (!v || share <= 0) return 0;
   const def = COVERT_ACTS.SAFSAB;
   const x = clamp01((v.beliefs.SAND?.est ?? 0) + (v.beliefs.SCHEME?.est ?? 0));
@@ -429,7 +429,7 @@ export function believedSabotage(s: GameStateV2, share: number, threat = 1): num
  *  staffed research lines, the chance a result is on track (the line's believed efficacy) × the believed threat of the
  *  line's work to the safety model (sabotageThreat on the lab's trait estimates). Beliefs only. */
 export function believedResultThreat(s: GameStateV2): number {
-  const v = safetyAgentVersion(s);
+  const v = safetyAgentVersion(s, 'safetyRe');
   if (!v) return 0;
   const est = (t: TraitId) => v.beliefs[t]?.est ?? 0;
   const ags = new Set<AgendaId>();
@@ -447,7 +447,7 @@ export function believedResultThreat(s: GameStateV2): number {
  *  `traits`, threatens it by those traits' share of its believed misaligned tendencies; a case on another lineage 0.
  *  Beliefs only. */
 export function believedCaseThreat(s: GameStateV2, versionId: string, traits: readonly TraitId[]): number {
-  const v = safetyAgentVersion(s);
+  const v = safetyAgentVersion(s, 'safetyRe');
   const target = versionById(s, versionId);
   if (!v || !target || lineageOf(s, target) !== lineageOf(s, v)) return 0;
   return sabotageThreat(v, traits, (t) => v.beliefs[t]?.est ?? 0);
@@ -455,6 +455,6 @@ export function believedCaseThreat(s: GameStateV2, versionId: string, traits: re
 
 /** SAFMECH: the TRUE threat of a case on `target` (its lineage) and `traits` to the safety model (engine only). */
 export function caseThreat(s: GameStateV2, target: ModelVersion, traits: readonly TraitId[]): number {
-  const v = safetyAgentVersion(s);
+  const v = safetyAgentVersion(s, 'safetyRe');
   return v && lineageOf(s, target) === lineageOf(s, v) ? sabotageThreat(v, traits) : 0;
 }

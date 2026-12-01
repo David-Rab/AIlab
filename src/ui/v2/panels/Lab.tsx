@@ -26,19 +26,19 @@ import './lab.css';
 type Key = keyof ComputeSplit;
 type Group = 'cap' | 'saf' | 'prod' | 'idle';
 /** Bar order (mockup): capability uses, AI staff by job, safety, products, then the unallocated line. */
-const ORDER: Key[] = ['training', 'synthetic', 'experiments', 'engineering', 'routine', 'frontier', 'safetyAgents', 'safety', 'monitors', 'serving', 'idle'];
+const ORDER: Key[] = ['training', 'synthetic', 'experiments', 'engineering', 'routine', 'frontier', 'safetyRe', 'safetySci', 'safety', 'monitors', 'serving', 'idle'];
 const GROUP: Record<Key, Group> = {
   training: 'cap', synthetic: 'cap', experiments: 'cap', engineering: 'cap', routine: 'cap', frontier: 'cap',
-  safetyAgents: 'saf', safety: 'saf', monitors: 'saf', serving: 'prod', idle: 'idle',
+  safetyRe: 'saf', safetySci: 'saf', safety: 'saf', monitors: 'saf', serving: 'prod', idle: 'idle',
 };
-const AI: Partial<Record<Key, string>> = { engineering: 'Engineering', routine: 'Experiments', frontier: 'Ideas', safetyAgents: 'Safety' };
+const AI: Partial<Record<Key, string>> = { engineering: 'Engineering', routine: 'Experiments', frontier: 'Ideas', safetyRe: 'Safety engineers', safetySci: 'Safety scientists' };
 const GROUP_LABEL = 'AI staff & safety';
 const inGroup = (k: Key) => SPLIT_GROUP.includes(k);
 const SHORT: Partial<Record<Key, string>> = { experiments: 'Experiments', idle: 'Not allocated' };
 const LABEL = (k: Key) => (k === 'idle' ? 'Not allocated' : SPLIT_LABEL[k]);
 const TERM: Record<Key, string> = {
   training: 'poolTraining', synthetic: 'poolSynthetic', experiments: 'poolExperiments', routine: 'poolAgents', frontier: 'aiScience',
-  engineering: 'engAgents', safetyAgents: 'safetyAgents', monitors: 'agentMonitor', safety: 'poolSafety', serving: 'poolServing', idle: 'idleCompute',
+  engineering: 'engAgents', safetyRe: 'safetyRe', safetySci: 'safetySci', monitors: 'agentMonitor', safety: 'poolSafety', serving: 'poolServing', idle: 'idleCompute',
 };
 const SHADES: Record<Group, string[]> = { cap: ['#9b6be0', '#8558cc', '#7a52b8', '#b48cf0', '#a07ce6', '#9470dc'], saf: ['#2fb3a3', '#22a394', '#1a8a7d'], prod: ['#b08e1a'], idle: ['#6b7c91'] };
 const COLOR: Record<Key, string> = (() => {
@@ -48,7 +48,7 @@ const COLOR: Record<Key, string> = (() => {
 const WHAT: Record<Key, string> = {
   training: 'Compute your training runs draw on.', synthetic: 'Compute your models spend writing training data.', experiments: "Compute for your teams' small and big tests.",
   routine: 'Compute for your AI staff running experiments.', frontier: 'Compute for your AI staff working on research ideas.',
-  engineering: 'Compute for your AI staff working through the build queue.', safetyAgents: 'Compute for your AI staff doing safety work.',
+  engineering: 'Compute for your AI staff working through the build queue.', safetyRe: 'Compute for your AI staff doing safety experiments, validations, cases and evals.', safetySci: 'Compute for your AI staff coming up with safety research ideas.',
   monitors: "Safeguards: compute spent watching your AI staff's actions. Set on Safety › Safeguards.",
   safety: 'Safety work: open cases take their compute first, safety programmes and projects the rest.', serving: 'Compute that serves your customers.',
   idle: 'Compute no use draws on: it costs money and does nothing.',

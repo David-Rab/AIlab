@@ -133,6 +133,7 @@ const JOBS: Job[] = [
   { id: 'startstaff', script: 'startstaff.ts', budget: { quick: 5, full: 15 }, ...S(ALL, 3) } as Job,
   { id: 'stars', script: 'stars.ts', budget: { quick: 10, full: 30 }, ...S(ALL, 7) } as Job,
   { id: 'repool', script: 'repool.ts', budget: { quick: 5, full: 15 }, ...S(ALL, 3) } as Job,
+  { id: 'safjobs', script: 'safjobs.ts', budget: { quick: 5, full: 15 }, ...S(ALL, 3) } as Job,
   { id: 'safpool', script: 'safpool.ts', budget: { quick: 10, full: 30 }, ...S(ALL, 4) } as Job,
   { id: 'linestart', script: 'linestart.ts', budget: { quick: 20, full: 60 }, ...S(ALL, 9) } as Job,
   { id: 'rdm01', script: 'rdm01.ts', budget: { quick: 15, full: 45 }, ...S(ALL, 7) } as Job,

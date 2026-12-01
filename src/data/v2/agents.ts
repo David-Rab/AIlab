@@ -4,7 +4,14 @@
 // safety pool. Values marked [D] are design.
 import type { AgentUse, TeamRole, TraitId } from '../../engine/v2/types';
 
-export const AGENT_USES: AgentUse[] = ['eng', 'capRoutine', 'capFrontier', 'safety'];
+export const AGENT_USES: AgentUse[] = ['eng', 'capRoutine', 'capFrontier', 'safetyRe', 'safetySci'];
+/** The two safety AI staff jobs (M10), mirroring capability's two research jobs: safety engineers (tests, validations, cases,
+ *  evals: SAF_EXP) and safety scientists (ideas: SAF_IDEAS). Each has its own model and compute line. */
+export const SAFETY_USES = ['safetyRe', 'safetySci'] as const;
+export type SafetyUse = (typeof SAFETY_USES)[number];
+/** Is this internal use one of the two safety jobs? */
+export const isSafetyUse = (u: string): u is SafetyUse => (SAFETY_USES as readonly string[]).includes(u);
+export const SAFETY_USE_WT = { safetyRe: 'SAF_EXP', safetySci: 'SAF_IDEAS' } as const;
 /** Capabilities uses (watched by the capabilities monitors). */
 export const CAP_USES = ['eng', 'capRoutine', 'capFrontier'] as const;
 export type CapUse = (typeof CAP_USES)[number];
@@ -29,7 +36,8 @@ export const AGENT_USE_DEF: Record<AgentUse, AgentUseDef> = {
   eng: { name: 'Engineering', work: "engineers' coding", role: 'eng', budget: 'cap', misuse: 'Ship subtly broken code, game its tests', order: 1 },
   capRoutine: { name: 'Experiments', work: 'research engineers', role: 're', budget: 'cap', misuse: 'Sandbag, shape its own successor, try to exfiltrate', order: 2 },
   capFrontier: { name: 'Ideas', work: "scientists' taste", role: 'sci', budget: 'cap', misuse: 'Steer research direction', order: 3 },
-  safety: { name: 'Safety', work: 'safety scientists', role: 're', budget: 'saf', misuse: 'Sabotage: false results, corrupted cases', order: 2 },
+  safetyRe: { name: 'Safety engineers', work: 'safety research engineers', role: 're', budget: 'saf', misuse: 'Rig test readings, corrupt cases', order: 2 },
+  safetySci: { name: 'Safety scientists', work: "safety scientists' ideas", role: 'sci', budget: 'saf', misuse: 'Sandbag ideas, steer research away from what would expose it', order: 3 },
 };
 
 /** Reference share of a lab's agent compute spent on engineering (coding for the build queue) [D]. The player's
@@ -66,6 +74,11 @@ export const MONITOR_STD_POOL_SHARE = 0.2;
 /** Share of the safety pool the safety agents get when Trusted to AI is turned on with none running [D]. */
 export const SAFETY_AGENT_DEFAULT_SHARE = 0.2;
 export const SAFETY_AGENT_MAX_SHARE = 0.6;
+/** The default split of the safety AI compute between the two jobs: capability's routine : frontier reference (0.65 : 0.15 = 81 : 19) [D]. */
+export const SAFETY_JOB_SHARES: Record<SafetyUse, number> = {
+  safetyRe: REF_AGENT_SHARES.capRoutine / (REF_AGENT_SHARES.capRoutine + REF_AGENT_SHARES.capFrontier),
+  safetySci: REF_AGENT_SHARES.capFrontier / (REF_AGENT_SHARES.capRoutine + REF_AGENT_SHARES.capFrontier),
+};
 
 /** The four risk families (STRUCTURE §4.5) used by the lane risk badges and the blueprint. */
 export const RISK_FAMILIES: { id: 'please' | 'gaming' | 'deception' | 'power'; label: string; traits: TraitId[] }[] = [

@@ -8,7 +8,13 @@ import { decimalYear } from '../../src/engine/v2/core/time';
 import { refPlay } from '../../src/engine/v2/bots/ref';
 import { engine } from '../../src/engine/v2/index';
 import { refTotal } from '../../src/engine/v2/production/ces';
-import type { EngineSystem, GameStateV2, SetupV2, TickOptions } from '../../src/engine/v2/types';
+import { SAFETY_JOB_SHARES, SAFETY_USES } from '../../src/data/v2/agents';
+import type { ComputeSplit, EngineSystem, GameStateV2, SetupV2, TickOptions } from '../../src/engine/v2/types';
+
+/** Give the safety AI staff `total` of the compute, split between the two jobs as the game starts them (81 : 19). */
+export function setSafetyAgents(sp: ComputeSplit, total: number) {
+  for (const u of SAFETY_USES) sp[u] = total * SAFETY_JOB_SHARES[u];
+}
 
 export const HERE = dirname(fileURLToPath(import.meta.url));
 export const FIXTURE_DIR = join(HERE, 'fixtures');
