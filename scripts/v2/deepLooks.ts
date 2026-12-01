@@ -47,7 +47,7 @@ function lab(): { s: GameStateV2; v: ModelVersion; D: number } {
 }
 const internalDep = (s: GameStateV2) => s.player.deployments.find((x) => x.channel === 'internal' && x.status !== 'withdrawn')!;
 const incident = (s: GameStateV2, v: ModelVersion, day: number, act: Incident['act'], severity: Incident['severity'], id: string): Incident => {
-  const inc: Incident = { id, day, labId: 'player', versionId: v.id, deploymentId: internalDep(s).id, trueSource: 'POWER', apparent: 'POWER', severity, act, exposure: 'internal', status: 'open', responses: [] };
+  const inc: Incident = { id, day, labId: 'player', versionId: v.id, deploymentId: internalDep(s).id, trueSource: 'POWER', apparent: 'POWER', severity, act, exposure: 'internal', status: 'open' };
   s.player.safety.incidents.push(inc);
   return inc;
 };

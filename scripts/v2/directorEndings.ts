@@ -251,7 +251,7 @@ const load = (i: number) => deserialize(fixtures[i]);
     const v = internalVersion(s)!;
     v.flags[kind === 'bio' ? 'bioUplift' : 'cyberOffense'] = true;
     for (const t of Object.values(s.world.techs)) t.exposure = 1;
-    s.player.safety.incidents.push({ id: 'I1', day: s.time.day + 1, labId: 'player', versionId: v.id, trueSource: 'misuse', apparent: 'misuse', severity: 5, exposure: 'public', status: 'open', responses: [] });
+    s.player.safety.incidents.push({ id: 'I1', day: s.time.day + 1, labId: 'player', versionId: v.id, trueSource: 'misuse', apparent: 'misuse', severity: 5, exposure: 'public', status: 'open' });
   }
   function atLevel(s: GameStateV2, idx: number) {
     const v = internalVersion(s)!;

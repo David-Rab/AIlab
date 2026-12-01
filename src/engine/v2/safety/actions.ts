@@ -1,25 +1,17 @@
 // Player actions in the Safety sphere (ActionDef catalog, V2-SPEC §3.4.3 Safety row, §3.5). Owner: WS2.
 // Every preview shows costs, gains and exposure computed from VISIBLE inputs (posteriors, beliefs, FTE, compute);
 // none reads truth; each shows what apply() does (§2.7, lint-tradeoffs).
-import { CONTROL_SETTINGS, LOCKDOWN_COLLUSION_MULT, LOCKDOWN_SLOWDOWN, addSafeguard, cannotAdd, controlComputeShare, controlOn, isRestricted, labControlSetting, lockdownOnDep } from '../core/safeguards';
+import { CONTROL_SETTINGS, addSafeguard, controlOn, labControlSetting } from '../core/safeguards';
 import { controlSettingPreviews } from './readoutsSafeguards';
-import { TECHNIQUE_BY_ID } from '../../../data/v2/techniques';
 import { PRODUCT_DEFS } from '../../../data/v2/features';
-import { TRAIT_BY_ID, TRAIT_IDS } from '../../../data/v2/traits';
 import { evalDaysFor } from '../models/evals';
 import { internalVersion } from '../models/labs';
-import type { ActionDef, AgendaId, ControlSetting, CostLine, GameStateV2, ResponseKind, RLFamily, TraitId } from '../types';
-import { RL_FAMILY_IDS } from '../../../data/v2/runDesign';
+import type { ActionDef, AgendaId, ControlSetting, CostLine, GameStateV2 } from '../types';
 import { clamp01, versionById } from './common';
 import { lineResultsPerYear } from './agendas';
 import { publishResult } from './results';
 import { spillMoves } from '../npc/shocks';
-import {
-  DISCLOSURE_POLICIES, RESPONSE_INFO, UNDO_RESPONSES, applyResponse,
-  hardenFamily, methodChoice, mustReport, responseOptions, responseTrait, restrictTargets,
-  setIncidentDisclosure,
-} from './responses';
-import { methodPolicyOn } from './methods';
+import { DISCLOSURE_POLICIES, mustReport, setIncidentDisclosure } from './disclosure';
 import { lawsInForce } from '../../../data/v2/laws';
 import { L, moraleSafety, pv } from '../actors/fx';
 import { frameworkPublished, hasCommitment, signCommitment } from '../actors/commitments';
@@ -33,15 +25,12 @@ import { previewPackage } from '../core/packageView';
 import { FRAMEWORK_BELIEF_SLACK, FRAMEWORK_LEVEL_SLACK } from '../../../data/v2/framework';
 import { worldFrameworkRules } from './framework';
 import { redFlagLine } from '../events/catalog/safety';
-import { METHOD_BY_ID, methodQRange, ownedMethods } from './methods';
-import { removalPreview } from './footholdDetection';
-import { RESTRICT, controlDangerDelta, controlReadout, restrictDangerDelta } from './dangerView';
+import { methodQRange, ownedMethods } from './methods';
 import { VAL_DAYS, VAL_N } from '../../../data/v2/agendas';
 import { canValidate, humanRun, isMethod, jobEngineers, queueValidation, sampleRange, validationOf, validationRange } from './validation';
 import { instrumentName, instruments, ownedInstrument } from './instruments';
 import { believedSpotCatch, spotCheckChosen, spotCheckFte } from './workPackage';
 import { safetyAgentVersion } from './agents';
-import { SUITE_ACTIONS, suiteWorkBlock } from '../models/suites';
 import { LOOK_NOW } from './lookNow';
 
 type P = Record<string, number | string | boolean>;
@@ -50,150 +39,6 @@ type Preview = { costs: CostLine[]; gains: CostLine[]; exposure: CostLine[] };
 const r2 = (x: number) => Math.round(x * 100) / 100;
 const str = (p: P, k: string): string | undefined => (typeof p[k] === 'string' ? (p[k] as string) : undefined);
 const num = (p: P, k: string): number | undefined => (typeof p[k] === 'number' ? (p[k] as number) : undefined);
-const isTrait = (x: string | undefined): x is TraitId => !!x && (TRAIT_IDS as string[]).includes(x);
-
-const RESPONSE_KINDS = Object.keys(RESPONSE_INFO) as ResponseKind[];
-
-const fmtActs = (x: number) => (x >= 10 ? x.toFixed(0) : x >= 1 ? x.toFixed(1) : x.toFixed(2));
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-/** SR-16: the RL family named in an action's params (environment fix), if any. */
-const familyParam = (p: Record<string, unknown> | undefined): RLFamily | undefined => {
-  const f = p?.family;
-  return typeof f === 'string' && (RL_FAMILY_IDS as string[]).includes(f) ? (f as RLFamily) : undefined;
-};
-
-/** RF-S8: the environment-fix response is a hardening pass on the family's suite; its preview is suite.harden's own
- *  (models/suites.ts SUITE_ACTIONS: cash, engineer team-weeks, exploitable share before → after, floor included), with
- *  the reason when the pass cannot be queued. */
-function hardenLines(s: GameStateV2, family?: RLFamily): Preview {
-  const f = hardenFamily(s, family);
-  if (!f) return { costs: [{ currency: 'progress', amount: 0, target: 'no environments of that family' }], gains: [], exposure: [] };
-  const pv = SUITE_ACTIONS.find((x) => x.id === 'suite.harden')!.preview(s, { family: f });
-  const block = suiteWorkBlock(s, f, 'harden');
-  return block ? { ...pv, gains: [{ currency: 'alignment', amount: 0, target: block }] } : pv;
-}
-
-function respondPreview(s: GameStateV2, kind: ResponseKind, versionId: string | undefined, incidentId: string | undefined, o: { footholdId?: string; trait?: TraitId; techniqueId?: string; family?: RLFamily } = {}): Preview {
-  if (kind === 'removeFoothold') return removalPreview(s, o.footholdId);
-  const v = versionById(s, versionId) ?? internalVersion(s);
-  const inc = incidentId ? s.player.safety.incidents.find((i) => i.id === incidentId) : undefined;
-  const trait = v ? responseTrait(s, v, inc, o.trait) : 'SCHEME';
-  const none = (why: string): Preview => ({ costs: [{ currency: 'progress', amount: 0, target: why }], gains: [], exposure: [] });
-  // SR-18: only the believed cause's responses apply (applyResponse refuses the others); safeguard off-switches always.
-  if (v && !UNDO_RESPONSES.includes(kind)) {
-    const opt = responseOptions(s, v, inc, o.trait);
-    if (!opt.kinds.includes(kind)) return none(`not a response to the believed cause, ${opt.label}`);
-  }
-  // F6e: every line below is what applyResponse does (safety/responses.ts), from the same constants and helpers, on
-  // believed levels (beliefs, measured levels, believed strengths) only.
-  switch (kind) {
-    case 'patchSignal':
-      return hardenLines(s, o.family);
-    case 'addMethod': {
-      // SR-18: a method for later runs (applyResponse adds it to SafetyDept.requiredMethods; defaultMethods lists it).
-      // Its effect is the run's own (methodLines in the run preview); nothing changes in this model.
-      const m = methodChoice(s, trait, o.techniqueId);
-      if (!m) return none(`no owned method acts on ${TRAIT_BY_ID[trait]?.name ?? trait}`);
-      const name = TECHNIQUE_BY_ID[m]?.name ?? m;
-      const already = methodPolicyOn(s) || (s.player.safety.requiredMethods ?? []).includes(m);
-      const cost = METHOD_BY_ID[m]?.cost;
-      return {
-        costs: [{ currency: 'progress', amount: 0, target: `no cost here; the method's own cost shows on each run plan that lists it${cost ? ` (${cost})` : ''}` }],
-        gains: [{ currency: 'alignment', amount: already ? 0 : 1, unit: 'method', target: already ? `${name} is already in every default run plan${methodPolicyOn(s) ? ' (Use all known methods is on)' : ''}: no change` : `${name} in every later default run plan: ${METHOD_BY_ID[m]?.effect ?? ''}; shows in the next run's predicted traits, not in ${v?.name ?? 'this model'}` }],
-        exposure: [],
-      };
-    }
-    case 'restrictContext': {
-      // restrictTargets: the model's live external products (the incident's own one when it names it); restricted,
-      // their usage, revenue, misuse reach and incident opportunity × RESTRICT (dangerView, revenue.ts, incidents.ts).
-      const deps = v ? restrictTargets(s, v, inc) : [];
-      if (!deps.length) return { costs: [{ currency: 'revenue', amount: 0, target: 'no live external product of this model to restrict' }], gains: [], exposure: [] };
-      const rev = deps.reduce((a, d) => a + (d.revenueRate ?? 0), 0);
-      const dd = restrictDangerDelta(s, deps);
-      const n = plural(deps.length, 'product');
-      return {
-        costs: [{ currency: 'revenue', amount: -(rev * (1 - RESTRICT)), target: `${n} restricted: usage ×${RESTRICT} ($${rev.toFixed(2)}B → $${(rev * RESTRICT).toFixed(2)}B/yr at today's demand)` }],
-        gains: [
-          ...(dd.sites > 0 ? [{ currency: 'alignment' as const, amount: r2(dd.now - dd.after), unit: 'acts/yr', target: `believed harmful acts ${fmtActs(dd.now)} → ${fmtActs(dd.after)} / yr at ${n}` }] : []),
-          { currency: 'security', amount: Math.round((1 - RESTRICT) * 100), unit: '%', target: `less bio / cyber misuse reach at ${n}` },
-        ],
-        exposure: [],
-      };
-    }
-    case 'liftRestriction': {
-      // SR-13: the restriction safeguard is two-way; lifting it returns usage (and revenue, misuse reach, Chances) to full.
-      const deps = v ? s.player.deployments.filter((d) => d.versionId === v.id && isRestricted(s, d) && (!inc?.deploymentId || d.id === inc.deploymentId)) : [];
-      if (!deps.length) return { costs: [{ currency: 'revenue', amount: 0, target: 'no restricted deployment of this model' }], gains: [], exposure: [] };
-      const rev = deps.reduce((a, d) => a + (d.revenueRate ?? 0), 0);
-      const n = plural(deps.length, 'product');
-      return {
-        costs: [{ currency: 'security', amount: -Math.round((1 - RESTRICT) * 100), unit: '%', target: `more bio / cyber misuse reach and incident chances at ${n} (usage ×${(1 / RESTRICT).toFixed(1)})` }],
-        gains: [{ currency: 'revenue', amount: rev * (1 / RESTRICT - 1), target: `${n} unrestricted: $${rev.toFixed(2)}B → $${(rev / RESTRICT).toFixed(2)}B/yr at today's demand` }],
-        exposure: [],
-      };
-    }
-    case 'addControl': {
-      // Model v3 E11: the preview reads E6's control protocol (the largest internal lane's tax, the miss multiplier).
-      const c = controlReadout(s);
-      return {
-        costs: [
-          { currency: 'progress', amount: -Math.round(c.tax * 100), unit: '%', target: 'of AI staff work at most (slowdown)' },
-          // SR-13b: the trusted model's compute, out of the jobs' own (internal) or the product's serving.
-          { currency: 'compute', amount: -Math.round(controlComputeShare('defer10') * 1000) / 10, unit: '%', target: "of the deployment's compute: from the safeguards allocation (AI staff) or the product's serving" },
-        ],
-        gains: [{ currency: 'security', amount: r2(1 - c.missMult), target: `unstopped harm ×${c.missMult.toFixed(2)}; risky actions blocked` }],
-        exposure: [],
-      };
-    }
-    case 'removeControl': {
-      // Model v3 F6 (lead: the layer can be turned off): the tax saved (E6's protocol, as on Add control) and the believed
-      // danger at the sites it covered with the layer off (dangerView's estimate). Beliefs only.
-      const c = controlReadout(s);
-      const deps = v ? s.player.deployments.filter((d) => d.versionId === v.id && d.status !== 'withdrawn' && controlOn(s, d)) : [];
-      const internal = deps.some((d) => d.channel === 'internal' && d.status === 'live');
-      const dd = v ? controlDangerDelta(s, v.id, false) : { now: 0, after: 0, sites: 0 };
-      const fmt = (x: number) => (x >= 10 ? x.toFixed(0) : x >= 1 ? x.toFixed(1) : x.toFixed(2));
-      return {
-        costs: [{ currency: 'security', amount: -r2(1 - c.missMult), target: `monitors miss more (×${(1 / Math.max(1e-9, c.missMult)).toFixed(2)}); risky actions are not blocked` }],
-        gains: [{ currency: 'progress', amount: internal ? Math.round(c.tax * 100) : 0, unit: '%', target: internal ? 'of AI staff work back at most (slowdown ends)' : 'no AI staff slowdown on this model' }],
-        exposure: dd.sites > 0 ? [{ currency: 'alignment', amount: -r2(dd.after - dd.now), probability: 1, target: `believed harmful acts ${fmt(dd.now)} → ${fmt(dd.after)} / yr at ${dd.sites} site${dd.sites === 1 ? '' : 's'}`, unit: 'acts/yr' }] : [],
-      };
-    }
-    case 'addLockdown':
-    case 'removeLockdown': {
-      // SR-13b: comms lockdown on the model's internal agents: collusion penalty ×LOCKDOWN_COLLUSION_MULT, Slowdown
-      // LOCKDOWN_SLOWDOWN on internal AI work (departments/workfit.ts useLabour).
-      const add = kind === 'addLockdown';
-      const deps = v ? s.player.deployments.filter((d) => d.versionId === v.id && d.channel === 'internal' && (add ? d.status === 'live' : lockdownOnDep(s, d))) : [];
-      if (!deps.length) return none(add ? 'no AI staff run this model' : 'no comms lockdown on this model');
-      const why = add ? cannotAdd(s, deps[0], 'lockdown') : undefined;
-      if (why) return none(why);
-      const slow: CostLine = { currency: 'progress', amount: add ? -Math.round(LOCKDOWN_SLOWDOWN * 100) : Math.round(LOCKDOWN_SLOWDOWN * 100), unit: '%', target: add ? 'of AI staff work (comms lockdown slowdown)' : 'of AI staff work back (lockdown slowdown ends)' };
-      const coll: CostLine = { currency: 'security', amount: add ? 1 - LOCKDOWN_COLLUSION_MULT : -(1 - LOCKDOWN_COLLUSION_MULT), target: add ? `same-lineage collusion penalty ×${LOCKDOWN_COLLUSION_MULT}` : 'same-lineage collusion penalty back to full' };
-      return add ? { costs: [slow], gains: [coll], exposure: [] } : { costs: [coll], gains: [slow], exposure: [] };
-    }
-  }
-}
-
-const RESPOND: ActionDef = {
-  id: 'safety.respond', verb: 'respond', system: 'safety', sphere: 'safety', owner: 'WS2', title: 'Respond',
-  available: (s) => s.player.models.versions.length > 0 || 'No models',
-  preview(s, p) {
-    const kind = (str(p, 'kind') as ResponseKind) ?? 'patchSignal';
-    const inc = str(p, 'incidentId') ? s.player.safety.incidents.find((i) => i.id === str(p, 'incidentId')) : undefined;
-    // F6e: the model apply acts on (the incident's, else the capability lane's), the chosen trait and detector.
-    const versionId = str(p, 'versionId') ?? inc?.versionId ?? s.player.agents.capRoutine.versionId;
-    return respondPreview(s, RESPONSE_KINDS.includes(kind) ? kind : 'patchSignal', versionId, str(p, 'incidentId'), { footholdId: str(p, 'footholdId'), trait: isTrait(str(p, 'trait')) ? (str(p, 'trait') as TraitId) : undefined, techniqueId: str(p, 'techniqueId'), family: familyParam(p) });
-  },
-  apply(s, ctx, p) {
-    const kind = str(p, 'kind') as ResponseKind;
-    if (!RESPONSE_KINDS.includes(kind)) return 'Respond: pick a response.';
-    const inc = str(p, 'incidentId') ? s.player.safety.incidents.find((i) => i.id === str(p, 'incidentId')) : undefined;
-    const versionId = str(p, 'versionId') ?? inc?.versionId ?? s.player.agents.capRoutine.versionId ?? '';
-    const err = applyResponse(s, ctx, kind, versionId, inc?.id, { trait: isTrait(str(p, 'trait')) ? (str(p, 'trait') as TraitId) : undefined, techniqueId: str(p, 'techniqueId'), footholdId: str(p, 'footholdId'), family: familyParam(p) });
-    if (err) return `${RESPONSE_INFO[kind].title}: ${err}.`;
-  },
-};
 
 /** SR-18: what disclosing an incident does (discloseIncident) as preview lines; public state only. The trust and
  *  scrutiny it used to move no longer exist, and disclosure does not yet move approval or concern (OUTSIDE-WORLD §8.1):
@@ -639,26 +484,6 @@ const SPOT_CHECK: ActionDef = {
   },
 };
 
-/** SR-14: the standing policy "Use all known methods" (on by default): every new run plan lists every owned method.
- *  The preview shows what turning it on puts in each plan, with each method's cost where one exists. */
-const METHOD_POLICY: ActionDef = {
-  id: 'safety.methodPolicy', verb: 'policy', system: 'safety', sphere: 'safety', owner: 'WS2', title: 'Use all known methods',
-  available: () => true,
-  preview(s, p) {
-    const on = p.on !== false;
-    const owned = ownedMethods(s);
-    if (!on) return { costs: [{ currency: 'alignment', amount: 0, target: 'new run plans start with no methods: you tick each one in the plan' }], gains: [], exposure: [] };
-    const gains = owned.map((id) => ({ currency: 'alignment' as const, amount: 1, unit: 'method', target: METHOD_BY_ID[id].effect }));
-    const costs: CostLine[] = owned.filter((id) => METHOD_BY_ID[id].cost).map((id) => ({ currency: 'monitorability' as const, amount: -1, unit: 'side effect', target: `${TECHNIQUE_BY_ID[id]?.name ?? id}: ${METHOD_BY_ID[id].cost}` }));
-    if (!costs.length) costs.push({ currency: 'alignment', amount: 0, target: owned.length ? 'the owned methods have no cash, compute or staff cost of their own' : 'no methods owned yet' });
-    return { costs, gains, exposure: [] };
-  },
-  apply(s, ctx, p) {
-    s.player.safety.useAllMethods = p.on !== false;
-    ctx.log('company', `Use all known methods in new run plans: ${p.on !== false ? 'on' : 'off'}.`, 1);
-  },
-};
-
 // ───────── Pledges that sign a commitment (research/17 §1.4; ids A1, A3, A6 kept from the relations catalog) ─────────
 // Pre-deploy testing lets the US
 // government see the tested internal model (world/observe.ts govMilestones); approval moves on a broken pledge.
@@ -694,6 +519,6 @@ const WHISTLEBLOWER_CHANNEL: ActionDef = simpleAction({
   },
 });
 
-export const SAFETY_ACTIONS: ActionDef[] = [LOOK_NOW, RESPOND, DISCLOSE, DISCLOSURE_POLICY, PUBLISH, POLICY, PLEDGE, PAUSE_TRAINING, STOP_MODEL, FRAMEWORK_EVALS, FRAMEWORK_RULE, FRAMEWORK_OVERRIDE, SAFEGUARD_PACKAGE, CONTROL_SETTING, VALIDATE, VALIDATION_POLICY, METHOD_POLICY, SPOT_CHECK, PREDEPLOY_TESTING, PUBLISH_FRAMEWORK, WHISTLEBLOWER_CHANNEL];
+export const SAFETY_ACTIONS: ActionDef[] = [LOOK_NOW, DISCLOSE, DISCLOSURE_POLICY, PUBLISH, POLICY, PLEDGE, PAUSE_TRAINING, STOP_MODEL, FRAMEWORK_EVALS, FRAMEWORK_RULE, FRAMEWORK_OVERRIDE, SAFEGUARD_PACKAGE, CONTROL_SETTING, VALIDATE, VALIDATION_POLICY, SPOT_CHECK, PREDEPLOY_TESTING, PUBLISH_FRAMEWORK, WHISTLEBLOWER_CHANNEL];
 
 

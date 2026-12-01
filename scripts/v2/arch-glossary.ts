@@ -73,7 +73,6 @@ export const GLOSSARY: Record<string, Meaning> = {
   "player.safety.looks": { meaning: "Deep looks: a model read with every owned instrument after an incident, a disagreement, a suspected foothold or heavy safety training.", changedBy: "the safety daily step" },
   "player.safety.models": { meaning: "Each of your model versions' alignment: its true traits, hidden masks and failure modes, and what you believe about them.", changedBy: "training runs finishing; safety evals, probes and investigations; the daily trait step" },
   "player.safety.monitorabilityCommitment": { meaning: "Switch: you pledged to keep the model's reasoning readable. \"Faithful-CoT pledge\".", changedBy: "player action: safety pledge" },
-  "player.safety.useAllMethods": { meaning: "Switch: new run plans list every safety method you own. \"Use all known methods\".", changedBy: "player action: policy toggle" },
   "player.safety.validation": { meaning: "Safety-test validation jobs (checking a test works on a planted flaw) and the auto-validate policy.", changedBy: "player orders; policy on each new internal model" },
   "player.security.siloing": { meaning: "How tightly information is compartmentalised in your lab (0 to 2).", changedBy: "player action: set siloing" },
   "player.security.spendRate": { meaning: "What you spend per year on security ($B).", changedBy: "player action: security target" },

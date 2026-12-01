@@ -55,9 +55,7 @@ export function initialSafetyDept(highL?: number, models: Record<string, ModelAl
     hiddenH100e: 0,
     runPenalty: 0,
     validation: initialValidation(),
-    useAllMethods: true,
     disclosure: 'legal',
-    requiredMethods: [],
   };
 }
 

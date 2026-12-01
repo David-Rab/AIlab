@@ -336,19 +336,6 @@ export const PARAMS_CORE = defineParams([
     notes: 'The code puts teams: 2 on all six lines, not only AG08, AG18, AG02 (see Q-core-1).',
   },
   {
-    id: 'bots.mixed.RED_FLAGS',
-    ref: { kind: 'export', module: 'src/engine/v2/bots/settings.ts', symbol: 'DEFAULT_MIXED', path: ['redFlags', '*'] },
-    ...BOT, kind: 'untagged',
-    evidence: 'no tag; mixed.ts:27 traits the mixed bot answers with patches and methods',
-  },
-  {
-    id: 'bots.mixed.redFlagThresholds',
-    ref: { kind: 'export', module: 'src/engine/v2/bots/settings.ts', symbol: 'DEFAULT_MIXED', path: ['redFlagThresholds'] },
-    value: [0.25, 0.3], unit: 'belief estimate, clarity', ...BOT, kind: 'untagged',
-    evidence: 'no tag; mixed.ts:67 red-flag response needs belief est > 0.25 and clarity > 0.3',
-    notes: 'Array order = est, clarity. The safe bot uses 0.2 (bots.safe.SAFE_FLAG_EST) and the same 0.3 clarity.',
-  },
-  {
     id: 'bots.mixed.latentOk',
     ref: { kind: 'export', module: 'src/engine/v2/bots/settings.ts', symbol: 'DEFAULT_MIXED', path: ['latentOk'] },
     value: 0.6, unit: 'posterior mean', ...BOT, kind: 'untagged',
@@ -448,18 +435,6 @@ export const PARAMS_CORE = defineParams([
     ref: { kind: 'export', module: SAFE, symbol: 'SAFE_SCI_TEAMS' },
     value: 46, unit: 'safety science teams (of 20; was 23 of 40)', ...BOT, kind: 'untagged',
     evidence: 'no tag; safe.ts:22 (comment :14-16 "(23 teams; ...)")',
-  },
-  {
-    id: 'bots.safe.SAFE_RED_FLAGS',
-    ref: { kind: 'inline', file: SAFE, anchor: "const SAFE_RED_FLAGS: TraitId[] = ['SCHEME', 'AF', 'SAND', 'POWER', 'SUCC', 'COLLUDE', 'TGAME', 'CONCEAL', 'EA', 'RH'];" },
-    value: 'SCHEME,AF,SAND,POWER,SUCC,COLLUDE,TGAME,CONCEAL,EA,RH', ...BOT, kind: 'untagged',
-    evidence: 'no tag; safe.ts:23',
-  },
-  {
-    id: 'bots.safe.SAFE_FLAG_EST',
-    ref: { kind: 'inline', file: SAFE, anchor: 'const SAFE_FLAG_EST = 0.2;' },
-    value: 0.2, unit: 'belief estimate', ...BOT, kind: 'untagged',
-    evidence: 'no tag; safe.ts:24; :46-47 "at any belief above 0.2"',
   },
   {
     id: 'bots.safe.SAFE_PLAY',

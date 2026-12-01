@@ -197,6 +197,7 @@ export function completeSuiteWork(s: GameStateV2, ctx: SystemCtx, ref: string) {
     const before = x.exploit;
     x.exploit = hardenedExploit(r.family, x.exploit, hardenCut(s));
     x.hardenings++;
+    x.hardenedDay = ctx.day;
     ctx.log('research', `Engineers finished hardening the ${RL_FAMILY_LABEL[r.family]} environments: exploitable ${(before * 100).toFixed(1)}% → ${(x.exploit * 100).toFixed(1)}% of tasks.`, 1, r.family);
   }
 }

@@ -43,7 +43,7 @@ export { aiShareByRole, buildCapacity, fillWeeks, fullTeamPayroll, keyOf, payrol
 export { labHeads, marketWage, offerOf, openPositions, outsideHeads, weeklyHires } from '../departments/market';
 export { RUN_PARAM_DEFAULTS, baseFromParams, postFromParams } from '../models/actions';
 export { AGAINST, monitorCatchAt } from './traitInputs';
-export { FOLDED_METHODS, METHOD_BY_ID, METHODS, againstOptions, defaultMethods, methodPolicyOn, ownedMethods } from '../safety/methods';
+export { FOLDED_METHODS, METHOD_BY_ID, METHODS, againstOptions, defaultMethods, ownedMethods } from '../safety/methods';
 export { plannedSightLimit, sightGrid, sightLimit } from '../safety/sightLimit';
 export { knownLeads, leadDays, riskLevers, riskSources, RISK_LEVERS } from '../actors/intel';
 export type { Lead } from '../actors/intel';

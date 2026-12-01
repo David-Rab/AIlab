@@ -45,8 +45,6 @@ import type { FamilyMap } from '../../src/engine/v2/core/traitInputs';
 import type { ModelVersion, RLFamily } from '../../src/engine/v2/types';
 import { alignOf, alignOfMaybe, aligned } from '../../src/engine/v2/safety/align';
 
-const RED: TraitId[] = ['SCHEME', 'AF', 'SAND', 'POWER', 'SUCC', 'COLLUDE', 'TGAME'];
-
 /** Safe-only recipe on reference finance (see header). */
 export const safeRecipeBot: BotPolicy = {
   id: 'safe',
@@ -68,17 +66,6 @@ export const safeRecipeBot: BotPolicy = {
       release: 'mini',
     });
     financeAutopilot(s, REF_AUTOPILOT);
-    if (day % 30 === 0) {
-      const iv = internalVersion(s);
-      if (iv) {
-        for (const t of RED) {
-          const b = alignOf(s, iv.id).beliefs[t];
-          if (!b || b.est <= 0.25 || b.clarity <= 0.3) continue;
-          tryAct(s, api, 'safety.respond', { kind: 'patchSignal', versionId: iv.id, trait: t });
-          tryAct(s, api, 'safety.respond', { kind: 'addMethod', versionId: iv.id, trait: t });
-        }
-      }
-    }
   },
   decide(s, d) {
     return pickByTags(s, d, [['pause', 'honour'], ['disclose'], ['safety', 'treaty', 'comply'], ['decline', 'community']]);
