@@ -149,8 +149,8 @@ function playOne(cell: Cell, seed: number): Body {
     seenSC = true;
     // Days the best rival (China: the Chinese lab) is ahead of the player at the player's SC; negative = behind.
     const act = x.rivals.filter((r) => r.core.status === 'active');
-    if (act.length) rivalLeadAtSC = Math.round(Math.max(...act.map((r) => lagDays(x, 'player', r.core.id))));
-    if (x.china.lab.core.status === 'active') chinaGapAtSC = Math.round(lagDays(x, 'player', 'china'));
+    if (act.length) rivalLeadAtSC = Math.round(Math.max(...act.map((r) => (lagDays(x, 'player', r.core.id) ?? NaN))));
+    if (x.china.lab.core.status === 'active') chinaGapAtSC = Math.round(lagDays(x, 'player', 'china') ?? NaN);
   });
   const e = s.ending!;
   const md = s.player.milestoneDays;

@@ -85,8 +85,8 @@ export function govGoalCheck(s: GameStateV2, id: GovGoalId, since: Day): { label
     return { label: "Security level at or above the government's floor", met: s.player.security.wsl >= floor - 1e-9, detail: `level ${s.player.security.wsl.toFixed(1)} vs the floor ${floor.toFixed(1)}` };
   }
   if (id === 'lead') {
-    const est = leadDays(s, CHINA_ID).est;
-    return { label: "Still ahead of China's lab", met: est > 0, detail: `your estimated lead over China: ${Math.round(est)} days` };
+    const l = leadDays(s, CHINA_ID);
+    return { label: "Still ahead of China's lab", met: !!l && l.est > 0, detail: l ? `your estimated lead over China: ${Math.round(l.est)} days` : 'no public models to compare' };
   }
   const bad = s.player.safety.incidents.filter((i) => i.day >= since && i.severity >= 4).length;
   return { label: 'No incident of severity 4 or more this year', met: bad === 0, detail: bad === 0 ? 'none this year' : `${bad} this year` };
@@ -143,7 +143,7 @@ export function startOwnerBudget(s: GameStateV2, ctx: SystemCtx): void {
   const spend = spendLastYear(s);
   const d = newYear(y, s.player.board.confidence, s.player.finance.cash, 0, [], spend / parentBudgetYear(y));
   s.player.finance.ws3.division = d;
-  ctx.log('finance', `The owner budget starts: $${d.budget.toFixed(1)}B this year (your last four quarters' spending, $${spend.toFixed(1)}B, × ${Math.round(d.factor * 100)}% at confidence ${d.confidence.toFixed(0)}), paid at each quarter start. ${controllerOf(s)?.kind === 'government' ? 'You keep your revenue' : 'Revenue now goes to the owner'}; it sets your goals at its review.`, 3);
+  ctx.log('finance', `Your owner budget is $${d.budget.toFixed(1)}B this year: ${Math.round(d.factor * 100)}% of your last four quarters' spending ($${spend.toFixed(1)}B), at confidence ${d.confidence.toFixed(0)}, paid at each quarter start. ${controllerOf(s)?.kind === 'government' ? 'You keep your revenue' : 'Your revenue goes to the owner'}; it sets your goals at its review.`, 3);
 }
 
 /** Daily (opex): has the controller changed since last seen (a rescue, a tranche, a sale)? Log and headline it; a

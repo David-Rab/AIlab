@@ -9,8 +9,8 @@
 //   leader's recorded line; NPC: the public view's reported lag), so the two sit on one axis.
 import { hasCommitment } from '../actors/commitments';
 import { versionMilestones } from '../departments/workfit';
-import { lagDays } from '../models/capability';
-import { CHINA_ID, otherLabs, PLAYER_ID, publicG, versionById } from '../models/labs';
+import { lagDays, lagDaysOrLevel } from '../models/capability';
+import { CHINA_ID, otherLabs, PLAYER_ID, versionById } from '../models/labs';
 import { DAYS_PER_MONTH, persOf } from '../npc/lab';
 import { publicOf, sigmaOf } from '../npc/public';
 import { RELEASE_CADENCE_DAYS } from '../../../data/v2/npcLabs';
@@ -133,7 +133,7 @@ export function frontier(s: GameStateV2): Frontier {
   }
   if (Number.isFinite(gDep)) {
     gOf[PLAYER_ID] = gDep;
-    lag[PLAYER_ID] = ref ? lagDays(s, gDep, ref) / DAYS_PER_MONTH : 0;
+    lag[PLAYER_ID] = ref ? lagDaysOrLevel(s, gDep, ref) / DAYS_PER_MONTH : 0;
   }
   for (const r of otherLabs(s)) {
     const m = r.publicModel;
@@ -165,10 +165,11 @@ export function usLeadOverChina(s: GameStateV2, seen: 'truth' | 'player'): { day
   const cErr = err(cn);
   const cSd = sdOf(cn);
   const us: { days: number; sd: number; lab: LabId }[] = [];
-  if (Number.isFinite(publicG(s, PLAYER_ID))) us.push({ days: lagDays(s, CHINA_ID, PLAYER_ID) + cErr, sd: cSd, lab: PLAYER_ID });
+  const toPlayer = lagDays(s, CHINA_ID, PLAYER_ID);
+  if (toPlayer !== undefined) us.push({ days: toPlayer + cErr, sd: cSd, lab: PLAYER_ID });
   for (const r of s.rivals) {
-    if (r.core.status !== 'active' || !r.publicModel) continue;
-    us.push({ days: lagDays(s, CHINA_ID, r.core.id) + cErr - err(r), sd: Math.hypot(cSd, sdOf(r)), lab: r.core.id });
+    const gap = r.core.status === 'active' ? lagDays(s, CHINA_ID, r.core.id) : undefined;
+    if (gap !== undefined) us.push({ days: gap + cErr - err(r), sd: Math.hypot(cSd, sdOf(r)), lab: r.core.id });
   }
   let best: { days: number; sd: number; lab: LabId } | null = null;
   for (const u of us) if (!best || u.days > best.days) best = u;

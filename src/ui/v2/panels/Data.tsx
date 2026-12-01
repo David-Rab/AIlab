@@ -141,7 +141,7 @@ function Sources({ s, v, card, openLicence }: { s: GameStateV2; v: DataPortfolio
   const lv = usageLevels(s);
   const cur = lv.find((l) => l.current);
   const sub: Record<Src, ReactNode> = {
-    public: <><Tip content={() => <TipCard title={<Term id="publicWeb">Public web</Term>} value={tokT(v.web.stockT)} rows={[{ label: 'Growth', value: `${F.pct(v.web.growth)} a year` }]}>The same for every lab: it gives no one an edge, it sets when the data runs short.</TipCard>}><span>grows {F.pct(v.web.growth)} a year, the same for every lab</span></Tip>{v.web.licensed ? <> · <span className="tone-pos">licensed</span></> : null}</>,
+    public: <><Tip content={() => <TipCard title={<Term id="publicWeb">Public web</Term>} value={tokT(v.web.stockT)} rows={[{ label: 'Growth', value: `${F.pct(v.web.growth)} a year` }]}>The same for every lab; it sets when data runs short.</TipCard>}><span>grows {F.pct(v.web.growth)} a year, the same for every lab</span></Tip>{v.web.licensed ? <> · <span className="tone-pos">licensed</span></> : null}</>,
     licensed: <>{licWord}</>,
     usage: <><Tip content={() => <TipCard title={<Term id="usageData">Your users’ words a day</Term>} value={`+${tokT(v.usagePerDayT)}`}>At today&apos;s traffic and your data policy. Business and API customers&apos; chats are never used.</TipCard>}><span><b className="num">+{tokT(v.usagePerDayT)}</b> a day</span></Tip> from your consumer products</>,
     synthetic: <>automatic: <Tip content={() => <TipCard title={<Term id="syntheticData">Rephrasings</Term>} value={tokT(counted('synthetic'))}>A small model rewrites your real text, {F.num(v.synCap.kappa, 1)}× as much again. Automatic and cheap: you pay nothing for it.</TipCard>}><span>{F.num(v.synCap.kappa, 1)}× your real text</span></Tip></>,
@@ -208,7 +208,7 @@ function LicenceDrawer({ s, v, verdict, close }: { s: GameStateV2; v: DataPortfo
     { k: 'arrives', label: 'Arrives', a: '', b: <>{fmtDate(dateOf(s, s.time.day + f.days))} <span className="dim">({f.days} d)</span></>, tip: 'Licensed text joins your data on its due day.' },
     { k: 'tokens', label: 'Licensed tokens', a: tokT(have), b: tokT(have + f.tokensT), tip: 'Licensed text you hold.' },
     ...(d ? [
-      { k: 'stock', label: 'Data stock', a: tokT(d.stockT[0]), b: tokT(d.stockT[1]), tip: 'Your tokens at their worth: what a new base reads.' },
+      { k: 'stock', label: 'Text stock', a: tokT(d.stockT[0]), b: tokT(d.stockT[1]), tip: 'Your tokens at their worth: what a new base reads.' },
       { k: 'reads', label: 'Reads per token of a new base', a: F.num(d.epochs[0], 2), b: F.num(d.epochs[1], 2), tip: 'Of a base like your latest. Up to about 4 reads cost almost nothing.' },
     ] : []),
   ];

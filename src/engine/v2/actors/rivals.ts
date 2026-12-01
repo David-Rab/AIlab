@@ -177,7 +177,7 @@ export function rivalFinanceQ(s: GameStateV2, ctx: SystemCtx) {
     // tracks the market [D]. Labs without a priced public model keep the archetype growth rule.
     const mkt = labMarketRevenue(s, r.core.id, (mix ??= worldMix(s)));
     if (mkt > 0) f.revenueRun += RIVAL_REVENUE_TRACK * (mkt - f.revenueRun);
-    else f.revenueRun *= 1.2 + 0.1 * clamp(-lead / 180, -1, 1);
+    else f.revenueRun *= 1.2 + 0.1 * clamp(-(lead ?? 0) / 180, -1, 1);
     rivalMoneyQ(s, ctx, r); // N8b: only the bust's distress and exit (finance/rivalFinance.ts)
     if (r.core.status !== 'active') mix = undefined; // FINM: it left the market (license-and-hire or bankruptcy)
     if (r.core.status !== 'active') continue;

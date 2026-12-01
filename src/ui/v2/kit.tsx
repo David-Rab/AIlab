@@ -1,10 +1,10 @@
 // v2 component kit (DESIGN-SYSTEM §4): cards, tabs, gauges, cause chains, go buttons, pills, option tiles and the
 // action card with before→after bars. Presentational: data comes in through props (plus read-only selectors for
 // meterOf). IA markers: `home` sets data-home (one home per datum), `Ref` sets data-ref (a link, never the value).
-import { Fragment, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import type { ActionView, CostLine, GameStateV2 } from '../../engine/v2';
-import { activeRivals, dateOf, fmtDate, leadDays } from '../../engine/v2';
+import { dateOf, fmtDate, knownLeads } from '../../engine/v2';
 import { C } from './theme';
 import * as F from './fmt';
 import { ICON } from './icons';
@@ -151,13 +151,68 @@ export function HBar({ v, max = 1, color = C.und, w = 120, h = 6, mark }: { v: n
     </span>
   );
 }
-/** Sparkline over a series. */
-export function Spark2({ data, w = 80, h = 20, color = C.und }: { data: number[]; w?: number; h?: number; color?: string }) {
-  if (data.length < 2) return <svg width={w} height={h} />;
-  const mn = Math.min(...data);
-  const mx = Math.max(...data);
-  const pts = data.map((v, i) => `${(i / (data.length - 1)) * w},${h - 2 - ((v - mn) / Math.max(1e-9, mx - mn)) * (h - 4)}`).join(' ');
-  return <svg width={w} height={h} className="spark2"><polyline points={pts} fill="none" stroke={color} strokeWidth={1.5} /></svg>;
+/** The runs of points (as SVG point lists) of a series between its gaps (null or non-finite samples). */
+function sparkRuns(data: (number | null)[], X: (i: number) => number, Y: (v: number) => number): string[] {
+  const runs: string[] = [];
+  let cur: string[] = [];
+  data.forEach((v, i) => {
+    if (v !== null && Number.isFinite(v)) { cur.push(`${X(i)},${Y(v)}`); return; }
+    if (cur.length) runs.push(cur.join(' '));
+    cur = [];
+  });
+  if (cur.length) runs.push(cur.join(' '));
+  return runs;
+}
+/** The sample under the pointer (index `at`, clamped); none over a gap or off the sparkline. */
+function hoverPoint(data: (number | null)[], at: number | null): { i: number; v: number } | null {
+  if (at === null) return null;
+  const i = Math.min(data.length - 1, Math.max(0, at));
+  const v = data[i];
+  return v !== null && Number.isFinite(v) ? { i, v } : null;
+}
+/** A sparkline's strokes: each run a line (a lone point a dot), and a faint line at zero when `zeroAt` is set. */
+function SparkLines({ runs, w, color, zeroAt }: { runs: string[]; w: number; color: string; zeroAt?: number }) {
+  return (
+    <>
+      {zeroAt !== undefined && <line x1={0} x2={w} y1={zeroAt} y2={zeroAt} stroke={C.text2} strokeWidth={1} strokeDasharray="2 2" opacity={0.6} />}
+      {runs.map((p, k) => (p.includes(' ') ? <polyline key={k} points={p} fill="none" stroke={color} strokeWidth={1.5} /> : <circle key={k} cx={Number(p.split(',')[0])} cy={Number(p.split(',')[1])} r={1.2} fill={color} />))}
+    </>
+  );
+}
+/** Sparkline over a series. A null sample is a gap (the line breaks). `zero` draws a faint line at 0 when the range spans it.
+ *  With `label`, hovering a point marks it and reads its value (label(value, index)). */
+export function Spark2({ data, w = 80, h = 20, color = C.und, label, zero }: { data: (number | null)[]; w?: number; h?: number; color?: string; label?: (v: number, i: number) => string; zero?: boolean }) {
+  const [at, setAt] = useState<number | null>(null);
+  const vals = data.filter((v): v is number => v !== null && Number.isFinite(v));
+  if (data.length < 2 || vals.length < 1) return <svg width={w} height={h} />;
+  const withZero = zero ? [...vals, 0] : vals;
+  const mn = Math.min(...withZero);
+  const mx = Math.max(...withZero);
+  const X = (i: number) => (i / (data.length - 1)) * w;
+  const Y = (v: number) => h - 2 - ((v - mn) / Math.max(1e-9, mx - mn)) * (h - 4);
+  const lines = <SparkLines runs={sparkRuns(data, X, Y)} w={w} color={color} zeroAt={zero && mn < 0 && mx > 0 ? Y(0) : undefined} />;
+  if (!label) return <svg width={w} height={h} className="spark2">{lines}</svg>;
+  const hover = hoverPoint(data, at);
+  return (
+    <span className="spark2-w" onMouseLeave={() => setAt(null)}>
+      <svg width={w} height={h} className="spark2" onMouseMove={(e) => setAt(Math.round(((e.clientX - e.currentTarget.getBoundingClientRect().left) / w) * (data.length - 1)))}>
+        {lines}
+        {hover && <circle cx={X(hover.i)} cy={Y(hover.v)} r={2.5} fill={color} />}
+        <rect x={0} y={0} width={w} height={h} fill="transparent" />
+      </svg>
+      {hover && <span className="spark2-v num">{label(hover.v, hover.i)}</span>}
+    </span>
+  );
+}
+/** The last `weeks` weekly samples of a history series (aligned to the series' days from the end) as a sparkline; hover reads
+ *  the date and value. Fewer than two samples draws nothing; null samples are gaps. */
+export function Trend({ s, data, fmt, w = 90, h = 20, weeks = 52, color, zero }: { s: GameStateV2; data: (number | null)[] | undefined; fmt: (v: number) => string; w?: number; h?: number; weeks?: number; color?: string; zero?: boolean }) {
+  const days = s.series.day;
+  const n = Math.min(data?.length ?? 0, days.length, weeks);
+  if (!data || n < 2) return <svg width={w} height={h} />;
+  const d = data.slice(data.length - n);
+  const day = days.slice(days.length - n);
+  return <Spark2 data={d} w={w} h={h} color={color} zero={zero} label={(v, i) => `${fmtDate(dateOf(s, day[i]))} · ${fmt(v)}`} />;
 }
 
 // ───────── option tiles (run designer, gates) ─────────
@@ -172,8 +227,9 @@ export function OptionTile({ label, icon: Icon, glyphs, active, locked, onClick,
 }
 
 // ───────── action card: before → after on the meters a choice touches ─────────
-interface Meter { label: string; term?: string; icon: LucideIcon; get: (s: GameStateV2, target?: string) => number; lo: number; hi: (v: number, d: number) => number; fmt: (x: number) => string; upGood: boolean }
-const bestLead = (s: GameStateV2) => Math.min(...activeRivals(s).map((r) => leadDays(s, r.core.id).est), leadDays(s, 'china').est);
+interface Meter { label: string; term?: string; icon: LucideIcon; get: (s: GameStateV2, target?: string) => number | undefined; lo: number; hi: (v: number, d: number) => number; fmt: (x: number) => string; upGood: boolean }
+/** Your lead over the lab you are least ahead of; none without a lead estimate on any lab (no public model to compare). */
+const bestLead = (s: GameStateV2) => { const l = knownLeads(s).map((x) => x.est); return l.length ? Math.min(...l) : undefined; };
 export const METERS: Partial<Record<CostLine['currency'], Meter>> = {
   cash: { label: 'Cash', term: 'cash', icon: ICON.cash, get: (s) => s.player.finance.cash, lo: 0, hi: (v, d) => Math.max(v, v + d) * 1.25 + 1, fmt: (x) => F.money(x), upGood: true },
   revenue: { label: 'Revenue', term: 'revenueRun', icon: ICON.revenue, get: (s) => s.player.finance.revenueRun, lo: 0, hi: (v, d) => Math.max(v, v + d) * 1.25 + 1, fmt: (x) => F.money(x, { perYear: true }), upGood: true },
@@ -199,6 +255,7 @@ export function BeforeAfter({ s, cur, d, target }: { s: GameStateV2; cur: CostLi
   const m = METERS[cur];
   if (!m) return null;
   const v = m.get(s, target);
+  if (v === undefined) return null;
   const hi = m.hi(v, d);
   const f = (x: number) => `${Math.max(0, Math.min(1, (x - m.lo) / Math.max(1e-9, hi - m.lo))) * 100}%`;
   const after = v + d;
@@ -290,6 +347,13 @@ export function effX(dOom: number): string {
 export const effMult = (oom: number) => { const m = Math.pow(10, oom); return `×${m >= 100 ? m.toFixed(0) : m >= 10 ? m.toFixed(1) : m.toFixed(2)}`; };
 /** UB-4 (VOCAB §3 MODELS): skill-domain display names. Domain codes never reach the player. */
 export const DOMAIN_WORD: Record<string, string> = { CODE: 'Code', RSCH: 'AI research', REASON: 'Math & reasoning', AGENCY: 'Long tasks', SOCIAL: 'Social', MEDIA: 'Media', CYBER: 'Cyber', BIO: 'Bio', PHYS: 'Physical' };
+/** One player-facing line per skill (radar hover). */
+export const DOMAIN_LINE: Record<string, string> = {
+  CODE: 'Writing and fixing software.', RSCH: 'Choosing and running good AI research.', REASON: 'Maths and step-by-step logic.',
+  AGENCY: 'Carrying out long tasks without help.', SOCIAL: 'Persuading and working with people.', MEDIA: 'Reading and making images, audio and video.',
+  CYBER: 'Finding and exploiting software weaknesses.', BIO: 'Biology and lab know-how.', PHYS: 'Controlling robots in the physical world.',
+};
+export const domainWord = (d?: string) => (d ? DOMAIN_WORD[d] ?? d : '');
 /** UB-4: model states in player words. */
 export const STATUS_WORD: Record<string, string> = { evaluating: 'Testing', ready: 'Ready', deployed: 'In use', retired: 'Retired', rolledBack: 'Rolled back' };
 /** UB-4: model kinds (variant) in player words. */

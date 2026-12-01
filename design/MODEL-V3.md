@@ -199,7 +199,7 @@ learning, §11.2).
 
 > Superseded by [DATA-TRAINING.md](DATA-TRAINING.md) (continual learning is built there: its own pool share, capped by fresh experience). Kept as history; do not build from the text below.
 
-A stream keeps RL running on a deployed version: RL FLOP flows daily, gains follow §4.2, and evals go stale (§10).
+A stream keeps RL running on a deployed version: RL FLOP flows daily, gains follow §4.2, and evals go stale (§10). Only a full model can be streamed, and one stream runs at a time (designer, 2026-12-01).
 
 ---
 

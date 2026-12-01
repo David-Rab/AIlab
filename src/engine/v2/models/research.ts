@@ -67,7 +67,7 @@ import { trueEfficacy } from '../safety/common';
 const node = (id: string): TreeNodeDef | undefined => PROJECT_BY_ID[id];
 
 /** A capability research project (a capability-column node that is not ★ and not a product placeholder). */
-export const isCapProject = (n: TreeNodeDef | undefined): boolean => !!n && !!n.kind && COLUMN_DEPT[n.column] === 'cap' && !n.star && !n.soon;
+export const isCapProject = (n: TreeNodeDef | undefined): boolean => !!n && !!n.kind && COLUMN_DEPT[n.column] === 'cap' && !n.star;
 
 // ───────────────────────────── hidden draws (deterministic per world) ─────────────────────────────
 
@@ -1337,7 +1337,7 @@ function resolveStage(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, st: CapPro
   return false;
 }
 
-const fmtEst = (n: TreeNodeDef, est: number, sd: number) => (n.effect?.stack ? `${est.toFixed(3)} ± ${sd.toFixed(3)} OOM` : n.effect?.domains ? `×${est.toFixed(2)} of the expected effect` : 'it unlocks');
+const fmtEst = (n: TreeNodeDef, est: number, sd: number) => (n.effect?.stack ? `×${(10 ** est).toFixed(3)} (likely ×${(10 ** (est - sd)).toFixed(3)} to ×${(10 ** (est + sd)).toFixed(3)})` : n.effect?.domains ? `×${est.toFixed(2)} of the expected effect` : 'it unlocks');
 
 /** Progress readout of a project (0..1 of the current stage chain) for the tree's progress ring. */
 export function capProgress(st: CapProjectState | undefined): number {

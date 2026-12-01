@@ -180,8 +180,6 @@ export const VAL_UNMEASURED_HALF = 0.15;
 
 /** AG09 under latent reasoning (R14 §1.2: "250 / 1 legible → 5 / 2 neuralese"; v2 M½ 5 = the SC level; RD-U03: OOM literal, the value the removed reference-path conversion gave). */
 export const AG09_LATENT = { oHalf: 2.492, k: 2 };
-/** Measured level of the safety agent model needed to fund AG17, automated alignment research (§3.5.2). */
-export const AG17_MIN_L = 10;
 /** Tool verifiability for investigation corruption (§3.5.8). */
 export const VERIFIABILITY: Record<ToolFamily, number> = { WB: 0.7, OR: 0.9, BB: 0.5, COT: 0.6 };
 

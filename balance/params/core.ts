@@ -892,7 +892,7 @@ export const PARAMS_CORE = defineParams([
   },
   {
     id: 'core.endings.overtakenLagDays',
-    ref: { kind: 'inline', file: 'src/engine/v2/endings/endings.ts', anchor: "lagDays(s, 'player', id) >= 365" },
+    ref: { kind: 'inline', file: 'src/engine/v2/endings/endings.ts', anchor: "lagDaysOrLevel(s, 'player', id) >= 365" },
     value: 365, unit: 'days behind a rival that has the SC milestone', area: 'core', layer: 'world', kind: 'untagged',
     evidence: 'no tag; endings.ts:119 "9. Overtaken."',
   },

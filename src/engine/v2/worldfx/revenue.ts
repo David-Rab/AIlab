@@ -1149,6 +1149,11 @@ export const revenueSystem: EngineSystem = {
 };
 
 /** Write one product's readout onto its deployment (`x` undefined: it earned nothing today). */
+/** Serving compute cost of a product ($B/yr): the H100e it uses (served, up to its need) at the rental price. */
+export function servingCostOf(s: GameStateV2, x: Pick<DeploymentRevenue, 'servingH100e' | 'needH100e'>): Money {
+  return (Math.min(x.servingH100e, x.needH100e) * serveDollarsPerHour(s) * CHIP_HOURS_PER_YEAR) / 1e9;
+}
+
 function recordProduct(s: GameStateV2, ctx: SystemCtx, d: Deployment, x: DeploymentRevenue | undefined) {
   if (!x) {
     if (d.revenueRate !== undefined) d.revenueRate = 0;
@@ -1167,9 +1172,11 @@ function recordProduct(s: GameStateV2, ctx: SystemCtx, d: Deployment, x: Deploym
   // RD-P10: usage per model (spare compute excluded); the RD-P09 leak reads its sum.
   d.servedBy = x.servedBy;
   d.servedTokensDay = Object.values(x.servedBy).reduce((a, b) => a + b, 0);
-  if (ctx.day % 30 === 0) {
-    (d.hist ??= []).push(d.revenueRate);
-    if (d.hist.length > 12) d.hist.shift();
+  if (ctx.day % 7 === 0) {
+    const h = (d.hist ??= { rev: [], profit: [], vol: [] });
+    h.rev.push(d.revenueRate);
+    h.profit.push(Math.round((x.revenue - servingCostOf(s, x)) * 1e4) / 1e4);
+    h.vol.push(Math.round(x.users ?? x.served));
   }
   // Auto: the share it actually gets (the manual starting point reads it; RD-P10: incidents read servedBy, not this).
   if (s.player.policies.servingAuto) {

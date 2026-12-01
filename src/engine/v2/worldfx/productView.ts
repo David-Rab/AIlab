@@ -12,14 +12,13 @@ import { WORK_TYPES, type WorkTypeId } from '../../../data/v2/workTypes';
 import { catchRate, monitorOverhead, productMonitorVersion } from '../models/products';
 import { featureUpkeepTW } from '../departments/build';
 import { versionById } from '../models/labs';
-import { lineupVersions, serveDollarsPerHour } from './serving';
+import { lineupVersions } from './serving';
 import { flopPerToken, workFit } from '../departments/workfit';
 import { REFERENCE_BASE } from '../../../data/v2/runDesign';
 import { CHAT_USER_TAU, CONSUMER_MKT, TAU_WORK } from '../../../data/v2/serving';
-import { CHIP_HOURS_PER_YEAR } from '../../../data/v2/workTypes';
 import type { Deployment, GameStateV2, Money, RegionId, SectorId } from '../types';
 import { BUYER_GROUP_IDS, GROUP_CHANNEL, inheritGoing, paidDeployments, storesAtYearMean, worldMix, yearMeanChat, yearMeanPrices, type TierKind, type WorldMix } from './mix';
-import { consumerSpend, consumerUsers, marketSpendOf, revenueReadout, type DeploymentRevenue, type RevenueReadout, type TurnedAway } from './revenue';
+import { consumerSpend, consumerUsers, marketSpendOf, revenueReadout, servingCostOf, type DeploymentRevenue, type RevenueReadout, type TurnedAway } from './revenue';
 
 export interface ProductRead {
   id: string;
@@ -179,7 +178,7 @@ export interface FeatureLine {
 export interface FeatureView {
   kinds: FeatureKind[];
   lines: FeatureLine[];
-  /** Short effect for the card row ("skill ×2.0 ×3 tok"): the effects that act on this product. */
+  /** Short effect for the card row ("skill ×2.0 · serving cost ×3"): the widest effect that acts on this product. */
   short: string;
   /** Internal agents' work types it also applies to once built (names); empty = none. */
   internal: string[];
@@ -204,26 +203,26 @@ const mult = (x: number) => `×${Number.isInteger(x) ? x : x.toFixed(1)}`;
  *  serving.ts). Chat sells only to consumers, the other products only to sectors. */
 export function featureView(f: ProductToolDef, channel?: Deployment['channel']): FeatureView {
   const lines: FeatureLine[] = [];
-  const short: string[] = [];
+  let short = { w: -1, text: '' };
   const internal = new Set<WorkTypeId>();
   const chat = channel === 'consumer';
   const scoped = (w: WorkScope) => !channel || w === 'all' || w.some((x) => (x === 'CHAT' ? chat : !isWt(x) && !chat));
-  const push = (l: Omit<FeatureLine, 'here'>, here: boolean, sh: string) => {
+  const push = (l: Omit<FeatureLine, 'here'>, here: boolean, sh: string, weight: number) => {
     lines.push({ ...l, here });
-    if (here) short.push(sh);
+    if (here && weight > short.w) short = { w: weight, text: sh };
   };
   for (const fx of f.fx) {
     if (fx.kind === 'scaffold') {
-      push({ kind: 'scaffold', effect: `skill ×${(10 ** fx.dG).toFixed(2)} effective compute`, tokens: fx.tokens, where: scopeText(fx.work) }, scoped(fx.work), `skill ×${(10 ** fx.dG).toFixed(1)} ${mult(fx.tokens)} tok`);
+      push({ kind: 'scaffold', effect: `skill ×${(10 ** fx.dG).toFixed(2)} effective compute`, tokens: fx.tokens, where: scopeText(fx.work) }, scoped(fx.work), `skill ×${(10 ** fx.dG).toFixed(1)}${fx.tokens !== 1 ? ` · serving cost ${mult(fx.tokens)}` : ''}`, fx.dG);
       for (const x of internalOf(fx.work)) internal.add(x);
     } else if (fx.kind === 'horizon') {
-      push({ kind: 'horizon', effect: `horizon ${mult(fx.mult)}`, tokens: 1, where: scopeText(fx.work) }, scoped(fx.work), `${mult(fx.mult)} longer tasks`);
+      push({ kind: 'horizon', effect: `horizon ${mult(fx.mult)}`, tokens: 1, where: scopeText(fx.work) }, scoped(fx.work), `${mult(fx.mult)} longer tasks`, Math.log10(fx.mult));
       for (const x of internalOf(fx.work)) internal.add(x);
     } else {
       // RD-P07: a tool: Chat appeal in the users' app choice; in the sectors it lists, the tasks needing it (coverage).
       const need = `${Math.round(enablerNeed(fx.share) * 100)}%`;
-      if (fx.consumer) push({ kind: 'enabler', effect: `Chat appeal ×${(1 + fx.share).toFixed(2)}`, tokens: 1, where: 'Chat' }, !channel || chat, `appeal ×${(1 + fx.share).toFixed(2)}`);
-      if (fx.sectors?.length) push({ kind: 'enabler', effect: `does the ${need} of tasks that need it (coverage ×${(1 + fx.share).toFixed(2)} vs without)`, tokens: 1, where: fx.sectors.map((x) => SECTOR_SHORT[x] ?? x).join(', ') }, !channel || !chat, `+${need} of tasks`);
+      if (fx.consumer) push({ kind: 'enabler', effect: `Chat appeal ×${(1 + fx.share).toFixed(2)}`, tokens: 1, where: 'Chat' }, !channel || chat, `appeal ×${(1 + fx.share).toFixed(2)}`, fx.share);
+      if (fx.sectors?.length) push({ kind: 'enabler', effect: `does the ${need} of tasks that need it (coverage ×${(1 + fx.share).toFixed(2)} vs without)`, tokens: 1, where: fx.sectors.map((x) => SECTOR_SHORT[x] ?? x).join(', ') }, !channel || !chat, `+${need} of tasks`, fx.share);
     }
   }
   const kinds = [...new Set((lines.some((l) => l.here) ? lines.filter((l) => l.here) : lines).map((l) => l.kind))];
@@ -231,7 +230,7 @@ export function featureView(f: ProductToolDef, channel?: Deployment['channel']):
   const idleTW = featureUpkeepTW(f, false);
   // RD-A06 (DD-03): a feature acts only inside its product's offer; internal agents get tools (Company › Agents).
   void internal;
-  return { kinds, lines, short: short.join(' · '), internal: [], upkeepTW, idleTW };
+  return { kinds, lines, short: short.text, internal: [], upkeepTW, idleTW };
 }
 
 /** RD-P07 (DD-03), RF-P1: rivals and a tool: how many of the active rival labs (and China) have it, and the build time
@@ -349,7 +348,6 @@ function usersAtTarget(s: GameStateV2, mix: WorldMix, pi: number, users: number)
 /** Readouts of every product (paid deployments) from one revenue computation. */
 export function productReadouts(s: GameStateV2, mix: WorldMix = worldMix(s), rd: RevenueReadout = revenueReadout(s, mix)): Map<string, ProductRead> {
   const out = new Map<string, ProductRead>();
-  const tco = (serveDollarsPerHour(s) * CHIP_HOURS_PER_YEAR) / 1e9;
   const shareCache = new Map<string, ReturnType<typeof segmentShares>>();
   const pi = mix.providers.findIndex((p) => p.key === 'player');
   const going = goingPrice(s, mix);
@@ -372,7 +370,7 @@ export function productReadouts(s: GameStateV2, mix: WorldMix = worldMix(s), rd:
       id: d.id, channel: d.channel, revenue: x.revenue, demand: x.demand,
       share: pi >= 0 ? sh[pi] : 0, rival, bound: x.bound,
       needH100e: x.needH100e, servedH100e: x.servingH100e, cutH100e: x.cutH100e, unserved: Math.max(0, x.demand - x.revenue), turnedAway: x.turnedAway,
-      runCost: Math.min(x.servingH100e, x.needH100e) * tco,
+      runCost: servingCostOf(s, x),
       cost: d.channel === 'consumer' ? x.subCost ?? 0 : x.costPerHour, price: d.channel === 'consumer' ? x.subPrice ?? 0 : x.pricePerHour,
       margin: (d.channel === 'consumer' ? x.subPrice ?? 0 : x.pricePerHour) > 0 ? 1 - (d.channel === 'consumer' ? (x.subCost ?? 0) / (x.subPrice ?? 1) : x.costPerHour / x.pricePerHour) : 0,
       valueCapped: x.valueCapped, hours: x.hours, served: x.served, ...(x.users !== undefined ? { users: x.users, subs: x.subs } : {}),

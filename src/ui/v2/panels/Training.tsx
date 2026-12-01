@@ -47,8 +47,8 @@ const SHAPE_WORD: Record<string, string> = { moe: 'Mixture of experts', dense: '
 const TECH_NAME: Record<string, string> = Object.fromEntries(Object.values(TECHNIQUE_BY_ID).map((d) => [d.id, d.name]));
 const STUDENT_WORDS = ({ 0.5: 'half', 0.25: 'a quarter', 0.125: 'an eighth' } as Record<number, string>)[STUDENT_DEFAULT] ?? `${F.pct(STUDENT_DEFAULT)} of`;
 /** The student sizes a distil offers, as fractions of the teacher's parameters. */
-const STUDENT_FRACTIONS = [1 / 2, 1 / 4, 1 / 8, 1 / 16];
-const FRACTION_LABEL: Record<number, string> = { 0.5: '½', 0.25: '¼', 0.125: '⅛', 0.0625: '1/16' };
+const STUDENT_FRACTIONS = [1 / 2, 1 / 4, 1 / 8, 1 / 16, 1 / 32, 1 / 64];
+const FRACTION_LABEL: Record<number, string> = { 0.5: '½', 0.25: '¼', 0.125: '⅛', 0.0625: '1/16', 0.03125: '1/32', 0.015625: '1/64' };
 /** Compute as H100e-days (UB-4: never FLOP). */
 const hd = (flop: number) => { const d = flop / PHI_FLOP_PER_H100E_DAY; return d >= 1e6 ? `${(d / 1e6).toFixed(1)}M H100e-days` : d >= 1e3 ? `${(d / 1e3).toFixed(1)}k H100e-days` : `${d.toFixed(0)} H100e-days`; };
 /** A run longer than this reads "long" on the Compute limit [D: the reference base runs take 4–7 months]. */
@@ -109,6 +109,21 @@ const graderTeacher = (s: GameStateV2, baseId: string) => {
 /** Why the teacher cannot grade this run (undefined: it can). */
 const teacherBlock = (s: GameStateV2, baseId: string) =>
   nodeStatus(s, 'P18') !== 'known' ? 'Needs the discovery Iterated distillation & amplification' : graderTeacher(s, baseId) ? undefined : 'Needs a full model (not a distilled student) on this base';
+/** The student's active parameters: the chosen fraction of the teacher's, kept within the allowed range. The preview and
+ *  the launch both take it from here. */
+export function studentParamsOf(s: GameStateV2, teacherId: string, frac: unknown): number | undefined {
+  const t = versionById(s, teacherId);
+  if (!t || !frac) return undefined;
+  const nT = paramsOfVersion(s, t);
+  return Math.max(PARAM_RANGE[0], Math.min(nT, Number(frac) * nT));
+}
+/** The form's parameters as the launch action takes them: a distil's teacher and student size filled in. */
+function launchParamsOf(s: GameStateV2, kind: Kind, p: Params): Params {
+  if (kind === 'post' && p.grader === 'teacher') return { ...p, teacherVersionId: toLP(s, kind, p).teacherVersionId ?? '' };
+  if (kind !== 'distill') return { ...p };
+  const { teacherVersionId, studentParams } = toLP(s, kind, p);
+  return { ...p, teacherVersionId: String(teacherVersionId), ...(studentParams !== undefined ? { studentParams } : {}) };
+}
 function toLP(s: GameStateV2, kind: Kind, p: Params): LaunchRunParams {
   const lp: LaunchRunParams = { kind, poolShare: Number(p.poolShare) };
   if (kind === 'base') lp.base = baseFromParams(p);
@@ -119,8 +134,7 @@ function toLP(s: GameStateV2, kind: Kind, p: Params): LaunchRunParams {
   if (kind === 'continue') lp.baseId = String(p.baseId);
   if (kind === 'distill') {
     lp.teacherVersionId = String(p.teacherVersionId || bestTeacher(s));
-    const t = versionById(s, lp.teacherVersionId);
-    if (t && p.studentFrac) { const nT = paramsOfVersion(s, t); lp.studentParams = Math.max(PARAM_RANGE[0], Math.min(nT, Number(p.studentFrac) * nT)); }
+    lp.studentParams = studentParamsOf(s, lp.teacherVersionId, p.studentFrac);
   }
   return lp;
 }
@@ -213,7 +227,7 @@ function NextRun({ s }: { s: GameStateV2 }) {
   const warn: string[] = [];
   if (pledged && ((kind === 'base' && p.shape === 'latent') || (kind === 'post' && (p.cot === 'latent' || p.cot === 'pressured')))) warn.push('Breaks your monitorability pledge');
   if (kind === 'base' && s.player.dataPortfolio.assets.some((a) => a.kind === 'public' && !a.licensed)) warn.push('Unlicensed web crawl: copyright-suit risk');
-  const launchParams: Params = { ...p, ...(kind === 'distill' ? { teacherVersionId: String(p.teacherVersionId || bestTeacher(s)) } : {}), ...(kind === 'post' && p.grader === 'teacher' ? { teacherVersionId: graderTeacher(s, String(p.baseId))?.id ?? '' } : {}) };
+  const launchParams = launchParamsOf(s, kind, p);
   return (
     <div className="tr-main">
       <div className="tr-grid">
@@ -265,6 +279,14 @@ function Stage({ n, title, days, children, test }: { n: number; title: string; d
 }
 
 // ───────── Prediction (L1) ─────────
+/** The run's expected capability as text, with the reference model's measured one before it; none without a forecast. */
+const levelTexts = (mid: number | undefined, was: number | undefined) => (mid === undefined ? undefined : { was: was === undefined ? undefined : F.num(was, 1), now: `~${F.num(mid, 1)}` });
+/** The run's expected capability beside the reference model's measured one. */
+function PredLevel({ lv }: { lv: ReturnType<typeof levelTexts> }) {
+  if (!lv) return null;
+  return <><span className="dim">·</span><span data-test="pred-level"><Term id="L">capability</Term> {lv.was !== undefined && <><b>{lv.was}</b> → </>}<b>{lv.now}</b></span></>;
+}
+
 function Prediction({ s, kind, card, err, gains }: { s: GameStateV2; kind: Kind; card?: Card_; err?: string; gains: ReturnType<typeof skillGains> }) {
   const mid = midOf(card);
   const ref = s.player.models.versions.find((v) => v.name === gains.ref);
@@ -286,7 +308,7 @@ function Prediction({ s, kind, card, err, gains }: { s: GameStateV2; kind: Kind;
           { label: `${refName} today`, value: standing(g.now, mk) },
           { label: 'This run (best guess)', value: standing(g.mid, mk) },
           { label: 'This run, 90% range', value: `${F.dLevel(g.next[0] - g.now)} to ${F.dLevel(g.next[1] - g.now)} levels` },
-          { label: 'Measured on', value: `${mk.test}${mk.standIn ? ' (stand-in)' : ''}` },
+          { label: 'Measured on', value: mk.test },
         ] : []} footer={<>{mk.fact}. Bars sit on the job scale: the median expert and the best human doing this job.{g && !g.measured ? ` ${refName} has no own fit in this skill yet: its nearest measured relative's.` : ''}</>}>
           What this run should give in {DOMAIN_WORD[d]}, from what you believe about your know-how and what your evals measured.
         </TipCard>
@@ -312,6 +334,7 @@ function Prediction({ s, kind, card, err, gains }: { s: GameStateV2; kind: Kind;
           {mid === undefined ? <span className="dim">{err ?? (gains.reason ?? 'No forecast')}</span>
             : pm.meets ? <span>Would meet <b>{pm.meets.name}</b></span>
             : <span>No new milestone{pm.next ? <> · next: <b>{pm.next.name}</b></> : null}</span>}
+          <PredLevel lv={levelTexts(mid, ref?.evals.measuredL)} />
           <span className="dim">·</span><span>ready <b data-test="bp-ready">{ready}</b></span>
           <span className="sp" />
           {wait?.waiting && (
@@ -347,10 +370,10 @@ function startOptions(s: GameStateV2): StartOpt[] {
   const m = s.player.models;
   const canBase = unlocked(s, 'baseRuns');
   const bases = [...m.bases].reverse().slice(0, 2);
-  const out: StartOpt[] = [{ id: 'new', label: 'New base', kind: 'base', patch: {}, ...(canBase ? {} : { locked: 'New base models unlock later in the game (Act 2)' }) }];
+  const out: StartOpt[] = [{ id: 'new', label: 'New base', kind: 'base', patch: {}, ...(canBase ? {} : { locked: 'New base models unlock later in the game' }) }];
   for (const b of bases) out.push({ id: `post:${b.id}`, label: `Use ${b.name} (pretrained ${shortDate(s, b.day)})`, kind: 'post', patch: { baseId: b.id } });
   const lb = m.bases[m.bases.length - 1];
-  out.push({ id: 'continue', label: 'Continue', kind: 'continue', patch: { baseId: lb?.id ?? '' }, ...(canBase && lb ? {} : { locked: canBase ? 'No base model to continue' : 'Continued pretraining unlocks with new base models (Act 2)' }) });
+  out.push({ id: 'continue', label: 'Continue', kind: 'continue', patch: { baseId: lb?.id ?? '' }, ...(canBase && lb ? {} : { locked: canBase ? 'No base model to continue' : 'Continued pretraining unlocks with new base models' }) });
   out.push({ id: 'distill', label: 'Distil', kind: 'distill', patch: {}, ...(bestTeacher(s) ? {} : { locked: 'No model to distil from' }) });
   return out;
 }

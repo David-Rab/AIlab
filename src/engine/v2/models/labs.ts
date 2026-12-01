@@ -144,6 +144,9 @@ export function publicG(s: GameStateV2, id: LabId): number {
   return rivalLab(s, id)?.publicModel?.G ?? -Infinity;
 }
 
+/** Whether a lab has a released model to compare (publicG finite): the player a live product, an NPC lab a public model. */
+export const hasPublicModel = (s: GameStateV2, id: LabId): boolean => Number.isFinite(publicG(s, id));
+
 /** TRUE best general level of a lab's internal frontier (hidden). */
 export function bestLg(s: GameStateV2, id: LabId): number {
   if (id === PLAYER_ID) return bestPlayerVersion(s)?.Lg ?? 0;

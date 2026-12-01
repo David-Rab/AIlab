@@ -17,12 +17,11 @@
 import { PRODUCT_DEFS } from '../../../data/v2/features';
 import { SECTOR_BY_ID } from '../../../data/v2/sectors';
 import { CHIP_HOURS_PER_YEAR } from '../../../data/v2/workTypes';
-import { PRODUCT_TOOLS, PRODUCT_TOOL_BY_ID, toolCertSectors, type ProductToolDef, type ProductToolId, type ToolKind } from '../../../data/v2/tools';
+import { PRODUCT_TOOLS, PRODUCT_TOOL_BY_ID, toolCertSectors, toolOffered, type ProductToolDef, type ProductToolId, type ToolKind } from '../../../data/v2/tools';
 import type { Deployment, GameStateV2, Money, PriceStance, SectorId } from '../types';
 import { certDoneBy } from '../models/certs';
 import { measuredLOf, versionById } from '../models/labs';
 import { editBlock, previewEdit, type ProductChanges } from '../models/productOps';
-import { CHANNEL_VARIANTS } from '../models/deployments';
 import { flopPerToken } from '../departments/workfit';
 import { CONSUMER_MKT } from '../../../data/v2/serving';
 import { freeTierVersion, lineupVersions, serveDollarsPerHour } from './serving';
@@ -32,7 +31,7 @@ import { marketBase, segmentShares, type MarketBase, type ModelShort, type Produ
 /** A share of hours below this counts as "sells nothing" on the card. */
 export const SELLS_NOTHING = 0.005;
 
-const isProduct = (d: Deployment) => d.kind === 'product' && d.status !== 'withdrawn' && d.channel !== 'internal' && d.channel !== 'open';
+export const isProduct = (d: Deployment) => d.kind === 'product' && d.status !== 'withdrawn' && d.channel !== 'internal' && d.channel !== 'open';
 const productName = (ch: Deployment['channel']) => PRODUCT_DEFS[ch]?.name ?? ch;
 /** Serving cost of an H100e-year at the rental rate ($B). */
 const h100eYear = (s: GameStateV2) => (serveDollarsPerHour(s) * CHIP_HOURS_PER_YEAR) / 1e9;
@@ -188,7 +187,7 @@ export function toolsOn(s: GameStateV2, d: Deployment): ToolsView {
   const on: ToolOnProduct[] = [];
   for (const id of d.features) {
     const t: ProductToolDef | undefined = PRODUCT_TOOL_BY_ID[id as ProductToolId];
-    if (!t || !(t.products as string[]).includes(d.channel)) continue;
+    if (!t || !toolOffered(t, d.channel)) continue;
     const certs: CertView[] = toolCertSectors(t).map((sector) => {
       const c = (d.certs ?? []).find((x) => x.sector === sector);
       const name = CERT_NAME[sector] ?? SECTOR_BY_ID[sector]?.name ?? sector;
@@ -197,18 +196,17 @@ export function toolsOn(s: GameStateV2, d: Deployment): ToolsView {
     });
     on.push({ id: t.id, name: t.name, kind: t.kind, certs });
   }
-  const more = PRODUCT_TOOLS.filter((t) => (t.products as string[]).includes(d.channel) && !d.features.includes(t.id))
+  const more = PRODUCT_TOOLS.filter((t) => toolOffered(t, d.channel) && !d.features.includes(t.id))
     .map((t) => ({ id: t.id, name: t.name, built: s.player.features.includes(t.id) }));
   return { on, more };
 }
 const CERT_NAME: Partial<Record<SectorId, string>> = { FIN: 'Finance', HEALTH: 'Healthcare', GOV: 'Government', MIL: 'Military' };
 
-/** Models you could add to a product: usable (ready or deployed), allowed on its channel, not in it already. */
+/** Models you could add to a product: usable (ready or deployed), not in it already. */
 export function addableModels(s: GameStateV2, d: Deployment): string[] {
   const inIt = new Set([d.versionId, ...(d.lineup ?? [])]);
-  const ok = CHANNEL_VARIANTS[d.channel] ?? [];
   return s.player.models.versions.filter((v) => (v.status === 'ready' || v.status === 'deployed') && !inIt.has(v.id)
-    && (ok.includes(v.variant) || (v.variant === 'mini' && ok.includes('full')))).map((v) => v.id);
+  ).map((v) => v.id);
 }
 
 /** One product card (a live product of yours), or undefined. `base`: today's market readouts (marketBase), shared by
@@ -402,6 +400,24 @@ export function lineupRemovePreview(s: GameStateV2, id: string, slot: string, ba
   const d = s.player.deployments.find((x) => x.id === id);
   if (!d || slot === d.versionId || !(d.lineup ?? []).includes(slot)) return undefined;
   return editDelta(s, id, { lineup: (d.lineup ?? []).filter((x) => x !== slot && x !== d.versionId) }, base);
+}
+
+/** A tool popover row: a built tool of the lab that fits the product and is off on it, with the preview of switching it on. */
+export interface ToolOption { id: string; delta: EditDelta }
+
+/** The "add a tool" popover: every built tool that fits the product and is off on it (the others need building first). */
+export function toolAddOptions(s: GameStateV2, id: string, base: MarketBase = marketBase(s)): ToolOption[] {
+  const d = s.player.deployments.find((x) => x.id === id);
+  if (!d) return [];
+  return PRODUCT_TOOLS.filter((t) => toolOffered(t, d.channel) && s.player.features.includes(t.id) && !d.features.includes(t.id))
+    .map((t) => ({ id: t.id, delta: editDelta(s, id, { features: [...d.features, t.id] }, base) }));
+}
+
+/** "Remove tool" for a tool on the product. */
+export function toolRemovePreview(s: GameStateV2, id: string, tool: string, base: MarketBase = marketBase(s)): EditDelta | undefined {
+  const d = s.player.deployments.find((x) => x.id === id);
+  if (!d || !d.features.includes(tool)) return undefined;
+  return editDelta(s, id, { features: d.features.filter((x) => x !== tool) }, base);
 }
 
 /** The stance switch: the change of moving the product to the other stance. */

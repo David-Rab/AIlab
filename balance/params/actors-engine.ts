@@ -169,7 +169,7 @@ export const PARAMS_ACTORS_ENGINE = defineParams([
   },
   {
     id: 'act.rivals.revenueGrowthNoMarket',
-    ref: { kind: 'inline', file: RIVALS, anchor: 'f.revenueRun *= 1.2 + 0.1 * clamp(-lead / 180, -1, 1);' },
+    ref: { kind: 'inline', file: RIVALS, anchor: 'f.revenueRun *= 1.2 + 0.1 * clamp(-(lead ?? 0) / 180, -1, 1);' },
     value: [1.2, 0.1, 180],
     unit: 'x per quarter', area: 'actors', layer: 'world', actor: 'rivals', kind: 'untagged',
     evidence: 'no tag; rivals.ts:485 "Labs without a priced public model keep the archetype growth rule."',

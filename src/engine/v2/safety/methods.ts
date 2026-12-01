@@ -146,13 +146,13 @@ export interface MethodDef {
 
 /** Post-training methods, in plan order. Effects are the engine's (safety/traits.ts playerMods, incidents.ts). */
 export const METHODS: MethodDef[] = [
-  { id: 'T-PERSONA', effect: 'Persona vectors: hacking → bad persona, narrow → broad misalignment and sycophancy growth ×0.7' },
-  { id: 'T-CAST', effect: 'Corrigibility target: value lock-in, fakes alignment, power-seeking and self-preservation growth ×0.7' },
-  { id: 'T-W2S', effect: 'Weak-to-strong supervision: sycophancy and proxy-goal growth ×0.8' },
-  { id: 'T-CONFESS', effect: 'Honesty & confession training: oversight-conditional reward (E17) ×0.6' },
-  { id: 'T-ANTISCHEME', effect: 'Anti-scheming training: scheming growth ×0.1 and −95% of scheming per run', cost: 'Eval awareness rises (×2) the first time a lineage gets it (Schoen et al. 2025)' },
-  { id: 'T-INOC', effect: 'Inoculation prompting: hacking → misalignment ×0.15 (bad persona E04, learned-hacking generalisation to proxy goals, AF, sabotage, scheming)' },
-  { id: 'T-UNDO', effect: 'Distill-after-unlearn: hazardous bio / cyber capability ×0.5 for misuse, kept under open-weights fine-tuning' },
+  { id: 'T-PERSONA', effect: 'Persona vectors: cuts by 30% how far reward hacking spreads into a bad persona and broad misalignment, and cuts sycophancy growth by 30%' },
+  { id: 'T-CAST', effect: 'Corrigibility target: cuts growth of value lock-in, faked alignment, power-seeking and self-preservation by 30%' },
+  { id: 'T-W2S', effect: 'Weak-to-strong supervision: cuts growth of sycophancy and proxy goals by 20%' },
+  { id: 'T-CONFESS', effect: 'Honesty and confession training: cuts by 40% the pull to behave well only when watched' },
+  { id: 'T-ANTISCHEME', effect: 'Anti-scheming training: cuts scheming growth by 90% and removes 95% of existing scheming each run', cost: 'Eval awareness doubles the first time a lineage gets it' },
+  { id: 'T-INOC', effect: 'Inoculation prompting: cuts by 85% how far reward hacking turns into misalignment (bad persona, proxy goals, faked alignment, sabotage, scheming)' },
+  { id: 'T-UNDO', effect: 'Distill-after-unlearn: halves the model\'s dangerous bio and cyber skill for misuse, and it stays halved under open-weights fine-tuning' },
 ];
 export const METHOD_BY_ID = Object.fromEntries(METHODS.map((m) => [m.id, m])) as Record<string, MethodDef>;
 

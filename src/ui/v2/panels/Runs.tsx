@@ -108,7 +108,7 @@ function Timeline({ s, rows, alloc, evals, onOpen }: { s: GameStateV2; rows: Run
                 );
               })}
               {ln.id === 'evals' && evalBars.map((e, i) => (
-                <Tip key={e.id} content={() => <TipCard title={<Term id="evals">{e.name}</Term>} value={e.open ? `due ${fmtDate(dateOf(s, e.b))}` : 'measured'} rows={[{ label: 'From', value: fmtDate(dateOf(s, e.a)) }, { label: e.open ? 'Due' : 'Measured', value: fmtDate(dateOf(s, e.b)) }]}>{e.open ? 'Evals in progress; their share of people and compute is set on LAB.' : 'Evals measured this model.'}</TipCard>}>
+                <Tip key={e.id} content={() => <TipCard title={<Term id="evals">{e.name}</Term>} value={e.open ? `due ${fmtDate(dateOf(s, e.b))}` : 'measured'} rows={[{ label: 'From', value: fmtDate(dateOf(s, e.a)) }, { label: e.open ? 'Due' : 'Measured', value: fmtDate(dateOf(s, e.b)) }]}>{e.open ? 'Evals in progress; their share of people and compute is set on the Lab panel.' : 'Evals measured this model.'}</TipCard>}>
                   <span className={`rn-bar evals ${e.open ? 'open' : ''}`} data-eval={e.id} style={{ left: pc(e.a), width: `calc(${pc(Math.max(e.b, e.a + 2))} - ${pc(e.a)})`, top: `${22 + (i % 2) * 16}px` }}>
                     <span className={`rn-lab ${i % 2 ? 'lo' : ''}`}>{e.name} {e.note}{e.open ? ` · due ${fmtDate(dateOf(s, e.b)).replace(/, \d{4}$/, '')}` : ''}</span>
                   </span>
@@ -203,7 +203,7 @@ function PoolShares({ s, rows, alloc }: { s: GameStateV2; rows: RunHistoryRow[];
   const unusedNote = unused > 0.005;
   return (
     <Card className="rn-pool" home="runShares" title={<span className="row-i"><Cpu size={15} /><Term id="trainingPool">Training compute</Term></span>} sub="what each running run asks for, and what it gets"
-      right={<button className="dv-chip" onClick={() => store.goto('lab')}>LAB <ChevronRight size={11} /></button>}>
+      right={<button className="dv-chip" onClick={() => store.goto('lab')}>Lab <ChevronRight size={11} /></button>}>
       <div className="rn-pbar" data-test="pool-bar">
         {live.map((r) => {
           const got = alloc.get(r.run.id) ?? 0;
@@ -268,10 +268,10 @@ function StreamShare({ s }: { s: GameStateV2 }) {
           onChange={(e) => store.act('setStreamShare', { share: Number(e.target.value) })} />
       </Tip>
       <Tip content={() => <TipCard title={<Term id="poolShare">Training share</Term>} value={F.pct(set)}>How much of the training compute continual learning asks for.</TipCard>}><b className="num">{F.pct(set)}</b></Tip>
-      <Tip content={() => <TipCard title="Useful up to" value={F.pct(useful)} rows={[{ label: 'Asks', value: F.pct(streamAskShare(s)) }, { label: 'Gets', value: F.pct(got) }]}>Learning without new tokens only repeats, so it takes no more than 6 x the model's active parameters x the new tokens a day (what users let you train on, plus your AI staff's work). The rest stays in the pool.</TipCard>}>
+      <Tip content={() => <TipCard title="Useful up to" value={F.pct(useful)} rows={[{ label: 'Asks', value: F.pct(streamAskShare(s)) }, { label: 'Gets', value: F.pct(got) }]}>Without fresh tokens it only repeats itself, so it takes no more than they can use: what users let you train on, plus your AI staff's work. The rest stays in the pool.</TipCard>}>
         <span className={`small ${limited ? 'tone-warn' : 'dim'}`}>useful up to {F.pct(useful)} of the pool today</span>
       </Tip>
-      <Tip content={() => <TipCard title="Gain a month" value={`+${month.toFixed(3)} OOM`}>Effective compute the model gains each month at today's share.</TipCard>}><span className="small dim">+{month.toFixed(3)} OOM a month</span></Tip>
+      <Tip content={() => <TipCard title="Gain a month" value={`×${Math.pow(10, month).toFixed(2)}`}>The effective compute the model gains each month at today's share.</TipCard>}><span className="small dim">×{Math.pow(10, month).toFixed(2)} effective compute a month</span></Tip>
     </div>
   );
 }

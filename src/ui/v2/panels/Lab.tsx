@@ -597,7 +597,7 @@ function BestMoves({ s }: { s: GameStateV2 }) {
   const { cards, wont } = useMemo(() => bestMoves(s), [s, s.time.day, JSON.stringify(s.player.split), s.player.teams.length, JSON.stringify(s.player.hiring.progress), JSON.stringify(s.player.hiring.targets), s.player.policies.lendTraining]);
   return (
     <Card id="ctl-bestMoves" className="lab-moves" home="bestMoves" title={<span className="row-i"><ICON.revenue size={16} /><Term id="bestMoves">Best moves</Term></span>}
-      right={<Tip content={() => <TipCard title="From your estimates">Gains come from what your lab believes about how compute and people turn into results, not from the truth. Ranked by days of progress a year: a move that raises a rate by a share f of today's gives f × 365 more days of today's progress each year.</TipCard>}><span className="dim small">from your estimates</span></Tip>}>
+      right={<Tip content={() => <TipCard title="From your estimates">Gains come from what your lab believes, not the truth. Moves are ranked by the days of today's progress they add each year.</TipCard>}><span className="dim small">from your estimates</span></Tip>}>
       {cards.length === 0 && <div className="dim small lab-mv-none">No move helps now.</div>}
       {cards.map((m, i) => (
         <div key={m.id} className={`lab-mv ${i === 0 ? 'top' : ''}`} data-move={m.id}>

@@ -324,7 +324,7 @@ function StarsCard({ s }: { s: GameStateV2 }) {
   const after = best ? humanTasteWith(s, best) : now;
   return (
     <Card home="stars" className="st-card" title={<span className="row-i"><ICON.taste size={15} /><Term id="star">Stars</Term> <span className="dim small lc">top researchers, hired by name</span></span>}
-      right={<Tip content={() => <TipCard title={<Term id="researchTaste">Your researchers' taste</Term>} value={idx3(now)} rows={[{ label: 'At the start', value: idx3(1) }, ...(best ? [{ label: `With ${best.name}`, value: idx3(after) }, { label: 'Change', value: F.pct(after / now - 1, 1, true) }] : [])]}>The average taste of your scientists, stars included, where ×1 is your lab at the start. A star counts as one more researcher in that average, so one star among hundreds moves it a little, for as long as they stay. Capability research only.</TipCard>}>
+      right={<Tip content={() => <TipCard title={<Term id="researchTaste">Your researchers' taste</Term>} value={idx3(now)} rows={[{ label: 'At the start', value: idx3(1) }, ...(best ? [{ label: `With ${best.name}`, value: idx3(after) }, { label: 'Change', value: F.pct(after / now - 1, 1, true) }] : [])]}>The average taste of your scientists, stars included; ×1 is your lab at the start. One star among hundreds moves it a little, for as long as they stay.</TipCard>}>
         <span className="st-taste" data-test="stars-taste"><span className="dim small">research taste</span> <b className="num lh-big">{idx3(now)}</b>{best && <span className="small dim"> · with {best.name} <b className="num tone-pos">{idx3(after)}</b></span>}</span>
       </Tip>}>
       <div className="cap2">Your stars</div>

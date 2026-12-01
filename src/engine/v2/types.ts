@@ -548,7 +548,7 @@ export interface VersionBuild {
   signals: Partial<Record<SignalId, number>>;
 }
 
-/** 'imported' (D6, spinout start): an open-weight model brought in from outside; post-trainable, internal use only. */
+/** 'imported' (D6, spinout start): an open-weight model brought in from outside; post-trainable and sellable like any model, except it cannot be released as open weights (already open). */
 export type Variant = 'full' | 'mini' | 'imported';
 
 export type TraitVector = Record<TraitId, number>; // 0..1 propensity strength
@@ -787,8 +787,9 @@ export interface Deployment {
    *  tier), as far as the serving split serves it, at the model's own FLOP per token. Spare compute is not usage. Misuse
    *  exposure and product incident sites read it (safety/incidents.ts), never servingShare (an allocation only). */
   servedBy?: Record<string, number>;
-  /** Revenue run-rate at each 30-day mark, last 12 (product card chart). */
-  hist?: number[];
+  /** Weekly history of the product ($B/yr; aligned to series.day from the end): revenue, profit (revenue − serving cost) and
+   *  its volume, weekly users (Chat) or work-hours served a year (business). Read by the sparks next to the card's numbers. */
+  hist?: { rev: number[]; profit: number[]; vol: number[] };
 }
 
 // ───────────────────────────── Paradigms (§3.3.5) ─────────────────────────────
@@ -1454,6 +1455,8 @@ export interface BuildItem {
   /** kind 'launch': the product settings; kind 'feature': ref = the product tool (data/v2/tools.ts); kind 'adopt': ref =
    *  the project (tree node) whose result is built into the stack (model v3 V2). */
   launch?: PendingLaunch;
+  /** kind 'feature': the products to switch the tool on for when it is built. */
+  onFor?: string[];
 }
 export interface BuildState {
   queue: BuildItem[];
@@ -2418,7 +2421,7 @@ export interface PendingDecision {
 }
 
 export interface DecisionRecord { day: Day; eventId?: string; actionId?: string; choice: string; tags: string[]; snapshot: DecisionSnapshot; }
-export interface DecisionSnapshot { L: number; U: number; cash: Money; leadRival: number; leadChina: number; misTrue: number; }
+export interface DecisionSnapshot { L: number; U: number; cash: Money; misTrue: number; }
 
 export type LogKind = 'news' | 'incident' | 'milestone' | 'gov' | 'china' | 'public' | 'rival' | 'company' | 'research' | 'finance' | 'world' | 'alert';
 /** `tag`: id of a catalog "new" tag type (ui/v2/shell/tags.ts), set at the call site; the UI lists the entry as a new item on
@@ -2441,11 +2444,16 @@ export interface SeriesV2 {
   Lmeasured: number[]; U: number[]; M: number[]; cash: number[]; revenue: number[]; valuation: number[];
   compute: number[]; gdpG: number[]; unemp: number[];
   misTrue: number[]; misEst: number[];
+  /** Weekly, aligned to day from the end: profit from products ($B/yr, the Products strip) and the quarter's net cash flow
+   *  ($B per quarter, Finance's net burn / inflow; a division: budget − spend). */
+  profit: number[]; net: number[];
   /** UB-2: Research speed (× the leading lab in July 2025, labSpeedRel) and the part of it the lab credits to AI staff
    *  (production.ts aiStaffSpeedPart), weekly; absent on saves before UB-2 (the history starts then). */
   speed?: number[]; speedAI?: number[];
   /** W8b-3: US work done by AI (automationShare), AI companies' share of US income and robots built a month; weekly, aligned to day from the end. */
   aiWork?: number[]; aiIncome?: number[]; robots?: number[];
+  /** Weekly, aligned to day from the end: the LEAD chip's value, the nearest lab's estimated lead in days; null = no estimate. */
+  leadNearest: (number | null)[];
 }
 
 export interface TutorialState { act: 1 | 2 | 3 | 4; unlocked: string[]; seen: string[]; }
@@ -2593,7 +2601,7 @@ export interface EngineApi {
   /** SR-11: the sight limit (believed; level L with its range) of the internal model, its measured level and the gap. */
   sightLimit(s: GameStateV2): { none: boolean; L: number; lo: number; hi: number; level: number; gap: number; versionId?: string; perTrait: Partial<Record<TraitId, number>> };
   riskSources(s: GameStateV2): RiskSource[];
-  leadDays(s: GameStateV2, other: LabId): { est: number; sd: number };
+  leadDays(s: GameStateV2, other: LabId): { est: number; sd: number } | undefined;
   raiseCeiling(s: GameStateV2): { max: Money; bound: 'pool' | 'dilution' | 'ask'; parts: Record<string, Money> };
 }
 

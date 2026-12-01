@@ -6,7 +6,9 @@ import { quarterIndex } from '../../src/engine/v2/core/time';
 import { h50Of } from '../../src/engine/v2/models/capability';
 import { DAYS_PER_MONTH } from '../../src/engine/v2/npc/lab';
 import { PUBLIC_SIGMA, publicOf, refreshPublic, sigmaOf } from '../../src/engine/v2/npc/public';
-import { leadDays } from '../../src/engine/v2/actors/intel';
+import { knownLeads, leadDays } from '../../src/engine/v2/actors/intel';
+import { leadLanes } from '../../src/engine/v2/core/hubView';
+import { activeRivals } from '../../src/engine/v2/models/labs';
 import type { GameStateV2, RivalLab } from '../../src/engine/v2/types';
 import { check, finish } from './lib';
 
@@ -108,15 +110,27 @@ for (const lab of [us, cn]) {
 
 // (d) leadDays reads the public lag: sd = sigma months x 30.4 (China x2); the lab's true lag moving does not move the estimate between reports.
 {
-  const l = leadDays(s, us.core.id), lc = leadDays(s, 'china');
+  const l = leadDays(s, us.core.id)!, lc = leadDays(s, 'china')!;
   check(l.sd === Math.round(DAYS_PER_MONTH) && lc.sd === Math.round(2 * DAYS_PER_MONTH), '(d) leadDays sd = 1 month (China 2)', `${l.sd} d, ${lc.sd} d`);
   const k = clone(s);
   const r = k.rivals.find((x) => x.core.id === us.core.id)!;
   const gBefore = r.internal.G;
-  const e0 = leadDays(k, r.core.id).est;
+  const e0 = leadDays(k, r.core.id)!.est;
   r.npc!.d += 30; // the lab's true lag grows by 30 days (its models are unchanged here, so the true lead read is unchanged); the reported lag stays
-  const e1 = leadDays(k, r.core.id).est;
+  const e1 = leadDays(k, r.core.id)!.est;
   check(r.internal.G === gBefore && e1 === e0 - 30, "(d) the estimate swaps the lab's side for its reported lag", `${e0} -> ${e1} d`);
+}
+
+// (e) no estimate without a public model on both sides (a lead compares public models): a lab with none, and every lab while
+// the player has none, gives undefined, and the lead lists skip it.
+{
+  const k = clone(s);
+  const r = k.rivals.find((x) => x.core.id === us.core.id)!;
+  r.publicModel = undefined;
+  check(leadDays(k, r.core.id) === undefined && !knownLeads(k).some((l) => l.lab.core.id === r.core.id) && !leadLanes(k).some((l) => l.id === r.core.id), '(e) a lab with no public model has no lead estimate and no lane');
+  const p = clone(s);
+  for (const d of p.player.deployments) d.status = 'withdrawn';
+  check([...activeRivals(p), p.china.lab].every((x) => leadDays(p, x.core.id) === undefined) && knownLeads(p).length === 0, '(e) with no public model of your own, no lab has an estimate', `${p.player.deployments.length} products withdrawn`);
 }
 
 finish('npcPublic');

@@ -74,8 +74,8 @@ const step = (s: GameStateV2, days: number) => { for (let i = 0; i < days; i++) 
   for (const n of ['day0.json', 'start-breakaway-day400.json']) {
     const s = load(n);
     s.public = { concern: 80, approval: 0 };
-    const att = attention(s, 'player');
     s.time.day++;
+    const att = attention(s, 'player'); // read on the day stepPublic reads it (the market mix it uses is the day's)
     stepPublic(s, makeCtx(s));
     const k = 1 - Math.pow(0.5, 1 / PUBLIC.approvalHalfLifeDays);
     const want = -PUBLIC.concernToApproval * (s.public.concern - 50) * att * k;

@@ -8,7 +8,6 @@ import { sightLimitPoint } from '../safety/sightLimit';
 import { levelOfOom, oomOfLevel } from '../safety/oversight';
 import { strengthBelieved } from '../safety/techniques';
 import { planRun, type LaunchRunParams } from '../models/runs';
-import { leadDays } from '../actors/intel';
 import type { DecisionSnapshot, GameStateV2, HiddenWorld, SignalId, TraitId } from '../types';
 
 export { production, responseCurves, RESPONSE_SCALES } from '../production/readout';
@@ -33,7 +32,7 @@ export type { NodeStatus } from '../models/tree';
 export { benchName, benchGen, measuredSd } from '../models/benchmarks';
 export { evalDaysFor, evalDaysEstimate, evalCost, evalDepthView, evalMeasureView, evalPolicyView, evalQueueView, gateDepth, policyDepth } from '../models/evals';
 export type { EvalCost, EvalDepthRow, EvalMeasureRow, EvalTaskView } from '../models/evals';
-export { deployGate, CHANNEL_VARIANTS, distillationAccess, kycDemandFactor, KYC_REFUSE } from '../models/deployments';
+export { deployGate, distillationAccess, kycDemandFactor, KYC_REFUSE } from '../models/deployments';
 export { bestMeasuredL, bestMeasuredVersion, internalVersion, measuredDomainOf, measuredLOf, versionById } from '../models/labs';
 export { MILESTONE_NAMES } from '../models/capability';
 export { baseLabel, namingChoice } from '../models/naming';
@@ -45,7 +44,8 @@ export { labHeads, marketWage, offerOf, openPositions, outsideHeads, weeklyHires
 export { RUN_PARAM_DEFAULTS, baseFromParams, postFromParams } from '../models/actions';
 export { AGAINST, FOLDED_METHODS, METHOD_BY_ID, METHODS, againstOptions, defaultMethods, methodPolicyOn, ownedMethods } from '../safety/methods';
 export { plannedSightLimit, sightGrid, sightLimit } from '../safety/sightLimit';
-export { leadDays, riskLevers, riskSources, RISK_LEVERS } from '../actors/intel';
+export { knownLeads, leadDays, riskLevers, riskSources, RISK_LEVERS } from '../actors/intel';
+export type { Lead } from '../actors/intel';
 export { raiseCeiling } from '../finance/equity';
 // WS2 safety-panel selectors (beliefs, posteriors, incidents as the player sees them). `safetyTruth` is END SCREEN ONLY.
 export { beliefView, findingRows, incidentRows, lineBadges, lineRows, riskFamilies, safetyTruth, safetyUtilisation, safetyView, techniqueRows, traitGraph, uModeCards, validationPanel } from '../safety/view';
@@ -72,7 +72,7 @@ export { automationShare, firmAdoption, remoteWorkAutomation, unemploymentChange
 export { sectorsView } from '../worldfx/sectorView';
 export type { RegionWorkRead, SectorProviderRead, SectorRead } from '../worldfx/sectorView';
 export { causeStrip } from './causes';
-export { activeRivals } from '../models/labs';
+export { activeRivals, hasPublicModel } from '../models/labs';
 export { dateOf, decimalYear, fmtDate, fmtMonth } from './time';
 
 /** Measured general level of the internal-agent version (what the player sees in the top strip). */
@@ -94,14 +94,10 @@ export function selectHidden(s: GameStateV2): HiddenWorld {
 /** Snapshot stored with each decision for the end-screen causal replay (§5.4). Mixes truth: engine use only. */
 export function decisionSnapshot(s: GameStateV2): DecisionSnapshot {
   const v = internalVersion(s);
-  const rivals = s.rivals.filter((r) => r.core.status === 'active' && r.publicModel); // F7: a lead is read on public models
-  const leadRival = rivals.length ? Math.min(...rivals.map((r) => leadDays(s, r.core.id).est)) : 0;
   return {
     L: v?.evals.measuredL ?? bestLg(s, PLAYER_ID),
     U: sightLimitPoint(s),
     cash: s.player.finance.cash,
-    leadRival,
-    leadChina: leadDays(s, 'china').est,
     misTrue: v ? misalignment(v.traitsTrue, v.uModes) : 0,
   };
 }
@@ -149,10 +145,10 @@ export { WSL_TARGET_RANGE } from '../security/security';
 // R6 products: readouts, live-edit previews and package helpers (visible data: measured levels, revenue).
 export { productReadouts, previewDeployments, featureView, toolRivalsView, CONVERGED, marketBase } from '../worldfx/productView';
 // MK-12: the Products screen's cards, totals strip and edit previews (market redesign).
-export { productCardView, productCards, productsStrip, editDelta, lineupSwapOptions, lineupAddOptions, lineupRemovePreview, stancePreview, addableModels, toolsOn, moneyOf, workDoneOf, BUYER_GROUPS, SELLS_NOTHING } from '../worldfx/marketView';
-export type { ProductCard, ProductsStrip, EditDelta, LineupOption, LineupCardRow, MarketNumbers, MoneyLine, TurnedAwayView, TurnedAwayTo, ToolsView, ToolOnProduct, CertView, BuyerGroupsView } from '../worldfx/marketView';
-export { revenueTrend, customerDrift, limitReason, launchReady, winBack } from '../worldfx/productBoard';
-export type { RevenueTrend, DriftDir, LaunchReady, WinBack } from '../worldfx/productBoard';
+export { productCardView, productCards, productsStrip, editDelta, lineupSwapOptions, lineupAddOptions, lineupRemovePreview, toolAddOptions, toolRemovePreview, stancePreview, addableModels, toolsOn, moneyOf, workDoneOf, BUYER_GROUPS, SELLS_NOTHING } from '../worldfx/marketView';
+export type { ProductCard, ProductsStrip, EditDelta, LineupOption, ToolOption, LineupCardRow, MarketNumbers, MoneyLine, TurnedAwayView, TurnedAwayTo, ToolsView, ToolOnProduct, CertView, BuyerGroupsView } from '../worldfx/marketView';
+export { customerDrift, limitReason, launchReady, winBack } from '../worldfx/productBoard';
+export type { DriftDir, LaunchReady, WinBack } from '../worldfx/productBoard';
 export { hubVerdicts, leadLanes, LIKELY_Z } from './hubView';
 export type { HubBox, HubId, HubTone, LeadLane } from './hubView';
 export { freeTierVersion, lineupVersions, studentToHold, tokEff, useHourCost } from '../worldfx/serving';

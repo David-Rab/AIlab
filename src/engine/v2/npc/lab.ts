@@ -173,12 +173,24 @@ export function postureOfKind(kind: NpcKindId, base: SafetyPosture = KIND_POSTUR
 /** Start finance by archetype (cash; revenue, valuation and raised when the cast has none): actors/rivals.ts FIN. */
 type Fin = { cash: number; revenueRun: number; valuation: number; raised: number };
 
-/** Lag (days) of a cast entry at the start: 30.4 × (its public lag − the leader's), the leader 0 (N2b-1: the simplest rule;
- *  it replaces spec §16 R5's conversion). The upstart has no public model: its [D] band (publicLagBandMonths). */
-export function startLagDays(e: NpcCastEntry): number {
-  const leader = REALISTIC_CAST.find((x) => x.kind === 'leader')?.start.publicLagMonths ?? 0;
-  const m = e.start.publicLagMonths ?? e.start.publicLagBandMonths ?? 0;
-  return e.kind === 'leader' ? 0 : DAYS_PER_MONTH * Math.max(0, m - leader);
+/** The realistic cast's entry for a kind (every kind in it is always present). */
+function realisticEntry(kind: NpcKindId): NpcCastEntry {
+  const e = REALISTIC_CAST.find((x) => x.kind === kind);
+  if (!e) throw new Error(`the realistic cast has no ${kind} lab`);
+  return e;
+}
+
+/** Lag (days) of a cast entry at the start, the leader 0. A lab with a measured public lag has 30.4 days a month of (its lag - the
+ *  leader's). A lab with none (the upstart: no public model) has the lag its compute implies, the rule npcTarget uses for a shortfall:
+ *  its start compute's shortfall against the leader's, in OOM (0 if it has as much), divided by `slopePerDay` (the reference's
+ *  OOM a day). An explicit `startLagMonths` (a lab the player set up) is that many months. */
+export function startLagDays(e: NpcCastEntry, slopePerDay: number): number {
+  if (e.kind === 'leader') return 0;
+  const { publicLagMonths: pub, startLagMonths: set } = e.start;
+  if (pub !== null) return DAYS_PER_MONTH * Math.max(0, pub - (realisticEntry('leader').start.publicLagMonths ?? 0));
+  if (set !== undefined) return DAYS_PER_MONTH * set;
+  const leaderC = realisticEntry('leader').start.computeH100e;
+  return Math.max(0, Math.log10(leaderC / e.start.computeH100e)) / slopePerDay;
 }
 
 /** Build an NPC lab from a cast entry at day 0. `i`/`n`: its place among the NPC labs (release days staggered evenly over
@@ -191,9 +203,9 @@ export function initialNpcLab(s: Pick<GameStateV2, 'setup' | 'hidden' | 'time'>,
   const china = kind === 'china';
   const id: LabId = china ? 'china' : e.id;
   const posture = china ? h.chinaPosture : postureOfKind(kind, undefined, k);
-  const d0 = startLagDays(e);
-  const trainDays = npcTrainDays(s);
   const yr0 = decimalYear({ time: { day: 0, startDate: s.time.startDate } } as GameStateV2);
+  const d0 = startLagDays(e, refSlopePerDay(s, yr0));
+  const trainDays = npcTrainDays(s);
   const phase = 1 + Math.floor((RELEASE_CADENCE_DAYS * i) / Math.max(1, n));
   const npc: NpcLabState = { kind, family: e.family, d: d0, d0, c0: C0, phase, rel: 1, ...(p ? { pers: p } : {}), ...(e.owner ? { owner: e.owner } : {}), ...(e.backers ? { backers: { ...e.backers } } : {}), dStar: d0, short: 0, slope: refSlopePerDay(s, yr0), hist: [], m: 0, p: 0 };
   const blank = (mid: string, name: string, day: number, isPublic: boolean): SimpleModel => ({
@@ -261,7 +273,7 @@ export function castOf(setup: Pick<SetupV2, 'cast' | 'labKind' | 'custom'>): Cas
   const out: CastLab[] = [];
   for (const c of setup.cast) {
     if (c.kind === 'china' || c.kind === replaces) continue;
-    const base = REALISTIC_CAST.find((x) => x.kind === c.kind)!;
+    const base = realisticEntry(c.kind);
     const nth = (seen[c.kind] = (seen[c.kind] ?? 0) + 1);
     const m = Math.max(0, Math.min(36, c.lagMonths));
     const sfx = nth > 1 ? ' ' + (ROMAN[nth] ?? String(nth)) : '';
@@ -270,7 +282,7 @@ export function castOf(setup: Pick<SetupV2, 'cast' | 'labKind' | 'custom'>): Cas
     const backers = c.backers ?? base.backers;
     const e: NpcCastEntry = {
       ...base, id: nth > 1 ? base.id + nth : base.id, name: base.name + sfx, family: base.family + sfx,
-      start: { ...base.start, ...(base.start.publicLagMonths === null ? { publicLagBandMonths: m } : { publicLagMonths: m }) },
+      start: { ...base.start, ...(base.start.publicLagMonths === null ? { startLagMonths: m } : { publicLagMonths: m }) },
       owner, backers: backers && Object.keys(backers).length ? { ...backers } : undefined,
     };
     // An owner pays the bills (funding follows it); a lab with its own ties and no owner raises its own money.
@@ -280,7 +292,7 @@ export function castOf(setup: Pick<SetupV2, 'cast' | 'labKind' | 'custom'>): Cas
   }
   return out;
 }
-export const chinaCast = () => REALISTIC_CAST.find((e) => e.kind === 'china')!;
+export const chinaCast = () => realisticEntry('china');
 
 /** Split of a non-player lab's compute: the shares track shareRef(t), keeping the lab's own safety share (set from its posture). */
 export function labReferenceSplit(s: GameStateV2, r: RivalLab): void {

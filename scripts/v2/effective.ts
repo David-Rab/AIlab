@@ -207,7 +207,7 @@ for (const world of ['tl-fast', 'tl-central', 'tl-slow'] as const) {
   const scL = domainsOf(w, w.v3.gSC);
   const ok = mk.every(([d, m]) => m.median < m.best && m.test.length > 0 && V0.domains[d] < m.median) && near(skillMarks(w, 'CODE').best, 10, 1e-9) && near(scL.CODE, 10, 1e-9);
   check(ok, `${world}: skill-bar marks on the job scale (V0 below the median expert in every skill; SC model at the coding best human)`,
-    mk.map(([d, m]) => `${d} ${m.median.toFixed(2)}/${m.best.toFixed(2)} (SC ${scL[d].toFixed(1)})${m.standIn ? '*' : ''}`).join(' '));
+    mk.map(([d, m]) => `${d} ${m.median.toFixed(2)}/${m.best.toFixed(2)} (SC ${scL[d].toFixed(1)})`).join(' '));
 }
 
 }
