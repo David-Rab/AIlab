@@ -65,7 +65,7 @@ export interface ConsumerRegionRead {
   /** Weekly users and subscribers, all providers; paid share = subscribers ÷ users; the going (users' share-weighted)
    *  subscription price ($/month, plans at or below the willingness to pay) and consumer spend ($B/yr). */
   users: number; subs: number; paidShare: number; going: number; spend: number;
-  /** The player's users (its customer stock), its paid share (stock) and that share's target; 0 without a Chat product. */
+  /** The player's users (its user stock), its paid share (stock) and that share's target; 0 without a Chat product. */
   playerUsers: number; playerPaid: number; playerPaidTarget: number;
 }
 /** A2b: consumer chat by region (US and ROW; CN is served at home), and the world totals. Messages per day and their

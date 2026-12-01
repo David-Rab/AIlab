@@ -2342,11 +2342,11 @@ export interface WorldFxState {
   robotUS: number;
   /** Headline id → last day fired. */
   hl: Record<string, Day>;
-  /** Customer stocks (model v3 V4.2): per region and segment (a sector's buyer market, worldfx/mix.ts marketSeg
-   *  `<sector>:<market>`, or 'consumer'), each provider's share of the customers (provider keys as in the world mix: 'player', 'player:open', rival ids, 'china'). They move toward the
-   *  market's logit shares at the segment's speed (CUSTOMER_TAU). Empty until the first revenue tick. */
-  cust: Record<RegionId, Record<string, Record<string, number>>>;
-  /** MARKET-V4 B4: per sector, closed seller (provider keys as in `cust`) and tier (worldfx/mix.ts tier keys: a model's
+  /** Chat's user stock (model v3 V4.2, MARKET-V4 B5): per region each app's share of the weekly users (provider keys as in
+   *  the world mix: 'player', 'player:open', rival ids, 'china'), moving toward the users' choice at CHAT_USER_TAU. Empty
+   *  until the start state sets it (worldfx/mix.ts initChatShare). */
+  chatShare: Record<RegionId, Record<string, number>>;
+  /** MARKET-V4 B4: per sector, closed seller (provider keys as in `chatShare`) and tier (worldfx/mix.ts tier keys: a model's
    *  version id; the player's `<product id>|<version id>`), the going rate it lists at ($ per work-hour, before the floor,
    *  the cap and the stance), a stock moving toward the day's target (worldfx/prices.ts) with PRICE_TAU. Absent (a new
    *  model or seller): the target. */
@@ -2362,20 +2362,21 @@ export interface WorldFxState {
 /** A sector's buyer markets (MARKET-V4 V3): small firms buy API, large organisations Enterprise, vetted buyers Vetted. */
 export type BuyerGroupId = 'small' | 'large' | 'vetted';
 
-/** A buyer market's AI work by level (design/MARKET-V4.md "Demand", worldfx/adoption.ts): groups of levels (OOM against the
- *  sector's median professional) sharing one adoption. Group j holds the levels (top[j − 1], top[j]] (the first from −∞)
- *  and a[j] the share of their cognitive work AI does; above the last top none is done. phys: the share of the market's
- *  physical (robot-bound) work AI does. */
-export interface Cohorts { top: number[]; a: number[]; phys: number }
+/** One seller's AI work in a buyer market (design/MARKET-V4.md "Demand", worldfx/adoption.ts): its tiers its buyers buy as
+ *  steps up the levels (OOM against the sector's median professional), cheapest first. Step e is the tier keyed k[e]
+ *  (worldfx/mix.ts tier keys: a model's version id; the player's `<product id>|<version id>`) at level L[e]; it serves the
+ *  levels (L[e − 1], L[e]] (the first from −∞) and does w[e] work-hours a year there. */
+export interface SellerWork { k: string[]; L: number[]; w: number[] }
 
 export interface SectorState {
-  /** F coverage of the sector's work on the market's mix (PHYS robot-bound), K the share-weighted cost gate, R friction;
-   *  A the share of the sector's work-hours AI does (AI work-hours ÷ E0·2000) and A* its target: the sums over the sector's
-   *  buyer markets weighted by their sizes (data/v2/market.ts buyerGroups), A from their groups (worldfx/adoption.ts). */
+  /** F coverage of the sector's work on the market's mix (PHYS robot-bound), K the cost gate of its AI work, R friction;
+   *  A the share of the sector's work-hours AI does (Σ of its markets' stores ÷ E0·2000) and A* its target (the markets'
+   *  targets weighted by their sizes, data/v2/market.ts buyerGroups). */
   F: number; K: number; R: number; Astar: number; A: number;
-  /** Each buyer market's AI work by level (MARKET-V4 "each market keeps its own work"): its groups, moving toward the
-   *  market's targets level by level (worldfx/sectors.ts); a market with no entry does no AI work. */
-  cohorts: Partial<Record<BuyerGroupId, Cohorts>>;
+  /** The store (MARKET-V4 "Demand"): per buyer market and seller (provider key) the AI work-hours a year each of its tiers
+   *  does there, moving toward the day's target at one speed (TAU_WORK; worldfx/adoption.ts). A market or seller with no
+   *  entry does no AI work. */
+  work: Partial<Record<BuyerGroupId, Record<string, SellerWork>>>;
   /** Share of the sector's workers who use AI at work (weekly; a Bass stock, A2a). Person-hours of use P = W·h·E0·2000. */
   W: number;
   E: number; E0: number; hireRate: number; binding: 'capability' | 'cost' | 'friction' | 'diffusion';

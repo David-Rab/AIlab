@@ -5,42 +5,46 @@
 // product cut by the same fraction); and a change to one product never moves another market's work-hours (the same save:
 // a better Enterprise model took work-hours from API, whose small-firm buyers cannot buy Enterprise). It does not guard
 // any fitted number.
-// And each market's AI work adopts level by level (MARKET-V4 "Demand", task L): a model that reaches harder work
-// adds hours there only as buyers adopt it, and never moves the hours on the levels the market already does (the paper
-// test C:/tmp/ladder/paper.mjs: one stock spread over every level the lineup covers lost $1.6B/yr the next day when compute
-// was short and jumped overnight otherwise).
+// And the store (MARKET-V4 "Demand", task S: one store per market × seller × tier, moving toward its daily target at one
+// speed, the lab routing its own work when its lineup changes): a model that reaches harder work adds hours there only as
+// buyers adopt it and never moves the hours its old models do; a removed model's work moves at once to the tier now serving
+// its levels; a rival's release or a better model moves work gradually; and the market's AI work stays within the work
+// there is while buyers move (the paper check C:/tmp/store/paper.mjs, ported).
 // Cases (no played game): Q1 the queue itself on constructed segments of the day-622 shape (cheap high-margin models, Chat,
-// free users, and a big low-margin main model added at any size, on any pool); Q2–Q4 the day-400 fixture with the
+// free users, and a big low-margin main model added at any size, on any pool); Q2–Q8 the day-400 fixture with the
 // player's serving pool cut to a fraction of its buyers' need (a compute-short seller), edited by hand and read the next
-// day (previewDeployments with years 0, worldMix: what the next tick computes); Q4's following days are the tick's own
-// adoption step (adoption.ts stepCohorts) on one market, against adoptStep's path (a paper calculation).
-// Cost: no sim; one fixture read, a handful of worldMix / revenueReadout calls and 240 adoption steps of one market,
-// about 3 CPU-s. Tier: quick (and full).
+// day (previewDeployments with years 0, worldMix: what the next tick computes); the following days are the store's own step
+// (one advanceStocks, then movedStores with the targets held, closed form), against the paper path T × (1 − (1 − k)^d).
+// Cost: no sim; one fixture read and about 40 worldMix / revenueReadout calls, about 6 CPU-s. Tier: quick (and full).
 //   Q1  the queue: rank order (no item gets compute while a higher-earning one is short; free users last), and adding the
 //       big model's buyers to the day-622 shape never lowers the earnings at any size of it or of the pool
 //   Q2  compute-short (day 400): adding a big low-margin model to Enterprise's lineup, or swapping in a better main model at
 //       the same cost, never lowers the next-day earnings of the products' compute
 //   Q3  a better Enterprise model leaves the small firms' market (API's buyers) unchanged: the player's and every seller's
-//       work-hours there, in every sector and region
-//   Q4  adding a model that reaches above every seller's (the market frontier), settled and mid-adoption: the next day every
-//       market's AI work-hours and the hours on each of the seller's old models are unchanged, and none is on the new
-//       levels; over the following days the new levels' work grows from zero at the adoption speed (adoptStep from 0 toward
-//       their target)
+//       work-hours and targets there, in every sector and region (Enterprise's own targets rise)
+//   Q4  adding a model that reaches above every seller's, settled and mid-adoption: the next day every market's AI
+//       work-hours and the hours on each of the seller's old models are unchanged, and none is on the new model; over the
+//       following days its work grows from zero at the store's speed
+//   Q5  a rival's release takes the player's work gradually (none the next day)
+//   Q6  removing a model moves its work at once to the tier now serving its levels, none lost
+//   Q7  in a switch (the rival's release), Σ W ≤ the work there is and never above the larger of its old sum and Σ T
+//   Q8  a better main model's gain is gradual (no overnight jump)
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DOMAIN_IDS } from '../../src/data/v2/calibration';
 import { REGIONS, SECTORS } from '../../src/data/v2/sectors';
 import { deserialize } from '../../src/engine/v2/core/save';
 import { flopPerToken } from '../../src/engine/v2/departments/workfit';
-import { BUYER_GROUP_IDS, worldMix } from '../../src/engine/v2/worldfx/mix';
+import { BUYER_GROUP_IDS, advanceStocks, movedStores, worldMix, type MarketMix } from '../../src/engine/v2/worldfx/mix';
 import { previewDeployments, hypothetical, marketBase } from '../../src/engine/v2/worldfx/productView';
 import { revenueReadout, serveQueue, servingPool, type QueueItem } from '../../src/engine/v2/worldfx/revenue';
-import type { Deployment, GameStateV2, ModelVersion } from '../../src/engine/v2/types';
+import type { Deployment, GameStateV2, ModelVersion, SectorId } from '../../src/engine/v2/types';
 import { REGION_SCALE } from '../../src/data/v2/sectors';
-import { adoptStep, bassOf, cohortPieces, stepCohorts } from '../../src/engine/v2/worldfx/adoption';
+import { WORK_STEP } from '../../src/engine/v2/worldfx/adoption';
+import { levelMass } from '../../src/engine/v2/worldfx/levels';
 import { scaleAiWork, settleAiWork } from '../../src/engine/v2/worldfx/sectors';
-import { worldTechEffects } from '../../src/engine/v2/worldfx/techEffects';
-import { adoptionRoom } from '../../src/engine/v2/worldfx/use';
+import { setNpcModel } from '../../src/engine/v2/npc/lab';
+import { adoptionRoom, humanHoursOf } from '../../src/engine/v2/worldfx/use';
 import { FIXTURE_DIR, check, finish } from './lib';
 
 const f2 = (x: number) => x.toFixed(2);
@@ -128,7 +132,9 @@ const edit = (c: Partial<Deployment>) => s.player.deployments.map((d) => (d.id =
     `revenue $${f4(swap.totalBefore)}B → $${f4(swap.totalAfter)}B a year`);
 }
 {
-  // Q3: the small firms' market reads nothing of Enterprise (each market keeps its own work).
+  // Q3: the small firms' market reads nothing of Enterprise (each market keeps its own work). Since the store (task S) a
+  // better model moves no work overnight (its buyers move toward it at TAU_WORK), so the edit shows in Enterprise's targets:
+  // they rise, while every seller's work-hours and targets in the small firms' market stay.
   const m0 = worldMix(s);
   const m1 = worldMix(hypothetical(s, edit({ versionId: better })));
   const pi = m0.providers.findIndex((p) => p.key === 'player');
@@ -136,6 +142,7 @@ const edit = (c: Partial<Deployment>) => s.player.deployments.map((d) => (d.id =
   let moved = 0;
   let large = 0;
   let small = 0;
+  const near = (x: number, y: number | undefined) => Math.abs(x - (y ?? NaN)) <= 1e-9 * Math.max(1, Math.abs(x));
   for (const r of REGIONS) for (const def of SECTORS) {
     const a = m0.sec[r][def.id].mk;
     const b = m1.sec[r][def.id].mk;
@@ -143,40 +150,66 @@ const edit = (c: Partial<Deployment>) => s.player.deployments.map((d) => (d.id =
       cells++;
       small += a.small.work[pi];
       a.small.work.forEach((x, i) => {
-        if (Math.abs(x - (b.small?.work[i] ?? NaN)) > 1e-9 * Math.max(1, x)) moved++;
+        if (!near(x, b.small?.work[i]) || !near(a.small!.term[i], b.small?.term[i])) moved++;
       });
     }
-    for (const g of BUYER_GROUP_IDS) if (g === 'large') large += (b[g]?.work[pi] ?? 0) - (a[g]?.work[pi] ?? 0);
+    if (a.large && b.large) large += (b.large.term[pi] - a.large.term[pi]) * a.large.w * m0.sec[r][def.id].H0;
   }
   check(cells > 0 && small > 0 && moved === 0 && large > 0,
-    'Q3 a better Enterprise model (+0.3 OOM, same cost) leaves the small firms\' market unchanged: every seller\'s work-hours there, in every sector and region, the next day',
-    `${cells} small-firm markets, API's work ${(small / 1e9).toFixed(2)}B work-hours a year; ${moved} seller-markets moved; Enterprise's large-firm work +${(large / 1e9).toFixed(2)}B`);
+    "Q3 a better Enterprise model (+0.3 OOM, same cost) leaves the small firms' market unchanged: every seller's work-hours and targets there, in every sector and region, the next day",
+    `${cells} small-firm markets, API's work ${(small / 1e9).toFixed(2)}B work-hours a year; ${moved} seller-markets moved; Enterprise's large-firm target +${(large / 1e9).toFixed(2)}B work-hours a year`);
+}
+
+// ───────────────────────── Q4–Q8 the store (task S) ─────────────────────────
+// The base: the compute-short day-400 state with every market's store at its targets (settled) or at half of them
+// (mid-adoption). "After d days" with the targets held is the tick's own step applied d times, in closed form: movedStores
+// with the fraction 1 − (1 − k)^d (k = WORK_STEP), exact for one linear speed.
+const after = (d: number) => 1 - Math.pow(1 - WORK_STEP, d);
+const tot = (w: readonly number[]) => w.reduce((u, v) => u + v, 0);
+/** A copy of `s0` with every market's store at k × its targets on the market `m0`. */
+function storesAt(s0: GameStateV2, k: number): GameStateV2 {
+  const x = structuredClone(s0);
+  settleAiWork(x, worldMix(x));
+  if (k < 1) for (const r of REGIONS) for (const def of SECTORS) scaleAiWork(x.world.sectors[r][def.id], k);
+  return x;
+}
+/** The player's AI work-hours in every market of a sector × region (Σ over the markets) on the mix `m`, and over all cells. */
+const playerWork = (m: ReturnType<typeof worldMix>, pi: number) => {
+  let h = 0;
+  for (const r of REGIONS) for (const def of SECTORS) h += m.sec[r][def.id].work[pi] ?? 0;
+  return h;
+};
+/** Provider i's work-hours by tier key in one market of a sector (`sid`) on the mix `m`. */
+function byKey(m: ReturnType<typeof worldMix>, sid: SectorId, x: MarketMix, i: number): Map<string, number> {
+  const keys = m.going[sid].key[i];
+  return new Map(x.tierWork[i].map((w, k) => [keys[k], w]));
+}
+/** Every market's store moved `d` days toward the targets of `m` (held), as a state the mix reads. */
+function stepped(s0: GameStateV2, m: ReturnType<typeof worldMix>, d: number): GameStateV2 {
+  const x = structuredClone(s0);
+  const work = movedStores(m, undefined, after(d));
+  for (const r of REGIONS) for (const def of SECTORS) x.world.sectors[r][def.id].work = work[r][def.id];
+  return x;
 }
 
 {
-  // Q4: each level adopts on its own. A copy of Enterprise's main model 1.5 OOM better at 8× the serving FLOP reaches above
-  // every seller in US Software's large-firm market (the market frontier rises); the base is the fixture's market with every
-  // market's AI work at its targets level by level (settled) or at half of them (mid-adoption).
+  // Q4: a copy of Enterprise's main model 1.5 OOM better at 8× the serving FLOP reaches above every seller in US Software's
+  // large-firm market; it is added to Enterprise's lineup.
   const sq = structuredClone(s);
   const top = model(sq, 'VTOP', 1.5, 8);
-  const m0 = worldMix(sq);
-  const pi = m0.providers.findIndex((p) => p.key === 'player');
   const lineup = ent.lineup ?? [];
   for (const [tag, k] of [['settled', 1], ['mid-adoption', 0.5]] as const) {
-    const s0 = structuredClone(sq);
-    for (const r of REGIONS) for (const def of SECTORS) {
-      settleAiWork(s0.world.sectors[r][def.id], r, m0.sec[r][def.id]);
-      if (k < 1) scaleAiWork(def, r, s0.world.sectors[r][def.id], k);
-    }
+    const s0 = storesAt(sq, k);
     const s1 = hypothetical(s0, s0.player.deployments.map((d) => (d.id === ent.id ? { ...d, lineup: [...lineup, top] } : d)));
     const a = worldMix(s0);
     const b = worldMix(s1);
+    const pi = a.providers.findIndex((p) => p.key === 'player');
     // The next day: every market's AI work-hours, and the hours on each of Enterprise's old models in its markets.
     let markets = 0;
     let moved = 0;
     let oldMoved = 0;
     let oldH = 0;
-    const tot = (w: readonly number[]) => w.reduce((u, v) => u + v, 0);
+    let newH = 0;
     for (const r of REGIONS) for (const def of SECTORS) for (const g of BUYER_GROUP_IDS) {
       const x = a.sec[r][def.id].mk[g];
       const y = b.sec[r][def.id].mk[g];
@@ -184,45 +217,132 @@ const edit = (c: Partial<Deployment>) => s.player.deployments.map((d) => (d.id =
       markets++;
       if (Math.abs(tot(y.work) - tot(x.work)) > 1e-9 * Math.max(1, tot(x.work))) moved++;
       if (x.dep !== ent.id) continue;
-      x.depTierW.forEach((w, j) => {
-        oldH += x.work[pi] * w;
-        if (Math.abs(y.work[pi] * y.depTierW[j] - x.work[pi] * w) > 1e-9 * Math.max(1, x.work[pi])) oldMoved++;
-      });
-    }
-    // The following days in US Software's large-firm market: the tick's own step, read on the levels above the old frontier
-    // (one band: the new model alone reaches them), against adoptStep's path from 0 toward that band's target.
-    const st = s1.world.sectors.US.SOFT;
-    const x = b.sec.US.SOFT.mk.large!;
-    const oldF = a.sec.US.SOFT.mk.large!.lv.top.at(-1)!;
-    const lv = x.lv;
-    const room = adoptionRoom(st.R, REGION_SCALE.US.adopt);
-    const { p, q } = bassOf(worldTechEffects(s1), SECTORS.find((d) => d.id === 'SOFT')!, 'US', st, x);
-    const star = room * lv.cover[lv.cover.length - 1];
-    let co = st.cohorts.large;
-    let paper = 0;
-    let worst = 0;
-    let neverFalls = true;
-    let prev = -1;
-    const at: number[] = [];
-    for (let d = 0; d <= 120; d++) {
-      let w = 0;
-      let mass = 0;
-      for (const pc of cohortPieces(co, lv, room)) if (pc.lo >= oldF) {
-        w += pc.a * pc.mass;
-        mass += pc.mass;
+      const yk = byKey(b, def.id, y, pi);
+      for (const [key, w] of byKey(a, def.id, x, pi)) {
+        oldH += w;
+        if (Math.abs((yk.get(key) ?? NaN) - w) > 1e-9 * Math.max(1, w)) oldMoved++;
       }
-      const aNew = mass > 0 ? w / mass : NaN;
-      worst = Math.max(worst, Math.abs(aNew - paper));
-      if (d > 0 && !(aNew >= prev)) neverFalls = false;
-      prev = aNew;
-      if (d === 1 || d === 30 || d === 120) at.push(aNew / star);
-      co = stepCohorts(co, lv, room, p, q, 1 / 365);
-      paper = adoptStep(paper, star, p, q, 1 / 365);
+      newH += yk.get(`${ent.id}|${top}`) ?? NaN;
     }
-    check(markets > 0 && moved === 0 && oldH > 0 && oldMoved === 0 && lv.top.at(-1)! > oldF && star > 0 && worst < 1e-12 && neverFalls && at[0] > 0,
-      `Q4 ${tag} (day 400): a model reaching above every seller leaves every market's AI work-hours and the hours on the seller's old models unchanged the next day; the new levels' work grows from zero at the adoption speed (adoptStep from 0 toward their target)`,
-      `${markets} markets, ${moved} moved; Enterprise's old models ${(oldH / 1e9).toFixed(3)}B work-hours, ${oldMoved} moved; frontier ${oldF.toFixed(2)} → ${lv.top.at(-1)!.toFixed(2)} OOM; new levels at ${at.map((v) => `${(v * 100).toFixed(1)}%`).join(' / ')} of their target after 1 / 30 / 120 days (paper path within ${worst.toExponential(1)})`);
+    // The following days in US Software's large-firm market: the new model's work after one tick of the store
+    // (advanceStocks), and after 30 / 120 days, against the paper path T × (1 − (1 − k)^d) from 0 toward its target.
+    const x = b.sec.US.SOFT.mk.large!;
+    const kTop = b.going.SOFT.key[pi].indexOf(`${ent.id}|${top}`);
+    const T = x.target[pi] * x.perShare[pi][kTop];
+    const s2 = structuredClone(s1);
+    advanceStocks(s2, b, 1 / 365);
+    const day1 = worldMix(s2).sec.US.SOFT.mk.large!.tierWork[pi][kTop];
+    const at = [1, 30, 120].map((d) => worldMix(stepped(s1, b, d)).sec.US.SOFT.mk.large!.tierWork[pi][kTop]);
+    const paper = [1, 30, 120].map((d) => T * after(d));
+    const worst = Math.max(...at.map((v, i) => Math.abs(v - paper[i]) / Math.max(1e-9, paper[i])), Math.abs(day1 - paper[0]) / Math.max(1e-9, paper[0]));
+    check(markets > 0 && moved === 0 && oldH > 0 && oldMoved === 0 && newH === 0 && T > 0 && worst < 1e-9 && at[0] < at[1] && at[1] < at[2] && at[2] < T,
+      `Q4 ${tag} (day 400): a model reaching above every seller leaves every market's AI work-hours and the hours on the seller's old models unchanged the next day; the new model's work grows from zero at the store's speed (T × (1 − (1 − k)^d))`,
+      `${markets} markets, ${moved} moved; Enterprise's old models ${(oldH / 1e9).toFixed(3)}B work-hours, ${oldMoved} moved; the new model's work at ${at.map((v) => `${((v / T) * 100).toFixed(1)}%`).join(' / ')} of its target after 1 / 30 / 120 days (paper path within ${worst.toExponential(1)})`);
   }
+}
+
+{
+  // Q5 + Q7: a rival's release (its public model replaced by one 0.6 OOM better, a new model id) on the settled base. The
+  // next day nobody's work moves (the rival routes its old model's work onto the new one); over the following year the
+  // player's work falls toward its lower target, gradually. And in every market, at every day, the AI work stays within the
+  // work there is: Σ W ≤ the market's work-hours × room on the levels some seller can do (the gate ≤ 1), and never above the
+  // larger of its sum at the switch and the targets' sum (one linear speed: no double counting while buyers move).
+  const s0 = storesAt(s, 1);
+  const m0 = worldMix(s0);
+  const pi = m0.providers.findIndex((p) => p.key === 'player');
+  const rel = structuredClone(s0);
+  const lab = rel.rivals.filter((r) => r.core.status === 'active' && r.publicModel).sort((x, y) => y.publicModel!.G - x.publicModel!.G)[0];
+  const nm = structuredClone(lab.publicModel!);
+  nm.id = `${nm.id}-REL`;
+  setNpcModel(rel, nm, nm.G + 0.6);
+  lab.publicModel = nm;
+  const m1 = worldMix(rel);
+  const ri = m1.providers.findIndex((p) => p.key === lab.core.id);
+  const w0 = playerWork(m0, pi);
+  const w1 = playerWork(m1, pi);
+  const rival0 = tot(REGIONS.flatMap((r) => SECTORS.map((def) => m0.sec[r][def.id].work[ri] ?? 0)));
+  const rival1 = tot(REGIONS.flatMap((r) => SECTORS.map((def) => m1.sec[r][def.id].work[ri] ?? 0)));
+  const keep = (d: number) => playerWork(worldMix(stepped(s0, m0, d)), pi);
+  const yr = (d: number) => playerWork(worldMix(stepped(rel, m1, d)), pi);
+  const p30 = yr(30);
+  const p365 = yr(365);
+  check(Math.abs(w1 - w0) <= 1e-9 * w0 && Math.abs(rival1 - rival0) <= 1e-9 * rival0 && p30 < w0 && p365 < p30 && p365 < keep(365) && (w0 - p30) < 0.5 * (w0 - p365),
+    `Q5 (day 400, settled): a rival's release (${lab.core.name}, +0.6 OOM) takes the player's work gradually: none the next day, part within a month, more over the year`,
+    `player's work ${(w0 / 1e9).toFixed(3)}B → next day ${(w1 / 1e9).toFixed(3)}B → day 30 ${(p30 / 1e9).toFixed(3)}B → day 365 ${(p365 / 1e9).toFixed(3)}B (without the release ${(keep(365) / 1e9).toFixed(3)}B); the rival's work next day ${(rival0 / 1e9).toFixed(3)}B → ${(rival1 / 1e9).toFixed(3)}B`);
+  let markets = 0;
+  let over = 0;
+  let worst = 0;
+  const days = [0, 1, 30, 120, 365];
+  const reads = days.map((d) => worldMix(stepped(rel, m1, d)));
+  for (const r of REGIONS) for (const def of SECTORS) for (const g of BUYER_GROUP_IDS) {
+    const x = m1.sec[r][def.id].mk[g];
+    if (!x) continue;
+    const st = rel.world.sectors[r][def.id];
+    const room = adoptionRoom(st.R, REGION_SCALE[r].adopt);
+    const physW = def.tasks.PHYS ?? 0;
+    let topL = -Infinity;
+    for (const stp of x.stairs) if (stp?.length) topL = Math.max(topL, stp[stp.length - 1].L);
+    const there = x.w * humanHoursOf(st) * room * ((1 - physW) * levelMass(-Infinity, topL) + physW);
+    const sumT = tot(x.perShare.map((row, i) => x.target[i] * tot(row)));
+    const cap = Math.max(tot(x.work), sumT);
+    markets++;
+    for (const m of reads) {
+      const W = tot(m.sec[r][def.id].mk[g]!.work);
+      worst = Math.max(worst, there > 0 ? W / there : 0);
+      if (W > there * (1 + 1e-9) || W > cap * (1 + 1e-9) || sumT > there * (1 + 1e-9)) over++;
+    }
+  }
+  check(markets > 0 && over === 0,
+    'Q7 a rival\'s release (day 400, settled): in every market at days 0 / 1 / 30 / 120 / 365, Σ W ≤ the work there is (work-hours × room on the levels some seller can do) and ≤ the larger of Σ W at the switch and Σ T',
+    `${markets} markets × ${days.length} days, ${over} over; the largest Σ W is ${(worst * 100).toFixed(1)}% of the work there is`);
+}
+
+{
+  // Q6: removing a model reroutes its work at once to the seller's tier now serving those levels, none lost or doubled:
+  // Enterprise's cheapest lineup model removed on the settled base, read the next day.
+  const s0 = storesAt(s, 1);
+  const lineup = ent.lineup ?? [];
+  const fpt = (id: string) => flopPerToken(s0, s0.player.models.versions.find((v) => v.id === id)!);
+  const cheapest = [...lineup].sort((x, y) => fpt(x) - fpt(y))[0];
+  const s1 = hypothetical(s0, s0.player.deployments.map((d) => (d.id === ent.id ? { ...d, lineup: lineup.filter((id) => id !== cheapest) } : d)));
+  const a = worldMix(s0);
+  const b = worldMix(s1);
+  const pi = a.providers.findIndex((p) => p.key === 'player');
+  let markets = 0;
+  let bad = 0;
+  let movedH = 0;
+  for (const r of REGIONS) for (const def of SECTORS) {
+    const x = a.sec[r][def.id].mk.large;
+    const y = b.sec[r][def.id].mk.large;
+    if (!x || !y || x.dep !== ent.id) continue;
+    // The removed model's hours before; none after, and the product's hours unchanged.
+    markets++;
+    movedH += byKey(a, def.id, x, pi).get(`${ent.id}|${cheapest}`) ?? 0;
+    if (byKey(b, def.id, y, pi).has(`${ent.id}|${cheapest}`) || Math.abs(y.work[pi] - x.work[pi]) > 1e-9 * Math.max(1, x.work[pi])) bad++;
+  }
+  check(!!cheapest && markets > 0 && bad === 0 && movedH > 0,
+    'Q6 removing a model (Enterprise\'s cheapest, day 400, settled): its work moves at once to the tier now serving those levels; the product\'s work-hours the next day are unchanged in every market (none lost or doubled)',
+    `${markets} large-firm markets, ${bad} changed; ${(movedH / 1e9).toFixed(3)}B work-hours moved off the removed model`);
+}
+
+{
+  // Q8: a better model's gain is gradual: Enterprise's main model swapped for one +0.3 OOM at the same cost on the settled
+  // base. The next day its work-hours are unchanged (routed onto the new model; the levels only it reaches start at 0);
+  // over the year they rise above the year without the swap.
+  const s0 = storesAt(s, 1);
+  const s1 = hypothetical(s0, s0.player.deployments.map((d) => (d.id === ent.id ? { ...d, versionId: better } : d)));
+  const a = worldMix(s0);
+  const b = worldMix(s1);
+  const pi = a.providers.findIndex((p) => p.key === 'player');
+  const large = (m: ReturnType<typeof worldMix>) => tot(REGIONS.flatMap((r) => SECTORS.map((def) => m.sec[r][def.id].mk.large?.work[pi] ?? 0)));
+  const w0 = large(a);
+  const w1 = large(b);
+  const y0 = large(worldMix(stepped(s0, a, 365)));
+  const y1 = large(worldMix(stepped(s1, b, 365)));
+  const d30 = large(worldMix(stepped(s1, b, 30)));
+  check(Math.abs(w1 - w0) <= 1e-9 * w0 && d30 > w1 && y1 > d30 && y1 > y0 && (d30 - w1) < 0.5 * (y1 - w1),
+    'Q8 a better main model (+0.3 OOM, same cost; day 400, settled): Enterprise\'s work-hours are unchanged the next day and rise over the year, gradually (no overnight jump)',
+    `${(w0 / 1e9).toFixed(3)}B → next day ${(w1 / 1e9).toFixed(3)}B → day 30 ${(d30 / 1e9).toFixed(3)}B → day 365 ${(y1 / 1e9).toFixed(3)}B (without the swap ${(y0 / 1e9).toFixed(3)}B)`);
 }
 
 finish('queueRules');
