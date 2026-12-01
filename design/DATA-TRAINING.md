@@ -211,9 +211,9 @@ Primary sources only (memory: primary sources). One Sonnet-high agent, ~60 min, 
 | Task | Branch | Model | Status |
 |---|---|---|---|
 | R1 sources | (none; note design/data/R1-sources.md) | Sonnet high | done; decisions (a)–(d) in §9 |
-| T1 evals | dt-evals | Sonnet high | running |
-| T2 amplify | dt-amplify | Sonnet high | running |
-| T3 stream | dt-stream | Sonnet high | running |
+| T1 evals | dt-evals | Sonnet high | merged 31249203; moves calibration (no eval floor; long-horizon evals cost more) |
+| T2 amplify | dt-amplify | Sonnet high | merged 718fdb1a; teacher = best full version on the chosen base; RefBot never amplifies |
+| T3 stream | dt-stream | Sonnet high | merged 4c89cd9b; AI staff work = all AI staff FTE × 2000 h/yr (D4); a version without a base uses fpt/2 as N; start cap ≈ 9% of pool |
 | T4 data removal | dt-data | Opus high (c) | running, 120 min budget |
 | T5–T8 | | | waiting (T5 now has its R1 decisions) (T5 after R1 + T4; T6 after T5; T7 after T3 + T5; T8 last) |
 
