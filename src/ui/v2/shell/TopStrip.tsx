@@ -46,7 +46,7 @@ function SpeedChip({ s }: { s: GameStateV2 }) {
         { label: 'Without AI staff', value: `×${r.withoutAI.toFixed(1)}` },
         ...(h90 ? [{ label: <span>90 days ago{h30 ? ` · 30 days ago ×${h30.speed.toFixed(1)}` : ''}</span>, value: `×${h90.speed.toFixed(1)}` }] : []),
         { label: <span className="row-i"><Term id="bottleneck">Limited by</Term> <GoBtn to={{ panel: 'lab', anchor: 'bestMoves' }} label="best moves" testId="speed.moves" /></span>, value: <span className="tone-warn">{LIMIT_WORD[lim] ?? F.words(lim)}</span> },
-        ...labSpeedLimits(s).map((l) => ({ label: <span className="dim">{l.id === 'speed.pause' ? 'Research pause' : <Term id="diffusion">Knowledge diffusion</Term>}</span>, value: <Limit id={l.id} tone={l.binding ? (l.mult < 1 ? 'bind' : 'warn') : 'quiet'}>{l.text}</Limit> })),
+        ...labSpeedLimits(s).map((l) => ({ label: <span className="dim"><Term id="diffusion">Knowledge diffusion</Term></span>, value: <Limit id={l.id} tone={l.binding ? (l.mult < 1 ? 'bind' : 'warn') : 'quiet'}>{l.text}</Limit> })),
       ]} footer={hist.length > 2 ? <span className="row-i">Last 90 days <Spark2 data={hist} w={110} h={18} /></span> : 'History builds up week by week.'}>
         How fast your lab turns compute and people into research results, against the leading lab in July 2025 (×1). Your estimate.
       </TipCard>
