@@ -423,6 +423,8 @@ tasks). Deeper suites cost more and measure with less noise; independent evaluat
 
 ## 11. Safety and alignment
 
+> **Superseded by [safety/AS-BUILT.md](safety/AS-BUILT.md)** (the safety rework, 2026-12). Kept for the trait physics and sources.
+
 ### 11.1 What a model's alignment is
 
 Keep the trait graph (data/v2/traits.ts, edges.ts: the best-grounded part of v2), with clear meanings:

@@ -1,5 +1,14 @@
 # SPEC-RESEARCH (D1): one research machine, results are owned things, two safety AI staff jobs
 
+> **As built (2026-12-02), see [AS-BUILT.md](AS-BUILT.md).** Where the build differs from this spec:
+> - Unlock projects' fitted effort is scaled x0.5 (`UNLOCK_EFFORT_REFIT`, designer 2026-12-01) so capability milestones keep their timing; safety projects keep the slower pace (A1).
+> - Version law has two design values with no source (r = 0.25, first-version mean 0.15 logit); both are calibration-session items. METHOD_MAX = 2 is a design value.
+> - Follow-up projects are stored as versions; efficacy gates on node results are removed; a caught saboteur keeps the honest result (incident only).
+> - Rigged readings are lifted by 2 standard errors of the small test on both the small and the frontier test (spec lifted duds at the small test only). The old labour-sandbag rule is deleted.
+> - The gatekeeper's end-check bonus scales with its owned strength (0.2 at the published value, cap 0.3). Negative findings no longer lower owned safeguards; the 49-row findings catalogue is gone, side finds are design values; the jailbreak x3 misuse demand and the forensics benign weight went with it.
+> - Spot-checks and the watcher pick live in the AI staff restraint level, not on LAB job cards (CHOICES section E).
+
+
 > **Amended by [CHOICES.md](CHOICES.md) (approved by the designer 2026-12-01): all ★ recommendations chosen; its §E
 > (lead's cross-spec resolutions) is binding over this spec where they differ.**
 

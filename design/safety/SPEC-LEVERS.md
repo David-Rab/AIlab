@@ -1,5 +1,14 @@
 # SPEC-LEVERS: the five decisions' controls, restraint levels, deep looks that run themselves, incident fixes (D3: M4, M5, M6)
 
+> **As built (2026-12-02), see [AS-BUILT.md](AS-BUILT.md).** Where the build differs from this spec:
+> - Monitors cost a share of the watched work's own compute; the watcher rule minimises the believed harm of the day's acts and may pick a copy of the watched model.
+> - Nearly every incident counts as surprising and opens a deep look. Automatic hardening triggers on reward hacking and proxy gaming only, once per 90 days per environment family.
+> - Withholding a found blind spot or hidden-goal evidence costs nothing. The monitorability pledge is only a public promise.
+> - When a framework rule triggers the restraint level is raised to its minimum; with evaluator 'none' a Critical rule still orders independent evaluators. Changes reach AI work and revenue one day later.
+> - AI staff default to Standard (spec default; the build first kept Light plus review to keep behaviour identical). Monitor upkeep for engineers scales with the monitor budget (0.4 team-weeks per week at 5%).
+> - A newly launched product falls back to a default from its restraint level on its first day.
+
+
 > **Amended by [CHOICES.md](CHOICES.md) (approved by the designer 2026-12-01): all ★ recommendations chosen; its §E
 > (lead's cross-spec resolutions) is binding over this spec where they differ.**
 

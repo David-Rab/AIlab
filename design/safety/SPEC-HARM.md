@@ -1,5 +1,13 @@
 # SPEC-HARM: one harm machine, one reading rule, safety as one unit (D2: M7, M3, M13)
 
+> **As built (2026-12-02), see [AS-BUILT.md](AS-BUILT.md).** Where the build differs from this spec:
+> - Safety is one daily system (order 75); a hold and its auto-raised safeguards take effect the next day. With no release gate a new model is released the next day.
+> - Reading depths: basic 0.5, full 1, deep 2; the heavy-run audit is a deep look the framework requires. Release evaluations read once per evaluation; internals read at release; monitor noise follows the square root of coverage.
+> - Belief rule: no blind-spot floor for internals or formal-check instruments unless trained against; the per-kind cap drops the least precise reading; readings of 0 or 1 are censored ('at most' / 'at least') (H9b), which fixed an upward bias.
+> - Blind spots are factors only (H-1, H-2 amended by SPEC-DIALS). The probe route is not cut by collusion; misuse is stopped by the product guard only; hidden copies do not block further escapes; an uncaught escape does not count in the uncaught-internal tally.
+> - The safety stand-in is open loop (STANDIN.md); safety's step clears the staffing memos before reading (a game bug fixed on the way).
+
+
 > **Amended by [CHOICES.md](CHOICES.md) (approved by the designer 2026-12-01): all ★ recommendations chosen; its §E
 > (lead's cross-spec resolutions) is binding over this spec where they differ.**
 
