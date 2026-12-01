@@ -365,7 +365,7 @@ function ActionsDrawer({ s, v }: { s: GameStateV2; v: ModelVersion }) {
       </div>
       <div className="act-group"><span className="tip-cap"><Term id="openRelease">Release</Term></span>
         <ActBtn id="releaseOpen" testId="releaseOpen" params={{ versionId: v.id }} label="Release open weights" block={og === true ? undefined : og} reason />
-        <ActBtn id="launchDistill" params={{ teacherVersionId: v.id }} label="Distil a smaller model" block={v.variant === 'imported' ? 'Post-train the imported model first (Training › Next run)' : undefined} />
+        <ActBtn id="launchDistill" params={{ teacherVersionId: v.id }} label="Distil a smaller model" />
       </div>
       <div className="act-group"><span className="tip-cap">Retire</span>
         <ActBtn id="safety.respond" testId="rollback" params={{ kind: 'rollback', versionId: v.id }} label="Roll back" />

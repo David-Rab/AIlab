@@ -545,7 +545,7 @@ export interface VersionBuild {
   signals: Partial<Record<SignalId, number>>;
 }
 
-/** 'imported' (D6, spinout start): an open-weight model brought in from outside; post-trainable, internal use only. */
+/** 'imported' (D6, spinout start): an open-weight model brought in from outside; post-trainable and sellable like any model, except it cannot be released as open weights (already open). */
 export type Variant = 'full' | 'mini' | 'imported';
 
 export type TraitVector = Record<TraitId, number>; // 0..1 propensity strength

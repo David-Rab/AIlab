@@ -671,8 +671,6 @@ function planPretrain(s: GameStateV2, p: LaunchRunParams, rate: number): ActPlan
     if (!(d.params >= PARAM_RANGE[0] && d.params <= PARAM_RANGE[1])) reason = 'Active parameters out of range';
     if (!(d.tpp >= TPP_RANGE[0] && d.tpp <= TPP_RANGE[1])) reason = 'Tokens per parameter out of range';
   }
-  // D6: an imported open-weight model is not yours to sell until you post-train it (a distilled mini would be).
-  if (src.from === 'teacher' && src.teacher.variant === 'imported') reason = 'An imported model must be post-trained before it can teach a mini';
   const pre = pretrain(s, src);
   let limits: BaseLimits | undefined;
   if (pre.bg && src.from === 'design') {

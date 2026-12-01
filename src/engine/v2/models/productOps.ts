@@ -13,7 +13,7 @@ import { hypothetical, previewDeployments, type EditPreview, type MarketBase } f
 import { RECIPE_LEAK_SHARE } from '../production/diffusion';
 import { DISTILL_S } from '../../../data/v2/calibration';
 import * as shock from '../npc/shocks';
-import { CHANNEL_VARIANTS, deployGate, releaseOpen, setServing, withdraw } from './deployments';
+import { deployGate, releaseOpen, setServing, withdraw } from './deployments';
 import { activeRivals, versionById } from './labs';
 import { leadDays } from '../actors/intel';
 import { MONITOR_AUTO } from '../../../data/v2/agents';
@@ -95,7 +95,6 @@ export function editBlock(s: GameStateV2, d: Deployment, c: ProductChanges): str
     }
   }
   if (c.lineup !== undefined) {
-    const allowed = CHANNEL_VARIANTS[d.channel] ?? [];
     const seen = new Set<string>();
     for (const id of c.lineup) {
       if (id === n.versionId || seen.has(id)) return 'A model is in the lineup twice';
@@ -107,7 +106,6 @@ export function editBlock(s: GameStateV2, d: Deployment, c: ProductChanges): str
       // SR-19 x RD-P01a: every lineup model is sold, so it passes the Safety framework as the main model does.
       const held = frameworkDeployBlock(s, m, d.channel, { safeguards: n.safeguards, guards: n.guards ?? [] });
       if (held) return `${m.name}: ${held}`;
-      if (!allowed.includes(m.variant) && !(m.variant === 'mini' && allowed.includes('full'))) return `${PRODUCT_DEFS[d.channel]?.name ?? d.channel} cannot sell a ${m.variant} model`;
     }
   }
   if (n.monitorId && n.monitorId !== d.monitorId && n.monitorId !== MONITOR_AUTO) {
@@ -220,9 +218,9 @@ function launchWaitText(s: GameStateV2): string {
   return Number.isFinite(d) ? `${d} d` : 'never at today\'s engineering (upkeep takes it all)';
 }
 
-/** Default model for a launch on a channel: the newest usable version of an accepted variant. */
-function launchVersion(s: GameStateV2, ch: Channel): ModelVersion | undefined {
-  return [...s.player.models.versions].reverse().find((v) => usable(v) && CHANNEL_VARIANTS[ch].includes(v.variant));
+/** Default model for a launch: the newest usable version. */
+function launchVersion(s: GameStateV2): ModelVersion | undefined {
+  return [...s.player.models.versions].reverse().find(usable);
 }
 
 export const PRODUCT_ACTIONS: ActionDef[] = [
@@ -231,7 +229,7 @@ export const PRODUCT_ACTIONS: ActionDef[] = [
     available: (s) => (s.player.models.versions.some(usable) ? true : 'No evaluated version'),
     preview: (s, p) => {
       const ch = str(p, 'channel', 'api') as Channel;
-      const v = versionById(s, str(p, 'versionId', '')) ?? launchVersion(s, ch);
+      const v = versionById(s, str(p, 'versionId', '')) ?? launchVersion(s);
       const costs: CostLine[] = [];
       const gains: CostLine[] = [];
       const exposure: CostLine[] = [];
@@ -262,7 +260,7 @@ export const PRODUCT_ACTIONS: ActionDef[] = [
       const ch = str(p, 'channel', 'api') as Channel;
       if (ch === 'internal') return fail('Internal use is set on Company (internal agents)');
       if (ch === 'open') return fail('Open weights are a release act on a model: Models › Release open weights');
-      const v = versionById(s, str(p, 'versionId', '')) ?? launchVersion(s, ch);
+      const v = versionById(s, str(p, 'versionId', '')) ?? launchVersion(s);
       if (!v) return fail('No version for this product');
       if (s.player.deployments.some((d) => d.channel === ch && d.status !== 'withdrawn')) return fail(`${PRODUCT_DEFS[ch]?.name ?? ch} is already live: update it instead`);
       if (pendingLaunch(s, ch)) return fail(`${PRODUCT_DEFS[ch]?.name ?? ch} is already being built`);

@@ -62,7 +62,7 @@ export interface PositionDef {
   ownedCampusesPaid?: true;
   /** Months behind the leader on the capabilities index (research/18 §0.1): the start model's lag. */
   lagMonths: number;
-  /** D6: the start model is an imported open-weight model (post-trainable, not sellable as is). */
+  /** D6: the start model is an imported open-weight model (it cannot be released as open weights again). */
   imported?: boolean;
   /** Modifiers (research/18 §6). talentPull: the position's hiring pull (departments/market.ts pullOf; frontier 10).
    *  (FIN2 removed patientQ with the board's revenue plan.) */
