@@ -48,7 +48,7 @@ const near = (a: number, b: number, tol = 1e-12) => Math.abs(a - b) <= tol;
   t.trainedAgainst = 0.5;
   check(xs.every((x) => near(reliability(s, t, { x }, true).value, reliability(s, t, { x }, false).value)) && reliability(s, t, { x: 0 }, false).goodhart < 1,
     '(2) the Goodhart factor (trained against) applies to both sides alike');
-  const m = adoptItem(s, 0, 'T-MAD', { est: 0.6, estSd: 0.1, truth: 0.6 }, { aiShare: 0, spot: 0, expected: 1 });
+  const m = adoptItem(s, 'T-MAD', { est: 0.6, estSd: 0.1, truth: 0.6 }, { day: 0, built: { on: null, oom: 0 }, tested: { aiShare: 0, spot: 0, expected: 1 } });
   const x = versionOom(s, v);
   const tb = reliability(s, m, { x, v, trait: 'SCHEME' }, true);
   const tt = reliability(s, m, { x, v, trait: 'SCHEME' }, false);

@@ -33,6 +33,8 @@ import { disagreementsOn, setTrust, trustOf } from './disagreement';
 
 /** Whether a job's tool is owned: an owned instrument (an item) or (RF-S14) an owned method (a technique). */
 const owned = (s: GameStateV2, tool: TechniqueId) => (isMethod(tool) ? ownedMethods(s).includes(tool) : !!ownedInstrument(s, tool));
+/** A tool's last measurement: an owned instrument's or (RF-S14) an owned method's. */
+const lastMeasured = (s: GameStateV2, tool: TechniqueId) => (isMethod(tool) ? s.player.safety.techniques[tool] : ownedInstrument(s, tool))?.measured;
 
 export const initialValidation = (): NonNullable<SafetyDept['validation']> => ({ jobs: [], autoNew: true, lastModel: null });
 
@@ -92,12 +94,11 @@ export const isMethod = (tool: TechniqueId) => !!METHOD_BY_ID[tool];
 export function canValidate(s: GameStateV2, tool: TechniqueId, model: string): true | string {
   const method = isMethod(tool);
   if (!owned(s, tool)) return method ? 'Not an owned method' : 'Not an owned instrument';
-  const t = method ? s.player.safety.techniques[tool] : ownedInstrument(s, tool);
   const v = versionById(s, model);
   if (!v || v.status === 'retired') return 'No such model';
   if (method && methodUntested(tool, measuredOom(s, v)) <= 0) return `${v.name} is within the scale it was tested at: nothing new to learn`;
   if (isQueued(s, tool, model)) return 'Already queued';
-  if (t?.measured?.on === model) return `Already validated on ${v.name}`;
+  if (lastMeasured(s, tool)?.on === model) return `Already validated on ${v.name}`;
   return true;
 }
 
@@ -208,11 +209,11 @@ export function validationStep(s: GameStateV2, ctx: SystemCtx, got?: number): vo
   }
   for (const j of done) {
     completeValidation(s, ctx.rng('safety'), ctx.day, j);
-    const t = isMethod(j.tool) ? s.player.safety.techniques[j.tool] : ownedInstrument(s, j.tool);
+    const m = lastMeasured(s, j.tool);
     const v = versionById(s, j.model);
-    if (t?.measured) ctx.log('research', isMethod(j.tool)
-      ? `Validation (${t.measured.human ? 'human-run' : 'AI-assisted'}): ${instrumentName(t)} removed ${t.measured.found} of ${t.measured.n} planted cases on ${v?.name ?? j.model}.`
-      : `Validation (${t.measured.human ? 'human-run' : 'AI-assisted'}): ${instrumentName(t)} found ${t.measured.found} of ${t.measured.n} planted on ${v?.name ?? j.model} (reliability ${Math.round((100 * t.measured.found) / t.measured.n)}%).`, 1);
+    if (m) ctx.log('research', isMethod(j.tool)
+      ? `Validation (${m.human ? 'human-run' : 'AI-assisted'}): ${instrumentName(j.tool)} removed ${m.found} of ${m.n} planted cases on ${v?.name ?? j.model}.`
+      : `Validation (${m.human ? 'human-run' : 'AI-assisted'}): ${instrumentName(j.tool)} found ${m.found} of ${m.n} planted on ${v?.name ?? j.model} (reliability ${Math.round((100 * m.found) / m.n)}%).`, 1);
   }
   val.jobs = val.jobs.filter((j) => !done.includes(j));
 }

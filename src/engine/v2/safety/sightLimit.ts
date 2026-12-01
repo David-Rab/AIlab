@@ -11,6 +11,7 @@
 // (trueSightLimit) is engine-only, for endings and analysis.
 import { CRITICAL_TRAITS } from '../../../data/v2/traits';
 import { internalVersion, measuredLOf } from '../models/labs';
+import { measuredOom } from './oversight';
 import type { GameStateV2, ItemId, ModelVersion, OwnedItem, TraitId } from '../types';
 import { hash32 } from '../core/rng';
 import { clamp01 } from './common';
@@ -263,11 +264,13 @@ export function trueSightLimit(s: GameStateV2): { L: number; level: number } {
 }
 
 /** The believed sight limit if the lab owned instrument `id` too (the RESEARCH › idea preview): a copy of the state with the
- *  item at its published estimate, built on the internal model. Beliefs only (the hypothetical truth is never read).
+ *  item at its published estimate, built on the internal model at its measured capability. Beliefs only (the hypothetical
+ *  truth is never read).
  *  undefined when it is already owned. */
 export function sightLimitIfOwned(s: GameStateV2, id: ItemId): number | undefined {
   if (s.player.safety.items[id]) return undefined;
   const hypo = { ...s, player: { ...s.player, safety: { ...s.player.safety, items: { ...s.player.safety.items } } } } as GameStateV2;
-  adoptItem(hypo, s.time.day, id, publishedResult(id), { aiShare: 0, spot: 0, expected: 1 });
+  const iv = internalVersion(s);
+  adoptItem(hypo, id, publishedResult(id), { day: s.time.day, built: { on: iv?.id ?? null, oom: iv ? measuredOom(s, iv) : 0 }, tested: { aiShare: 0, spot: 0, expected: 1 } });
   return sightLimit(hypo).L;
 }

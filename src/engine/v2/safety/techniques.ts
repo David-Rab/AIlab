@@ -7,7 +7,7 @@ import type { GameStateV2, TechniqueId, TechniqueState } from '../types';
 import { believedEfficacy, trueEfficacy } from './common';
 import { versionOom } from './oversight';
 import { internalVersion } from '../models/labs';
-import { decayOom } from './instruments';
+import { decayOom } from '../core/capScale';
 
 /** A safeguard's strength at x OOM above V0: s0 · efficacy (true: hidden; believed: posterior mean) · D(gap). */
 function safeguardStrength(s: GameStateV2, t: TechniqueState, x: number, believed: boolean): number {

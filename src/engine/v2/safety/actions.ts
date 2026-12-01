@@ -664,7 +664,9 @@ const VALIDATE: ActionDef = {
       const q0 = methodQRange(s, tools[0]);
       return { costs, gains: [{ currency: 'alignment', amount: tools.length, unit: 'methods', target: `tested on ${v.name}: the trait planted in a test copy, trained with the method, planted cases removed counted from ${VAL_N} (e.g. ${instrumentName(tools[0])}: how well it holds at scale now anywhere from ${Math.round(q0.lo * 100)}% to ${Math.round(q0.hi * 100)}% of its tested strength; after: a narrower range on ${v.name}, widening again on larger models)` }], exposure: [] };
     }
-    const r0 = validationRange(s, ownedInstrument(s, tools[0])!, v);
+    const first = ownedInstrument(s, tools[0]);
+    if (!first) return { costs, gains: [], exposure: [] };
+    const r0 = validationRange(s, first, v);
     const sr = sampleRange(Math.round(r0.value * VAL_N), VAL_N);
     return {
       costs,

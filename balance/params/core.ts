@@ -910,7 +910,7 @@ export const PARAMS_CORE = defineParams([
   },
   {
     id: 'core.epilogue.playerContain',
-    ref: { kind: 'inline', file: 'src/engine/v2/endings/epilogue.ts', anchor: 'gate.active && !gate.falseValidated ? 0.2 : 0;' },
+    ref: { kind: 'inline', file: 'src/engine/v2/endings/epilogue.ts', anchor: 'gate.active ? 0.2 : 0;' },
     value: [0.2, 0.1], unit: 'containment (verified gatekeeper; AG10 adopted)', area: 'safety', layer: 'world', actor: 'player', kind: 'designer', source: 'V2-SPEC §5.2',
     evidence: 'no tag; epilogue.ts:23 "Cont = Contain(ASI) + 0.2·[F32 verified gatekeeper] + 0.1·[AG10 e > 0.6 adopted], clamped 0..1" (§5.2)',
     notes: 'A8c: spec states Cont = Contain(2000) + 0.2 [F32] + 0.1 [AG10 e > 0.6].',

@@ -12,12 +12,12 @@
 // BELIEVED = those the player knows of. Detection, validation, cases, the sight limit and the readouts all read this.
 import { SAFETY_ITEM_BY_ID, type SafetyItemDef } from '../../../data/v2/safetyItems';
 import { AG09_LATENT } from '../../../data/v2/agendas';
-import { AG05_OVERSIGHT, DECAY_KAPPA, OOM_PER_400_ELO } from '../../../data/v2/oversight';
+import { AG05_OVERSIGHT, OOM_PER_400_ELO } from '../../../data/v2/oversight';
 import type { GameStateV2, InstrumentKind, ItemId, ModelVersion, OwnedItem, ToolFamily, TraitId } from '../types';
 import { lambda2Delta, versionById } from './common';
 import { believedPenaltyParts, falseMask, familyPenalty } from './detection';
 import { measuredOom } from './oversight';
-import { oomOfLevel } from '../core/capScale';
+import { decayOom, oomOfLevel } from '../core/capScale';
 import { aligned } from './align';
 
 export const INSTRUMENT_KIND_OF_FAMILY: Record<ToolFamily, InstrumentKind> = { BB: 'tests', COT: 'reasoning', WB: 'internals', OR: 'formal' };
@@ -58,12 +58,6 @@ export const ownedInstrument = (s: GameStateV2, id: ItemId): OwnedItem | undefin
   const t = s.player.safety.items[id];
   return t && itemDef(t)?.kind === 'instrument' ? t : undefined;
 };
-
-/** Half-strength decay in OOM: 1/(1 + 10^(k·κ·(x − x½))); k ≤ 0 or x½ = ∞ never decays. */
-export function decayOom(x: number, oHalf: number, k: number): number {
-  if (k <= 0 || oHalf >= 1e8) return 1;
-  return 1 / (1 + Math.pow(10, k * DECAY_KAPPA * (x - oHalf)));
-}
 
 /** SR-08: capability gap of a model at x OOM above V0 from the model the instrument was built / last validated on (≥ 0). */
 export function validationGap(t: Pick<OwnedItem, 'built'>, x: number): number {

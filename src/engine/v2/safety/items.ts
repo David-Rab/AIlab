@@ -10,9 +10,7 @@
 import { PROJECT_SD } from '../../../data/v2/research';
 import { SAFETY_ITEMS, publishedStrength } from '../../../data/v2/safetyItems';
 import { hash32 } from '../core/rng';
-import { internalVersion } from '../models/labs';
-import type { GameStateV2, ItemId, OwnedItem, SafJobResult } from '../types';
-import { versionOom } from './oversight';
+import type { Day, GameStateV2, ItemId, OwnedItem, SafJobResult } from '../types';
 
 /** 0–1 effects are clamped to [0, ITEM_MAX] at adoption [D, SPEC-RESEARCH §2.2]. */
 export const ITEM_MAX = 0.99;
@@ -43,15 +41,15 @@ export function initialItems(seed: number, known: readonly string[] = []): Recor
   return out;
 }
 
-/** Adopt an instrument result (or its next version) into the owned items: est and truth clamped, built on today's internal
- *  model. `rigged` (until R6): the result came from a rigged test; it reads nothing (truth 0) and masks its kind. A new
- *  version keeps the training pressure against the instrument and is not yet validated. */
-export function adoptItem(s: GameStateV2, day: number, id: ItemId, r: { est: number; estSd: number; truth: number }, tested: SafJobResult, rigged = false): OwnedItem {
+/** Adopt an instrument result (or its next version) into the owned items: est and truth clamped, built on `at.built` (the
+ *  internal model of the day). `rigged` (until R6): the result came from a rigged test; it reads nothing (truth 0) and
+ *  masks its kind. A new version keeps the training pressure against the instrument and is not yet validated. */
+export function adoptItem(s: GameStateV2, id: ItemId, r: { est: number; estSd: number; truth: number }, at: { day: Day; built: OwnedItem['built']; tested: SafJobResult; rigged?: boolean }): OwnedItem {
   const prev = s.player.safety.items[id];
-  const iv = internalVersion(s);
+  const rigged = !!at.rigged;
   const item: OwnedItem = {
-    id, version: (prev?.version ?? 0) + 1, day, est: clampItem(r.est), estSd: r.estSd, truth: rigged ? 0 : clampItem(r.truth),
-    ...(rigged ? { rigged: true } : {}), built: { on: iv?.id ?? null, oom: iv ? versionOom(s, iv) : 0 }, tested,
+    id, version: (prev?.version ?? 0) + 1, day: at.day, est: clampItem(r.est), estSd: r.estSd, truth: rigged ? 0 : clampItem(r.truth),
+    ...(rigged ? { rigged: true } : {}), built: at.built, tested: at.tested,
     ...(prev?.trainedAgainst ? { trainedAgainst: prev.trainedAgainst, trainedAgainstOn: prev.trainedAgainstOn ?? null } : {}),
   };
   s.player.safety.items[id] = item;

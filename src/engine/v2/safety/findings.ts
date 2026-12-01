@@ -27,7 +27,8 @@ import { versionOom } from './oversight';
 import { observeVersion } from './detection';
 import { addOwnInsight } from '../models/stacks';
 import * as shock from '../npc/shocks';
-import { decayOom, instrumentKind, instrumentName, instruments, programmeOf } from './instruments';
+import { instrumentKind, instrumentName, instruments, programmeOf } from './instruments';
+import { decayOom } from '../core/capScale';
 import { unlockTechnique } from './techniques';
 import { ITEM_MAX, adoptItem, publishedResult } from './items';
 import { toolExposed } from './footholds';
@@ -221,14 +222,32 @@ function sabotage(s: GameStateV2, ctx: SystemCtx, agenda: AgendaId, threat: numb
   return { fh };
 }
 
+/** An item adopted today is built on the internal model (its true OOM: the decay's origin, engine state). */
+const builtNow = (s: GameStateV2): OwnedItem['built'] => {
+  const iv = internalVersion(s);
+  return { on: iv?.id ?? null, oom: iv ? versionOom(s, iv) : 0 };
+};
+
 /** Until R6: the instrument a rigged version result of `agenda` hands over (its first instrument not yet owned), if any. */
 const rigTarget = (s: GameStateV2, agenda: AgendaId) => SAFETY_ITEMS.find((d) => d.kind === 'instrument' && d.programme === agenda && !s.player.safety.items[d.id]);
+
+/** A rigged result of a programme's method, safeguard, unlock or version project (until R6): its next instrument not yet
+ *  owned is adopted rigged at the published estimate. False when the programme has none to rig. */
+function rigNext(s: GameStateV2, ctx: SystemCtx, agenda: AgendaId, fh: Foothold | undefined): boolean {
+  const t = rigTarget(s, agenda);
+  if (t) rigInstrument(s, ctx, t.id, publishedResult(t.id), agenda, fh);
+  return !!t;
+}
+
+/** What an uncaught sabotage makes of a version result: a working tool → FALSE (when the programme has an instrument to
+ *  rig), anything else a dead end. */
+const riggedType = (s: GameStateV2, agenda: AgendaId, type: FindingType): FindingType => (type === 'TECH' && rigTarget(s, agenda) ? 'FALSE' : 'DEAD');
 
 /** A rigged result's instrument (until R6; MacDiarmid et al.: a weakened detector that still validates): adopted at the
  *  estimate its rigged test reported, reading nothing and masking its kind. It is a corrupted-tool foothold of the safety
  *  model that rigged it. */
 function rigInstrument(s: GameStateV2, ctx: SystemCtx, id: string, r: { est: number; estSd: number; truth: number }, agenda: AgendaId, fh: Foothold | undefined): OwnedItem {
-  const t = adoptItem(s, ctx.day, id, r, { ...jobRecord(s, jobAiShare(s, 'line', { agenda }), believedEfficacy(s, agenda)), observed: 1 }, true);
+  const t = adoptItem(s, id, r, { day: ctx.day, built: builtNow(s), tested: { ...jobRecord(s, jobAiShare(s, 'line', { agenda }), believedEfficacy(s, agenda)), observed: 1 }, rigged: true });
   if (fh) {
     fh.ref = id;
     fh.size = t.est;
@@ -279,10 +298,8 @@ export function nodeTestResult(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef): 
   };
   if (sab.out === 'rigged') {
     markKnown();
-    const target = rigTarget(s, agenda);
-    if (!target) return record(s, ctx, agenda, nextId(s, `${agenda}-DEAD`), 'DEAD', 'DEAD', `${n.name}: does not work on this attempt`, n.id, exp0);
+    if (!rigNext(s, ctx, agenda, sab.fh)) return record(s, ctx, agenda, nextId(s, `${agenda}-DEAD`), 'DEAD', 'DEAD', `${n.name}: does not work on this attempt`, n.id, exp0);
     const id = fired(s, 'F49') ? nextId(s, 'F49') : 'F49';
-    rigInstrument(s, ctx, target.id, publishedResult(target.id), agenda, sab.fh);
     return record(s, ctx, agenda, id, shownTool, 'FALSE', `${n.name} works (AI-validated)`, n.id, exp0);
   }
   if (own) {
@@ -337,7 +354,7 @@ export function fireFinding(s: GameStateV2, ctx: SystemCtx, agenda: AgendaId, no
   const sab = sabotage(s, ctx, agenda, threat, type === 'TECH', () => rng.float());
   const fh = sab.fh;
   if (sab.out === 'caught') return undefined;
-  if (sab.out === 'rigged') type = type === 'TECH' && rigTarget(s, agenda) ? 'FALSE' : 'DEAD';
+  if (sab.out === 'rigged') type = riggedType(s, agenda, type);
 
   let id = '';
   let shown: FindingType = type;
@@ -422,8 +439,7 @@ export function fireFinding(s: GameStateV2, ctx: SystemCtx, agenda: AgendaId, no
     case 'FALSE': {
       id = fired(s, 'F49') ? nextId(s, 'F49') : 'F49';
       shown = 'TECH';
-      const t = rigTarget(s, agenda)!;
-      rigInstrument(s, ctx, t.id, publishedResult(t.id), agenda, fh);
+      rigNext(s, ctx, agenda, fh);
       title = `AI-validated ${def.name} detector`;
       st.posterior.a += 1;
       break;
@@ -463,7 +479,7 @@ function instrumentResult(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, r: Fin
     return record(s, ctx, agenda, fired(s, 'F49') ? nextId(s, 'F49') : 'F49', shown, 'FALSE', `${n.name} works (AI-validated)`, n.id, exp0);
   }
   const job = { ...jobRecord(s, jobAiShare(s, 'line', { agenda }), exp0), observed: 1 };
-  const t = adoptItem(s, ctx.day, r.item, r, job);
+  const t = adoptItem(s, r.item, r, { day: ctx.day, built: builtNow(s), tested: job });
   const name = instrumentName(t);
   ctx.log('research', `New instrument: ${name}${t.version > 1 ? ` (version ${t.version})` : ''}.`, 2, t.id);
   const id = own && !fired(s, own.id) ? own.id : nextId(s, `${agenda}-${shown}`);

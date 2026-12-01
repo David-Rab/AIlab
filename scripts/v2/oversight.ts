@@ -15,8 +15,8 @@ import { gOfLevel, gV0, levelKnotsG, levelOfG } from '../../src/engine/v2/core/c
 import { catchRate } from '../../src/engine/v2/models/products';
 import { controlProtocol, humanReviewFactor, oversightGap, useControl, versionOom } from '../../src/engine/v2/safety/oversight';
 import { gapFactor, monitorCatchAt } from '../../src/engine/v2/core/traitInputs';
-import { levelOfOom, oomOfLevel } from '../../src/engine/v2/core/capScale';
-import { decayAt, decayOom, instrumentStrength, itemDef } from '../../src/engine/v2/safety/instruments';
+import { decayOom, levelOfOom, oomOfLevel } from '../../src/engine/v2/core/capScale';
+import { decayAt, instrumentStrength, itemDef } from '../../src/engine/v2/safety/instruments';
 import { sightLimit, trueSightLimit } from '../../src/engine/v2/safety/sightLimit';
 // SR-11: the sight limit in the shape these analyses read (U = sight limit, margin = sight limit − level).
 const understanding = (s: GameStateV2) => { const r = sightLimit(s); return { U: r.L, margin: r.gap, perTrait: r.perTrait }; };
