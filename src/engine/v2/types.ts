@@ -1149,6 +1149,8 @@ export interface SafetyFramework {
   rules: FrameworkRule[];
   overrides: FrameworkOverride[];
   holds: FrameworkHold[];
+  /** L9: the player's standing pause of frontier training (base and post runs; research and small runs go on). Read with the holds. */
+  playerPause: boolean;
 }
 
 export interface SafetyDept {
@@ -1469,7 +1471,7 @@ export interface Incident {
 }
 
 /** SR-18: incident responses (cause-aware, safety/responses.ts responseOptions). Disclosure is a separate policy. */
-export type ResponseKind = 'patchSignal' | 'addMethod' | 'restrictContext' | 'liftRestriction' | 'addControl' | 'removeControl' | 'addLockdown' | 'removeLockdown' | 'rollback' | 'removeFoothold';
+export type ResponseKind = 'patchSignal' | 'addMethod' | 'restrictContext' | 'liftRestriction' | 'addControl' | 'removeControl' | 'addLockdown' | 'removeLockdown' | 'removeFoothold';
 /** SR-18: disclosure policy (OD-8 default 'legal': report what SB 53 / RAISE require, on time). */
 export type DisclosurePolicy = 'legal' | 'full' | 'none';
 

@@ -110,14 +110,6 @@ export function incidentView(s: GameStateV2, pickId?: string): IncidentView {
   };
 }
 
-/** The model a roll back returns to: the model's checkpoint (its parent), if the lab still holds it. Home: SAFETY ›
- *  Incidents & cases, Roll back response · L1. Basis: F. Undefined when there is no checkpoint to return to. */
-export function rollbackTarget(s: GameStateV2, versionId: string): { id: string; name: string } | undefined {
-  const v = versionById(s, versionId);
-  const p = versionById(s, v?.parentVersionId);
-  return p && p.status !== 'retired' ? { id: p.id, name: p.name } : undefined;
-}
-
 /** Share of a case's work AI staff would do (the safety experiments' AI share under the AI share allowed). Home: SAFETY ›
  *  Incidents & cases, case card · L1. Unit: %. Basis: F. */
 export const caseAiShare = (s: GameStateV2) => jobAiShare(s, 'case');

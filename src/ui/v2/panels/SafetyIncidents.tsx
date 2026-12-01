@@ -1,13 +1,13 @@
 // UB-C: SAFETY › Incidents & cases (UI-IA §1 SAFETY; approved mockup design/ux/mockups/rd/saf-incidents.png, DATA-c.md).
 // HOME of: the incident timeline by apparent cause (incidentView), the incident group cards with their cause-aware
-// responses (responseOptions, rollbackTarget) and each incident's disclosure choice, the cases card (open cases, verdicts,
+// responses (responseOptions) and each incident's disclosure choice, the cases card (open cases, verdicts,
 // a draft case: caseDraft, believed reliability and verdict odds), the disclosure policy. Reads believed, measured and
 // fact readouts only (readoutsIncidents.ts, responses.ts); never an incident's true source.
 import { useState, type ReactNode } from 'react';
-import { Ban, ChevronDown, ChevronUp, CircleDot, FlaskConical, Hammer, History, Loader, Lock, Megaphone, Search, Shield, Siren, TriangleAlert, Undo2 } from 'lucide-react';
+import { Ban, ChevronDown, ChevronUp, CircleDot, FlaskConical, Hammer, History, Loader, Lock, Megaphone, Search, Shield, Siren, TriangleAlert } from 'lucide-react';
 import {
   DISCLOSURE_LABEL, DISCLOSURE_POLICIES, INV_FTE, INV_MAX_DAYS, caseDaysLeft, caseDraft, caseQuestion, caseStaff, dateOf, disclosurePolicy,
-  draftTrait, fmtDate, incidentView, mustReport, publicTimerRules, responseOptions, rollbackTarget, versionById, willDisclose,
+  draftTrait, fmtDate, incidentView, mustReport, publicTimerRules, responseOptions, versionById, willDisclose,
 } from '../../../engine/v2';
 import { CONTROL_SETTINGS, LOCKDOWN_SLOWDOWN, controlOn, labControlSetting, lockdownOnDep } from '../../../engine/v2/safety/safeguards';
 import { methodChoice, restrictTargets } from '../../../engine/v2/safety/responses';
@@ -227,7 +227,7 @@ function GroupCard({ s, g }: { s: GameStateV2; g: IncidentGroup }) {
     }
     const internal = s.player.deployments.filter((d) => d.versionId === v.id && d.channel === 'internal' && d.status === 'live');
     // Mockup order: contain first (lockdown), then fixes for later (method, roll back), then product and control layers.
-    const ORDER: ResponseKind[] = ['addLockdown', 'addMethod', 'rollback', 'patchSignal', 'restrictContext', 'addControl', 'removeFoothold'];
+    const ORDER: ResponseKind[] = ['addLockdown', 'addMethod', 'patchSignal', 'restrictContext', 'addControl', 'removeFoothold'];
     for (const k of [...opt.kinds].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b))) {
       if (k === 'addLockdown') {
         if (!internal.length) continue;
@@ -241,13 +241,6 @@ function GroupCard({ s, g }: { s: GameStateV2; g: IncidentGroup }) {
         const held = !!s.player.safety.framework?.holds.some((h) => h.target === 'training');
         resp.push(<RespRow key={k} icon={FlaskConical} test={k} what={m ? <>Add <Term id="safetyMethod">{TECHNIQUE_BY_ID[m]?.name ?? 'a method'}</Term> to later runs</> : <>Add a <Term id="safetyMethod">method</Term> to later runs</>} pre={m ? `shows in the next run's predicted beliefs${held ? ' · frontier training is held now' : ''}` : `no owned method acts on ${tname(trait).toLowerCase()}`}>
           {!m ? <span /> : req ? <OnChip>in every plan</OnChip> : P(k, 'Add')}
-        </RespRow>);
-      } else if (k === 'rollback') {
-        const t = rollbackTarget(s, v.id);
-        if (!t) continue;
-        const jobs = Object.values(s.player.agents).some((a) => a.versionId === v.id);
-        resp.push(<RespRow key={k} icon={Undo2} test={k} what={<><Term id="rollBack">Roll back</Term> to {t.name}</>} pre={`loses ${v.name}${jobs ? ` · AI staff run on ${t.name}` : ''}`}>
-          {P(k, 'Roll back')}
         </RespRow>);
       } else if (k === 'restrictContext') {
         if (!restrictTargets(s, v).length) continue;

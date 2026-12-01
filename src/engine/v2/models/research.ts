@@ -81,7 +81,7 @@ import type {
 import { poolsOf } from '../compute/power';
 import { Phi, Xces } from '../production/ces';
 import { believedProd, observedScale } from '../production/believed';
-import { aiTaste, believedTasteInputs, expFlopAllowed, humanTaste, researchMods, humanTasteMean, tasteLimitOf, teamTaste, workContext } from '../departments/workfit';
+import { aiTaste, believedTasteInputs, humanTaste, researchMods, humanTasteMean, tasteLimitOf, teamTaste, workContext } from '../departments/workfit';
 import { PARADIGM_BY_ID } from './paradigms';
 import { evalM, evalStaffToday, evalsDay } from './evals';
 import { addBelief, addIdea, diffusedLift, latestBaseFlop, researchG, STACK_KEYS, trainNow, stacksGEquiv } from './stacks';
@@ -1584,7 +1584,7 @@ export function capResearchDay(s: GameStateV2, ctx: SystemCtx, ready: string[], 
   // safety compute line), no longer from the capability engineers and the experiments pool.
   const ev = evalStaffToday(s);
   evalsDay(s, ctx, ev.re, evalM(s), ev.h100e);
-  const avail = expFlopAllowed(s, 'cap', projectFlopPerDay(s)); // RD-A07: a pause = none
+  const avail = projectFlopPerDay(s);
   // Experiment FLOP by need (RD-B08): each project in experiments with research engineers a full share.
   const sh = expShares(alloc, avail);
   // The unit project's inputs: a full project's share (RE_FULL_PROJECT of the needs' units; the whole pool for the first
