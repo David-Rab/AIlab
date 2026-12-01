@@ -174,7 +174,7 @@ for (const d of [400, 900]) {
     const capOf = (a: number) => wage * Math.pow(levelValueG(sid), levelOfCover(a));
     mix.providers.forEach((p, i) => {
       if (!p.model || !m.prices[i]) return;
-      const o = offerOf(s, [{ v: p.model, fpt: p.fpt ?? 2e12, w: 1 }], sid, { markup: p.markup, rate, ud: p.ud, tools: p.tools, ...labToolOpts(p.tools, sid) }); // D10: the provider's decode utilisation (M5); MK-CP: its tools as mix.ts builds it (MK-11 labToolOpts: harness ΔG, tokens, horizon)
+      const o = offerOf(s, [{ v: p.model, fpt: p.fpt ?? 2e12, w: 1 }], sid, { markup: p.markup, rate, ud: p.ud, tools: p.tools, ...labToolOpts(p.tools, sid, 'enterprise') }); // D10: the provider's decode utilisation (M5); MK-CP: its tools as mix.ts builds it (MK-11 labToolOpts: harness ΔG, tokens, horizon)
       n++;
       // The provider sells a lineup (its model and its cheap tiers); every tier's price is in [cost, max(cost × the floor,
       // the value of an hour at its level)] and the provider's price is its customers' tier mix of them (≥ the mix's cost).
