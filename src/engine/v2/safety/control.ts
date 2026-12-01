@@ -10,9 +10,9 @@
 //     F        footholds' capacity outside oversight: hidden compute (share of the installed fleet ÷ 5%), escaped copies
 //              0.25·(1 + log₂ copies) each, steered successors in v's lineage 2·Σ|δ|; located ones at half weight
 //   control C = 1 − E (clamped), the lab's lowest over its best model and its running internal fleets (s.player.safety.
-//              effectiveControl, refreshed daily by controlStep; the player sees `believed` only)
+//              effectiveControl, refreshed daily by storeControl; the player sees `believed` only)
 //   loss    E > θ_w = doomThreshold + ε_w (C below 1 − θ_w) while the AI can act on it:
-//              · the lab's ASI (endings: resolveAsi reads the stored end check, s.player.safety.endCheck, written by controlStep);
+//              · the lab's ASI (endings: resolveAsi reads the stored end check, s.player.safety.endCheck, written by storeControl);
 //              · an escaped copy (hunted, gone quiet or never noticed) once it holds ≥ 2 copies and the lab's frontier is
 //                at SAR: its own exposure Mis·(1 + 0.25·log₂ copies) (no oversight at all outside the lab).
 //            ε_w ~ Logistic(0, 0.06) is drawn once per world (hidden.toleranceNoise), so with no oversight and no
@@ -27,14 +27,14 @@ import { CONTROL } from '../../../data/v2/danger';
 import { actRow, type ActTerms } from './acts';
 import { internalFleets } from '../departments/agents';
 import { bestPlayerVersion } from '../models/labs';
-import type { EndCheck, EndRow, Foothold, GameStateV2, ModelVersion, SystemCtx } from '../types';
+import type { EndCheck, EndRow, Foothold, GameStateV2, ModelVersion } from '../types';
 import { defenceIndex } from '../worldfx/readouts';
 import { clamp01 } from './common';
 import { gatekeeperRelative } from './safeguardItems';
 import { escapeResolved, footholdsOf, isActive, lineageOf } from './footholds';
 import { BELIEF, TRUTH, type SafetyView } from './safetyView';
 import { fleetRestraint } from './acts';
-import { placeStop, type Restraint } from './stop';
+import { placeStop, type StopRestraint } from './stop';
 import { misalignment } from '../core/traitGraph';
 import { alignOf } from './align';
 
@@ -63,7 +63,7 @@ export interface ControlTerms {
 /** Control terms of model v on a view: the truth's (TRUE traits, levels and footholds; engine only) or the lab's belief
  *  (belief estimate of Mis, believed stop, the footholds it knows of and the unfound allowance). One function, two sets
  *  of inputs; `restraint` = v's fleet's today unless a preview passes another. */
-export function exposureTerms(s: GameStateV2, v: ModelVersion, view: SafetyView, restraint: Restraint = fleetRestraint(s, v)): ControlTerms {
+export function exposureTerms(s: GameStateV2, v: ModelVersion, view: SafetyView, restraint: StopRestraint = fleetRestraint(s, v)): ControlTerms {
   const ps = placeStop(s, v, { internal: true, humanShare: 1 - view.rdShare(s) }, restraint, view);
   const takeover = actRow(s, 'TAKEOVER', { v, ps }, view);
   const st = takeover.parts!;
@@ -165,19 +165,22 @@ function growFootholds(s: GameStateV2, prev: EndRow[]): void {
   }
 }
 
-/** Daily (incidents system, after the footholds' symptoms): the hunt's end resolves the escaped copy's foothold, footholds
- *  grow once control is low (escaped copies acquire compute, hidden compute reservations launch more jobs; hidden compute
- *  reads yesterday's stored exposure), then today's control and the end check are stored. */
-export function controlStep(s: GameStateV2, ctx: SystemCtx): void {
-  void ctx;
+/** The footholds' day after their symptoms (SPEC-HARM §2.12 step 6): the hunt's end resolves the escaped copy's foothold;
+ *  footholds grow once control is low (escaped copies acquire compute, hidden compute reservations launch more jobs;
+ *  hidden compute reads yesterday's stored exposure). */
+export function footholdGrowth(s: GameStateV2): void {
   const sec = s.player.security;
   if (sec.huntEnd) {
     escapeResolved(s, s.time.day, sec.huntEnd);
     delete sec.huntEnd;
   }
+  growFootholds(s, s.player.safety.endCheck.rows);
+}
+
+/** Today's control, an output of the daily step (SPEC-HARM §2.12 step 9): the end check from the candidates' takeover
+ *  rows, the lab's lowest true control and the lowest believed one. */
+export function storeControl(s: GameStateV2): void {
   const c = (s.player.safety.effectiveControl ??= { level: 1, exposure: 0, lowest: 1, believed: 1 });
-  const prev = s.player.safety.endCheck.rows;
-  growFootholds(s, prev);
   const terms = storeEndCheck(s);
   let worst: ControlTerms | undefined;
   for (const t of terms) if (!worst || t.exposure > worst.exposure) worst = t;

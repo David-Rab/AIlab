@@ -44,7 +44,9 @@ import type { GameStateV2 } from '../types';
 // 152: safety rework DL4: blind spots (BlindSpotId B-TEST / B-INT / B-RSN) replace the U-modes: uModes becomes blindSpots on bases and per-version state; SafetyDept.discoveredUModes becomes namedBlindSpots, plus found (per line).
 // 153: safety rework DL6: SafetyDept.worldK (k̂: mean, variance, models learned from) and ModelAlign.kProbe (the run's prediction a release evaluation is compared with).
 // 154: safety rework R9: SafetyDept.findings becomes results (ResultRecord: one per finished safety project, side finds as their own entries); FindingRecord, FindingType and the findings catalog are gone; knowledge.publishedFindings becomes publishedResults and gains namedBlindSpots.
-export const SCHEMA_REV = 154;
+// 155: safety rework L1: Deployment.restraint and SafetyDept.staff replace guards, safeguards, monitorId, AgentPackage.control / monitorId / spotCheck.
+// 156: safety rework L6: SafetyDept.investigations becomes looks (DeepLook), deepLooks becomes lookAsks (LookTrigger), plus triggers and lookScan; Incident gains act and loses the 'investigating' status; Disagreement gains look.
+export const SCHEMA_REV = 156;
 /** The oldest save that loads: a save below it is refused. */
 export const MIN_SCHEMA_REV = SCHEMA_REV;
 /** What the player is told when a save is older than MIN_SCHEMA_REV. */

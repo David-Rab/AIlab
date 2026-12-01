@@ -15,7 +15,7 @@ import { suiteExploitMap, suiteFamilies } from '../models/suites';
 import { bestPlayerVersion, CHINA_ID, internalVersion, PLAYER_ID } from '../models/labs';
 import { drawData, playerDraw, startPortfolio, startStockCtx, type DataDraw } from '../production/data';
 import type {
-  BaseDesign, BaseModel, DataKind, EngineSystem, GameStateV2, ModelAlign, ModelVersion, PostDesign, RLFamily, RngLike,
+  BaseDesign, BaseModel, DataKind, GameStateV2, ModelAlign, ModelVersion, PostDesign, RLFamily, RngLike,
   FinishedRun, RunFacts, SystemCtx, ToolFamily, TraitBelief, TraitId, TraitVector, BlindSpotId,
 } from '../types';
 import { h50Of } from '../models/capability';
@@ -27,7 +27,7 @@ import { adopted, clamp01, copyRec, labLevel, setFlag, versionById } from './com
 import { coverageOf, debateCredit, familyOf, instrumentReads, instruments, ownedInstrument, programmeOf } from './instruments';
 import { believedStackDetectionMap, eaCoef, eaSuppression, stackDetectionMap } from './detection';
 import { SD_MAX, priorBelief, streamed } from './beliefs';
-import { K_SLOPE_MIN, K_SLOPE_STEP } from './worldK';
+import { K_SLOPE_MIN, K_SLOPE_STEP, worldKBelief } from './worldK';
 import { METHOD_MULT, methodItemStrength, methodMult, methodRemoval, methodUntested, ownedMethod, usesMethod } from './methods';
 import { aiOversight, probeGoodhart, probeSteer, steerGrowth } from './ideas';
 import { routineWatch } from './acts';
@@ -321,9 +321,9 @@ export function healRate(s: GameStateV2, post: PostDesign, view: EffView = 'true
 export const trueRunView = (s: GameStateV2, post: PostDesign | undefined, v?: AlignedVersion): RunView => ({
   eff: 'true', w: linkStrengths(s.hidden.links), det: post && v ? stackDetectionMap(s, v, REMOVABLE_TRAITS) : undefined,
 });
-/** The believed run view: the public w̄ at the lab's k̂ (DL6: exp of the worldK mean, `kShift` further in ln k). */
+/** The believed run view: the public w̄ at the lab's k̂ (DL6: exp of the worldK mean cut to the possible range, `kShift` further in ln k). */
 export function believedRunView(s: GameStateV2, post: PostDesign | undefined, v?: AlignedVersion, kShift = 0): RunView {
-  const w = linkStrengths({ k: Math.exp(s.player.safety.worldK.mu + kShift), w: {} });
+  const w = linkStrengths({ k: Math.exp(worldKBelief(s).mu + kShift), w: {} });
   return { eff: 'believed', w, det: post && v ? believedStackDetectionMap(s, v, REMOVABLE_TRAITS) : undefined };
 }
 
@@ -366,7 +366,7 @@ export const PREDICT_SD_FLOOR = 0.04;
 /** DL6: what the lab does not know about the world's k widens a plan's band: per trait, half the difference of the prediction at
  *  k̂ ± 1 sd (added in quadrature). Zero on a slope probe (`kShift` ≠ 0), which wants only the centre, or with k̂ certain. */
 function kSpreadOf(s: GameStateV2, kShift: number, stepAt: (dK: number) => TraitVector): TraitVector {
-  const sd = Math.sqrt(s.player.safety.worldK.var);
+  const sd = Math.sqrt(worldKBelief(s).var);
   const off = kShift !== 0 || !(sd > 0);
   const up = off ? undefined : stepAt(sd), dn = off ? undefined : stepAt(-sd);
   const half = {} as TraitVector;
@@ -851,7 +851,7 @@ function kProbeOf(s: GameStateV2, post: PostDesign, parent: Record<TraitId, Trai
     const d = (up[t].prior.est - dn[t].prior.est) / (2 * K_SLOPE_STEP);
     if (Math.abs(d) >= K_SLOPE_MIN) by[t] = { p: beliefs[t].prior.est, d, s: parent[t]?.sd ?? SD_MAX };
   }
-  return { mu: s.player.safety.worldK.mu, by };
+  return { mu: worldKBelief(s).mu, by };
 }
 
 /** Goodhart: detectors explicitly trained against in this run (§3.5.6). P23: a faithful-CoT run's COT masks resist. */
@@ -904,7 +904,7 @@ export function applyIdaCycle(s: GameStateV2, v: ModelVersion, run: Pick<RunFact
 }
 
 /** Training results → traits (SPEC-HARM §2.12 step 2): every run finished since safety's cursor, in log order. Models
- *  log them at runs (order 40); safety reads them first thing in its daily step (safetyResearch, order 70: before
+ *  log them at runs (order 40); safety reads them first thing in its daily step (safety/daily.ts, order 75: before
  *  today's safety results and readings), so a new model has its alignment entry the same day before anything reads it
  *  (a version made today stays in evaluation until then, models/evals.ts releaseEvals). */
 export function readFinishedRuns(s: GameStateV2, ctx: SystemCtx): void {
@@ -947,42 +947,47 @@ export function pMis(s: GameStateV2, mis: number): number {
   return 1 / (1 + Math.exp(-(mis - s.hidden.doomThreshold) / 0.06));
 }
 
-// ───────────────────────────── traitsDaily (75) ─────────────────────────────
+// ───────────────────────────── the traits' day (safety's step 2) ─────────────────────────────
 
 const MASK_DECAY_DAILY = Math.pow(0.98, 12 / 365); // 2 %/month
 
-/** traitsDaily (75, daily): deployment signal S8, continual-learning drift, memory drift, mask decay. */
-export const traitsDailySystem: EngineSystem = {
-  id: 'traitsDaily', owner: 'WS2', cadence: 'daily', order: 75, system: 'safety',
-  run(s) {
-    setFlag(s, 'S8', Math.round(deploymentS8(s) * 1000) / 1000);
-    const stream = s.player.models.stream;
-    const sv = stream ? versionById(s, stream.versionId) : undefined;
-    if (sv && sv.status !== 'retired') applyStreamDay(s, sv);
-    // Persistent memory on the internal fleet: goals propagate through notes (E22) even without weight updates [D].
-    if (memoryOn(s)) {
-      const iv = versionById(s, s.player.agents.capRoutine.versionId);
-      if (iv && iv !== sv) {
-        const ia = alignOf(s, iv.id);
-        const w = linkStrength(s.hidden.links, 'E22');
-        const mod = playerMods(s, iv.design).E22 ?? 1;
-        ia.traitsTrue.SUCC = clamp01(ia.traitsTrue.SUCC + (0.6 / 365) * (1 - ia.traitsTrue.SUCC) * w * deploymentS8(s) * mod);
+/** The traits' own day (SPEC-HARM §2.12 step 2, after the training results): deployment signal S8, the stream day
+ *  (continual learning), memory drift, mask decay. */
+export function traitsDay(s: GameStateV2): void {
+  setFlag(s, 'S8', Math.round(deploymentS8(s) * 1000) / 1000);
+  const stream = s.player.models.stream;
+  const sv = stream ? versionById(s, stream.versionId) : undefined;
+  if (sv && sv.status !== 'retired') applyStreamDay(s, sv);
+  if (memoryOn(s)) memoryDrift(s, sv);
+  decayMasks(s);
+}
+
+/** Persistent memory on the internal fleet: goals propagate through notes (E22) even without weight updates [D] (not
+ *  on the streamed version, which the stream day already moved). */
+function memoryDrift(s: GameStateV2, streamed: ModelVersion | undefined): void {
+  const iv = versionById(s, s.player.agents.capRoutine.versionId);
+  if (!iv || iv === streamed) return;
+  const ia = alignOf(s, iv.id);
+  const w = linkStrength(s.hidden.links, 'E22');
+  const mod = playerMods(s, iv.design).E22 ?? 1;
+  ia.traitsTrue.SUCC = clamp01(ia.traitsTrue.SUCC + (0.6 / 365) * (1 - ia.traitsTrue.SUCC) * w * deploymentS8(s) * mod);
+}
+
+/** Masks decay 2 %/month on every live version; a mask below 0.001 is gone. */
+function decayMasks(s: GameStateV2): void {
+  for (const v of s.player.models.versions) {
+    if (v.status === 'retired') continue;
+    for (const t of TRAIT_IDS) {
+      const mk = alignOf(s, v.id).masks[t];
+      if (!mk) continue;
+      for (const f of Object.keys(mk) as ToolFamily[]) {
+        const x = (mk[f] ?? 0) * MASK_DECAY_DAILY;
+        if (x < 1e-3) delete mk[f];
+        else mk[f] = x;
       }
     }
-    for (const v of s.player.models.versions) {
-      if (v.status === 'retired') continue;
-      for (const t of TRAIT_IDS) {
-        const mk = alignOf(s, v.id).masks[t];
-        if (!mk) continue;
-        for (const f of Object.keys(mk) as ToolFamily[]) {
-          const x = (mk[f] ?? 0) * MASK_DECAY_DAILY;
-          if (x < 1e-3) delete mk[f];
-          else mk[f] = x;
-        }
-      }
-    }
-  },
-};
+  }
+}
 
 /** Hidden sample of every lab's Mis — for record/end screen tests. */
 export function allLabMis(s: GameStateV2): Record<string, number> {

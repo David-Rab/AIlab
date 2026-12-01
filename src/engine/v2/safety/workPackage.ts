@@ -20,6 +20,7 @@ import { safetyLabour } from '../departments/workfit';
 import { clamp01 } from './common';
 import { lineLabour, needServed } from './lineProjects';
 import { BELIEF } from './safetyView';
+import { staffItems } from './restraint';
 import { NO_RESTRAINT, stop } from './stop';
 
 /** The spot-check choices (share of AI-done safety work humans re-check). */
@@ -28,7 +29,7 @@ export const SPOT_SHARES = [0, 0.02, 0.1] as const;
 export const SPOT_COST = 1;
 
 /** The chosen spot-check share (0 when unset). */
-export const spotCheckChosen = (s: GameStateV2): number => clamp01(s.player.agents.safetyRe?.spotCheck ?? 0);
+export const spotCheckChosen = (s: GameStateV2): number => clamp01(staffItems(s).spot);
 
 /** Human heads the AI's share of the safety engineers' work would take (A · H · heads over SAF_EXP). */
 export function aiDoneHeads(s: GameStateV2): number {

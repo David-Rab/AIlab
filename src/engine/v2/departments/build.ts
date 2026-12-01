@@ -248,7 +248,7 @@ function complete(s: GameStateV2, ctx: SystemCtx, it: BuildItem) {
     // RD-B12 (B20): the product starts with the lab's built tools for its channel on.
     const d = deploy(s, ctx, {
       versionId: l.versionId, channel: l.channel, stance: l.stance ?? 'profit',
-      ...(l.kyc !== undefined ? { kyc: l.kyc } : {}), ...(l.monitorId ? { monitorId: l.monitorId } : {}),
+      ...(l.kyc !== undefined ? { kyc: l.kyc } : {}), ...(l.restraint ? { restraint: l.restraint } : {}),
       features: launchFeatures(s, l.channel),
     });
     if (typeof d === 'string') ctx.log('company', `The ${l.channel} launch is built but cannot go live: ${d}.`, 2);

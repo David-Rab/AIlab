@@ -18,9 +18,8 @@ import { lineageOf } from '../../src/engine/v2/safety/footholds';
 import { lossOfControlRisk, unstoppedHarmPerYear } from '../../src/engine/v2/safety/lossRisk';
 import { BELIEF, TRUTH, type SafetyView } from '../../src/engine/v2/safety/safetyView';
 import { believedRunView } from '../../src/engine/v2/safety/traits';
-import { DIFFICULTY_RANGE } from '../../src/engine/v2/world/hidden';
 import { worldKRange } from '../../src/engine/v2/safety/worldK';
-import { setControl } from '../../src/engine/v2/safety/safeguards';
+import { setStaffControl } from '../../src/engine/v2/safety/safeguards';
 import type { DomainId, FootholdKind, GameStateV2, ModelVersion } from '../../src/engine/v2/types';
 import { FIXTURE_DIR, check, finish } from './lib';
 
@@ -62,7 +61,7 @@ function readings(s: GameStateV2, view: SafetyView) {
     parts: view.rdParts(s).map((p) => [p.slot, p.v.id, p.share]),
   }));
   // DL6: what the lab believes about the world's k (k̂, its range, the believed run view's link strengths).
-  return json({ rdShare: view.rdShare(s), models, tables: tables(s, view), worldK: [s.player.safety.worldK, worldKRange(s, DIFFICULTY_RANGE), believedRunView(s, undefined).w] });
+  return json({ rdShare: view.rdShare(s), models, tables: tables(s, view), worldK: [s.player.safety.worldK, worldKRange(s), believedRunView(s, undefined).w] });
 }
 
 /** Perturb every hidden value of the state (a copy): the truth moves, what the player can see does not. */
@@ -101,7 +100,7 @@ function perturb(s: GameStateV2): GameStateV2 {
 for (const fx of ['day400.json', 'day900.json']) {
   const s = fixture(fx);
   // The control layer on every internal deployment, so containment and review count in the readings.
-  for (const d of s.player.deployments) if (d.channel === 'internal') setControl(d, true);
+  setStaffControl(s, 'defer10');
   // Beliefs (visible to the player) high enough that the risk readout is not zero in both arms.
   for (const v of s.player.models.versions) for (const k of TRAIT_IDS) alignOf(s, v.id).beliefs[k] = { ...alignOf(s, v.id).beliefs[k], est: 0.6, sd: 0.15 };
   resetWorkContext(s);

@@ -5,6 +5,7 @@ import { charterReleaseBlock } from '../finance/charter';
 import { frameworkDeployBlock } from '../safety/framework';
 import { clearMasks } from '../safety/align';
 import { applyFrameworkParts, frameworkCandidate } from '../safety/packages';
+import { newProductRestraint, productWatcher } from '../safety/restraint';
 import { inheritGoing } from '../worldfx/mix';
 import type { Channel, Deployment, GameStateV2, LabId, ModelVersion, SystemCtx } from '../types';
 import { CHINA_ID, bestG, rivalLab, versionById } from './labs';
@@ -53,7 +54,7 @@ const external = (c: Channel) => c !== 'internal';
 export { externallyEvaluated } from '../safety/framework';
 
 /** Settings of the deployment being gated (a swap passes the live deployment's; a launch what deploy() will set). */
-export interface GateOpts { safeguards?: Deployment['safeguards']; guards?: Deployment['guards']; usagePolicy?: Deployment['usagePolicy']; frameworkApplied?: string[] }
+export interface GateOpts { restraint?: Deployment['restraint']; usagePolicy?: Deployment['usagePolicy']; frameworkApplied?: string[] }
 
 /** Pre-deployment gate (§3.3.5): external channels need an eval suite (R6: no expiry; the auto-evaluate policy keeps
  *  suites current instead of a 30-day expiry that blocked launches) at the eval-gate depth; commitments block only launches inside their own scope, judged on this
@@ -72,12 +73,12 @@ export function deployGate(s: GameStateV2, v: ModelVersion, channel: Channel, op
   // SR-19: the Safety framework (capability assessment, then its rules' holds) replaces the eval gate. RF-S13b: judged on
   // the candidate with the "Meet my framework" parts the framework adds as it goes live (deploy / swapDeployment), so
   // a rule refuses only what the package cannot meet.
-  const cand = frameworkCandidate(s, v, channel, { safeguards: opts.safeguards ?? 'classifiers', guards: opts.guards ?? [] }, opts.frameworkApplied);
+  const cand = frameworkCandidate(s, v, channel, { restraint: opts.restraint ?? newProductRestraint() }, opts.frameworkApplied);
   const held = frameworkDeployBlock(s, v, channel, cand);
   if (held) return held;
   // MK-11: no time-horizon gate on a launch.
   const block = commitmentDeployBlock(s, {
-    versionId: v.id, channel, safeguards: cand.safeguards, usagePolicy: opts.usagePolicy ?? committedUsagePolicy(s, channel),
+    versionId: v.id, channel, usagePolicy: opts.usagePolicy ?? committedUsagePolicy(s, channel),
   });
   return block ?? true;
 }
@@ -90,7 +91,7 @@ export function deploy(s: GameStateV2, ctx: SystemCtx, p: DeployParams): Deploym
   if (!v) return 'Unknown version';
   const cu = committedUsagePolicy(s, p.channel);
   const usagePolicy = { ...(p.usagePolicy ?? { noDropInReplacement: false, noSurveillance: cu.noSurveillance, noAutonomousWeapons: cu.noAutonomousWeapons, minorsProtections: p.channel === 'consumer' }) };
-  const ok = deployGate(s, v, p.channel, { safeguards: p.safeguards ?? 'classifiers', guards: p.guards ?? [], usagePolicy });
+  const ok = deployGate(s, v, p.channel, { restraint: p.restraint, usagePolicy });
   if (ok !== true) return ok;
   if (p.channel === 'internal') {
     setInternalAgent(s, v.id);
@@ -103,9 +104,9 @@ export function deploy(s: GameStateV2, ctx: SystemCtx, p: DeployParams): Deploym
   const d: Deployment = {
     id: `D${n}${s.player.deployments.some((x) => x.id === `D${n}`) ? `-${s.time.day}` : ''}`, kind: kindOfChannel(p.channel),
     versionId: v.id, channel: p.channel, startDay: s.time.day, stance: p.stance ?? 'profit',
-    servingShare: p.servingShare ?? DEFAULT_SERVING[p.channel], safeguards: p.safeguards ?? 'classifiers', guards: (p.guards ?? []).map((g) => ({ ...g })),
+    servingShare: p.servingShare ?? DEFAULT_SERVING[p.channel], ...(p.channel === 'open' ? {} : { restraint: p.restraint ? { level: p.restraint.level, edits: { ...p.restraint.edits } } : newProductRestraint() }),
     certs: re.certs.map((x) => ({ ...x })), features: [...(p.features ?? [])],
-    ...(p.monitorId ? { monitorId: p.monitorId } : {}), ...(p.lineup?.length ? { lineup: [...p.lineup] } : {}),
+    ...(p.lineup?.length ? { lineup: [...p.lineup] } : {}),
     usagePolicy,
     kyc: p.kyc ?? (p.channel === 'api' ? 1 : 0), status: 'live',
   };
@@ -123,7 +124,7 @@ export function swapDeployment(s: GameStateV2, depId: string, versionId: string)
   const v = versionById(s, versionId);
   if (!d || !v) return 'Unknown deployment or version';
   if (d.channel === 'open') return 'Open weights cannot be replaced';
-  const ok = deployGate(s, v, d.channel, { safeguards: d.safeguards, guards: d.guards, usagePolicy: d.usagePolicy, frameworkApplied: d.frameworkApplied });
+  const ok = deployGate(s, v, d.channel, { restraint: d.restraint, usagePolicy: d.usagePolicy, frameworkApplied: d.frameworkApplied });
   if (ok !== true) return ok;
   const going = inheritGoing(s.world.fx.going, d, { versionId: v.id, lineup: d.lineup }); // the new model lists at the price of the one it replaces
   if (going) s.world.fx.going = going;
@@ -165,7 +166,7 @@ export function setInternalAgent(s: GameStateV2, versionId: string): string | un
   if (d) d.versionId = v.id;
   else s.player.deployments.push({
     id: `D${s.player.deployments.length + 1}-int`, kind: 'internal', versionId: v.id, channel: 'internal', startDay: s.time.day, stance: 'profit', servingShare: 0,
-    safeguards: 'standard', guards: [{ kind: 'review', since: s.time.day }], certs: [], features: [], usagePolicy: { noDropInReplacement: false, noSurveillance: false, noAutonomousWeapons: false, minorsProtections: false }, kyc: 0, status: 'live',
+    certs: [], features: [], usagePolicy: { noDropInReplacement: false, noSurveillance: false, noAutonomousWeapons: false, minorsProtections: false }, kyc: 0, status: 'live',
   });
   if (v.status === 'ready') v.status = 'deployed';
   return undefined;
@@ -190,10 +191,10 @@ export function releaseOpen(s: GameStateV2, ctx: SystemCtx, versionId: string): 
 export function retireVersion(s: GameStateV2, versionId: string): string | undefined {
   const v = versionById(s, versionId);
   if (!v) return 'Unknown version';
-  if (Object.values(s.player.agents).some((a) => a.versionId === v.id || a.monitorId === v.id)) return 'Powers or monitors internal agents';
+  if (Object.values(s.player.agents).some((a) => a.versionId === v.id) || Object.values(s.player.safety.staff.edits.watchers ?? {}).includes(v.id)) return 'Powers or monitors internal agents';
   if (s.player.models.stream?.versionId === v.id) return 'Is the continual-learning stream';
   if (s.player.deployments.some((d) => d.versionId === v.id && d.status !== 'withdrawn')) return 'Has live deployments';
-  if (s.player.deployments.some((d) => d.status !== 'withdrawn' && (d.monitorId === v.id || (d.lineup ?? []).includes(v.id)))) return 'Monitors a live product or is in its lineup';
+  if (s.player.deployments.some((d) => d.status !== 'withdrawn' && (productWatcher(d) === v.id || (d.lineup ?? []).includes(v.id)))) return 'Monitors a live product or is in its lineup';
   v.status = 'retired';
   compactRetired(s);
   return undefined;

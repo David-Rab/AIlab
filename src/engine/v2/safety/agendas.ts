@@ -1,4 +1,4 @@
-// Safety research lines (agendas): staffing from the tree, compute, line health, tool upkeep, the daily safety system
+// Safety research lines (agendas): staffing from the tree, compute, line health, tool upkeep, the lines' day
 // (V2-SPEC §3.5.2–3.5.3; R8, STRUCTURE §4.5). Owner: WS2.
 //
 // R8: a line has no funding level and no hazard. Safety science teams work its projects on the shared tree
@@ -6,24 +6,19 @@
 // (safety/lineProjects.ts, the capability project mechanism) and each finished validation is one result (results.ts
 // adoptFinishedResults: an owned item, an unlock or a give-up, with its side finds). This file owns the line's capacity and multiplier (capacity ÷
 // SERIOUS_CAP, the old FTE ÷ FTE_ref; AG18 healing reads it), its compute share, its results per year, its visible
-// health (the Beta posterior). SR-09: tool upkeep is gone; validation jobs (safety/validation.ts) run in the daily system.
+// health (the Beta posterior). SR-09: tool upkeep is gone; validation jobs (safety/validation.ts) run in safety's daily step (safety/daily.ts).
 import { AGENDAS, LINE_MULT_MAX, SERIOUS_CAP } from '../../../data/v2/agendas';
 import { PROJECT_BY_ID, isLineNode } from '../../../data/v2/tree';
 import { teamCapacity } from '../departments/capacity';
-import type { AgendaId, AlignDiffId, AgendaState, EngineSystem, GameStateV2, ModelAlign, SafetyDept, SystemCtx, Team } from '../types';
+import type { AgendaId, AlignDiffId, AgendaState, GameStateV2, ModelAlign, SafetyDept, Team } from '../types';
 import { defaultFramework } from '../../../data/v2/framework';
-import { frameworkOf } from './framework';
-import { markRead, safetyInputs } from './inputs';
-import { clamp01, versionById } from './common';
+import { clamp01 } from './common';
 import { lineCycleDays, lineProjectsOf, safAllocation, safetyReHeads } from './lineProjects';
-import { releaseReadings, runtimeMonitoring } from './detection';
-import { deepLooksStep } from './deepLooks';
 import { initialItems } from './items';
-import { initialValidation, validationStep } from './validation';
-import { adoptFinishedResults } from './results';
-import { readFinishedRuns } from './traits';
+import { initialValidation } from './validation';
 import { linkKPrior } from '../world/hidden';
-import { noSabotageOdds, readTamperLog, writeSabotageOdds } from './covert';
+import { noSabotageOdds } from './covert';
+import { initialStaffRestraint } from './restraint';
 
 /** Player safety department at game start (lines are idle until teams work their projects; models/tree.ts puts the
  *  start teams on their lines). `seed` draws the start instruments' hidden truth; `known`: the start position's known
@@ -33,6 +28,7 @@ export function initialSafetyDept(highL?: number, models: Record<string, ModelAl
   for (const a of AGENDAS) agendas[a.id] = { computeShare: 0, posterior: { a: a.prior[0], b: a.prior[1] }, status: 'idle', deadEndTM: 0 };
   return {
     cursors: { runs: 0, evals: 0, adopted: 0, finished: 0, tamper: 0 },
+    staff: initialStaffRestraint(),
     sabotageOdds: noSabotageOdds(),
     worldK: linkKPrior(alignment),
     models,
@@ -97,7 +93,7 @@ export function safetyRe(s: GameStateV2): { heads: number; looks: number; patche
 // ───────── compute ─────────
 
 /**
- * Line compute shares of the safety pool (model v3 E1): the safety research line (split.safety, RD-A05a) after investigations is
+ * Line compute shares of the safety pool (model v3 E1): the safety research line (split.safety, RD-A05a) after deep looks is
  * shared by the line projects in experiments by need (RD-R02a: each project's engineer ask × its agenda's computeNeed, R14's
  * cost column in capability C_UNITs; a project with no engineers leaves its share unused); a line not in experiments uses none (safety/lineProjects.ts safAllocation). Returns
  * the line pool (H100e).
@@ -142,44 +138,12 @@ export function posteriorBand(st: AgendaState): { mean: number; lo: number; hi: 
   return { mean, lo: clamp01(mean - 1.64 * sd), hi: clamp01(mean + 1.64 * sd), label: mean >= 0.55 ? 'Promising' : mean >= 0.3 ? 'Mixed' : 'Struggling' };
 }
 
-// ───────── daily system ─────────
+// ───────── the lines' day ─────────
 
-/** Release evaluations (SPEC-HARM §2.8 occasion 1): every evaluation finished since the cursor reads the model once, from the
- *  finished-evaluations log (an outside evaluator's evaluation is its own entry). */
-function suiteHook(s: GameStateV2, ctx: SystemCtx) {
-  const inp = safetyInputs(s);
-  if (!inp.newEvals.length) return;
-  markRead(s, inp, 'evals');
-  const rng = ctx.rng('safety');
-  for (const e of inp.newEvals) {
-    const v = versionById(s, e.versionId);
-    if (!v || v.status === 'retired') continue;
-    if (frameworkOf(s).evalDepth === 'none' && e.day > 0) continue;
-    releaseReadings(s, rng, ctx.day, v, e);
-  }
+/** The lines as safety's daily step reads them (SPEC-HARM §2.12 step 1; the lines move to research in D1): each line's
+ *  compute share of the safety pool and its status (active while a team works its projects). */
+export function refreshLines(s: GameStateV2): void {
+  const dept = s.player.safety;
+  recomputeComputeShares(s);
+  for (const a of AGENDAS) dept.agendas[a.id].status = lineStaffed(s, a.id) ? 'active' : 'idle';
 }
-
-/** safetyResearch (70, daily): line compute and status; validation jobs (SR-09); deep looks; eval-suite hook; weekly runtime
- *  monitoring (no belief drift: SR-06). Safety projects run in the research system (models/research.ts); their finished
- *  results reach safety here, from research's finished-results log. U is computed
- *  on demand by understanding(). */
-export const safetyResearchSystem: EngineSystem = {
-  id: 'safetyResearch', owner: 'WS2', cadence: 'daily', order: 70, system: 'safety',
-  run(s, ctx) {
-    readFinishedRuns(s, ctx); // training results → traits first (SPEC-HARM §2.12 step 2: before results and readings)
-    const dept = s.player.safety;
-    recomputeComputeShares(s);
-    for (const a of AGENDAS) {
-      const st = dept.agendas[a.id];
-      st.status = lineStaffed(s, a.id) ? 'active' : 'idle';
-    }
-    adoptFinishedResults(s, ctx); // research's finished-results log → owned items and the results log (R9)
-    readTamperLog(s, ctx); // R6: tampering research recorded in its tests (caught → incidents)
-    writeSabotageOdds(s); // R6: tomorrow's sabotage odds for research's tests (state, I1)
-
-    validationStep(s, ctx);
-    deepLooksStep(s, ctx);
-    suiteHook(s, ctx);
-    if (ctx.day % 7 === 0) runtimeMonitoring(s, ctx);
-  },
-};

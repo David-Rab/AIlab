@@ -94,3 +94,10 @@ export const E19_K_EXP = 1.7;
  *  E06 (the teacher step never read D_w), E19_K_EXP on E19. */
 export const LINK_K_EXP: Record<string, number> = Object.fromEntries(EDGES.map((e) => [e.id,
   e.id === 'E19' ? E19_K_EXP : e.id === 'E06' || !TRAIT_BY_ID[e.to].difficulty ? 0 : 1]));
+
+/** Balance knob #1 (§7.4): global scale on the world's link factor k [D]. M4: 1.4 (step 1) hurt the mixed bot more than
+ *  the race bot; 1.2 (step 2) pushed RefBot past S4 (P_mis 0.89), so it stays 1. */
+export const DIFFICULTY_SCALE = 1;
+/** M4 [D]: k is kept within [0.6, 1.65] (|ln k| ≲ 1.4 sd at the middle level) so a hard world raises trait growth by
+ *  at most 65%: the world sets how hard alignment is, the player's training and safety choices decide the outcome. */
+export const DIFFICULTY_RANGE: [number, number] = [0.6, 1.65];

@@ -24,15 +24,16 @@ import {
 } from '../../../data/v2/agents';
 import { versionById } from '../models/labs';
 import { researchAgents } from './split';
-import { controlComputeShare, controlOn, labControlSetting, setControl } from '../safety/safeguards';
+import { controlComputeShare, labControlSetting, staffControlOn } from '../safety/safeguards';
+import { staffWatcher } from '../safety/restraint';
 import { autoWatcher } from '../safety/trusted';
 import type { AgentPackage, AgentUse, ComputeSplit, GameStateV2, ModelVersion } from '../types';
 
 export function initialAgents(versionId = 'V0'): Record<AgentUse, AgentPackage> {
   return {
     eng: {},
-    capRoutine: { versionId, monitorId: MONITOR_AUTO },
-    capFrontier: { monitorId: MONITOR_AUTO },
+    capRoutine: { versionId },
+    capFrontier: {},
     safetyRe: {},
     safetySci: {},
   };
@@ -65,22 +66,10 @@ export function agentVersion(s: GameStateV2, use: AgentUse): ModelVersion | unde
   return live(v) ? v : newestInternal(s);
 }
 
-/** RD-A06 + SR-13: the internal deployment's control-protocol safeguard follows the packages (present when a package
- *  running its model has control on; an existing item keeps its setting), for the readers that ask the internal fleet's
- *  containment (covert, incidents, believed oversight). Call after any package control change. */
-export function syncInternalControl(s: GameStateV2): void {
-  for (const d of s.player.deployments) {
-    if (d.channel !== 'internal') continue;
-    const on = AGENT_USES.some((u) => !!s.player.agents[u].control && agentVersion(s, u)?.id === d.versionId);
-    if (on && !controlOn(d)) setControl(d, true, labControlSetting(s), s.time.day);
-    else if (!on && controlOn(d)) setControl(d, false);
-  }
-}
-
 /** Monitor model of an internal use ('same' = a copy of the watched model; SR-20 'auto' = the most capable trusted
  *  model, safety/trusted.ts autoWatcher, the default). */
 export function monitorVersion(s: GameStateV2, use: AgentUse): ModelVersion | undefined {
-  const id = s.player.agents[use].monitorId;
+  const id = staffWatcher(s, use);
   if (!id) return undefined;
   if (id === MONITOR_SAME) return agentVersion(s, use);
   if (id === MONITOR_AUTO) return autoWatcher(s, agentVersion(s, use)).v;
@@ -163,9 +152,8 @@ export function monitorBudget(s: GameStateV2): MonitorBudget {
   for (const u of AGENT_USES) need += monitorNeedShare(s, u);
   const budget = Math.max(0, s.player.split.monitors ?? 0);
   // SR-13b: the control protocol's trusted-model compute comes out of the monitors' line first.
-  const internalControl = s.player.deployments.some((d) => d.channel === 'internal' && d.status === 'live' && controlOn(d));
   let control = 0;
-  if (internalControl) {
+  if (staffControlOn(s)) {
     const k = controlComputeShare(labControlSetting(s));
     for (const u of AGENT_USES) control += agentSplitShare(s, u) * k;
   }

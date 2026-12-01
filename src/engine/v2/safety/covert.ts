@@ -21,7 +21,7 @@
 //             obfuscation readings drifting with no CoT choice to explain them).
 //   SUCCSTEER per completed run, per model doing the run's R&D (safety/traits.ts successor pull): uncaught → that model's
 //             pull ω_k = its share of the work (κ_succ = 1, past oversight: E4's "hijacked generation" limit).
-//   BACKDOOR, HIDCOMP  per internal fleet per day (incidents system): uncaught → a foothold (model v3 E8,
+//   BACKDOOR, HIDCOMP  per internal fleet per day (safety's step 5): uncaught → a foothold (model v3 E8,
 //             safety/footholds.ts): a backdoor (its reach lowers block and catch on its lineage's later acts) or hidden
 //             compute (subtracted from the lab's usable compute).
 // Uncaught SAFSAB (an adopted rigged result), SUCCSTEER, BACKDOOR and HIDCOMP acts leave footholds; a caught act prompts a
@@ -372,7 +372,7 @@ export function fleetCovertTerms(s: GameStateV2, withCatch = true): CovertTerms[
   return out;
 }
 
-/** One day of the internal fleets' backdoors and hidden compute (called by the incidents system). */
+/** One day of the internal fleets' backdoors and hidden compute (safety's step 5, safety/daily.ts harm). */
 export function rollFleetCovert(s: GameStateV2, ctx: SystemCtx): void {
   if (!s.player.deployments.some((d) => d.channel === 'internal' && d.status !== 'withdrawn')) return;
   for (const f of internalFleets(s)) {

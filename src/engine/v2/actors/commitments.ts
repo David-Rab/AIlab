@@ -29,7 +29,6 @@ export function latentVersion(s: GameStateV2, id: string): boolean {
 export interface DeployCandidate {
   versionId: string;
   channel: string;
-  safeguards: string;
   usagePolicy: { noSurveillance: boolean; noAutonomousWeapons: boolean };
 }
 

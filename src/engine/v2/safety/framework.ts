@@ -8,22 +8,22 @@
 //              external deployment serves nobody while held (productUsageMult 0). Training holds: frontier (base / post)
 //              runs cannot start and running ones pause (models/runs.frontierPaused); research experiments keep their
 //              compute (HOLD, designer decision 2026-11-23).
-//   package    RF-S13: before the holds are refreshed each day, the framework applies its "Meet my framework" package
-//              to live deployments a triggered rule asks safeguards of (safety/packages.ts autoApplyPackages, which also
-//              holds the daily frameworkSystem); a hold remains for what the package cannot meet (evidence: an eval suite,
+//   package    RF-S13: before the holds are refreshed each day (safety's daily step, safety/daily.ts rulesAndRestraint),
+//              the framework applies its "Meet my framework" package to live deployments a triggered rule asks safeguards
+//              of (safety/packages.ts autoApplyPackages); a hold remains for what the package cannot meet (evidence: an eval suite,
 //              an external evaluation) or a part the player removed afterwards.
 //   override   explicit, per rule and version; its consequences are stated in the preview and applied as stated
 //              (safety morale, one red flag).
 //   base rule  every external release needs a capability assessment: a suite at `evalDepth` (none = no release
 //              suite) and, with `externalReview`, external evaluators' reading (replaces the eval gate).
 // Holds read only what the player can see (measured levels, beliefs, owned safeguards), never truth.
-import type { Deployment, FrameworkHold, FrameworkRule, GameStateV2, ModelVersion, SafetyFramework, SystemCtx } from '../types';
+import type { Deployment, ProductItems, Restraint, FrameworkHold, FrameworkRule, GameStateV2, ModelVersion, SafetyFramework, SystemCtx } from '../types';
 import { defaultFramework, defaultFrameworkRules, frameworkHighL, EVIDENCE_NEED_LABEL, OVERRIDE_COST, SAFEGUARD_NEED_LABEL } from '../../../data/v2/framework';
 import { frameworkPublished } from '../actors/commitments';
 import { measuredDomain } from '../core/capScale';
 import { RED_FLAG_TRAITS } from './common';
 import { beliefHi } from './beliefs';
-import { controlOn, reviewOn } from './safeguards';
+import { productItems, staffItems } from './restraint';
 import { schemingReading } from './trusted';
 import { internalVersion } from '../models/labs';
 import { medianExpertLevel } from '../core/capScale';
@@ -76,21 +76,25 @@ export function ruleTriggered(s: GameStateV2, rule: FrameworkRule, v: ModelVersi
 }
 
 /** The candidate's safeguards a deploy rule checks. */
-export interface FrameworkCandidate { safeguards: Deployment['safeguards']; guards?: Deployment['guards'] }
+export interface FrameworkCandidate { restraint?: Restraint<ProductItems> }
+
+/** Whether a rule's required safeguard `g` is met: a deploy rule on the candidate's resolved items, a training rule on the AI
+ *  staff's (with no live internal deployment there is no internal AI work to guard: control and review count as met). */
+function safeguardMet(s: GameStateV2, g: FrameworkRule['safeguards'][number], holds: FrameworkRule['holds'], cand?: FrameworkCandidate): boolean {
+  const items = cand?.restraint ? productItems(s, cand.restraint) : undefined;
+  if (g === 'classifiers') return items?.misuse === 'classifiers' || items?.misuse === 'hardened';
+  if (g === 'hardened') return items?.misuse === 'hardened';
+  if (holds === 'deploy') return g === 'control' && !!items && items.control !== 'off';
+  if (!liveInternal(s).length) return true;
+  return g === 'control' ? staffItems(s).control !== 'off' : staffItems(s).review;
+}
 
 /** Requirements of `rule` not met for `v` (deploy rules: on the candidate deployment; training rules: on the lab's live
  *  internal deployments; RF-S13c: with none there is no internal AI work to guard, so control / review count as met).
  *  Labels in player language. */
 export function missingFor(s: GameStateV2, rule: FrameworkRule, v: ModelVersion, cand?: FrameworkCandidate): string[] {
   const out: string[] = [];
-  const internal = liveInternal(s);
-  for (const g of rule.safeguards) {
-    const ok = g === 'classifiers' ? !!cand && (cand.safeguards === 'classifiers' || cand.safeguards === 'hardened')
-      : g === 'hardened' ? cand?.safeguards === 'hardened'
-      : g === 'control' ? (rule.holds === 'deploy' ? controlOn(cand as Deployment) : internal.every(controlOn))
-      : rule.holds === 'deploy' ? reviewOn(cand as Deployment) : internal.every(reviewOn);
-    if (!ok) out.push(SAFEGUARD_NEED_LABEL[g]);
-  }
+  for (const g of rule.safeguards) if (!safeguardMet(s, g, rule.holds, cand)) out.push(SAFEGUARD_NEED_LABEL[g]);
   for (const e of rule.evidence) {
     const ok = e === 'suite' ? v.evals.suiteDay !== undefined : externallyEvaluated(v);
     if (!ok) out.push(EVIDENCE_NEED_LABEL[e]);
@@ -129,7 +133,7 @@ export function frameworkDeployBlock(s: GameStateV2, v: ModelVersion, channel: s
   if (base) return base;
   // RD-P05: open weights are a release act with no safeguard the lab keeps (only the hazard filter): no classifiers,
   // hardening, control or review count for it.
-  const h = deployHolds(s, v, channel === 'open' ? { safeguards: 'minimal', guards: [] } : cand)[0];
+  const h = deployHolds(s, v, channel === 'open' ? {} : cand)[0];
   return h ? `Held by your Safety framework ("${h.rule.label}"): ${h.why}; needs ${h.missing.join(', ')} (or override)` : undefined;
 }
 
@@ -179,7 +183,7 @@ export function requiredSafeguards(s: GameStateV2, d: Deployment): Set<Framework
   return out;
 }
 
-/** Frontier training is held by the framework today (the stored holds, refreshed daily by frameworkSystem). */
+/** Frontier training is held by the framework today (the stored holds, refreshed by safety's daily step and read by runs the next day). */
 export const trainingHeld = (s: GameStateV2) => (s.player.safety.framework?.holds ?? []).some((h) => h.target === 'training');
 
 const holdKey = (h: Pick<FrameworkHold, 'ruleId' | 'versionId' | 'target' | 'depId'>) => `${h.ruleId}|${h.versionId}|${h.target}|${h.depId ?? ''}`;

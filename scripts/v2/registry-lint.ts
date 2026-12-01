@@ -307,7 +307,7 @@ async function selfTest(): Promise<boolean> {
   } as const;
   const good: Param = {
     ...base, id: 'st.good', value: 1,
-    ref: { kind: 'export', module: 'src/engine/v2/world/hidden.ts', symbol: 'DIFFICULTY_SCALE' },
+    ref: { kind: 'export', module: 'src/data/v2/edges.ts', symbol: 'DIFFICULTY_SCALE' },
   };
   const targets: Target[] = [{
     id: 'st.target', statement: 's', type: 'point', metric: 'm', value: {}, source: 's', role: 'unassigned', checkLabels: [],

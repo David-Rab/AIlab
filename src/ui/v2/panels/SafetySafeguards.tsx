@@ -30,8 +30,8 @@ import './safetySafeguards.css';
 const LAB_AI_STAFF = { panel: 'lab', tab: 'work', anchor: 'agents' } as const;
 const RISKS = { panel: 'safety', tab: 'risks' } as const;
 const DOMAIN_WORD: Record<string, string> = { CODE: 'Code', RSCH: 'AI research', REASON: 'Math & reasoning', AGENCY: 'Long tasks', SOCIAL: 'Social & general text', MEDIA: 'Media', CYBER: 'Cyber', BIO: 'Bio', PHYS: 'Physical' };
-const MISUSE_WORD: Record<string, string> = { minimal: 'Minimal', standard: 'Standard', classifiers: 'Classifiers', hardened: 'Hardened' };
-const MISUSE_SUB: Record<string, string> = { minimal: 'no misuse filter', standard: 'usage policy only', classifiers: 'stop bio, cyber help', hardened: 'stop bio, cyber help, hardened' };
+const MISUSE_WORD: Record<string, string> = { policy: 'Usage policy', classifiers: 'Classifiers', hardened: 'Hardened' };
+const MISUSE_SUB: Record<string, string> = { policy: 'usage policy only', classifiers: 'stop bio, cyber help', hardened: 'stop bio, cyber help, hardened' };
 /** A per-year act count as SAFETY's header shows it. */
 const rate = (x: number) => (x < 0.0005 ? '~0' : x < 0.1 ? x.toFixed(3) : x < 1 ? x.toFixed(2) : x < 10 ? x.toFixed(1) : F.count(x));
 const spread = (x?: StopSpread) => { const p = (v: number) => `${Math.round(v * 100)}%`; return !x ? '0%' : p(x.lo) === p(x.hi) ? p(x.lo) : `${p(x.lo)}–${p(x.hi)}`; };
@@ -197,8 +197,8 @@ function ProductRow({ s, p, onEdit }: { s: GameStateV2; p: ProductGuardRow; onEd
       {p.restricted
         ? <Cell on sub={<span className="row-i">usage ×0.3 <ActBtn id="safety.respond" testId="restrict-lift" params={{ kind: 'liftRestriction', versionId: p.modelId }} label="Lift" /></span>}>Restricted context</Cell>
         : <Cell sub={<ActBtn id="safety.respond" testId="restrict-add" params={{ kind: 'restrictContext', versionId: p.modelId }} label="Restrict" />} />}
-      <Tip as="div" className="sfs-cw" content={() => <TipCard title={<Term id="safeguards">Product safeguards</Term>} value={MISUSE_WORD[p.safeguards]} footer="Click to change the level, the monitor or buyer checks (KYC).">Misuse protection on these products: higher levels block more bio and cyber misuse.</TipCard>}>
-        <Cell on={p.safeguards !== 'minimal'} onClick={onEdit} test="product-guards-edit" sub={<span className="row-i">{MISUSE_SUB[p.safeguards]}{d && !packageBlock(s, d) && <PackageRow s={s} depId={d.id} testId={`package.${d.id}`} />}</span>}>{MISUSE_WORD[p.safeguards]}{req && <ReqMark what="misuse safeguards" />}</Cell>
+      <Tip as="div" className="sfs-cw" content={() => <TipCard title={<Term id="safeguards">Product safeguards</Term>} value={MISUSE_WORD[p.filter]} footer="Click to change the level, the monitor or buyer checks (KYC).">Misuse protection on these products: higher levels block more bio and cyber misuse.</TipCard>}>
+        <Cell on onClick={onEdit} test="product-guards-edit" sub={<span className="row-i">{MISUSE_SUB[p.filter]}{d && !packageBlock(s, d) && <PackageRow s={s} depId={d.id} testId={`package.${d.id}`} />}</span>}>{MISUSE_WORD[p.filter]}{req && <ReqMark what="misuse safeguards" />}</Cell>
       </Tip>
       <Tip content={() => <TipCard title={<Term id="actOversight">Stop rate</Term>} rows={[{ label: 'Misbehaviour', value: spread(p.misbehaviour) }, { label: 'Misuse by people', value: spread(p.misuse) }]} footer="The product's act table (Risks, with this model picked).">Share of attempts these safeguards stop, by kind of act.</TipCard>}>
         <span className="sfs-pstop" data-test="product-stop"><span><b>{spread(p.misbehaviour)}</b> misbehaviour</span><span><b>{spread(p.misuse)}</b> misuse</span></span>

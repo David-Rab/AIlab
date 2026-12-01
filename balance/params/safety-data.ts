@@ -1478,4 +1478,32 @@ export const PARAMS_SAFETY_DATA = defineParams([
     kind: 'designer',
     evidence: 'blindSpots.ts "the midpoint of R14 real-mode range U[0.3, 0.7] [D], fixed" (SPEC-DIALS §2.1, CHOICES D2)',
   },
+  // ───────────────────────── restraint.ts (SPEC-LEVERS §3.1; the per-level items of the restraint ladder) ─────────────────────────
+  {
+    id: 'saf.MONITOR_BUDGET',
+    ref: { kind: 'export', module: 'src/data/v2/restraint.ts', symbol: 'MONITOR_BUDGET', path: ['*', '*'] },
+    unit: 'share of the watched work compute, by level (light, standard, strict, locked)',
+    area: 'safety', layer: 'world',
+    kind: 'sourced',
+    evidence: 'restraint.ts MONITOR_BUDGET: 1% AI 2027 fn 51 example; 5% AI 2027 compute forecast ÷ 20; 10% every action watched by a 1/10-cost watcher (Greenblatt et al. 2023 shape); 20% [D]',
+    source: 'AI 2027 (footnote 51; compute forecast); Greenblatt et al. 2023',
+    notes: 'Not read by the engine until L2 (monitors paid by the watched deployment).',
+  },
+  {
+    id: 'saf.SPOT',
+    ref: { kind: 'export', module: 'src/data/v2/restraint.ts', symbol: 'SPOT', path: ['*'] },
+    unit: 'share of AI-done safety work re-checked by humans, by level (light, standard, strict, locked)',
+    area: 'safety', layer: 'world',
+    kind: 'sourced',
+    evidence: 'restraint.ts SPOT: 2% Greenblatt et al. 2023 human audit budget [S]; 10% [D, the current top step]',
+    source: 'Greenblatt et al. 2023 (2% human audit budget)',
+  },
+  {
+    id: 'saf.MISUSE_BLOCK',
+    ref: { kind: 'export', module: 'src/data/v2/restraint.ts', symbol: 'MISUSE_BLOCK', path: ['*'] },
+    unit: 'misuse block share (usage policy, classifiers, hardened)',
+    area: 'safety', layer: 'world', kind: 'designer',
+    evidence: 'restraint.ts MISUSE_BLOCK "[D, the current table] the usage policy blocks 30%, classifiers 60%, hardened 85%"',
+    notes: 'Moved from stop.ts (was incidents.SAFEGUARD, "minimal" 0 dropped with the minimal setting).',
+  },
 ]);

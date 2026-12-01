@@ -470,10 +470,10 @@ await wait(80);
 ok('Agents: a watcher pick opens the before → after preview', !!(await page.$('[data-test="agent-edit.eng"] .pv')));
 await page.click('[data-test="agent-cancel.eng"]');
 await wait(60);
-ok('Agents: Cancel closes the preview and keeps the package', JSON.parse(await get('s.player.agents.eng.monitorId === undefined && !document.querySelector(\'[data-test="agent-edit.eng"]\')')));
+ok('Agents: Cancel closes the preview and keeps the package', JSON.parse(await get('s.player.safety.staff.edits.watchers?.eng === undefined && !document.querySelector(\'[data-test="agent-edit.eng"]\')')));
 await page.selectOption('[data-test="agent-monitor.capFrontier"]', '');
 await wait(80);
-await check('Agents: Apply removes the frontier monitor', 'JSON.stringify(s.player.agents.capFrontier.monitorId || null)', () => page.click('[data-act="agents.set.capFrontier"]'));
+await check('Agents: Apply removes the frontier monitor', 'JSON.stringify(s.player.safety.staff.edits.watchers?.capFrontier || null)', () => page.click('[data-act="agents.set.capFrontier"]'));
 await check('AI share allowed: + raises it', 's.player.policies.trustedToAI', () => page.click('[data-act="agents.trusted.up"]'));
 ok('AI share allowed: home on the Safety job card', !!(await page.$('[data-lane=safety] [data-home=trustedToAI]')));
 await check('Needs: Change order opens the editor', '!!document.querySelector(".la-needs.editing")', () => page.click('[data-test="order.research.reAlloc"]'));
@@ -762,7 +762,7 @@ await wait(100);
 if (await page.$('[data-test=control-edit]')) {
   await page.click('[data-test=control-edit]');
   await wait(150);
-  const cur = JSON.parse(await get(`(s.player.deployments.find((d) => d.channel === 'internal' && d.status === 'live')?.guards ?? []).find((g) => g.kind === 'control')?.setting ?? ''`));
+  const cur = JSON.parse(await get(`s.player.safety.staff.edits.control ?? ''`));
   const to = cur === 'defer20' ? 'defer10' : 'defer20';
   await page.click(`[data-test="ctl-opt.${to}"]`);
   await wait(100);
@@ -771,7 +771,7 @@ if (await page.$('[data-test=control-edit]')) {
   ok('SAFETY › Safeguards (UB-F): switching the control setting previews its slowdown and unstopped acts', /slowdown/.test(await page.evaluate(() => document.querySelector('.tip')?.innerText ?? '')));
   await page.mouse.move(1, 1); // not clearTips: Escape would close the drawer
   await wait(150);
-  await check('SAFETY › Safeguards (UB-F): Switch applies the control setting', `(s.player.deployments.find((d) => d.channel === 'internal' && d.status === 'live')?.guards ?? []).find((g) => g.kind === 'control')?.setting ?? ''`, () => page.click(`[data-act="control-switch.${to}"]`));
+  await check('SAFETY › Safeguards (UB-F): Switch applies the control setting', `s.player.safety.staff.edits.control ?? ''`, () => page.click(`[data-act="control-switch.${to}"]`));
   await page.click(`[data-test="ctl-opt.${cur}"]`, { timeout: 3000 }).catch(() => {});
   await wait(80);
   await page.click(`[data-act="control-switch.${cur}"]`, { timeout: 3000 }).catch(() => {});
@@ -783,13 +783,13 @@ if (await page.$('[data-test=product-guards-edit]')) {
   await page.click('[data-test=product-guards-edit]');
   await wait(150);
   const pid = await page.$eval('[data-test=product-guards-drawer] [data-test^="pg."]', (e) => e.getAttribute('data-test').slice(3)).catch(() => '');
-  const lvl = JSON.parse(await get(`s.player.deployments.find((d) => d.id === "${pid}")?.safeguards ?? ''`));
-  const to = lvl === 'hardened' ? 'classifiers' : 'hardened';
+  const lvl = JSON.parse(await get(`s.player.deployments.find((d) => d.id === "${pid}")?.restraint?.level ?? ''`));
+  const to = lvl === 'strict' ? 'standard' : 'strict';
   await page.click(`[data-test="pg-level.${pid}"] [data-opt=${to}]`);
   await wait(150);
   const pv = await page.$eval(`[data-test="pg-preview.${pid}"]`, (e) => e.innerText).catch(() => '');
   ok('SAFETY › Safeguards (UB-F): a product safeguard edit shows its stop rate and revenue before → after', /Stop rate, misuse/.test(pv) && /→/.test(pv) && /Revenue, coming year/.test(pv), pv.replace(/\n/g, ' ').slice(0, 140));
-  await check('SAFETY › Safeguards (UB-F): Apply sets the product safeguard level', `s.player.deployments.find((d) => d.id === "${pid}")?.safeguards ?? ''`, () => page.click(`[data-act="pg-apply.${pid}"]`));
+  await check('SAFETY › Safeguards (UB-F): Apply sets the product safeguard level', `s.player.deployments.find((d) => d.id === "${pid}")?.restraint?.level ?? ''`, () => page.click(`[data-act="pg-apply.${pid}"]`));
   await page.click(`[data-test="pg-level.${pid}"] [data-opt=${lvl}]`, { timeout: 3000 }).catch(() => {});
   await wait(100);
   await page.click(`[data-act="pg-apply.${pid}"]`, { timeout: 3000 }).catch(() => {});
@@ -1301,13 +1301,13 @@ async function e11Check(where, plant = false) {
   if (await page.$('[data-act="control-add"]')) {
     await page.click('[data-act="control-add"]');
     await wait(150);
-    const onNow = JSON.parse(await get('s.player.deployments.some((d) => d.channel === "internal" && d.status === "live" && (d.guards || []).some((g) => g.kind === "control"))'));
+    const onNow = JSON.parse(await get('(s.player.safety.staff.edits.control ?? "off") !== "off"'));
     // UB-C: once on, the control cell opens the control protocol drawer, which holds Remove.
     if (await page.$("[data-test=control-edit]")) { await page.click("[data-test=control-edit]"); await wait(150); }
     const btn = await page.$('[data-act="control-remove"]');
     let rtip = '';
     if (btn) { await page.hover('[data-act="control-remove"]'); await tipUp(); rtip = await page.evaluate(() => document.querySelector('.tip')?.innerText ?? ''); await clearTips(); if (!(await page.$('[data-act="control-remove"]'))) { await page.click('[data-test=control-edit]'); await wait(150); } await page.click('[data-act="control-remove"]'); await wait(150); }
-    const offNow = JSON.parse(await get('!s.player.deployments.some((d) => d.channel === "internal" && (d.guards || []).some((g) => g.kind === "control"))'));
+    const offNow = JSON.parse(await get('(s.player.safety.staff.edits.control ?? "off") === "off"'));
     ok(`F6 ${where}: Remove control sits in the control protocol drawer, previews the tax saved and the believed danger, and turns the layer off`, onNow && !!btn && /slowdown ends/.test(rtip) && /harmful acts/.test(rtip) && offNow && !!(await page.$('[data-act="control-add"]')), rtip.replace(/\s+/g, ' ').slice(0, 200));
     if (await page.$("[data-test=sf-drawer-close]")) await page.click("[data-test=sf-drawer-close]");
   }
@@ -2352,7 +2352,7 @@ await wait(120);
   } else ok('J2 AG1: a same-family monitor shows its lower stop on scheming-type acts (no same-family monitor on this fixture)', true);
 }
 const ctlWasOn = !!(await page.$('[data-test=control-edit]'));
-await page.evaluate(() => { const s = window.ai27v2.state; for (const d of s.player.deployments) if (d.channel === 'internal' && d.status === 'live' && !(d.guards ?? []).some((g) => g.kind === 'control')) d.guards = [...(d.guards ?? []), { kind: 'control', setting: 'defer10', since: s.time.day }]; window.ai27v2.notify(); });
+await page.evaluate(() => { const s = window.ai27v2.state; if ((s.player.safety.staff.edits.control ?? 'off') === 'off') s.player.safety.staff.edits.control = 'defer10'; window.ai27v2.notify(); });
 await wait(200);
 ok('E6: under the control protocol the Safeguards grid shows its cell and the AI staff slowdown (a percent; 0% when the monitor is as capable as the watched model)', !!(await page.$('[data-test=control-edit]')) && /^\d+(\.\d+)?%$/.test(await page.$eval('[data-test=staff-slowdown]', (e) => (e.textContent ?? '').trim()).catch(() => '')));
 await page.hover('[data-test=control-edit]', { timeout: 2000 }).catch(() => {});
@@ -2360,7 +2360,7 @@ await tipUp();
 ok('E6: the control-protocol tooltip names the deferral, what slips past and the AI labour lost', JSON.parse(await get(`(() => { const t = document.querySelector('.tip')?.innerText ?? ''; return /deferred/.test(t) && /slip/.test(t) && /AI labour/.test(t); })()`)));
 await shot('51-e6-control-tax');
 await clearTips();
-if (!ctlWasOn) await page.evaluate(() => { for (const d of window.ai27v2.state.player.deployments) if (d.channel === 'internal') d.guards = (d.guards ?? []).filter((g) => g.kind !== 'control'); window.ai27v2.notify(); });
+if (!ctlWasOn) await page.evaluate(() => { window.ai27v2.state.player.safety.staff.edits.control = 'off'; window.ai27v2.notify(); });
 await wait(100);
 await nav('lab');
 await tabTo('board');
@@ -2435,8 +2435,8 @@ for (const x of iaIssues.slice(8, 30)) console.log('     ' + x);
     const V = window.ai27v2Views.actionView;
     const p22 = V(s, 'research.queue', { id: 'P22' }).gains.find((g) => g.currency === 'progress');
     const sc = V(s, 'research.queue', { id: 'L.scale' }).gains.find((g) => g.currency === 'progress');
-    const v = s.player.models.versions.find((x) => x.status !== 'retired' && x.status !== 'rolledBack' && !Object.values(s.player.agents).some((a) => a.versionId === x.id || a.monitorId === x.id)
-      && s.player.models.stream?.versionId !== x.id && !s.player.deployments.some((d) => d.status !== 'withdrawn' && (d.versionId === x.id || d.monitorId === x.id || d.miniVersionId === x.id || (d.lineup ?? []).includes(x.id))));
+    const v = s.player.models.versions.find((x) => x.status !== 'retired' && x.status !== 'rolledBack' && !(Object.values(s.player.agents).some((a) => a.versionId === x.id) || Object.values(s.player.safety.staff.edits.watchers ?? {}).includes(x.id))
+      && s.player.models.stream?.versionId !== x.id && !s.player.deployments.some((d) => d.status !== 'withdrawn' && (d.versionId === x.id || d.restraint?.edits.watcher === x.id || d.miniVersionId === x.id || (d.lineup ?? []).includes(x.id))));
     const r = v ? V(s, 'retireVersion', { versionId: v.id }) : undefined;
     if (v) store.act('retireVersion', { versionId: v.id });
     return { p22, sc, r, name: v?.name, after: v ? s.player.models.versions.find((x) => x.id === v.id)?.status : undefined };
