@@ -108,6 +108,7 @@ All of these go to one **dedicated safety session, started when the designer say
 
 | Item | Kind | Detail |
 |---|---|---|
+| `player.safety.disagreements` has two writers (system:research and system:safetyResearch both reach the disagreement note; recorded in the flow baseline 2026-12-01 when regenerated fixtures first exercised the safety-research path; it exists on master dabb199f too). Give the list one owner | Safety session | design/ARCHITECTURE.md (lab cross-writes); safety/disagreement.ts |
 | Over-confident beliefs | Safety session | archive/RD-AUDIT/REVIEW-FIXES.md |
 | S5 option (a): instruments get harder with capability (sourced) | Safety session | archive/RD-AUDIT/REVIEW-FIXES.md |
 | S4 re-judge; the S4 band 0.55–0.85 has no source | Safety session | archive/RD-AUDIT/REVIEW-FIXES.md; archive/PROGRESS.md |
