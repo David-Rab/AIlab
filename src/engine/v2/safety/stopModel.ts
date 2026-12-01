@@ -5,34 +5,27 @@
 import { AGENT_USES } from '../../../data/v2/agents';
 import { measuredLOf } from '../models/labs';
 import { previewDeployments } from '../worldfx/productView';
-import type { CostLine, GameStateV2, SystemCtx } from '../types';
+import type { CostLine, GameStateV2, ModelVersion, SystemCtx } from '../types';
 import { versionById } from './common';
 import { productWatcher, setProductWatcher, setStaffWatcher, staffWatcher } from './restraint';
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-/** The model a stop returns to: the model's checkpoint (its parent), if the lab still holds it. */
-export function stopTarget(s: GameStateV2, versionId: string) {
-  const v = versionById(s, versionId);
-  const p = versionById(s, v?.parentVersionId);
-  return v && p && p.status !== 'retired' && p.status !== 'rolledBack' ? p : undefined;
-}
-
-/** Why the model cannot be stopped (undefined = it can). */
-export function stopRefusal(s: GameStateV2, versionId: string): string | undefined {
+/** The model to stop and the checkpoint (its parent) it returns to, or why it cannot be stopped. */
+function stopPlan(s: GameStateV2, versionId: string): { v: ModelVersion; to: ModelVersion } | string {
   const v = versionById(s, versionId);
   if (!v) return 'Unknown model';
   if (v.status === 'retired' || v.status === 'rolledBack') return 'Already out of use';
-  return stopTarget(s, versionId) ? undefined : 'No checkpoint to go back to';
+  const to = versionById(s, v.parentVersionId);
+  return to && to.status !== 'retired' && to.status !== 'rolledBack' ? { v, to } : 'No checkpoint to go back to';
 }
 
 /** Stop using a model: every deployment (main model, lineup entry, watcher) and AI staff job (job and watcher) on it moves to its
  *  checkpoint; its training stream stops; the model is shelved. Returns a reason or undefined. */
 export function stopUsingModel(s: GameStateV2, ctx: SystemCtx | undefined, versionId: string): string | undefined {
-  const why = stopRefusal(s, versionId);
-  if (why) return why;
-  const v = versionById(s, versionId)!;
-  const to = stopTarget(s, versionId)!;
+  const plan = stopPlan(s, versionId);
+  if (typeof plan === 'string') return plan;
+  const { v, to } = plan;
   for (const d of s.player.deployments) {
     if (d.versionId === v.id) d.versionId = to.id;
     if (d.lineup?.includes(v.id)) d.lineup = [...new Set(d.lineup.map((x) => (x === v.id ? to.id : x)))].filter((x) => x !== d.versionId);
@@ -49,10 +42,9 @@ export function stopUsingModel(s: GameStateV2, ctx: SystemCtx | undefined, versi
 /** What stopping the model does, as stated lines: the products' revenue over the coming year (the market read on the swapped
  *  lineup), the AI staff's measured level, what moves. Computed by applying the stop to a copy of the state. */
 export function stopPreview(s: GameStateV2, versionId: string): { costs: CostLine[]; gains: CostLine[]; exposure: CostLine[] } {
-  const refused = stopRefusal(s, versionId);
-  if (refused) return { costs: [{ currency: 'progress', amount: 0, target: refused }], gains: [], exposure: [] };
-  const v = versionById(s, versionId)!;
-  const to = stopTarget(s, versionId)!;
+  const plan = stopPlan(s, versionId);
+  if (typeof plan === 'string') return { costs: [{ currency: 'progress', amount: 0, target: plan }], gains: [], exposure: [] };
+  const { v, to } = plan;
   const c = structuredClone(s);
   stopUsingModel(c, undefined, versionId);
   const changed = s.player.deployments.filter((d, i) => JSON.stringify(d) !== JSON.stringify(c.player.deployments[i]));
