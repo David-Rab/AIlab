@@ -27,13 +27,16 @@ import type { EvalTask, GameStateV2, ModelVersion } from '../../src/engine/v2/ty
 import { FIXTURE_DIR, KNOWN, SMOKE, check, finish, refGame, runRef } from './lib';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { deserialize } from '../../src/engine/v2/core/save';
+import { deserialize, serialize } from '../../src/engine/v2/core/save';
 import { ACTION_BY_ID } from '../../src/engine/v2/core/registry';
 import { RE_UNIT_HEADS } from '../../src/data/v2/workTypes';
 
 const previewOf = (s: GameStateV2, id: string, p: Record<string, string | number | boolean>) => ACTION_BY_ID.get(id)!.preview(s, p);
 
 const game = (seed = 2027) => newGame(defaultSetupV2({ seed, world: 'tl-central', alignment: 'medium', tutorial: false }));
+/** A fresh copy of one shared day-0 game (cheaper than a newGame per constructed case). */
+let baseJson: string | undefined;
+const fresh = () => deserialize((baseJson ??= serialize(game())));
 const run = (s: GameStateV2, n: number) => {
   for (let i = 0; i < n; i++) tick(s, { skip: ['endings'] });
 };
@@ -50,7 +53,7 @@ function daysUntil(s: GameStateV2, done: (s: GameStateV2) => boolean, max = 400)
 
 // ───────── EV1 cost by depth ─────────
 {
-  const s = game();
+  const s = fresh();
   const v = v0(s);
   const [b, f, d] = (['basic', 'full', 'deep'] as const).map((k) => evalCost(s, v, k));
   check(b.reTW < f.reTW && f.reTW < d.reTW && b.engTW < f.engTW && f.engTW < d.engTW && b.h100eDays < f.h100eDays && f.h100eDays < d.h100eDays,
@@ -103,8 +106,8 @@ function daysUntil(s: GameStateV2, done: (s: GameStateV2) => boolean, max = 400)
 {
   const days: number[] = [];
   const est: number[] = [];
-  for (const cap of [0.03, 0.1]) {
-    const s = game();
+  for (const cap of [0.07, 0.14]) {
+    const s = fresh();
     // No training run in flight: no release suite joins the queue while the ordered one runs.
     s.player.models.runs = [];
     s.player.build.queue = [];
@@ -121,11 +124,11 @@ function daysUntil(s: GameStateV2, done: (s: GameStateV2) => boolean, max = 400)
     days.push(daysUntil(s, () => !s.player.models.evals.some((x) => x.id === t.id)));
   }
   check(days[1] < days[0] && days[0] >= 2 * days[1], 'EV3 more research engineers on evals finish a suite faster (no fixed days)',
-    `evals capped at 0.03 team-eq: ${days[0]} days (estimate ${est[0]}); 0.1 team-eq: ${days[1]} days (estimate ${est[1]})`);
+    `evals capped at 0.07 team-eq: ${days[0]} days (estimate ${est[0]}); 0.14 team-eq: ${days[1]} days (estimate ${est[1]})`);
   check(days.every((d, i) => Math.abs(d - est[i]) <= 2), 'EV3 the ready-date estimate matches the work ÷ capacity', `${days.join(', ')} vs ${est.join(', ')}`);
   // With the evals need put last, the suite gets what the needs above leave (RD-E03: no routine tuning; the start has
   // research engineers to spare); with experiments taking every research engineer it gets nothing.
-  const s = game();
+  const s = fresh();
   act(s, 'research.safReAlloc', { order: 'review,spotCheck,cases,validation,removal,safExp,evals' });
   const idleLast = evalDaysEstimate(s, 'full');
   act(s, 'research.safReAlloc', { need: 'evals', max: 0 });
@@ -138,7 +141,7 @@ function daysUntil(s: GameStateV2, done: (s: GameStateV2) => boolean, max = 400)
 {
   /** Days a suite of `depth` by `by` takes in a twin state when the lab gives it `re` human team-equivalents, AI multiplier `m`. */
   const daysAt = (depth: 'basic' | 'full' | 'deep', by: 'self' | 'evalIndep', re: number, m: number) => {
-    const s = game();
+    const s = fresh();
     s.player.models.runs = [];
     const t = queueEval(s, v0(s), depth, by, 'order') as EvalTask;
     const ctx = makeCtx(s);
@@ -153,11 +156,11 @@ function daysUntil(s: GameStateV2, done: (s: GameStateV2) => boolean, max = 400)
   const oneDay = (['basic', 'full', 'deep'] as const).map((k) => daysAt(k, 'self', 50, 1));
   check(oneDay.every((d) => d === 1), 'EV3 a suite has no staff cap: with enough research engineers any depth finishes in a day', oneDay.join(' / '));
   // The ready-date estimate follows the same law (no 7 / 14 / 21 day floor).
-  const sE = game();
+  const sE = fresh();
   const est = (['basic', 'full', 'deep'] as const).map((k) => evalDaysEstimate(sE, k));
   check(est[0] <= est[1] && est[1] <= est[2] && est.every((d) => d >= 1), "EV3 the ready-date estimate grows with the suite's work and is at least a day", est.join(' / '));
   // Tokens per rollout follow the evaluated model's believed horizon: doubling it above one hour doubles the tokens.
-  const sT = game();
+  const sT = fresh();
   const withH = (min: number): ModelVersion => ({ ...v0(sT), evals: { ...v0(sT).evals, bench: { ...v0(sT).evals.bench, horizon: { score: min, sd: 0, day: 0, by: 'self' } } } });
   const tok = (min: number) => evalCost(sT, withH(min), 'full');
   const [a2, a4, a8, a05] = [tok(120), tok(240), tok(480), tok(30)];
