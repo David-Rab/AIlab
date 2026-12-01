@@ -5,7 +5,7 @@
 // (worldfx/sectors.ts frictionOf, certifiedBuyerShare; DD-04, RF-P3). The record stays on the product (Deployment.certs)
 // when the harness is switched off, but acts only while one is on; a relaunch on the channel takes the records over.
 // Replaces the sector adaptations (RD-P08, models/adaptations.ts, deleted): their coverage gain is the harness's ΔG.
-import { PRODUCT_TOOLS, CERT_CASH, CERT_DAYS, needsCert, toolCertSectors, type ProductToolDef } from '../../../data/v2/tools';
+import { PRODUCT_TOOLS, CERT_CASH, CERT_DAYS, needsCert, toolCertSectors, toolOffered, type ProductToolDef } from '../../../data/v2/tools';
 import { SECTOR_BY_ID } from '../../../data/v2/sectors';
 import type { Certification, Deployment, GameStateV2, SectorId, SystemCtx } from '../types';
 import { bookCash } from '../finance/ledger';
@@ -17,7 +17,7 @@ export function certHarnesses(s: GameStateV2, d: Deployment, sector: SectorId): 
 }
 /** The harnesses a product of channel `ch` could carry that certify it in `sector` (the Products screen's hint). */
 export const harnessesCertifying = (sector: SectorId, ch: Deployment['channel']): ProductToolDef[] =>
-  PRODUCT_TOOLS.filter((t) => toolCertSectors(t).includes(sector) && (t.products as string[]).includes(ch));
+  PRODUCT_TOOLS.filter((t) => toolCertSectors(t).includes(sector) && toolOffered(t, ch));
 /** Whether a certification record is done on a day. */
 export const certDoneBy = (c: Certification, day: number) => c.certDone <= day;
 /** Whether a product is certified in a sector today: a done record and a harness on that covers the sector. */

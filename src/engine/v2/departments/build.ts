@@ -23,7 +23,7 @@
 // carries grows as AI takes over engineering. Calibration: the reference lab (RefBot) on the ai2027 path uses about
 // three quarters of its capacity; its run setups finish within a few days in every world (calib.ts).
 import { TOOL_BY_ID, type ToolId } from '../../../data/v2/features';
-import { PRODUCT_TOOL_BY_ID, TOOL_UPKEEP, toolUpkeepTW, type ProductToolDef, type ProductToolId } from '../../../data/v2/tools';
+import { PRODUCT_TOOL_BY_ID, TOOL_UPKEEP, toolOffered, toolUpkeepTW, type ProductToolDef, type ProductToolId } from '../../../data/v2/tools';
 import { AGENT_USES } from '../../../data/v2/agents';
 import type { ActionDef, BuildItem, BuildKind, Deployment, EngineSystem, GameStateV2, RunKind, SystemCtx, TrainingRun } from '../types';
 import { agentSplitShare, monitorVersion } from './agents';
@@ -87,7 +87,7 @@ const isLiveProduct = (d: Deployment) => d.kind === 'product' && d.status !== 'w
 export const featureUpkeepTW = toolUpkeepTW;
 /** Whether a built product tool is in use: on for a live product that offers it. */
 export function featureInUse(s: GameStateV2, f: ProductToolDef): boolean {
-  return s.player.deployments.some((d) => isLiveProduct(d) && (f.products as string[]).includes(d.channel) && d.features.includes(f.id));
+  return s.player.deployments.some((d) => isLiveProduct(d) && toolOffered(f, d.channel) && d.features.includes(f.id));
 }
 
 /** Upkeep of one live product per week (revenue in $B/yr). */

@@ -9,7 +9,7 @@
 import { LOCKDOWN_COLLUSION_MULT, labControlSetting, lockdownOn } from '../safety/safeguards';
 import { controlOn } from '../safety/safeguards';
 import { COLLUSION_TRAITS, COPY_COLLUSION } from '../../../data/v2/features';
-import { PRODUCT_TOOL_BY_ID, type ProductToolDef, type ProductToolId } from '../../../data/v2/tools';
+import { PRODUCT_TOOL_BY_ID, toolOffered, type ProductToolDef, type ProductToolId } from '../../../data/v2/tools';
 import { controlProtocol, monitorCatchAt, oomOfLevel, oversightGap } from '../safety/oversight';
 import { MONITOR_ACTED_ON, MONITOR_CATCH_BASE, PRODUCT_MONITOR_WATCH } from '../../../data/v2/oversight';
 import { containment } from '../safety/techniques';
@@ -28,8 +28,6 @@ export const kindOfChannel = (c: Deployment['channel']): Deployment['kind'] => (
 
 /** The product tool of an id (undefined for an unknown id). */
 export const toolDef = (id: string): ProductToolDef | undefined => PRODUCT_TOOL_BY_ID[id as ProductToolId];
-/** Whether product tool t can be switched on for a channel. */
-export const toolOffered = (t: ProductToolDef, ch: Deployment['channel']) => (t.products as string[]).includes(ch);
 
 /** RD-B12 (B20): the tools a new product starts with: every lab-built tool its channel offers (as the start products
  *  have theirs on). */
