@@ -198,3 +198,4 @@ Primary sources only (memory: primary sources). One Sonnet-high agent, ~60 min, 
 
 | Task | Branch | Model | Status |
 |---|---|---|---|
+| T4 | dt-data | Opus high | built 2026-12-01: one stock, fQ / domain mix / quality toggle gone, S5 per source, hazard −0.2433 OOM BIO/CYBER, expert data on suites, one licence; multimodal node kept (question); note C:/tmp/dataspec/T4-data.md |

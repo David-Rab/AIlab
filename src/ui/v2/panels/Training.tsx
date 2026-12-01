@@ -1,7 +1,7 @@
 // TRAINING (UB-7; UI-IA §1 TRAINING ★3, approved mockup design/ux/mockups/rd/training.png): Next run · Data ·
 // Environments · Runs. Next run = the Prediction (the next run's predicted skill bars over your newest measured model,
 // the milestone axis, "would meet …, ready <date>", know-how waiting chip, the instruments' reading at the run's level),
-// the Run plan in two stages (Pretraining: start from, size, data mix, model design; Post-training: focus, budget,
+// the Run plan in two stages (Pretraining: start from, size, model design, data filter; Post-training: focus, budget,
 // reasoning, preference, safety training, methods, environments; every option previews Skill · Time · Cost · Serving ·
 // Risk on hover, the start-from table shows them for each start), Pushes (details L2), the Limits strip and Launch.
 // HOME of: the planned run's prediction, its options, limits and pushes (runPressure); the run queue (Runs tab). Evals
@@ -433,7 +433,7 @@ function SizeTip({ s, p, v }: { s: GameStateV2; p: Params; v: number }) {
 function SlotRow({ s, kind, sl, p, onPick, extra }: { s: GameStateV2; kind: Kind; sl: Slot; p: Params; onPick: (p: Params) => void; extra?: (open: boolean, toggle: ReactNode) => ReactNode }) {
   const [more, setMore] = useState(false);
   const [open, setOpen] = useState(false);
-  const toggle = extra ? <button className="tr-more small" data-test="bp-draw-open" onClick={() => setOpen(!open)}>drawn mix {open ? '▴' : '▾'}</button> : null;
+  const toggle = extra ? <button className="tr-more small" data-test="bp-draw-open" onClick={() => setOpen(!open)}>data drawn {open ? '▴' : '▾'}</button> : null;
   const shown = more ? sl.opts : sl.opts.filter((o, i) => i < 4 || isOn(sl, p, o.v));
   return (
     <div className="tr-opt" data-line={sl.field}>
@@ -692,7 +692,7 @@ function LimitsStrip({ s, kind, card, p, setShare, children }: { s: GameStateV2;
     lims.push({
       id: 'cash', icon: ICON.cash, label: <Term id="cash">Cash</Term>, v: F.money(card.cash), u: 'at launch', word: card.cash > cash ? 'Short' : 'Enough', tone: card.cash > cash ? 'short' : 'ok',
       sub: <>compute you own{L ? <> (worth {F.money(L.computeCost)})</> : null}</>,
-      tip: () => <TipCard title="Cash at launch" value={F.money(card.cash)} rows={[{ label: 'Your cash', value: F.money(cash) }, ...(L ? [{ label: 'Compute-equivalent cost', value: F.money(L.computeCost) }] : [])]} footer="Only the science-journals data mix costs cash at launch; the compute is your training compute, already paid for.">Committed when you launch.</TipCard>,
+      tip: () => <TipCard title="Cash at launch" value={F.money(card.cash)} rows={[{ label: 'Your cash', value: F.money(cash) }, ...(L ? [{ label: 'Compute-equivalent cost', value: F.money(L.computeCost) }] : [])]} footer="No run costs cash at launch (licences are paid when signed); the compute is your training compute, already paid for.">Committed when you launch.</TipCard>,
     });
     const re = reAllocView(s);
     const opsNeed = re.needs.find((n) => n.k === 'ops');
