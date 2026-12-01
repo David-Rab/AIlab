@@ -43,6 +43,8 @@ const TRAIT_NAME: Record<string, string> = Object.fromEntries(TRAITS_V2.map((t) 
 const AGENDA_NAME: Record<string, string> = Object.fromEntries(AGENDAS.map((a) => [a.id, a.name]));
 const D = (src?: string) => !!src && /\[D\]|design value/i.test(src);
 
+const READER_OF_KIND = { tests: 'behavioural tests', internals: 'internals readers', reasoning: 'reasoning readers' } as const;
+
 export function codexEntries(s: GameStateV2): CodexEntry[] {
   const out: CodexEntry[] = [];
   const dev = designerOverlay();
@@ -67,7 +69,7 @@ export function codexEntries(s: GameStateV2): CodexEntry[] {
   }
   for (const u of s.player.safety.namedBlindSpots) {
     const d = BLIND_SPOT_BY_ID[u];
-    out.push({ id: `u:${u}`, cat: 'Blind spots', title: d.name, body: `Discovered. A line with it is read worse by ${d.kind === 'tests' ? 'behavioural tests' : d.kind === 'internals' ? 'internals readers' : 'reasoning readers'}.`, src: d.source });
+    out.push({ id: `u:${u}`, cat: 'Blind spots', title: d.name, body: `Discovered. A line with it is read worse by ${READER_OF_KIND[d.kind]}.`, src: d.source });
   }
   return out;
 }
