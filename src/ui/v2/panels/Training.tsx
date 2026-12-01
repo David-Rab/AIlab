@@ -17,7 +17,7 @@ import { OPTION_NODE, TREE_BY_ID } from '../../../data/v2/tree';
 import {
   AGAINST, METHOD_BY_ID, PARAM_RANGE, PARAM_SNAPS, RUN_PARAM_DEFAULTS, RUN_POOL_DEFAULT, REF_TPP, STUDENT_DEFAULT, TPP_SNAPS,
   againstOptions, baseFromParams, dateOf, evalDaysFor, fmtDate, internalVersion, knowHowAreas, liveCommitments,
-  measuredSd, methodPolicyOn, paramsOfVersion, milestoneMarks, nodeStatus, optionLocked, ownedMethods, planMilestone, plannedPressure, postDaysAfterBase,
+  measuredSd, paramsOfVersion, milestoneMarks, nodeStatus, optionLocked, ownedMethods, planMilestone, plannedPressure, postDaysAfterBase,
   postFromParams, reAllocView, runCard, runTraitPressure, sightCurve, skillGains, skillMarksOf,
   successorPullView, suitesView, tppLabel, versionById,
 } from '../../../engine/v2';
@@ -584,7 +584,6 @@ function MethodsRow({ s, p, onPick }: { s: GameStateV2; p: Params; onPick: (p: P
   const insts = againstOptions(s);
   const cur = postFromParams(p, s).methods;
   const toggle = (id: string) => onPick({ ...p, methods: (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]).join(',') });
-  const policy = methodPolicyOn(s);
   const name = (id: string) => TECH_NAME[id] ?? id;
   const nAgainst = insts.filter((id) => cur.includes(AGAINST + id)).length;
   const [showAgainst, setShowAgainst] = useState(nAgainst > 0);
@@ -609,7 +608,6 @@ function MethodsRow({ s, p, onPick }: { s: GameStateV2; p: Params; onPick: (p: P
             </Tip>
           );
         })}
-        <ActBtn id="safety.methodPolicy" params={{ on: !policy }} label={policy ? 'Use all known: on' : 'Use all known: off'} testId="bp-method-policy" />
       </span>
     </div>
   );

@@ -100,7 +100,6 @@ export function demandModifiers(s: GameStateV2, d: Deployment): { label: string;
   return out;
 }
 
-export { RESPONSE_INFO, hardenLevel, responseOptions } from '../safety/responses';
 export { DISCLOSURE_LABEL, DISCLOSURE_POLICIES, disclosurePolicy, mustReport, tellControls, willDisclose } from '../safety/tell';
 export { bestMeasuredVersion } from '../models/labs';
 

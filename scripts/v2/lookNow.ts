@@ -65,7 +65,7 @@ const NEW = `DL${D + 1}-1`;
   const s = clone(base);
   const r = lookNowTarget(s, { versionId: vs[3].id });
   check('trigger' in r && r.trigger.why === 'now' && r.trigger.depth === 1 && r.trigger.traits.length > 0, '(i) a model target is a depth-1 now trigger on its readable traits', JSON.stringify('trigger' in r ? r.trigger.traits : r));
-  const inc: Incident = { id: 'I-x', day: D - 1, labId: 'player', versionId: vs[3].id, deploymentId: s.player.deployments[0].id, trueSource: 'POWER', apparent: 'POWER', severity: 2, act: 'POWER', exposure: 'internal', status: 'open', responses: [] };
+  const inc: Incident = { id: 'I-x', day: D - 1, labId: 'player', versionId: vs[3].id, deploymentId: s.player.deployments[0].id, trueSource: 'POWER', apparent: 'POWER', severity: 2, act: 'POWER', exposure: 'internal', status: 'open' };
   s.player.safety.incidents.push(inc);
   const ri = lookNowTarget(s, { incidentId: 'I-x' });
   check('trigger' in ri && ri.trigger.ref === 'I-x' && ri.trigger.traits.join() === 'POWER' && ri.trigger.severity === 2, '(i) an incident target reads the act\'s traits, with its severity and reference');

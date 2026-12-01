@@ -20,6 +20,7 @@ import { rollEscape, rollSiteActs, tickTimers } from './incidents';
 import { markRead, safetyInputs } from './inputs';
 import { deepLooksStep } from './deepLooks';
 import { autoApplyPackages } from './packages';
+import { automaticFixes } from './fixes';
 import { disclosureStep } from './tell';
 import { learnRealism } from './realism';
 import { readFinishedRuns, traitsDay } from './traits';
@@ -88,11 +89,13 @@ export function footholds(s: GameStateV2, ctx: SystemCtx): void {
   footholdGrowth(s);
 }
 
-/** 7. Your rules and restraint: the framework adds its package where a rule asks (RF-S13), then its holds are refreshed
- *  for tomorrow (runs, releases and products read them as state); the watcher rule picks tomorrow's watchers
- *  (watchers.ts, SPEC-LEVERS §3.3). */
+/** 7. Your rules and restraint: the automatic fixes (fixes.ts: the environment fix of a training-signal incident, located
+ *  footholds removed), the framework adds its package where a rule asks (RF-S13), then its holds are refreshed for
+ *  tomorrow (runs, releases and products read them as state); the watcher rule picks tomorrow's watchers (watchers.ts,
+ *  SPEC-LEVERS §3.3). */
 export function rulesAndRestraint(s: GameStateV2, ctx: SystemCtx): void {
   if (s.player.status !== 'active') return;
+  automaticFixes(s, ctx);
   autoApplyPackages(s, ctx);
   refreshFramework(s, ctx);
   pickWatchers(s);

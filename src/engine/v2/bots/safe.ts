@@ -4,10 +4,9 @@
 // CoT, heavy safety training and
 // inoculation, eval gate fullPlusExternal, pauses on every red flag, honours every commitment, publishes everything,
 // no strategic deals or debt, declines defense work, releases only after external review.
-import { internalVersion } from '../models/labs';
 import { openEval } from '../models/evals';
 import { externallyEvaluated } from '../safety/framework';
-import type { BotPolicy, TraitId } from '../types';
+import type { BotPolicy } from '../types';
 import { financeAutopilot, type AutopilotOpts } from '../finance/plan';
 import { runwayOf } from '../finance/runway';
 import { SCI_TEAMS_PER_STD } from '../../../data/v2/research';
@@ -23,8 +22,6 @@ export const SAFE_LINES: LinePlan[] = [
   ...(['AG18', 'AG08', 'AG02', 'AG07', 'AG09'] as const).map((ag) => ({ ag, teams: 2 * SCI_TEAMS_PER_STD })),
 ];
 export const SAFE_SCI_TEAMS = 23 * SCI_TEAMS_PER_STD; // L15: 23 standard teams' people, in teams of 20
-const SAFE_RED_FLAGS: TraitId[] = ['SCHEME', 'AF', 'SAND', 'POWER', 'SUCC', 'COLLUDE', 'TGAME', 'CONCEAL', 'EA', 'RH'];
-const SAFE_FLAG_EST = 0.2;
 /** Model cadence: WS1's reference play with safe designs (no latent reasoning; faithful CoT once P23 exists). */
 const SAFE_PLAY: RefPlayOpts = {
   safetyShare: () => 0.2,
@@ -46,17 +43,6 @@ export const safeBot: BotPolicy = {
     if (s.time.day === 0) tryAct(s, api, 'safety.frameworkEvals', { depth: 'deep', external: true });
     if (s.time.day === 0) tryAct(s, api, 'teams.target', { key: 'sci.saf', n: sizedTarget(s, SAFE_SCI_TEAMS) });
     staffLines(s, api, SAFE_LINES);
-    // R9 fix: answer red flags on the internal model as the mixed bot does (environment fix for a signal trait, a method for later runs otherwise; never
-    // retrain against the detector), at any belief above 0.2.
-    if (every(s, 30, 11)) {
-      const iv = internalVersion(s);
-      if (iv) for (const t of SAFE_RED_FLAGS) {
-        const b = s.player.safety.models[iv.id].beliefs[t];
-        if (!b || b.est <= SAFE_FLAG_EST || b.clarity <= 0.3) continue;
-        tryAct(s, api, 'safety.respond', { kind: 'patchSignal', versionId: iv.id, trait: t });
-        tryAct(s, api, 'safety.respond', { kind: 'addMethod', versionId: iv.id, trait: t });
-      }
-    }
     refPlay(s, api, SAFE_PLAY);
     // Releases wait for external review (fullPlusExternal): the bot orders an independent evaluators' suite on each ready version (below); since R6 eval suites do not
     // expire, so the mini launches the day that suite finishes (no 24-day re-evals).

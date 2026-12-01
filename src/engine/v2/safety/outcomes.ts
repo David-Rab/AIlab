@@ -51,7 +51,7 @@ export function recordInternalIncident(s: GameStateV2, ctx: SystemCtx, v: ModelV
   if (!d) return undefined;
   const inc: Incident = {
     id: newIncidentId(s), day: ctx.day, labId: 'player', versionId: v.id, deploymentId: d.id,
-    trueSource: source, apparent: source, severity, act, exposure: 'internal', status: 'open', responses: [],
+    trueSource: source, apparent: source, severity, act, exposure: 'internal', status: 'open',
   };
   pushIncident(s, inc);
   ctx.log('incident', `${source} incident (severity ${severity}) on ${v.name}, internal: ${what}.`, severity, inc.id);
@@ -87,7 +87,7 @@ function harmIncident(s: GameStateV2, ctx: SystemCtx, e: ActLanding, d: Deployme
   const exposure: Incident['exposure'] = d.channel === 'internal' || e.outcome === 'caught' ? 'internal' : d.channel === 'consumer' || d.channel === 'open' ? 'public' : 'customer';
   const inc: Incident = {
     id: newIncidentId(s), day: ctx.day, labId: 'player', versionId: e.v.id, deploymentId: d.id,
-    trueSource: e.source ?? e.apparent, apparent: e.apparent, severity: sev, act: harmAct(e), exposure, status: 'open', responses: [],
+    trueSource: e.source ?? e.apparent, apparent: e.apparent, severity: sev, act: harmAct(e), exposure, status: 'open',
   };
   if (exposure === 'customer') inc.publicTimerDays = publicTimer(s, e.rng ?? ctx.rng('incidents'));
   return inc;

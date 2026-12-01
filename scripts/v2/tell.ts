@@ -28,7 +28,7 @@ const fresh = (iso: string) => {
 };
 const incident = (g: GameStateV2, exposure: Incident['exposure'], severity: Incident['severity']): Incident => {
   const v = g.player.models.versions[0];
-  const inc: Incident = { id: newIncidentId(g), day: g.time.day, labId: 'player', versionId: v.id, trueSource: 'RH', apparent: 'RH', severity, exposure, status: 'open', responses: [] };
+  const inc: Incident = { id: newIncidentId(g), day: g.time.day, labId: 'player', versionId: v.id, trueSource: 'RH', apparent: 'RH', severity, exposure, status: 'open' };
   pushIncident(g, inc);
   return inc;
 };
