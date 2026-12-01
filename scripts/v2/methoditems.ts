@@ -12,7 +12,7 @@ import { VAL_N } from '../../src/data/v2/agendas';
 import { SAFETY_ITEMS } from '../../src/data/v2/safetyItems';
 import { defaultSetupV2, newGame } from '../../src/engine/v2/core/init';
 import { makeCtx } from '../../src/engine/v2/core/loop';
-import { adoptFinishedResults } from '../../src/engine/v2/safety/findings';
+import { adoptFinishedResults } from '../../src/engine/v2/safety/results';
 import { METHOD_MAX, startTruth } from '../../src/engine/v2/safety/items';
 import { INOC_MULT, healRate } from '../../src/engine/v2/safety/traits';
 import { methodMult, ownedMethod, ownedMethods, plantedRemoval } from '../../src/engine/v2/safety/methods';
@@ -75,11 +75,11 @@ const give = (s: GameStateV2, id: string, est: number, truth: number) => {
   const log = s.player.research.finished;
   const push = (truth: number, est: number) => log.push({ id: log.length + 1, node: 'T-PERSONA', programme: 'AG03', kind: 'method', item: 'T-PERSONA', outcome: 'result', est, estSd: 0.2, truth, odds: 0.5, teamMonths: 6, day: s.time.day } as FinishedSafetyResult);
   push(2.7, 1.1);
-  const f0 = s.player.safety.findings.length;
+  const f0 = s.player.safety.results.filter((r) => !r.from).length;
   adoptFinishedResults(s, ctx);
   adoptFinishedResults(s, ctx);
   const t = s.player.safety.items['T-PERSONA'];
-  check(!!t && t.version === 1 && t.truth === METHOD_MAX && t.est === 1.1 && s.player.safety.findings.length === f0 + 1 && ownedMethods(s).includes('T-PERSONA'),
+  check(!!t && t.version === 1 && t.truth === METHOD_MAX && t.est === 1.1 && s.player.safety.results.filter((r) => !r.from).length === f0 + 1 && ownedMethods(s).includes('T-PERSONA'),
     '(4) a method result is adopted once into an owned item (truth 2.7 clamped to METHOD_MAX)', t ? `v${t.version} truth ${t.truth} est ${t.est}` : 'not adopted');
   push(0.9, 0.95);
   adoptFinishedResults(s, ctx);

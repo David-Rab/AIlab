@@ -231,7 +231,7 @@ function GroupCard({ s, g }: { s: GameStateV2; g: IncidentGroup }) {
     for (const k of [...opt.kinds].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b))) {
       if (k === 'addLockdown') {
         if (!internal.length) continue;
-        const on = internal.some(lockdownOnDep);
+        const on = internal.some((d) => lockdownOnDep(s, d));
         resp.push(<RespRow key={k} icon={Lock} test={k} what={<><Term id="commsLockdown">Comms lockdown</Term> on its AI staff</>} pre={<Tip content={() => <TipCard title={<Term id="commsLockdown">Comms lockdown</Term>} rows={[{ label: 'Covering for each other', value: '×0.5' }, { label: <Term id="controlTax">Slowdown</Term>, value: F.pct(LOCKDOWN_SLOWDOWN) }]}>Locks the shared memory of its AI staff.</TipCard>}><span>copies cover for each other half as much · slowdown {F.pct(LOCKDOWN_SLOWDOWN)} of AI staff work</span></Tip>}>
           {on ? <OnChip /> : P(k, 'Add')}
         </RespRow>);
@@ -253,7 +253,7 @@ function GroupCard({ s, g }: { s: GameStateV2; g: IncidentGroup }) {
         if (!restrictTargets(s, v).length) continue;
         resp.push(<RespRow key={k} icon={Ban} test={k} what="Restrict its products" pre="usage, revenue and misuse reach ×0.3">{P(k, 'Restrict')}</RespRow>);
       } else if (k === 'addControl') {
-        const on = s.player.deployments.some((d) => d.versionId === v.id && d.status !== 'withdrawn' && controlOn(d));
+        const on = s.player.deployments.some((d) => d.versionId === v.id && d.status !== 'withdrawn' && controlOn(s, d));
         const set = CONTROL_SETTINGS[labControlSetting(s)];
         resp.push(<RespRow key={k} icon={Shield} test={k} what={<Term id="controlLayer">Control protocol</Term>} pre={on ? `${set.label.toLowerCase()} · already on` : `${set.label.toLowerCase()}: blocks risky actions; acts slipping past monitors ×0.45`}>
           {on ? <OnChip /> : P(k, 'Add')}

@@ -4,7 +4,6 @@ import { useState } from 'react';
 import { AGENDAS } from '../../../data/v2/agendas';
 import { BENCHMARKS } from '../../../data/v2/benchmarks';
 import { EDGES } from '../../../data/v2/edges';
-import { FINDINGS } from '../../../data/v2/findings';
 import { GLOSSARY_V2 } from '../../../data/v2/glossary';
 import { PARADIGMS } from '../../../data/v2/paradigms';
 import { TREE, TREE_BY_ID } from '../../../data/v2/tree';
@@ -40,7 +39,6 @@ const STRUCTURE_LOOP = 'Your company runs one loop. (1) Teams do three kinds of 
 const STRUCTURE_OUTSIDE = 'Only your company is modelled from the inside. Rival labs, China and the economy are simulated from the outside; government and the public are simple background. Rivals advance as a continuous frontier: none of your run, data, eval, board or commitment gates apply to them, and a rival leader bound by its commitments slows itself. Their internals (models, alignment, plans) are hidden; you see estimates from releases, evaluators and intel. In every start but the frontier leader’s, a simulated leader lab follows a fixed path.';
 const DOMAIN_WORD: Record<string, string> = { CODE: 'coding', RSCH: 'research', REASON: 'reasoning', AGENCY: 'agency', SOCIAL: 'social', MEDIA: 'media', CYBER: 'cyber', BIO: 'biology', PHYS: 'physical' };
 const TRAIT_NAME: Record<string, string> = Object.fromEntries(TRAITS_V2.map((t) => [t.id, t.name]));
-const AGENDA_NAME: Record<string, string> = Object.fromEntries(AGENDAS.map((a) => [a.id, a.name]));
 const D = (src?: string) => !!src && /\[D\]|design value/i.test(src);
 
 const READER_OF_KIND = { tests: 'behavioural tests', internals: 'internals readers', reasoning: 'reasoning readers' } as const;
@@ -56,7 +54,6 @@ export function codexEntries(s: GameStateV2): CodexEntry[] {
   for (const l of LIMITS) out.push({ id: `lim:${l.id}`, cat: 'Limits', title: l.title, body: l.rule, src: l.source, design: D(l.source), rows: [['Shown on', l.home.panel === 'codex' ? 'this codex (an internal rule)' : `${l.home.panel}${l.home.tab ? ' › ' + l.home.tab : ''}`], ...(dev ? [['Enforced in', l.engine] as [string, string]] : [])] });
   for (const [id, g] of Object.entries(GLOSSARY_V2)) out.push({ id: `g:${id}`, cat: 'Glossary', title: g.title, body: g.body, src: g.src, design: D(g.src), rows: g.details?.map((d) => [d.label, d.value] as [string, string]) });
   for (const a of AGENDAS) out.push({ id: `ag:${a.id}`, cat: 'Agendas', title: a.name, body: `Reads ${(INSTRUMENT_KIND_OF_FAMILY as Record<string, string>)[a.family] ?? a.family}; finds ${a.coverage.map((c) => TRAIT_NAME[c] ?? c).join(', ') || '—'}. First result in about ${a.T1} months with a full team. Whether it works in this world is hidden: watch the programme's outlook.`, src: 'research/14 §1.2', design: true, rows: [['Experiment compute need', `${a.computeNeed.toFixed(1)}× a capability project's`], ...(dev ? [['Goodhart G', a.G.toFixed(2)], ['Half strength', a.oHalf >= 1e8 ? 'never' : a.id === 'AG05' ? 'overseer gap' : `${a.oHalf.toFixed(1)} OOM above the 2025 model`]] as [string, string][] : [])] });
-  for (const f of FINDINGS) out.push({ id: `f:${f.id}`, cat: 'Findings', title: f.title, body: `A result of the ${AGENDA_NAME[f.agenda] ?? f.agenda} programme.${f.effects.length ? '' : ' It has no effect itself: it leads to the next result.'}`, src: f.source, design: D(f.source) });
   for (const t of TRAITS_V2) out.push({ id: `t:${t.id}`, cat: 'Traits', title: t.name, body: t.desc, src: `research/04 ${t.r04}`, rows: [['Layer', t.layer], ['Protective', t.protective ? 'yes' : 'no'], ['Scales with difficulty', t.difficulty ? 'yes' : 'no']] });
   if (dev) for (const e of EDGES) out.push({ id: `e:${e.id}`, cat: 'Trait edges', title: `${e.id} ${e.from.join(' + ')} → ${e.to}`, body: `Prior mean weight ${e.wBar}, evidence grade ${e.grade}.${e.moderator ? ` Moderator: ${e.moderator}.` : ''}`, src: e.cite, design: e.grade === 'C' || e.grade === 'D' });
   for (const b of BENCHMARKS) out.push({ id: `b:${b.id}`, cat: 'Benchmarks', title: b.name, body: `Modelled on ${b.family}. Domain ${Array.isArray(b.domain) ? b.domain.join(' + ') : b.domain}.${b.dangerous ? ' Dangerous-capability benchmark: sandbagging shifts it.' : ''}${b.flag ? ` Sets the ${b.flag} flag above 60.` : ''}`, src: 'research/12 §0.5', rows: b.special ? [] : [['Floor–ceiling', `${b.floor}–${b.ceil}`], ['Midpoint level', `${b.mL.toFixed(1)} (10 = best human)`]] });

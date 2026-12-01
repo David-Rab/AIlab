@@ -38,7 +38,7 @@ export const LINK_RULES: LinkRule[] = [
   { paths: ['rivals.[].internal', 'rivals.[].npc', 'china.lab.internal', 'china.lab.npc'], readers: GOV_PUBLIC, status: 'decide', decision: 'D1' },
   { paths: ['player.pay', 'market.rental'], readers: GOV_PUBLIC, status: 'decide', decision: 'D2' },
   { paths: ['player.models.versions'], readers: OUT, status: 'decide', decision: 'D3' },
-  { paths: ['knowledge.publishedFindings'], readers: ['economy'], status: 'decide', decision: 'D4' },
+  { paths: ['knowledge.publishedResults'], readers: ['economy'], status: 'decide', decision: 'D4' },
   { paths: ['rivals.[].pressure', 'rivals.[].finance'], readers: ['economy'], status: 'decide', decision: 'D5' },
   { paths: ['capital.hype'], readers: ['computeMarket'], status: 'decide', decision: 'D6' },
   { paths: ['player.finance.ownership', 'player.finance.deals', 'player.finance.{}'], readers: ['productMarket'], status: 'decide', decision: 'D7' },

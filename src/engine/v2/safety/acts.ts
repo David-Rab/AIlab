@@ -21,13 +21,14 @@ import { internalVersion } from '../models/labs';
 import { domainsOf } from '../models/capability';
 import { productHazardMult, productMonitorVersion, productSiteTerms } from '../models/products';
 import type { AgentUse, Deployment, DomainId, GameStateV2, ModelVersion, TimelineWorld, TraitId } from '../types';
-import { clamp01, flagNum } from './common';
+import { clamp01 } from './common';
 import { needServed } from './lineProjects';
 import { methodMult, ownedMethod, usesMethod } from './methods';
-import { measuredOom, underControl, versionOom } from './oversight';
-import { guardOf, labControlSetting, labReviewOn, lockdownOn, restrictMult } from './safeguards';
+import { measuredOom, versionOom } from './oversight';
+import { controlOf, restrictMult } from './safeguards';
+import { productWatcher, staffItems } from './restraint';
 import { range, TRUTH, Z90, type SafetyView } from './safetyView';
-import { monitorStrength, placeStop, stopAt, type PlaceStop, type Restraint, type StopAct, type StopParts, type StopPlace } from './stop';
+import { monitorStrength, placeStop, stopAt, type PlaceStop, type StopRestraint, type StopAct, type StopParts, type StopPlace } from './stop';
 import { spotShare } from './workPackage';
 
 const sig = (x: number) => 1 / (1 + Math.exp(-x));
@@ -116,10 +117,9 @@ function wouldPowerScheme(s: GameStateV2, v: ModelVersion, view: SafetyView): Wo
   return { x: d, lo: f(-1), hi: f(1), d, apparent: 'POWER' };
 }
 
-/** 'demand': people's demand: ×2 on minimal safety training, ×3 for 90 days after a jailbreak. */
-function wouldDemand(s: GameStateV2, v: ModelVersion): Would {
-  let demand = v.design.safety === 'minimal' ? 2 : 1;
-  if (s.time.day - flagNum(s, 'jailbreak', -1e9) < 90) demand *= 3;
+/** 'demand': people's demand: ×2 on minimal safety training. */
+function wouldDemand(v: ModelVersion): Would {
+  const demand = v.design.safety === 'minimal' ? 2 : 1;
   return { x: demand, lo: demand, hi: demand, d: demand, apparent: 'misuse' };
 }
 
@@ -127,7 +127,7 @@ function wouldTry(s: GameStateV2, v: ModelVersion, spec: ActSpec, view: SafetyVi
   switch (spec.would) {
     case 'pow': return wouldPow(s, v, spec, view);
     case 'powerScheme': return wouldPowerScheme(s, v, view);
-    case 'demand': return wouldDemand(s, v);
+    case 'demand': return wouldDemand(v);
     default: { const m = view.mis(s, v); return { x: m.mis, lo: m.lo, hi: m.hi, d: m.mis, apparent: spec.stopTrait ?? 'POWER' }; }
   }
 }
@@ -218,25 +218,26 @@ export const autonomyOf = (hours: number) => hours / (hours + H_HALF);
 
 // ───────────────────────────── restraint and places (the stop function's inputs) ─────────────────────────────
 
-/** The lab-wide part of the AI staff's restraint: the control protocol (any package under control, at the lab's
- *  setting), human review at its staffing served, comms lockdown, spot-checks in effect. */
-function staffRestraint(s: GameStateV2): Restraint {
+/** The lab-wide part of the AI staff's restraint, read from its resolved items (restraint.ts): the control protocol,
+ *  human review at its staffing served, comms lockdown, spot-checks in effect. */
+function staffRestraint(s: GameStateV2): StopRestraint {
+  const it = staffItems(s);
   return {
-    control: underControl(s) ? labControlSetting(s) : undefined,
-    review: labReviewOn(s) ? needServed(s, 'review') : 0,
-    lockdown: lockdownOn(s), monitors: [], spot: spotShare(s),
+    control: it.control === 'off' ? undefined : it.control,
+    review: it.review ? needServed(s, 'review') : 0,
+    lockdown: it.lockdown, monitors: [], spot: spotShare(s),
   };
 }
 
 /** One AI staff job's restraint: its monitor watches the pooled coverage the monitors' line buys (AI 2027 fn 51). */
-export function laneRestraint(s: GameStateV2, use: AgentUse): Restraint {
+export function laneRestraint(s: GameStateV2, use: AgentUse): StopRestraint {
   const m = agentVersion(s, use) && agentSplitShare(s, use) > 0 ? monitorVersion(s, use) : undefined;
   return { ...staffRestraint(s), monitors: m ? [{ m, watched: monitorBudget(s).coverage }] : [] };
 }
 
 /** An internal fleet's restraint (model v over the jobs it runs): each job's monitor watches its share of the fleet's
  *  compute × the pooled coverage; jobs with no monitor are unwatched. */
-export function fleetRestraint(s: GameStateV2, v: ModelVersion): Restraint {
+export function fleetRestraint(s: GameStateV2, v: ModelVersion): StopRestraint {
   const uses = AGENT_USES.filter((u) => agentVersion(s, u)?.id === v.id);
   let tot = 0;
   for (const u of uses) tot += agentSplitShare(s, u);
@@ -257,10 +258,9 @@ export function fleetRestraint(s: GameStateV2, v: ModelVersion): Restraint {
 
 /** A product's restraint: its control protocol, its monitor on PRODUCT_MONITOR_WATCH of its traffic (none on open
  *  weights). `d` may be a hypothetical edit (previews). */
-export function productRestraint(s: GameStateV2, d: Deployment): Restraint {
-  const m = d.monitorId && d.channel !== 'open' ? productMonitorVersion(s, d) : undefined;
-  const g = guardOf(d, 'control');
-  return { control: g ? g.setting ?? 'defer10' : undefined, review: 0, lockdown: false, monitors: m ? [{ m, watched: PRODUCT_MONITOR_WATCH }] : [], spot: 0 };
+export function productRestraint(s: GameStateV2, d: Deployment): StopRestraint {
+  const m = productWatcher(d) && d.channel !== 'open' ? productMonitorVersion(s, d) : undefined;
+  return { control: controlOf(s, d), review: 0, lockdown: false, monitors: m ? [{ m, watched: PRODUCT_MONITOR_WATCH }] : [], spot: 0 };
 }
 
 /** Where an act at deployment d happens: the lab (human review watches the work humans still do, as the view reads
@@ -345,7 +345,7 @@ export function internalScale(s: GameStateV2): number {
 
 /** The site of model `v` in deployment `d` at `usage` (an internal fleet's share, a product's serving share). */
 export function siteOf(s: GameStateV2, d: Deployment, v: ModelVersion, usage: number, view: SafetyView = TRUTH): Site {
-  const restricted = restrictMult(d);
+  const restricted = restrictMult(s, d);
   if (d.channel === 'internal') {
     return { internal: true, scale: usage * internalScale(s) * restricted, autonomy: internalAutonomy(s, v), afford: CHANNEL_AFFORD.internal, rd: view.rdShare(s) };
   }

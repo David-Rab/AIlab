@@ -15,6 +15,8 @@ session. Presented as one page (with screenshots for UI) before `saf` merges to 
 | 4 | R6 | A rigged reading is lifted by 2 standard errors of the small test on both the small and the frontier test | the spec's '2 SE' only lifted duds at the small test; at the frontier test the noise is 5% of the result | change RIG_BETA or the frontier shift |
 | 5 | H10 | When your framework requires no release evaluation, a new model is released the day after it's made (was the same day) | a model must have its alignment state before anything reads it; the alternative created a placeholder 'trusted' model | none needed (one day) |
 | 6 | H9 | Beliefs: internals and formal-check instruments get no 'blind spot floor' unless trained against; repeated readings keep the most precise ten per kind | consistent with 'unnamed blind spots never enter beliefs' (D3) | add an unknown-unknowns floor value |
+| 7 | R9 | The 49-row findings catalogue is gone: every safety result is one record; side finds (naming a blind spot 15% when a live model has it / 5%, an internals 'spill' 10%) are design values | one machine and one vocabulary (M2) | tune the side-find odds |
+| 8 | R9 | Two catalogue-only effects are gone: the jailbreak ×3 misuse demand and the forensics 'benign' weight in cases | only the deleted catalogue set their flags | re-add as mechanisms if wanted |
 | 2 | R5c | Negative research findings (e.g. 'control protocols underperform at high capability') no longer lower owned safeguards' strength; weak tools read weak in their own tests instead (SPEC-RESEARCH §2.12) | one machine: a result's strength is its own measured truth | R9 can turn such findings back into events |
 
 ## Already decided by the designer during the build

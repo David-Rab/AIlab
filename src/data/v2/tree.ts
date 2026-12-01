@@ -86,9 +86,7 @@ export interface TreeNodeDef {
   technique?: string;
   /** Safety nodes (not ★): what the project's adoption produces (SPEC-RESEARCH §2.10). */
   output?: SafetyOutput;
-  /** Safety nodes without a technique: the catalog finding a working result of this project is (e.g. aar → F44). */
-  finding?: string;
-  /** A line's follow-up project (LINE_NODES): never known, each result is the line's next finding. */
+  /** A line's follow-up project (LINE_NODES): never known, each result is the next version of the programme's main item. */
   followUp?: boolean;
   /** Known at the start by every company (public knowledge in Jul 2025). */
   star?: boolean;
@@ -254,7 +252,7 @@ export const TREE: TreeNodeDef[] = [
   S('T-COLLEVAL', 'Collusion evals', 'evals', 'lab', ['T-LOCK'], 'AG14', 'M', { saf: 1 }, { saf: 'Detects collusion, successor risk', output: { kind: 'instrument', item: 'T-COLLEVAL' } }),
   S('T-RESAMPLE', 'Resample protocols', 'evals', 'lab', ['T-TMON'], 'AG07', 'M', { saf: 1 }, { saf: 'Contains power-seeking, scheming', output: { kind: 'safeguard', item: 'T-RESAMPLE' } }),
   S('T-CEVAL', 'Control evaluation', 'evals', 'lab', ['T-RESAMPLE'], 'AG07', 'M', { saf: 1 }, { saf: 'Measures containment', output: { kind: 'unlock', unlocks: 'controlEvaluations' } }),
-  S('aar', 'Automated alignment research', 'evals', 'lab', ['rl.mlResearch'], 'AG17', 'L', { saf: 2 }, { finding: 'F44', saf: 'Teams build a harness: safety AI fit ×2 (grows with the square root of staffing); its finding lifts the safety AI to best-human fit on training-signal, steering and robustness lines', payoff: 'Pays off with safety work handed to AI', output: { kind: 'unlock', unlocks: 'aar' } }),
+  S('aar', 'Automated alignment research', 'evals', 'lab', ['rl.mlResearch'], 'AG17', 'L', { saf: 2 }, { saf: 'Teams build a harness: safety AI fit ×2 (grows with the square root of staffing); its finding lifts the safety AI to best-human fit on training-signal, steering and robustness lines', payoff: 'Pays off with safety work handed to AI', output: { kind: 'unlock', unlocks: 'aar' } }),
   S('T-MAD', 'Mechanistic anomaly detection', 'evals', 'lab', ['T-CIRCUIT'], 'AG04', 'XL', { saf: 2 }, { cost: 'Long shot', output: { kind: 'instrument', item: 'T-MAD' } }),
   S('T-SCIAI', 'Harm-probability guardrail', 'evals', 'lab', ['T-CEVAL'], 'AG11', 'XL', { saf: 2 }, { cost: 'Long shot', output: { kind: 'instrument', item: 'T-SCIAI' } }),
   S('T-GATE', 'Verified gatekeeper', 'evals', 'lab', ['P25'], 'AG10', 'XL', { saf: 2 }, { saf: 'Contains exfiltration', cost: 'Long shot', output: { kind: 'safeguard', item: 'T-GATE' } }),
@@ -276,7 +274,7 @@ for (const n of TREE) {
  *  E1: the stages run at safety/lineProjects.ts rates, T₁ at reference inputs). */
 export const lineEffortTM = (agenda: AgendaId) => AGENDA_BY_ID[agenda].T1 * Math.sqrt(SERIOUS_CAP);
 const classOfTM = (tm: number): EffortClass => (tm <= 6 ? 'S' : tm <= 12 ? 'M' : tm <= 24 ? 'L' : 'XL');
-/** A research-line node (safety column, has an agenda, not a paradigm): its result is the line's next finding. */
+/** A research-line node (safety column, has an agenda, not a paradigm): its result is an owned item or an unlock. */
 export const isLineNode = (n: Pick<TreeNodeDef, 'agenda' | 'paradigm'>) => !!n.agenda && !n.paradigm;
 for (const n of TREE) {
   if (!n.agenda || n.paradigm || n.star) continue;

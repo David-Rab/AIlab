@@ -343,7 +343,7 @@ export function idleServing(s: GameStateV2): number {
 /** The share of a product's buyers it keeps: RD-P09 anonymous buyers asked to verify who refuse are lost; SR-13b
  *  restriction and the control protocol's Slowdown. RD-P07 (DD-03): its tools act inside its offer (coverage,
  *  worldfx/serving.ts offerOf), so they reach the work-hours only through the buyers' choice; no multiplier here. */
-const keptShareOf = (d: Deployment) => kycDemandFactor(d) * productUsageMult(d);
+const keptShareOf = (s: GameStateV2, d: Deployment) => kycDemandFactor(d) * productUsageMult(s, d);
 
 /** A sector product's buyers in one sector × region (its market there): its own buyers' work-hours (`own`) and those of
  *  buyers who came because a rival was full (`inH`), on its lineup (`line`, at this region's prices) by its buyers' tier
@@ -370,7 +370,7 @@ interface Prod {
 function chatProductOf(s: GameStateV2, d: Deployment, uses: ReturnType<typeof productUses>, rate: number, list: number) {
   const x = fxOn(productFx(s, d), 'CHAT');
   const ud = decodeUtilNow(s);
-  const o = offerOf(s, uses, 'CHAT', { dG: settingsDG(d) + x.dG, hMult: x.hMult, markup: 1, rate, ud });
+  const o = offerOf(s, uses, 'CHAT', { dG: settingsDG(s, d) + x.dG, hMult: x.hMult, markup: 1, rate, ud });
   const main = versionById(s, d.versionId);
   const fMain = main ? flopPerToken(s, main) : 2e12;
   const tMain = tokEff(main);
@@ -386,7 +386,7 @@ function chatProductOf(s: GameStateV2, d: Deployment, uses: ReturnType<typeof pr
  *  market of each sector × region (MarketMix.work × the share of buyers it keeps), per Chat product its users per region. */
 function playerBuyers(s: GameStateV2, mix: WorldMix, pi: number, deps: Deployment[], offers?: Map<string, Offer>): Map<string, Prod> {
   const prods = new Map<string, Prod>();
-  for (const d of deps) prods.set(d.id, { d, mon: 1 + monitorOverhead(s, d) + productSafeguardOverhead(d), cells: [], away: noneAway() }); // SR-13b: control compute billed to serving
+  for (const d of deps) prods.set(d.id, { d, mon: 1 + monitorOverhead(s, d) + productSafeguardOverhead(s, d), cells: [], away: noneAway() }); // SR-13b: control compute billed to serving
   if (pi < 0) return prods;
   for (const r of REGIONS) for (const def of SECTORS) {
     const m = mix.sec[r][def.id];
@@ -396,7 +396,7 @@ function playerBuyers(s: GameStateV2, mix: WorldMix, pi: number, deps: Deploymen
       if (!x || !p) continue;
       // The product's lineup at this region's prices (the mix's; P2: else rebuilt from the product's offer).
       const line = m.playerLines[p.d.id] ?? mix.lineupBy.get(`${p.d.id}|${def.id}`) ?? productLineup(s, p.d, def.id, offers?.get(`${p.d.id}|${def.id}`) ?? productOffer(s, p.d, def.id), productFx(s, p.d));
-      p.cells.push({ r, sid: def.id, g, own: x.work[pi] * keptShareOf(p.d), inH: 0, line, tw: x.depTierW.length ? x.depTierW : line.map((_, k) => (k === 0 ? 1 : 0)) });
+      p.cells.push({ r, sid: def.id, g, own: x.work[pi] * keptShareOf(s, p.d), inH: 0, line, tw: x.depTierW.length ? x.depTierW : line.map((_, k) => (k === 0 ? 1 : 0)) });
     }
   }
   playerChatUsers(s, mix, pi, deps, prods);
@@ -415,7 +415,7 @@ function playerChatUsers(s: GameStateV2, mix: WorldMix, pi: number, deps: Deploy
     const users = (cm.share[pi] ?? 0) * consumerUsers(s, r);
     offs.forEach((x, i) => {
       // RD-B11 (B14) / RD-P07: Chat's tools act once, in the users' app choice (worldfx/mix.ts appeal), not again here.
-      const u = ((users * ws[i]) / wsum) * productUsageMult(x.d); // SR-13b: restriction and the control protocol's Slowdown
+      const u = ((users * ws[i]) / wsum) * productUsageMult(s, x.d); // SR-13b: restriction and the control protocol's Slowdown
       const subs = u * cm.paid[pi];
       const p = prods.get(x.d.id)!;
       p.chat ??= { price: x.price, cost: x.cost, sd: x.sd, fd: x.fd, freeId: x.freeId, paidTarget: 0, cells: [] };

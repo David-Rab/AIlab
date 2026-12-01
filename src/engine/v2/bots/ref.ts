@@ -61,6 +61,7 @@ import { COLUMN_DEPT } from '../../../data/v2/teams';
 import { answerFramework, sizedTarget, staffLines, type LinePlan } from './common';
 import { adopted } from '../models/paradigms';
 import { DEFAULT_REF, type AskShares, type GateKey, type RefBotSettings } from './settings';
+import { staffWatcher } from '../safety/restraint';
 
 // Every tunable choice below lives in RefBotSettings (bots/settings.ts; DEFAULT_REF holds the values the comments quote).
 // `refPlay` and the functions it calls read them from `o.settings`; a bot built with other settings (makeRefBot) passes
@@ -108,7 +109,7 @@ const FOLLOWER_GROW_TEAMS: Record<TeamRole, number> = { eng: Math.round(150 / TE
 /** (settings.ideaTeams, 3 standard teams = 6 teams of 20 since L15) */
 /** The safe bot's extra research: faithful-CoT architecture, paced like its old gate (tier 3, an AG09 technique). */
 export const SAFE_TREE_EXTRA: TreeGoal[] = [
-  { id: 'P23', when: (s) => Lg(s, GATE_OOM.L85) && s.player.safety.findings.some((f) => f.agenda === 'AG09' && f.type === 'TECH') },
+  { id: 'P23', when: (s) => Lg(s, GATE_OOM.L85) && s.player.safety.results.some((r) => r.programme === 'AG09' && r.outcome === 'adopted') },
 ];
 /** (settings.baseEvery, 270: a base every 9 months) */
 /** RefBot's base run length at its requested share (60% of the pool): v2's reference run (1 × F(t) = 91 days of 80% of
@@ -231,7 +232,7 @@ export function refMonitors(s: GameStateV2, api: EngineApi, c: RefBotSettings = 
       if (g < gap - 1e-9) { gap = g; best = m; }
     }
     const want = best.id === v.id ? MONITOR_SAME : best.id;
-    if (s.player.agents[use].monitorId !== want) tryAct(s, api, 'agents.set', { use, monitorId: want });
+    if (staffWatcher(s, use) !== want) tryAct(s, api, 'agents.set', { use, monitorId: want });
   }
   const online = s.player.computeOnline;
   const tot = safetyTotal(s.player.split);
@@ -664,7 +665,7 @@ function competeRelease(s: GameStateV2, api: EngineApi, skip: string[], c: RefBo
     const cur = versionById(s, d.versionId);
     const curFit = cur ? (fitOf.get(cur.id) ?? sectorFit(s, cur, 'CHAT')) : -Infinity;
     const curFpt = cur ? (fptOf.get(cur.id) ?? flopPerToken(s, cur)) : Infinity;
-    const ok = pool.filter((v) => deployGate(s, v, d.channel, { safeguards: d.safeguards, usagePolicy: d.usagePolicy }) === true);
+    const ok = pool.filter((v) => deployGate(s, v, d.channel, { restraint: d.restraint, usagePolicy: d.usagePolicy }) === true);
     if (!ok.length) continue;
     const adequate = ok.filter((v) => fitOf.get(v.id)! >= target).sort((a, b) => fptOf.get(a.id)! - fptOf.get(b.id)!)[0];
     const best = [...ok].sort((a, b) => fitOf.get(b.id)! - fitOf.get(a.id)!)[0];

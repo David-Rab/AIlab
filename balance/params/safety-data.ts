@@ -1,4 +1,4 @@
-// Parameter inventory B3: safety data tables (agendas, techniques, edges, danger, findings, limits, oversight,
+// Parameter inventory B3: safety data tables (agendas, techniques, edges, danger, limits, oversight,
 // safetyIdeas, framework, postures, traits, blindSpots). Registry only; never changes the game.
 import { defineParams } from '../schema';
 
@@ -443,16 +443,6 @@ export const PARAMS_SAFETY_DATA = defineParams([
     kind: 'designer',
     evidence: 'edges.ts "DL3 (SPEC-DIALS §3.2) [D, re-check in calibration]: E19\'s power of k ... e^{0.5·λ6} ≈ k^0.71 ..., so a = 1 + 0.7."',
     notes: 'DL3 fold of the old e^{0.5·λ6} on E19 (cap.hidden.edgeSchemingScale, deleted). Every other link\'s power is 1 into the difficulty traits, else 0 (LINK_K_EXP, derived).',
-  },
-  // ───────────────────────── findings.ts ─────────────────────────
-  {
-    id: 'saf.FINDINGS.effects',
-    ref: { kind: 'export', module: 'src/data/v2/findings.ts', symbol: 'FINDINGS', path: ['*', 'effects'] },
-    unit: 'effect strings (clarity x, s0 multiplier, oHalf shift in OOM, trust n)',
-    area: 'safety', layer: 'world',
-    kind: 'designer',
-    evidence: 'findings.ts:2 "Effects are [D] translations of R14\'s \\"Effect\\" column into the engine\'s effect vocabulary"; records carry per-record sources in field `source`',
-    notes: 'Numbers are embedded in strings such as "clarity:PERSONA,EA:0.10", "s0:T-SAE:0.8", "oHalf:AG07:-1.11".',
   },
   // ───────────────────────── oversight.ts ─────────────────────────
   {
@@ -1487,5 +1477,33 @@ export const PARAMS_SAFETY_DATA = defineParams([
     area: 'safety', layer: 'world',
     kind: 'designer',
     evidence: 'blindSpots.ts "the midpoint of R14 real-mode range U[0.3, 0.7] [D], fixed" (SPEC-DIALS §2.1, CHOICES D2)',
+  },
+  // ───────────────────────── restraint.ts (SPEC-LEVERS §3.1; the per-level items of the restraint ladder) ─────────────────────────
+  {
+    id: 'saf.MONITOR_BUDGET',
+    ref: { kind: 'export', module: 'src/data/v2/restraint.ts', symbol: 'MONITOR_BUDGET', path: ['*', '*'] },
+    unit: 'share of the watched work compute, by level (light, standard, strict, locked)',
+    area: 'safety', layer: 'world',
+    kind: 'sourced',
+    evidence: 'restraint.ts MONITOR_BUDGET: 1% AI 2027 fn 51 example; 5% AI 2027 compute forecast ÷ 20; 10% every action watched by a 1/10-cost watcher (Greenblatt et al. 2023 shape); 20% [D]',
+    source: 'AI 2027 (footnote 51; compute forecast); Greenblatt et al. 2023',
+    notes: 'Not read by the engine until L2 (monitors paid by the watched deployment).',
+  },
+  {
+    id: 'saf.SPOT',
+    ref: { kind: 'export', module: 'src/data/v2/restraint.ts', symbol: 'SPOT', path: ['*'] },
+    unit: 'share of AI-done safety work re-checked by humans, by level (light, standard, strict, locked)',
+    area: 'safety', layer: 'world',
+    kind: 'sourced',
+    evidence: 'restraint.ts SPOT: 2% Greenblatt et al. 2023 human audit budget [S]; 10% [D, the current top step]',
+    source: 'Greenblatt et al. 2023 (2% human audit budget)',
+  },
+  {
+    id: 'saf.MISUSE_BLOCK',
+    ref: { kind: 'export', module: 'src/data/v2/restraint.ts', symbol: 'MISUSE_BLOCK', path: ['*'] },
+    unit: 'misuse block share (usage policy, classifiers, hardened)',
+    area: 'safety', layer: 'world', kind: 'designer',
+    evidence: 'restraint.ts MISUSE_BLOCK "[D, the current table] the usage policy blocks 30%, classifiers 60%, hardened 85%"',
+    notes: 'Moved from stop.ts (was incidents.SAFEGUARD, "minimal" 0 dropped with the minimal setting).',
   },
 ]);

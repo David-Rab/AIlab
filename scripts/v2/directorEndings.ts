@@ -16,7 +16,8 @@
 // in full (every pair + a few repeats); quick 31 seeds (every mask once, mixed fixtures).
 // E4: the pacing limits are per-tick invariants; the spam fires the same crises each day, so one seed already sees ~30
 // crises (check: > 50 in all); 3 seeds in full.
-import { setControl } from '../../src/engine/v2/safety/safeguards';
+import { setStaffControl } from '../../src/engine/v2/safety/safeguards';
+import { newProductRestraint } from '../../src/engine/v2/safety/restraint';
 import { storeEndCheck } from '../../src/engine/v2/safety/control';
 import { unlockItem } from '../../src/engine/v2/safety/items';
 import { publishedStrength } from '../../src/data/v2/safetyItems';
@@ -275,7 +276,7 @@ const load = (i: number) => deserialize(fixtures[i]);
     s.player.milestoneDays[6] = 0;
     if (contain) {
       // §5.2 Cont = Contain(2000) + the owned verified gatekeeper (0.2 at its published strength, 0.3 at 1.5 x).
-      for (const d of s.player.deployments) if (d.channel === 'internal') setControl(d, true); for (const a of Object.values(s.player.agents)) a.control = true;
+      setStaffControl(s, 'defer10');
       unlockItem(s, 'T-GATE');
       s.player.safety.items['T-GATE'].truth = 1.5 * publishedStrength('T-GATE');
     }
@@ -325,16 +326,16 @@ const load = (i: number) => deserialize(fixtures[i]);
     v.evals.measuredDom = { ...(v.evals.measuredDom ?? {}), BIO: FRAMEWORK_CRITICAL_L + 0.5 };
     // RF-S2: publishing = the Safety framework commitment (its rules hold; the old noDeployAbove pledge is gone).
     signCommitment(s, ctx, 'framework', 'Published Safety framework', 'safetyFramework', {});
-    const g1 = deployGate(s, v, 'api', { safeguards: 'standard' });
+    const g1 = deployGate(s, v, 'api', { restraint: newProductRestraint('light') });
     check(typeof g1 === 'string' && /Safety framework \(".+"\)/.test(g1) && g1.includes('BIO') && g1.includes('external evaluation'), 'C1 (B2) the framework blocks the candidate that breaks it, naming the rule and clause (Bio Critical: an external evaluation)', String(g1));
     v.evals.measuredDom = { ...(v.evals.measuredDom ?? {}), BIO: (worldHighL(s) + FRAMEWORK_CRITICAL_L) / 2 };
-    check(deployGate(s, v, 'api', { safeguards: 'standard' }) === true, 'C1 at Bio High the launch passes with the classifiers the framework adds itself (RF-S13b)', String(deployGate(s, v, 'api', { safeguards: 'standard' })));
+    check(deployGate(s, v, 'api', { restraint: newProductRestraint('light') }) === true, 'C1 at Bio High the launch passes with the classifiers the framework adds itself (RF-S13b)', String(deployGate(s, v, 'api', { restraint: newProductRestraint('light') })));
     check(deployGate(s, v, 'internal') === true, 'C1 internal use is outside the framework scope');
     // An existing violating deployment does not block an unrelated, compliant launch.
     const dep = s.player.deployments.find((d) => d.status === 'live' && d.channel === 'api');
     if (dep) {
       dep.versionId = v.id;
-      dep.safeguards = 'standard';
+      dep.restraint = newProductRestraint('light');
       refreshFramework(s);
       check(!!dep.held && dep.held.includes('BIO'), 'C1 the standing breach is held by the framework (RF-S2)', String(dep.held));
       const other = s.player.models.versions.find((x) => x.id !== v.id && x.variant === 'full' && (x.status === 'ready' || x.status === 'deployed') && measuredDomain(x, 'BIO') < 10);

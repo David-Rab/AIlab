@@ -1,5 +1,5 @@
 // Owned items (safety rework R5a; SPEC-RESEARCH §2.2, §2.6, §2.10; CHOICES A5). Safety owns SafetyDept.items: the start
-// items at game start and the items adopted from research's finished-results log (safety's daily step, findings.ts
+// items at game start and the items adopted from research's finished-results log (safety's daily step, results.ts
 // adoptFinishedResults). R5a: instruments; R5b: methods (strength relative to the published effect, 1 = as published);
 // R5c: safeguards (strength = stop contribution, safeguardItems.ts).
 //  - Start items (owned on day 0: the data's `start` instruments and the start position's known ones): truth is a hidden
@@ -32,7 +32,7 @@ export function startTruth(seed: number, id: ItemId): number {
 }
 
 /** A version-1 item the lab holds on the published estimate (stated range) with the world's hidden truth, owned from `day`
- *  (start items; a method or safeguard a catalog find hands over). */
+ *  (start items; a method or safeguard handed over). */
 function publishedItem(seed: number, id: ItemId, day: Day): OwnedItem {
   const pub = publishedStrength(id);
   return {
@@ -48,7 +48,7 @@ export function initialItems(seed: number, known: readonly string[] = []): Recor
   return out;
 }
 
-/** A method or safeguard a catalog find unlocks (not a research result): owned on the published estimate with the world's
+/** A method or safeguard handed over without a research result (a start position's known tools; checks): owned on the published estimate with the world's
  *  hidden truth. False when already owned. */
 export function unlockItem(s: GameStateV2, id: ItemId): boolean {
   if (s.player.safety.items[id]) return false;
@@ -72,7 +72,7 @@ export function adoptItem(s: GameStateV2, id: ItemId, r: { est: number; estSd: n
 }
 
 /** The published value as a result: an item handed over without a research result (est = pub with the stated range: a
- *  method or safeguard a catalog find unlocks; previews of an item not yet owned). */
+ *  previews of an item not yet owned). */
 export const publishedResult = (id: ItemId) => {
   const pub = publishedStrength(id);
   return { est: pub, estSd: pub * PROJECT_SD, truth: pub };

@@ -104,14 +104,13 @@ export function initialCapResearch(): Pick<ResearchState, 'want' | 'wantAuto' | 
 /** Whether the player can run a project on this node now (kind of node, not its prerequisites). */
 export const isProject = (n: TreeNodeDef) => !n.star;
 
-/** Whether a node is known: done on the tree, or (safety nodes) its technique or its catalog finding came from any
+/** Whether a node is known: done on the tree, or (safety nodes) its item came from any
  *  result. A line's follow-up is never known. */
 export function nodeKnown(s: GameStateV2, id: string): boolean {
   if (s.player.tree[id]?.status === 'known') return true;
   const n = node(id);
   if (!n || n.followUp) return false;
   if (n.technique) return !!s.player.safety.items[n.technique];
-  if (n.finding) return s.player.safety.findings.some((f) => f.id === n.finding);
   return false;
 }
 

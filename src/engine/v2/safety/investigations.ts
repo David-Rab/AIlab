@@ -15,7 +15,7 @@ import { CRITICAL_TRAITS, TRAIT_BY_ID, TRAIT_IDS } from '../../../data/v2/traits
 const OUTCOME_WORD: Record<string, string> = { confirmed: 'confirmed', benign: 'harmless', inconclusive: 'inconclusive', falseAlarm: 'false alarm', discovery: 'new failure mode found' };
 import { BLIND_SPOT_BY_ID } from '../../../data/v2/blindSpots';
 import type { CaseChange, GameStateV2, Incident, Investigation, ModelVersion, OwnedItem, SystemCtx, ToolFamily, TraitId, BlindSpotId } from '../types';
-import { clamp01, flag, versionById } from './common';
+import { clamp01, versionById } from './common';
 import { versionOom } from './oversight';
 import { combineTools, familyPenalty, kindBase, storeReading, takeReading } from './detection';
 import { coverageOf, familyOf, instrumentName, instrumentStrength, instruments, itemDef, ownedInstrument, programmeOf } from './instruments';
@@ -263,7 +263,7 @@ export function resolveInvestigation(s: GameStateV2, ctx: SystemCtx, inv: Invest
       const powerBenign = (k === 'POWER' || inc?.apparent === 'POWER') && x < 0.2;
       const weights: { item: NonNullable<Investigation['outcome']>; weight: number }[] = [
         { item: 'confirmed', weight: x * c },
-        { item: 'benign', weight: powerBenign ? (flag(s, 'forensics') ? 0.45 : 0.3) : 0.08 * (1 - x) },
+        { item: 'benign', weight: powerBenign ? 0.3 : 0.08 * (1 - x) },
         { item: 'falseAlarm', weight: x < 0.1 ? fpr : 0 },
         { item: 'inconclusive', weight: (c < 0.4 ? 0.5 : 0.05) + (onlyBB && alignOf(s, v.id).traitsTrue.EA > 0.4 ? 0.5 : 0) },
       ];

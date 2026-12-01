@@ -5,7 +5,7 @@
 // the validation queue (instruments and methods) and its policy, disagreements. L2 drawers: the detection grid with the
 // capability vs sight-limit history (the old race chart), and research results (publish). Beliefs / measured / facts only.
 import { useCallback, useMemo, useState } from 'react';
-import { Activity, Ban, ChartColumn, Check, ClipboardCheck, Crosshair, Droplets, FlaskConical, GitCompare, Info, MessageSquareText, Repeat, Ruler, ScanEye, Syringe, Telescope, TrendingDown, Wrench, type LucideIcon } from 'lucide-react';
+import { Activity, Ban, ChartColumn, Check, ClipboardCheck, Crosshair, Droplets, FlaskConical, GitCompare, Info, MessageSquareText, Repeat, Ruler, ScanEye, Syringe, Telescope, Wrench, type LucideIcon } from 'lucide-react';
 import { AGENDA_BY_ID } from '../../../data/v2/agendas';
 import { SAFETY_ITEM_BY_ID } from '../../../data/v2/safetyItems';
 import { CRITICAL_TRAITS, TRAIT_BY_ID } from '../../../data/v2/traits';
@@ -14,7 +14,7 @@ import {
   dateOf, disagreementsView, fmtDate, hiddenGoalReads, instrumentsGrid, nodeKnown, projectEta, projectReady, realUseLogs, riskFamilies, safetyView, sightGrid, sightLimit,
   sightLimitIfOwned, teamsOn, validationBatches, versionById,
 } from '../../../engine/v2';
-import type { GameStateV2, InstrumentRange, InstrumentRow, TraitId } from '../../../engine/v2';
+import type { GameStateV2, InstrumentRange, InstrumentRow, ResultRow, ResultType, TraitId } from '../../../engine/v2';
 import { ActBtn, Term, Tip, TipCard } from '../ui';
 import { store } from '../store';
 import { Card, Ref } from '../kit';
@@ -257,19 +257,33 @@ function DetectionGrid({ s }: { s: GameStateV2 }) {
 
 // ───────── results drawer (safety research results, publishing) ─────────
 
-const FTYPE: Record<string, { icon: LucideIcon; label: string; tone: string }> = {
-  TECH: { icon: Wrench, label: 'Instrument', tone: 'good' }, EVAL: { icon: Ruler, label: 'Eval', tone: 'good' }, DISC: { icon: Telescope, label: 'Discovery', tone: 'warn' },
-  DEAD: { icon: Ban, label: 'Failed', tone: 'neu' }, NEG: { icon: TrendingDown, label: 'Negative', tone: 'bad' }, SPILL: { icon: Droplets, label: 'Spillover', tone: 'neu' },
+const FTYPE: Record<ResultType, { icon: LucideIcon; label: string; tone: string }> = {
+  instrument: { icon: Wrench, label: 'Instrument', tone: 'good' }, eval: { icon: Ruler, label: 'Eval', tone: 'good' }, method: { icon: FlaskConical, label: 'Method', tone: 'good' },
+  safeguard: { icon: ClipboardCheck, label: 'Safeguard', tone: 'good' }, unlock: { icon: Activity, label: 'Tool', tone: 'good' }, discovery: { icon: Telescope, label: 'Discovery', tone: 'warn' },
+  gaveUp: { icon: Ban, label: 'Failed', tone: 'neu' }, spill: { icon: Droplets, label: 'Spillover', tone: 'neu' },
 };
 /** A result's ideas tried by who proposed them, and whose passed. */
-function ideasText(x: NonNullable<SV['findings'][number]['ideas']>): string {
+function ideasText(x: NonNullable<ResultRow['sources']>): string {
   const won = x.src === 'ai' ? 'an AI-proposed one passed' : x.src === 'human' ? "your scientists' one passed" : 'none passed';
   return `${x.ai} AI-proposed, ${x.human} from your scientists · ${won}`;
 }
 const lineName = (id: string) => AGENDA_BY_ID[id as keyof typeof AGENDA_BY_ID]?.name ?? id;
 
+/** The record of one result: programme, date, the estimate it was adopted at, who tested it and what was tried. */
+function recordRows(s: GameStateV2, f: ResultRow) {
+  return [
+    { label: 'Programme', value: lineName(f.programme) },
+    { label: 'Date', value: fmtDate(dateOf(s, f.day)) },
+    ...(f.item ? [{ label: 'Adopted as', value: `${f.title}${f.est !== undefined ? `, estimated ${F.pct(f.est)}${f.estSd ? ` ± ${F.pct(f.estSd)}` : ''}` : ''}` }] : []),
+    ...(f.note ? [{ label: 'Why', value: f.note }] : []),
+    ...(f.job ? [{ label: <Term id="expectedObserved">Expected vs observed</Term>, value: `${F.pct(f.job.expected)} chance it works · ${f.job.observed ? 'worked' : 'did not'}` }, { label: <Term id="aiDoneShare">AI share</Term>, value: `${F.pct(f.job.aiShare)}${f.job.aiShare > 0 ? ` · spot-checked ${F.pct(f.job.spot)}` : ''}` }] : []),
+    ...(f.sources && f.sources.ai + f.sources.human > 0 ? [{ label: <Term id="ideaSources">Ideas tried</Term>, value: ideasText(f.sources) }] : []),
+    ...(f.from ? [{ label: 'Side find of', value: f.from }] : []),
+  ];
+}
+
 function Results({ s, sv }: { s: GameStateV2; sv: SV }) {
-  const rows = [...sv.findings].reverse();
+  const rows = [...sv.results].reverse();
   const pol = s.player.policies.publishSafety;
   return (
     <div className="sfi-sec">
@@ -278,13 +292,13 @@ function Results({ s, sv }: { s: GameStateV2; sv: SV }) {
       </div>
       <div className="find-list">
         {rows.map((f) => {
-          const ft = FTYPE[f.type] ?? FTYPE.TECH;
+          const ft = FTYPE[f.type];
           return (
-            <div className="sf-find sfi-find" key={f.id + f.day} data-finding={f.id}>
+            <div className="sf-find sfi-find" key={f.id} data-finding={f.id}>
               <span className={`ftype2 ${ft.tone}`}><ft.icon size={12} />{ft.label}</span>
-              <Tip content={() => <TipCard title={f.title} rows={[{ label: 'Programme', value: lineName(f.agenda) }, { label: 'Date', value: fmtDate(dateOf(s, f.day)) }, ...(f.job ? [{ label: <Term id="expectedObserved">Expected vs observed</Term>, value: `${F.pct(f.job.expected)} chance it works · ${f.job.observed ? 'worked' : 'did not'}` }, { label: <Term id="aiDoneShare">AI share</Term>, value: `${F.pct(f.job.aiShare)}${f.job.aiShare > 0 ? ` · spot-checked ${F.pct(f.job.spot)}` : ''}` }] : []), ...(f.ideas && f.ideas.ai + f.ideas.human > 0 ? [{ label: <Term id="ideaSources">Ideas tried</Term>, value: ideasText(f.ideas) }] : [])]} />}><span className="ellip">{f.title}</span></Tip>
+              <Tip content={() => <TipCard title={f.title} rows={recordRows(s, f)} />}><span className="ellip">{f.title}</span></Tip>
               <span className="t3 sm">{date(s, f.day)}</span>
-              {f.published ? <span className="tag2 good">published</span> : <ActBtn id="safety.publish" testId={`safety.publish.${f.id}`} params={{ findingId: f.id }} label="Publish" />}
+              {f.published ? <span className="tag2 good">published</span> : f.type === 'gaveUp' ? null : <ActBtn id="safety.publish" testId={`safety.publish.${f.id}`} params={{ resultId: f.id }} label="Publish" />}
             </div>
           );
         })}
@@ -435,7 +449,7 @@ export function InstrumentsTab({ s }: { s: GameStateV2 }) {
         </div>
         <div className="sfi-foot">
           <span className="t2">More reliable instruments come from safety research.</span><Ref id="safetyProgrammes" to={{ panel: 'research', tab: 'projects' }}>Safety programmes</Ref>
-          <button className="ref-chip" id="ctl-findings" data-test="results-open" onClick={() => setDrawer('results')}>Results <span className="num">{sv.findings.length}</span> <ICON.go size={11} /></button>
+          <button className="ref-chip" id="ctl-findings" data-test="results-open" onClick={() => setDrawer('results')}>Results <span className="num">{sv.results.length}</span> <ICON.go size={11} /></button>
           <span className="sp" />
           <Tip content={() => <TipCard title="Trained against · waiting to be ported" rows={[{ label: <Term id="goodhart">Trained against</Term>, value: String(g.trainedAgainst) }, { label: `Not validated on ${name}, not queued`, value: String(g.waitingPort) }]}>An instrument trained against reads less; one not validated on a model reads it by extrapolation.</TipCard>}>
             <span className="t3">{g.trainedAgainst ? `${g.trainedAgainst} trained against` : 'None trained against'} · {g.waitingPort ? `${g.waitingPort} waiting to be ported` : 'none waiting to be ported'}</span>
@@ -451,7 +465,7 @@ export function InstrumentsTab({ s }: { s: GameStateV2 }) {
         <DetectionGrid s={s} />
         <RaceChart s={s} sv={sv} cand={cand} />
       </SfDrawer>
-      <SfDrawer open={drawer === 'results'} onClose={close} title={<><ICON.finding size={18} /> <Term id="finding">Results</Term></>} sub={`· ${sv.findings.length} from safety research`} home="findings" test="results-drawer">
+      <SfDrawer open={drawer === 'results'} onClose={close} title={<><ICON.finding size={18} /> <Term id="finding">Results</Term></>} sub={`· ${sv.results.length} from safety research`} home="findings" test="results-drawer">
         <Results s={s} sv={sv} />
       </SfDrawer>
     </div>

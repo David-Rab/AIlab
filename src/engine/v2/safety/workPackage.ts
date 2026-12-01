@@ -20,6 +20,7 @@ import { safetyLabour } from '../departments/workfit';
 import { clamp01 } from './common';
 import { lineLabour, needServed } from './lineProjects';
 import { BELIEF } from './safetyView';
+import { staffItems } from './restraint';
 import { NO_RESTRAINT, stop } from './stop';
 
 /** The spot-check choices (share of AI-done safety work humans re-check). */
@@ -28,7 +29,7 @@ export const SPOT_SHARES = [0, 0.02, 0.1] as const;
 export const SPOT_COST = 1;
 
 /** The chosen spot-check share (0 when unset). */
-export const spotCheckChosen = (s: GameStateV2): number => clamp01(s.player.agents.safetyRe?.spotCheck ?? 0);
+export const spotCheckChosen = (s: GameStateV2): number => clamp01(staffItems(s).spot);
 
 /** Human heads the AI's share of the safety engineers' work would take (A · H · heads over SAF_EXP). */
 export function aiDoneHeads(s: GameStateV2): number {
@@ -70,8 +71,8 @@ export function jobRecord(s: GameStateV2, aiShare: number, expected: number): Sa
  *  and Σ working results over its finished tests. */
 export function lineExpectedObserved(s: GameStateV2, ag: AgendaId, days = 365): { n: number; expected: number; observed: number; aiShare: number } {
   let n = 0, e = 0, o = 0, a = 0;
-  for (const f of s.player.safety.findings) {
-    if (f.agenda !== ag || !f.job || s.time.day - f.day > days) continue;
+  for (const f of s.player.safety.results) {
+    if (f.programme !== ag || !f.job || s.time.day - f.day > days) continue;
     n++;
     e += f.job.expected;
     o += f.job.observed ?? 0;

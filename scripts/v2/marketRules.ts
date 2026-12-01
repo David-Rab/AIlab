@@ -229,7 +229,7 @@ for (const d of [0, 400, 900]) {
   const bad: string[] = [];
   for (const x of rd.deps) {
     const dep = s.player.deployments.find((y) => y.id === x.id)!;
-    const mon = 1 + monitorOverhead(s, dep) + productSafeguardOverhead(dep);
+    const mon = 1 + monitorOverhead(s, dep) + productSafeguardOverhead(s, dep);
     if (x.channel === 'consumer') {
       nChat++;
       // subscribers × the allowance: the serving need of the paying users in dollars a month = subscribers × cost per subscriber-month

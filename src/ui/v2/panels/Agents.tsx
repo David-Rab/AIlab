@@ -8,7 +8,8 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Pencil, X } from 'lucide-react';
 import { SPOT_SHARES, believedSpotCatch, spotCheckChosen, spotCheckFte, spotShare } from '../../../engine/v2/safety/workPackage';
 import { safetyAgentVersion } from '../../../engine/v2/safety/agents';
-import { controlOn } from '../../../engine/v2/safety/safeguards';
+import { staffControlOn } from '../../../engine/v2/safety/safeguards';
+import { staffWatcher } from '../../../engine/v2/safety/restraint';
 import { AGENT_USES, AGENT_USE_DEF, MONITOR_AUTO, MONITOR_SAME, isSafetyUse } from '../../../data/v2/agents';
 import { INTERNAL_TOOLS } from '../../../data/v2/features';
 import { agentChangeBlock, agentsView, dangerView, dateOf, fmtDate, newestInternal, previewAgentChange, previewTrusted, teamsOfKey, versionById, workTypeViews } from '../../../engine/v2';
@@ -145,9 +146,9 @@ function JobCard({ s, v, w, ws, use, danger, draft, setDraft }: { s: GameStateV2
   const isRoutine = use === 'capRoutine';
   const newest = newestInternal(s);
   const models = [...(isRoutine ? [] : [{ value: '', label: `newest · ${newest?.name ?? '—'}` }]), ...modelOptions(s, () => true)];
-  const monitors = [{ value: MONITOR_AUTO, label: `auto · ${pkg.monitorId === MONITOR_AUTO && l.monitor ? (l.monitor.id === l.version?.id ? 'copy' : l.monitor.name) : 'most capable trusted'}` }, { value: '', label: 'none' }, { value: MONITOR_SAME, label: `copy of ${l.version?.name ?? 'the model'}` }, ...modelOptions(s, () => true)];
+  const monitors = [{ value: MONITOR_AUTO, label: `auto · ${staffWatcher(s, use) === MONITOR_AUTO && l.monitor ? (l.monitor.id === l.version?.id ? 'copy' : l.monitor.name) : 'most capable trusted'}` }, { value: '', label: 'none' }, { value: MONITOR_SAME, label: `copy of ${l.version?.name ?? 'the model'}` }, ...modelOptions(s, () => true)];
   const modelVal = draft?.versionId !== undefined ? draft.versionId ?? '' : isRoutine ? pkg.versionId ?? '' : pkg.versionId && versionById(s, pkg.versionId) ? pkg.versionId : '';
-  const monVal = draft?.monitorId !== undefined ? draft.monitorId ?? '' : pkg.monitorId ?? '';
+  const monVal = draft?.monitorId !== undefined ? draft.monitorId ?? '' : staffWatcher(s, use) ?? '';
   const isSaf = isSafetyUse(use);
   // L3: what AI can do (the marker) and what it does now (the filled part).
   const canDo = w?.margins?.canDo ?? w?.A ?? 0;
@@ -217,8 +218,8 @@ function JobCard({ s, v, w, ws, use, danger, draft, setDraft }: { s: GameStateV2
 
 /** The five AI staff jobs (Engineering · Experiments · Ideas · Safety engineers · Safety scientists) with the totals and the links to their other homes. */
 export function AIStaffJobs({ s }: { s: GameStateV2 }) {
-  const v = useMemo(() => agentsView(s), [s, s.time.day, JSON.stringify(s.player.agents), (s.player.tooling ?? []).join(','), s.player.policies.trustedToAI, JSON.stringify(s.player.split), s.player.deployments.some((d) => d.channel === 'internal' && controlOn(d))]);
-  const danger = useMemo(() => dangerView(s).lanes, [s, s.time.day, JSON.stringify(s.player.agents), JSON.stringify(s.player.split), s.player.deployments.some((d) => d.channel === 'internal' && controlOn(d))]);
+  const v = useMemo(() => agentsView(s), [s, s.time.day, JSON.stringify(s.player.agents), (s.player.tooling ?? []).join(','), s.player.policies.trustedToAI, JSON.stringify(s.player.split), staffControlOn(s)]);
+  const danger = useMemo(() => dangerView(s).lanes, [s, s.time.day, JSON.stringify(s.player.agents), JSON.stringify(s.player.split), staffControlOn(s)]);
   const wts = useMemo(() => workTypeViews(s), [s, s.time.day, JSON.stringify(s.player.agents), JSON.stringify(s.player.split), s.player.policies.trustedToAI]);
   const [drafts, setDrafts] = useState<Partial<Record<AgentUse, AgentChange>>>({});
   const setDraft = (u: AgentUse) => (c: AgentChange | null) => setDrafts((d) => { const n = { ...d }; if (c) n[u] = c; else delete n[u]; return n; });
