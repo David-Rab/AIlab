@@ -10,16 +10,17 @@
 // false) on that model, mean over the traits the instrument reads; the measurement is a binomial sample of VAL_N cases
 // with sampling noise. SR-24b organism realism (OD-7 (a)): planted organisms are easier to read than the real model's
 // natural traits, so the planted recall is the true real recall ÷ r (capped at 1), r the world's hidden draw
-// (HiddenWorld.organismRealism, U[0.4, 1.0]); the lab converts its planted count to real use with the stated range only
-// (believed r = its midpoint, range lo–hi on the readout). A finished job sets "validated on"
+// (HiddenWorld.organismRealism, U[0.4, 1.0]); the lab converts its planted count to real use with what it has learned of r
+// (r̂ and its 90% range, safety/realism.ts: the stated range at first). A finished job sets "validated on"
 // that model (the capability gap the decay is measured from) and `measured`. Away from the measured model believed
 // reliability is extrapolated with a range that widens with the gap (validationRange).
 // RF-S14: a safety METHOD is validated by the same job (need, cost, VAL_N, queue, policy): plant the trait in a test copy,
 // train it with the method, count the planted cases it removes (k of VAL_N); the true share is the method's true strength
 // at that model's capability (methods.ts plantedRemoval), through the same organism-realism rule. The result narrows the
 // lab's belief about the method's strength at scale (methods.ts methodQRange); no trust factor, no "validated on".
-import { AGENDA_BY_ID, ORGANISM_REALISM, ORGANISM_REALISM_BELIEVED, VAL_COMPUTE_FRAC, VAL_DAYS, VAL_ENGINEERS, VAL_N, VAL_UNMEASURED_HALF, VAL_WIDEN_PER_OOM } from '../../../data/v2/agendas';
+import { AGENDA_BY_ID, VAL_COMPUTE_FRAC, VAL_DAYS, VAL_ENGINEERS, VAL_N, VAL_UNMEASURED_HALF, VAL_WIDEN_PER_OOM } from '../../../data/v2/agendas';
 import { organismRealismOf } from '../world/hidden';
+import { realismMean, realismRange } from './realism';
 import { safetyLabour } from '../departments/workfit';
 import { jobAiShare, jobRecord } from './workPackage';
 import { internalVersion } from '../models/labs';
@@ -130,8 +131,8 @@ export const organismRealism = (s: GameStateV2) => s.hidden.organismRealism ?? o
 /** SR-24b: TRUE recall on the planted organisms: the real recall ÷ r, capped at 1 (engine only). */
 export const plantedRecall = (s: GameStateV2, real: number) => clamp01(real / Math.max(1e-6, organismRealism(s)));
 
-/** SR-24b: believed real-use recall from a planted-case recall (the lab's belief: r at the stated range's midpoint). */
-export const believedTransfer = (planted: number) => clamp01(planted * ORGANISM_REALISM_BELIEVED);
+/** SR-24b / DL7: believed real-use recall from a planted-case recall (the lab's belief: r at its learned mean r̂). */
+export const believedTransfer = (s: GameStateV2, planted: number) => clamp01(planted * realismMean(s));
 
 function binomial(rng: RngLike, n: number, p: number): number {
   let k = 0;
@@ -166,11 +167,11 @@ export function completeValidation(s: GameStateV2, rng: RngLike, day: number, j:
   // SR-24b: the planted cases are the organisms: their recall is the real recall ÷ r (what the AI expects to find
   // there is the believed real recall ÷ the believed r).
   const real = plantedRecall(s, trueRecall(s, t, v));
-  const believedPlanted = clamp01(believed / ORGANISM_REALISM_BELIEVED);
+  const believedPlanted = clamp01(believed / realismMean(s));
   const p = t.rigged && !human ? job.spot * real + (1 - job.spot) * believedPlanted : real;
   const found = binomial(rng, VAL_N, p);
   t.measured = { on: v.id, found, n: VAL_N, day, human, job: { ...job, observed: Math.round((found / VAL_N) * 1000) / 1000 } };
-  const f = believed > 1e-6 ? believedTransfer(found / VAL_N) / believed : trustOf(t, v.id);
+  const f = believed > 1e-6 ? believedTransfer(s, found / VAL_N) / believed : trustOf(t, v.id);
   setTrust(t, f, { day, source: 'validation', model: v.id, note: `${human ? 'human-run' : 'AI-assisted'} validation on ${v.name}: found ${found} of ${VAL_N} planted (believed ${Math.round(believed * 100)}%)` });
 }
 
@@ -230,11 +231,11 @@ export function sampleRange(found: number, n: number): { mean: number; half: num
   return { mean: found / n, half: 1.64 * sd };
 }
 
-/** SR-24b: a planted count read as real use: value = planted share × the believed r, 90% range = the sample's range ×
- *  the stated realism range [lo, hi] (instruments: validationRange; RF-S14 methods: methodQRange). */
-export function realUseRange(found: number, n: number): { value: number; lo: number; hi: number } {
-  const r = sampleRange(found, n);
-  return { value: believedTransfer(r.mean), lo: clamp01(clamp01(r.mean - r.half) * ORGANISM_REALISM.lo), hi: clamp01(clamp01(r.mean + r.half) * ORGANISM_REALISM.hi) };
+/** SR-24b / DL7: a planted count read as real use: value = planted share × the believed r̂, 90% range = the sample's range ×
+ *  r̂'s own 90% range (instruments: validationRange; RF-S14 methods: methodQRange). */
+export function realUseRange(s: GameStateV2, found: number, n: number): { value: number; lo: number; hi: number } {
+  const r = sampleRange(found, n), rr = realismRange(s);
+  return { value: believedTransfer(s, r.mean), lo: clamp01(clamp01(r.mean - r.half) * rr.lo), hi: clamp01(clamp01(r.mean + r.half) * rr.hi) };
 }
 
 /** Mean believed reliability over the traits an instrument reads, at model v's measured capability (or OOM x). */
@@ -271,7 +272,7 @@ export function validationRange(s: GameStateV2, t: OwnedItem, v: ModelVersion): 
   if (m && mv) {
     const gap = Math.abs(x - versionOom(s, mv));
     // SR-24b: planted → real use at the believed r; the range spans the stated realism range [lo, hi].
-    const ru = realUseRange(m.found, m.n);
+    const ru = realUseRange(s, m.found, m.n);
     const pLo = ru.lo, pHi = ru.hi;
     if (mv.id === v.id) return { value: ru.value, lo: pLo, hi: pHi, basis: 'measured', from: mv.id, gap: 0, human: m.human ?? null };
     const at = believedOn(s, t, mv);

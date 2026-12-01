@@ -120,7 +120,7 @@ export function methodQRange(s: GameStateV2, id: string, oom?: number): MethodQR
   const tv = methodUntested(id, xv);
   const k = methodItemStrength(s, id, 'believed');
   if (tv <= 0 || k <= 0) return prior; // at or below the tested scale a validation says nothing about larger models
-  const r = realUseRange(m.found, m.n);
+  const r = realUseRange(s, m.found, m.n);
   const qOf = (p: number) => {
     const S = p >= 1 - 1e-12 ? Infinity : Math.log(1 - p) / (k * Math.log(base)); // believed strength giving removal p
     return Math.min(prior.hi, Math.max(prior.lo, (S - 1 + tv) / tv));

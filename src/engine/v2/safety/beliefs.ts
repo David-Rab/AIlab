@@ -133,7 +133,7 @@ const r3 = (x: number) => Math.round(x * 1000) / 1000;
 /** `b` with reading `e` added (numbers to 3 decimals; beyond BELIEF_CHANNEL_CAP the least precise reading of its kind
  *  dropped) and recomputed. */
 export function withReading(b: TraitBelief, e: BeliefEvidence): TraitBelief {
-  const item: BeliefEvidence = { day: e.day, source: e.source, reading: r3(e.reading), noise: r3(e.noise), pHat: r3(e.pHat), sdP: r3(e.sdP), ...(e.of ? { of: [e.of[0], r3(e.of[1]), r3(e.of[2])] as [number, number, number] } : {}) };
+  const item: BeliefEvidence = { day: e.day, source: e.source, reading: r3(e.reading), noise: r3(e.noise), pHat: r3(e.pHat), sdP: r3(e.sdP), ...(e.of ? { of: [e.of[0], r3(e.of[1]), r3(e.of[2])] as [number, number, number] } : {}), ...(e.r0 !== undefined ? { r0: r3(e.r0) } : {}) };
   const c = channelOf(item);
   const evidence = [...b.evidence, item];
   if (evidence.filter((x) => channelOf(x) === c).length > BELIEF_CHANNEL_CAP) {
