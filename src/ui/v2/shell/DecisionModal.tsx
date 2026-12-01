@@ -19,7 +19,7 @@ const FIXES: Record<string, { to: GoTarget; label: string }[]> = {
   finance: [{ to: { panel: 'finance', anchor: 'raise' }, label: 'Raise capital' }, { to: { panel: 'finance', anchor: 'ledger' }, label: 'Cut contracts' }],
   company: [{ to: { panel: 'lab', tab: 'people' }, label: 'People' }, { to: { panel: 'lab', anchor: 'split' }, label: 'Compute allocation' }],
   model: [{ to: { panel: 'safety', tab: 'graph' }, label: 'Trait graph' }, { to: { panel: 'blueprint' }, label: 'Safer recipe' }],
-  incident: [{ to: { panel: 'safety', tab: 'cases' }, label: 'Incident responses' }, { to: { panel: 'lab', tab: 'work', anchor: 'agents' }, label: 'Monitors' }],
+  incident: [{ to: { panel: 'safety', tab: 'incidents' }, label: 'Incidents' }, { to: { panel: 'lab', tab: 'work', anchor: 'agents' }, label: 'Monitors' }],
   gov: [{ to: { panel: 'powers' }, label: 'Powers' }],
   public: [{ to: { panel: 'powers' }, label: 'Public' }],
   china: [{ to: { panel: 'powers' }, label: 'China' }, { to: { panel: 'lab', tab: 'security' }, label: 'Security' }],

@@ -48,7 +48,7 @@ export const TAG_TYPES: TagType[] = [
   T('moraleLow', 'need', 'lab', 'people', 'Morale low', 'Lab'),
   T('keyFinding', 'new', 'safety', 'instruments', 'Key finding', 'Safety'),
   T('unseenTraits', 'need', 'safety', 'instruments', 'Critical traits unseen', 'Safety'),
-  T('incident', 'need', 'safety', 'cases', 'Incident going public', 'Safety', true),
+  T('incident', 'need', 'safety', 'incidents', 'Incident going public', 'Safety', true),
   T('raiseClosed', 'new', 'finance', 'cash', 'Raise closed', 'Finance'),
   T('contractSigned', 'new', 'finance', 'contracts', 'Contract signed', 'Finance'),
   T('runway', 'need', 'finance', 'cash', 'Runway tight', 'Finance', true),
@@ -141,7 +141,7 @@ const NEEDS: Record<string, (s: GameStateV2) => NeedHit | undefined> = {
   },
   incident: (s) => {
     const inc = s.player.safety.incidents.find((i) => i.status === 'open' && i.publicTimerDays !== undefined && i.publicTimerDays <= 14);
-    return inc ? { sev: 'bad', text: `Incident S${inc.severity} goes public in ${inc.publicTimerDays} d`, go: { panel: 'safety', tab: 'cases' }, goLabel: 'Incidents' } : undefined;
+    return inc ? { sev: 'bad', text: `Incident S${inc.severity} goes public in ${inc.publicTimerDays} d`, go: { panel: 'safety', tab: 'incidents' }, goLabel: 'Incidents' } : undefined;
   },
   // Runway state will change at the next board review.
   runway: (s) => {
@@ -238,7 +238,7 @@ export function tagsByPanel(s: GameStateV2): Record<string, PanelTags> {
 const TAB_LABEL: Record<string, string> = {
   'models.versions': 'Your models', 'models.evals': 'Evals', 'blueprint.runs': 'Runs', 'research.projects': 'Portfolio',
   'compute.overview': 'Overview', 'lab.board': 'Allocation', 'lab.people': 'Hiring & teams', 'safety.instruments': 'Instruments',
-  'safety.cases': 'Incidents & cases', 'finance.cash': 'Cash', 'finance.contracts': 'Contracts', 'finance.owe': 'What we owe',
+  'safety.incidents': 'Incidents', 'safety.hold': 'Hold or stop', 'safety.tell': 'Tell', 'finance.cash': 'Cash', 'finance.contracts': 'Contracts', 'finance.owe': 'What we owe',
   'finance.owners': 'Board & owners',
 };
 /** The sub-tab's name as its tab shows it; a panel without tabs gives the panel's name. */

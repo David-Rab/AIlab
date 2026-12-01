@@ -813,9 +813,13 @@ ok('SAFETY: no Programmes tab; a Safety programmes chip links to RESEARCH › Po
 await check('SAFETY: the Safety programmes chip opens RESEARCH › Portfolio', 'store.panel + "." + (store.tab.research || "")', () => page.click('.sf-tabs [data-ref=safetyProgrammes]'));
 ok('SAFETY: the chip lands on the Portfolio safety column', !!(await page.$('[data-home=safetyProgrammes]')));
 await nav('safety');
-await tabTo('cases');
+await tabTo('incidents');
 ok('Deep looks: the card lists the looks (they run by themselves)', !!(await page.$('[data-panel=safety] [data-home=investigations]')));
-ok('SAFETY › Incidents & cases: incident timeline and disclosure policy', !!(await page.$('[data-home=incidentTimeline]')) && !!(await page.$('[data-home=disclosure] [data-act^="disclosure."]')));
+ok('SAFETY › Incidents: the timeline', !!(await page.$('[data-home=incidentTimeline]')));
+await tabTo('hold');
+ok('SAFETY › Hold or stop: pause switch, release checks, rules and the stop entry', !!(await page.$('[data-home=holdNow] [data-test=pause-training]')) && !!(await page.$('[data-home=releaseChecks] [data-act^="fw-depth."]')) && !!(await page.$('[data-home=frameworkRules] [data-rule]')) && !!(await page.$('[data-home=stopModel] [data-act^="stop-model."]')));
+await tabTo('tell');
+ok('SAFETY › Tell: disclosure policy and commitments', !!(await page.$('[data-home=disclosure] [data-act^="disclosure."]')) && !!(await page.$('[data-home=commitments]')));
 for (const t of await tabsOf()) await check(`Safety tab ${t}`, 'store.tab.safety || ""', () => tabTo(t), 30).catch(() => {});
 await tabTo('risks');
 await nav('codex');
@@ -2548,7 +2552,7 @@ for (const l of LIMIT_DEFS.filter((x) => x.panel !== 'codex')) {
   await nav(l.panel);
   if (l.tab) await tabTo(l.tab);
   if (l.panel === 'research' && l.tab === 'projects') { await page.click('[data-home=priorities] [data-card] .nm').catch(() => {}); await wait(80); } // UB-6: per-programme limits sit in the card drawer
-  if (l.panel === 'safety' && l.tab === 'cases') { await page.click('[data-test=earlier-show]', { timeout: 2000 }).catch(() => {}); await wait(80); for (const b of await page.$$('[data-test^="inc-list."]')) await b.click().catch(() => {}); await wait(80); } // UB-F: an incident's public timer sits in its group's dates list
+  if (l.panel === 'safety' && l.tab === 'incidents') { await page.click('[data-test=earlier-show]', { timeout: 2000 }).catch(() => {}); await wait(80); } // an incident's public timer sits on its card
   if (l.panel === 'research' && l.tab !== 'projects') {
     const ids = await page.$$eval('[data-panel=research] .dc-nd:not(.st-known):not(.st-soon)', (els) => els.map((e) => e.getAttribute('data-node')));
     for (const id of ids) {
