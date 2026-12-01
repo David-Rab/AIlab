@@ -1,5 +1,5 @@
 // Safety rework H3 (design/safety/SPEC-HARM.md 2.4; src/engine/v2/safety/safetyView.ts): the belief view reads no hidden truth, the truth view does.
-// Guards: perturbing EVERY hidden value (true traits, masks, blind spots, true levels and labour, true tool efficacy and rigged items, the sabotage odds and tamper log (R6),
+// Guards: perturbing EVERY hidden value (true traits, masks, blind spots, true levels and labour, true tool efficacy and rigged items, the world's links (DL6: k̂ and the believed run view stay), the sabotage odds and tamper log (R6),
 //   hidden footholds, the world's tolerance) leaves unchanged (1) every BELIEF view reading, (2) the believed act table of every site (product,
 //   internal fleet, internal lane) and (3) the loss-of-control risk and control readout; and the TRUTH view's exposure and act table DO change
 //   (so the check can fail). Cost: 2 fixtures x one perturbed copy x all sites, ~3 CPU-s. Tier: quick, full.
@@ -17,6 +17,9 @@ import { controlReadout } from '../../src/engine/v2/safety/dangerView';
 import { lineageOf } from '../../src/engine/v2/safety/footholds';
 import { lossOfControlRisk, unstoppedHarmPerYear } from '../../src/engine/v2/safety/lossRisk';
 import { BELIEF, TRUTH, type SafetyView } from '../../src/engine/v2/safety/safetyView';
+import { believedRunView } from '../../src/engine/v2/safety/traits';
+import { DIFFICULTY_RANGE } from '../../src/engine/v2/world/hidden';
+import { worldKRange } from '../../src/engine/v2/safety/worldK';
 import { setControl } from '../../src/engine/v2/safety/safeguards';
 import type { DomainId, FootholdKind, GameStateV2, ModelVersion } from '../../src/engine/v2/types';
 import { FIXTURE_DIR, check, finish } from './lib';
@@ -58,7 +61,8 @@ function readings(s: GameStateV2, view: SafetyView) {
     contain: view.contain(s, v), gate: view.gate(s), footholds: view.footholds(s, v), exposure: exposureTerms(s, v, view),
     parts: view.rdParts(s).map((p) => [p.slot, p.v.id, p.share]),
   }));
-  return json({ rdShare: view.rdShare(s), models, tables: tables(s, view) });
+  // DL6: what the lab believes about the world's k (k̂, its range, the believed run view's link strengths).
+  return json({ rdShare: view.rdShare(s), models, tables: tables(s, view), worldK: [s.player.safety.worldK, worldKRange(s, DIFFICULTY_RANGE), believedRunView(s, undefined).w] });
 }
 
 /** Perturb every hidden value of the state (a copy): the truth moves, what the player can see does not. */
@@ -86,6 +90,8 @@ function perturb(s: GameStateV2): GameStateV2 {
     }
   }
   for (const f of p.player.safety.footholds) if (f.status === 'hidden') f.size *= 1.7;
+  // DL6: the world's links (k and every draw) are hidden; k̂ reads results only.
+  p.hidden.links = { k: p.hidden.links.k * 1.35, w: Object.fromEntries(Object.entries(p.hidden.links.w).map(([e, w]) => [e, w * 1.6])) };
   p.hidden.toleranceNoise = (p.hidden.toleranceNoise ?? 0) + 0.15;
   p.hidden.doomThreshold = Math.min(0.9, p.hidden.doomThreshold + 0.1);
   resetWorkContext(p);
