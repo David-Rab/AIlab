@@ -178,6 +178,8 @@ tests: [TESTING.md](TESTING.md).
 
 | Item | Kind | Detail |
 |---|---|---|
+| Full tier ran 57.8 cpu-min vs its 18 budget on 2026-12-01 (pt branch, machine load 93%): finance 440/140 s, hygiene 281/100, worktypes 194/70, directorEndings 166/60, sanity 430/300. Load or a real slowdown (market store, per-market rival lines, weekly history)? Settle with a same-time A/B of one or two scripts vs master, cache off, on a quiet machine | Check (designer: open) | .simcache/last-run.json on the pt worktree |
+| distribution S2 "partner customers get serving only once the product's own are served" fails on master dabb199f too (api partner 0.08, enterprise 0.09 served) | Check | scripts/v2/distribution.ts |
 | The day-400 fixture has no safety scientist staffed on a line (safetyideas F44 had to staff one) | Check | test-audit/G2-report.md |
 | One `cloneGame(setup)` helper in lib.ts to replace the local build-once-and-clone copies in ~10 scripts | Parked (cleanup) | test-audit/G1, G3 reports |
 | The reference-path lint (worktypes: no player mechanism reads frontierFlop, hRef, shareRefAt …) and the other rule-guard greps belong in a lint-* script | Parked (cleanup) | test-audit/P1c, G2 reports |
