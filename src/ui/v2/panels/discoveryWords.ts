@@ -69,7 +69,7 @@ const WORDS: Record<string, Partial<NodeWords>> = {
   'rl.cyber': { line: '+ Cyber', risk: 'cyber-offence warning', riskText: 'More cyber skill counts toward your framework\'s cyber rules.' },
   'rl.bio': { line: '+ Bio', risk: 'bio-uplift warning', riskText: 'More bio skill counts toward your framework\'s bio rules.' },
   P06: { line: '+ Long tasks, Math & reasoning', risk: 'overreach', riskText: 'Models that act on computers sometimes do more than they were asked.' },
-  P08: { line: 'AI staff model stays current', risk: 'evals go stale', riskText: 'A model that keeps learning drifts away from what your evals measured.', desc: 'A stream run keeps your AI staff model learning on the job, so it stays current. It takes 15% of the training compute while it runs.' },
+  P08: { line: 'AI staff model stays current', risk: 'evals go stale', riskText: 'A model that keeps learning drifts away from what your evals measured.', desc: 'A stream run keeps your AI staff model learning on the job, so it stays current. It takes the share of training compute you set (15% to start), up to what its new tokens can use.' },
   P09: { risk: 'audits see less', riskText: 'Audit coverage falls by a tenth on models that train while they think.' },
   P11: { risk: 'verifier hacking', riskText: 'Self-made curricula reward fooling the checker.' },
   P18: { line: 'more post-training per cycle', risk: 'traits grow each cycle', riskText: 'Each distil-and-amplify cycle grows the model\'s traits by a tenth.', desc: 'A post-training run can be graded by your best model: each cycle adds its post-training budget on the curve. It takes its share of the training compute while it runs.' },

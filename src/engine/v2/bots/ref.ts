@@ -16,11 +16,11 @@
 // `refPlay(s, api, opts)` is the model/department half of that policy, parameterised so the other bots (race, safe,
 // mixed, capex2x) reuse the cadence with their own design choices; RefBot plays it with REF_PLAY (S5R: its safety share).
 // `refBot` = refPlay + WS3's reference finance autopilot (REF_AUTOPILOT).
-import { DISTILL, REFERENCE_BASE, REF_TPP, STREAM_POOL_SHARE } from '../../../data/v2/runDesign';
+import { DISTILL, REFERENCE_BASE, REF_TPP } from '../../../data/v2/runDesign';
 import { paramsForFlop, rlCeiling } from '../models/effective';
 import { latestBaseFlop, refRlGain, rlCeilNow, rlMidNow } from '../models/stacks';
 import { takesTeams } from '../models/research';
-import { POOL_SHARE_RANGE, paramsOfVersion, runFlopPerShareDay } from '../models/runs';
+import { POOL_SHARE_RANGE, paramsOfVersion, runFlopPerShareDay, streamAskShare } from '../models/runs';
 import { sectorFit, studentParamsFor } from '../worldfx/serving';
 import { flopPerToken, workFit } from '../departments/workfit';
 import { agentCompute, agentVersion, monitorBudget } from '../departments/agents';
@@ -688,7 +688,7 @@ function syncPoolShares(s: GameStateV2, api: EngineApi, c: RefBotSettings) {
   const m = s.player.models;
   const runs = m.runs.filter((r) => r.status === 'running');
   if (!runs.length) return;
-  const avail = 1 - (m.stream ? STREAM_POOL_SHARE : 0);
+  const avail = 1 - streamAskShare(s);
   const pre = runs.filter((r) => r.kind === 'base' || r.kind === 'continue');
   const rest = runs.filter((r) => r.kind !== 'base' && r.kind !== 'continue');
   const sumPre = pre.reduce((a, r) => a + askShare(s, r), 0);

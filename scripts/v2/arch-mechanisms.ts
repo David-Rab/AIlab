@@ -429,7 +429,7 @@ export const MECHANISMS: Mechanism[] = [
   },
   {
     id: 'stream', label: 'Continual learning refreshes a model', cadence: 'daily',
-    what: 'A stream takes a fixed share of the training pool; each period that FLOP becomes continued pretraining plus an RL refresh of the version, at today\'s recipe.',
+    what: 'A stream takes the training-pool share the player sets, at most 6 x active parameters x fresh tokens a day (usage plus AI staff work); each period that FLOP becomes continued pretraining plus an RL refresh of the version, at today\'s recipe.',
     inputs: ['chStream', 'poolTraining', 'runOpsServed', 'dataPortfolio', 'stacks', 'suites'], outputs: ['versions'],
     spec: 'design/MODEL-V3.md §4.6', code: `${E}models/runs.ts:continualSystem / applyStreamPeriod`,
   },

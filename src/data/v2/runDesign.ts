@@ -116,10 +116,11 @@ export const STUDENT_DEFAULT = 1 / 8;
 /** Continued pretraining: default FLOP as a share of the parent base's FLOP (research/12 §0.3: 0.2–0.5) [D]. */
 export const CONTINUE_SHARE = 0.3;
 
-/** Continual-learning stream: share of the training pool used continuously (§3.3.1) and its period (RD-T03, DD-05): every
- *  STREAM_PERIOD_DAYS the FLOP that share delivered is spent on a continued-pretraining increment and an RL refresh of
- *  the streamed version (models/runs.ts) [D: weekly, the old tracking cadence]. */
-export const STREAM_POOL_SHARE = 0.15;
+/** Continual-learning stream: the share of the training pool a new stream asks for (the player sets it with the same slider
+ *  as a run; the stream never takes more than the fresh experience it can use, models/runs.ts streamCapFlopPerDay) and its
+ *  period (RD-T03, DD-05): every STREAM_PERIOD_DAYS the FLOP that share delivered is spent on a continued-pretraining
+ *  increment and an RL refresh of the streamed version [D: weekly, the old tracking cadence]. */
+export const STREAM_SHARE_DEFAULT = 0.15;
 export const STREAM_PERIOD_DAYS = 7;
 
 // ───────────────────────────── the reference recipe ─────────────────────────────

@@ -7,6 +7,9 @@
 // research engineers are never silently lost (on a need, on line experiments, or listed idle).
 // Constructed cases from the day-400 fixture, one clone per case: set the state, read the selectors. 30 days are ticked
 // with no bot only to see that an idle stock stays idle and keeps its alert. No bot games.
+// The continual-learning stream (DATA-TRAINING §3), constructed on clones with no tick: it takes min(its share, what its
+// fresh tokens can use) of the pool, the cap scales with active parameters, no fresh tokens take nothing, and it shares an
+// over-asked pool with the runs alike.
 // Cost: 4 x 30 ticks of a day-400 state, ~10 CPU-s. Tiers: quick, full.
 //   npx tsx scripts/v2/idle.ts
 import { readFileSync } from 'node:fs';
@@ -18,12 +21,13 @@ import { tick } from '../../src/engine/v2/core/loop';
 import { deserialize } from '../../src/engine/v2/core/save';
 import { expPoolH100e } from '../../src/engine/v2/models/research';
 import { safReAllocView } from '../../src/engine/v2/models/researchView';
-import { idleTrainingShare, lentTrainingH100e } from '../../src/engine/v2/models/runs';
+import { internalVersion } from '../../src/engine/v2/models/labs';
+import { freshTokensPerDay, goodputOf, idleTrainingShare, lentTrainingH100e, poolAllocation, runOpsServed, streamCapFlopPerDay, streamFlopPerDay, streamShare, trainingFlopPerDay } from '../../src/engine/v2/models/runs';
 import { projectTeams } from '../../src/engine/v2/models/tree';
 import { resetSafAllocation } from '../../src/engine/v2/safety/lineProjects';
 import { revenueReadout } from '../../src/engine/v2/worldfx/revenue';
 import { needItems } from '../../src/ui/v2/shell/tags';
-import type { GameStateV2 } from '../../src/engine/v2/types';
+import type { GameStateV2, TrainingRun } from '../../src/engine/v2/types';
 import { FIXTURE_DIR, check, finish } from './lib';
 
 const RAW = readFileSync(join(FIXTURE_DIR, 'day400.json'), 'utf8');
@@ -134,6 +138,51 @@ for (const id of IDLE_STOCK_IDS) {
   const v2 = safReAllocView(s);
   check(!!team && v2.cap > v.cap, 'safety engineers: 4 more engineer teams raise the pool', `${v.cap.toFixed(0)} -> ${v2.cap.toFixed(0)}`);
   check(Math.abs(used(v2) + v2.idle - v2.cap) < 1e-6 && (v2.idle > 1e-9 ? v2.programmes === 0 : v2.programmes > 0), 'safety engineers: the added people are used (line experiments run) or listed idle (none runs), never lost', `programmes ${v2.programmes}, idle ${v2.idle.toFixed(1)}, used ${used(v2).toFixed(1)}`);
+}
+
+// Continual-learning stream: the useful cap and the shared pool.
+{
+  /** A day-400 state with a stream on the internal version at pool share `share`, no runs. */
+  const withStream = (share: number): GameStateV2 => {
+    const s = fresh();
+    const v = internalVersion(s)!;
+    s.player.models.runs = [];
+    s.player.models.stream = { versionId: v.id, startedDay: s.time.day, lastAuditDay: s.time.day, periodDay: s.time.day, flop: 0, poolShare: share };
+    return s;
+  };
+  const poolFlop = (s: GameStateV2) => trainingFlopPerDay(s) * goodputOf(s) * runOpsServed(s);
+  const capOf = (s: GameStateV2) => streamCapFlopPerDay(s, internalVersion(s)!);
+  const near = (a: number, b: number) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(b));
+
+  // (a) taken = min(share x pool, cap): a small share is taken in full, a large one only up to the cap.
+  const lo = withStream(0.02), hi = withStream(1);
+  const cap = capOf(lo);
+  check(freshTokensPerDay(lo) > 0 && cap > 0 && cap < poolFlop(lo), 'stream: the day-400 lab has fresh tokens, and its cap is below the pool', `fresh ${freshTokensPerDay(lo).toExponential(2)} tokens/day, cap ${(cap / poolFlop(lo) * 100).toFixed(1)}% of the pool`);
+  check(0.02 * poolFlop(lo) < cap && near(streamFlopPerDay(lo), 0.02 * poolFlop(lo)), 'stream: a share under the cap is taken in full (taken = share x pool)');
+  check(near(streamFlopPerDay(hi), cap) && streamShare(hi) < 1, 'stream: a share over the cap takes only the cap (taken = cap), the rest stays in the pool', `takes ${(streamShare(hi) * 100).toFixed(1)}% of the pool`);
+  check(near(idleTrainingShare(hi), 1 - streamShare(hi)), 'stream: what it does not take is idle training compute, free for others');
+
+  // (b) the cap doubles when the active parameters double, at equal fresh tokens.
+  const big = withStream(1);
+  const base = big.player.models.bases.find((b) => b.id === internalVersion(big)!.baseId)!;
+  base.params *= 2;
+  check(near(freshTokensPerDay(big), freshTokensPerDay(lo)) && near(capOf(big), 2 * cap), 'stream: doubling the active parameters doubles the cap at equal fresh tokens', `x${(capOf(big) / cap).toFixed(3)}`);
+
+  // (c) no fresh tokens (no usage trained on, AI staff off): the stream takes nothing.
+  const none = withStream(1);
+  none.player.dataPortfolio.usageShare = 0;
+  none.player.safety.agentsOffUntil = none.time.day + 100;
+  check(freshTokensPerDay(none) === 0 && streamFlopPerDay(none) === 0 && streamShare(none) === 0 && idleTrainingShare(none) === 1, 'stream: with no fresh tokens it takes no compute at all');
+
+  // (d) an over-asked pool scales the runs and the stream alike.
+  const over = withStream(1);
+  const run = (id: string, share: number) => ({ id, kind: 'base', status: 'running', flopDone: 0, flopNeeded: 1e30, poolShare: share }) as unknown as TrainingRun;
+  over.player.models.runs = [run('a', 0.6), run('b', 0.6)];
+  const ask = capOf(over) / poolFlop(over); // the stream asks its cap share
+  const k = 1 / (1.2 + ask);
+  const alloc = poolAllocation(over);
+  check(near(alloc.get('a')!, 0.6 * k) && near(alloc.get('b')!, 0.6 * k) && near(streamShare(over), ask * k) && near(alloc.get('a')! + alloc.get('b')! + streamShare(over), 1),
+    'stream: when runs and stream ask for more than the pool, all are scaled by one factor and the pool is full', `factor ${k.toFixed(3)}`);
 }
 
 finish('idle');
