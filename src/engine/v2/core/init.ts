@@ -39,7 +39,7 @@ import { assignCapNow, assignSafTeams, initialResearch, initialTree } from '../m
 import { initialBuild } from '../departments/build';
 import { initialAgents } from '../departments/agents';
 import { computeProduction } from '../production/production';
-import { stockOf, startPortfolio } from '../production/data';
+import { startPortfolio, startStockCtx, stockOf } from '../production/data';
 import { startSuites } from '../models/suites';
 import { initialSafetyDept } from '../safety/agendas';
 import { frameworkHighL } from '../../../data/v2/framework';
@@ -144,8 +144,8 @@ function buildPlayer(rng: Rng, s: Pick<GameStateV2, 'setup' | 'hidden'>, startDa
   // §3.1.4 initial state: B0 finished day −120, V0 day −20 (data/v2/calibration.ts START_STATE, RD-U06).
   // A follower's start lag in OOM of G: its months behind at the stated pre-game pace (RD-L03).
   const lagG = leader ? 0 : startLagG(def);
-  const dataPortfolio = startPortfolio(); // model v3 D1: S = 270T public crawl + 30T licensed + 0.5 × 20T synthetic = 310T
-  const dataStock = stockOf(dataPortfolio);
+  const dataPortfolio = startPortfolio(); // DATA-TRAINING §4.1: S = 107T web (mid-2025) + 30T licensed + 19T synthetic ≈ 156T
+  const dataStock = stockOf(dataPortfolio, startStockCtx());
   // A follower's start model lags by lagG (BUILD-PLAN R9). Its base is the same physical run; the lag is a recipe lag
   // (startLab: the pretraining and the RL recipe), solved so that G(V0) = G(V0 of the leader) − lagG.
   const gWant = gV0(w) - lagG;

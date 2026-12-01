@@ -992,9 +992,10 @@ export interface ResearchState {
   diffused: number;
   /** Adopted domain effects for versions trained after them (OOM per domain: test-time training, self-play, robotics). */
   domainG: Partial<Record<DomainId, number>>;
-  /** Model v3 D9: adopted data-efficiency effects (MODEL-V3 §5.2): synQMax = raise of the synthetic-quality ceiling (q;
-   *  P10), worthOom = OOM more effective tokens per drawn token in the loss law (P21). Absent = none adopted. */
-  dataFx?: { synQMax?: number; worthOom?: number };
+  /** Model v3 D9: adopted data-efficiency effects (MODEL-V3 §5.2): synKappa = raise of the synthetic cap's κ (P10,
+   *  production/data.ts synKappa), worthOom = OOM more effective tokens per drawn token in the loss law (P21). Absent =
+   *  none adopted. */
+  dataFx?: { synKappa?: number; worthOom?: number };
   /** Last adopted ideas (newest last, ≤ 30) for the readout. */
   adopted: AdoptedIdea[];
   /** Weekly samples of the stacks' G-equivalent total (OOM over the start) and ideas adopted (the recent rate). */
@@ -1376,30 +1377,27 @@ export interface PlayerLab extends LabCore {
 
 export type DataKind = 'public' | 'licensed' | 'usage' | 'synthetic';
 
-/** The lab's use of the public web (data/v2/dataAssets.ts PUBLIC_WEB): shared by every lab and finite, so the lab holds
- *  only its crawl `coverage` (≤ 1) of the one world stock; tokens and worth are the world's. */
+/** The lab's use of the public web (data/v2/dataAssets.ts PUBLIC_WEB): one world stock, the same for every lab and
+ *  growing with time; tokens and worth are the world's (production/data.ts webStockT). */
 export interface PublicWebUse {
   id: 'public';
   kind: 'public';
-  coverage: number;
   /** Covered by a licence on the crawl (action data.license, domain 'web'): no copyright litigation on it. */
   licensed: boolean;
 }
 
-/** An owned pretraining source: tokens (trillions). Licensed and usage tokens have one worth per source (dataAssets
- *  LICENSED_QUALITY, USAGE_QUALITY); a synthetic asset carries its own `quality` (its teacher's, the tokens' worth). */
+/** An owned pretraining source: tokens (trillions). Licensed tokens and usage (the users' own turns) are real text;
+ *  a synthetic asset holds generated tokens G (rephrased text and the products' model replies), which count in the
+ *  stock only up to the saturating cap (production/data.ts stockParts). */
 export interface OwnedDataAsset {
   id: string;
   kind: 'licensed' | 'usage' | 'synthetic';
   tokensT: number;
-  /** Synthetic only: worth per token (1 = the web), the token-weighted mean of its generation days' quality. */
-  quality?: number;
   /** Day of the last licence delivery, or of a synthetic asset's first generation (absent: before the game). */
   day?: Day;
-  /** Synthetic: the teacher version that generated it (absent: before the game) and its G at generation (a base trained
-   *  on it inherits the teacher's traits, subliminal learning, research/20 F3). */
+  /** Synthetic: the version whose outputs it holds (absent: before the game); a base trained on it inherits that
+   *  version's traits (subliminal learning, research/20 F3). */
   teacherId?: string;
-  teacherG?: number;
 }
 
 export type DataAsset = PublicWebUse | OwnedDataAsset;
@@ -1422,7 +1420,7 @@ export interface DataPortfolio {
   usageShare: number;
   /** Deals paid and waiting for delivery (model v3 D2). */
   pending: PendingData[];
-  /** The synthetic pool's job with a chosen teacher (absent: the whole pool uses the internal research model). */
+  /** The synthetic pool's job written as a chosen model (absent: the whole pool writes as the internal research model). */
   synJob?: SynJob;
 }
 
