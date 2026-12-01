@@ -24,7 +24,7 @@ import {
 import type { DomainId, GameStateV2, LaunchRunParams, RunPressure, TraitId } from '../../../engine/v2';
 import { store, useV2 } from '../store';
 import { ActBtn, Term, Tip, TipCard, unlocked, type Params } from '../ui';
-import { Card, DOMAIN_WORD, effX, PanelHead, Ref, tabOf, Tabs } from '../kit';
+import { Card, DOMAIN_WORD, PanelHead, Ref, tabOf, Tabs } from '../kit';
 import * as F from '../fmt';
 import { DOMAIN_ICON, ICON } from '../icons';
 import { arrows } from './runEffects';
@@ -224,7 +224,7 @@ function NextRun({ s }: { s: GameStateV2 }) {
             <StartFrom s={s} kind={kind} p={p} card={card} onStart={start} />
             {kind === 'base' && <>
               <SizeRow s={s} p={p} onPick={set} />
-              {PRE_SLOTS.map((sl) => <SlotRow key={sl.field} s={s} kind={kind} sl={sl} p={p} onPick={set} extra={sl.field === 'filter' && card?.limits ? () => <DrawRow card={card} /> : undefined} />)}
+              {PRE_SLOTS.map((sl) => <SlotRow key={sl.field} s={s} kind={kind} sl={sl} p={p} onPick={set} />)}
             </>}
             {(kind === 'post' || kind === 'continue') && <BaseFacts s={s} p={p} kind={kind} />}
             {kind === 'distill' && <DistilRows s={s} p={launchParams} onPick={set} />}
@@ -442,10 +442,8 @@ function SizeTip({ s, p, v }: { s: GameStateV2; p: Params; v: number }) {
   );
 }
 
-function SlotRow({ s, kind, sl, p, onPick, extra }: { s: GameStateV2; kind: Kind; sl: Slot; p: Params; onPick: (p: Params) => void; extra?: (open: boolean, toggle: ReactNode) => ReactNode }) {
+function SlotRow({ s, kind, sl, p, onPick }: { s: GameStateV2; kind: Kind; sl: Slot; p: Params; onPick: (p: Params) => void }) {
   const [more, setMore] = useState(false);
-  const [open, setOpen] = useState(false);
-  const toggle = extra ? <button className="tr-more small" data-test="bp-draw-open" onClick={() => setOpen(!open)}>data drawn {open ? '▴' : '▾'}</button> : null;
   const shown = more ? sl.opts : sl.opts.filter((o, i) => i < 4 || isOn(sl, p, o.v));
   return (
     <div className="tr-opt" data-line={sl.field}>
@@ -453,9 +451,7 @@ function SlotRow({ s, kind, sl, p, onPick, extra }: { s: GameStateV2; kind: Kind
       <span className="v">
         {shown.map((o) => <OptPill key={String(o.v)} s={s} kind={kind} sl={sl} o={o} p={p} onPick={onPick} />)}
         {shown.length < sl.opts.length && <button className="tr-more small" data-test="bp-more" onClick={() => setMore(true)}>+{sl.opts.length - shown.length}</button>}
-        {toggle}
       </span>
-      {extra && open ? extra(open, toggle) : null}
     </div>
   );
 }
@@ -610,31 +606,8 @@ function SuitesRow({ s, p }: { s: GameStateV2; p: Params }) {
   );
 }
 
-// ───────── the base's data (L2 under the Data filter row) ─────────
 /** Tokens: 50T, 800B. */
 const fmtTok = (n: number) => (n >= 1e12 ? `${n >= 1e14 ? Math.round(n / 1e12) : +(n / 1e12).toFixed(1)}T` : `${Math.round(n / 1e9)}B`);
-const SOURCE_WORD: Record<string, string> = { public: 'public web', licensed: 'licensed', usage: 'your users', synthetic: 'generated' };
-/** The base's draw from the text stock (DATA-TRAINING §4.1): its tokens by source, its reads per token of the stock and
- *  the effective compute it keeps. The stock itself lives on the Data tab. */
-function DrawRow({ card }: { card: Card_ }) {
-  const L = card.limits!;
-  const src = (Object.entries(L.draw.byKind) as [string, number][]).filter(([, x]) => x > 0);
-  return (
-    <div className="bp-drawline" data-line="draw">
-      <div className="bp-draw" data-test="bp-draw">
-        <span className="bp-draw-k small dim"><Term id="dataPortfolio">draws</Term></span>
-        {src.map(([k, x]) => <span key={k} className="dch" data-src={k}><span className="k">{SOURCE_WORD[k] ?? k}</span><b>{fmtTok(x)}</b></span>)}
-        <Tip content={() => <TipCard title={<Term id="dataWall">Re-reads</Term>} value={`×${L.epochs.toFixed(2)}`} rows={[
-          { label: 'Tokens of this base model', value: fmtTok(L.tokens) }, { label: <Term id="uniqueTokens">Data stock</Term>, value: fmtTok(L.stock) },
-          { label: <Term id="dataWall">Effective compute kept</Term>, value: F.pct(L.fData) },
-        ]} footer="Re-reading up to about 4 times is nearly free.">How many times this base model reads your data stock.</TipCard>}>
-          <span className="bp-draw-rep small" data-test="bp-draw-rep"><span className="dim"><Term id="dataWall">re-reads</Term></span><b className="num">×{L.epochs.toFixed(2)}</b></span>
-        </Tip>
-        <button className="btn btn-sm btn-ghost" data-test="bp-to-data" onClick={() => store.goto('blueprint', { tab: 'data' })}>Data ›</button>
-      </div>
-    </div>
-  );
-}
 
 // ───────── Pushes (summary L1, details L2) ─────────
 function Pushes({ s, cur, pr, open, setOpen }: { s: GameStateV2; cur: Eval; pr?: RunPressure; open: boolean; setOpen: (b: boolean) => void }) {
@@ -705,13 +678,14 @@ function LimitsStrip({ s, kind, card, p, setShare, children }: { s: GameStateV2;
     });
     if (L) {
       const reads = L.tokens / Math.max(1, L.stock);
+      const lost = 1 - L.fData;
       lims.push({
-        id: 'data', icon: ICON.data, label: <Term id="dataTokens">Data</Term>, v: F.num(reads, 2), u: 'reads per token', word: L.fData < 0.99 ? 'Short' : 'Enough', tone: L.fData < 0.99 ? 'short' : 'ok',
-        sub: <>{reads <= 1 ? 'no token read twice' : `re-reading costs ${effX(Math.log10(L.fData))}`} <button className="tr-link" data-test="bp-to-data" onClick={() => store.goto('blueprint', { tab: 'data' })}>data <ChevronRight size={11} /></button></>,
-        tip: () => <TipCard title={<Term id="dataTokens">Data</Term>} value={`${F.num(reads, 2)} reads per token`} rows={[
-          { label: 'Tokens of this base model', value: `${F.short(L.tokens / 1e12)}T` }, { label: <Term id="uniqueTokens">Data stock</Term>, value: `${F.short(L.stock / 1e12)}T` },
-          { label: <Term id="dataWall">Effective compute kept</Term>, value: F.pct(L.fData) }
-        ]} footer="Re-reading up to about 4 times costs almost nothing.">How many times the base model reads each token of your data stock.</TipCard>,
+        id: 'data', icon: ICON.data, label: <Term id="dataTokens">Data</Term>, v: <>uses {fmtTok(L.tokens)} of {fmtTok(L.stock)}</>, u: `(${F.num(reads, 1)} passes)`, word: L.fData < 0.99 ? 'Short' : 'Enough', tone: L.fData < 0.99 ? 'short' : 'ok',
+        sub: <><span data-test="bp-draw-lost">capability lost <Tip content={() => <TipCard title={<Term id="dataWall">Capability lost</Term>} value={F.pct(lost)}>Effective compute the base model loses to passes over text it has already read.</TipCard>}><b className="num">{F.pct(lost)}</b></Tip></span> <button className="tr-link" data-test="bp-to-data" onClick={() => store.goto('blueprint', { tab: 'data' })}>data <ChevronRight size={11} /></button></>,
+        tip: () => <TipCard title={<Term id="dataTokens">Data</Term>} value={`${F.num(reads, 2)} passes`} rows={[
+          { label: 'Tokens this base model uses', value: fmtTok(L.tokens) }, { label: <Term id="uniqueTokens">Text stock</Term>, value: fmtTok(L.stock) },
+          { label: <Term id="dataWall">Capability lost</Term>, value: F.pct(lost) }
+        ]} footer="Up to about 4 passes costs almost nothing. The stock and where it comes from are on the Data tab.">How many times the base model reads each token of your text stock.</TipCard>,
       });
     } else {
       lims.push({ id: 'data', icon: ICON.data, label: <Term id="dataTokens">Data</Term>, v: '—', u: 'no new tokens', word: 'Enough', tone: 'ok', sub: <>{KIND_WORD[kind]} reads no new pretraining data</>, tip: () => <TipCard title={<Term id="dataTokens">Data</Term>}>Only a new base model draws pretraining tokens.</TipCard> });
