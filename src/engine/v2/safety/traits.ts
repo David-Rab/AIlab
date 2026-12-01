@@ -314,7 +314,7 @@ export function runMemoryOn(s: GameStateV2, run?: Pick<TrainingRun, 'recipe'>) {
 /** SR-14: AG18 methods that add to healing, and the cap of 1 + their count (the old line-multiplier cap 2.5) [D]. */
 const HEAL_METHODS = ['T-CONFESS'];
 /** The healing strength of the published Safety training: AG18's prior mean a/(a+b) (the old efficacy's mean), so the mean world is unchanged. */
-const HEAL_E0 = PROGRAMMES.find((p) => p.id === 'AG18')!.odds;
+const HEAL_E0 = PROGRAMMES.reduce((a, p) => (p.id === 'AG18' ? p.odds : a), 0);
 /** R5b: healing reads the owned Safety training method (T-SPEC): its truth (true) or estimate (believed) × the published strength. */
 export function healRate(s: GameStateV2, post: PostDesign, view: EffView = 'true'): number {
   const n = HEAL_METHODS.filter((id) => inRun(s, post, id)).length;

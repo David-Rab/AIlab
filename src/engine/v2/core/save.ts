@@ -29,9 +29,10 @@ import type { GameStateV2 } from '../types';
 // 135: safety rework R7, two safety AI staff jobs: agents.safety becomes agents.safetyRe + agents.safetySci; split.safetyAgents becomes split.safetyRe + split.safetySci.
 // 136: safety rework R2, capability unlock projects run the candidate lifecycle: CapProjectState.trial and the 'test' stage are gone.
 // 137: safety rework H1: per-version alignment state (true traits, masks, U-modes, beliefs) moves from ModelVersion to player.safety.models[versionId].
-// 141: safety rework R5a: instruments are owned items (SafetyDept.items); TechniqueState keeps methods and safeguards only.
+// 141: safety rework R5a: instruments are owned items (SafetyDept.items); TechniqueState keeps methods and safeguards only (R5b moves methods too).
 // 142: master (DATA-TRAINING rebuild, playtest fixes) merged into the safety rework.
-export const SCHEMA_REV = 142;
+// 143: safety rework R5b: methods are owned items too; TechniqueState keeps safeguards only.
+export const SCHEMA_REV = 143;
 /** The oldest save that loads: a save below it is refused. */
 export const MIN_SCHEMA_REV = SCHEMA_REV;
 /** What the player is told when a save is older than MIN_SCHEMA_REV. */
