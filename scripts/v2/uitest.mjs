@@ -684,7 +684,7 @@ const buildBtn = await page.$('[data-test=lu-pop] button.po[data-feature]:not([d
 if (buildBtn) await check('Products: Build a tool (engineers\' queue)', `s.player.build.queue.filter(i => i.kind === 'feature').length`, () => buildBtn.click());
 // The leader start has every tool built, so build the case: Computer use unbuilt and its idea (P06) not known.
 await page.evaluate(() => { const st = window.ai27v2, s = st.state; window.__ftSave = { f: [...s.player.features], p: s.player.tree.P06 }; s.player.features = s.player.features.filter((x) => x !== 'computerUse'); delete s.player.tree.P06; st.notify(); });
-await page.click(`[data-test="prod-tool-add.${apiId}"]`).catch(() => {});
+await page.evaluate((id) => { const d = window.ai27v2.state.player.deployments.find((x) => x.id === id); d.features = d.features.filter((x) => x !== 'computerUse'); window.ai27v2.notify(); }, apiId);
 await page.click(`[data-test="prod-tool-add.${apiId}"]`).catch(() => {});
 await page.waitForSelector('[data-test=lu-pop] .po.locked[data-feature=computerUse]', { timeout: 3000 }).catch(() => {});
 ok('Products: locked tools name their idea', /needs \S/.test(await page.$eval('[data-test=lu-pop] [data-feature=computerUse] [data-test^="feature-gate."]', (e) => e.textContent ?? '').catch(() => '')));
@@ -1031,14 +1031,18 @@ async function b2Check(where) {
     f: e.getAttribute('data-feature'), kinds: [...e.querySelectorAll('.ft-k')].map((k) => k.getAttribute('data-kind')),
     fx: e.querySelector('[data-test^="feature-fx."]')?.textContent ?? '', gate: e.querySelector('[data-test^="feature-gate."]')?.textContent ?? '',
   })));
-  const UNIT = { scaffold: /skill ×[\d.]+ ×\d+ tok/, horizon: /×[\d.]+ longer tasks/, enabler: /\+[\d.]+(%| OOM)/, effort: /\+[\d.]+ OOM ×\d+ tok/ };
-  const fbad = feats.filter((x) => x.f !== 'agentMode').filter((x) => !x.kinds.length || (x.gate ? !/needs \S/.test(x.gate) : !x.kinds.every((k) => UNIT[k]?.test(x.fx))));
+  const UNIT = { scaffold: /skill ×[\d.]+( · serving cost ×[\d.]+)?$/, horizon: /×[\d.]+ longer tasks$/, enabler: /(appeal ×[\d.]+|\+\d+% of tasks)$/ };
+  const fbad = feats.filter((x) => x.f !== 'agentMode').filter((x) => !x.kinds.length || /OOM|tok/.test(x.fx) || (x.gate ? !/needs \S/.test(x.gate) : !x.kinds.every((k) => UNIT[k]?.test(x.fx))));
   ok(`B2 ${where}: every tools-editor row shows its type and typed effect (locked: the idea) (${feats.length})`, feats.length >= 2 && fbad.length === 0, fbad.map((x) => `${x.f}: ${x.kinds} | ${x.fx} | ${x.gate}`).join(' ; '));
   const am = feats.find((x) => x.f === 'agentMode');
   if (am) ok(`B2 ${where}: Agent mode shows what it does (a type chip and an effect line)`, am.kinds.length > 0, `${am.kinds} | ${am.fx}`);
   const fmiss = [];
   for (const x of feats) {
-    const tx = await hoverTip(`[data-test=lu-pop] [data-feature="${x.f}"]`);
+    // Escape closes the popover, so move the pointer away instead of clearing the tips.
+    await page.mouse.move(1, 1);
+    await page.hover(`[data-test=lu-pop] [data-feature="${x.f}"]`);
+    await tipUp();
+    const tx = await page.evaluate(() => document.querySelector('.tip')?.innerText ?? '');
     if (!(/Build/.test(tx) && /Upkeep/.test(tx) && /On this product/.test(tx) && /Unlocked by/.test(tx))) fmiss.push(`${x.f}: ${tx.replace(/\n/g, ' ').slice(0, 60)}`);
   }
   await clearTips();
@@ -1100,7 +1104,7 @@ async function b3Check(where, shotName) {
     if (tx.length > 20) tipped++; else miss.push(r);
   }
   ok(`B3 ${where}: every sector-view row opens a tooltip (${rows.length})`, tipped === rows.length, miss.join(', '));
-  ok(`B3 ${where}: work-type tooltip has domain weights, task length, verifiability, θ vs fit, tokens`, /Typical task length/.test(texts['ws-worktype']) && /Verifiability/.test(texts['ws-worktype']) && /Median professional/.test(texts['ws-worktype']) && /Tokens per work-hour/.test(texts['ws-worktype']), texts['ws-worktype'].replace(/\n/g, ' ').slice(0, 120));
+  ok(`B3 ${where}: work-type tooltip has domain weights, task length, verifiability, skill needed and fit, tokens`, /Typical task length/.test(texts['ws-worktype']) && /Verifiability/.test(texts['ws-worktype']) && /Skill for AI to do half/.test(texts['ws-worktype']) && /fit/.test(texts['ws-worktype']) && /Tokens per work-hour/.test(texts['ws-worktype']), texts['ws-worktype'].replace(/\n/g, ' ').slice(0, 120));
   ok(`B3 ${where}: cost gate tooltip compares the AI work-hour with the wage`, /Wage/.test(texts['ws-lim-cost']) && /Cost of an AI work-hour/.test(texts['ws-lim-cost']), texts['ws-lim-cost'].replace(/\n/g, ' ').slice(0, 100));
   if (c.r === 'US' && c.sid === 'SOFT') ok(`B3 ${where}: US Software hours of use names its survey anchor`, /Survey: Information/.test(texts['ws-U']) && /Real-Time Population Survey/.test(texts['ws-U']), texts['ws-U'].replace(/\n/g, ' ').slice(0, 140));
   await clearTips();

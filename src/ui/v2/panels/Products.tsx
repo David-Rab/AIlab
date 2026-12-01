@@ -561,23 +561,35 @@ function deltaViews(s: GameStateV2, chat: boolean) {
       <span className={`n ${tn(a.need, false)}`}>{signed(a.need, (x) => F.count(x, true))}</span>
     </>;
   };
-  const rowTip = (title: ReactNode, dl: EditDelta) => () => {
-    if (dl.blocked) return <TipCard title={title} value={<span className="tone-neg">not allowed</span>}>{dl.blocked}</TipCard>;
+  /** The year-ahead change rows of an edit and the notes under them (or why it is not allowed). */
+  const changeOf = (dl: EditDelta) => {
+    if (dl.blocked) return { blocked: dl.blocked, rows: [], footer: '', note: null };
     const r = (label: ReactNode, x: (n: MarketNumbers) => number, f: (v: number) => string, goodUp = true) => {
       const v = x(dl.all);
       return { label, value: `${f(x(dl.product))} here · ${f(v)} all products`, tone: (Math.abs(v) < 1e-6 ? 'neutral' : (v > 0) === goodUp ? 'pos' : 'neg') as 'pos' | 'neg' | 'neutral' };
     };
-    return <TipCard title={title} value="change over the coming year" rows={[
-      r(<Term id="profit">Profit</Term>, (n) => n.profit, (v) => F.money(v, { signed: true })),
-      r('Revenue', (n) => n.revenue, (v) => F.money(v, { signed: true })),
-      chat ? r(<Term id="paidShare">Paying users</Term>, (n) => n.paying, (v) => F.count(v, true)) : r(<Term id="productWork">Work done</Term>, (n) => n.hours, (v) => `${F.count(v, true)} work-h`),
-      r(<Term id="servingCompute">Serving compute need</Term>, (n) => n.need, (v) => `${F.count(v, true)} H100e`, false),
-      r(<Term id="turnedAway">Buyers turned away</Term>, (n) => n.turnedAway, (v) => F.money(v, { signed: true }), false),
-    ]} footer={`The average of the year from ${fmtDate(dateOf(s, dl.fromDay))} with the change, against the average year without it.`}>
-      <Rich text={'Over the coming year as buyers move: your customers, paid share and prices drift toward where the change sends them. Your products share one [[servingCompute|serving compute]] queue, so "all products" is the change to your lab.'} />
-      {dl.short.map((x) => <div key={x.id} className="tone-neg"><Rich text={`${shortWords(x)} Your compute serves the buyers who pay most per H100e first; the rest are [[turnedAway|turned away]].`} /></div>)}</TipCard>;
+    return {
+      blocked: undefined,
+      rows: [
+        r(<Term id="profit">Profit</Term>, (n) => n.profit, (v) => F.money(v, { signed: true })),
+        r('Revenue', (n) => n.revenue, (v) => F.money(v, { signed: true })),
+        chat ? r(<Term id="paidShare">Paying users</Term>, (n) => n.paying, (v) => F.count(v, true)) : r(<Term id="productWork">Work done</Term>, (n) => n.hours, (v) => `${F.count(v, true)} work-h`),
+        r(<Term id="servingCompute">Serving compute need</Term>, (n) => n.need, (v) => `${F.count(v, true)} H100e`, false),
+        r(<Term id="turnedAway">Buyers turned away</Term>, (n) => n.turnedAway, (v) => F.money(v, { signed: true }), false),
+      ],
+      footer: `The average of the year from ${fmtDate(dateOf(s, dl.fromDay))} with the change, against the average year without it.`,
+      note: <>
+        <Rich text={'Over the coming year as buyers move: your customers, paid share and prices drift toward where the change sends them. Your products share one [[servingCompute|serving compute]] queue, so "all products" is the change to your lab.'} />
+        {dl.short.map((x) => <div key={x.id} className="tone-neg"><Rich text={`${shortWords(x)} Your compute serves the buyers who pay most per H100e first; the rest are [[turnedAway|turned away]].`} /></div>)}
+      </>,
+    };
   };
-  return { cells, rowTip };
+  const rowTip = (title: ReactNode, dl: EditDelta) => () => {
+    const c = changeOf(dl);
+    if (c.blocked) return <TipCard title={title} value={<span className="tone-neg">not allowed</span>}>{c.blocked}</TipCard>;
+    return <TipCard title={title} value="change over the coming year" rows={c.rows} footer={c.footer}>{c.note}</TipCard>;
+  };
+  return { cells, rowTip, changeOf };
 }
 
 // ───────── L2: the lineup popover (M13) ─────────
@@ -770,7 +782,7 @@ const FT_TERM: Record<FeatureKind, string> = { enabler: 'featEnabler', horizon: 
 const FT_LABEL: Record<FeatureKind, string> = { enabler: 'enabler', horizon: 'horizon', scaffold: 'scaffold' };
 
 /** The feature's tooltip: typed effects with units, tokens, build cost, upkeep, on here, internal use, gate, risk. */
-function FeatureTip({ s, d, f, certs }: { s: GameStateV2; d: Deployment; f: ProductToolDef; certs?: ToolOnProduct }) {
+function FeatureTip({ s, d, f, certs, change }: { s: GameStateV2; d: Deployment; f: ProductToolDef; certs?: ToolOnProduct; change?: ReturnType<ReturnType<typeof deltaViews>['changeOf']> }) {
   const v = featureView(f, d.channel);
   const built = s.player.features.includes(f.id);
   const on = d.features.includes(f.id);
@@ -790,7 +802,8 @@ function FeatureTip({ s, d, f, certs }: { s: GameStateV2; d: Deployment; f: Prod
     ...(rv ? [{ label: 'Rivals', value: rv.have >= rv.of ? 'every rival has it' : `${rv.have} of ${rv.of} rivals have it; a rival adds it ${rv.lag} d after its model can use it` }] : []),
     ...(f.risk ? [{ label: 'Cost / risk', value: f.risk }] : []),
     ...(certs?.certs ?? []).map((x) => ({ label: <Term id="certification">{`Certified: ${x.name}`}</Term>, value: x.state === 'certified' ? 'certified' : x.state === 'certifying' ? `in ${F.days(x.daysLeft)}` : `starts tomorrow: ${CERT_DAYS} days, ${F.money(CERT_CASH)}`, tone: (x.state === 'certified' ? 'pos' : 'neutral') as 'pos' | 'neutral' })),
-  ]} footer={certs?.certs.length ? `Certified, this product's buyers in the sector adopt more easily (friction −${CERT_FRICTION_CUT}) while the harness stays on.` : undefined}>{f.effect}</TipCard>;
+    ...(change ? (change.blocked ? [{ label: 'Adding it', value: change.blocked, tone: 'neg' as const }] : [{ label: 'Over the coming year', value: '', tone: 'neutral' as const }, ...change.rows]) : []),
+  ]} footer={[certs?.certs.length ? `Certified, this product's buyers in the sector adopt more easily (friction −${CERT_FRICTION_CUT}) while the harness stays on.` : '', change && !change.blocked ? change.footer : ''].filter(Boolean).join(' ') || undefined}>{f.effect}</TipCard>;
 }
 
 /** The feature's type chips (icon + word). */
@@ -831,7 +844,7 @@ function ToolPop({ s, at, base, close }: { s: GameStateV2; at: PopAt; base: Mark
   // One batch of previews per open, against the shared market base.
   const opts = useMemo<ToolOption[]>(() => (adding ? toolAddOptions(s, at.id, base) : []), [base, at.id, adding]);
   const rm = useMemo(() => (!adding && at.slot ? toolRemovePreview(s, at.id, at.slot, base) : undefined), [base, at.id, at.slot, adding]);
-  const { cells, rowTip } = deltaViews(s, !!chat);
+  const { cells, rowTip, changeOf } = deltaViews(s, !!chat);
   if (!d) return null;
   const apply = (c: ProductChanges) => { if (!store.act('product.update', editParams(d.id, c))) close(); };
   const queue = s.player.build.queue;
@@ -845,7 +858,7 @@ function ToolPop({ s, at, base, close }: { s: GameStateV2; at: PopAt; base: Mark
     const built = s.player.features.includes(f.id);
     const o = opts.find((x) => x.id === f.id);
     if (built && o) return (
-      <Tip key={f.id} as="div" content={rowTip(`Add ${toolName(f)}`, o.delta)}>
+      <Tip key={f.id} as="div" content={() => <FeatureTip s={s} d={d} f={f} change={changeOf(o.delta)} />}>
         <button className={`po tl ${o.delta.blocked ? 'off' : ''}`} data-feature={f.id} data-opt={f.id} disabled={!!o.delta.blocked} onClick={() => apply(o.delta.changes)}>
           {name}{fx}<span className="n t2">built</span>
           {o.delta.blocked ? <span className="n bad span3">{o.delta.blocked}</span> : cells(o.delta)}
