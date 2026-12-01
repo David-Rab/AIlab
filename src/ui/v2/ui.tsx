@@ -2,7 +2,7 @@
 // terms, unlock rules (§1.5, §6.8), small charts. Selectors only — never hidden truth.
 import type { ReactNode } from 'react';
 import { Ban, Lock, type LucideIcon } from 'lucide-react';
-import { actionView, actionVote, causeStrip, VOTE } from '../../engine/v2';
+import { actionCheck, actionView, actionVote, causeStrip, VOTE } from '../../engine/v2';
 import type { ActionView, BoardSeat, BoardVote, CostLine, GameStateV2 } from '../../engine/v2';
 import { ICON } from './icons';
 import { GLOSSARY_V2 } from '../../data/v2/glossary';
@@ -200,6 +200,19 @@ export function PreviewInline({ v }: { v: Pick<ActionView, 'costs' | 'gains' | '
   );
 }
 
+/** An action's full preview, remembered while nothing it depends on can have changed (same game day, no action or
+ *  decision taken since): an open tooltip or a button redrawn every tick does not redo a year-ahead calculation. */
+let viewStamp = '';
+const viewMemo = new Map<string, ActionView>();
+export function cachedView(s: GameStateV2, id: string, params: Params): ActionView {
+  const stamp = `${s.time.day}|${store.changes}`;
+  if (stamp !== viewStamp) { viewStamp = stamp; viewMemo.clear(); }
+  const key = `${id}|${JSON.stringify(params)}`;
+  let v = viewMemo.get(key);
+  if (!v) { v = actionView(s, id, params); viewMemo.set(key, v); }
+  return v;
+}
+
 /** Action button: label, inline cost/gain preview, full preview + unavailable reason on hover. */
 export function ActBtn({
   id, params = {}, label, primary, small = true, onDone, inline = false, testId, block, icon: Icon, reason = false, anchor, ariaLabel,
@@ -207,7 +220,7 @@ export function ActBtn({
   const st = useV2();
   const s = st.state;
   if (!s) return null;
-  const v = actionView(s, id, params);
+  const v = inline ? cachedView(s, id, params) : actionCheck(s, id);
   if (v.ok === true && block) v.ok = block;
   // FIN3a: a major decision shows the board's vote before you ask; a failed vote disables it (a founder majority can
   // force it at a confidence cost).
@@ -220,7 +233,7 @@ export function ActBtn({
       className="act-wrap"
       content={() => (
         <TipCard title={v.title} value={off ? <span className="tone-neg">{v.ok}</span> : undefined}>
-          <PreviewRows v={actionView(s, id, params)} />
+          <PreviewRows v={cachedView(s, id, params)} />
         </TipCard>
       )}
     >
@@ -237,7 +250,7 @@ export function ActBtn({
         >
           {Icon && <Icon size={13} />}
           <span>{label ?? v.title}</span>
-          {inline && <PreviewInline v={v} />}
+          {inline && <PreviewInline v={cachedView(s, id, params)} />}
         </button>
         {reason && off && <span className="act-reason">{v.ok}</span>}
       </span>
