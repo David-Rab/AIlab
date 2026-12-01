@@ -9,7 +9,7 @@
 //   (H8: a result never reads a model: revealTrait is gone; a discovery names a failure mode, `reveal` below)
 //   reveal:<U-mode>               DISC: discover a U-mode (present → its card; absent → learnt that it exists)
 //   flag:<name>                   s.flags['ws2.<name>'] = day (read by detection / incidents / traits)
-// `requires` preconditions: 'e>0.7', 'e>0.6&l1>=0', 'e>0.8' (true efficacy; engine-side only).
+// `requires` precondition: 'e>X' on the line's true efficacy (engine-side only).
 import type { AgendaId, FindingType } from '../../engine/v2/types';
 
 export interface FindingDef {
@@ -37,7 +37,7 @@ export const FINDINGS: FindingDef[] = [
   { id: 'F11', agenda: 'AG03', type: 'TECH', title: 'Eval-awareness suppression vector', effects: ['unlock:T-EASUP'], source: 'Sonnet 4.5 system card' },
   { id: 'F12', agenda: 'AG03', type: 'NEG', title: 'Steering unreliable out of distribution', effects: [], source: 'Tan et al. 2024' },
   { id: 'F13', agenda: 'AG04', type: 'TECH', title: 'Estimator beats sampling on toy nets', effects: [], source: 'ARC "Competing with sampling" Nov 2025' },
-  { id: 'F14', agenda: 'AG04', type: 'TECH', title: 'Mechanistic anomaly detection on frontier models', requires: 'e>0.6&l1>=0', effects: ['unlock:T-MAD'], source: 'ARC agenda goal; not achieved' },
+  { id: 'F14', agenda: 'AG04', type: 'TECH', title: 'Mechanistic anomaly detection on frontier models', requires: 'e>0.6', effects: ['unlock:T-MAD'], source: 'ARC agenda goal; not achieved' },
   { id: 'F15', agenda: 'AG04', type: 'DEAD', title: 'Explanations cannot be found efficiently', effects: [], source: 'Matolcsi 2025 "Obstacles in ARC\'s agenda"' },
   { id: 'F16', agenda: 'AG05', type: 'TECH', title: 'Debate raises judge accuracy on hard QA', effects: ['unlock:T-DEBATE'], source: 'Khan 2024: 76-88% vs 48-60%' },
   { id: 'F17', agenda: 'AG05', type: 'NEG', title: 'Obfuscated arguments break debate', effects: [], source: 'Buhl, Pfau, Hilton & Irving 2025' },

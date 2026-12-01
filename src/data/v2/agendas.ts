@@ -1,20 +1,19 @@
 // Safety research agendas AG01–AG18 (V2-SPEC §3.5.2, research/14 §1.2). Owner: WS2.
 // Every numeric parameter is a research/14 [D] value (R14 states there is no expert survey of per-agenda credences);
 // Compute ranges are R14's "serious programme at one frontier lab" column, `computeRef` is their midpoint.
-import type { AgendaId, Column, SafetyLatents, ToolFamily, TraitId, ProgrammeId, BlindSpotId } from '../../engine/v2/types';
+import type { AgendaId, Column, ToolFamily, TraitId, ProgrammeId, BlindSpotId } from '../../engine/v2/types';
 import { PHI_FLOP_PER_H100E_DAY } from './calibration';
 import { C_UNIT_FLOP_PER_DAY } from './workTypes';
 
 export type AgendaFamily = ToolFamily | 'fix' | 'contain' | 'meta' | 'BB+';
+/** Correlation groups of tools (R14 §1.6B). */
+export type ToolAssumption = 'legibility' | 'cotLoadBearing' | 'verificationAdvantage' | 'benignGeneralization' | 'formalizability';
 
 export interface AgendaDef {
   id: AgendaId;
   name: string;
   /** Beta(a, b) prior on efficacy e. */
   prior: [number, number];
-  /** Latent loadings: e = clamp(Beta + Σ load·λ, 0, 1). Magnitudes [D] (M2: spread × 0.75 for S1): ++ .15, + .09,
-   *  weak .045, λ6 adversary −.09. */
-  loadings: Partial<Record<keyof SafetyLatents, number>>;
   /** Months to the first expected result at serious staffing (R8: the effort of every project on the line). */
   T1: number;
   /** Capability robustness (model v3 E6): strength halves when the overseen model is oHalf OOM of effective compute above
@@ -36,8 +35,9 @@ export interface AgendaDef {
    *  computeRef × the leader lab's day-0 compute (1e6 H100e) × PHI ÷ C_UNIT = computeRef × 96.8 (the pre-RD-R02a reference
    *  compute, restated in the shared unit). At this compute a line's c = 1. */
   computeNeed: number;
-  /** Latent the agenda's tools mainly rest on: tools sharing it are correlated evidence (§3.5.6, R14 §1.6B). */
-  mainLatent: keyof SafetyLatents | 'none';
+  /** The assumption the agenda's tools mainly rest on (named after R14's world latents, no longer drawn, DL3): tools sharing
+   *  it are correlated evidence (§3.5.6, R14 §1.6B; safety/detection.ts groupKeyOf). */
+  mainLatent: ToolAssumption | 'none';
   /** Tree column of the line's follow-up project (the column most of its nodes sit in). */
   column: Column;
 }
@@ -47,25 +47,25 @@ const mid = (r: [number, number]) => (r[0] + r[1]) / 2;
 
 type Row = Omit<AgendaDef, 'computeRef' | 'computeNeed' | 'column'>;
 const ROWS: Row[] = [
-  { id: 'AG01', name: 'Ambitious mech interp', prior: [1.5, 4], loadings: { legibility: 0.09 }, T1: 9, oHalf: 13.788, k: 0.5, G: 0.5, auto: 0.6, family: 'WB', coverage: ['SCHEME', 'AF', 'SUCC'], computeRange: [0.03, 0.08], mainLatent: 'legibility' },
-  { id: 'AG02', name: 'Applied interp', prior: [3, 3], loadings: { legibility: 0.09 }, T1: 4, oHalf: 10.018, k: 0.7, G: 0.8, auto: 0.9, family: 'WB', coverage: ['EA', 'TGAME', 'AF', 'SCHEME'], computeRange: [0.01, 0.03], mainLatent: 'legibility' },
-  { id: 'AG03', name: 'RepE / steering', prior: [2.5, 3], loadings: { legibility: 0.09 }, T1: 4, oHalf: 10.018, k: 0.7, G: 0.6, auto: 0.9, family: 'WB', coverage: ['SYC', 'PERSONA', 'EA'], computeRange: [0.005, 0.01], mainLatent: 'legibility' },
-  { id: 'AG04', name: 'Heuristic args / ELK', prior: [1, 6], loadings: { legibility: 0.045, formalizability: 0.15 }, T1: 24, oHalf: INF, k: 0, G: 0.1, auto: 0.5, family: 'OR', coverage: ['SCHEME', 'AF'], computeRange: [0.001, 0.003], mainLatent: 'formalizability' },
-  { id: 'AG05', name: 'Scalable oversight', prior: [2, 4], loadings: { cotLoadBearing: 0.09, verificationAdvantage: 0.15, schemingDefault: -0.09 }, T1: 9, oHalf: 10.018, k: 1, G: 0.3, auto: 0.6, family: 'BB+', coverage: ['SYC', 'RH', 'CONCEAL', 'PROXY'], computeRange: [0.03, 0.1], mainLatent: 'verificationAdvantage' },
-  { id: 'AG06', name: 'Weak-to-strong', prior: [2, 4], loadings: { verificationAdvantage: 0.09, benignGeneralization: 0.09, schemingDefault: -0.09 }, T1: 6, oHalf: 4.218, k: 1, G: 0.2, auto: 0.8, family: 'fix', coverage: ['SYC', 'PROXY'], computeRange: [0.01, 0.03], mainLatent: 'verificationAdvantage' },
-  { id: 'AG07', name: 'AI control', prior: [4, 2.5], loadings: { cotLoadBearing: 0.09 }, T1: 3, oHalf: 4.678, k: 2, G: 0.2, auto: 1.0, family: 'contain', coverage: ['SCHEME', 'POWER', 'COLLUDE'], computeRange: [0.01, 0.05], mainLatent: 'cotLoadBearing' },
-  { id: 'AG08', name: 'Model organisms & evals', prior: [4, 2], loadings: { verificationAdvantage: 0.09, schemingDefault: -0.09 }, T1: 3, oHalf: 4.218, k: 1, G: 0.5, auto: 1.0, family: 'BB', coverage: ['RH', 'EA', 'AF', 'SCHEME', 'SAND', 'POWER'], computeRange: [0.01, 0.03], mainLatent: 'verificationAdvantage' },
-  { id: 'AG09', name: 'CoT monitorability', prior: [3.5, 2.5], loadings: { cotLoadBearing: 0.15 }, T1: 3, oHalf: 10.018, k: 1, G: 0.9, auto: 0.9, family: 'COT', coverage: ['RH', 'CONCEAL', 'AF', 'SAND', 'SCHEME'], computeRange: [0.004, 0.006], mainLatent: 'cotLoadBearing' },
-  { id: 'AG10', name: 'Guaranteed-safe AI', prior: [1, 5], loadings: { formalizability: 0.15 }, T1: 18, oHalf: INF, k: 0, G: 0, auto: 0.8, family: 'OR', coverage: [], computeRange: [0.008, 0.012], mainLatent: 'formalizability' },
-  { id: 'AG11', name: 'Scientist AI guardrail', prior: [1.5, 5], loadings: { formalizability: 0.09 }, T1: 18, oHalf: 10.018, k: 0.5, G: 0.2, auto: 0.6, family: 'OR', coverage: ['POWER'], computeRange: [0.02, 0.05], mainLatent: 'formalizability' },
-  { id: 'AG12', name: 'Agent foundations', prior: [1, 8], loadings: {}, T1: 36, oHalf: INF, k: 0, G: 0, auto: 0.2, family: 'fix', coverage: ['CORRIG'], computeRange: [0, 0.002], mainLatent: 'none' },
-  { id: 'AG13', name: 'Dev interp / SLT', prior: [1.5, 5], loadings: { legibility: 0.09, benignGeneralization: 0.09 }, T1: 12, oHalf: 10.018, k: 0.5, G: 0.3, auto: 0.6, family: 'WB', coverage: ['TGAME', 'AF'], computeRange: [0.005, 0.01], mainLatent: 'legibility' },
-  { id: 'AG14', name: 'Cooperative AI', prior: [2, 4], loadings: {}, T1: 9, oHalf: 10.018, k: 1, G: 0.4, auto: 0.7, family: 'BB', coverage: ['COLLUDE', 'SUCC'], computeRange: [0.004, 0.006], mainLatent: 'none' },
-  { id: 'AG15', name: 'Unlearning & curation', prior: [3, 3], loadings: { benignGeneralization: 0.09 }, T1: 6, oHalf: 10.018, k: 0.7, G: 0.2, auto: 0.9, family: 'fix', coverage: [], computeRange: [0.01, 0.03], mainLatent: 'benignGeneralization' },
-  { id: 'AG16', name: 'Adversarial robustness', prior: [3, 3], loadings: {}, T1: 3, oHalf: 10.018, k: 1, G: 0, auto: 1.0, family: 'fix', coverage: [], computeRange: [0.02, 0.05], mainLatent: 'none' },
+  { id: 'AG01', name: 'Ambitious mech interp', prior: [1.5, 4], T1: 9, oHalf: 13.788, k: 0.5, G: 0.5, auto: 0.6, family: 'WB', coverage: ['SCHEME', 'AF', 'SUCC'], computeRange: [0.03, 0.08], mainLatent: 'legibility' },
+  { id: 'AG02', name: 'Applied interp', prior: [3, 3], T1: 4, oHalf: 10.018, k: 0.7, G: 0.8, auto: 0.9, family: 'WB', coverage: ['EA', 'TGAME', 'AF', 'SCHEME'], computeRange: [0.01, 0.03], mainLatent: 'legibility' },
+  { id: 'AG03', name: 'RepE / steering', prior: [2.5, 3], T1: 4, oHalf: 10.018, k: 0.7, G: 0.6, auto: 0.9, family: 'WB', coverage: ['SYC', 'PERSONA', 'EA'], computeRange: [0.005, 0.01], mainLatent: 'legibility' },
+  { id: 'AG04', name: 'Heuristic args / ELK', prior: [1, 6], T1: 24, oHalf: INF, k: 0, G: 0.1, auto: 0.5, family: 'OR', coverage: ['SCHEME', 'AF'], computeRange: [0.001, 0.003], mainLatent: 'formalizability' },
+  { id: 'AG05', name: 'Scalable oversight', prior: [2, 4], T1: 9, oHalf: 10.018, k: 1, G: 0.3, auto: 0.6, family: 'BB+', coverage: ['SYC', 'RH', 'CONCEAL', 'PROXY'], computeRange: [0.03, 0.1], mainLatent: 'verificationAdvantage' },
+  { id: 'AG06', name: 'Weak-to-strong', prior: [2, 4], T1: 6, oHalf: 4.218, k: 1, G: 0.2, auto: 0.8, family: 'fix', coverage: ['SYC', 'PROXY'], computeRange: [0.01, 0.03], mainLatent: 'verificationAdvantage' },
+  { id: 'AG07', name: 'AI control', prior: [4, 2.5], T1: 3, oHalf: 4.678, k: 2, G: 0.2, auto: 1.0, family: 'contain', coverage: ['SCHEME', 'POWER', 'COLLUDE'], computeRange: [0.01, 0.05], mainLatent: 'cotLoadBearing' },
+  { id: 'AG08', name: 'Model organisms & evals', prior: [4, 2], T1: 3, oHalf: 4.218, k: 1, G: 0.5, auto: 1.0, family: 'BB', coverage: ['RH', 'EA', 'AF', 'SCHEME', 'SAND', 'POWER'], computeRange: [0.01, 0.03], mainLatent: 'verificationAdvantage' },
+  { id: 'AG09', name: 'CoT monitorability', prior: [3.5, 2.5], T1: 3, oHalf: 10.018, k: 1, G: 0.9, auto: 0.9, family: 'COT', coverage: ['RH', 'CONCEAL', 'AF', 'SAND', 'SCHEME'], computeRange: [0.004, 0.006], mainLatent: 'cotLoadBearing' },
+  { id: 'AG10', name: 'Guaranteed-safe AI', prior: [1, 5], T1: 18, oHalf: INF, k: 0, G: 0, auto: 0.8, family: 'OR', coverage: [], computeRange: [0.008, 0.012], mainLatent: 'formalizability' },
+  { id: 'AG11', name: 'Scientist AI guardrail', prior: [1.5, 5], T1: 18, oHalf: 10.018, k: 0.5, G: 0.2, auto: 0.6, family: 'OR', coverage: ['POWER'], computeRange: [0.02, 0.05], mainLatent: 'formalizability' },
+  { id: 'AG12', name: 'Agent foundations', prior: [1, 8], T1: 36, oHalf: INF, k: 0, G: 0, auto: 0.2, family: 'fix', coverage: ['CORRIG'], computeRange: [0, 0.002], mainLatent: 'none' },
+  { id: 'AG13', name: 'Dev interp / SLT', prior: [1.5, 5], T1: 12, oHalf: 10.018, k: 0.5, G: 0.3, auto: 0.6, family: 'WB', coverage: ['TGAME', 'AF'], computeRange: [0.005, 0.01], mainLatent: 'legibility' },
+  { id: 'AG14', name: 'Cooperative AI', prior: [2, 4], T1: 9, oHalf: 10.018, k: 1, G: 0.4, auto: 0.7, family: 'BB', coverage: ['COLLUDE', 'SUCC'], computeRange: [0.004, 0.006], mainLatent: 'none' },
+  { id: 'AG15', name: 'Unlearning & curation', prior: [3, 3], T1: 6, oHalf: 10.018, k: 0.7, G: 0.2, auto: 0.9, family: 'fix', coverage: [], computeRange: [0.01, 0.03], mainLatent: 'benignGeneralization' },
+  { id: 'AG16', name: 'Adversarial robustness', prior: [3, 3], T1: 3, oHalf: 10.018, k: 1, G: 0, auto: 1.0, family: 'fix', coverage: [], computeRange: [0.02, 0.05], mainLatent: 'none' },
   // AG17 "5-15 FTE plus lots of compute (OpenAI pledged 20%)": compute ref [D] 5-15%.
-  { id: 'AG17', name: 'Automated alignment research', prior: [3, 3], loadings: { verificationAdvantage: 0.15, schemingDefault: -0.09 }, T1: 3, oHalf: 10.018, k: 1, G: 0, auto: 1.0, family: 'meta', coverage: [], computeRange: [0.05, 0.15], mainLatent: 'verificationAdvantage' },
-  { id: 'AG18', name: 'Training-signal design', prior: [3.5, 3], loadings: { benignGeneralization: 0.15 }, T1: 3, oHalf: 4.218, k: 1, G: 0.5, auto: 1.0, family: 'fix', coverage: ['SYC', 'RH', 'PERSONA', 'CONCEAL', 'SCHEME'], computeRange: [0.02, 0.1], mainLatent: 'benignGeneralization' },
+  { id: 'AG17', name: 'Automated alignment research', prior: [3, 3], T1: 3, oHalf: 10.018, k: 1, G: 0, auto: 1.0, family: 'meta', coverage: [], computeRange: [0.05, 0.15], mainLatent: 'verificationAdvantage' },
+  { id: 'AG18', name: 'Training-signal design', prior: [3.5, 3], T1: 3, oHalf: 4.218, k: 1, G: 0.5, auto: 1.0, family: 'fix', coverage: ['SYC', 'RH', 'PERSONA', 'CONCEAL', 'SCHEME'], computeRange: [0.02, 0.1], mainLatent: 'benignGeneralization' },
 ];
 
 /** Column of each line's follow-up project (TECH-TREE §2.4–2.6: where its nodes sit). */
@@ -198,7 +198,7 @@ export const DISAGREE_CAP = 40;
 
 // ───────────────────── programmes (safety rework, SPEC-RESEARCH §2.13; additive until the agenda fields go) ─────────────────────
 /** A programme: an agenda as the research machine sees it. The efficacy prior becomes `odds = a/(a+b)` (the chance a
- *  direction works, §2.2); loadings, mainLatent, oHalf / k / G / family / coverage move to the items' data
+ *  direction works, §2.2); mainLatent, oHalf / k / G / family / coverage move to the items' data
  *  (data/v2/safetyItems.ts). */
 export interface ProgrammeDef {
   id: ProgrammeId;

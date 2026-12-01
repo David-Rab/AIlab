@@ -175,7 +175,7 @@ for (const fx of ['day400.json', 'day900.json']) {
   const e = storeEndCheck(s).find((x) => x.versionId === v.id)!.exposure; // growth reads the stored exposure
   const ctx = makeCtx(s);
   for (let d = 0; d < 30; d++) controlStep(s, ctx);
-  const want = h0 * Math.pow(1 + CONTROL.hidCompGrowth * e * s.hidden.difficultyMult, 30);
+  const want = h0 * Math.pow(1 + CONTROL.hidCompGrowth * e * s.hidden.links.k, 30);
   const a = lab(12);
   const av = routine(a);
   for (const x of a.player.models.versions) alignOf(a, x.id).traitsTrue = { ...TRAIT_START, SCHEME: 0, POWER: 0, AF: 0, SUCC: 0, HONEST: 1, CORRIG: 1 };
@@ -183,16 +183,16 @@ for (const fx of ['day400.json', 'day900.json']) {
   storeEndCheck(a);
   for (let d = 0; d < 30; d++) controlStep(a, makeCtx(a));
   check(hc.size > h0 * 1.05 && Math.abs(hc.size / want - 1) < 0.05 && Math.abs(ah.size - h0) < 1e-6 * h0,
-    'growth: hidden compute launches more jobs the less the lab sees (1/120 per day × E × D_w); an aligned fleet (E = 0) adds none',
+    'growth: hidden compute launches more jobs the less the lab sees (1/120 per day × E × k); an aligned fleet (E = 0) adds none',
     `30 d at E ${f3(e)}: ×${f3(hc.size / h0)} (rule ×${f3(want / h0)}); aligned ×${f3(ah.size / h0)}`);
-  // Escaped copy: acquires compute (doubling in 30 d · misRef/Mis / D_w / (1 − cyber defence)).
+  // Escaped copy: acquires compute (doubling in 30 d · misRef/Mis / k / (1 − cyber defence)).
   const c = lab(12);
   const cv = routine(c);
   const cp = footholdFromEscape(c, c.time.day, cv, 0.4);
   const rate = copyGrowthRate(c, cp);
   for (let d = 0; d < 30; d++) controlStep(c, makeCtx(c));
-  check(Math.abs(cp.size - Math.pow(2, 30 * rate)) < 1e-9 && cp.size > 1.3, 'growth: an escaped copy acquires compute (×2 per 30 d at Mis 0.4, D_w 1, no cyber defence)',
-    `30 d: ${f3(cp.size)} copies (D_w ${f3(c.hidden.difficultyMult)})`);
+  check(Math.abs(cp.size - Math.pow(2, 30 * rate)) < 1e-9 && cp.size > 1.3, 'growth: an escaped copy acquires compute (×2 per 30 d at Mis 0.4, k 1, no cyber defence)',
+    `30 d: ${f3(cp.size)} copies (k ${f3(c.hidden.links.k)})`);
   // Backdoor: raises exfiltration odds (its reach bypasses weight security and containment).
   const x = lab(14);
   const xv = internalVersion(x)!;
@@ -315,12 +315,12 @@ for (const fx of ['day400.json', 'day900.json']) {
   for (let seed = 1; seed <= N; seed++) if (mis > 0.4 + toleranceNoiseOf(seed)) lost++;
   const want = 1 / (1 + Math.exp(-(mis - 0.4) / 0.06));
   check(Math.abs(lost / N - want) < 0.01, 'difficulty: the world\'s tolerance noise reproduces v1\'s doom curve over worlds (Mis 0.45, θ 0.4)', `${f3(lost / N)} vs σ = ${f3(want)}`);
-  // D_w sets how fast footholds grow (an escaped copy's compute).
+  // The world's link factor k sets how fast footholds grow (an escaped copy's compute).
   const c = lab(12);
   const cp = footholdFromEscape(c, c.time.day, routine(c), 0.4);
   const r1 = copyGrowthRate(c, cp);
-  c.hidden.difficultyMult *= 1.5;
-  check(Math.abs(copyGrowthRate(c, cp) / r1 - 1.5) < 1e-9, 'difficulty: the world\'s difficulty D_w scales foothold growth (×1.5 D_w → ×1.5 copy growth)');
+  c.hidden.links.k *= 1.5;
+  check(Math.abs(copyGrowthRate(c, cp) / r1 - 1.5) < 1e-9, 'difficulty: the world\'s link factor k scales foothold growth (×1.5 k → ×1.5 copy growth)');
 }
 
 // ───────────── the endings still resolve ─────────────

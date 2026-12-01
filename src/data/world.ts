@@ -8,8 +8,7 @@
 //    interpolated geometrically between anchors (takeoff/params.yaml: 5, 25, 250, 2000).
 // Game unit for progress `p`: years. Stage 1 occupies [0, base0/12]; each later unit = 1 human-only year.
 
-import { Rng } from '../engine/rng';
-import type { AlignDiffId, World, WorldPresetId } from '../engine/types';
+import type { World } from '../engine/types';
 
 export interface Milestone {
   idx: number;
@@ -132,20 +131,18 @@ function build(label: string, o: BuildOpts): World {
   return {
     label, h0: o.h0, hSC, T: o.T, growth: o.growth, decay: o.decay, g0, cs: o.cs, base0: Math.max(2, g0 + o.cs),
     share: o.share, pEx: o.pEx, sEx: o.sEx, G: o.G, p0: 0, aifm: false,
-    computeElasticity: 0.5, computeGrowth: 2.25, alignDifficulty: 1, doomThreshold: 0.4, neuraleseBoost: 1.3,
+    computeElasticity: 0.5, computeGrowth: 2.25, neuraleseBoost: 1.3,
   };
 }
 
 const WORK_MONTH_MIN = 167 * 60;
 
-export function makeWorld(rng: Rng, _preset: WorldPresetId, align: AlignDiffId): World {
+export function makeWorld(): World {
   // The three timeline worlds share the authors2026 compute table and timeline (their settings are the draw's, world/hidden.ts).
   // Audit #8 / §5.3: AIFM sampling_config(_q2_eli).yaml medians; cs and G fitted to AC p50 2029.16, AC->ASI 4.56 y.
   const w = build("Authors' 2026 model", { h0: 38, T: 4.5, growth: 'super', decay: 0.08, hSCmin: 125 * 12 * WORK_MONTH_MIN, cs: 17, share: 0.6, pEx: 0.1, sEx: 2, G: [1.52, 101, 1340] });
   w.aifm = true;
   w.computeGrowth = 2.5;
-  w.alignDifficulty = align === 'easy' ? 0.55 : align === 'medium' ? 1 : align === 'hard' ? 1.7 : rng.lognormal80(0.5, 1.9);
-  w.doomThreshold = align === 'sampled' ? rng.range(0.3, 0.5) : 0.4;
   return w;
 }
 

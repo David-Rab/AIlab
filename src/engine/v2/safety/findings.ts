@@ -38,14 +38,8 @@ function fired(s: GameStateV2, id: string): boolean {
 }
 
 function requiresOk(s: GameStateV2, req: string | undefined, ag: AgendaId): boolean {
-  if (!req) return true;
-  const e = trueEfficacy(s, ag);
-  return req.split('&').every((r) => {
-    const m = /^(e|l1)(>=|>)(-?[\d.]+)$/.exec(r.trim());
-    if (!m) return true;
-    const v = m[1] === 'e' ? e : s.hidden.latents.legibility;
-    return m[2] === '>' ? v > Number(m[3]) : v >= Number(m[3]);
-  });
+  const m = req ? /^e>([\d.]+)$/.exec(req.trim()) : null;
+  return !m || trueEfficacy(s, ag) > Number(m[1]);
 }
 
 /** Unfired catalog rows of an agenda of the given types whose preconditions hold. */

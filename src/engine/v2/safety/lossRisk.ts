@@ -19,7 +19,7 @@
 // Unstopped harm / yr = Σ over every site's believed act table of per-year rows' Unstopped × their expected severity
 // (floor + span · Able to · autonomy · affordance, the incident severity rule's mean; escapes severity 5; misuse
 // MISUSE.floor + span · Able to). Per-item rows and the composite row are left out (the composite row is the headline).
-import { ACTS, CONTROL, type ActId } from '../../../data/v2/danger';
+import { ACTS, CONTROL, THETA_PRIOR, type ActId } from '../../../data/v2/danger';
 import { internalFleets } from '../departments/agents';
 import { bestMeasuredVersion } from '../models/labs';
 import type { GameStateV2, ModelVersion } from '../types';
@@ -30,8 +30,6 @@ import { BELIEF, type SafetyView } from './safetyView';
 import { misalignmentEstimate, misalignmentSd } from './traits';
 import { alignOf } from './align';
 
-/** The published centre of what the world tolerates and the sampled range (data/world.ts: 0.40; U(0.30, 0.50)). */
-export const THETA_PRIOR = { centre: 0.4, lo: 0.3, hi: 0.5 };
 const Z90 = 1.64;
 const GRID = 81;
 /** BELIEF with no footholds at all (the Risk lever "ignore footholds"; built on use: BELIEF sits in an import cycle). */
