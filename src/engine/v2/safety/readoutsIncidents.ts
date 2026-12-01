@@ -97,14 +97,6 @@ export function incidentView(s: GameStateV2, pickId?: string): IncidentView {
   };
 }
 
-/** The model a roll back returns to: the model's checkpoint (its parent), if the lab still holds it. Home: SAFETY ›
- *  Incidents & cases, Roll back response · L1. Basis: F. Undefined when there is no checkpoint to return to. */
-export function rollbackTarget(s: GameStateV2, versionId: string): { id: string; name: string } | undefined {
-  const v = versionById(s, versionId);
-  const p = versionById(s, v?.parentVersionId);
-  return p && p.status !== 'retired' ? { id: p.id, name: p.name } : undefined;
-}
-
 /** One deep look as SAFETY's looks list shows it (SPEC-LEVERS §4.5): model, why (its triggers in words), progress,
  *  engineers today, days left at today's pace (undefined while it waits for engineers), and the result once concluded.
  *  Basis: F (state the safety step wrote). */

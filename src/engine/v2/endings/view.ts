@@ -1,13 +1,13 @@
 // End-screen view (§5.4): one pure selector, endingView, returning everything the end screen shows, display-ready.
 // It is the ONE selector that reads hidden truth for the UI (the end screen is exempt from lint-hidden, which scans
 // src/ui/v2 outside end/; this file is engine-side, so the exemption is by contract: only src/ui/v2/end may call it).
-// Hidden reads: s.hidden (links.k, doomThreshold + toleranceNoise via lossThreshold, agendaEfficacy), true
+// Hidden reads: s.hidden (links.k, organismRealism, methodScale, doomThreshold + toleranceNoise via lossThreshold), true
 // traits (misOf, resolveAsi), footholds (the stored end check via resolveAsi), base blind spots. No mutation.
 import { CLOSER, OPENER, POWER_LINE, PROJECTED, PROJECTED_POWER, WORLD_LINE, type AftermathSlots } from '../../../data/v2/aftermath';
-import { AGENDAS, AGENDA_BY_ID } from '../../../data/v2/agendas';
 import { AI2027_COMPUTE_TABLE } from '../../../data/v2/calibration';
-import { CONTROL } from '../../../data/v2/danger';
-import { BLIND_SPOT_BY_ID } from '../../../data/v2/blindSpots';
+import { CONTROL, THETA_PRIOR } from '../../../data/v2/danger';
+import { BLIND_SPOTS } from '../../../data/v2/blindSpots';
+import { TECHNIQUE_BY_ID } from '../../../data/v2/techniques';
 import { MILESTONES } from '../../../data/world';
 import { clamp } from '../../rng';
 import { labOf } from '../actors/rivals';
@@ -15,7 +15,11 @@ import { publicOf } from '../npc/public';
 import { dateOf, dayOfDate, decimalYear, fmtDate } from '../core/time';
 import { lagDays, lagDaysOrLevel, MILESTONE_NAMES } from '../models/capability';
 import { bestPlayerVersion, publicG } from '../models/labs';
-import { posteriorBand } from '../safety/agendas';
+import { lossThreshold } from '../safety/control';
+import { ownedMethods, methodQRange } from '../safety/methods';
+import { measuredOom } from '../core/oversight';
+import { realismRange } from '../safety/realism';
+import { worldKRange } from '../safety/worldK';
 import { misalignmentBand } from '../safety/traits';
 import { CONTROL_DOMAINS } from '../worldfx/control';
 import type { ControlDomainId, EndingId, GameStateV2, LabId, PowerOutcome } from '../types';
@@ -92,7 +96,23 @@ export interface HiddenLab {
   /** The truth lies outside your range. */
   outside: boolean;
 }
-export interface AgendaTruth { id: string; name: string; lo: number; hi: number; truth: number; outside: boolean }
+/** What you believed (lo..hi) against the truth, one quantity. */
+export interface TruthBand { lo: number; hi: number; truth: number; outside: boolean }
+/** One blind spot on one model line: present or not, found on the line or not, named by your lab or not. */
+export interface LineSpot { id: string; name: string; present: boolean; found: boolean; named: boolean }
+/** "This world": the hidden facts the safety rework asks you to learn. */
+export interface WorldTruth {
+  /** Link factor k: how far training spreads bad tendencies (×1 = as published). n = models learned from. */
+  k: TruthBand & { n: number };
+  /** r: how much of the recall on planted cases carries over to real cases. */
+  realism: TruthBand;
+  /** Strength at scale of each method you adopted (×1 = as tested). */
+  methods: (TruthBand & { id: string; name: string })[];
+  /** The loss tolerance θ: the published range against this world's value. */
+  theta: TruthBand;
+  /** Blind spots per model line. */
+  lines: { line: string; spots: LineSpot[] }[];
+}
 
 export interface EndingView {
   id: EndingId; title: string; text: string;
@@ -142,11 +162,7 @@ export interface EndingView {
   hidden: {
     why?: WhyView;
     labs: HiddenLab[];
-    difficulty: { mult: number; word: string };
-    /** Agendas you funded at some point (see agendaRule). */
-    agendas: AgendaTruth[];
-    agendaRule: string;
-    failureModes: { count: number; names: string[] };
+    world: WorldTruth;
   };
 }
 
@@ -258,6 +274,33 @@ function nearLineOf(near: { ref: LabRef; lag: number }[]): string {
 }
 
 // ───────────────────────────── the selector ─────────────────────────────
+
+/** "This world" (DL8): your learned ranges against the truth, and the blind spots per model line. End screen only. */
+function worldTruth(s: GameStateV2, best: ReturnType<typeof bestPlayerVersion>): WorldTruth {
+  /** `slack`: half a grid step, for a range read off a grid (r̂'s). */
+  const band = (lo: number, hi: number, truth: number, slack = 1e-9): TruthBand => ({ lo: r3(lo), hi: r3(hi), truth: r3(truth), outside: truth < lo - slack || truth > hi + slack });
+  const kr = worldKRange(s), rr = realismRange(s);
+  const oom = best ? measuredOom(s, best) : undefined;
+  const methods = ownedMethods(s).map((id) => {
+    const q = methodQRange(s, id, oom);
+    return { id, name: TECHNIQUE_BY_ID[id]?.name ?? id, ...band(q.lo, q.hi, s.hidden.methodScale[id] ?? 1) };
+  });
+  const sampled = s.setup.alignment === 'sampled';
+  const named = new Set(s.player.safety.namedBlindSpots);
+  const lines = new Map<string, { line: string; spots: LineSpot[] }>();
+  for (const b of s.player.models.bases) {
+    if (lines.has(b.lineage)) continue;
+    const found = s.player.safety.found[b.lineage] ?? [];
+    lines.set(b.lineage, { line: b.name, spots: BLIND_SPOTS.map((d) => ({ id: d.id, name: d.name, present: b.blindSpots.includes(d.id), found: found.includes(d.id), named: named.has(d.id) })) });
+  }
+  return {
+    k: { ...band(kr.lo, kr.hi, fin(s.hidden.links.k, 1)), n: kr.n },
+    realism: band(rr.lo, rr.hi, fin(s.hidden.organismRealism, 1), 0.026),
+    methods,
+    theta: sampled ? band(THETA_PRIOR.lo, THETA_PRIOR.hi, lossThreshold(s)) : band(THETA_PRIOR.centre, THETA_PRIOR.centre, lossThreshold(s)),
+    lines: [...lines.values()],
+  };
+}
 
 /** Everything the end screen shows. Returns null when the game has not ended. Pure. */
 export function endingView(s: GameStateV2): EndingView | null {
@@ -488,18 +531,7 @@ export function endingView(s: GameStateV2): EndingView | null {
     const hi = r3(clamp(band[1], 0, 1));
     return { id: l.id, name: l.name, kind: l.kind, status: l.status, truth, lo, hi, outside: l.id === 'player' && (truth < lo || truth > hi) };
   });
-  const dm = fin(s.hidden.links.k, 1); // DL3: a minimal read of the link factor k until DL8 rebuilds "This world"
-  const difficulty = { mult: r3(dm), word: dm < 0.8 ? 'much easier than average' : dm < 0.95 ? 'easier than average' : dm <= 1.05 ? 'about average' : dm < 1.5 ? 'harder than average' : 'much harder than average' };
-  const agendas: AgendaTruth[] = AGENDAS.filter((a) => {
-    const st = s.player.safety.agendas[a.id];
-    if (!st) return false;
-    return st.status === 'active' || st.deadEndTM > 0 || st.posterior.a !== a.prior[0] || st.posterior.b !== a.prior[1] || s.player.safety.results.some((r) => r.programme === a.id);
-  }).map((a) => {
-    const b = posteriorBand(s.player.safety.agendas[a.id]);
-    const truth = r3(clamp(fin(s.hidden.agendaEfficacy[a.id]), 0, 1));
-    return { id: a.id, name: AGENDA_BY_ID[a.id].name, lo: r3(b.lo), hi: r3(b.hi), truth, outside: truth < b.lo || truth > b.hi };
-  });
-  const present = [...new Set(s.player.models.bases.flatMap((b) => b.blindSpots))];
+  const world = worldTruth(s, best);
 
   return {
     id: e.id, title: e.title, text: e.text, day, date: fmtDate(dateOf(s, day)),
@@ -517,9 +549,7 @@ export function endingView(s: GameStateV2): EndingView | null {
     scores, race,
     hidden: {
       ...(why ? { why } : {}),
-      labs: hiddenLabs, difficulty, agendas,
-      agendaRule: 'Agendas with a team on them now, or whose results moved your estimate from its prior, or that hit a dead end.',
-      failureModes: { count: present.length, names: present.map((u) => BLIND_SPOT_BY_ID[u]?.name ?? u) },
+      labs: hiddenLabs, world,
     },
   };
 }

@@ -178,8 +178,15 @@ export function requiredSafeguards(s: GameStateV2, d: Deployment): Set<Framework
   return out;
 }
 
-/** Frontier training is held by the framework today (the stored holds, refreshed by safety's daily step and read by runs the next day). */
-export const trainingHeld = (s: GameStateV2) => (s.player.safety.framework?.holds ?? []).some((h) => h.target === 'training');
+/** Frontier training is held today: by a framework hold (the stored holds, refreshed by safety's daily step and read by runs the next day)
+ *  or by the player's standing pause (L9). */
+export const trainingHeld = (s: GameStateV2) => !!s.player.safety.framework?.playerPause || (s.player.safety.framework?.holds ?? []).some((h) => h.target === 'training');
+
+/** Switch the player's pause of frontier training; running base and post runs pause now, and resume (models/runs.ts) once nothing holds training. */
+export function setTrainingPause(s: GameStateV2, on: boolean): void {
+  frameworkOf(s).playerPause = on;
+  if (on) for (const r of s.player.models.runs) if (r.status === 'running' && (r.kind === 'base' || r.kind === 'post')) r.status = 'paused';
+}
 
 const holdKey = (h: Pick<FrameworkHold, 'ruleId' | 'versionId' | 'target' | 'depId'>) => `${h.ruleId}|${h.versionId}|${h.target}|${h.depId ?? ''}`;
 

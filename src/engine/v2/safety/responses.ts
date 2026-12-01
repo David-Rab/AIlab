@@ -4,7 +4,6 @@
 // trait in the model → a method for later runs, roll back, restrict, safeguards; misuse → product-side restriction; a located foothold → remove it; unknown → contain. Disclosure
 // is a separate policy (legal minimum by default, OD-8) with a per-incident override; fixing never closes it.
 import { LOCKDOWN_SLOWDOWN, addSafeguard, controlOn, isRestricted, labControlSetting, lockdownOnDep, removeSafeguard, setControl, setStaffControl, staffControlOn } from '../core/safeguards';
-import { productWatcher, setProductWatcher, setStaffWatcher, staffWatcher } from '../core/restraint';
 import { CRITICAL_TRAITS } from '../../../data/v2/traits';
 import type { DisclosurePolicy, GameStateV2, Incident, ModelVersion, ResponseKind, RLFamily, SystemCtx, TechniqueId, TraitId } from '../types';
 import { exploitFloor, queueSuiteWork, suiteExploitMap } from '../models/suites';
@@ -30,7 +29,6 @@ export const RESPONSE_INFO: Record<ResponseKind, { title: string; note: string }
   removeControl: { title: 'Remove control protocol', note: 'Ends the control protocol: the slowdown stops, and so do blocking and deferral.' },
   addLockdown: { title: 'Add comms lockdown', note: `Locks the AI staff's shared memory, so copies of one model cover for each other half as much. Slows AI staff work by ${Math.round(LOCKDOWN_SLOWDOWN * 100)}%.` },
   removeLockdown: { title: 'Remove comms lockdown', note: 'Ends the comms lockdown: the slowdown stops and copies can cover for each other fully.' },
-  rollback: { title: 'Roll back', note: 'Return to the earlier checkpoint; lose the newer model.' },
   removeFoothold: { title: 'Remove foothold', note: 'Clears a located foothold. Safety engineers are busy while it runs and AI staff are offline for the downtime.' },
 };
 
@@ -93,7 +91,7 @@ export function believedCause(s: GameStateV2, v: ModelVersion, inc?: Incident, t
  *  they stay available on the safeguards themselves. */
 export const CAUSE_RESPONSES: Record<BelievedCause, ResponseKind[]> = {
   signal: ['patchSignal'],
-  trait: ['addMethod', 'rollback', 'restrictContext', 'addControl', 'addLockdown'],
+  trait: ['addMethod', 'restrictContext', 'addControl', 'addLockdown'],
   misuse: ['restrictContext'],
   foothold: ['removeFoothold', 'restrictContext', 'addControl', 'addLockdown'],
   unknown: ['restrictContext', 'addControl'],
@@ -148,11 +146,6 @@ function switchControl(s: GameStateV2, v: ModelVersion, on: boolean): string | u
   for (const d of deps) setControl(s, d, on, labControlSetting(s));
   if (staff) setStaffControl(s, on ? labControlSetting(s) : 'off');
   return undefined;
-}
-/** A rolled-back model's watcher seats (AI staff jobs and products) pass to its checkpoint. */
-function repointWatchers(s: GameStateV2, from: string, to: string) {
-  for (const u of AGENT_USES) if (staffWatcher(s, u) === from) setStaffWatcher(s, u, to);
-  for (const d of s.player.deployments) if (productWatcher(d) === from) setProductWatcher(d, to);
 }
 
 export interface ResponseOpts { trait?: TraitId; techniqueId?: string; /** removeFoothold: the located foothold. */ footholdId?: string; /** patchSignal (SR-16): the RL family to fix. */ family?: RLFamily }
@@ -222,16 +215,6 @@ export function applyResponse(s: GameStateV2, ctx: SystemCtx, kind: ResponseKind
       const deps = s.player.deployments.filter((d) => d.versionId === v.id && lockdownOnDep(s, d));
       if (!deps.length) return 'No comms lockdown on this model';
       for (const d of deps) removeSafeguard(s, d, 'lockdown');
-      break;
-    }
-    case 'rollback': {
-      const parent = versionById(s, v.parentVersionId);
-      if (!parent || parent.status === 'retired') return 'No checkpoint to roll back to';
-      for (const d of s.player.deployments) if (d.versionId === v.id) d.versionId = parent.id;
-      for (const a of Object.values(s.player.agents)) if (a.versionId === v.id) a.versionId = parent.id;
-      repointWatchers(s, v.id, parent.id);
-      if (s.player.models.stream?.versionId === v.id) delete s.player.models.stream;
-      v.status = 'rolledBack';
       break;
     }
   }

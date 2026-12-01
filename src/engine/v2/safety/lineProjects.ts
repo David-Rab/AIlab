@@ -178,8 +178,21 @@ export const resetSafAllocation = (s: GameStateV2) => {
   allocMemo.delete(s);
   resetSafetyLabour(s); // the safety agents' labour reads the same inputs (teams, Trusted to AI, the package)
 };
-export function safAllocation(s: GameStateV2, extra?: string): SafAlloc {
-  if (extra === undefined) {
+/** Hand the safety line's compute to the needs that ask, in the list's order; what is left. */
+function fillCompute(compute: Record<SafReNeed, SafCompute>, order: readonly SafReNeed[], line: number): number {
+  let left = line;
+  for (const k of order) {
+    const c = compute[k];
+    if (!c || c.ask <= 0) continue;
+    c.got = Math.min(left, c.ask);
+    left -= c.got;
+  }
+  return left;
+}
+/** `extraLooks`: deep looks a preview adds to the queue (not memoised). */
+export function safAllocation(s: GameStateV2, extra?: string, extraLooks = 0): SafAlloc {
+  const memo = extra === undefined && extraLooks === 0;
+  if (memo) {
     const hit = allocMemo.get(s);
     if (hit && hit.day === s.time.day) return hit.a;
   }
@@ -207,7 +220,7 @@ export function safAllocation(s: GameStateV2, extra?: string): SafAlloc {
   // SR-21: one needs list; human review (SR-13b's pre-commit) and eval suites (the capability engineers' 'evals' need)
   // are needs in it; eval staff are safety engineers (heads = team-equivalents × RE_UNIT_HEADS).
   const demand: Record<SafReNeed, number> = {
-    review: safeguardFte(s), spotCheck: spotCheckFte(s), cases: openLookCount(s) * DEEP_LOOK.engineers, validation: validationDemand(s), evals: evalReDemand(s, mSaf) * RE_UNIT_HEADS,
+    review: safeguardFte(s), spotCheck: spotCheckFte(s), cases: (openLookCount(s) + extraLooks) * DEEP_LOOK.engineers, validation: validationDemand(s), evals: evalReDemand(s, mSaf) * RE_UNIT_HEADS,
     removal: removalFte(s), safExp: askSum / mSaf, // people: the base needs (effective) / m_SAF_EXP
   };
   const order = s.player.research.safRe ?? DEFAULT_SAF_RE_ALLOC;
@@ -234,16 +247,9 @@ export function safAllocation(s: GameStateV2, extra?: string): SafAlloc {
   // engineers they got) ask fixed amounts, filled in the list's order; the rest goes to validation and line experiments.
   const line = safetyLineH100e(s);
   const compute = Object.fromEntries(SAF_RE_NEEDS.map((k) => [k, { ask: 0, got: 0 }])) as Record<SafReNeed, SafCompute>;
-  compute.cases.ask = line * DEEP_LOOK.compute * openLookCount(s);
+  compute.cases.ask = line * DEEP_LOOK.compute * (openLookCount(s) + extraLooks);
   compute.evals.ask = evalH100eAsk(s, mSaf, got.evals / RE_UNIT_HEADS);
-  let cLeft = line;
-  for (const k of order.order) {
-    const c = compute[k];
-    if (!c || c.ask <= 0) continue;
-    c.got = Math.min(cLeft, c.ask);
-    cLeft -= c.got;
-  }
-  const pool = Math.max(0, cLeft);
+  const pool = Math.max(0, fillCompute(compute, order.order, line));
   const flopPerH = PHI_FLOP_PER_H100E_DAY * Math.pow(10, trainNow(s));
   const flop = new Map<string, number>();
   const share: Partial<Record<AgendaId, number>> = {};
@@ -275,7 +281,7 @@ export function safAllocation(s: GameStateV2, extra?: string): SafAlloc {
     compute, line, computeIdle: Math.max(0, line - cUsed),
     re, flop, pool, share,
   };
-  if (extra === undefined) allocMemo.set(s, { day: s.time.day, a });
+  if (memo) allocMemo.set(s, { day: s.time.day, a });
   return a;
 }
 

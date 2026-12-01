@@ -1148,6 +1148,8 @@ export interface SafetyFramework {
   rules: FrameworkRule[];
   overrides: FrameworkOverride[];
   holds: FrameworkHold[];
+  /** L9: the player's standing pause of frontier training (base and post runs; research and small runs go on). Read with the holds. */
+  playerPause: boolean;
 }
 
 export interface SafetyDept {
@@ -1189,8 +1191,13 @@ export interface SafetyDept {
   incidents: Incident[];
   /** Blind spots the lab knows exist (named; cards visible). */
   namedBlindSpots: BlindSpotId[];
-  /** Blind spots found on a model line (key: base lineage; SPEC-DIALS §2.2). Filled by discoveries (DL5 rebuilds them). */
+  /** Blind spots found on a model line (key: base lineage; SPEC-DIALS §2.2): by a deep look, or a side find on a present spot. */
   found: Record<string, BlindSpotId[]>;
+  /** Named blind spots not found on a line: the lab's odds q that the line has it (key: base lineage; absent = the spot's odds).
+   *  A deep look that could have found it and did not lowers q (blindSpots.ts); beliefs carry q as a risk (C3). */
+  checked: Record<string, Partial<Record<BlindSpotId, number>>>;
+  /** Found blind spots the tell decision can disclose (SPEC-DIALS L-2; the policy and disclosing are L10's). */
+  disclosable: DisclosableItem[];
   /** SR-19: the lab's Safety framework (its own rules: capability thresholds on measured levels, required safeguards and
    *  evidence, holds, overrides; safety/framework.ts). Replaces the eval gate. */
   framework: SafetyFramework;
@@ -1234,6 +1241,8 @@ export interface DisagreementSide { kind: string; family: ToolFamily; reading: n
 export type LookWhy = 'framework' | 'now' | 'foothold' | 'incident' | 'surprise' | 'disagreement' | 'heavy';
 /** One trigger of a deep look: the model, the traits to read, the depth it asks (d: 30·d engineer-days) and why;
  *  `severity` for incidents, `ref` the record that fired it (incident, foothold). */
+/** A found blind spot as an item to disclose (SPEC-DIALS L-2). `line` = the base lineage it was found on. */
+export interface DisclosableItem { id: string; kind: 'blindSpot'; spot: BlindSpotId; line: string; versionId: string; day: Day }
 export interface LookTrigger { day: Day; why: LookWhy; versionId: string; traits: TraitId[]; depth: number; severity?: number; ref?: string }
 /** A deep look (SPEC-LEVERS §4.2, SPEC-HARM §2.8 job shape {model, traits, depth}): it asks the safety engineers and
  *  compute of one look in the needs order and reads the model with every owned instrument when its work is done. */
@@ -1495,7 +1504,7 @@ export interface Incident {
 }
 
 /** SR-18: incident responses (cause-aware, safety/responses.ts responseOptions). Disclosure is a separate policy. */
-export type ResponseKind = 'patchSignal' | 'addMethod' | 'restrictContext' | 'liftRestriction' | 'addControl' | 'removeControl' | 'addLockdown' | 'removeLockdown' | 'rollback' | 'removeFoothold';
+export type ResponseKind = 'patchSignal' | 'addMethod' | 'restrictContext' | 'liftRestriction' | 'addControl' | 'removeControl' | 'addLockdown' | 'removeLockdown' | 'removeFoothold';
 /** SR-18: disclosure policy (OD-8 default 'legal': report what SB 53 / RAISE require, on time). */
 export type DisclosurePolicy = 'legal' | 'full' | 'none';
 
@@ -2607,8 +2616,6 @@ export interface MacroState { gdp: number; g: number }
 export interface PublicKnowledge {
   /** Ids of the lab's published results (ResultRecord.id). */
   publishedResults: string[];
-  /** Blind spots the world has been told about (a published discovery). */
-  namedBlindSpots: BlindSpotId[];
   /** Best open-weights model's general effective compute G (OOM; model v3 F3: was its pm). */
   openWeightsG: number;
 }

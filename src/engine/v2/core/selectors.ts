@@ -48,8 +48,8 @@ export { plannedSightLimit, sightGrid, sightLimit } from '../safety/sightLimit';
 export { knownLeads, leadDays, riskLevers, riskSources, RISK_LEVERS } from '../actors/intel';
 export type { Lead } from '../actors/intel';
 export { raiseCeiling } from '../finance/equity';
-// WS2 safety-panel selectors (beliefs, posteriors, incidents as the player sees them). `safetyTruth` is END SCREEN ONLY.
-export { lineRows, resultRows, riskFamilies, safetyTruth, safetyView, validationPanel } from '../safety/view';
+// WS2 safety-panel selectors (beliefs, posteriors, incidents as the player sees them).
+export { lineRows, resultRows, riskFamilies, safetyView, validationPanel } from '../safety/view';
 export type { LineRow, ResultRow, ResultType } from '../safety/view';
 export { footholdView } from '../safety/footholdDetection';
 export { controlView } from '../safety/control';

@@ -18,7 +18,7 @@ import type { Deployment, GameStateV2 } from '../types';
 import { lawsInForce } from '../../../data/v2/laws';
 
 export interface SpeedLimitLine {
-  id: 'speed.pause' | 'speed.diffusion';
+  id: 'speed.diffusion';
   /** Multiplier on research speed (or know-how rate) it applies today; 1 = not binding. */
   mult: number;
   /** Short reading for the line. */
@@ -34,8 +34,6 @@ export interface SpeedLimitLine {
 export function labSpeedLimits(s: GameStateV2): SpeedLimitLine[] {
   const out: SpeedLimitLine[] = [];
   const p = s.player;
-  // Pause of frontier experiments.
-  if (s.flags.paused) out.push({ id: 'speed.pause', mult: 0, binding: true, text: 'no experiment FLOP for capability projects while paused (ideation goes on)' });
   // Knowledge diffusion (RD-X04 rule A, F1): the diffused know-how in effect rising toward the best public know-how.
   {
     const dif = diffusionPerDay(s);

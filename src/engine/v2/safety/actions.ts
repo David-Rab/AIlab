@@ -2,14 +2,12 @@
 // Every preview shows costs, gains and exposure computed from VISIBLE inputs (posteriors, beliefs, FTE, compute);
 // none reads truth; each shows what apply() does (§2.7, lint-tradeoffs).
 import { CONTROL_SETTINGS, LOCKDOWN_COLLUSION_MULT, LOCKDOWN_SLOWDOWN, addSafeguard, cannotAdd, controlComputeShare, controlOn, isRestricted, labControlSetting, lockdownOnDep } from '../core/safeguards';
-import { AGENT_USES } from '../../../data/v2/agents';
-import { staffWatcher } from '../core/restraint';
 import { controlSettingPreviews } from './readoutsSafeguards';
 import { TECHNIQUE_BY_ID } from '../../../data/v2/techniques';
 import { PRODUCT_DEFS } from '../../../data/v2/features';
 import { TRAIT_BY_ID, TRAIT_IDS } from '../../../data/v2/traits';
 import { evalDaysFor } from '../models/evals';
-import { internalVersion, measuredLOf } from '../models/labs';
+import { internalVersion } from '../models/labs';
 import type { ActionDef, AgendaId, ControlSetting, CostLine, GameStateV2, ResponseKind, RLFamily, TraitId } from '../types';
 import { RL_FAMILY_IDS } from '../../../data/v2/runDesign';
 import { clamp01, versionById } from './common';
@@ -27,7 +25,8 @@ import { L, moraleSafety, pv } from '../actors/fx';
 import { frameworkPublished, hasCommitment, signCommitment } from '../actors/commitments';
 import { simpleAction } from '../core/actionDef';
 import type { DisclosurePolicy, FrameworkEvidence, FrameworkSafeguard, SafetyFramework } from '../types';
-import { editRule, frameworkOf, overrideConsequences, overrideRefusal, overrideRule, refreshFramework } from './framework';
+import { editRule, frameworkOf, overrideConsequences, overrideRefusal, overrideRule, refreshFramework, setTrainingPause, trainingHeld } from './framework';
+import { stopPreview, stopUsingModel } from './stopModel';
 import { PACKAGE_LABEL, applyPackage, packageBlock } from './packages';
 import { previewPackage } from '../core/packageView';
 import { FRAMEWORK_BELIEF_SLACK, FRAMEWORK_LEVEL_SLACK } from '../../../data/v2/framework';
@@ -42,7 +41,7 @@ import { instrumentName, instruments, ownedInstrument } from './instruments';
 import { believedSpotCatch, spotCheckChosen, spotCheckFte } from './workPackage';
 import { safetyAgentVersion } from './agents';
 import { SUITE_ACTIONS, suiteWorkBlock } from '../models/suites';
-import { alignOf, alignOfMaybe } from './align';
+import { LOOK_NOW } from './lookNow';
 
 type P = Record<string, number | string | boolean>;
 type Preview = { costs: CostLine[]; gains: CostLine[]; exposure: CostLine[] };
@@ -54,7 +53,6 @@ const isTrait = (x: string | undefined): x is TraitId => !!x && (TRAIT_IDS as st
 
 const RESPONSE_KINDS = Object.keys(RESPONSE_INFO) as ResponseKind[];
 
-const f2 = (x: number) => x.toFixed(2);
 const fmtActs = (x: number) => (x >= 10 ? x.toFixed(0) : x >= 1 ? x.toFixed(1) : x.toFixed(2));
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 /** SR-16: the RL family named in an action's params (environment fix), if any. */
@@ -79,7 +77,6 @@ function respondPreview(s: GameStateV2, kind: ResponseKind, versionId: string | 
   const v = versionById(s, versionId) ?? internalVersion(s);
   const inc = incidentId ? s.player.safety.incidents.find((i) => i.id === incidentId) : undefined;
   const trait = v ? responseTrait(s, v, inc, o.trait) : 'SCHEME';
-  const est = alignOfMaybe(s, v?.id)?.beliefs[trait]?.est ?? 0;
   const none = (why: string): Preview => ({ costs: [{ currency: 'progress', amount: 0, target: why }], gains: [], exposure: [] });
   // SR-18: only the believed cause's responses apply (applyResponse refuses the others); safeguard off-switches always.
   if (v && !UNDO_RESPONSES.includes(kind)) {
@@ -173,25 +170,6 @@ function respondPreview(s: GameStateV2, kind: ResponseKind, versionId: string | 
       const slow: CostLine = { currency: 'progress', amount: add ? -Math.round(LOCKDOWN_SLOWDOWN * 100) : Math.round(LOCKDOWN_SLOWDOWN * 100), unit: '%', target: add ? 'of AI staff work (comms lockdown slowdown)' : 'of AI staff work back (lockdown slowdown ends)' };
       const coll: CostLine = { currency: 'security', amount: add ? 1 - LOCKDOWN_COLLUSION_MULT : -(1 - LOCKDOWN_COLLUSION_MULT), target: add ? `same-lineage collusion penalty ×${LOCKDOWN_COLLUSION_MULT}` : 'same-lineage collusion penalty back to full' };
       return add ? { costs: [slow], gains: [coll], exposure: [] } : { costs: [coll], gains: [slow], exposure: [] };
-    }
-    case 'rollback': {
-      // Apply: every deployment and agent lane (and monitor) on the model moves to its checkpoint; the model is shelved.
-      if (!v) return none('no model');
-      const parent = versionById(s, v.parentVersionId);
-      if (!parent || parent.status === 'retired') return none('no checkpoint to roll back to');
-      const nd = s.player.deployments.filter((d) => d.versionId === v.id).length;
-      const na = AGENT_USES.filter((u) => s.player.agents[u].versionId === v.id || staffWatcher(s, u) === v.id).length;
-      const Lv = measuredLOf(s, v).L;
-      const Lp = measuredLOf(s, parent).L;
-      const pEst = alignOf(s, parent.id).beliefs[trait]?.est ?? 0;
-      const stream = s.player.models.stream?.versionId === v.id ? '; its training stream stops' : '';
-      const where = `${plural(nd, 'deployment')} and ${plural(na, 'agent lane')} move to ${parent.name}; ${v.name} is shelved${stream}`;
-      const traitLine: CostLine = { currency: 'alignment', amount: est - pEst, unit: trait, target: `believed ${f2(est)} (${v.name}) → ${f2(pEst)} (${parent.name})` };
-      return {
-        costs: [{ currency: 'progress', amount: -(Lv - Lp), target: `measured level ${Lv.toFixed(1)} → ${Lp.toFixed(1)}: ${where}` }],
-        gains: est >= pEst ? [traitLine] : [],
-        exposure: est < pEst ? [{ ...traitLine, probability: 1 }] : [],
-      };
     }
   }
 }
@@ -344,6 +322,35 @@ const fwDepthParam = (p: P, s: GameStateV2): SafetyFramework['evalDepth'] => {
   return d && FW_DEPTHS.includes(d) ? d : frameworkOf(s).evalDepth;
 };
 const fwExternalParam = (p: P, s: GameStateV2): boolean => (typeof p.external === 'boolean' ? p.external : frameworkOf(s).externalReview);
+
+/** L9: the standing pause of frontier training (Hold or stop). A switch: base and post runs pause, research and small runs go on. */
+const PAUSE_TRAINING: ActionDef = {
+  id: 'safety.pauseTraining', verb: 'policy', system: 'safety', sphere: 'safety', owner: 'WS2', title: 'Pause frontier training',
+  available: () => true,
+  preview(s, p) {
+    const on = p.on !== false;
+    const frontier = s.player.models.runs.filter((r) => (r.kind === 'base' || r.kind === 'post') && r.status === (on ? 'running' : 'paused'));
+    const line = (r: (typeof frontier)[number]): CostLine => ({ currency: 'leadDays', amount: on ? -7 : 0, target: on ? `${r.name}: its finish moves back a week for every week paused; its training compute idles (lent as your policy says)` : `${r.name} resumes` });
+    const held = trainingHeld(s) && !frameworkOf(s).playerPause;
+    if (!on) return { costs: [], gains: frontier.map(line), exposure: held ? [{ currency: 'progress', amount: 0, target: 'a framework hold on frontier training still applies', probability: 1 }] : [] };
+    if (!frontier.length) return { costs: [{ currency: 'leadDays', amount: 0, target: 'no base or post run is training; new ones cannot start while paused' }], gains: [], exposure: [] };
+    return { costs: frontier.map(line), gains: [], exposure: [] };
+  },
+  apply(s, ctx, p) {
+    const on = p.on !== false;
+    if (frameworkOf(s).playerPause === on) return on ? 'Frontier training is already paused' : 'Frontier training is not paused by you';
+    setTrainingPause(s, on);
+    ctx.log('company', on ? 'Frontier training paused.' : 'Frontier training resumes.', 1);
+  },
+};
+
+/** L9: stop using a model (Hold or stop): rollback moved from the response menu. */
+const STOP_MODEL: ActionDef = {
+  id: 'safety.stopModel', verb: 'policy', system: 'safety', sphere: 'safety', owner: 'WS2', title: 'Stop using a model',
+  available: (s) => s.player.models.versions.length > 0 || 'No models',
+  preview: (s, p) => stopPreview(s, str(p, 'versionId') ?? ''),
+  apply: (s, ctx, p) => stopUsingModel(s, ctx, str(p, 'versionId') ?? ''),
+};
 
 const FRAMEWORK_EVALS: ActionDef = {
   id: 'safety.frameworkEvals', verb: 'policy', system: 'safety', sphere: 'safety', owner: 'WS2', title: 'Framework: release evals',
@@ -686,6 +693,6 @@ const WHISTLEBLOWER_CHANNEL: ActionDef = simpleAction({
   },
 });
 
-export const SAFETY_ACTIONS: ActionDef[] = [RESPOND, DISCLOSE, DISCLOSURE_POLICY, PUBLISH, POLICY, PLEDGE, FRAMEWORK_EVALS, FRAMEWORK_RULE, FRAMEWORK_OVERRIDE, SAFEGUARD_PACKAGE, CONTROL_SETTING, VALIDATE, VALIDATION_POLICY, METHOD_POLICY, SPOT_CHECK, PREDEPLOY_TESTING, PUBLISH_FRAMEWORK, WHISTLEBLOWER_CHANNEL];
+export const SAFETY_ACTIONS: ActionDef[] = [LOOK_NOW, RESPOND, DISCLOSE, DISCLOSURE_POLICY, PUBLISH, POLICY, PLEDGE, PAUSE_TRAINING, STOP_MODEL, FRAMEWORK_EVALS, FRAMEWORK_RULE, FRAMEWORK_OVERRIDE, SAFEGUARD_PACKAGE, CONTROL_SETTING, VALIDATE, VALIDATION_POLICY, METHOD_POLICY, SPOT_CHECK, PREDEPLOY_TESTING, PUBLISH_FRAMEWORK, WHISTLEBLOWER_CHANNEL];
 
 

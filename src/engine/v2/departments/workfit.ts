@@ -320,15 +320,11 @@ function useLabour(s: GameStateV2, slot: LabourSlot): { v?: ModelVersion; h100e:
 
 /** RD-A07: the research modifiers as the physical thing each stands for; one helper read by both departments
  *  (capability: models/research.ts, safety: safety/lineProjects.ts, the lab readout: production/production.ts).
- *  - frontierExp: the share of its experiment FLOP a frontier project may use. A frontier pause (flags.paused) = 0 while it
- *    lasts (HOLD: a Safety framework training hold does not: it stops frontier training runs only, models/runs.ts): frontier projects are the capability department's ('cap'), whose tests
- *    run on the frontier experiment pool and scale toward the frontier run. Ideation (science teams) goes on; safety
- *    research-line projects (agenda-sized compute, far below frontier scale) keep their FLOP.
  *  - speed: the [D] multipliers with no physical counterpart modelled, on both departments' science and experiment
  *    rates. Siloing −5% per level [D: compartmentalisation friction; who cannot share experiments is not modelled];
  *    a custom-ASIC migration −15% [D: toolchain and kernel porting churn; the port itself is not modelled]; the world's
  *    research pace (R2.3, V3Cal.pace, fitted to the AIFM software rate per timeline). */
-export interface ResearchMods { speed: number; frontierExp: number }
+export interface ResearchMods { speed: number }
 export function researchMods(s: GameStateV2): ResearchMods {
   const p = s.player;
   const day = s.time.day;
@@ -337,12 +333,8 @@ export function researchMods(s: GameStateV2): ResearchMods {
   const pace = s.hidden.timeline.v3.pace ?? 1;
   if (pace !== 1) mods *= pace;
   if ((p.finance.ws3.asicMigrationUntil ?? -1) > day) mods *= 0.85;
-  const frontierExp = s.flags.paused ? 0 : 1;
-  return { speed: mods, frontierExp };
+  return { speed: mods };
 }
-/** Experiment FLOP a project of department `dept` may use out of `flop` (RD-A07: a frontier pause stops the
- *  capability department's). */
-export const expFlopAllowed = (s: GameStateV2, dept: 'cap' | 'saf', flop: number) => (dept === 'cap' ? flop * researchMods(s).frontierExp : flop);
 
 /** Human team-equivalents of a role in the lab. */
 export function humansOf(s: GameStateV2, slot: LabourSlot): number {
