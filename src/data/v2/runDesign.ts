@@ -115,8 +115,6 @@ export const DISTILL_TOKEN_SLOPE = 0.2;
 export const STUDENT_DEFAULT = 1 / 8;
 /** Continued pretraining: default FLOP as a share of the parent base's FLOP (research/12 §0.3: 0.2–0.5) [D]. */
 export const CONTINUE_SHARE = 0.3;
-/** Amplification cycle (IDA, P18): extra RL FLOP as a share of the base's pretraining FLOP [D: one standard budget]. */
-export const IDA_RL_SHARE = 0.15;
 
 /** Continual-learning stream: share of the training pool used continuously (§3.3.1) and its period (RD-T03, DD-05): every
  *  STREAM_PERIOD_DAYS the FLOP that share delivered is spent on a continued-pretraining increment and an RL refresh of

@@ -361,7 +361,6 @@ function ActionsDrawer({ s, v }: { s: GameStateV2; v: ModelVersion }) {
       <div className="act-group"><span className="tip-cap">Use</span>
         <ActBtn id="startStream" params={{ versionId: v.id }} label="Continual learning" />
         <ActBtn id="stopStream" label="Stop continual learning" />
-        <ActBtn id="idaCycle" params={{ versionId: v.id }} label="Amplify" />
       </div>
       <div className="act-group"><span className="tip-cap"><Term id="openRelease">Release</Term></span>
         <ActBtn id="releaseOpen" testId="releaseOpen" params={{ versionId: v.id }} label="Release open weights" block={og === true ? undefined : og} reason />

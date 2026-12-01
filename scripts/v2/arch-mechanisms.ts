@@ -400,7 +400,7 @@ export const MECHANISMS: Mechanism[] = [
     id: 'postDesign', label: 'Post-training sets the RL budget', cadence: 'on action',
     what: 'A post run\'s RL FLOP is a share of the base\'s FLOP, split over RL families; it embodies today\'s RL recipe, suites and alignment methods, even on an old base.',
     inputs: ['chPostDesign', 'bases', 'suites', 'stacks', 'chMethods', 'cash'], outputs: ['runs', 'cash'],
-    spec: 'design/MODEL-V3.md §4.1, §4.4', code: `${E}models/actions.ts:launchPost / idaCycle`,
+    spec: 'design/MODEL-V3.md §4.1, §4.4', code: `${E}models/actions.ts:launchPost`,
   },
   {
     id: 'derive', label: 'Distil or continue a model', cadence: 'on action',

@@ -8,7 +8,7 @@ import { LOCKDOWN_COLLUSION_MULT, lockdownOn } from './safeguards';
 import { EDGE_BY_ID, EDGES } from '../../../data/v2/edges';
 import { TRAIT_BY_ID, TRAIT_IDS, TRAIT_ORDER, TRAIT_START } from '../../../data/v2/traits';
 import { UMODES } from '../../../data/v2/umodes';
-import { IDA_RL_SHARE, REFERENCE_BASE, RL_BUDGET, RL_FAMILIES as RL_FAMILY_DEF, RL_FAMILY_IDS, RL_FAMILY_NEEDS } from '../../../data/v2/runDesign';
+import { REFERENCE_BASE, RL_BUDGET, RL_FAMILIES as RL_FAMILY_DEF, RL_FAMILY_IDS, RL_FAMILY_NEEDS } from '../../../data/v2/runDesign';
 import { rlWeights, type FamilyMap } from '../models/effective';
 import { suiteExploitMap, suiteFamilies, suiteS2, startSuites } from '../models/suites';
 import { bestPlayerVersion, CHINA_ID, internalVersion, PLAYER_ID } from '../models/labs';
@@ -480,11 +480,10 @@ export function runOmega(s: GameStateV2, run: Pick<TrainingRun, 'kind' | 'name' 
   const rho = runRho(s, run);
   return { growth: k * rlMovement(rho), safety: k };
 }
-/** ρ of a post/IDA run: its RL FLOP over its base's pretraining FLOP (the design's budget share when unknown). */
+/** ρ of a post run (either grader): its RL FLOP over its base's pretraining FLOP (the design's budget share when unknown). */
 export function runRho(s: GameStateV2, run: Pick<TrainingRun, 'kind' | 'name' | 'baseId' | 'flopNeeded' | 'grader'> & { post?: PostDesign }): number {
   const base = run.baseId ? s.player.models.bases.find((b) => b.id === run.baseId) : undefined;
   if (base && base.flop > 0 && run.flopNeeded > 0) return run.flopNeeded / base.flop;
-  if (run.grader === 'teacher') return IDA_RL_SHARE;
   return RL_BUDGET[run.post?.rlBudget ?? 'standard'];
 }
 
@@ -1499,15 +1498,16 @@ export function applyStreamDay(s: GameStateV2, v: ModelVersion): void {
   v.beliefs = predictBeliefs(s, v.beliefs, sgB, omDay, v.design, lineage, omDay, undefined, phB.lambda, undefined, false, env.memory, 'stream', PREDICT_SD_FLOOR * Math.sqrt(omDay / OMEGA_KIND.post), v, phB.h);
 }
 
-/** IDA cycle (P18): ω = 0.4 × (ρ/ρ_ref)^¼ on its extra RL (IDA_RL_SHARE), then misalignment compounds × 1.1 (§3.5.4
- *  run-type table). */
-export function applyIdaCycle(s: GameStateV2, v: ModelVersion, run?: Pick<TrainingRun, 'recipe'>): void {
+/** IDA cycle (P18): ω = 0.4 × (ρ/ρ_ref)^¼ on the run's RL (its own share of the base's FLOP, runRho), then misalignment
+ *  compounds × 1.1 (§3.5.4 run-type table). */
+export function applyIdaCycle(s: GameStateV2, v: ModelVersion, run: Pick<TrainingRun, 'kind' | 'name' | 'baseId' | 'flopNeeded' | 'grader' | 'recipe'>): void {
   const base = findBase(s, v.baseId);
-  const sg = postSignals(s, v.design, undefined, { rho: IDA_RL_SHARE, policy: policyOf(s, v) });
-  const env = playerEnv(s, v.traitsTrue, sg, OMEGA_KIND.ida * rlMovement(IDA_RL_SHARE), v.design, base?.lineage ?? 'L-unknown', v.uModes, v);
+  const rho = runRho(s, run);
+  const sg = postSignals(s, v.design, undefined, { rho, policy: policyOf(s, v) });
+  const env = playerEnv(s, v.traitsTrue, sg, OMEGA_KIND.ida * rlMovement(rho), v.design, base?.lineage ?? 'L-unknown', v.uModes, v);
   env.omegaSafety = OMEGA_KIND.ida;
   env.memory = runMemoryOn(s, run); // RD-B02: P07 as the IDA run froze it
-  const ih = postHack(s, v.design, undefined, { rho: IDA_RL_SHARE, policy: policyOf(s, v) });
+  const ih = postHack(s, v.design, undefined, { rho, policy: policyOf(s, v) });
   env.lh = ih.lambda; // E16
   env.hackTarget = hackTargetOf(s, ih.h); // SR-24b
   const x = stepTraits(v.traitsTrue, env);

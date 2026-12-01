@@ -16,7 +16,8 @@ import { PRE_GAME_G_PER_YEAR } from '../../src/data/v2/runDesign';
 import {
   REF_RL_PROFILE, continueGPre, distillGap, effectiveTokens, fData, fOver, flopOfDesign, rlCeiling, rlFamiliesAvailable, rlGains, rlWeights, trainFlop,
 } from '../../src/engine/v2/models/effective';
-import { planRun } from '../../src/engine/v2/models/runs';
+import { planRun, postRecipeNow } from '../../src/engine/v2/models/runs';
+import { suiteFidMap } from '../../src/engine/v2/models/suites';
 import { positionOf } from '../../src/data/v2/starts';
 import type { DomainId, GameStateV2, ModelVersion } from '../../src/engine/v2/types';
 import { check, finish } from './lib';
@@ -113,6 +114,32 @@ const postB = planRun(sB, { kind: 'post', baseId: 'B0', post: { ...REFERENCE_POS
 // Shape, not the old "< 30 d" pin: the RL FLOP is rho x the base FLOP, and wall time is FLOP / compute with no floor (2x the pool halves it).
 check(post.flopNeeded === RL_BUDGET.standard * sA.player.models.bases[0].flop && near((post.etaDays - post.setupDays) / Math.max(1, postB.etaDays - postB.setupDays), 2, 0.15),
   'post-training: RL FLOP = rho x base FLOP; wall time ∝ 1/compute, no minimum days', `${post.flopNeeded.toExponential(2)} FLOP, ${post.etaDays} d vs ${postB.etaDays} d at 2x pool`);
+
+// ---------- amplify: a grader choice on a post-training run (DATA-TRAINING §2) ----------
+{
+  const sT = fresh();
+  const B0 = sT.player.models.bases[0];
+  const teacher = (sT.player.models.versions.find((v) => v.baseId === B0.id && v.variant === 'full') ?? sT.player.models.versions[0]);
+  const lp = (budget: 'light' | 'standard' | 'heavy') => ({ kind: 'post' as const, baseId: B0.id, post: { ...REFERENCE_POST, methods: [], rlBudget: budget }, grader: 'teacher' as const, teacherVersionId: teacher.id, poolShare: 0.5 });
+  check(!!planRun(sT, lp('standard')).reason && /discovery/.test(planRun(sT, lp('standard')).reason ?? ''), 'amplify: a teacher-graded post run is unavailable without P18', planRun(sT, lp('standard')).reason ?? 'no reason');
+  sT.player.tree.P18 = { status: 'known', progress: 1 };
+  for (const b of ['light', 'standard', 'heavy'] as const) {
+    const pl = planRun(sT, lp(b));
+    const std = planRun(sT, { ...lp(b), grader: undefined, teacherVersionId: undefined });
+    check(!pl.reason && pl.flopNeeded === RL_BUDGET[b] * B0.flop && pl.poolShare === 0.5 && pl.setupTW === std.setupTW,
+      `amplify: a teacher-graded ${b} run has RL FLOP = budget × base FLOP and the post run's setup`, `${pl.flopNeeded.toExponential(2)} (want ${(RL_BUDGET[b] * B0.flop).toExponential(2)}), setup ${pl.setupTW} vs ${std.setupTW}`);
+  }
+  const heavy = planRun(sT, lp('heavy'));
+  const tb = teacher.build!;
+  const rec = postRecipeNow(sT);
+  const fid = { ...tb.rlFid };
+  for (const [f, x] of Object.entries(rec.fid ?? suiteFidMap(sT))) fid[f as keyof typeof fid] = Math.max(fid[f as keyof typeof fid] ?? 1, x as number);
+  const want = rlGains(tb.flopPre, tb.rlFlop + RL_BUDGET.heavy * B0.flop, tb.rlW, Math.max(tb.eRL, rec.rlMid), Math.max(tb.aRL ?? 0, rec.rlCeil), fid);
+  check(heavy.g.rl !== undefined && near(heavy.g.rl.general, want.general, 1e-9), 'amplify: its gain is rlGains on the version total RL FLOP (its RL FLOP plus budget × base FLOP)', `${heavy.g.rl?.general.toFixed(4)} vs ${want.general.toFixed(4)}`);
+  const mini = structuredClone(teacher); mini.variant = 'mini'; mini.id = 'V-mini';
+  sT.player.models.versions.push(mini);
+  check(!!planRun(sT, { ...lp('standard'), teacherVersionId: mini.id }).reason, 'amplify: a distilled student cannot be amplified');
+}
 
 // ---------- the v2 calendar bug: same physical run, same G at any start date ----------
 const sC = fresh();

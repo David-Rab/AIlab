@@ -56,10 +56,10 @@ export const ENG_FLOP_REF = 1e27;
  *  (RD-B09: models/research.ts reOpsNeed), not engineers'.
  *  Calibration (R5, kept in J2): RefBot's setups finish within a day or two in every world — the stub traces are
  *  sensitive to the run cadence (a ×4 setup moved P08 by 100 days on the fast preset). */
-export function runSetupTW(kind: RunKind, scale = 1, ida = false): number {
+export function runSetupTW(kind: RunKind, scale = 1): number {
   if (kind === 'base') return 0.4 * Math.sqrt(Math.max(0.01, scale));
   if (kind === 'continue') return 0.25;
-  if (kind === 'post' && !ida) return 0.1;
+  if (kind === 'post') return 0.1;
   return 0.05;
 }
 

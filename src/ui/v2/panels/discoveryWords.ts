@@ -72,7 +72,7 @@ const WORDS: Record<string, Partial<NodeWords>> = {
   P08: { line: 'AI staff model stays current', risk: 'evals go stale', riskText: 'A model that keeps learning drifts away from what your evals measured.', desc: 'A stream run keeps your AI staff model learning on the job, so it stays current. It takes 15% of the training compute while it runs.' },
   P09: { risk: 'audits see less', riskText: 'Audit coverage falls by a tenth on models that train while they think.' },
   P11: { risk: 'verifier hacking', riskText: 'Self-made curricula reward fooling the checker.' },
-  P18: { line: 'more post-training per cycle', risk: 'traits grow each cycle', riskText: 'Each distil-and-amplify cycle grows the model\'s traits by a tenth.', desc: 'Each cycle adds one more post-training budget on the curve. It takes 30% of the training compute while it runs.' },
+  P18: { line: 'more post-training per cycle', risk: 'traits grow each cycle', riskText: 'Each distil-and-amplify cycle grows the model\'s traits by a tenth.', desc: 'A post-training run can be graded by your best model: each cycle adds its post-training budget on the curve. It takes its share of the training compute while it runs.' },
   P14: { line: 'probes steer what training builds', risk: 'steered traits hide from probes', riskText: 'Traits that training steers away from probes get harder to see with interpretability tools.' },
   P21: { risk: 'evals lag', riskText: 'A model that learns faster than your evals are rebuilt gets measured late.' },
   P05: { line: 'AI staff work in teams', risk: 'many-copies pressure', riskText: 'Many copies working together push collusion; a team of AI staff uses ×3.75 words.' },
