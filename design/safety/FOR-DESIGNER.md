@@ -21,6 +21,7 @@ session. Presented as one page (with screenshots for UI) before `saf` merges to 
 | 10 | H11 | Safety is one daily system; a framework hold (and its auto-raised safeguards) takes effect the next day, not the same day | the approved spec's single daily step (§2.12); a run launched on a trigger day trains one day before pausing | add a minimal holds system before runs |
 | 11 | L2 | Monitors cost a share of the watched work's own compute (shown as its slowdown), and the watcher is the trusted model that leaves the least believed harm — which can be a copy of the watched model itself when cheaper watchers are too weak | approved C2; the rule is the stop function itself | pin a watcher with an edit |
 | 12 | L6 | Deep looks: almost every incident counts as 'surprising' (believed rates are tiny), so each opens a look | incidents are rare, so this costs little | raise the surprise threshold |
+| 13 | L8 | Automatic environment hardening triggers on reward-hacking or proxy-gaming incidents only (not on 'notices tests'), at most once per 90 days per family | the spec's table; avoids repeated passes on one environment | add TGAME to ENV_FIX.traits |
 | 2 | R5c | Negative research findings (e.g. 'control protocols underperform at high capability') no longer lower owned safeguards' strength; weak tools read weak in their own tests instead (SPEC-RESEARCH §2.12) | one machine: a result's strength is its own measured truth | R9 can turn such findings back into events |
 
 ## Already decided by the designer during the build
