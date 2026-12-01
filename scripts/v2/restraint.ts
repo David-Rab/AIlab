@@ -188,7 +188,9 @@ for (const level of ['strict', 'locked'] as const) {
 {
   const RESOLVERS = /\b(restraintItems|staffItems|productItems|productLevelItems|staffLevelItems|controlOf|controlOn|reviewOn|isRestricted|lockdownOnDep|lockdownOn|restrictMult|labControlSetting|staffControlOn|labReviewOn|safeguardLines|totalSlowdown)\s*\(/;
   const src = join(HERE, '..', '..', 'src');
-  const allowed = (f: string) => f.startsWith('engine/v2/safety/') || f === 'engine/v2/core/restraint.ts' || f === 'engine/v2/core/safeguards.ts';
+  // Scope (lead, CP3): engine systems must read the slot; UI panels may resolve items to SHOW the player's own choices
+  // (the Restrain item editor), they never charge costs.
+  const allowed = (f: string) => f.startsWith('engine/v2/safety/') || f === 'engine/v2/core/restraint.ts' || f === 'engine/v2/core/safeguards.ts' || f.startsWith('ui/');
   const bad: string[] = [];
   const walk = (dir: string) => {
     for (const n of readdirSync(dir)) {
@@ -198,7 +200,7 @@ for (const level of ['strict', 'locked'] as const) {
     }
   };
   walk(src);
-  check(bad.length === 0, '(8) no file outside safety/ and core/restraint.ts, core/safeguards.ts resolves restraint items (readers read the slot)', bad.join(', '));
+  check(bad.length === 0, '(8) no engine file outside safety/ and core/restraint.ts, core/safeguards.ts resolves restraint items (readers read the slot)', bad.join(', '));
 }
 
 finish('restraint');
