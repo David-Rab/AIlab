@@ -49,6 +49,7 @@ Amplify (iterated distillation and amplification, P18) is the "Graders" row on a
 ## 3. Continual learning: a share the player sets, limited by fresh data
 
 A stream keeps one version learning in place: each week a little continued pretraining and an RL refresh, on fresh tokens.
+Only a full model can be streamed (not a distilled student), and the lab runs one stream at a time.
 
 - **Share**: set with the same slider as a run (`setStreamShare`). The stream is a pool claimant like a run; when the
   pool is over-asked, runs and stream scale together.
@@ -194,6 +195,6 @@ folded into experiments (56%), copyright exposure priced on the true web, and wh
 | T6 Data panel | dt-ui | Sonnet high | merged; one headline stock, sources card with levers in their rows, data-wall gauge; blueprint one line. Lead fix 86c5c515: eval estimate queues behind unfinished suites (was 'a year' whenever suites were queued) |
 | T7 RefBot | dt-bot | Sonnet high | merged; stream share = useful cap; licences bought by value ((10^Δ − 1) × run compute cost vs price; 4/2/1-pass sizes), runway ≥ 5 quarters, one round per base; never shrinks the base |
 | T8 cleanup | dt-clean | Sonnet high | merged: U01 data link removed (it would have raised U01 x1.5 for every lab), dead registry rows and glossary regenerated, docs rewritten; then the checkpoint (ask designer) |
-| Checkpoint | | | after T8: ask designer (SCHEMA_REV, fixtures, golden, uitest, full tier, a few bot games) |
+| Checkpoint | dataspec | Sonnet + lead | done 2026-12-01: SCHEMA_REV 134, fixtures, golden trace, full tier + UI test (stale checks fixed: EV9 cumulative, uitest split editor/attr/D3, flow baseline; complexity fixed); master's own failures left (metrics FeatureTip, distribution S2); games ~15–25% slower than master (finance 120 vs 106 CPU-s, directorEndings 67 vs 54) |
 
 Merge plan: each task branch merges into `dataspec`; one checkpoint run (asked first) before `dataspec` → master.
