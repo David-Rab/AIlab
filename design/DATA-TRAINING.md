@@ -215,6 +215,7 @@ Primary sources only (memory: primary sources). One Sonnet-high agent, ~60 min, 
 | T2 amplify | dt-amplify | Sonnet high | merged 718fdb1a; teacher = best full version on the chosen base; RefBot never amplifies |
 | T3 stream | dt-stream | Sonnet high | merged 4c89cd9b; AI staff work = all AI staff FTE × 2000 h/yr (D4); a version without a base uses fpt/2 as N; start cap ≈ 9% of pool |
 | T4 data removal | dt-data | Opus high (c) | merged; one stock, fQ / domain mix / quality toggle gone, S5 per source, hazard −0.2433 OOM BIO/CYBER, expert data on suites, one licence ($2B/T placeholder); reference base G unchanged, RefBot bases +0.08–0.11 OOM from 2026 (fQ drag gone); note C:/tmp/dataspec/T4-data.md |
-| T5–T8 | | | waiting (T5 now has its R1 decisions) (T5 after R1 + T4; T6 after T5; T7 after T3 + T5; T8 last) |
+| T5 stock | dt-stock | Opus high (b) | running (web 100T +7%/yr, capped rephrasing, usage split, licence [D], wall readout) |
+| T6–T8 | | | waiting (T6 after T5; T7 after T3 + T5; T8 last). Open designer questions: multimodal node (gates products, P06, P22), U01 synthetic presence ×1.5 |
 
 Merge plan: each task branch merges into `dataspec`; one checkpoint run (asked first) before `dataspec` → master.
