@@ -7,7 +7,7 @@ import { TRAIT_BY_ID } from '../../../data/v2/traits';
 import { P25_DEFENCE } from '../security/theft';
 import type { ActionDef, CostLine, EngNeed, GameStateV2, ReNeed, RiskPolicy, SafReNeed, StackKey, TraitId } from '../types';
 import { DEFAULT_TEAMS_WANTED, DEFAULT_SAF_RE_ALLOC, SAF_RE_NEEDS, PICK_AT, PROJECT_MAX_TEAMS, RISK_KAPPA, STACK_LABEL } from '../../../data/v2/research';
-import { atTest, capEta, effortOfNode, isCapProject, priorMean, reopenProject, teamsWanted, wantIsAuto } from './research';
+import { atTest, capEta, effortOfNode, isCapProject, priorMean, reopenProject, teamsWanted, wantIsAuto, wantKey } from './research';
 import {
   assignCapNow, assignTeam, dequeueNode, moveInQueue, nodeOdds, nodeStatus, projectEta, projectTeams,
   queueNode, unassignTeam,
@@ -247,7 +247,7 @@ export const TREE_ACTIONS: ActionDef[] = [
       return { costs: [{ currency: 'staffTime', amount: n - teamsWanted(s, id), target: 'science teams from lower-priority projects' }], gains: [{ currency: 'progress', amount: 0, target: (PROJECT_BY_ID[id]?.name ?? 'project') + ' faster (square-root returns per team)' }], exposure: [] };
     },
     apply: (s, _ctx, p) => {
-      const id = str(p, 'id', '');
+      const id = wantKey(str(p, 'id', ''));
       if (!PROJECT_BY_ID[id]) throw new Error('Unknown idea');
       // B4: `auto: true` puts the project on auto (the game picks the number); a number takes it off auto.
       const r = s.player.research;
