@@ -26,7 +26,8 @@ import { frameworkPublished, hasCommitment, signCommitment } from '../actors/com
 import { simpleAction } from '../core/actionDef';
 import type { DisclosurePolicy, FrameworkEvidence, FrameworkSafeguard, SafetyFramework } from '../types';
 import { editRule, frameworkOf, overrideConsequences, overrideRefusal, overrideRule, refreshFramework, setTrainingPause, trainingHeld } from './framework';
-import { stopPreview, stopUsingModel } from './stopModel';
+import { stopUsingModel } from './stopModel';
+import { stopPreview } from '../core/stopView';
 import { PACKAGE_LABEL, applyPackage, packageBlock } from './packages';
 import { previewPackage } from '../core/packageView';
 import { FRAMEWORK_BELIEF_SLACK, FRAMEWORK_LEVEL_SLACK } from '../../../data/v2/framework';

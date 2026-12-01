@@ -97,7 +97,7 @@ export function serveTechMult(s: GameStateV2): number {
 
 /** Frontier (base/post) runs are paused while the Safety framework holds frontier training (SR-19, safety/framework.ts;
  *  refreshed daily before runs). RF-S2: the pause pledge's dated pause is gone (it is the framework's misalignment rule). */
-export const frontierPaused = (s: GameStateV2) => s.player.safety.framework.holds.some((h) => h.target === 'training'); // safety's stored holds
+export const frontierPaused = (s: GameStateV2) => s.player.safety.framework.playerPause === true || s.player.safety.framework.holds.some((h) => h.target === 'training'); // safety's stored holds and the player's standing pause
 
 /** RD-B09 (DD-11): share of the run-operations need the research engineers served today (models/research.ts
  *  opsServed, written by the research system before runs advance; 1 in older saves). Running runs and the

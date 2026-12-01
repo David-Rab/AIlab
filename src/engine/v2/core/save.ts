@@ -51,7 +51,7 @@ import type { GameStateV2 } from '../types';
 //      and products they watch); the AI staff restraint's default edits lose the 'auto' watchers.
 // 159: safety rework L9: SafetyFramework.playerPause (the standing pause of frontier training); flags.paused is no longer read.
 // 160: safety rework DL5: SafetyDept.checked (q per line and named blind spot) and disclosable (found blind spots); knowledge.namedBlindSpots is gone (the lab's named list is SafetyDept.namedBlindSpots).
-// 161: safety rework H12: SafetyDept.hiddenH100e (the hidden compute safety stores for the compute system); the E25 events set security.huntEnd instead of calling safety.
+// 161: safety rework H12: SafetyDept.hiddenH100e (the hidden compute safety stores for the compute system); SafetyDept.runPenalty (was a flag); the E25 events set security.huntEnd instead of calling safety.
 export const SCHEMA_REV = 161;
 /** The oldest save that loads: a save below it is refused. */
 export const MIN_SCHEMA_REV = SCHEMA_REV;
