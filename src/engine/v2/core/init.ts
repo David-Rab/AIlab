@@ -47,7 +47,7 @@ import { frameworkHighL } from '../../../data/v2/framework';
 import { initialSecurity } from '../security/security';
 import { drawLineageUModes, sampleHidden } from '../world/hidden';
 import { initSectorStart, initialWorld } from '../worldfx/sectors';
-import { initCustomerStocks } from '../worldfx/mix';
+import { initChatShare } from '../worldfx/mix';
 import type {
   Deployment, DomainId, EvalRecord, GameStateV2, LabourState, ModelVersion, PlayerLab, SetupV2, TimelineWorld, ToolFamily, TraitBelief, TraitId, TrainingRun, VersionBuild, Star,
 } from '../types';
@@ -383,9 +383,8 @@ export function newGame(setupIn: SetupV2): GameStateV2 {
   // serving stack are day 0's, the first day the lab can adopt anything).
   for (const r of s.player.models.runs) fillRecipe(s, r);
   deriveNames(s); // MODEL-NAMING: the start base's rung from V0's measured level, V0 minor 0, its students' tier words
-  // A7: the start's customer stocks (sector buyers outside China spread as measured in mid-2025, worldfx/mix.ts).
-  initCustomerStocks(s);
-  initSectorStart(s); // MARKET-V4 B5: each sector's AI work starts at its day-0 target
+  initChatShare(s); // Chat's user stock at its day-0 target (worldfx/mix.ts)
+  initSectorStart(s); // MARKET-V4 "Demand": every market's store starts at its day-0 target
   recordThesisHist(s); // FIN2: day-0 milestone metrics (the raise card's trends)
   startDivision(s); // FIN5c: a big-tech division's first budget year and the parent's goals for it
   startStory(s); // FIN5a: the first story mark (valuation), the investor pool and the player's part of it

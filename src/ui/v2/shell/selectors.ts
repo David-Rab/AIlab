@@ -48,5 +48,5 @@ export function divisionStatus(v: DivisionView): { text: string; short: string; 
   return { text: `Within budget · ${F.money(Math.max(0, v.projectedEnd))} left at the review`, short: 'within budget', tone: 'good' };
 }
 
-/** B4: the player's customer stock in the product's segment → its target share. */
+/** B4: the player's share of the product's segment now → its target share. */
 export const customerShare = (r: ProductRead) => `share ${F.pct(r.cust.stock, 1)} → ${F.pct(r.cust.target, 1)}`;

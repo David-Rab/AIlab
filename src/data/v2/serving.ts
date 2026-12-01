@@ -110,7 +110,7 @@ export const OPEN_PLAN_SHARE = 1.2 * 0.4;
 /** MARKET-V4 B5 (Chat): users choose an app by ratio, as business buyers choose a lab: share ∝ brand × access × q^CHAT_BETA,
  *  q the coverage of consumer chat of the app's FREE-tier model (the share of what people ask a chat app that it gets
  *  right: a scale-free ratio in (0, 1), so the same gap in quality is a large ratio early, when coverage is small, and a
- *  small one late, when every model does most of it); stickiness is the customer stock (CUSTOMER_TAU.consumer). β = 2 [D]:
+ *  small one late, when every model does most of it); stickiness is the user stock (CHAT_USER_TAU). β = 2 [D]:
  *  the business choice's β (BUY_BETA: twice the quality, four times the odds). The old logit, exp(4·ΔOOM) on the free
  *  tier's fit, made a 1.7 OOM gap a ×1000 and moved 99% of users to the best free model within a year (the player's Chat:
  *  610M users to 5M). */
@@ -132,17 +132,20 @@ export const PLAN_MARKUP = 9;
 export const SAFEGUARD_DG: Record<'minimal' | 'standard' | 'classifiers' | 'hardened', number> = { minimal: 0, standard: 0, classifiers: -0.0417, hardened: -0.1667 };
 export const CONTROL_LAYER_DG = -0.0833;
 
-/** Customers are a stock (V4.2): each segment's provider shares move toward the target with this time constant (years):
- *  consumers keep their chat app for about a year (MARKET-V4 B5: was 3 weeks, which let the best free tier of the month
- *  take 99% of users: habit, history and brand are the stickiness, ChatGPT held 700M → 900M+ weekly users from Jul 2025
- *  to Feb 2026 while Gemini's app grew 650M → 1B monthly users, research/22 §2c, §2h [P]; its share of chatbot traffic fell
- *  by about a fifth in a year to a catching-up rival [secondary, Similarweb, not re-checked]); government and defence
- *  over contract cycles [D]. A8: sector buyers 0.65 y [D from P]: a
- *  segment's stock re-chooses at the target as new spend arrives and as existing buyers switch, 1/τ = g + ρ. Enterprise
- *  LLM spend grew $3.5B (Nov 2024) → $8.4B (mid-2025), g = ln 2.4 ÷ 0.63 y ≈ 1.4/y, and 11% of builders switched vendor
- *  in a year (66% upgraded within their provider), ρ ≈ 0.11/y (Menlo Ventures, "2025 Mid-Year LLM Market Update", Jul
- *  2025 [P]). Was 0.25 [D]. */
-export const CUSTOMER_TAU = { consumer: 1, sector: 0.65, gov: 0.75 } as const;
+/** Chat's users are a stock (V4.2): each app's share of a region's users moves toward the users' choice with this time
+ *  constant (years): consumers keep their chat app for about a year (MARKET-V4 B5: was 3 weeks, which let the best free
+ *  tier of the month take 99% of users: habit, history and brand are the stickiness, ChatGPT held 700M → 900M+ weekly users
+ *  from Jul 2025 to Feb 2026 while Gemini's app grew 650M → 1B monthly users, research/22 §2c, §2h [P]; its share of chatbot
+ *  traffic fell by about a fifth in a year to a catching-up rival [secondary, Similarweb, not re-checked]). */
+export const CHAT_USER_TAU = 1;
+
+/** The store's one speed (MARKET-V4 "Demand", task S; worldfx/adoption.ts): every store of business AI work (market ×
+ *  seller × tier) moves toward its daily target as dW = (T − W) × dt ÷ TAU_WORK, years [D]. One linear speed for every
+ *  store is what keeps the market's AI work within the work there is while buyers move (no double counting). Sources:
+ *  Anthropic's share of Ramp businesses went 17.8% → 38.1% in four months (Dec 2025 → Apr 2026; research/MARKET-V4-sources.md
+ *  §6b): at 0.4 a stock covers 1 − e^(−(1/3) ÷ 0.4) = 57% of a target's jump in four months; and the US share of work AI
+ *  does in mid-2026 (A2a.hoursSaved2026, 1.7–2.7%): 1.77% at this lag in the tl-central RefBot game (task S). */
+export const TAU_WORK = 0.4;
 
 /** A7: free chat tiers (design/archive/notes/A7.md). Every lab (the player, rivals, China) serves its free users on the
  *  cheapest model that holds its consumer model's chat fit less `years` of the reference frontier's progress
@@ -174,7 +177,7 @@ export const LINEUP = { ratios: [1 / Math.SQRT2 / 2, 1 / Math.SQRT2 / 4, 1 / 80]
 /** Consumer market (A2b; MARKET-V4 B5; research/22 §2–3 [R22]). Two stocks per region and one ratio choice:
  *    reach R_r      share of online adults who use an AI chat app weekly (any provider), a Bass stock toward
  *                   R*_r = row_r · max · (base + (1 − base) · c), c the best accessible model's coverage of consumer chat
- *    user share     each provider's share of those users (the customer stock, CUSTOMER_TAU.consumer, toward the ratio
+ *    user share     each provider's share of those users (the user stock, CHAT_USER_TAU, toward the ratio
  *                   choice ∝ brand × access × q^CHAT_BETA, q the free tier's coverage of consumer chat)
  *    paid share P   each provider's share of its users who subscribe, a stock toward
  *                   P* = min(max, (p0 + p1 · gap) · (p̄ ÷ price)^ε), gap = its paid model's coverage of consumer chat minus
