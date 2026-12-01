@@ -25,6 +25,7 @@
 // fit their G. Nothing here reads a relative serve cost, the research-speed multiplier M or the level bridge for prices, costs or
 // coverage.
 import { controlOn } from '../safety/safeguards';
+import { newProductRestraint, productItems } from '../safety/restraint';
 import {
   ATTENDED_AI_SHARE, BUSINESS_TOKENS, CHAT_WORK, CONSUMER_MKT, CONTROL_LAYER_DG, LINEUP, WIN_SHARE_FRACTION,
   SAFEGUARD_DG, SECTOR_REF, SECTOR_WORK, type TokenProfile,
@@ -436,7 +437,7 @@ export function buyerCostMixOf(line: readonly Offer[], tw: readonly number[] | u
 }
 
 /** ΔG of a product's settings (safeguards, control layer). */
-export const settingsDG = (d: Deployment) => (SAFEGUARD_DG[d.safeguards] ?? 0) + (controlOn(d) ? CONTROL_LAYER_DG : 0);
+export const settingsDG = (s: GameStateV2, d: Deployment) => (d.channel === 'open' ? 0 : SAFEGUARD_DG[productItems(s, d.restraint ?? newProductRestraint()).misuse]) + (controlOn(s, d) ? CONTROL_LAYER_DG : 0);
 
 /** A product's offer on a sector. RD-B11 (B16): at its serving cost (markup 1): MK-6 the market (mix.ts) adds the lab's
  *  margin per region, and the revenue reads those prices (SectorMix.playerLines). RD-P07: its tools (productTools) widen
@@ -444,7 +445,7 @@ export const settingsDG = (d: Deployment) => (SAFEGUARD_DG[d.safeguards] ?? 0) +
  *  multipliers act only on the internal agents). Under the no-drop-in usage policy its use is attended (Offer.autonomy). */
 export function productOffer(s: GameStateV2, d: Deployment, sid: SectorId, uses = productUses(s, d), fx = productFx(s, d), tools = productTools(s, d)): Offer {
   const x = fxOn(fx, sid);
-  return offerOf(s, uses, sid, { dG: settingsDG(d) + x.dG, hMult: x.hMult, markup: 1, rate: serveDollarsPerHour(s), ud: decodeUtilNow(s), tools, attended: d.usagePolicy.noDropInReplacement });
+  return offerOf(s, uses, sid, { dG: settingsDG(s, d) + x.dG, hMult: x.hMult, markup: 1, rate: serveDollarsPerHour(s), ud: decodeUtilNow(s), tools, attended: d.usagePolicy.noDropInReplacement });
 }
 
 // ───────────────────────────── consumer chat ─────────────────────────────
@@ -477,7 +478,7 @@ export function chatFreeTier(s: GameStateV2, d: Deployment): { fit: number; cove
   const v = freeTierVersion(s, d);
   if (!v) return undefined;
   const x = fxOn(productFx(s, d), 'CHAT');
-  const opts: OfferOpts = { dG: settingsDG(d) + x.dG, hMult: x.hMult, markup: 1, rate: serveDollarsPerHour(s), ud: decodeUtilNow(s) };
+  const opts: OfferOpts = { dG: settingsDG(s, d) + x.dG, hMult: x.hMult, markup: 1, rate: serveDollarsPerHour(s), ud: decodeUtilNow(s) };
   const fpt = flopPerToken(s, v);
   const o = offerOf(s, [{ v, fpt, w: 1 }], 'CHAT', opts);
   return { fit: o.fit, cover: o.a, fpt, tau: tokEff(v), id: v.id };

@@ -7,7 +7,7 @@
 // a restraint passed as an argument changes the stop without touching state.
 // Guards: safety/stop.ts, incidents.ts restraint builders. Cost: no sim; one newGame cloned + 3 world newGames for the
 // level map, < 3 CPU-s; tier quick.
-import { setControl } from '../../src/engine/v2/safety/safeguards';
+import { setStaffControl } from '../../src/engine/v2/safety/safeguards';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { AG05_OVERSIGHT, ENGELS_400, MONITOR_CATCH_BASE, OOM_PER_400_ELO } from '../../src/data/v2/oversight';
@@ -17,7 +17,7 @@ import { labourOf, resetSafetyLabour, resetWorkContext } from '../../src/engine/
 import { agentsView } from '../../src/engine/v2/departments/agentActions';
 import { gOfLevel, gV0, levelKnotsG, levelOfG } from '../../src/engine/v2/core/capScale';
 import { controlProtocol, oversightGap, useControl, versionOom } from '../../src/engine/v2/safety/oversight';
-import { NO_RESTRAINT, stop, type Restraint, type StopParts, type WatcherPart } from '../../src/engine/v2/safety/stop';
+import { NO_RESTRAINT, stop, type StopRestraint, type StopParts, type WatcherPart } from '../../src/engine/v2/safety/stop';
 import { BELIEF, TRUTH, type SafetyView } from '../../src/engine/v2/safety/safetyView';
 import { HUMAN_REVIEW } from '../../src/data/v2/danger';
 import { gapFactor, monitorCatchAt } from '../../src/engine/v2/core/traitInputs';
@@ -51,7 +51,7 @@ function caseView(base: SafetyView, o: StopCase): SafetyView {
   };
 }
 function stopOf(s: GameStateV2, v: ModelVersion, m: ModelVersion, o: StopCase, base: SafetyView = TRUTH): StopParts {
-  const r: Restraint = { ...NO_RESTRAINT, lockdown: !!o.lockdown, control: o.control || o.contain ? 'defer10' : undefined, monitors: [{ m, watched: o.watched ?? 1 }] };
+  const r: StopRestraint = { ...NO_RESTRAINT, lockdown: !!o.lockdown, control: o.control || o.contain ? 'defer10' : undefined, monitors: [{ m, watched: o.watched ?? 1 }] };
   // Containment needs a control protocol in force (stop.ts): a case with containment runs under one.
   return stop(s, { kind: 'misbehaviour', trait: o.trait ?? 'RH' }, o.product ? { internal: false, humanShare: 0 } : { internal: true, humanShare: 0 }, v, r, caseView(base, o));
 }
@@ -215,10 +215,9 @@ const mon = (s: GameStateV2, v: ModelVersion, m: ModelVersion, o: StopCase = {})
   const s = fresh();
   const v = s.player.models.versions[0];
   for (const k of Object.keys(alignOf(s, v.id).traitsTrue) as TraitId[]) alignOf(s, v.id).traitsTrue[k] = 0.4;
-  const internal = s.player.deployments.find((d) => d.channel === 'internal')!;
   reset(s);
   const offSwe = labourOf(s, 'SWE');
-  setControl(internal, true); for (const a of Object.values(s.player.agents)) a.control = true;
+  setStaffControl(s, 'defer10');
   reset(s);
   // CP3: three controlLayer-era checks deleted (SR-13: control is a safeguard item with settings; its Slowdown and stop
   // rates are scripts/v2/_sr13/check.ts @ d212135c's): EXP ×0.97 / SWE ×0.93 labour, misses ×0.45, lane taxes 3% / 7%.
@@ -227,7 +226,7 @@ const mon = (s: GameStateV2, v: ModelVersion, m: ModelVersion, o: StopCase = {})
   mini.evals.measuredL = (v.evals.measuredL ?? v.Lg) - 1;
   const c1 = useControl(s, v, mini, true, false);
   check(c1.tax > 0.03 && c1.tax <= 0.07 + 1e-12, 'control tax: grows with the gap to the trusted model (between 3% and 7%)', `${c1.gapOom.toFixed(2)} OOM: ${(c1.tax * 100).toFixed(1)}%`);
-  setControl(internal, false); for (const a of Object.values(s.player.agents)) delete a.control;
+  setStaffControl(s, 'off');
   reset(s);
   check(!agentsView(s).lanes.eng.control.on && near(labourOf(s, 'SWE').aiFte, offSwe.aiFte), 'control tax: none without the control layer');
 }

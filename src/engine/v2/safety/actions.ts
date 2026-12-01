@@ -2,6 +2,8 @@
 // Every preview shows costs, gains and exposure computed from VISIBLE inputs (posteriors, beliefs, FTE, compute);
 // none reads truth; each shows what apply() does (§2.7, lint-tradeoffs).
 import { CONTROL_SETTINGS, LOCKDOWN_COLLUSION_MULT, LOCKDOWN_SLOWDOWN, addSafeguard, cannotAdd, controlComputeShare, controlOn, isRestricted, labControlSetting, lockdownOnDep } from './safeguards';
+import { AGENT_USES } from '../../../data/v2/agents';
+import { staffWatcher } from './restraint';
 import { controlSettingPreviews } from './readoutsSafeguards';
 import { TECHNIQUE_BY_ID } from '../../../data/v2/techniques';
 import { PRODUCT_DEFS } from '../../../data/v2/features';
@@ -234,7 +236,7 @@ function respondPreview(s: GameStateV2, kind: ResponseKind, versionId: string | 
     }
     case 'liftRestriction': {
       // SR-13: the restriction safeguard is two-way; lifting it returns usage (and revenue, misuse reach, Chances) to full.
-      const deps = v ? s.player.deployments.filter((d) => d.versionId === v.id && isRestricted(d) && (!inc?.deploymentId || d.id === inc.deploymentId)) : [];
+      const deps = v ? s.player.deployments.filter((d) => d.versionId === v.id && isRestricted(s, d) && (!inc?.deploymentId || d.id === inc.deploymentId)) : [];
       if (!deps.length) return { costs: [{ currency: 'revenue', amount: 0, target: 'no restricted deployment of this model' }], gains: [], exposure: [] };
       const rev = deps.reduce((a, d) => a + (d.revenueRate ?? 0), 0);
       const n = plural(deps.length, 'product');
@@ -261,7 +263,7 @@ function respondPreview(s: GameStateV2, kind: ResponseKind, versionId: string | 
       // Model v3 F6 (lead: the layer can be turned off): the tax saved (E6's protocol, as on Add control) and the believed
       // danger at the sites it covered with the layer off (dangerView's estimate). Beliefs only.
       const c = controlReadout(s);
-      const deps = v ? s.player.deployments.filter((d) => d.versionId === v.id && d.status !== 'withdrawn' && controlOn(d)) : [];
+      const deps = v ? s.player.deployments.filter((d) => d.versionId === v.id && d.status !== 'withdrawn' && controlOn(s, d)) : [];
       const internal = deps.some((d) => d.channel === 'internal' && d.status === 'live');
       const dd = v ? controlDangerDelta(s, v.id, false) : { now: 0, after: 0, sites: 0 };
       const fmt = (x: number) => (x >= 10 ? x.toFixed(0) : x >= 1 ? x.toFixed(1) : x.toFixed(2));
@@ -276,7 +278,7 @@ function respondPreview(s: GameStateV2, kind: ResponseKind, versionId: string | 
       // SR-13b: comms lockdown on the model's internal agents: collusion penalty ×LOCKDOWN_COLLUSION_MULT, Slowdown
       // LOCKDOWN_SLOWDOWN on internal AI work (departments/workfit.ts useLabour).
       const add = kind === 'addLockdown';
-      const deps = v ? s.player.deployments.filter((d) => d.versionId === v.id && d.channel === 'internal' && (add ? d.status === 'live' : lockdownOnDep(d))) : [];
+      const deps = v ? s.player.deployments.filter((d) => d.versionId === v.id && d.channel === 'internal' && (add ? d.status === 'live' : lockdownOnDep(s, d))) : [];
       if (!deps.length) return none(add ? 'no AI staff run this model' : 'no comms lockdown on this model');
       const why = add ? cannotAdd(s, deps[0], 'lockdown') : undefined;
       if (why) return none(why);
@@ -290,7 +292,7 @@ function respondPreview(s: GameStateV2, kind: ResponseKind, versionId: string | 
       const parent = versionById(s, v.parentVersionId);
       if (!parent || parent.status === 'retired') return none('no checkpoint to roll back to');
       const nd = s.player.deployments.filter((d) => d.versionId === v.id).length;
-      const na = Object.values(s.player.agents).filter((a) => a.versionId === v.id || a.monitorId === v.id).length;
+      const na = AGENT_USES.filter((u) => s.player.agents[u].versionId === v.id || staffWatcher(s, u) === v.id).length;
       const Lv = measuredLOf(s, v).L;
       const Lp = measuredLOf(s, parent).L;
       const pEst = alignOf(s, parent.id).beliefs[trait]?.est ?? 0;
@@ -592,7 +594,7 @@ const SAFEGUARD_PACKAGE: ActionDef = {
  *  believed act table recomputed with the setting (readoutsSafeguards controlSettingPreviews: the same numbers SAFETY ›
  *  Safeguards compares). No physics change: the item's setting already drives controlTerms. */
 const CONTROL_SETTING_IDS: ControlSetting[] = ['defer10', 'defer20', 'resample'];
-const controlDeps = (s: GameStateV2) => s.player.deployments.filter((d) => d.status !== 'withdrawn' && controlOn(d));
+const controlDeps = (s: GameStateV2) => s.player.deployments.filter((d) => d.status !== 'withdrawn' && controlOn(s, d));
 const CONTROL_SETTING: ActionDef = {
   id: 'safety.controlSetting', verb: 'policy', system: 'safety', sphere: 'safety', owner: 'WS2', title: 'Control setting',
   available: (s) => controlDeps(s).length > 0 || 'No control protocol runs: add one first',
@@ -736,9 +738,7 @@ const SPOT_CHECK: ActionDef = {
   },
   apply(s, ctx, p) {
     const q = clamp01(typeof p.share === 'number' ? p.share : 0);
-    const pkg = (s.player.agents.safetyRe ??= {});
-    if (q > 0) pkg.spotCheck = q;
-    else delete pkg.spotCheck;
+    s.player.safety.staff.edits.spot = q;
     ctx.log('company', `Spot-checks of AI safety work: ${q > 0 ? `${Math.round(q * 100)}%` : 'none'}.`, 1);
   },
 };

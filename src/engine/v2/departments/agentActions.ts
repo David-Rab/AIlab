@@ -23,12 +23,14 @@ import { safetyFleet } from '../safety/agents';
 import { believedResultThreat, believedSabotage } from '../safety/covert';
 import { monitorRead } from '../safety/actTable';
 import { resultsPerYearAt } from '../safety/agendas';
-import { underControl, useControl, type ControlReadout } from '../safety/oversight';
+import { useControl, type ControlReadout } from '../safety/oversight';
+import { setStaffRestraint, staffWatcher } from '../safety/restraint';
+import { staffControlOn } from '../safety/safeguards';
 import { autoWatcher } from '../safety/trusted';
 import { locksOf, safetyAgents } from './split';
-import type { ComputeSplit, ActionDef, AgentPackage, AgentUse, CostLine, GameStateV2, SystemCtx, ModelVersion, ProductionReadout } from '../types';
+import type { ComputeSplit, ActionDef, AgentPackage, AgentUse, CostLine, GameStateV2, SystemCtx, ModelVersion, ProductionReadout, Restraint, StaffItems } from '../types';
 import {
-  agentSplitShare, agentVersion, capShare, monitorBudget, syncInternalControl, monitorH100e, monitorVersion, riskBadges, type MonitorBudget,
+  agentSplitShare, agentVersion, capShare, monitorBudget, monitorH100e, monitorVersion, riskBadges, type MonitorBudget,
   type RiskBadge,
 } from './agents';
 import { buildCapacity } from './teams';
@@ -45,26 +47,24 @@ const live = (v: ModelVersion | undefined): v is ModelVersion => !!v && v.status
 /** A change to one package: model (null = follow routine research), monitor (null = none, 'same', id), compute (RD-A05a:
  *  written to the flat allocation, splitWithChange: routine / frontier = the routine share of the research agents'
  *  compute; safety = its line as a share of total compute, taken from / given back to the safety research line). */
-export interface AgentChange { versionId?: string | null; monitorId?: string | null; compute?: number; control?: boolean }
+export interface AgentChange { versionId?: string | null; monitorId?: string | null; compute?: number }
 
-/** The packages with one change applied (copies; the input is not mutated). Compute is not part of a package
- *  (RD-A05a): splitWithChange. */
-export function withAgentChange(s: GameStateV2, use: AgentUse, c: AgentChange): Record<AgentUse, AgentPackage> {
+/** The packages and the AI staff restraint (its watchers) with one change applied (copies; the input is not mutated).
+ *  Compute is not part of a package (RD-A05a): splitWithChange. */
+export function withAgentChange(s: GameStateV2, use: AgentUse, c: AgentChange): { agents: Record<AgentUse, AgentPackage>; staff: Restraint<StaffItems> } {
   const a = Object.fromEntries(AGENT_USES.map((u) => [u, { ...s.player.agents[u] }])) as Record<AgentUse, AgentPackage>;
   const p = a[use];
   if (c.versionId !== undefined) {
     if (c.versionId) p.versionId = c.versionId;
     else if (use !== 'capRoutine') delete p.versionId;
   }
+  const watchers = { ...s.player.safety.staff.edits.watchers };
   if (c.monitorId !== undefined) {
-    if (c.monitorId) p.monitorId = c.monitorId;
-    else delete p.monitorId;
+    if (c.monitorId) watchers[use] = c.monitorId;
+    else delete watchers[use];
   }
-  if (c.control !== undefined) {
-    if (c.control) p.control = true;
-    else delete p.control;
-  }
-  return a;
+  const staff: Restraint<StaffItems> = { level: s.player.safety.staff.level, edits: { ...s.player.safety.staff.edits, watchers } };
+  return { agents: a, staff };
 }
 
 /** A locked Lab line stops this compute change: the safety agents' change takes from / gives to the safety research line;
@@ -103,8 +103,8 @@ export function agentChangeBlock(s: GameStateV2, use: AgentUse, c: AgentChange):
   return undefined;
 }
 
-const hypo = (s: GameStateV2, agents: Record<AgentUse, AgentPackage>, trusted?: number, split?: ComputeSplit): GameStateV2 => ({
-  ...s, player: { ...s.player, agents, ...(split ? { split } : {}), ...(trusted !== undefined ? { policies: { ...s.player.policies, trustedToAI: trusted } } : {}) },
+const hypo = (s: GameStateV2, agents: Record<AgentUse, AgentPackage>, trusted?: number, split?: ComputeSplit, staff?: Restraint<StaffItems>): GameStateV2 => ({
+  ...s, player: { ...s.player, agents, ...(staff ? { safety: { ...s.player.safety, staff } } : {}), ...(split ? { split } : {}), ...(trusted !== undefined ? { policies: { ...s.player.policies, trustedToAI: trusted } } : {}) },
 });
 
 /** Production readout at the lab's research mix, from state (no mutation). */
@@ -176,7 +176,7 @@ export interface AgentsView {
 const viewMemo = new WeakMap<object, Map<string, AgentsView>>();
 const viewKey = (s: GameStateV2) => {
   const p = s.player;
-  return `${s.time.day}|${p.computeOnline}|${(p.split.routine + p.split.frontier)}|${p.split.safety}|${p.split.experiments}|${p.split.engineering}|${p.policies.trustedToAI}|${p.split.monitors}|${p.split.safetyRe}|${p.split.safetySci}|${p.models.versions.length}|${p.teams.length}|${adopted(s, 'P27') ? 1 : 0}|${p.research.last?.x?.mExp ?? 0}|${JSON.stringify(p.agents)}|${underControl(s) ? 1 : 0}|${(p.tooling ?? []).join(',')}`;
+  return `${s.time.day}|${p.computeOnline}|${(p.split.routine + p.split.frontier)}|${p.split.safety}|${p.split.experiments}|${p.split.engineering}|${p.policies.trustedToAI}|${p.split.monitors}|${p.split.safetyRe}|${p.split.safetySci}|${p.models.versions.length}|${p.teams.length}|${adopted(s, 'P27') ? 1 : 0}|${p.research.last?.x?.mExp ?? 0}|${JSON.stringify(p.agents)}|${JSON.stringify(s.player.safety.staff)}|${(p.tooling ?? []).join(',')}`;
 };
 
 /** Everything the Agents-at-work panel shows, for the current packages (or a hypothetical state). */
@@ -217,9 +217,9 @@ function computeAgentsView(s: GameStateV2): AgentsView {
     const aiShare = u === 'eng' ? 1 - workContext(s).slots.SWE.wH : u === 'capRoutine' ? 1 - 1 / Math.max(1, workContext(s).slots.EXP.m) : u === 'capFrontier' ? Phi(pr?.sdAI ?? -3) : fleets[u as SafetyUse].aiShare;
     lanes[u] = {
       use: u, version: v, L: measuredLOf(s, v).L, newest: u !== 'capRoutine' && !live(versionById(s, s.player.agents[u].versionId)),
-      monitor: mon, monitorSame: s.player.agents[u].monitorId === MONITOR_SAME || (s.player.agents[u].monitorId === MONITOR_AUTO && !!mon && mon.id === v?.id),
-      monitorAuto: s.player.agents[u].monitorId === MONITOR_AUTO, monitorReason: s.player.agents[u].monitorId === MONITOR_AUTO ? autoWatcher(s, v).reason : undefined,
-      catch: ms.stop, strength: ms.strength, gap: ms.gap, copy: ms.copy, catchColl: ms.stopColl, control: useControl(s, v, mon, !!s.player.agents[u].control, true),
+      monitor: mon, monitorSame: staffWatcher(s, u) === MONITOR_SAME || (staffWatcher(s, u) === MONITOR_AUTO && !!mon && mon.id === v?.id),
+      monitorAuto: staffWatcher(s, u) === MONITOR_AUTO, monitorReason: staffWatcher(s, u) === MONITOR_AUTO ? autoWatcher(s, v).reason : undefined,
+      catch: ms.stop, strength: ms.strength, gap: ms.gap, copy: ms.copy, catchColl: ms.stopColl, control: useControl(s, v, mon, staffControlOn(s), true),
       compute, share: isSafetyUse(u) ? s.player.split[u] : capShare(s, u as CapUse),
       copies: v ? copiesOf(compute, agentFpt(s, v)) : 0, speed,
       aiShare, margins: marginsOf(s, u), cost: compute * tco, monitorCost: monH * tco, monitorH100e: monH, risk: riskBadges(s, v),
@@ -238,7 +238,8 @@ export interface AgentPreview { before: AgentsView; after: AgentsView; use: Agen
 
 /** Before → after of one package change (what the next tick computes; D7). */
 export function previewAgentChange(s: GameStateV2, use: AgentUse, c: AgentChange): AgentPreview {
-  return { before: agentsView(s), after: agentsView(hypo(s, withAgentChange(s, use, c), undefined, splitWithChange(s, use, c))), use, block: agentChangeBlock(s, use, c), fromDay: s.time.day + 1 };
+  const w = withAgentChange(s, use, c);
+  return { before: agentsView(s), after: agentsView(hypo(s, w.agents, undefined, splitWithChange(s, use, c), w.staff)), use, block: agentChangeBlock(s, use, c), fromDay: s.time.day + 1 };
 }
 
 /** Before → after of a Trusted-to-AI change (safety results per year across staffed research lines; the AI share of
@@ -270,7 +271,6 @@ function changeOf(p: Params): AgentChange {
   if (m !== undefined) c.monitorId = m || null;
   const x = num(p, 'compute');
   if (x !== undefined) c.compute = x;
-  if (typeof p.control === 'boolean') c.control = p.control;
   return c;
 }
 
@@ -294,7 +294,7 @@ function agentLineText(s: GameStateV2, use: AgentUse): string {
   const mon = monitorVersion(s, use);
   let monText = ', no monitor';
   if (mon) {
-    const auto = s.player.agents[use].monitorId === MONITOR_AUTO ? ' (auto: most capable trusted model)' : '';
+    const auto = staffWatcher(s, use) === MONITOR_AUTO ? ' (auto: most capable trusted model)' : '';
     monText = `, monitored by ${mon.id === v?.id ? 'a copy of itself' : mon.name}${auto}`;
   }
   return `${AGENT_USE_DEF[use].name} agents: ${v?.name ?? 'none'}${monText}.`;
@@ -339,10 +339,9 @@ const AGENTS_SET: ActionDef = {
     const block = agentChangeBlock(s, use, c);
     if (block) throw new Error(block);
     const next = withAgentChange(s, use, c);
-    if (use === 'capRoutine' && c.versionId) next.capRoutine.versionId = routineVersionAfterSet(s, c.versionId);
-    s.player.agents = next;
-    syncInternalControl(s);
-    if (c.control !== undefined) ctx.log('company', `${AGENT_USE_DEF[use].name} agents: control layer ${c.control ? 'on' : 'off'}.`, 1);
+    if (use === 'capRoutine' && c.versionId) next.agents.capRoutine.versionId = routineVersionAfterSet(s, c.versionId);
+    s.player.agents = next.agents;
+    setStaffRestraint(s, next.staff);
     if (c.compute !== undefined) applyComputeChange(s, ctx, use, c);
     if (c.versionId !== undefined || c.monitorId !== undefined) ctx.log('company', agentLineText(s, use), 1);
   },

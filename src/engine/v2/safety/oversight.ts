@@ -16,7 +16,6 @@ import type { ControlSetting } from '../types';
 import { CONTROL_GAP_FULL, ELO_PER_OOM } from '../../../data/v2/oversight';
 import { gV0, oomOfLevel } from '../core/capScale';
 import { measuredLOf } from '../models/labs';
-import { AGENT_USES } from '../../../data/v2/agents';
 import type { GameStateV2, ModelVersion, TimelineWorld } from '../types';
 
 /** TRUE capability of a version in OOM above V0: its true G − G_V0 (RD-U02: reads G instead of λ⁻¹(λ(G)), which capped
@@ -47,12 +46,6 @@ export function oversightGap(w: TimelineWorld, overseenL: number, overseerL: num
 }
 
 // ───────────────────────────── control tax (Greenblatt et al. 2023) ─────────────────────────────
-
-/** Whether any of the lab's internal work runs under control protocols (RD-A06: the AG07 control layer is set per agent
- *  package; before, one flag on the internal deployment stood for every internal use). */
-export function underControl(s: GameStateV2): boolean {
-  return AGENT_USES.some((u) => !!s.player.agents?.[u]?.control);
-}
 
 export interface ControlReadout {
   on: boolean;

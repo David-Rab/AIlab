@@ -418,7 +418,7 @@ const versionMap = (s: GameStateV2) => {
 const gvecOf = (s: GameStateV2, m: Pick<ModelVersion, 'G' | 'build'>, dG = 0) => DOMAIN_IDS.map((d) => domainScaleG(s.hidden.timeline, m, d) + dG);
 /** RD-P04: a player product's domain G vector: its model's, plus the settings ΔG its offer has (safeguards, control layer;
  *  worldfx/serving.ts settingsDG, as in productOffer). */
-export const productGVec = (s: GameStateV2, d: Deployment, mv: Pick<ModelVersion, 'G' | 'build'>) => gvecOf(s, mv, settingsDG(d));
+export const productGVec = (s: GameStateV2, d: Deployment, mv: Pick<ModelVersion, 'G' | 'build'>) => gvecOf(s, mv, settingsDG(s, d));
 
 /** Best public domain G (max over the player's paid products and the other providers' models; floor λ⁻¹(0), v2's L 0). */
 function bestPublicFrom(s: GameStateV2, cands: readonly { g: number[] }[], pg: readonly (number[] | undefined)[]): Record<DomainId, number> {
@@ -1184,7 +1184,7 @@ function computeMix(s: GameStateV2): WorldMix {
       if (c.ch !== 'consumer') continue;
       const x = fxOn(c.fx, 'CHAT');
       const ud = decodeUtilNow(s);
-      const o = offerOf(s, c.uses, 'CHAT', { dG: settingsDG(c.dep) + x.dG, hMult: x.hMult, markup: 1, rate, ud });
+      const o = offerOf(s, c.uses, 'CHAT', { dG: settingsDG(s, c.dep) + x.dG, hMult: x.hMult, markup: 1, rate, ud });
       const ft = chatFreeTier(s, c.dep);
       const q = ft?.cover ?? o.a;
       // The player's Chat product with the best free tier is the one its users choose.

@@ -92,6 +92,7 @@ const JOBS: Job[] = [
   { id: 'safetyitems', script: 'safetyitems.ts', budget: { quick: 10, full: 10 }, ...S(ALL, 3) } as Job, // safety rework R1: item / programme / node-output data shape
   { id: 'methoditems', script: 'methoditems.ts', budget: { quick: 30, full: 30 }, ...S(ALL, 3) } as Job, // safety rework R5b: methods as owned items (start truth, strength reads the item, healing, adoption, validation, F2 / F5 cuts)
   { id: 'worldLinks', script: 'worldLinks.ts', budget: { quick: 15, full: 15 }, ...S(ALL, 3) } as Job, // safety rework DL3: the links object and the fold (stepTraits equals the pre-DL3 one with D = k, ln k's draw per level, the loss threshold draw)
+  { id: 'restraint', script: 'restraint.ts', budget: { quick: 10, full: 10 }, ...S(ALL, 3) } as Job, // safety rework L1: restraint data (four ordered values per item), defaults, resolver (edits, label, unlock fallbacks), builders, writers
   { id: 'worldK', script: 'worldK.ts', budget: { quick: 25, full: 25 }, ...S(ALL, 10) } as Job, // safety rework DL6: k̂ (prior from the level, Kalman update on release readings, method-targeted traits out, no hidden read)
   { id: 'safeguarditems', script: 'safeguarditems.ts', budget: { quick: 10, full: 10 }, ...S(ALL, 3) } as Job, // safety rework R5c: safeguards as owned items (start truth, containment, adoption, gatekeeper, classifiers)
   { id: 'results', script: 'results.ts', budget: { quick: 10, full: 10 }, ...S(ALL, 3) } as Job, // safety rework R9: the results log (one record per project, side finds, publishing)
