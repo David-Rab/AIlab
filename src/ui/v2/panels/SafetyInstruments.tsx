@@ -13,7 +13,7 @@ import { TRAIT_BY_ID } from '../../../data/v2/traits';
 import { aligned } from '../../../engine/v2/safety/align';
 import { realismMean, realismRange } from '../../../engine/v2/safety/realism';
 import { lookNowRefusal } from '../../../engine/v2/safety/lookNow';
-import { ActBtn, Term, Tip, TipCard } from '../ui';
+import { ActBtn, Term, Tip, TipCard, Limit } from '../ui';
 import { store } from '../store';
 import { Card, Ref } from '../kit';
 import * as F from '../fmt';
@@ -293,6 +293,8 @@ function DeepLooks({ s, id, name }: { s: GameStateV2; id?: string; name: string 
       <div className="sfi-dlf">
         <ActBtn id="safety.lookNow" testId="lookNow" params={{ versionId: id ?? '' }} label={<><Search size={14} /> Look into this model</>} small={false} block={id ? lookNowRefusal(s, { versionId: id }) : 'No model picked'} />
         <span className="t3 sm">{name}</span>
+        <span className="sp" />
+        <span className="small t3"><Limit id="look.staffing">{DEEP_LOOK.engineers} engineers each · {DEEP_LOOK.maxDays} d at most</Limit></span>
       </div>
     </section>
   );
