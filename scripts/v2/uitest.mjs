@@ -741,7 +741,7 @@ ok('SAFETY header: picker and six tabs; Overview: Loss-of-control risk, Unstoppe
 ok('SAFETY Overview: the chain card, the sight card, the unstopped-harm card and five decision cards', !!(await page.$('[data-home=lossRiskChain]')) && !!(await page.$('[data-home=sightCurve]')) && !!(await page.$('[data-home=unstoppedHarm]')) && (await page.$$('[data-test^="ov-dec-"]')).length === 5);
 await page.click('[data-test=ov-by-act]');
 await wait(150);
-ok('SAFETY › by act: grouped act table (misbehaviour, against the lab, misuse) with the composite row feeding Loss-of-control risk', !!(await page.$('[data-test=acts-drawer] [data-home=actTable] [data-group=misbehaviour] [data-act]')) && !!(await page.$('[data-home=actTable] [data-group=lab] [data-act=TAKEOVER] [data-ref=lossRisk]')) && !!(await page.$('[data-home=actTable] [data-group=misuse]')));
+ok('SAFETY › by act: grouped act table (misbehaviour, against the lab, misuse) with the composite row feeding Loss-of-control risk', !!(await page.$('[data-test=acts-drawer][data-home=actTable] [data-group=misbehaviour] [data-act]')) && !!(await page.$('[data-home=actTable] [data-group=lab] [data-act=TAKEOVER] [data-ref=lossRisk]')) && !!(await page.$('[data-home=actTable] [data-group=misuse]')));
 ok('SAFETY › by act: five factor columns per act row and a safeguards footer with its link', (await page.$$('[data-home=actTable] [data-act=RH] [data-col]')).length === 5 && !!(await page.$('[data-test=sfr-guards] [data-ref=safeguardsTab]')));
 ok('SAFETY: the old readouts are gone (verdict, risk gauge, Would-try card, side switch)', !(await page.$('[data-home=safetyVerdict]')) && !(await page.$('[data-test=control-value]')) && !(await page.$('[data-home=misBand]')) && !(await page.$('[data-test=sf-side-tabs]')));
 await page.click('[data-test=sf-drawer-close]');
@@ -764,6 +764,8 @@ await wait(150);
 await check('SAFETY › by act: the safeguards link opens Safeguards', 'store.tab.safety || ""', () => page.click('[data-test=sfr-guards] [data-ref=safeguardsTab]'));
 // L12: Safeguards: a row per deployment with the four levels (stop rates, slowdown, compute), the stop-rate steps, one click to pick a level,
 // optional item edits, and the override confirm in the page when a pick falls below the framework's minimum.
+// The staff card opens on its own only when it is the riskiest deployment: open it (its levels, stop-rate rows and steps are in the open body).
+if ((await page.getAttribute('[data-home=staffRestraint]', 'data-open')) !== '1') { await page.click('[data-test="sg-toggle.staff"]'); await wait(100); }
 ok('SAFETY › Safeguards: the AI staff row has four levels with stop rates and slowdown, and the steps card follows', (await page.$$('[data-home=staffRestraint] [data-level]')).length === 4 && !!(await page.$('[data-home=staffRestraint] [data-m="slowdown.strict"]')) && !!(await page.$('[data-home=staffRestraint] [data-m^="stop."]')) && !!(await page.$('[data-home=stopSteps]')));
 {
   const cur = JSON.parse(await get('s.player.safety.staff.level'));
@@ -778,7 +780,7 @@ ok('SAFETY › Safeguards: the AI staff row has four levels with stop rates and 
   const spot0 = JSON.parse(await get('s.player.safety.staff.edits.spot ?? -1'));
   await check('SAFETY › Safeguards: a spot-check setting is an edit on the level (safety.restraint)', 'JSON.stringify([s.player.safety.staff.edits.spot ?? -1, s.player.safety.staff.level])', () => page.click(`[data-opt="spot.${spot0 === 0.1 ? 0.02 : 0.1}"]`));
   await page.click(`[data-test="rst-level.staff.${JSON.parse(await get('s.player.safety.staff.level'))}"]`, { timeout: 3000 }).catch(() => {});
-  await page.click('[data-test="rst-items-toggle.staff"]');
+  await page.click('[data-test=sf-drawer-close]'); // the items editor is a drawer over the page: close it with its X
   await wait(100);
 }
 {
@@ -2353,7 +2355,7 @@ await wait(120);
   await wait(120);
   const note = await page.$eval('[data-test="sg-items.staff"] [data-item^="watcher."] .sg-note', (e) => e.textContent ?? '').catch(() => '');
   ok('J2 AG1: each AI staff job names its watcher\'s watched share (and "same family" where it is one) in the Safeguards items', /watched/.test(note), note);
-  await page.click('[data-test="rst-items-toggle.staff"]');
+  await page.click("[data-test=sf-drawer-close]"); // the items editor is a drawer: close it with its X
   await wait(80);
 }
 ok('E6: the Strict column of the AI staff shows its slowdown as a percent and the control protocol as an item', /^\d+(\.\d+)?%$/.test(await page.$eval('[data-m="slowdown.strict"]', (e) => (e.textContent ?? '').trim()).catch(() => '')));
