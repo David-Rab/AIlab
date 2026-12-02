@@ -140,7 +140,7 @@ export function ActsDrawer({ s, onClose }: { s: GameStateV2; onClose: () => void
             ? <div className="sfa-mu"><Tip content={() => <TipCard title="Misuse by people">No outside users on AI staff work. Helps with bio / cyber: see the product deployments.</TipCard>}><span className="t3">None</span></Tip><Ref id="products" to={{ panel: 'products' }}>Products</Ref></div>
             : misuse.map((r) => <ActRow key={r.id} r={r} maxU={maxU} maxC={maxC} top={false} />)}
         </div>
-        {known > 0 && <div className="sfa-fh" data-test="sfr-footholds"><ICON.foothold size={14} /><span><Term id="foothold">Footholds</Term>: {fv.suspected} suspected · {fv.located} located</span><span className="sp" /><Ref id="foothold" to={TAB('restrain', 'footholds')}>Footholds</Ref></div>}
+        {known > 0 && <div className="sfa-fh" data-test="sfr-footholds"><ICON.foothold size={14} /><span><Term id="foothold">Footholds</Term>: {fv.suspected} suspected · {fv.located} located</span><span className="sp" /><Ref id="foothold" to={TAB('safeguards', 'footholds')}>Footholds</Ref></div>}
       </div>
       <div className="sfa-ft" data-test="sfr-guards">
         <Shield size={16} />

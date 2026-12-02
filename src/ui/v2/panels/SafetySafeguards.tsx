@@ -157,7 +157,7 @@ function Footholds({ s }: { s: GameStateV2 }) {
   const date = (d?: number) => (d === undefined ? '–' : fmtDate(dateOf(s, d)));
   const WHEN: Record<string, string> = { suspected: 'suspected', detected: 'located', removed: 'removed' };
   return (
-    <div className="sg-fh" data-home="footholds">
+    <div className="sg-fh" data-home="footholds" id="ctl-footholds">
       <div className="sg-hd"><span className="sg-ttl"><Term id="foothold">Footholds</Term></span><span className="sg-sub">{fv.suspected} suspected · {fv.located} located · {fv.removed} removed</span></div>
       {fv.rows.map((r) => (
         <div className={`sg-fh-row ${r.status}`} key={r.id} data-foothold={r.id} data-status={r.status}>
