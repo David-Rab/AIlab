@@ -52,6 +52,8 @@ export const LINK_RULES: LinkRule[] = [
   { paths: ['player.safety.incidents'], status: 'check', note: 'intended, but only public incidents should count' },
   { paths: ['market.listPrice', 'market.{}.labOrders', 'world.techs'], readers: ['financeMarket'], status: 'check', note: 'does the finance market need this?' },
   // intended
+  { paths: ['player.features', 'player.safety.restraintOut'], readers: ['productMarket'], status: 'intended', note: 'features and restrictions shape what a product offers (market v4, safety v4)' },
+  { paths: ['player.features', 'player.safety.restraintOut'], status: 'check', note: 'they rebuild the product market\'s customer mix themselves (observe.ts attention); should read the market\'s result instead' },
   { paths: ['market.', 'capital.', 'player.finance.rating', 'world.', 'memo:WS5:mix', 'public.', 'commitments', 'player.cloud', 'player.computeOnline', 'player.finance', 'player.milestoneDays', 'player.models.versions', 'player.orders', 'player.policies', 'player.sites', 'power', 'player.deployments', 'rivals.', 'china.lab.', 'knowledge.openWeightsG'], status: 'intended' },
 ];
 

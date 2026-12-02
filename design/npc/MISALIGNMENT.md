@@ -237,6 +237,9 @@ U-modes; the expected U-mode term adds **+0.06 at SC and ASI**. θ_w is 0.40 ± 
 
 ## 9. Open questions for the designer
 
+> Closed 2026-12-02 (OPEN.md triage): written before the build, which answered or replaced these. Anything still open
+> is a row of design/OPEN.md.
+
 - **Q1.** Statistic: base-cycle **mean** (recommended) or the end of the cycle (+0.03–0.06)?
 - **Q2.** Offset M_world to the measured start Mis at V0 (risk 1): yes or no?
 - **Q3.** k: a constant 0.5 [D] (recommended), or **option B**, generated: a second reference curve M_best,w(G) for a

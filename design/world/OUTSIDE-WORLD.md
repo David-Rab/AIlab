@@ -373,6 +373,9 @@ These are constructed cases, not sampled games ([[test-time-policy]]). Each one 
 
 ## 13. Questions for the designer
 
+> Closed 2026-12-02 (OPEN.md triage): written before the build, which answered or replaced these. Anything still open
+> is a row of design/OPEN.md.
+
 - **Q1.** The attention rule (§3.2): is "max of frontier closeness and user reach" the right idea for "how much
   outsiders care about you"?
 - **Q2.** Should the US government have a support channel (faster data-centre permits while racing China)? It is one

@@ -54,6 +54,9 @@ it is a proxy for general model strength (the game already uses it so for Agent 
 
 ## Open questions
 
+> Closed 2026-12-02 (OPEN.md triage): written before the build, which answered or replaced these. Anything still open
+> is a row of design/OPEN.md.
+
 1. **Agent mode: 120 or 240?** The only sourced launch is o3-class (120 min); the game's 4 h gate is a design value
    that also decides what the player can sell. Keep 240 for both (NPC Agent mode arrives with Opus-4.5-class models),
    or lower AGENT_TASK_HOURS to 2 (changes the player's game and the agent-hours the market sells)?
