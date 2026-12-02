@@ -339,6 +339,10 @@ Overspend is covered by the parent but costs parent confidence (replaces the run
   calibration and UI.
 
 ## 16. Open questions
+
+> Closed 2026-12-02 (OPEN.md triage): written before the build, which answered or replaced these. Anything still open
+> is a row of design/OPEN.md.
+
 1. Rival exit by license-and-hire (§12) as the default?
 2. Big-tech division budget rule (§13)?
 3. Exact numbers marked [D]/[fit].

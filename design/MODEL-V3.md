@@ -599,6 +599,9 @@ Saves from v2 do not carry over (schema break) [D].
 
 ## 17. Open questions
 
+> Closed 2026-12-02 (OPEN.md triage): written before the build, which answered or replaced these. Anything still open
+> is a row of design/OPEN.md.
+
 1. Nine domains: enough, or split (e.g. CODE into software vs ML engineering)?
 2. Seventeen traits with families on top, or fewer?
 3. Price policy as markup tiers, or a free price?
