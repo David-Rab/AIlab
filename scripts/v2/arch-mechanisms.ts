@@ -12,19 +12,25 @@
 //               `code` = what runs (src/engine/v2/...). Where the spec and code differ, `what` describes the code and
 //               `note` says how it differs; a mechanism found in only one of them says so in `note`.
 //
-// Sources, in order: design/MODEL-V3.md, design/FINANCE-V3.md, design/corp/CORPORATE.md, design/DATACENTERS.md,
-// design/archive/MARKET.md (lab side), design/V2-SPEC.md (lab sections), design/world/OUTSIDE-WORLD.md §8 (the player's levers);
+// Sources, in order: design/MODEL-V3.md, design/safety/ (AS-BUILT.md and its specs SPEC-RESEARCH, SPEC-HARM, SPEC-LEVERS,
+// SPEC-DIALS), design/DATA-TRAINING.md, design/MARKET-V4.md (lab side), design/FINANCE-V3.md, design/corp/CORPORATE.md,
+// design/DATACENTERS.md, design/V2-SPEC.md (lab sections), design/world/OUTSIDE-WORLD.md §8 (the player's levers);
 // the engine's registry (src/engine/v2/core/registry.ts SYSTEMS, ACTIONS) and the lab systems/actions it lists;
-// balance/targets.ts (133 targets); design/arch/INPUT-MAP.md (recorded paths).
-// Left out by the brief: UI-only code, bots, the events catalog text, endings (Retire, ending checks).
+// balance/targets.ts (130 targets); design/arch/INPUT-MAP.md (recorded paths).
+// Left out by the brief: UI-only code (the safety alerts), bots, the events catalog text, endings (Retire, ending checks,
+// the takeover end check).
 // Cadence: the cadence of the step itself; an action-started process that then runs on a clock gives the clock.
 // Granularity (lead's call while reading): a step that crosses the lab's boundary, or is driven by its own lever, is its
-// own mechanism, so the count (88) is above the brief's 40-80. Distress options, and disclosure with leaks, were merged.
+// own mechanism, so the count (94) is above the brief's 40-80. Distress options, and disclosure with leaks, were merged.
+// Safety (2026-12-02): safety is one daily system (safety/daily.ts) with nine sub-steps; its mechanisms here are the
+// steps a designer names in design/safety/AS-BUILT.md (restraint, watcher rule, stop function, harm, reading and belief
+// rules, blind spots, world learning, deep looks, fixes, framework, stop controls), not its sub-steps.
 // Targets not tagged here check outside units only (economy, product-market reach and prices, chip supply, rivals'
 // finance), bots' win rates or headlines.
 // Not covered: events with choices (the director's catalog: DPA pooling, clearances, merger offers…) except where a lab
 // number they set is listed as a boundary input.
 // Written 2026-11-29 (branch mech, from master 333a54ad).
+// Refreshed 2026-12-02 after safety v4, market v4, data/training (master f0b0d6d9).
 
 export type QuantityKind = 'stock' | 'rate' | 'level' | 'price' | 'choice'; // choice = a player decision variable (a lever)
 export interface Quantity {
@@ -68,10 +74,10 @@ export const QUANTITIES: Quantity[] = [
   { id: 'chLicense', label: 'Data licences', unit: 'licensed text tokens, or the web crawl', kind: 'choice', statePaths: ['player.dataPortfolio.pending'], targets: [] },
   { id: 'chUsagePolicy', label: 'Usage-data policy', unit: 'none / standard / broad', kind: 'choice', statePaths: ['player.dataPortfolio.usageShare'], targets: [] },
   { id: 'chBaseDesign', label: 'Base model blueprint', unit: 'params, tokens/param, architecture, hazard filter', kind: 'choice', statePaths: ['player.models.runs'], targets: [] },
-  { id: 'chPostDesign', label: 'Post-training design', unit: 'RL budget, family mix, CoT policy', kind: 'choice', statePaths: ['player.models.runs'], targets: [] },
+  { id: 'chPostDesign', label: 'Post-training design', unit: 'RL budget, family mix, CoT policy, grader (standard or amplify)', kind: 'choice', statePaths: ['player.models.runs'], targets: [] },
   { id: 'chDerive', label: 'Distil or continue', unit: 'student size, tokens; added FLOP', kind: 'choice', statePaths: ['player.models.runs'], targets: [] },
   { id: 'chRunShare', label: 'Run pool shares', unit: 'share of training pool', kind: 'choice', statePaths: ['player.models.runs'], targets: [] },
-  { id: 'chStream', label: 'Continual-learning stream', unit: 'version on/off', kind: 'choice', statePaths: ['player.models.stream'], targets: [] },
+  { id: 'chStream', label: 'Continual-learning stream', unit: 'version on/off, pool share', kind: 'choice', statePaths: ['player.models.stream'], targets: [] },
   { id: 'chSuiteWork', label: 'Suite builds, hardening', unit: 'family, passes', kind: 'choice', statePaths: ['player.build.queue'], targets: [] },
   { id: 'chEvalPolicy', label: 'Evaluation policy', unit: 'run now, auto-evaluate', kind: 'choice', statePaths: ['player.policies.autoEvaluate'], targets: [] },
   { id: 'chHiringTargets', label: 'Keep-hiring targets', unit: 'teams per kind', kind: 'choice', statePaths: ['player.hiring.targets'], targets: [] },
@@ -81,18 +87,21 @@ export const QUANTITIES: Quantity[] = [
   { id: 'chPoach', label: 'Poach a team', unit: 'rival lab', kind: 'choice', statePaths: ['player.actionDay.{}'], targets: [] },
   { id: 'chAgents', label: 'Agent packages', unit: 'model per internal use', kind: 'choice', statePaths: ['player.agents.safetyRe', 'player.agents.safetySci', 'player.agents'], targets: [] },
   { id: 'chTrusted', label: 'Trusted to AI', unit: 'share of safety work', kind: 'choice', statePaths: ['player.policies.trustedToAI'], targets: [] },
-  { id: 'chProduct', label: 'Product line-up', unit: 'channel, models, stance, safeguards, usage terms', kind: 'choice', statePaths: ['player.deployments.[]'], targets: [] },
-  { id: 'chNoDropIn', label: 'No drop-in agents', unit: 'pledge on/off', kind: 'choice', statePaths: ['player.deployments.[]'], targets: [] },
+  { id: 'chProduct', label: 'Product line-up', unit: 'market channel, models, price stance, KYC, usage terms', kind: 'choice', statePaths: ['player.deployments.[]'], targets: [] },
+  { id: 'chNoDropIn', label: 'No drop-in agents', unit: 'usage term on/off (attended use)', kind: 'choice', statePaths: ['player.deployments.[]'], targets: [] },
   { id: 'chTools', label: 'Product tools', unit: 'tool per product', kind: 'choice', statePaths: ['player.features', 'player.deployments.[]'], targets: [] },
   { id: 'chServing', label: 'Serving shares', unit: 'auto or share per product', kind: 'choice', statePaths: ['player.deployments.[]', 'player.policies.servingAuto'], targets: [] },
   { id: 'chProductPolicy', label: 'Product auto policies', unit: 'upgrade newest', kind: 'choice', statePaths: ['player.policies.upgradeToNewest'], targets: [] },
   { id: 'chOpenWeights', label: 'Open-weights release', unit: 'version', kind: 'choice', statePaths: ['player.models.versions'], targets: [] },
-  { id: 'chMethods', label: 'Methods in the run plan', unit: 'methods used in training', kind: 'choice', statePaths: ['player.safety.items'], targets: [] },
-  { id: 'chValidation', label: 'Validation policy', unit: 'instruments to validate', kind: 'choice', statePaths: ['player.safety.validation'], targets: [] },
-  { id: 'chControl', label: 'Control and safeguards', unit: 'control on/off, spot checks, packages', kind: 'choice', statePaths: ['player.deployments.[]', 'player.agents', 'player.safety.staff'], targets: [] },
-  { id: 'chDisclosure', label: 'Disclosure policy', unit: 'policy, per-incident override', kind: 'choice', statePaths: ['player.safety.incidents'], targets: [] },
+  { id: 'chMethods', label: 'Run plan safety', unit: 'safety amount, methods (all owned by default), train against an instrument', kind: 'choice', statePaths: ['player.models.runs'], targets: [] },
+  { id: 'chValidation', label: 'Validation policy', unit: 'instruments to validate, each new model', kind: 'choice', statePaths: ['player.safety.validation'], targets: [] },
+  { id: 'chRestraint', label: 'Restraint level', unit: 'Light / Standard / Strict / Locked down per product and for AI staff; item edits', kind: 'choice', statePaths: ['player.safety.staff', 'player.deployments.[]'], targets: [] },
+  { id: 'chLookNow', label: 'Look into this now', unit: 'incident, model or suspicion', kind: 'choice', statePaths: ['player.safety.lookAsks'], targets: [] },
+  { id: 'chPauseTraining', label: 'Pause frontier training', unit: 'switch on/off', kind: 'choice', statePaths: ['player.safety.framework'], targets: [] },
+  { id: 'chStopModel', label: 'Stop using a model', unit: 'version (roll back to its checkpoint)', kind: 'choice', statePaths: ['player.models.versions'], targets: [] },
+  { id: 'chDisclosure', label: 'Disclosure policy', unit: 'legal minimum / full / none, per-incident override', kind: 'choice', statePaths: ['player.safety.disclosure', 'player.safety.disclosable'], targets: [] },
   { id: 'chPublish', label: 'Publish findings', unit: 'none / selective / all', kind: 'choice', statePaths: ['player.policies.publishSafety'], targets: [] },
-  { id: 'chFramework', label: 'Safety framework rules', unit: 'rules, eval depth, overrides', kind: 'choice', statePaths: ['player.safety.framework'], targets: [] },
+  { id: 'chFramework', label: 'Safety framework rules', unit: 'release checks (depth, evaluator), rules, overrides', kind: 'choice', statePaths: ['player.safety.framework'], targets: [] },
   { id: 'chSecurity', label: 'Security target', unit: 'WSL target (2-5), spend', kind: 'choice', statePaths: ['player.security.target', 'player.security.spendRate'], targets: [] },
   { id: 'chSiloing', label: 'Siloing, counter-intel', unit: 'levels', kind: 'choice', statePaths: ['player.security.siloing'], targets: [] },
   { id: 'chRaise', label: 'Equity raise', unit: '$B, thesis milestone, pitch', kind: 'choice', statePaths: ['player.finance.{}'], targets: [] },
@@ -118,7 +127,6 @@ export const QUANTITIES: Quantity[] = [
   { id: 'poolTraining', label: 'Training compute', unit: 'H100e', kind: 'level', statePaths: ['player.split', 'player.computeOnline'], targets: [] },
   { id: 'poolExperiments', label: 'Experiment compute', unit: 'H100e', kind: 'level', statePaths: ['player.split', 'player.computeOnline'], targets: [] },
   { id: 'poolAgents', label: 'Agent compute', unit: 'H100e (research, engineering, safety agents)', kind: 'level', statePaths: ['player.split', 'player.computeOnline'], targets: [] },
-  { id: 'poolMonitors', label: 'Monitoring compute', unit: 'H100e', kind: 'level', statePaths: ['player.safety.staff', 'player.safety.watch', 'player.split', 'player.computeOnline'], targets: [] },
   { id: 'poolSafety', label: 'Safety compute', unit: 'H100e', kind: 'level', statePaths: ['player.split', 'player.computeOnline'], targets: [] },
   { id: 'poolServing', label: 'Serving compute', unit: 'H100e', kind: 'level', statePaths: ['player.split', 'player.computeOnline'], targets: [] },
   { id: 'idleCompute', label: 'Idle compute', unit: 'H100e', kind: 'level', statePaths: ['player.split'], targets: [] },
@@ -137,7 +145,7 @@ export const QUANTITIES: Quantity[] = [
   { id: 'diffused', label: 'Diffused know-how', unit: 'OOM (recipe G)', kind: 'level', statePaths: ['player.research.diffused'], targets: [] },
 
   // ── data ──
-  { id: 'dataPortfolio', label: 'Data stock', unit: 'tokens × worth by source', kind: 'stock', statePaths: ['player.dataPortfolio.pending', 'player.dataPortfolio.usageShare'], targets: [] },
+  { id: 'dataPortfolio', label: 'Text stock', unit: 'effective tokens S (web, licensed, users\' words, rephrasings)', kind: 'stock', statePaths: ['player.dataPortfolio.pending', 'player.dataPortfolio.usageShare'], targets: [] },
   { id: 'unlicensedTokens', label: 'Unlicensed web tokens', unit: 'T tokens', kind: 'stock', statePaths: ['player.dataPortfolio'], targets: [] },
 
   // ── models ──
@@ -170,22 +178,28 @@ export const QUANTITIES: Quantity[] = [
   { id: 'signals', label: 'Training pressure signals', unit: 'S1-S9 per run', kind: 'level', statePaths: ['player.models.versions'], targets: [] },
   { id: 'traits', label: 'True model traits', unit: '0-1 per trait (hidden)', kind: 'level', statePaths: ['player.safety.models'], targets: ['S4.refBot.pMis', 'S4.safeRecipe.pMis', 'E18.afGateAtV0', 'F5.evalAwarenessStart', 'F5.evalAwareness2026', 'F5.eaRisePerOOM', 'F5.antiScheming.eaMultiplier', 'F5.antiScheming.cut', 'F2.afReasoningAfterHacking', 'F2.afReasoningControl', 'F2.inoculation.mis', 'F2.inoculation.af', 'F2.inoculation.sabotage', 'F2.inoculation.persona', 'F6.persistence.scheme', 'F6.persistence.schemeStart', 'F6.persistence.noHealing', 'F6.persistence.af', 'F6.persistence.sand', 'F6.persistence.frontierEA', 'F3.distilledTransfer'] },
   { id: 'masks', label: 'Hidden masks', unit: 'per trait and detector family', kind: 'level', statePaths: ['player.safety.models'], targets: [] },
+  { id: 'worldDials', label: 'Hidden world dials', unit: 'link factor k, organism realism r, method scale (hidden)', kind: 'level', statePaths: ['hidden.links', 'hidden.organismRealism', 'hidden.methodScale'], targets: [] },
+  { id: 'worldEstimates', label: 'Learnt world dials', unit: 'k̂, r̂ ranges', kind: 'level', statePaths: ['player.safety.worldK', 'player.safety.realism'], targets: [] },
+  { id: 'blindSpots', label: 'Blind spots', unit: 'per model line (3 kinds): hidden, named, found', kind: 'level', statePaths: ['player.safety.models', 'player.safety.namedBlindSpots', 'player.safety.found', 'player.safety.checked'], targets: [] },
   { id: 'safAlloc', label: 'Safety engineers served', unit: 'team-equivalents, H100e per need', kind: 'level', statePaths: ['player.research.safRe'], targets: [] },
-  { id: 'lineResults', label: 'Safety findings', unit: 'findings, line health', kind: 'stock', statePaths: ['player.safety.agendas', 'player.safety.results'], targets: ['S5.halfStaffDeepensLag'] },
-  { id: 'techniques', label: 'Safety tools owned', unit: 'instruments (owned items), methods and safeguards', kind: 'stock', statePaths: ['player.safety.items'], targets: [] },
+  { id: 'lineResults', label: 'Safety results', unit: 'results log, programme health', kind: 'stock', statePaths: ['player.safety.agendas', 'player.safety.results'], targets: ['S5.halfStaffDeepensLag'] },
+  { id: 'sabotageOdds', label: 'Research sabotage odds', unit: 'odds a test is rigged, per job', kind: 'level', statePaths: ['player.safety.sabotageOdds', 'player.research.tamper'], targets: ['F2.sabotageAfterHacking', 'F2.sabotageControl'] },
+  { id: 'techniques', label: 'Safety tools owned', unit: 'owned items: instruments, methods, safeguards (estimated strength)', kind: 'stock', statePaths: ['player.safety.items'], targets: [] },
   { id: 'beliefs', label: 'Beliefs about traits', unit: 'range per trait', kind: 'level', statePaths: ['player.safety.models', 'player.safety.disagreements'], targets: ['F5.afComplianceGap2026', 'F5.afGapOversightConditional'] },
   { id: 'reliability', label: 'Measured instrument reliability', unit: 'share found of planted', kind: 'level', statePaths: ['player.safety.validation'], targets: ['S5.mixedVsRef.sightLimit'] },
-  { id: 'looks', label: 'Deep looks', unit: 'looks, readings', kind: 'stock', statePaths: ['player.safety.looks'], targets: [] },
-  { id: 'oversight', label: 'Oversight strength', unit: '0-1 per act', kind: 'level', statePaths: ['player.agents', 'player.deployments.[]'], targets: [] },
+  { id: 'looks', label: 'Deep looks', unit: 'looks, readings', kind: 'stock', statePaths: ['player.safety.looks', 'player.safety.triggers'], targets: [] },
+  { id: 'restraintOut', label: 'Restraint in force', unit: 'per deployment: items, usage or work kept, monitor compute, people', kind: 'level', statePaths: ['player.safety.restraintOut', 'player.safety.staff', 'player.deployments.[]'], targets: [] },
+  { id: 'watchers', label: 'Watcher per deployment', unit: 'model watching each job and product', kind: 'level', statePaths: ['player.safety.watch'], targets: [] },
+  { id: 'oversight', label: 'Stop rate', unit: 'blocked or caught share per act and site (true and believed)', kind: 'level', statePaths: ['player.safety.restraintOut', 'player.safety.watch'], targets: [] },
   { id: 'incidents', label: 'Incidents', unit: 'acts per lab-year, severity', kind: 'stock', statePaths: ['player.safety.incidents'], targets: ['DANGER.start.actRate', 'DANGER.start.common', 'DANGER.start.rareActs'] },
-  { id: 'covertActs', label: 'Covert sabotage acts', unit: 'attempts per run or day', kind: 'rate', statePaths: ['player.safety.footholds'], targets: ['F2.sabotageAfterHacking', 'F2.sabotageControl'] },
+  { id: 'covertActs', label: 'Covert fleet acts', unit: 'attempts per day (backdoor, hidden compute, steering, tool)', kind: 'rate', statePaths: ['player.safety.footholds', 'player.safety.incidents'], targets: [] },
   { id: 'footholds', label: 'Footholds', unit: 'hidden AI assets', kind: 'stock', statePaths: ['player.safety.footholds'], targets: [] },
   { id: 'hiddenCompute', label: 'Hidden compute reservations', unit: 'H100e', kind: 'level', statePaths: ['player.safety.footholds'], targets: [] },
   { id: 'effectiveControl', label: 'Effective control', unit: '0-1', kind: 'level', statePaths: ['player.safety.effectiveControl'], targets: [] },
   { id: 'escape', label: 'Escaped copy', unit: 'yes/no, growth', kind: 'stock', statePaths: ['player.security.loose'], targets: [] },
   { id: 'publicIncidents', label: 'Public incidents, leaks', unit: 'severity-weighted', kind: 'stock', statePaths: ['player.safety.incidents'], targets: [] },
   { id: 'publishedFindings', label: 'Published findings', unit: 'findings', kind: 'stock', statePaths: ['knowledge.publishedResults.[]', 'player.research.pubRate'], targets: [] },
-  { id: 'frameworkHolds', label: 'Framework holds', unit: 'held deploys, paused runs', kind: 'level', statePaths: ['player.safety.framework', 'player.deployments.[]'], targets: [] },
+  { id: 'frameworkHolds', label: 'Framework holds, minimums', unit: 'held releases, paused runs, minimum levels, looks asked', kind: 'level', statePaths: ['player.safety.framework', 'player.safety.lookAsks', 'player.deployments.[]'], targets: [] },
 
   // ── security ──
   { id: 'wsl', label: 'Weight security level', unit: 'WSL 1-5', kind: 'level', statePaths: ['player.security.wsl'], targets: [] },
@@ -296,10 +310,10 @@ export const MECHANISMS: Mechanism[] = [
   },
   {
     id: 'computeSplit', label: 'Compute split fills every pool', cadence: 'daily',
-    what: 'Each use gets compute online × its share: training, experiments, agents (their watchers paid out of their own), safety, serving; the rest is idle. A verified treaty caps AI R&D compute.',
+    what: 'Each use gets compute online × its share: training, experiments, AI staff jobs (monitors paid from their own), safety, serving; the rest idles. A verified treaty caps AI R&D.',
     inputs: ['computeOnline', 'chSplit', 'treaty'], outputs: ['poolTraining', 'poolExperiments', 'poolAgents', 'poolSafety', 'poolServing', 'idleCompute'],
-    spec: 'design/V2-SPEC.md §3.4.2; design/MODEL-V3.md §14 (compute row)', code: `${E}departments/split.ts:allocOf / setSplit; ${E}compute/power.ts:poolsOf`,
-    note: 'V2-SPEC §3.4.2 has four top-level shares, an Auto research mix and minimum shares; code has one flat split of 11 lines and no Auto mix (RD-A02, RD-A05a).',
+    spec: 'design/V2-SPEC.md §3.4.2; design/MODEL-V3.md §14 (compute row); design/safety/SPEC-LEVERS.md §3.3 (no monitor line)', code: `${E}departments/split.ts:allocOf / setSplit; ${E}compute/power.ts:poolsOf`,
+    note: 'V2-SPEC §3.4.2 has four top-level shares, an Auto research mix and minimum shares; code has one flat split of 10 lines and no Auto mix (RD-A02, RD-A05a).',
   },
   {
     id: 'autoSplit', label: 'Auto-split moves idle compute', cadence: 'daily',
@@ -359,6 +373,12 @@ export const MECHANISMS: Mechanism[] = [
 
   // ── data ──
   {
+    id: 'dataStock', label: 'Sources make the text stock', cadence: 'daily',
+    what: 'S = (public web, growing 7%/yr and never depleted, + licensed text + 0.2 × users\' words) × (1 + κ automatic rephrasings) × the data-efficiency idea\'s worth.',
+    inputs: ['dataPortfolio', 'knownIdeas'], outputs: ['dataPortfolio'],
+    spec: 'design/DATA-TRAINING.md §4.1', code: `${E}production/data.ts:stockOf / stockParts / webStockT / synKappa`,
+  },
+  {
     id: 'licenseData', label: 'Licences buy text', cadence: 'on action',
     what: 'Cash buys licensed text at one price per token, delivered later; licensing the web crawl adds no tokens but ends the copyright hazard.',
     inputs: ['chLicense', 'cash'], outputs: ['dataPortfolio', 'unlicensedTokens', 'cash'],
@@ -366,44 +386,43 @@ export const MECHANISMS: Mechanism[] = [
   },
   {
     id: 'usageData', label: 'Products yield usage data', cadence: 'daily',
-    what: 'A share of served product output, set by the usage-data policy, becomes usage tokens in the portfolio.',
+    what: 'Under the data policy, what consumer users type is kept and counts at 0.2 of web text in the stock; business and API data is off-limits; replies feed no stock.',
     inputs: ['servedTokens', 'chUsagePolicy'], outputs: ['dataPortfolio'],
-    spec: 'design/MODEL-V3.md §9', code: `${E}production/data.ts:usageAccrual`,
-    note: 'Spec mentions a privacy and trust trade-off; code has only the token flow.',
+    spec: 'design/DATA-TRAINING.md §4.1 (users\' words)', code: `${E}production/data.ts:usageAccrual / usageHumanT`,
   },
   {
     id: 'copyright', label: 'Unlicensed data invites lawsuits', cadence: 'quarterly',
     what: 'Quarterly suit odds 0.02 × unlicensed tokens ÷ 100T; a suit settles automatically (about $1.5B per 270T), at most once a year.',
     inputs: ['unlicensedTokens'], outputs: ['cash'],
-    spec: 'design/V2-SPEC.md §3.4.3 (data litigation)', code: `${E}finance/observe.ts:copyrightQSystem / copyrightExposure`,
-    note: 'The rule exists in code only; it cites V2-SPEC §3.9.1, now replaced by OUTSIDE-WORLD.',
+    spec: 'design/V2-SPEC.md §3.4.3 (data litigation); design/DATA-TRAINING.md §4.1 (the web licence is a separate legal deal), §7', code: `${E}finance/observe.ts:copyrightQSystem / copyrightExposure`,
+    note: 'The odds and settlement are in code only; the code cites V2-SPEC §3.9.1, now replaced by OUTSIDE-WORLD. DATA-TRAINING §7 lists exposure priced on the true web as a calibration mover.',
   },
 
   // ── models ──
   {
     id: 'baseDesign', label: 'Blueprint sets base compute', cadence: 'on action',
-    what: 'A base run needs FLOP = 6·N·D; its G = log FLOP + today\'s pretraining recipe + repetition against the data stock − overtraining penalty; the hazard filter lowers BIO and CYBER.',
+    what: 'A base run needs FLOP = 6·N·D; G = log FLOP + today\'s pretraining recipe − overtraining − repetition once D exceeds the text stock (Muennighoff); the hazard filter lowers BIO, CYBER.',
     inputs: ['chBaseDesign', 'stacks', 'diffused', 'dataPortfolio', 'cash'], outputs: ['runs', 'cash'],
-    spec: 'design/MODEL-V3.md §3.1-3.2', code: `${E}models/actions.ts:launchBase; ${E}models/effective.ts:gPreOf; ${E}production/data.ts:playerDraw`,
+    spec: 'design/MODEL-V3.md §3.1-3.2; design/DATA-TRAINING.md §4.2-4.3', code: `${E}models/actions.ts:launchBase; ${E}models/effective.ts:gPreOf; ${E}production/data.ts:playerDraw`,
   },
   {
     id: 'postDesign', label: 'Post-training sets the RL budget', cadence: 'on action',
-    what: 'A post run\'s RL FLOP is a share of the base\'s FLOP, split over RL families; it embodies today\'s RL recipe, suites and alignment methods, even on an old base.',
-    inputs: ['chPostDesign', 'bases', 'suites', 'stacks', 'chMethods', 'cash'], outputs: ['runs', 'cash'],
-    spec: 'design/MODEL-V3.md §4.1, §4.4', code: `${E}models/actions.ts:launchPost`,
+    what: 'RL FLOP is a share of the base\'s FLOP over RL families, graded standard or by a teacher (amplify); the run embodies today\'s RL recipe, suites and its safety plan.',
+    inputs: ['chPostDesign', 'bases', 'versions', 'suites', 'stacks', 'chMethods', 'cash'], outputs: ['runs', 'cash'],
+    spec: 'design/MODEL-V3.md §4.1, §4.4; design/DATA-TRAINING.md §2 (amplify)', code: `${E}models/actions.ts:launchPost / postFromParams`,
   },
   {
     id: 'derive', label: 'Distil or continue a model', cadence: 'on action',
     what: 'Distillation trains a smaller student on teacher outputs (capped by the teacher, scaling law); continuing adds pretraining FLOP to a base at today\'s recipe for the added part.',
     inputs: ['chDerive', 'versions', 'bases', 'stacks', 'dataPortfolio'], outputs: ['runs'],
-    spec: 'design/MODEL-V3.md §3.4, §4.5', code: `${E}models/actions.ts:launchDistill / launchContinue; ${E}models/effective.ts:distillGap / continueGPre`,
+    spec: 'design/MODEL-V3.md §3.4, §4.5 (distillation unchanged; its data per DATA-TRAINING.md §4)', code: `${E}models/actions.ts:launchDistill / launchContinue; ${E}models/effective.ts:distillGap / continueGPre`,
   },
   {
     id: 'trainRuns', label: 'Training compute fills runs', cadence: 'daily',
     what: 'Runs with a built setup share the training pool; FLOP accrues at pool × FLOP per chip-day × goodput (× RL efficiency) × run operations served. No minimum length.',
     inputs: ['runs', 'poolTraining', 'chRunShare', 'runOpsServed', 'stacks', 'buildQueue', 'frameworkHolds'], outputs: ['runs'],
     spec: 'design/MODEL-V3.md §3.3, §4.2 (wall time)', code: `${E}models/runs.ts:runsSystem / poolAllocation / runFlopPerShareDay`,
-    note: 'Framework training holds pause frontier runs; unused training compute flows to experiments.',
+    note: 'Framework training holds and the player\'s pause stop frontier runs; unused training compute flows to experiments.',
   },
   {
     id: 'completeRun', label: 'Finished runs become models', cadence: 'on event',
@@ -419,9 +438,9 @@ export const MECHANISMS: Mechanism[] = [
   },
   {
     id: 'stream', label: 'Continual learning refreshes a model', cadence: 'daily',
-    what: 'A stream takes the training-pool share the player sets, at most 6 x active parameters x fresh tokens a day (usage plus AI staff work); each period that FLOP becomes continued pretraining plus an RL refresh of the version, at today\'s recipe.',
-    inputs: ['chStream', 'poolTraining', 'runOpsServed', 'dataPortfolio', 'stacks', 'suites'], outputs: ['versions'],
-    spec: 'design/MODEL-V3.md §4.6', code: `${E}models/runs.ts:continualSystem / applyStreamPeriod`,
+    what: 'A stream takes its set pool share, capped at 6 × active parameters × fresh tokens a day (users\' turns plus AI staff work); weekly it continues pretraining and refreshes RL.',
+    inputs: ['chStream', 'poolTraining', 'runOpsServed', 'servedTokens', 'chUsagePolicy', 'aiLabour', 'stacks', 'suites'], outputs: ['versions'],
+    spec: 'design/DATA-TRAINING.md §3', code: `${E}models/runs.ts:continualSystem / applyStreamPeriod`,
   },
   {
     id: 'suites', label: 'Suites set RL ceiling, hackability', cadence: 'daily',
@@ -431,10 +450,9 @@ export const MECHANISMS: Mechanism[] = [
   },
   {
     id: 'evals', label: 'Evaluations measure models as work', cadence: 'daily',
-    what: 'A suite needs safety research engineers, inference compute and engineers; it yields measured levels with error; a release suite at the framework\'s depth lets a version out.',
-    inputs: ['versions', 'safAlloc', 'buildQueue', 'chEvalPolicy', 'chFramework'], outputs: ['evalTasks', 'measuredLevels'],
-    spec: 'design/MODEL-V3.md §10', code: `${E}models/evals.ts:evalsDay / releaseEvals / autoEvaluate`,
-    note: 'Spec: research engineers + engineers. Code: the safety research engineers and the safety compute line (SR-21).',
+    what: 'A suite is ordinary work on the safety engineers\' evals need (AI labour speeds it) plus inference compute growing with the believed horizon; it yields measured levels and clears releases.',
+    inputs: ['versions', 'safAlloc', 'buildQueue', 'chEvalPolicy', 'chFramework', 'frameworkHolds'], outputs: ['evalTasks', 'measuredLevels'],
+    spec: 'design/DATA-TRAINING.md §1; design/safety/SPEC-LEVERS.md §6.1 (external evaluations ordered)', code: `${E}models/evals.ts:evalsDay / releaseEvals / autoEvaluate`,
   },
   {
     id: 'milestones', label: 'Work-type fit marks milestones', cadence: 'daily',
@@ -479,32 +497,32 @@ export const MECHANISMS: Mechanism[] = [
   },
   {
     id: 'aiLabour', label: 'Agents add AI labour per work', cadence: 'daily',
-    what: 'Each agent package (model + compute line) gives copies = compute ÷ FLOP per work-hour; the model\'s fit sets coverage; a CES with teams gives effective labour per work type.',
-    inputs: ['chAgents', 'poolAgents', 'versions', 'domainLevels', 'teams', 'chTrusted', 'oversight'], outputs: ['aiLabour', 'taste'],
-    spec: 'design/MODEL-V3.md §6.2-6.3, §8', code: `${E}departments/workfit.ts:workContext / effLabour / teamTaste; ${E}departments/agents.ts`,
-    note: 'AI research taste (sd_AI) comes from the ideas fit of the frontier-research package.',
+    what: 'Each AI staff job (model + compute line, less its monitor share and control slowdown) gives copies = compute ÷ FLOP per work-hour; fit sets coverage; a CES with teams gives effective labour.',
+    inputs: ['chAgents', 'poolAgents', 'versions', 'domainLevels', 'teams', 'chTrusted', 'restraintOut'], outputs: ['aiLabour', 'taste'],
+    spec: 'design/MODEL-V3.md §6.2-6.3, §8; design/safety/SPEC-RESEARCH.md §2.8 (two safety jobs)', code: `${E}departments/workfit.ts:workContext / effLabour / teamTaste; ${E}departments/agents.ts; ${E}departments/staffLanes.ts:publishLanes`,
+    note: 'AI research taste (sd_AI) comes from the ideas fit of the frontier-research package. The lanes are published daily for safety to read.',
   },
   {
     id: 'buildQueue', label: 'Engineers work the build queue', cadence: 'daily',
     what: 'Build capacity (engineers + engineering agents) goes to run setups, adoptions and eval harnesses first, then upkeep of products, suites and monitors, then launches, tools and suite builds.',
-    inputs: ['teams', 'aiLabour', 'chEngAlloc', 'deployments', 'suites', 'buildQueue'], outputs: ['buildQueue', 'upkeepServed'],
+    inputs: ['teams', 'aiLabour', 'chEngAlloc', 'deployments', 'suites', 'restraintOut', 'buildQueue'], outputs: ['buildQueue', 'upkeepServed'],
     spec: 'design/MODEL-V3.md §5.6 (engineers), §7.2', code: `${E}departments/build.ts:buildSystem / workQueue; ${E}departments/teams.ts:buildCapacity`,
   },
 
   // ── products ──
   {
     id: 'launch', label: 'Launches pass the deploy gate', cadence: 'on action',
-    what: 'A product (channel, model line-up, price stance, safeguards, usage terms) goes live only if no evaluation, oversight review, charter, framework hold or commitment refuses it; engineers build the launch.',
+    what: 'A product per market channel (API, Enterprise, Vetted, Chat: line-up, price stance, KYC, usage terms) goes live after its build unless evaluations, oversight review, charter, framework holds or commitments refuse.',
     inputs: ['chProduct', 'chNoDropIn', 'versions', 'evalTasks', 'usgovRequirements', 'charterBlock', 'frameworkHolds', 'commitments', 'buildQueue'], outputs: ['deployments', 'buildQueue'],
-    spec: 'design/MODEL-V3.md §7.1; design/archive/MARKET.md M1, M5-M6, M10', code: `${E}models/deployments.ts:deploy / deployGate; ${E}models/productOps.ts:product.launch / product.update / product.retire`,
-    note: 'MODEL-V3 §7.3 has budget/standard/premium markups; MARKET M6 (built) has two stances, Best profit and Win share; prices are set in the product market.',
+    spec: 'design/MODEL-V3.md §7.1; design/MARKET-V4.md "Markets and products", "Prices", "Chat"', code: `${E}models/deployments.ts:deploy / deployGate; ${E}models/productOps.ts:product.launch / product.update / product.retire`,
+    note: 'MODEL-V3 §7.3\'s markup tiers are replaced by MARKET-V4\'s two stances (Best profit, Win share); prices are set in the product market. Chat\'s free tier is the line-up\'s cheapest model.',
   },
   {
     id: 'tools', label: 'Tools extend what products do', cadence: 'on action',
-    what: 'A tool unlocked by research is built by engineers for cash, then needs upkeep; it opens work types or sectors, extends horizon or adds a scaffold gain on its product.',
+    what: 'A tool unlocked by research is built lab-wide by engineers for cash, then needs upkeep; on a product it opens work types or sectors or extends horizon (harnesses ×1.5).',
     inputs: ['chTools', 'knownIdeas', 'buildQueue', 'cash'], outputs: ['deployments', 'buildQueue', 'cash'],
-    spec: 'design/MODEL-V3.md §7.2; design/archive/MARKET.md M9, M14', code: `${E}models/productOps.ts:feature.build / product.update`,
-    note: 'MODEL-V3 §7.2 has a thinking-effort feature; MARKET M8 removed it (effort fixed at max).',
+    spec: 'design/MODEL-V3.md §7.2; design/MARKET-V4.md B4c (agent mode as a harness)', code: `${E}models/productOps.ts:feature.build / product.update`,
+    note: 'MODEL-V3 §7.2 has a thinking-effort feature; the code has none (effort fixed at max).',
   },
   {
     id: 'productPolicies', label: 'Products auto-upgrade their models', cadence: 'daily',
@@ -515,10 +533,10 @@ export const MECHANISMS: Mechanism[] = [
   },
   {
     id: 'serving', label: 'Serving compute is split among products', cadence: 'daily',
-    what: 'Auto: the serving pool serves the products earning most per H100e first and spreads spare by need; manual: the player\'s serving shares. A short product rations at its list price.',
-    inputs: ['poolServing', 'chServing', 'servingNeed', 'productRevenue', 'frameworkHolds'], outputs: ['servingCompute'],
-    spec: 'design/archive/MARKET.md M7 (Capacity); design/MODEL-V3.md §7.3', code: `${E}worldfx/revenue.ts:applyRevenue (servingPool); ${E}models/deployments.ts:setServing`,
-    note: 'Runs inside the product market\'s revenue system, which also writes the lab\'s deployments (INPUT-REVIEW §2).',
+    what: 'Products share one queue on the serving pool, each model\'s hours ranked by earnings per H100e, Chat\'s free users last; manual shares split the pool first; unserved buyers go elsewhere.',
+    inputs: ['poolServing', 'chServing', 'servingNeed', 'productRevenue', 'frameworkHolds', 'restraintOut'], outputs: ['servingCompute'],
+    spec: 'design/MARKET-V4.md "Serving: one queue" (V12)', code: `${E}worldfx/revenue.ts:applyRevenue / serveQueue / servingPool; ${E}models/deployments.ts:setServing`,
+    note: 'Runs inside the product market\'s revenue system, which also writes the lab\'s deployments (INPUT-REVIEW §2). A product\'s monitor share adds to its serving need (SPEC-LEVERS §3.3).',
   },
   {
     id: 'revenueRun', label: 'Sales become revenue run-rate', cadence: 'daily',
@@ -542,24 +560,24 @@ export const MECHANISMS: Mechanism[] = [
     note: 'The catch-up rule itself is the rivals\' (npc/shocks.ts); the lab only supplies its products.',
   },
 
-  // ── safety ──
+  // ── safety: training and traits ──
   {
     id: 'signals', label: 'Training choices create trait pressure', cadence: 'on event',
-    what: 'A run\'s quantities become signals: hackable reward (RL FLOP × suite exploitability), long-horizon RL, approval reward, CoT pressure, scale, distillation, eval-like data.',
-    inputs: ['chPostDesign', 'chBaseDesign', 'suites', 'dataPortfolio', 'runs'], outputs: ['signals'],
-    spec: 'design/MODEL-V3.md §11.2', code: `${E}safety/traits.ts (signals from run quantities, applyRunToTraits)`,
+    what: 'A finished run\'s quantities become signals: hackable reward (RL FLOP × suite exploitability), long-horizon RL, approval reward, CoT pressure, scale, distillation, AI-written data share.',
+    inputs: ['chPostDesign', 'chBaseDesign', 'chMethods', 'suites', 'dataPortfolio', 'runs'], outputs: ['signals'],
+    spec: 'design/MODEL-V3.md §11.2; design/DATA-TRAINING.md §4.3 (S5 per source)', code: `${E}safety/traits.ts:readFinishedRuns / runSignals / postSignals`,
   },
   {
     id: 'traitPressure', label: 'Pressure moves hidden traits', cadence: 'on event',
-    what: 'At each run every trait grows by its incoming edges\' pressure, in graph order; teacher traits pass to students within a base family; world draws set edge strengths.',
-    inputs: ['signals', 'versions', 'traits'], outputs: ['traits'],
-    spec: 'design/MODEL-V3.md §11.1-11.2; design/V2-SPEC.md §3.5.4', code: `${E}safety/traits.ts:stepTraits / applyRunToTraits / applyIdaCycle`,
+    what: 'Each run grows every trait by its incoming links\' pressure in graph order, link strength scaled by hidden link factor k; teachers pass traits to students in a base family.',
+    inputs: ['signals', 'versions', 'traits', 'worldDials'], outputs: ['traits'],
+    spec: 'design/MODEL-V3.md §11.1-11.2; design/safety/SPEC-DIALS.md §3.2 (the fold)', code: `${E}safety/traits.ts:applyRunToTraits / applyIdaCycle / applySuccessorPull`,
   },
   {
     id: 'methods', label: 'Alignment methods heal or hide', cadence: 'on event',
-    what: 'Methods used in training remove traits at a strength drawn per world; training against a detector adds masks that hide rather than heal.',
-    inputs: ['chMethods', 'traits', 'techniques'], outputs: ['traits', 'masks'],
-    spec: 'design/MODEL-V3.md §11.6', code: `${E}safety/methods.ts:methodRemoval / methodStrength`,
+    what: 'Every run uses its plan\'s owned methods, each removing traits at its strength (hidden scale above tested capability); training against an instrument cuts visible traits more than true ones.',
+    inputs: ['chMethods', 'traits', 'techniques', 'worldDials'], outputs: ['traits', 'masks'],
+    spec: 'design/MODEL-V3.md §11.6; design/safety/SPEC-RESEARCH.md §2.6; design/safety/SPEC-LEVERS.md §5.1 (every plan lists every owned method)', code: `${E}safety/methods.ts:methodRemoval / methodStrength / defaultMethods; ${E}safety/traits.ts:goodhartTrain`,
   },
   {
     id: 'traitDrift', label: 'Deployment drifts traits daily', cadence: 'daily',
@@ -567,85 +585,134 @@ export const MECHANISMS: Mechanism[] = [
     inputs: ['chStream', 'chAgents', 'traits', 'masks'], outputs: ['traits', 'masks'],
     spec: 'design/MODEL-V3.md §11.2 (S8); design/V2-SPEC.md §3.5.4', code: `${E}safety/traits.ts:traitsDay; ${E}safety/daily.ts:trainingResults`,
   },
+
+  // ── safety: research and seeing ──
   {
     id: 'safAlloc', label: 'Safety engineers and compute by need', cadence: 'daily',
-    what: 'Safety research engineers (times AI labour) and the safety compute line serve evaluations, validation, deep looks and line experiments in the player\'s order.',
-    inputs: ['teams', 'aiLabour', 'poolSafety', 'chSafReAlloc'], outputs: ['safAlloc'],
-    spec: 'design/archive/RD-AUDIT/SAFETY-REDESIGN.md (SR-21); design/MODEL-V3.md §5.6 by analogy', code: `${E}safety/lineProjects.ts:safAllocation / resetSafAllocation`,
+    what: 'Safety engineers (times AI labour) and the safety compute line serve needs in order: review and spot-checks, release evaluations, held-up looks, foothold removals, other looks, validations, research tests.',
+    inputs: ['teams', 'aiLabour', 'poolSafety', 'chSafReAlloc', 'restraintOut'], outputs: ['safAlloc'],
+    spec: 'design/safety/SPEC-LEVERS.md §4.3', code: `${E}safety/lineProjects.ts:safAllocation / resetSafAllocation`,
+    note: 'SPEC-LEVERS §4.3 (choice C6) fixes the order and cuts the reorder; the code keeps the player\'s order and caps (research.safReAlloc).',
   },
   {
-    id: 'safetyLines', label: 'Safety research finds tools, facts', cadence: 'daily',
-    what: 'Safety projects run the research lifecycle: scientists ideate candidates (hidden effects drawn per project around the published value), safety engineers and compute run a small test and a frontier test; a finished result goes to research\'s outbox, which safety adopts (tools, line health).',
-    inputs: ['sciOnProjects', 'safAlloc', 'chProjectQueue', 'versions'], outputs: ['lineResults', 'techniques', 'knownIdeas'],
-    spec: 'design/safety/SPEC-RESEARCH.md §2.1–2.3', code: `${E}models/tree.ts:researchDay (safety part); ${E}models/research.ts:safResearchDay; ${E}safety/results.ts:adoptFinishedResults`,
+    id: 'safetyLines', label: 'Safety research finds owned tools', cadence: 'daily',
+    what: 'Safety projects run the one research lifecycle (scientists ideate, engineers and compute test, per-project hidden draws); a result becomes an instrument, method, safeguard upgrade or a discovery.',
+    inputs: ['sciOnProjects', 'safAlloc', 'chProjectQueue', 'versions', 'sabotageOdds'], outputs: ['lineResults', 'techniques', 'knownIdeas'],
+    spec: 'design/safety/SPEC-RESEARCH.md §2.1-2.6', code: `${E}models/tree.ts:researchDay; ${E}models/research.ts:safResearchDay; ${E}safety/results.ts:adoptFinishedResults`,
   },
   {
-    id: 'detection', label: 'Evals and monitors update beliefs', cadence: 'daily',
-    what: 'Behavioural evals (fooled by eval awareness), white-box audits, CoT reads and weekly runtime monitoring give noisy readings of traits into beliefs with ranges.',
-    inputs: ['traits', 'masks', 'techniques', 'evalTasks', 'oversight'], outputs: ['beliefs'],
-    spec: 'design/MODEL-V3.md §11.5', code: `${E}safety/detection.ts:releaseReadings / runtimeMonitoring / takeReading; ${E}safety/daily.ts:readings`,
+    id: 'sabotage', label: 'AI safety staff may rig research', cadence: 'daily',
+    what: 'Scheming AI safety engineers can rig a test to read about two standard errors high and AI scientists propose duds; spot-checks catch some (an incident); validation later exposes rigged instruments.',
+    inputs: ['traits', 'aiLabour', 'chTrusted', 'restraintOut'], outputs: ['sabotageOdds', 'incidents'],
+    spec: 'design/safety/SPEC-RESEARCH.md §2.7', code: `${E}safety/covert.ts:writeSabotageOdds / readTamperLog / safetySabotage`,
+    note: 'Replaces the false findings of covert acts (SABREAD). Research reads the odds the next day.',
   },
   {
     id: 'validation', label: 'Validation measures instrument reliability', cadence: 'daily',
-    what: 'A job plants known behaviour in a test copy and counts how often an instrument (or method) finds it; reliability away from the measured model widens with the capability gap.',
-    inputs: ['chValidation', 'techniques', 'safAlloc', 'versions'], outputs: ['reliability'],
-    spec: 'design/MODEL-V3.md §11.5 (validated per model); SAFETY-REDESIGN SR-09', code: `${E}safety/validation.ts:validationStep`,
+    what: 'A job plants known behaviour in a test copy and counts what an instrument or method finds; real recall = planted × learnt realism, wider across a capability gap.',
+    inputs: ['chValidation', 'techniques', 'safAlloc', 'versions', 'worldEstimates'], outputs: ['reliability'],
+    spec: 'design/MODEL-V3.md §11.5 (validated per model); design/safety/SPEC-DIALS.md §3.4 (realism)', code: `${E}safety/validation.ts:validationStep / completeValidation / plantedRecall`,
+  },
+  {
+    id: 'detection', label: 'Reading rule and belief rule', cadence: 'daily',
+    what: 'Instrument × model × depth gives a noisy reading on three occasions (release evaluations, weekly live monitors, deep looks); eval awareness, masks and blind spots bias it; the belief rule gives ranges.',
+    inputs: ['traits', 'masks', 'blindSpots', 'techniques', 'evalTasks', 'looks', 'oversight', 'worldEstimates'], outputs: ['beliefs'],
+    spec: 'design/safety/SPEC-HARM.md §2.8-2.9; design/MODEL-V3.md §11.5', code: `${E}safety/detection.ts:releaseReadings / runtimeMonitoring / takeReading; ${E}safety/beliefs.ts:withReading / beliefFromEvidence; ${E}safety/daily.ts:readings`,
+  },
+  {
+    id: 'blindSpots', label: 'Blind spots hide model lines', cadence: 'on event',
+    what: 'Each new base line has even odds of each of three blind spots (tests, internals, reasoning readers) that read it worse; deep looks find them, research side finds name them.',
+    inputs: ['runs', 'looks', 'lineResults'], outputs: ['blindSpots'],
+    spec: 'design/safety/SPEC-DIALS.md §2.1-2.2', code: `${E}safety/blindSpots.ts:drawLineageBlindSpots / discoverBlindSpot / lookFinds`,
+  },
+  {
+    id: 'learnWorld', label: 'Evidence teaches the hidden world dials', cadence: 'weekly',
+    what: 'Release readings against the run\'s prediction narrow k̂ (how strongly training generalises); weekly readings\' scatter narrows r̂ (planted versus real recall); loss tolerance is never learnt.',
+    inputs: ['beliefs', 'reliability', 'versions'], outputs: ['worldEstimates'],
+    spec: 'design/safety/SPEC-DIALS.md §3.3-3.4', code: `${E}safety/worldK.ts:learnWorldK; ${E}safety/realism.ts:learnRealism`,
+    note: 'k̂ is learnt at each release evaluation (on event), r̂ weekly. The estimates feed the training plan\'s preview and real recall.',
   },
   {
     id: 'deepLooks', label: 'Deep looks run themselves', cadence: 'daily',
-    what: 'Incidents, disagreements, suspected footholds and heavy safety training open deep looks; each takes engineer-days and compute in the needs order and reads the model with every owned instrument; readings enter beliefs; footholds may be located.',
-    inputs: ['safAlloc', 'techniques', 'incidents', 'traits'], outputs: ['looks', 'beliefs', 'footholds'],
-    spec: 'design/safety/SPEC-LEVERS.md §4', code: `${E}safety/deepLooks.ts:deepLooksStep`,
+    what: 'Framework asks, suspected footholds, serious or surprising incidents, disagreements, heavy safety training and look-now open looks; each takes engineer-days and compute, reads with every owned instrument, may locate footholds.',
+    inputs: ['chLookNow', 'frameworkHolds', 'incidents', 'beliefs', 'footholds', 'runs', 'safAlloc', 'techniques'], outputs: ['looks', 'footholds'],
+    spec: 'design/safety/SPEC-LEVERS.md §4', code: `${E}safety/deepLooks.ts:deepLooksStep / publishTriggers; ${E}safety/lookNow.ts:LOOK_NOW`,
+  },
+
+  // ── safety: restraint and harm ──
+  {
+    id: 'restraint', label: 'Restraint levels set each deployment\'s safeguards', cadence: 'daily',
+    what: 'One level per product and for AI staff (Light to Locked down) sets monitor budget, control, review, spot-checks, lockdown, misuse filter, restriction; and their costs: slowdown, usage kept, compute, people.',
+    inputs: ['chRestraint', 'frameworkHolds', 'techniques', 'deployments', 'poolAgents'], outputs: ['restraintOut'],
+    spec: 'design/safety/SPEC-LEVERS.md §3.1-3.4', code: `${E}safety/restrain.ts:applyRestrain; ${E}core/restraint.ts:restraintItems / setRestraint; ${E}safety/restraintOut.ts:writeRestraintOut`,
+    note: 'A change takes effect the next day; the framework raises a level to a rule\'s minimum and lowers it back. Products and AI work read the output as state.',
   },
   {
-    id: 'monitors', label: 'Monitoring and control buy oversight', cadence: 'daily',
-    what: 'Each job is watched at its restraint level’s monitor budget (a share of its own compute): coverage = budget ÷ the watcher’s cost ratio; the watcher rule picks the trusted model leaving the least believed harm; control and human review add oversight, taxing AI labour.',
-    inputs: ['poolAgents', 'chControl', 'versions', 'chTrusted'], outputs: ['poolMonitors', 'oversight', 'aiLabour'],
-    spec: 'design/MODEL-V3.md §11.3 (oversight), §11.6 (control tax)', code: `${E}safety/restraintOut.ts (the restraint outputs: monitors and control paid by the watched job), ${E}safety/watchers.ts (the watcher rule); ${E}safety/control.ts:controlTerms`,
+    id: 'watcherRule', label: 'The watcher rule picks monitors', cadence: 'daily',
+    what: 'Per AI staff job and product, pick among trusted models (belief top below the misalignment line) the watcher leaving least believed unstopped harm at the level\'s budget.',
+    inputs: ['beliefs', 'versions', 'restraintOut', 'chFramework'], outputs: ['watchers'],
+    spec: 'design/safety/SPEC-LEVERS.md §3.3', code: `${E}safety/watchers.ts:pickWatchers / trustedWatchers / ruleWatcher`,
+    note: 'Ties go to the cheaper watcher. A named watcher is an optional item edit under the restraint level.',
   },
   {
-    id: 'incidents', label: 'Danger formula makes incidents', cadence: 'daily',
-    what: 'Per product and internal fleet, each act\'s rate = disposition × capability × opportunity × (1 − oversight); caught acts are internal incidents, the rest reach customers or stay silent.',
-    inputs: ['traits', 'domainLevels', 'deployments', 'servedTokens', 'oversight', 'aiLabour'], outputs: ['incidents'],
-    spec: 'design/MODEL-V3.md §11.3', code: `${E}safety/incidents.ts:rollSiteActs / deploymentRows / fireIncident; ${E}safety/daily.ts:harm`,
+    id: 'monitors', label: 'Stop function blocks or catches acts', cadence: 'daily',
+    what: 'Each act is blocked by a safeguard or caught: watched share = budget ÷ watcher cost ratio, flagged by capability gap and readable reasoning (probes if owned), acted on by control.',
+    inputs: ['restraintOut', 'watchers', 'versions', 'techniques', 'beliefs'], outputs: ['oversight'],
+    spec: 'design/safety/SPEC-HARM.md §2.3-2.4; design/MODEL-V3.md §11.6 (control)', code: `${E}safety/stop.ts:stop / monitorCaught / monitorStrength; ${E}safety/acts.ts:siteStop; ${E}safety/control.ts:controlTerms`,
+    note: 'One function gives the true outcome and the believed one (restraint previews); only the inputs differ.',
+  },
+  {
+    id: 'incidents', label: 'Harm machine makes incidents', cadence: 'daily',
+    what: 'Per product and internal fleet, each act\'s rate = would try (traits) × able (capability) × chances (use), through the stop function; caught acts and those customers notice are incidents.',
+    inputs: ['traits', 'domainLevels', 'deployments', 'servedTokens', 'oversight', 'aiLabour', 'restraintOut'], outputs: ['incidents'],
+    spec: 'design/safety/SPEC-HARM.md §2.1-2.5; design/MODEL-V3.md §11.3', code: `${E}safety/incidents.ts:rollSiteActs / deploymentRows; ${E}safety/acts.ts:actRow; ${E}safety/outcomes.ts:landOutcome`,
     note: 'Replaces V2-SPEC §3.5.10\'s κ·x^1.5 hazard (MODEL-V3 §15).',
   },
   {
     id: 'covert', label: 'Internal fleets act covertly', cadence: 'daily',
-    what: 'With automated R&D, internal fleets attempt sabotage, backdoors, steering and hidden compute; uncaught acts become footholds or false safety findings.',
-    inputs: ['traits', 'domainLevels', 'aiLabour', 'oversight'], outputs: ['covertActs', 'footholds', 'lineResults', 'hiddenCompute'],
-    spec: 'design/MODEL-V3.md §11.3-11.4', code: `${E}safety/covert.ts:rollFleetCovert / safetySabotage / steerSuccessor`,
+    what: 'With automated R&D, internal fleets attempt backdoors, hidden compute, successor steering and corrupted tools through the stop function; caught ones are incidents, uncaught ones footholds.',
+    inputs: ['traits', 'domainLevels', 'aiLabour', 'oversight'], outputs: ['covertActs', 'footholds', 'incidents', 'hiddenCompute'],
+    spec: 'design/safety/SPEC-HARM.md §2.1, §2.5; design/MODEL-V3.md §11.4', code: `${E}safety/covert.ts:rollFleetCovert / steerSuccessor; ${E}safety/outcomes.ts:covertDraw`,
   },
   {
     id: 'footholds', label: 'Footholds grow when control slips', cadence: 'daily',
-    what: 'Symptoms of hidden footholds can be seen and deep looks remove them; once effective control is low, footholds grow toward loss of control.',
+    what: 'Hidden footholds show symptoms that raise suspicion (opening a deep look); once effective control is low they grow toward loss of control; hidden compute leaves compute online.',
     inputs: ['footholds', 'covertActs', 'oversight', 'looks', 'wsl'], outputs: ['footholds', 'effectiveControl', 'hiddenCompute'],
-    spec: 'design/MODEL-V3.md §11.4', code: `${E}safety/footholdDetection.ts:footholdsStep; ${E}safety/control.ts:footholdGrowth / storeControl`,
+    spec: 'design/MODEL-V3.md §11.4; design/safety/SPEC-HARM.md §2.12 (step 6)', code: `${E}safety/footholdDetection.ts:footholdsStep / suspicionRate; ${E}safety/control.ts:footholdGrowth / storeControl`,
   },
   {
     id: 'exfil', label: 'Capable schemers can escape', cadence: 'daily',
-    what: 'Daily escape odds from power-seeking and scheming, CYBER level, the fleet\'s opportunity, weight security and containment; a caught escape is stopped in the act, an uncaught one is a hidden loose copy whose outbound traffic starts the hunt.',
-    inputs: ['traits', 'domainLevels', 'wsl', 'oversight'], outputs: ['escape', 'footholds'],
-    spec: 'design/V2-SPEC.md §3.5.10 (exfiltration); design/MODEL-V3.md §11.4', code: `${E}safety/acts.ts:exfiltrationHazard; ${E}safety/incidents.ts:rollEscape; ${E}safety/outcomes.ts:landOutcome`,
+    what: 'Daily escape odds from power-seeking and scheming, CYBER level, opportunity, weight security and containment, through the stop function; caught is stopped, uncaught is a loose copy surfacing through traffic.',
+    inputs: ['traits', 'domainLevels', 'wsl', 'oversight'], outputs: ['escape', 'incidents'],
+    spec: 'design/V2-SPEC.md §3.5.10 (exfiltration); design/safety/SPEC-HARM.md §2.5', code: `${E}safety/acts.ts:exfiltrationHazard / escapeTerms; ${E}safety/incidents.ts:rollEscape; ${E}safety/outcomes.ts:landOutcome`,
+  },
+
+  // ── safety: after incidents, hold or stop, tell ──
+  {
+    id: 'autoFixes', label: 'Fixes run themselves after incidents', cadence: 'daily',
+    what: 'A reward-hacking or wrong-target incident queues one hardening pass on the most gameable family the model trained on (not within 90 days); located footholds are removed when engineers are free.',
+    inputs: ['incidents', 'suites', 'footholds', 'safAlloc', 'cash'], outputs: ['buildQueue', 'footholds', 'cash'],
+    spec: 'design/safety/SPEC-LEVERS.md §5.1', code: `${E}safety/fixes.ts:automaticFixes; ${E}safety/footholdDetection.ts:startRemoval`,
+    note: 'Replaces the response menu (patch, retrain, restrict, roll back), deleted in safety v4. A removal also takes AI staff off for a few days.',
+  },
+  {
+    id: 'framework', label: 'Framework rules raise levels, hold releases', cadence: 'daily',
+    what: 'Rules triggered by measured levels or believed traits raise deployments to minimum levels and ask evaluations, external evaluations, deep looks; missing evidence or the player\'s pause holds releases, runs.',
+    inputs: ['chFramework', 'chPauseTraining', 'measuredLevels', 'beliefs', 'evalTasks', 'looks'], outputs: ['frameworkHolds', 'morale'],
+    spec: 'design/safety/SPEC-LEVERS.md §6, §3.4', code: `${E}safety/framework.ts:applyMinimums / askFrameworkLooks / refreshFramework / overrideRule / setTrainingPause; ${E}safety/daily.ts:rulesAndRestraint`,
+    note: 'Holds act from the next day (one daily safety step). An override costs safety morale −5.',
+  },
+  {
+    id: 'stopModel', label: 'Stopping a model rolls it back', cadence: 'on action',
+    what: 'Stop using a model moves every product slot, AI staff job and watcher on it to its checkpoint and shelves it.',
+    inputs: ['chStopModel', 'versions', 'deployments'], outputs: ['deployments', 'versions'],
+    spec: 'design/safety/SPEC-LEVERS.md §6.2', code: `${E}safety/stopModel.ts:stopUsingModel / stopPlan`,
   },
   {
     id: 'leaks', label: 'Incidents reach the public', cadence: 'daily',
-    what: 'The disclosure policy and reporting laws decide what is disclosed; an undisclosed customer incident leaks when its public timer ends, a cover-up may be exposed; each moves approval.',
+    what: 'The disclosure policy decides what is disclosed; a must-report incident left unreported becomes a cover-up at its legal deadline; undisclosed customer incidents leak on public timers; each moves approval.',
     inputs: ['incidents', 'chDisclosure', 'laws'], outputs: ['publicIncidents', 'approval'],
-    spec: 'design/V2-SPEC.md §3.5.10 (detection and exposure); design/world/OUTSIDE-WORLD.md §8.1, §6.3', code: `${E}safety/disclosure.ts:disclosureStep / discloseIncident; ${E}safety/incidents.ts:tickTimers; ${E}world/public.ts:readPublicIncidents`,
-  },
-  {
-    id: 'responses', label: 'Fixes run themselves after incidents', cadence: 'daily',
-    what: 'An incident whose cause looks like a training signal (reward hacking, a wrong target) queues one hardening pass on the environment family the model trained on that is most gameable (none within 90 days or at the floor); a located foothold is removed as soon as its engineers are free, AI staff off for its downtime; every new run plan lists every owned method.',
-    inputs: ['incidents', 'suites', 'footholds', 'cash'], outputs: ['suites', 'footholds', 'cash'],
-    spec: 'design/safety/SPEC-LEVERS.md §5.1', code: `${E}safety/fixes.ts:automaticFixes`,
-  },
-  {
-    id: 'framework', label: 'Framework rules hold releases, runs', cadence: 'daily',
-    what: 'Rules triggered by measured levels or believed traits require safeguards and evidence; the framework applies its package; what stays unmet holds deploys or frontier runs. Overrides cost safety morale.',
-    inputs: ['chFramework', 'measuredLevels', 'beliefs', 'deployments'], outputs: ['frameworkHolds', 'deployments', 'morale'],
-    spec: 'design/archive/RD-AUDIT/SAFETY-REDESIGN.md §3.8 (SR-19)', code: `${E}safety/daily.ts:rulesAndRestraint; ${E}safety/framework.ts:refreshFramework`,
-    note: 'Not in MODEL-V3 (whose §10 has an eval policy only); specified in the archived safety redesign.',
+    spec: 'design/safety/SPEC-LEVERS.md §5.3; design/world/OUTSIDE-WORLD.md §8.1, §6.3', code: `${E}safety/tell.ts:disclosureStep / discloseIncident / mustReport; ${E}safety/incidents.ts:tickTimers; ${E}world/public.ts:readPublicIncidents`,
   },
   {
     id: 'publish', label: 'Publishing findings informs the world', cadence: 'on action',
