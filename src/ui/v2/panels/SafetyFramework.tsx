@@ -15,7 +15,7 @@ import { ActBtn, Term, Tip, TipCard } from '../ui';
 import { store } from '../store';
 import * as F from '../fmt';
 import { ICON } from '../icons';
-import { useSafetyPick } from './safetyKit';
+import { Hov, useSafetyPick } from './safetyKit';
 import './safetyFramework.css';
 
 const DOMAIN_WORD: Record<string, string> = { CODE: 'Code', RSCH: 'AI research', REASON: 'Math & reasoning', AGENCY: 'Long tasks', SOCIAL: 'Social & general text', MEDIA: 'Media', CYBER: 'Cyber', BIO: 'Bio', PHYS: 'Physical' };
@@ -66,7 +66,7 @@ function StatusStrip({ s }: { s: GameStateV2 }) {
           <Tip content={() => <TipCard title="Frontier runs" value={F.count(frontier)}>Base and post-training runs, going or waiting. Research and small runs are never held.</TipCard>}>
             <b>Frontier training</b>
           </Tip>
-          <span className="sfw-t3">{state}</span>
+          <span className="sfw-t3"><Hov title="Frontier training" value={state} rows={[{ label: 'Frontier runs', value: F.count(frontier) }, { label: 'Holding it', value: heldBy || 'nothing' }]} text="Whether your base and post-training runs may go on right now. A rule that holds, or a pause, makes them wait.">{state}</Hov></span>
         </span>
         {paused
           ? <ActBtn id="safety.pauseTraining" params={{ on: false }} label="Resume" icon={Play} testId="pause-training-off" />
@@ -152,7 +152,7 @@ function RuleChip({ r }: { r: FrameworkRuleRow }) {
 }
 
 function Stepper({ r }: { r: FrameworkRuleRow }) {
-  if (r.kind !== 'capability') return <span className="sfw-stp"><b>{F.pct(r.level ?? 0.3)}</b></span>;
+  if (r.kind !== 'capability') return <span className="sfw-stp"><b><Hov title={r.label} value={F.pct(r.level ?? 0.3)} text="The believed chance of the risky trait above which this rule starts to hold. What the rule needs is never removed.">{F.pct(r.level ?? 0.3)}</Hov></b></span>;
   const at = (d: number) => Math.round(((r.level ?? 0) + d) * 10) / 10;
   return (
     <span className="sfw-stp">
@@ -174,7 +174,9 @@ function RuleRow({ r, name }: { r: FrameworkRuleRow; name: string }) {
         <span className="sfw-hi"><HI size={16} /><u>{training ? 'Training' : 'Launches'}</u></span>
       </Tip>
       {belief ? <BeliefBar r={r} name={name} /> : <Ruler r={r} name={name} />}
-      <span className="sfw-sv">{belief ? (r.top !== undefined ? F.pct(r.top) : '—') : r.skill !== undefined ? F.level(r.skill) : '—'}</span>
+      <span className="sfw-sv">{belief
+        ? <Hov title={r.label} value={r.top !== undefined ? F.pct(r.top) : '—'} rows={[{ label: 'Rule line', value: F.pct(r.level ?? 0.3) }]} text="The highest believed chance among the traits this rule watches, on the model you picked.">{r.top !== undefined ? F.pct(r.top) : '—'}</Hov>
+        : <Hov title={r.label} value={r.skill !== undefined ? F.level(r.skill) : '—'} rows={[{ label: 'Rule line', value: F.level(r.level ?? 0) }, ...(r.skill !== undefined ? [{ label: 'Levels to go', value: r.skill >= (r.level ?? 0) ? 'reached' : F.level((r.level ?? 0) - r.skill) }] : [])]} text="The model's measured skill in the domain this rule watches. The rule holds once it reaches the line.">{r.skill !== undefined ? F.level(r.skill) : '—'}</Hov>}</span>
       <Needs r={r} name={name} />
       <Stepper r={r} />
       <RuleChip r={r} />
@@ -188,7 +190,7 @@ function Rules({ s }: { s: GameStateV2 }) {
   const name = pick?.name ?? 'The model';
   return (
     <div className="card2 sfw-rules" data-home="frameworkRules" id="ctl-framework">
-      <div className="sfw-hd"><ScrollText size={16} /><b><Term id="safetyFramework">Rules</Term></b><span className="sfw-t3">{name}</span></div>
+      <div className="sfw-hd"><ScrollText size={16} /><b><Term id="safetyFramework">Rules</Term></b><span className="sfw-t3"><Hov title={name} text="The rules are read against this model. Pick another on the model selector above.">{name}</Hov></span></div>
       <div className="sfw-leg">
         <span><i className="sk" />skill</span><span><i className="med" /><Term id="medianExpert">median expert</Term></span>
         <span><i className="best" /><Term id="bestHuman">best human</Term></span><span><i className="ln" />rule line</span>
@@ -250,7 +252,7 @@ function StopModels({ s }: { s: GameStateV2 }) {
         return (
           <div className="sfw-mr" key={m.id} data-model={m.id}>
             <span className="sfw-mn">
-              <b>{m.name}</b>
+              <b><Hov title={m.name} rows={[{ label: 'AI staff jobs', value: F.count(m.jobs.length) }, { label: 'Products', value: F.count(m.products) }]} text="A model you run. Stopping it moves its jobs and products to the next best model.">{m.name}</Hov></b>
               <span className="sfw-t3">{used ? <>
                 {m.jobs.length > 0 && <Tip content={() => <TipCard title="AI staff">{m.jobs.join(', ')}</TipCard>}><u>AI staff</u></Tip>}
                 {m.jobs.length > 0 && ` ${m.jobs.length} job${m.jobs.length > 1 ? 's' : ''}`}

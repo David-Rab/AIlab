@@ -10,7 +10,7 @@ import { lookNowRefusal } from '../../../engine/v2/safety/lookNow';
 import { stopPlan } from '../../../engine/v2/safety/stopModel';
 import { ActBtn, Limit, Term, Tip, TipCard } from '../ui';
 import { FTYPE, recordRows } from './resultRecord';
-import { SfDrawer } from './safetyKit';
+import { Hov, SfDrawer } from './safetyKit';
 import * as F from '../fmt';
 import { RL_FAMILY_LABEL } from '../../../data/v2/suites';
 import './safetyDisclosure.css';
@@ -44,10 +44,10 @@ export function SafetyDisclosure({ s }: { s: GameStateV2 }) {
           <div className="sdc-seg">{t.policies.map((p) => <span key={p.id} className={t.policy === p.id ? 'on' : ''}><ActBtn id="safety.disclosurePolicy" params={{ policy: p.id }} label={p.label} testId={`disclosure.${p.id}`} /></span>)}</div>
         </div>
         <div className="card2" data-home="disclosable">
-          <div className="sdc-hd"><FileSearch size={16} /><b>Findings you could disclose</b><span className="q">{t.items.length || 'none'}</span></div>
+          <div className="sdc-hd"><FileSearch size={16} /><b>Findings you could disclose</b><span className="q"><Hov title="Findings you could disclose" value={t.items.length || 'none'} rows={[{ label: 'Will be disclosed', value: F.count(t.items.filter((x) => x.willDisclose).length) }]} text="Things your safety work has found that you could tell the public. Each is disclosed or kept private by your policy or your choice.">{t.items.length || 'none'}</Hov></span></div>
           {t.items.map((i) => (
             <div className="sdc-rw f" key={i.id} data-test="tell-item">
-              <ScanSearch size={16} /><span>{i.label}</span>
+              <ScanSearch size={16} /><span><Hov title={i.label} value={i.willDisclose ? 'Will be disclosed' : 'Stays private'} text="A finding you could tell the public. Your disclosure policy decides, unless you override it here.">{i.label}</Hov></span>
               <span className="sp" />
               <Chip tone="" icon={i.willDisclose ? Check : EyeOff}>{i.willDisclose ? 'Will be disclosed' : 'Stays private'}</Chip>
               <Override yes={i.willDisclose} override={i.override} params={{ itemId: i.id }} id={i.id} kind="item" />

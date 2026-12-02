@@ -4,6 +4,7 @@ import { useEffect, useMemo, type ReactNode } from 'react';
 import { isUnknown, safetyModels, versionById } from '../../../engine/v2';
 import type { GameStateV2, SafetyModelOption } from '../../../engine/v2';
 import { store } from '../store';
+import { Tip, TipCard } from '../ui';
 import * as F from '../fmt';
 import { EyeOff, X } from 'lucide-react';
 
@@ -60,5 +61,12 @@ export function CantSeeRange({ est, lo, hi, max = 1, big }: { est: number; lo: n
       </span>
       {!unk && <span className="bg" style={{ left: `${X(est)}%` }} />}
     </div>
+  );
+}
+
+/** A hover card on a number or name: title, optional value, rows, and one or two sentences. */
+export function Hov({ title, value, rows, text, children, className, as }: { title: ReactNode; value?: ReactNode; rows?: { label: ReactNode; value: ReactNode }[]; text: string; children: ReactNode; className?: string; as?: 'span' | 'div' }) {
+  return (
+    <Tip {...(className ? { className } : {})} {...(as ? { as } : {})} content={() => <TipCard title={title} {...(value !== undefined ? { value } : {})} {...(rows ? { rows } : {})}>{text}</TipCard>}>{children}</Tip>
   );
 }

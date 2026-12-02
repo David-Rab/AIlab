@@ -23,7 +23,7 @@ import { TRAIT_BY_ID } from '../../../data/v2/traits';
 import * as F from '../fmt';
 import { Ref } from '../kit';
 import { FOOTHOLD_ICON, ICON } from '../icons';
-import { chance, rate, SfDrawer } from './safetyKit';
+import { chance, Hov, rate, SfDrawer } from './safetyKit';
 import { SafeguardItems, SafeguardSteps } from './SafetySafeguardItems';
 import './safetySafeguards.css';
 
@@ -239,12 +239,12 @@ function RowStats({ staff, cur, harm, harmMax }: { staff: boolean; cur: Restrain
     <>
       <div className="sg-kk">
         <Tip content={() => <TipCard title={staff ? 'Stops · against the lab' : 'Stops · misuse'}>{GROUPS.find((x) => x.g === g)?.about} The believed share of attempts the level in force stops.</TipCard>}><span className="kl"><u>Stops · {staff ? 'against the lab' : 'misuse'}</u></span></Tip>
-        <StopBar x={stop} /><b data-m="main-stop">{spreadText(stop)}</b>
+        <StopBar x={stop} /><b data-m="main-stop"><Hov title={staff ? 'Stops · against the lab' : 'Stops · misuse'} value={spreadText(stop)} text="The believed share of attempts the level in force stops, as a range because you cannot see every attempt.">{spreadText(stop)}</Hov></b>
       </div>
       <div className="sg-kk c2">
         {staff
-          ? <><Tip content={() => <TipCard title="Compute">What the watchers and the trusted model use, out of the jobs' own compute.</TipCard>}><span className="kl"><u>Compute</u></span></Tip><b data-m="main-cost">{F.h100e(cur?.computeH100e ?? 0)} H100e</b></>
-          : <><Tip content={() => <TipCard title="Capability">The misuse filter costs some skill: the model's effective compute is multiplied by this.</TipCard>}><span className="kl"><u>Capability</u></span></Tip><b data-m="main-cost">×{F.num(10 ** (cur?.capabilityOom ?? 0), 2)}</b></>}
+          ? <><Tip content={() => <TipCard title="Compute">What the watchers and the trusted model use, out of the jobs' own compute.</TipCard>}><span className="kl"><u>Compute</u></span></Tip><b data-m="main-cost"><Hov title="Compute" value={`${F.h100e(cur?.computeH100e ?? 0)} H100e`} rows={[{ label: "Share of the jobs' compute", value: F.pct(cur?.computeShare ?? 0, 1) }]} text="What the watchers and the trusted model use at this level, taken from the jobs' own compute.">{F.h100e(cur?.computeH100e ?? 0)} H100e</Hov></b></>
+          : <><Tip content={() => <TipCard title="Capability">The misuse filter costs some skill: the model's effective compute is multiplied by this.</TipCard>}><span className="kl"><u>Capability</u></span></Tip><b data-m="main-cost"><Hov title="Capability" value={`×${F.num(10 ** (cur?.capabilityOom ?? 0), 2)}`} rows={[{ label: 'Effective compute', value: `×${F.num(10 ** (cur?.capabilityOom ?? 0), 3)}` }, { label: 'Share of the serving need', value: F.pct(cur?.computeShare ?? 0, 1) }]} text="The misuse filter costs some skill: the model's effective compute is multiplied by this.">×{F.num(10 ** (cur?.capabilityOom ?? 0), 2)}</Hov></b></>}
       </div>
       <div className="sg-kk">
         <span className="kl"><Term id="unstoppedHarm">Unstopped harm</Term></span>

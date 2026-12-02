@@ -17,7 +17,7 @@ import { ActBtn, Term, Tip, TipCard, Limit } from '../ui';
 import { store } from '../store';
 import { Card, Ref } from '../kit';
 import * as F from '../fmt';
-import { CantSeeRange, useSafetyPick } from './safetyKit';
+import { CantSeeRange, Hov, useSafetyPick } from './safetyKit';
 import './safetyInstruments.css';
 
 const tname = (t: string) => TRAIT_BY_ID[t as TraitId]?.name ?? F.words(t);
@@ -150,7 +150,7 @@ function InstrumentsCard({ s, id, name, nextId }: { s: GameStateV2; id?: string;
   return (
     <section className="card2 sfi-card" data-home="reliabilityGrid">
       <div className="sfi-hd"><span className="ttl"><ScanEye size={16} /> Instruments on {name}</span></div>
-      <div className="sfi-axs"><span /><span className="ax">{[0, 25, 50, 75, 100].map((p) => <i key={p} style={{ left: `${p}%` }}>{p}%</i>)}</span></div>
+      <div className="sfi-axs"><span /><Tip className="ax" content={() => <TipCard title="Scale" rows={[{ label: 'Full bar', value: '100%' }]}>How often each instrument shows a trait that is really there, from 0% (never) to 100% (always). The shaded part is your 90% range.</TipCard>}>{[0, 25, 50, 75, 100].map((p) => <i key={p} style={{ left: `${p}%` }}>{p}%</i>)}</Tip></div>
       {g.rows.map((r) => <InstrumentRowView key={r.id} s={s} row={r} model={name} queued={queued} {...(g.next ? { next: g.next } : {})} />)}
       {!g.rows.length && <div className="sfi-empty t3">No instruments yet: they come from safety research.</div>}
       <LogsRow s={s} id={id} name={name} />
@@ -179,7 +179,7 @@ function HiddenGoals({ s, id, name }: { s: GameStateV2; id?: string; name: strin
             </div>
           </Tip>
         ))}
-        <div className="sfi-hgr ax"><span /><span className="bar0"><span>50%</span></span><span /></div>
+        <div className="sfi-hgr ax"><span /><span className="bar0"><span><Hov title="50% line" text="Below this line your instruments together miss the hidden goal more often than they find it.">50%</Hov></span></span><span /></div>
       </div>
     </Card>
   );
@@ -243,14 +243,14 @@ function LookLine({ x }: { x: LookRow }) {
   const traits = x.traits.map(tname).join(', ');
   return (
     <div className={`sfi-lk ${x.end ? 'done' : ''}`} data-case={x.id}>
-      <span className="m">{x.model}</span>
+      <span className="m"><Hov title={x.model} value={x.end ? 'Finished' : F.pct(x.progress)} rows={[{ label: 'Reads', value: traits || '—' }, { label: 'Asked by', value: x.why.join(', ') || '—' }]} text="The model this deep look reads with every instrument you own.">{x.model}</Hov></span>
       <span className="tr ellip">{traits}</span>
       {x.end ? (
         <b>{changes.length ? changes.slice(0, 1).map((c, i) => (
           <Tip key={c.trait} content={() => <TipCard title={<Term id={`trait:${c.trait}`}>{tname(c.trait)}</Term>} rows={[{ label: 'Before', value: `${F.pct(c.from.est)} ± ${F.pct(1.64 * c.from.sd)}` }, { label: 'After', value: `${F.pct(c.to.est)} ± ${F.pct(1.64 * c.to.sd)}` }]}>Your belief before and after the deep look.</TipCard>}>
             <span>{i ? ', ' : ''}{tname(c.trait)} {F.pct(c.from.est)} → {F.pct(c.to.est)}</span>
           </Tip>
-        )) : 'found nothing new'}{changes.length > 1 && <span className="t3"> +{changes.length - 1} more</span>}</b>
+        )) : 'found nothing new'}{changes.length > 1 && <span className="t3"> <Hov title="More changes" value={F.count(changes.length - 1)} rows={changes.slice(1, 6).map((c) => ({ label: tname(c.trait), value: `${F.pct(c.from.est)} → ${F.pct(c.to.est)}` }))} text="Other traits whose range moved after this deep look.">+{changes.length - 1} more</Hov></span>}</b>
       ) : (
         <Tip content={() => <TipCard title="Deep look work" value={F.pct(x.progress)} rows={[
           { label: <Term id="lookStaffing">Safety engineers</Term>, value: F.count(x.engineers) }, { label: <Term id="aiDoneShare">AI share</Term>, value: F.pct(x.aiShare) },
@@ -292,7 +292,7 @@ function DeepLooks({ s, id, name }: { s: GameStateV2; id?: string; name: string 
       {done.length > shown.length && <div className="sfi-more t3">+{done.length - shown.length} earlier</div>}
       <div className="sfi-dlf">
         <ActBtn id="safety.lookNow" testId="lookNow" params={{ versionId: id ?? '' }} label={<><Search size={14} /> Look into this model</>} small={false} block={id ? lookNowRefusal(s, { versionId: id }) : 'No model picked'} />
-        <span className="t3 sm">{name}</span>
+        <span className="t3 sm"><Hov title={name} text="The model the Look button reads. Pick another on the model selector above.">{name}</Hov></span>
         <span className="sp" />
         <span className="small t3"><Limit id="look.staffing">{DEEP_LOOK.engineers} engineers each · {DEEP_LOOK.maxDays} d at most</Limit></span>
       </div>

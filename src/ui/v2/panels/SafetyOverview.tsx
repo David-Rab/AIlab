@@ -25,7 +25,7 @@ import { Term, Tip, TipCard } from '../ui';
 import * as F from '../fmt';
 import { ICON } from '../icons';
 import { arrows } from './runEffects';
-import { CantSeeRange, chance, rate, useSafetyPick } from './safetyKit';
+import { CantSeeRange, chance, Hov, rate, useSafetyPick } from './safetyKit';
 import { ActsDrawer } from './SafetyActs';
 import { DetectionDrawer } from './SafetyDetection';
 import './safetyOverview.css';
@@ -146,7 +146,7 @@ function Chain({ s, risk, name, onActs }: { s: GameStateV2; risk?: LossRisk; nam
     <section className="sov-card sov-chain" data-home="lossRiskChain">
       <div className="sov-hd">
         <span className="ttl"><ICON.risk size={16} /><Term id="lossRisk">Loss-of-control risk</Term></span>
-        <span className="q">if {name} could act now</span><span className="sp" />
+        <span className="q"><Hov title="Could act now" text={`The chain assumes ${name} could act against you today, with nothing able to stop it. It is a what-if, not a forecast.`}>if {name} could act now</Hov></span><span className="sp" />
         <button className="sov-chip" data-test="ov-by-act" onClick={onActs}>by act <ChevronRight size={12} /></button>
       </div>
       <div className="sov-top">
@@ -388,14 +388,15 @@ function InstrumentsCard({ s, id }: { s: GameStateV2; id?: string }) {
   const reShort = re.needs.some((n) => n.short > 1e-6 && Number.isFinite(n.demand));
   const warn = nRE === 0 ? 'no research engineers' : lim === 'labor-bound' || lim === 'human-bound' || list.some((v) => v.limited) ? 'limited by research engineers' : reShort ? 'short of research engineers' : undefined;
   return (
-    <Dec icon={ScanEye} name="Instruments" test="ov-dec-instruments" set={`${teams} safety ${teams === 1 ? 'team' : 'teams'}`} sub={`${staffed} of ${list.length} programmes staffed`}
+    <Dec icon={ScanEye} name="Instruments" test="ov-dec-instruments" set={<Hov title="Safety teams" value={F.count(teams)} rows={[{ label: 'Programmes staffed', value: `${staffed} of ${list.length}` }]} text="Teams assigned to safety research. Each one works a programme from the priority list.">{`${teams} safety ${teams === 1 ? 'team' : 'teams'}`}</Hov>}
+      sub={<Hov title="Safety programmes" value={`${staffed} of ${list.length}`} text="Programmes with at least one team on them. Unstaffed programmes make no progress.">{`${staffed} of ${list.length} programmes staffed`}</Hov>}
       moves={<>moves <Term id="sightLimit">Sight</Term></>}
       links={<><Link to={{ panel: 'research', tab: 'projects' }} label="Research" test="ov-link-research" /><Link to={{ panel: 'lab' }} label="Lab" test="ov-link-lab" /></>}>
       <Tip as="div" className="dots" content={() => <TipCard title="Safety programmes" value={`${staffed} of ${list.length} staffed`}>Each square is a programme: solid has the teams it wants, hatched has some, empty has none.</TipCard>}>
         {list.map((v) => <span key={v.rowId} className={v.teams.length >= Math.max(1, v.want) ? 'on' : v.teams.length ? 'part' : ''} />)}
       </Tip>
       {warn && <div className="kv"><span className="warn"><TriangleAlert size={12} /> {warn}</span></div>}
-      <KV k={<Term id="validation">Instruments validated</Term>} v={grid.rows.length ? `${validated} of ${grid.rows.length}` : 'none owned'} />
+      <KV k={<Term id="validation">Instruments validated</Term>} v={grid.rows.length ? <Hov title="Instruments validated" value={`${validated} of ${grid.rows.length}`} text="Instruments whose reading has been checked against known cases, so their range is narrow. Unchecked ones are guesses.">{`${validated} of ${grid.rows.length}`}</Hov> : 'none owned'} />
     </Dec>
   );
 }
@@ -407,7 +408,7 @@ function SafeguardsCard({ s }: { s: GameStateV2 }) {
   const labels = new Set(rows.map((r) => r.lv?.label ?? '—'));
   const SHOWN = 4;
   return (
-    <Dec icon={Shield} name="Safeguards" test="ov-dec-safeguards" set={!rows.length ? 'Nothing to restrain' : labels.size === 1 ? `${[...labels][0]} everywhere` : 'Mixed levels'} sub={`${rows.length} ${rows.length === 1 ? 'deployment' : 'deployments'}`}
+    <Dec icon={Shield} name="Safeguards" test="ov-dec-safeguards" set={!rows.length ? 'Nothing to restrain' : labels.size === 1 ? `${[...labels][0]} everywhere` : 'Mixed levels'} sub={<Hov title="Deployments" value={F.count(rows.length)} text="The ways your models run for others or for you (AI staff and live products). Each has its own restraint level.">{`${rows.length} ${rows.length === 1 ? 'deployment' : 'deployments'}`}</Hov>}
       moves={<>moves <Term id="getsPast">Gets past safeguards</Term></>} links={<Link to={SAF('safeguards')} label="Safeguards" test="ov-link-safeguards-card" />}>
       {rows.slice(0, SHOWN).map((r) => (
         <div className="kv" key={r.d.id} data-dep={r.d.id}>
@@ -445,7 +446,7 @@ function FrameworkCard({ s, id }: { s: GameStateV2; id?: string }) {
           <Tip as="div" className="mini" content={() => <TipCard title={next.r.label} value={`at ${F.level(next.t.level)}`} rows={[{ label: `${v?.name ?? 'Model'}: ${DOMAIN_WORD[next.t.domain] ?? next.t.domain} (measured)`, value: F.level(next.at) }, { label: 'Levels to go', value: F.level(next.gap) }]}>When its measured skill reaches the level, the rule {next.r.holds === 'training' ? 'holds frontier training' : 'holds launches'} until its safeguards and evidence are in place.</TipCard>}>
             <i style={{ width: `${Math.min(100, (next.at / max) * 100)}%`, background: CAP }} /><span className="tk" style={{ left: `${(next.t.level / max) * 100}%` }} />
           </Tip>
-          <div className="kv"><span className="num t3">{DOMAIN_WORD[next.t.domain] ?? next.t.domain} {F.level(next.at)}</span><span className="num t3">holds {next.r.holds === 'training' ? 'training' : 'launches'} at {F.level(next.t.level)}</span></div>
+          <div className="kv"><span className="num t3"><Hov title={`${v?.name ?? 'Model'}: ${DOMAIN_WORD[next.t.domain] ?? next.t.domain}`} value={F.level(next.at)} rows={[{ label: 'Rule line', value: F.level(next.t.level) }, { label: 'Levels to go', value: F.level(next.gap) }]} text="The model's measured skill in the domain the next rule watches.">{DOMAIN_WORD[next.t.domain] ?? next.t.domain} {F.level(next.at)}</Hov></span><span className="num t3"><Hov title={next.r.label} value={`at ${F.level(next.t.level)}`} rows={[{ label: 'Measured now', value: F.level(next.at) }, { label: 'Levels to go', value: F.level(next.gap) }]} text={`When measured skill reaches the line, the rule holds ${next.r.holds === 'training' ? 'frontier training' : 'launches'} until its safeguards and evidence are in place.`}>holds {next.r.holds === 'training' ? 'training' : 'launches'} at {F.level(next.t.level)}</Hov></span></div>
         </> : <KV k="Next rule" v="none" />}
       <KV k={<Term id="releaseChecks">Release checks</Term>} v={cap1(fw.evalDepth)} />
     </Dec>
@@ -462,7 +463,7 @@ function DisclosureCard({ s, id }: { s: GameStateV2; id?: string }) {
       moves="moves what the world knows" links={<Link to={SAF('disclosure')} label="Disclosure" test="ov-link-disclosure" />}>
       <KV k={<Term id="incident">Incidents</Term>} v={iv.total ? `${F.count(iv.total)}${iv.open ? ` · ${F.count(iv.open)} open` : ''}` : 'none'} />
       <KV k={<Term id="reportClock">Must report</Term>} v={waiting ? `${F.count(waiting)} waiting` : 'nothing waiting'} {...(waiting ? { tone: 'warn' } : {})} />
-      <KV k={<Term id="publicCommitments">Public commitments</Term>} v={`${done} of ${t.commitments.length}`} />
+      <KV k={<Term id="publicCommitments">Public commitments</Term>} v={<Hov title="Public commitments" value={`${done} of ${t.commitments.length}`} text="Promises you made in public that you have kept so far. Breaking one costs trust.">{`${done} of ${t.commitments.length}`}</Hov>} />
     </Dec>
   );
 }

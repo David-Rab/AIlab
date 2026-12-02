@@ -20,7 +20,7 @@ import { Ref } from '../kit';
 import * as F from '../fmt';
 import { FAMILY_ICON } from '../icons';
 import { arrows } from './runEffects';
-import { CantSeeRange, RangeVal, SfDrawer, useSafetyPick } from './safetyKit';
+import { CantSeeRange, Hov, RangeVal, SfDrawer, useSafetyPick } from './safetyKit';
 import './safetyAlignment.css';
 
 /** Traits outside the four risk families (situational awareness and the protective traits). */
@@ -147,7 +147,7 @@ function Beliefs({ s, v, ev, onOpen }: { s: GameStateV2; v: ModelVersion; ev: Re
       })}
       <div className="sal-grp">{famRow('other', <Shapes size={16} />, 'Other traits')}{open.other && OTHER_TRAITS.map(row)}</div>
       <div className="sal-see" data-test="cant-see-count">
-        <EyeOff size={14} /><span><b className="w">{blind} of {all.length}</b> traits you can&apos;t see on {v.name}</span><span className="sp" />
+        <EyeOff size={14} /><span><b className="w"><Hov title="Traits you can't see" value={`${blind} of ${all.length}`} text="Traits where your instruments give no usable reading, so the range is too wide to trust. Better instruments narrow it.">{blind} of {all.length}</Hov></b> traits you can&apos;t see on {v.name}</span><span className="sp" />
         <Ref id="instruments" to={{ panel: 'safety', tab: 'instruments' }}>Instruments</Ref>
       </div>
     </section>
@@ -187,7 +187,7 @@ function NextRun({ s }: { s: GameStateV2 }) {
   const ready = plan.run ? fmtDate(dateOf(s, s.time.day + runEtaDays(s, plan.run))) : undefined;
   return (
     <section className="card2 sal-card" data-home="runPushes">
-      <div className="sal-hd"><span className="sal-ttl"><Rocket size={16} /><Term id="trainingPressure">{plan.run ? 'Run in training' : 'Next run'}</Term></span>{ready ? <span className="sal-q">ready {ready}</span> : <span className="sal-q">standard plan</span>}</div>
+      <div className="sal-hd"><span className="sal-ttl"><Rocket size={16} /><Term id="trainingPressure">{plan.run ? 'Run in training' : 'Next run'}</Term></span>{ready ? <span className="sal-q"><Hov title="Run finishes" value={ready} text="When the running run is expected to finish, at its current compute. Its pressures are already fixed.">ready {ready}</Hov></span> : <span className="sal-q">standard plan</span>}</div>
       {plan.lp ? (
         <div className="sal-push" data-test="bp-risk">
           {up.map(({ f, d }) => <Tip key={f.id} as="div" className="pp" content={famTip(f, d)}><span className="a tone-neg" data-family={f.id}>▲ {f.label}</span><span className="s">pushed up</span></Tip>)}
