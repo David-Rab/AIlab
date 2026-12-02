@@ -101,6 +101,10 @@ export function publishedStrength(id: ItemId): number {
 /** What the readouts and cards say about an item: its name, role (an instrument detects, a safeguard contains, a method
  *  fixes), programme and the traits it reads. Undefined for a tree node that owns no item (an unlock, a star). */
 export type ItemRole = 'detect' | 'contain' | 'fix';
+/** The tree's T-… nodes that own no item: an unlock or a star, by what they do. */
+const ITEMLESS_ROLE: Record<string, ItemRole> = { 'T-CEVAL': 'detect', 'T-MO': 'detect', 'T-FILTER': 'fix', 'T-HARDEN': 'fix' };
+/** A T-… node's role: its item's, or the itemless node's. */
+export const techniqueRole = (id: string): ItemRole | undefined => itemView(id)?.role ?? ITEMLESS_ROLE[id];
 export function itemView(id: string): { name: string; role: ItemRole; programme: ProgrammeId; reads: Partial<Record<TraitId, number>> } | undefined {
   const d = SAFETY_ITEM_BY_ID[id as ItemId];
   if (!d) return undefined;
