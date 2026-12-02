@@ -1,5 +1,5 @@
-// UB-C: shared pieces of the SAFETY sub-tabs (Model, Instruments, Safeguards, Incidents & deep looks): the L2 side drawer and
-// the belief range cell (best guess + 90% range, or Unknown per VOCAB's rule). Display only.
+// Shared pieces of the SAFETY tabs: the L2 side drawer, belief range cells (best guess + 90% range, or "can't see"),
+// chance/rate formatters and the picked-model hook. Display only.
 import { useEffect, useMemo, type ReactNode } from 'react';
 import { isUnknown, safetyModels, versionById } from '../../../engine/v2';
 import type { GameStateV2, SafetyModelOption } from '../../../engine/v2';
@@ -27,10 +27,10 @@ export function SfDrawer({ open, onClose, title, sub, home, test, children }: { 
   );
 }
 
-/** "14% 8–21%" or "Unknown 0–46%" (range wider than 30 points). */
+/** "14% 8–21%" or "Can't see 0–46%" (range wider than 30 points). */
 export function RangeVal({ est, lo, hi }: { est: number; lo: number; hi: number }) {
   return isUnknown(lo, hi)
-    ? <span className="sf-rv"><span className="sf-unk" data-test="unknown">Unknown</span> <span className="lo">{F.pct(lo).replace("%", "")}–{F.pct(hi)}</span></span>
+    ? <span className="sf-rv"><span className="sf-unk" data-test="unknown"><EyeOff size={11} /> Can't see</span> <span className="lo">{F.pct(lo).replace("%", "")}–{F.pct(hi)}</span></span>
     : <span className="sf-rv"><b>{F.pct(est)}</b> <span className="lo">{F.pct(lo).replace("%", "")}–{F.pct(hi)}</span></span>;
 }
 
