@@ -10,3 +10,13 @@
 .det-sw.cur { outline: 2px solid #fff; outline-offset: -2px; }
 .det-sw.edge { border-right: 2px dashed var(--watch); width: 6px; }
 .sfdet-cap { font-size: 13px; font-weight: 600; color: #fff; margin: 4px 0 10px; }
+.sfdet-race { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); }
+.sfdet-cap.row-i { display: flex; align-items: center; gap: 6px; }
+.sfdet-leg { display: inline-flex; gap: 12px; align-items: center; color: var(--text-2); }
+.sfdet-leg i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
+.sfdet-leg i.hatch { height: 9px; background: repeating-linear-gradient(45deg, rgba(239,107,107,.6) 0 2px, transparent 2px 5px); }
+.sfdet-svg { width: 100%; height: auto; display: block; }
+.sfdet-grid { stroke: var(--line); stroke-width: 1; }
+.sfdet-ax { fill: #6b7c91; font-size: 12px; }
+.sfdet-lab { font-size: 12.5px; font-weight: 650; }
+.sfdet-today { stroke: #9fb0c3; stroke-dasharray: 3 4; }

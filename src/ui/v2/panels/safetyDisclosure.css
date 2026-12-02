@@ -50,3 +50,4 @@
 .sdc-res { padding: 8px 16px; }
 /* The limit wrapper around the "goes public" chip adds its own marker; the chip carries its own icon. */
 .sdc .limit > svg:first-child { display: none; }
+.sdc-acts { grid-column: 1 / -1; display: flex; gap: 8px; justify-content: flex-end; margin-top: -4px; }

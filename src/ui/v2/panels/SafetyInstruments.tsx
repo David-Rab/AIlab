@@ -161,8 +161,14 @@ function InstrumentsCard({ s, id, name, nextId }: { s: GameStateV2; id?: string;
 
 function HiddenGoals({ s, id, name }: { s: GameStateV2; id?: string; name: string }) {
   const reads = useMemo(() => hiddenGoalReads(s, id), [s, store.version, id]);
+  const above = reads.filter((r) => r.read >= 0.5).length;
+  const count = (
+    <Tip content={() => <TipCard title="Hidden goals read" value={`${above} of ${reads.length}`}>{above === 0 ? `All under 50%: on ${name} you miss more hidden goals than you find.` : above === reads.length ? `All at 50% or better on ${name}.` : `${above} of ${reads.length} at 50% or better on ${name}; below it you miss more than you find.`}</TipCard>}>
+      <span className="t2 small num" data-test="hg-count">{above} of {reads.length} at 50%+</span>
+    </Tip>
+  );
   return (
-    <Card title={<span className="row-i"><Target size={16} /> Hidden goals you can read</span>} home="hiddenGoalReads" className="sfi-card sfi-hgc">
+    <Card title={<span className="row-i"><Target size={16} /> Hidden goals you can read</span>} right={reads.length ? count : undefined} home="hiddenGoalReads" className="sfi-card sfi-hgc">
       <div className="sfi-hg">
         {reads.map((r) => (
           <Tip key={r.trait} as="div" content={() => <TipCard title={<Term id={`trait:${r.trait}`}>{tname(r.trait)}</Term>} value={F.pct(r.read)}>Believed chance your instruments together show {tname(r.trait).toLowerCase()} on {name} if it is there. Below 50% they miss it more often than they find it.</TipCard>}>
