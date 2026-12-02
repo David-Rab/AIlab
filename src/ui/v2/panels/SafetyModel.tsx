@@ -18,7 +18,7 @@ import { store } from '../store';
 import { Ref } from '../kit';
 import * as F from '../fmt';
 import { FAMILY_ICON } from '../icons';
-import { useSafetyPick } from './SafetyRisks';
+import { useSafetyPick } from './safetyKit';
 import { RangeVal, SfDrawer } from './safetyKit';
 import './safetyModel.css';
 import { aligned } from '../../../engine/v2/safety/align';

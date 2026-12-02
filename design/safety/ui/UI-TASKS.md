@@ -49,7 +49,7 @@ css each, so they don't collide); then T8. Model: Sonnet high for all (exact spe
 
 | # | Task | Owns (writes) | Status |
 |---|---|---|---|
-| T0 | Foundation: Safety.tsx header (title, picker, six tabs with icons; tiles removed), TAB_ALIAS, DEFAULT_TAB, stub files for the new tabs + drawer (each stub renders the old tab's component, so the game works between tasks), shared bits moved to safetyKit.tsx (useSafetyPick, chance/rate formatters, CantSeeRange bar) | Safety.tsx, safetyKit.tsx, safety.css, stubs, tags.ts DEFAULT_TAB | |
+| T0 | Foundation: Safety.tsx header (title, picker, six tabs with icons; tiles removed), TAB_ALIAS, DEFAULT_TAB, stub files for the new tabs + drawer (each stub renders the old tab's component, so the game works between tasks), shared bits moved to safetyKit.tsx (useSafetyPick, chance/rate formatters, CantSeeRange bar) | Safety.tsx, safetyKit.tsx, safety.css, stubs, tags.ts DEFAULT_TAB | done |
 | T1 | Overview tab | SafetyOverview.tsx, safetyOverview.css | |
 | T2 | "By act" drawer | SafetyActs.tsx, safetyActs.css | |
 | T3 | Alignment tab | SafetyAlignment.tsx, safetyAlignment.css | |
@@ -65,3 +65,4 @@ entry they relate to; checks = `npx tsc --noEmit` + `npx vite build` + `node scr
 day400 and day900, compared by eye with the mockup. No uitest runs in task agents (T8 runs it, after asking).
 
 ## Log
+- T0 done: new Safety.tsx shell (icon tabs, no tiles), TAB_ALIAS + DEFAULT_TAB, five stubs + ActsDrawer stub, tiles exported from SafetyRisks (shown above the old Risks tab in SafetyOverview for now), useSafetyPick/chance/rate + CantSeeRange (css .sf-tb) in safetyKit; tsc + vite build clean, six day400 shots checked.

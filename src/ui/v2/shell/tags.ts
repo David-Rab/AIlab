@@ -74,7 +74,7 @@ export const NEW_KEEP_DAYS = 60;
 
 // ───────── seen watermark ─────────
 /** First tab of each panel that has tabs (what is open before the player picks one). */
-export const DEFAULT_TAB: Record<string, string> = { models: 'versions', blueprint: 'next', research: 'projects', lab: 'board', safety: 'risks', finance: 'cash', compute: 'overview', world: 'work' };
+export const DEFAULT_TAB: Record<string, string> = { models: 'versions', blueprint: 'next', research: 'projects', lab: 'board', safety: 'overview', finance: 'cash', compute: 'overview', world: 'work' };
 /** The key of a sub-tab in GameStateV2.tagSeen and in tagsBySub: "panel.tab", or just the panel when it has no tabs. */
 export const subKey = (panel: string, tab?: string) => (tab ? `${panel}.${tab}` : panel);
 /** The one reader of the seen watermark: the last day the player looked at the sub-tab (0 = never). */

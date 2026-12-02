@@ -155,3 +155,16 @@
 .sfd .t2 { color: var(--text-2); }
 .sfd .t3 { color: var(--text-3); }
 .sfd .warn { color: var(--watch); }
+
+/* ───────── SAFETY shell (saf2/head.js): title, model picker and tabs on one row ───────── */
+.sfh-pick .tabs2 { margin-left: auto; }
+.sfh-pick .tab2 svg { color: var(--text-3); }
+.sfh-pick .tab2.on svg { color: #7fe0cf; }
+
+/* CantSeeRange (safetyKit): belief range on a bar; hatched amber when wider than 30 points (saf2/alignment.js) */
+.sf-tb { position: relative; height: 12px; background: var(--bg-2); border-radius: 4px; box-shadow: inset 0 0 0 1px var(--line); }
+.sf-tb.big { height: 18px; }
+.sf-tb .rg { position: absolute; top: 2px; bottom: 2px; border-radius: 3px; background: rgba(155,107,224,.55); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.sf-tb .rg.wide { background: repeating-linear-gradient(135deg, rgba(233,180,76,.45) 0 5px, rgba(233,180,76,.1) 5px 10px); box-shadow: inset 0 0 0 1px rgba(233,180,76,.6); }
+.sf-tb .rg .eye { color: var(--warn); }
+.sf-tb .bg { position: absolute; top: -3px; bottom: -3px; width: 3px; margin-left: -1px; background: #fff; border-radius: 1px; }

@@ -7,70 +7,26 @@
 import { useMemo, type ReactNode } from 'react';
 import { ArrowDown, Drama, Eye, Ghost, Hourglass, ScrollText, Shield } from 'lucide-react';
 import {
-  actReadouts, chanceCertainty, footholdView, isUnknown, measuredDomainOf, measuredLOf, MILESTONE_NAMES, riskTableOf, runBand, safetyModels, safetyView, sightCurve,
+  actReadouts, chanceCertainty, footholdView, isUnknown, measuredDomainOf, measuredLOf, MILESTONE_NAMES, riskTableOf, runBand, safetyView, sightCurve,
   sightGaps, unstoppedBySeverity, versionById,
 } from '../../../engine/v2';
-import type { ActReadout, GameStateV2, LossRisk, SafetyModelOption } from '../../../engine/v2';
+import type { ActReadout, GameStateV2, LossRisk } from '../../../engine/v2';
 import { LEVEL_KNOTS } from '../../../data/v2/calibration';
 import { store } from '../store';
+import { chance, rate, useSafetyPick } from './safetyKit';
 import { Term, Tip, TipCard } from '../ui';
 import { Ref } from '../kit';
 import * as F from '../fmt';
 import { ICON } from '../icons';
 import { C } from '../theme';
 
-/** A chance as the readouts show it: "< 0.1%" below 0.1% (never 0%), one decimal below 10%. */
-export const chance = (x: number) => (x < 0.001 ? '< 0.1%' : F.pct(x, x < 0.1 ? 1 : 0));
-/** An act count per year: "~0" below 0.0005, else 2–3 significant digits. */
-const rate = (x: number) => (x < 0.0005 ? '~0' : x < 0.1 ? x.toFixed(3) : x < 1 ? x.toFixed(2) : x < 10 ? x.toFixed(1) : F.count(x));
 const DOMAIN_WORD: Record<string, string> = { CODE: 'Code', RSCH: 'AI research', REASON: 'Math & reasoning', AGENCY: 'Long tasks', SOCIAL: 'Social & general text', MEDIA: 'Media', CYBER: 'Cyber', BIO: 'Bio', PHYS: 'Physical' };
 const TAB = (tab: string, anchor?: string) => ({ panel: 'safety', tab, ...(anchor ? { anchor } : {}) });
 
-/** The model SAFETY reads: the picked one if it is still around, else the riskiest model you run. */
-export function useSafetyPick(s: GameStateV2): { models: SafetyModelOption[]; pick?: SafetyModelOption; id?: string } {
-  const models = useMemo(() => safetyModels(s), [s, store.version]);
-  const sel = store.sel.versionId;
-  const pick = models.find((m) => m.id === sel) ?? models[0];
-  const id = pick?.id ?? (versionById(s, sel) ? sel : undefined);
-  return { models, pick, id };
-}
 
-const what = (m: SafetyModelOption) => [m.jobs.length ? `AI staff: ${m.jobs.join(', ')}` : '', m.products ? `${m.jobs.length ? 'also in ' : 'in '}${m.products} product${m.products > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · ');
+// ───────── header tiles (re-homed by the Overview task) ─────────
 
-// ───────── header ─────────
-
-export function SafetyHeader({ s }: { s: GameStateV2 }) {
-  const { models, pick, id } = useSafetyPick(s);
-  const rt = useMemo(() => riskTableOf(s, id), [s, store.version, id]);
-  const testing = models.find((m) => m.evaluating);
-  return (
-    <div className="sfh" data-home="safetyHeader">
-      <div className="phead sfh-pick">
-        <ICON.safety size={20} className="phead-ic" />
-        <h1>Safety</h1>
-        <Tip content={() => <TipCard title="Model" value={pick?.name ?? '—'}>The model every Safety tab reads. It starts on your riskiest running model (the highest Loss-of-control risk), the one the top bar names.</TipCard>}>
-          <label className="sfh-mpick"><ICON.models size={15} />
-            <select data-test="sf-model" value={id ?? ''} onChange={(e) => store.select({ versionId: e.target.value })}>
-              {models.map((m) => <option key={m.id} value={m.id}>{m.name}{what(m) ? ` · ${what(m)}` : ''}</option>)}
-              {id && !models.some((m) => m.id === id) && <option value={id}>{versionById(s, id)?.name ?? id} · not running</option>}
-            </select>
-          </label>
-        </Tip>
-        {testing && <Tip content={() => <TipCard title={<>{testing.name} in testing</>}>Its evals have not finished, so its own skills are not measured yet: its Able to reads a measured relative&apos;s skill until they do.</TipCard>}>
-          <span className="sfh-chip" data-test="sf-testing"><Hourglass size={12} /> {testing.name} in testing: <Term id="actCapability">Able to</Term> unknown until evals finish</span>
-        </Tip>}
-      </div>
-      <div className="sfh-tiles">
-        <RiskTile r={pick?.risk} />
-        <HarmTile s={s} rt={rt} />
-        <SightTile s={s} id={id} />
-        <FrameworkTile s={s} id={id} />
-      </div>
-    </div>
-  );
-}
-
-function RiskTile({ r }: { r?: LossRisk }) {
+export function RiskTile({ r }: { r?: LossRisk }) {
   const unk = !!r && isUnknown(r.lo, r.hi);
   const X = (v: number) => Math.min(100, (v / 0.5) * 100);
   const cert = r ? chanceCertainty(r.lo, r.hi) : undefined;
@@ -99,7 +55,7 @@ function RiskTile({ r }: { r?: LossRisk }) {
   );
 }
 
-function HarmTile({ s, rt }: { s: GameStateV2; rt?: ReturnType<typeof riskTableOf> }) {
+export function HarmTile({ s, rt }: { s: GameStateV2; rt?: ReturnType<typeof riskTableOf> }) {
   const h = rt ? unstoppedBySeverity(rt.table) : undefined;
   const wide = !!h && h.acts > 0 && h.hi > 3 * Math.max(h.lo, 1e-9);
   const max = Math.max(1e-9, ...(h?.bins.map((b) => b.acts) ?? [0]));
@@ -130,7 +86,7 @@ const readAt = (pts: { level: number; mean: number }[], L: number) => {
   return pts[pts.length - 1]?.mean ?? 0;
 };
 
-function SightTile({ s, id }: { s: GameStateV2; id?: string }) {
+export function SightTile({ s, id }: { s: GameStateV2; id?: string }) {
   const sc = useMemo(() => sightCurve(s), [s, store.version]);
   const v = versionById(s, id);
   const L = v ? measuredLOf(s, v).L : sc.L;
@@ -197,7 +153,7 @@ function SightTile({ s, id }: { s: GameStateV2; id?: string }) {
   );
 }
 
-function FrameworkTile({ s, id }: { s: GameStateV2; id?: string }) {
+export function FrameworkTile({ s, id }: { s: GameStateV2; id?: string }) {
   const fw = safetyView(s).framework;
   const v = versionById(s, id);
   const hold = fw.holds[0];

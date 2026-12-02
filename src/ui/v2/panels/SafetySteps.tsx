@@ -9,7 +9,7 @@ import { Term, Tip, TipCard } from '../ui';
 import { store } from '../store';
 import { Ref } from '../kit';
 import * as F from '../fmt';
-import { useSafetyPick } from './SafetyRisks';
+import { useSafetyPick } from './safetyKit';
 
 const STEP_COL = { blocked: '#1a7e73', monitor: '#22a394', human: '#7fe0cf', deferred: '#4f9e95', through: '#e9b44c' } as const;
 const RISKS = { panel: 'safety', tab: 'risks' } as const;

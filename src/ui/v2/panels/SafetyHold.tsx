@@ -14,7 +14,7 @@ import { Ref } from '../kit';
 import { store } from '../store';
 import * as F from '../fmt';
 import { ICON } from '../icons';
-import { useSafetyPick } from './SafetyRisks';
+import { useSafetyPick } from './safetyKit';
 import './safetyHold.css';
 
 const DOMAIN_WORD: Record<string, string> = { CODE: 'Code', RSCH: 'AI research', REASON: 'Math & reasoning', AGENCY: 'Long tasks', SOCIAL: 'Social & general text', MEDIA: 'Media', CYBER: 'Cyber', BIO: 'Bio', PHYS: 'Physical' };

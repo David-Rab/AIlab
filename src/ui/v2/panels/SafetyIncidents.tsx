@@ -15,7 +15,7 @@ import { TRAIT_BY_ID } from '../../../data/v2/traits';
 import { ActBtn, Limit, Term, Tip, TipCard } from '../ui';
 import { Ref } from '../kit';
 import * as F from '../fmt';
-import { useSafetyPick } from './SafetyRisks';
+import { useSafetyPick } from './safetyKit';
 import './safetyIncidents.css';
 
 /** Severity colours, Minor … Catastrophic (mockup palette). */

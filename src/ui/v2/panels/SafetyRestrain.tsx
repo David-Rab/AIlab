@@ -20,7 +20,7 @@ import { store } from '../store';
 import { Ref } from '../kit';
 import * as F from '../fmt';
 import { ICON } from '../icons';
-import { chance } from './SafetyRisks';
+import { chance } from './safetyKit';
 import { FootholdsTab } from './SafetyControl';
 import { RestrainItems } from './SafetyRestrainItems';
 import { StepsCard } from './SafetySteps';

@@ -20,7 +20,7 @@ import { Card, Ref } from '../kit';
 import * as F from '../fmt';
 import { ICON, TRAIT_ICON } from '../icons';
 import { C, div } from '../theme';
-import { useSafetyPick } from './SafetyRisks';
+import { useSafetyPick } from './safetyKit';
 import { RangeVal, SfDrawer } from './safetyKit';
 import { FTYPE, recordRows } from './resultRecord';
 import './safetyInstruments.css';
