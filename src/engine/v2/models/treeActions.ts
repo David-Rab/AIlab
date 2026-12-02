@@ -312,7 +312,7 @@ export const TREE_ACTIONS: ActionDef[] = [
   },
   {
     // RD-A04 (OD-9): the safety research engineers' needs list, set in LAB like the capability one.
-    id: 'research.safReAlloc', verb: 'policy', system: 'safety', sphere: 'departments', owner: 'WS1', title: 'Safety research engineers by need',
+    id: 'research.safReAlloc', verb: 'policy', system: 'safety', sphere: 'departments', owner: 'WS1', title: 'Safety engineers by need',
     available: () => true,
     preview: (_s, p) => {
       const need = str(p, 'need', 'safExp');

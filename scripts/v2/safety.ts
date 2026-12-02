@@ -122,11 +122,12 @@ const day900 = () => deserialize(readFileSync(join(FIXTURE_DIR, 'day900.json'), 
 {
   // S5 mechanism: opaque reasoning deepens the lag. The same state with the internal model reasoning in neuralese
   // (AI 2027's Agent-3/4): U − L, believed and true, is lower (S5R, design/archive/V3-BUILD.md "S5R").
-  // The fixture's four instruments read weakly (est 0.45–0.6), so its believed detection never reaches 50% and the sight
-  // limit sits at its floor 0 with or without neuralese: nothing to deepen. The constructed state gives its instruments a
-  // good reading (est = truth = 0.9) so the limit is above 0 and the lag can be seen to deepen.
+  // The constructed state gives its instruments one mid-strength reading (est = truth = 0.75, sd 0.02) so the limit is
+  // interior with and without neuralese. Too weak (≤ 0.5) it sits at its floor either way; too strong (≥ 0.9) every
+  // family still reads up to the 15 cap and nothing can deepen (that was the flip between merges). From 0.6 to 0.85 the
+  // believed margin falls (read in 0.05 steps; 0.7 is an exact tie) and the true gap falls by 0.5-1.
   const s5 = day900();
-  for (const t of instruments(s5)) { t.est = 0.9; t.truth = 0.9; t.estSd = 0.02; }
+  for (const t of instruments(s5)) { t.est = 0.75; t.truth = 0.75; t.estSd = 0.02; }
   const r = sarRead(s5);
   check(r.marginLatent < r.margin && r.trueGapLatent <= r.trueGap, 'S5 mechanism: opaque (neuralese) reasoning deepens the lag (the same state: believed U − L lower, true U − L not higher)',
     `believed ${r.margin.toFixed(2)} → ${r.marginLatent.toFixed(2)}, true ${r.trueGap.toFixed(2)} → ${r.trueGapLatent.toFixed(2)}`);

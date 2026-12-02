@@ -44,6 +44,10 @@ const rel = (a: number, b: number) => Math.abs(a - b) / Math.max(1e-9, Math.abs(
 // ───────── A: the formula is the tick's ─────────
 {
   const s = fresh();
+  // The fixture's paid share sits within 1e-4 of its target, where "1% of the movement" is below the tick's own drift
+  // (the going price it chases moves a little over the year). Start it at half its target so the comparison has a movement.
+  const pi0 = worldMix(s).providers.findIndex((p) => p.key === 'player');
+  s.world.fx.paid.US.player = 0.5 * worldMix(s).consumer.US.paidTarget[pi0];
   const mix = worldMix(s);
   const rd = revenueReadout(s, mix);
   const meanOf = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;

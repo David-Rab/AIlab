@@ -96,10 +96,12 @@ const fmtPull = (s: GameStateV2) => { const p = successorPull(s); return `r ${p.
   const oOn = meanOversight(on);
   check(oOn > oOff && successorPull(on).omega < successorPull(off).omega,
     'stronger oversight (the AG07 control layer on the internal fleet) lowers the pull', `oversight ${oOff.toFixed(3)} → ${oOn.toFixed(3)}, ${fmtPull(off)} → ${fmtPull(on)}`);
-  // Human review covers the human share (1 − r): a scarce agent pool (lower r) leaves more of the work reviewed.
-  const hi = withFleet(undefined, agentsTimes(0.001));
-  const oHi = meanOversight(hi);
-  check(oHi > oOff, 'human review covers only the work humans still do: less AI share, more oversight', `oversight at r ${successorPull(hi).r.toFixed(2)} ${oHi.toFixed(3)}, at r ${successorPull(off).r.toFixed(2)} ${oOff.toFixed(3)}`);
+  // Human review covers the human share (1 − share): at the start the agents are coverage-bound (r moves in the 6th digit
+  // with the pool), so the case sets the AI share of the work directly. The AI staff's default level has no review: switched on.
+  const rv = withFleet(undefined, (s) => { s.player.safety.staff.edits.review = true; });
+  const vf = rv.player.models.versions.find((v) => v.id === 'VF')!;
+  const ov = (share: number) => itemTerms(rv, vf, 'SUCCSTEER', share, WORK_TYPES.SWE.H, { use: SLOT_USE.SWE }).oversight;
+  check(ov(0.1) > ov(1), 'human review covers only the work humans still do: less AI share, more oversight', `oversight at AI share 0.1 ${ov(0.1).toFixed(3)}, at 1 ${ov(1).toFixed(3)}`);
 }
 
 // ---------- SUCC raises the pull ----------

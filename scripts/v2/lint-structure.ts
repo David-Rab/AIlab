@@ -24,11 +24,6 @@ const ok = (name: string, cond: boolean, detail = '') => {
   if (!cond) fails++;
   console.log(`${cond ? 'OK  ' : 'FAIL'} ${name}${detail ? `  ${detail}` : ''}`);
 };
-/** Known findings (a real rule hit in src data, owned by OPEN.md): printed WARN, listed by action id; any other hit fails. */
-const KNOWN_LONG: Record<string, string> = {
-  'research.safReAlloc': 'OPEN.md § UI: Action title over 4 words: research.safReAlloc "Safety research engineers by need" (src/data, UI wording)',
-};
-
 const badSys = SYSTEMS.filter((s) => !SYSTEM_IDS.includes(s.system as StructureSystem)).map((s) => s.id);
 ok(`Every engine system has a structure tag (${SYSTEMS.length})`, badSys.length === 0, badSys.join(', '));
 
@@ -47,9 +42,7 @@ ok('Every R2 verb is used', deadVerb.length === 0, deadVerb.join(', '));
 const ids = ACTIONS.map((a) => a.id);
 const dup = ids.filter((x, i) => ids.indexOf(x) !== i);
 ok('Action ids unique', dup.length === 0, dup.join(', '));
-const longAll = ACTIONS.filter((a) => a.title.trim().split(/\s+/).length > 4);
-for (const a of longAll) if (KNOWN_LONG[a.id]) console.log(`WARN Action "${a.id}" title "${a.title}" > 4 words\n     known: ${KNOWN_LONG[a.id]}`);
-const long = longAll.filter((a) => !KNOWN_LONG[a.id]).map((a) => `${a.id} "${a.title}"`);
+const long = ACTIONS.filter((a) => a.title.trim().split(/\s+/).length > 4).map((a) => `${a.id} "${a.title}"`);
 ok('Action titles ≤ 4 words', long.length === 0, long.join(', '));
 
 // 4. No pm / Φ / pa readers (model v3 F3).
