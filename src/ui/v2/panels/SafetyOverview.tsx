@@ -234,11 +234,9 @@ function SightChart({ w, h, pts, L, name, nextL, nextBand, edge, lo, hi }: {
   );
 }
 
-function Sight({ s, id, name }: { s: GameStateV2; id?: string; name: string }) {
-  const [box, sz] = useBox();
-  const sc = useMemo(() => sightCurve(s), [s, store.version]);
-  const v = versionById(s, id);
-  const L = v ? measuredLOf(s, v).L : sc.L;
+/** Which sight-curve window to draw: the level now, the next run's expected level, the axis range and the 50% edge. */
+function sightWindow(s: GameStateV2, L: number) {
+  const sc = sightCurve(s);
   const run = s.player.models.runs.find((r) => r.status === 'running' || r.status === 'paused');
   const band = run ? runBand(s, run) : undefined;
   const nextL = band && band[1] > 0 ? (band[0] + band[1]) / 2 : undefined;
@@ -247,20 +245,40 @@ function Sight({ s, id, name }: { s: GameStateV2; id?: string; name: string }) {
   const pts = sc.points.filter((p) => p.level >= lo - 1e-9 && p.level <= hi + 1e-9);
   const above = pts.filter((p) => p.mean >= 0.5);
   const edge = above.length ? above[above.length - 1].level : undefined;
+  return { sc, band, nextL, lo, hi, pts, edge };
+}
+
+function SightWarn({ pts, nextL }: { pts: { level: number; mean: number }[]; nextL: number }) {
+  return (
+    <Tip content={() => <TipCard title="Next run past your sight" value={`~${F.pct(readAt(pts, nextL))} read`}>Your instruments would read a hidden goal in the next model less than half the time.</TipCard>}>
+      <span className="sov-warn" data-test="ov-sight-warn"><TriangleAlert size={12} />next run past your sight</span>
+    </Tip>
+  );
+}
+
+function SightTip({ pts, L, name, nextL, edge }: { pts: { level: number; mean: number }[]; L: number; name: string; nextL?: number; edge?: number }) {
+  return (
+    <TipCard title={<Term id="sightLimit">Sight</Term>} value={edge !== undefined ? `50% up to level ${F.level(edge)}` : 'below 50% everywhere'} rows={[
+      { label: `${name} (level ${F.level(L)})`, value: `~${F.pct(readAt(pts, L))} read` },
+      ...(nextL !== undefined ? [{ label: `Next run (level ${F.level(nextL)})`, value: `~${F.pct(readAt(pts, nextL))} read` }] : []),
+    ]} footer="From what you believe of your instruments, not the truth.">How often your instruments together would read a hidden goal in a model of each capability level. Below the 50% line they miss more than they find.</TipCard>
+  );
+}
+
+function Sight({ s, id, name }: { s: GameStateV2; id?: string; name: string }) {
+  const [box, sz] = useBox();
+  const v = versionById(s, id);
+  const L = v ? measuredLOf(s, v).L : sightCurve(s).L;
+  const { band, nextL, lo, hi, pts, edge } = useMemo(() => sightWindow(s, L), [s, store.version, L]);
   const past = nextL !== undefined && edge !== undefined && nextL > edge;
   return (
     <section className="sov-card sov-sight" data-home="sightCurve">
       <div className="sov-hd">
         <span className="ttl"><Eye size={16} /><Term id="sightLimit">Sight</Term></span>
         <span className="q">chance your instruments read a hidden goal</span><span className="sp" />
-        {past && <Tip content={() => <TipCard title="Next run past your sight" value={`~${F.pct(readAt(pts, nextL!))} read`}>Your instruments would read a hidden goal in the next model less than half the time.</TipCard>}>
-          <span className="sov-warn" data-test="ov-sight-warn"><TriangleAlert size={12} />next run past your sight</span>
-        </Tip>}
+        {past && <SightWarn pts={pts} nextL={nextL} />}
       </div>
-      <Tip as="div" className="sov-sightbox" content={() => <TipCard title={<Term id="sightLimit">Sight</Term>} value={edge !== undefined ? `50% up to level ${F.level(edge)}` : 'below 50% everywhere'} rows={[
-        { label: `${name} (level ${F.level(L)})`, value: `~${F.pct(readAt(pts, L))} read` },
-        ...(nextL !== undefined ? [{ label: `Next run (level ${F.level(nextL)})`, value: `~${F.pct(readAt(pts, nextL))} read` }] : []),
-      ]} footer="From what you believe of your instruments, not the truth.">How often your instruments together would read a hidden goal in a model of each capability level. Below the 50% line they miss more than they find.</TipCard>}>
+      <Tip as="div" className="sov-sightbox" content={() => <SightTip pts={pts} L={L} name={name} {...(nextL !== undefined ? { nextL } : {})} {...(edge !== undefined ? { edge } : {})} />}>
         <div className="sov-box" ref={box}>{sz.w > 0 && sz.h > 0 && pts.length > 1 && <SightChart w={sz.w} h={sz.h} pts={pts} L={L} name={name} lo={lo} hi={hi} {...(nextL !== undefined ? { nextL } : {})} {...(nextL !== undefined && band ? { nextBand: band } : {})} {...(edge !== undefined ? { edge } : {})} />}</div>
       </Tip>
     </section>

@@ -173,6 +173,52 @@ function Footholds({ s }: { s: GameStateV2 }) {
 
 interface RowProps { s: GameStateV2; d: Deployment; name: string; sub: string; harm: number; harmMax: number; open: boolean; toggle: () => void }
 
+/** The lowest level the framework's rules ask for (if any) and the rules asking for it. */
+function frameworkAsk(levels: RestraintPreview[]) {
+  const minIdx = levels.findIndex((l) => !l.below);
+  const minLevel = levels.some((l) => l.below) ? levels[minIdx < 0 ? levels.length - 1 : minIdx].level : undefined;
+  const rules = minIdx > 0 ? levels[minIdx - 1].below : levels[levels.length - 1].below;
+  return { minLevel, rules };
+}
+
+function RowStats({ staff, cur, harm, harmMax }: { staff: boolean; cur: RestraintPreview | undefined; harm: number; harmMax: number }) {
+  const g: ActGroup = staff ? 'lab' : 'misuse';
+  const stop = cur?.stop[g];
+  return (
+    <>
+      <div className="sg-kk">
+        <Tip content={() => <TipCard title={staff ? 'Stops · against the lab' : 'Stops · misuse'}>{GROUPS.find((x) => x.g === g)?.about} The believed share of attempts the level in force stops.</TipCard>}><span className="kl"><u>Stops · {staff ? 'against the lab' : 'misuse'}</u></span></Tip>
+        <StopBar x={stop} /><b data-m="main-stop">{spreadText(stop)}</b>
+      </div>
+      <div className="sg-kk c2">
+        {staff
+          ? <><Tip content={() => <TipCard title="Compute">What the watchers and the trusted model use, out of the jobs' own compute.</TipCard>}><span className="kl"><u>Compute</u></span></Tip><b data-m="main-cost">{F.h100e(cur?.computeH100e ?? 0)} H100e</b></>
+          : <><Tip content={() => <TipCard title="Capability">The misuse filter costs some skill: the model's effective compute is multiplied by this.</TipCard>}><span className="kl"><u>Capability</u></span></Tip><b data-m="main-cost">×{F.num(10 ** (cur?.capabilityOom ?? 0), 2)}</b></>}
+      </div>
+      <div className="sg-kk">
+        <span className="kl"><Term id="unstoppedHarm">Unstopped harm</Term></span>
+        <span className="sg-hb"><i style={{ width: `${Math.max(2, harmMax > 0 ? (harm / harmMax) * 100 : 0)}%` }} /></span>
+        <b data-m="harm">{rate(harm)}<span className="t3"> /yr</span></b>
+      </div>
+    </>
+  );
+}
+
+function OpenBody({ s, id, levels, met, staff, chosen, minLevel, rules, pick }: { s: GameStateV2; id: string; levels: RestraintPreview[]; met: string | undefined; staff: boolean; chosen: string; minLevel: string | undefined; rules: string; pick: (p: Params) => void }) {
+  return (
+    <>
+          <Compare levels={levels} met={met} staff={staff} pick={pick} s={s} id={id} chosen={chosen} />
+        {minLevel && (
+          <Tip content={() => <TipCard title={<Term id="safetyFramework">Your framework</Term>} value={`${LEVEL_LABEL[minLevel as keyof typeof LEVEL_LABEL]} or higher`}>{rules} ask for it while triggered. Picking a lower level overrides them, at a cost shown before you confirm.</TipCard>}>
+            <span className="sg-fwmin" data-test={`rst-min.${id}`}><ScrollText size={12} /> Framework asks {LEVEL_LABEL[minLevel as keyof typeof LEVEL_LABEL]}+</span>
+          </Tip>
+        )}
+        {staff && <SafeguardSteps s={s} />}
+        {staff && <Footholds s={s} />}
+    </>
+  );
+}
+
 function DeploymentRow({ s, d, name, sub, harm, harmMax, open, toggle }: RowProps) {
   const id = d.channel === 'internal' ? 'staff' : d.id;
   const staff = d.channel === 'internal';
@@ -183,9 +229,7 @@ function DeploymentRow({ s, d, name, sub, harm, harmMax, open, toggle }: RowProp
   if (!levels) return null;
   const met = deploymentLevel(d, s);
   const chosen = staff ? s.player.safety.staff.level : d.restraint?.level ?? 'standard';
-  const minIdx = levels.findIndex((l) => !l.below);
-  const minLevel = levels.some((l) => l.below) ? levels[minIdx < 0 ? levels.length - 1 : minIdx].level : undefined;
-  const rules = minIdx > 0 ? levels[minIdx - 1].below : levels[levels.length - 1].below;
+  const { minLevel, rules } = frameworkAsk(levels);
   const pick = (params: Params) => {
     const plan = restrainPlan(s, params);
     const why = typeof plan === 'string' ? undefined : restrainRefusal(s, plan, false);
@@ -194,9 +238,6 @@ function DeploymentRow({ s, d, name, sub, harm, harmMax, open, toggle }: RowProp
     store.act('safety.restraint', params);
   };
   const base: Params = { deploymentId: id, level: chosen };
-  const cur = levels.find((p) => p.level === met?.level);
-  const g: ActGroup = staff ? 'lab' : 'misuse';
-  const stop = cur?.stop[g];
   const Icon = staff ? Bot : CH_ICON[d.channel] ?? ShieldCheck;
   const confirmEl = confirm && <ConfirmPanel s={s} c={confirm} id={id} close={() => setConfirm(null)} />;
   return (
@@ -206,20 +247,7 @@ function DeploymentRow({ s, d, name, sub, harm, harmMax, open, toggle }: RowProp
           {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}<Icon size={16} /><b>{name}</b><span className="t3">{sub}</span>
         </button>
         <LevelSeg s={s} id={id} levels={levels} chosen={chosen} met={met?.level} edited={met?.edited} minLevel={minLevel} staff={staff} pick={pick} />
-        <div className="sg-kk">
-          <Tip content={() => <TipCard title={staff ? 'Stops · against the lab' : 'Stops · misuse'}>{GROUPS.find((x) => x.g === g)?.about} The believed share of attempts the level in force stops.</TipCard>}><span className="kl"><u>Stops · {staff ? 'against the lab' : 'misuse'}</u></span></Tip>
-          <StopBar x={stop} /><b data-m="main-stop">{spreadText(stop)}</b>
-        </div>
-        <div className="sg-kk c2">
-          {staff
-            ? <><Tip content={() => <TipCard title="Compute">What the watchers and the trusted model use, out of the jobs' own compute.</TipCard>}><span className="kl"><u>Compute</u></span></Tip><b data-m="main-cost">{F.h100e(cur?.computeH100e ?? 0)} H100e</b></>
-            : <><Tip content={() => <TipCard title="Capability">The misuse filter costs some skill: the model's effective compute is multiplied by this.</TipCard>}><span className="kl"><u>Capability</u></span></Tip><b data-m="main-cost">×{F.num(10 ** (cur?.capabilityOom ?? 0), 2)}</b></>}
-        </div>
-        <div className="sg-kk">
-          <span className="kl"><Term id="unstoppedHarm">Unstopped harm</Term></span>
-          <span className="sg-hb"><i style={{ width: `${Math.max(2, harmMax > 0 ? (harm / harmMax) * 100 : 0)}%` }} /></span>
-          <b data-m="harm">{rate(harm)}<span className="t3"> /yr</span></b>
-        </div>
+        <RowStats staff={staff} cur={levels.find((p) => p.level === met?.level)} harm={harm} harmMax={harmMax} />
         <span className="sg-lk">
           {staff && <button className="sg-link" data-ref="weightSecurity" onClick={() => store.goto('lab', { tab: 'security' })}><Lock size={12} />Weight security<ChevronRight size={12} /></button>}
           <button className="sg-link" data-test={`rst-items-toggle.${id}`} onClick={() => setItems(true)}>Items<ChevronRight size={12} /></button>
@@ -228,14 +256,7 @@ function DeploymentRow({ s, d, name, sub, harm, harmMax, open, toggle }: RowProp
       {!items && confirmEl}
       {open && (
         <>
-          <Compare levels={levels} met={met?.level} staff={staff} pick={pick} s={s} id={id} chosen={chosen} />
-          {minLevel && (
-            <Tip content={() => <TipCard title={<Term id="safetyFramework">Your framework</Term>} value={`${LEVEL_LABEL[minLevel as keyof typeof LEVEL_LABEL]} or higher`}>{rules} ask for it while triggered. Picking a lower level overrides them, at a cost shown before you confirm.</TipCard>}>
-              <span className="sg-fwmin" data-test={`rst-min.${id}`}><ScrollText size={12} /> Framework asks {LEVEL_LABEL[minLevel as keyof typeof LEVEL_LABEL]}+</span>
-            </Tip>
-          )}
-          {staff && <SafeguardSteps s={s} />}
-          {staff && <Footholds s={s} />}
+          <OpenBody s={s} id={id} levels={levels} met={met?.level} staff={staff} chosen={chosen} minLevel={minLevel} rules={rules} pick={pick} />
         </>
       )}
       <SfDrawer open={items} onClose={() => setItems(false)} title={<><Icon size={18} /> {name} · Items</>} sub={sub} test={`sg-items.${id}`}>

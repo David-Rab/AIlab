@@ -28,62 +28,77 @@ function WideBar({ lo, hi, max }: { lo: number; hi: number; max: number }) {
   return <span className="sf-tb" data-test="cant-see-range" data-unknown="1"><span className="rg wide" style={{ left: `${X(lo)}%`, width: `max(3px, ${X(hi) - X(lo)}%)` }}><EyeOff size={11} className="eye" /></span></span>;
 }
 
-function ActRow({ r, maxU, maxC, top }: { r: ActReadout; maxU: number; maxC: number; top: boolean }) {
+function WouldTry({ r }: { r: ActReadout }) {
   const [wLo, wHi] = r.wouldTryRange;
-  const wt = (
-    <Tip content={() => <TipCard title={<Term id="disposition">Would try</Term>} value={r.unknown ? 'Unknown' : chance(r.wouldTry)} rows={[
-      { label: '90% range', value: `${chance(wLo)} – ${chance(wHi)}` },
-      { label: 'Certainty', value: r.unknown ? 'Unknown (range wider than 30 points)' : r.certainty.word },
-    ]} footer="Your estimate from its trait beliefs, not the truth.">How strongly the model tends to this act.</TipCard>}>
-      <span className="sfa-c" data-col="try">
-        <CantSeeRange est={r.wouldTry} lo={wLo} hi={wHi} max={0.5} />
-        {r.unknown ? <b className="n unk"><EyeOff size={12} />{F.pct(wLo).replace('%', '')}–{F.pct(wHi)}</b> : <b className="n">{chance(r.wouldTry)}</b>}
-      </span>
-    </Tip>
+  return (
+  <Tip content={() => <TipCard title={<Term id="disposition">Would try</Term>} value={r.unknown ? 'Unknown' : chance(r.wouldTry)} rows={[
+    { label: '90% range', value: `${chance(wLo)} – ${chance(wHi)}` },
+    { label: 'Certainty', value: r.unknown ? 'Unknown (range wider than 30 points)' : r.certainty.word },
+  ]} footer="Your estimate from its trait beliefs, not the truth.">How strongly the model tends to this act.</TipCard>}>
+    <span className="sfa-c" data-col="try">
+      <CantSeeRange est={r.wouldTry} lo={wLo} hi={wHi} max={0.5} />
+      {r.unknown ? <b className="n unk"><EyeOff size={12} />{F.pct(wLo).replace('%', '')}–{F.pct(wHi)}</b> : <b className="n">{chance(r.wouldTry)}</b>}
+    </span>
+  </Tip>
+
   );
-  const past = (
-    <Tip content={() => <TipCard title={<Term id="getsPast">Gets past safeguards</Term>} value={F.pct(1 - r.stopRate)} rows={[{ label: <Term id="actOversight">Stop rate</Term>, value: r.stopRate > 0 ? F.pct(r.stopRate) : 'none' }]}>Share of attempts at this act that your safeguards neither block nor catch.</TipCard>}>
-      <span className="sfa-c" data-col="stop"><Bar v={1 - r.stopRate} max={1} kind="gp" /><b className="n">{F.pct(1 - r.stopRate)}</b></span>
-    </Tip>
+}
+
+function GetsPast({ r }: { r: ActReadout }) {
+  return (
+  <Tip content={() => <TipCard title={<Term id="getsPast">Gets past safeguards</Term>} value={F.pct(1 - r.stopRate)} rows={[{ label: <Term id="actOversight">Stop rate</Term>, value: r.stopRate > 0 ? F.pct(r.stopRate) : 'none' }]}>Share of attempts at this act that your safeguards neither block nor catch.</TipCard>}>
+    <span className="sfa-c" data-col="stop"><Bar v={1 - r.stopRate} max={1} kind="gp" /><b className="n">{F.pct(1 - r.stopRate)}</b></span>
+  </Tip>
+
   );
+}
+
+function UnstoppedCell({ r, maxU }: { r: ActReadout; maxU: number }) {
+  const item = r.per === 'item';
+  const [uLo, uHi] = r.unstoppedRange;
+  return (
+  <Tip content={() => <TipCard title={<Term id="unstoppedHarm">Unstopped</Term>} value={`${rate(r.unstopped)} ${item ? 'per item' : '/ yr'}`} rows={[
+    { label: '90% range', value: `${rate(uLo)} – ${rate(uHi)}` },
+    ...(r.severity ? [{ label: <Term id="severity">Expected severity</Term>, value: r.severity }] : []),
+  ]}>Would try × Able to × Chances × (1 − Stop rate).</TipCard>}>
+    <span className="sfa-c res" data-col="unstopped">
+      {r.unknown && !item
+        ? <><WideBar lo={uLo} hi={uHi} max={maxU} /><b className="n unk"><EyeOff size={12} />≤{rate(uHi)}</b></>
+        : r.unstopped >= 0.0005
+          ? <><Bar v={r.unstopped} max={maxU} kind="un2" /><b className="n">{rate(r.unstopped)}</b></>
+          : <><span className="sfa-bx none" /><b className="n t3">~0</b></>}
+    </span>
+  </Tip>
+  );
+}
+
+function ActRow({ r, maxU, maxC, top }: { r: ActReadout; maxU: number; maxC: number; top: boolean }) {
   if (r.per === 'exposure') {
     return (
       <div className="sfa-r hero" data-act={r.id}>
         <span className="nm"><Term id="danger">{r.name}</Term></span>
-        {wt}
+        <WouldTry r={r} />
         <span className="sfa-c"><span className="t3">any capability</span></span>
         <span className="sfa-c"><span className="t3">—</span></span>
-        {past}
+        <GetsPast r={r} />
         <span className="sfa-c res"><Ref id="lossRisk" to={TAB('overview')}>Loss-of-control risk</Ref></span>
       </div>
     );
   }
   const c = r.chancesPerYear ?? 0;
   const item = r.per === 'item';
-  const [uLo, uHi] = r.unstoppedRange;
   return (
     <div className={`sfa-r ${top ? 'top' : ''}`} data-act={r.id}>
       <span className="nm">{r.name}</span>
-      {wt}
+      <WouldTry r={r} />
       <Tip content={() => <TipCard title={<Term id="actCapability">Able to</Term>} value={F.pct(r.ableTo)} footer={r.ableToMeasured ? 'From its measured skill.' : 'Not measured yet: read from a measured relative until its evals finish.'}>Whether the model can carry the act out, from its measured skill against what the act needs.</TipCard>}>
         <span className="sfa-c" data-col="able"><Bar v={r.ableTo} max={1} kind="cap2" /><b className={`n ${r.ableTo < 0.05 || !r.ableToMeasured ? 't3' : ''}`}>{r.ableTo < 0.01 ? '~0' : F.pct(r.ableTo)}{r.ableToMeasured ? '' : '?'}</b></span>
       </Tip>
       <Tip content={() => <TipCard title={<Term id="opportunity">Chances</Term>} value={`${c ? rate(c) : '0'} ${r.chancesUnit}`}>{item ? 'Chances per work item it touches.' : 'Opportunities per year at this site: use and copies, task autonomy and access.'} Would try × Able to × Chances = attempts.</TipCard>}>
         <span className="sfa-c" data-col="chances"><Bar v={item ? 0 : c} max={maxC} kind="ch" /><b className={`n ${c ? '' : 't3'}`}>{c ? rate(c) : '0'}{item && <span className="per"> /item</span>}</b></span>
       </Tip>
-      {past}
-      <Tip content={() => <TipCard title={<Term id="unstoppedHarm">Unstopped</Term>} value={`${rate(r.unstopped)} ${item ? 'per item' : '/ yr'}`} rows={[
-        { label: '90% range', value: `${rate(uLo)} – ${rate(uHi)}` },
-        ...(r.severity ? [{ label: <Term id="severity">Expected severity</Term>, value: r.severity }] : []),
-      ]}>Would try × Able to × Chances × (1 − Stop rate).</TipCard>}>
-        <span className="sfa-c res" data-col="unstopped">
-          {r.unknown && !item
-            ? <><WideBar lo={uLo} hi={uHi} max={maxU} /><b className="n unk"><EyeOff size={12} />≤{rate(uHi)}</b></>
-            : r.unstopped >= 0.0005
-              ? <><Bar v={r.unstopped} max={maxU} kind="un2" /><b className="n">{rate(r.unstopped)}</b></>
-              : <><span className="sfa-bx none" /><b className="n t3">~0</b></>}
-        </span>
-      </Tip>
+      <GetsPast r={r} />
+      <UnstoppedCell r={r} maxU={maxU} />
     </div>
   );
 }
