@@ -78,3 +78,5 @@ day400 and day900, compared by eye with the mockup. No uitest runs in task agent
 - Old files now unreferenced or soon: SafetyRisks, SafetyModel, SafetyRestrain, SafetyRestrainItems, SafetySteps, SafetyControl, SafetyHold, SafetyIncidents, SafetyTell + their css; `.sf-tabs` rule.
 - 2026-12-02 lead: merged T3 (saf-al).
 - T8: Alignment's "Next run" card reads the run in training (the Training plan is local UI state); title it "Run in training · ready <date>" when a run is going, "Next run (standard plan)" otherwise. Footer counts all 17 traits (incl. Other traits); fine. safetyKit RangeVal still prints "Unknown" in the evidence drawer → "can't see".
+- 2026-12-02 lead: merged T7 (saf-dc). Its worktree holds two untracked throwaway files (scripts/v2/fixtures/tmpinc.json, design/safety/ui/_tmpfix.ts), never committed; they go with the worktree.
+- T8: Disclosure row "Withheld" shows a stray icon between its two chips; publish-policy segment labels lower-case ("none / selective / all") → capitalised like the other segmented controls.
