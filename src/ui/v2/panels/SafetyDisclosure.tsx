@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { Ban, BookOpenCheck, Check, ChevronDown, ChevronRight, ChevronUp, Clock, Eye, EyeOff, FileSearch, Handshake, Megaphone, ScanSearch, ScrollText, Siren, Timer } from 'lucide-react';
-import { apparentAct, dateOf, fmtDate, incidentView, mustReport, safetyView, tellControls, versionById, willDisclose } from '../../../engine/v2';
+import { apparentAct, dateOf, fmtDate, incidentView, lookRows, mustReport, safetyView, tellControls, versionById, willDisclose } from '../../../engine/v2';
 import type { GameStateV2, Incident, IncidentView } from '../../../engine/v2';
 import { ActBtn, Limit, Term, Tip, TipCard } from '../ui';
 import { FTYPE, recordRows } from './resultRecord';
@@ -119,6 +119,24 @@ function Override({ yes, override, params, id, kind }: { yes: boolean; override?
   );
 }
 
+/** The incident counts that the per-row chips do not add up for you. */
+function IncCounts({ s }: { s: GameStateV2 }) {
+  const iv = incidentView(s);
+  const tc = tellControls(s);
+  const waiting = tc.incidents.filter((i) => i.mustReport && i.status === 'open' && !i.willDisclose);
+  const near = waiting.reduce<number | undefined>((m, i) => (i.daysLeft !== undefined && (m === undefined || i.daysLeft < m) ? i.daysLeft : m), undefined);
+  const disclosed = s.player.safety.incidents.filter((i) => i.status === 'disclosed').length;
+  return (
+    <TipCard title={<Term id="incident">Incidents</Term>} value={F.count(iv.total)} rows={[
+      { label: 'Open', value: F.count(iv.open) },
+      { label: <Term id="reportClock">Waiting to be told</Term>, value: waiting.length ? `${F.count(waiting.length)}${near !== undefined ? ` · nearest deadline in ${F.days(near)}` : ''}` : 'none', tone: waiting.length ? 'neg' : 'neutral' },
+      { label: <Term id="wentPublic">Went public before you chose</Term>, value: F.count(iv.wentPublic) },
+      { label: 'Disclosed by you', value: F.count(disclosed) },
+      { label: 'Taken up by a deep look', value: F.count(iv.looked) },
+    ]}>Every incident your lab has had, on every model. Waiting ones are must-report incidents your policy or choice is holding back.</TipCard>
+  );
+}
+
 function Incidents({ s, dots }: { s: GameStateV2; dots: IncidentDot[] }) {
   const [more, setMore] = useState(false);
   const incs = [...s.player.safety.incidents].sort((a, b) => b.day - a.day);
@@ -141,7 +159,7 @@ function Incidents({ s, dots }: { s: GameStateV2; dots: IncidentDot[] }) {
   return (
     <div className="card2 sdc-inc" data-home="incidents">
       <div className="sdc-hd">
-        <Siren size={16} /><b><Term id="incident">Incidents</Term></b><span className="q" data-test="inc-counts">{incs.length}</span>
+        <Siren size={16} /><b><Term id="incident">Incidents</Term></b><Tip content={() => <IncCounts s={s} />}><span className="q" data-test="inc-counts">{incs.length}</span></Tip>
         <span className="sdc-lg">{SEV.map((w, i) => <span key={w}><i style={{ background: SC[i] }} /><Term id="severity">{w}</Term></span>)}</span>
       </div>
       <div className="sdc-strip" data-test="incident-timeline">
@@ -178,7 +196,7 @@ function Row({ s, inc, dot }: { s: GameStateV2; inc: Incident; dot?: IncidentDot
       <span className="t2">{short(s, inc.day)}</span>
       <span className="sdc-sv"><i style={{ background: SC[inc.severity - 1] }} /><Tip content={() => <TipCard title={<Term id="severity">{SEV[inc.severity - 1]}</Term>} value={`${inc.severity} of 5`}>How much harm it did, from Minor to Catastrophic.</TipCard>}><span>{SEV[inc.severity - 1]}</span></Tip></span>
       <span>{model}</span>
-      <span><Fixes inc={inc}>{a.act}</Fixes> <span className="t3">· {dot?.where}</span></span>
+      <span><Fixes s={s} inc={inc}>{a.act}</Fixes> <span className="t3">· {dot?.where}</span></span>
       <span className="t2">{a.trait}</span>
       <span className="sdc-st"><Status s={s} inc={inc} /></span>
     </div>
@@ -186,12 +204,24 @@ function Row({ s, inc, dot }: { s: GameStateV2; inc: Incident; dot?: IncidentDot
 }
 
 /** What happened, with the automatic environment fix in its tooltip. */
-function Fixes({ inc, children }: { inc: Incident; children: ReactNode }) {
+function Fixes({ s, inc, children }: { s: GameStateV2; inc: Incident; children: ReactNode }) {
   const fix = inc.fix;
   const text = fix?.family
     ? <>Environments hardened: {RL_FAMILY_LABEL[fix.family]}. Later runs train on fewer loopholes. <Limit id="response.hardenFloor">Each pass cuts less.</Limit></>
     : fix?.skipped ? `No hardening pass: ${NO_FIX[fix.skipped]}.` : 'Nothing to fix by itself: every later run uses every safety method you own.';
-  return <Tip content={() => <TipCard title="Automatic fix">{text}</TipCard>}><span>{children}</span></Tip>;
+  const lk = s.player.safety.looks.find((x) => x.refs.includes(inc.id));
+  const row = lk ? [...lookRows(s).open, ...lookRows(s).done].find((r) => r.id === lk.id) : undefined;
+  const look = !row ? 'none asked for' : row.end ? 'ended: see Deep looks on Instruments' : row.engineers > 0 ? `running${row.daysLeft !== undefined ? `, about ${F.days(row.daysLeft)} left` : ''}` : 'waiting for engineers';
+  const cause = inc.apparent === 'misuse' ? 'misuse by a user: a product guard stops it' : ['RH', 'TGAME', 'PROXY'].includes(inc.apparent) ? 'a training signal: an exploitable grader or environment' : 'a trait in this model: a guess until a deep look confirms it';
+  return (
+    <Tip content={() => (
+      <TipCard title="Automatic fix" rows={[
+        { label: 'Seen by', value: inc.status === 'covered' ? 'covered up' : inc.exposure === 'internal' ? 'inside the lab' : 'customers' },
+        { label: <Term id="apparentCause">Apparent cause</Term>, value: cause },
+        { label: <Term id="deepLook">Deep look</Term>, value: look },
+      ]}>{text}</TipCard>
+    )}><span>{children}</span></Tip>
+  );
 }
 
 /** Disclosure status chips, and the override on open incidents. */

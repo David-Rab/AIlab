@@ -7,6 +7,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Bot, Building2, Check, ChevronDown, ChevronRight, Lock, MessageSquare, Plug, ScrollText, ShieldCheck, TriangleAlert } from 'lucide-react';
 import { PRODUCT_DEFS } from '../../../data/v2/features';
+import { FOOTHOLD } from '../../../data/v2/danger';
 import { LEVEL_LABEL, RESTRAINT_LEVELS } from '../../../data/v2/restraint';
 import { dateOf, fmtDate, footholdView, staffJobRows, versionById } from '../../../engine/v2';
 import type { FootholdRow, GameStateV2, StopSpread } from '../../../engine/v2';
@@ -20,6 +21,8 @@ import { PreviewRows, Term, Tip, TipCard, cachedView, type Params } from '../ui'
 import { store } from '../store';
 import { TRAIT_BY_ID } from '../../../data/v2/traits';
 import * as F from '../fmt';
+import { Ref } from '../kit';
+import { FOOTHOLD_ICON, ICON } from '../icons';
 import { chance, rate, SfDrawer } from './safetyKit';
 import { SafeguardItems, SafeguardSteps } from './SafetySafeguardItems';
 import './safetySafeguards.css';
@@ -149,6 +152,54 @@ const fmtSize = (r: FootholdRow) => {
   return `${r.unit} ${F.num(r.size, 2)}`;
 };
 
+/** "removing" on a located foothold: its removal starts by itself when its engineers are free (an escaped copy: only the hunt). */
+function RemovingChip({ kind }: { kind: FootholdRow['kind'] }) {
+  if (kind === 'exfiltratedCopy') {
+    return <Tip content={() => <TipCard title="Outside the lab">Only the hunt for it removes it; nothing you start here does.</TipCard>}><span className="sg-chip" data-test="foothold-hunt">hunt only</span></Tip>;
+  }
+  const c = FOOTHOLD.removal[kind];
+  return (
+    <Tip content={() => <TipCard title={<Term id="footholdRemove">Removal</Term>} value="removing" rows={[
+      { label: 'Safety engineers', value: `${F.count(c.fte)} for ${F.count(c.days)} days` },
+      ...(c.downtime > 0 ? [{ label: 'AI staff off', value: `${F.count(c.downtime)} days` }] : []),
+      ...(c.progress > 0 ? [{ label: 'Next post-run loses', value: `${F.num(c.progress, 3)} OOM` }] : []),
+    ]}>Removal ends its effect and starts by itself once its safety engineers are free.</TipCard>}>
+      <span className="sg-chip warn" data-test="foothold-removing">removing</span>
+    </Tip>
+  );
+}
+
+const WATCH: { kind: string; symptom: string; by: string; to: { panel: string; tab?: string; anchor?: string }; lever: string }[] = [
+  { kind: 'backdoor', symptom: 'unexplained access', by: 'monitors on the fleet', to: { panel: 'lab', tab: 'work', anchor: 'agents' }, lever: 'Monitors' },
+  { kind: 'hiddenCompute', symptom: 'unexplained compute use', by: 'monitors and compute accounting', to: { panel: 'lab', tab: 'work', anchor: 'agents' }, lever: 'Monitors' },
+  { kind: 'steeredSuccessor', symptom: 'evals drift from predicted traits', by: 'your eval stack', to: { panel: 'safety', tab: 'instruments' }, lever: 'Instruments' },
+  { kind: 'corruptedTool', symptom: 'anomalous research results', by: 'model organisms, cross-checks', to: { panel: 'research', tab: 'projects' }, lever: 'Programmes' },
+  { kind: 'exfiltratedCopy', symptom: 'outbound traffic', by: 'weight security', to: { panel: 'lab', tab: 'security' }, lever: 'Security' },
+];
+const FH_TERM: Record<string, string> = { backdoor: 'fhBackdoor', hiddenCompute: 'fhHiddenCompute', steeredSuccessor: 'fhSteeredSuccessor', exfiltratedCopy: 'fhExfiltratedCopy', corruptedTool: 'fhCorruptedTool' };
+
+/** L2: what each kind of foothold looks like and which safeguard or instrument catches it (collapsed). */
+function WatchFor() {
+  const [open, setOpen] = useState(false);
+  return (
+    <section className="sg-watch" data-home="watchFor">
+      <button className="sg-nm" data-test="sg-watch-toggle" onClick={() => setOpen(!open)} aria-expanded={open}>
+        {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}<b><Term id="symptom">What to watch for</Term></b><span className="t3">how each kind of foothold shows</span>
+      </button>
+      {open && WATCH.map((w) => {
+        const I = FOOTHOLD_ICON[w.kind] ?? ICON.foothold;
+        return (
+          <div className="sg-watch-row" key={w.kind} data-watch={w.kind}>
+            <I size={14} />
+            <span className="sg-watch-main"><Term id={FH_TERM[w.kind]}>{w.symptom}</Term><span className="t3">seen by {w.by}</span></span>
+            <Ref id={`watch-${w.kind}`} to={w.to}>{w.lever}</Ref>
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
 /** The footholds the lab knows of (suspected, located, removed), shown in the AI staff row once one is known. */
 function Footholds({ s }: { s: GameStateV2 }) {
   const fv = footholdView(s);
@@ -163,7 +214,7 @@ function Footholds({ s }: { s: GameStateV2 }) {
         <div className={`sg-fh-row ${r.status}`} key={r.id} data-foothold={r.id} data-status={r.status}>
           <b>{r.name}</b>
           <span className="t3">{r.status === 'suspected' && r.caseVersionId && r.caseTrait ? <>{vname(r.caseVersionId)} · {TRAIT_BY_ID[r.caseTrait]?.name ?? r.caseTrait} · {r.symptom}</> : <>made by {vname(r.versionId)} · {r.symptom}</>}</span>
-          <span className="t3">{WHEN[r.status] ?? r.status} {date(r.status === 'removed' ? r.removedDay : r.status === 'detected' ? r.detectedDay : r.suspectedDay)}</span>
+          <span className="t3">{WHEN[r.status] ?? r.status} {date(r.status === 'removed' ? r.removedDay : r.status === 'detected' ? r.detectedDay : r.suspectedDay)}{r.status === 'detected' && <RemovingChip kind={r.kind} />}</span>
           {r.status !== 'suspected' ? <span className="num">{fmtSize(r)}</span> : <span />}
         </div>
       ))}
@@ -288,6 +339,7 @@ export function SafetySafeguards({ s }: { s: GameStateV2 }) {
           name={d.channel === 'internal' ? 'Your AI staff' : productName(d)}
           sub={d.channel === 'internal' ? (jobs.length ? [...new Set(jobs.map((j) => j.model))].join(' · ') : 'no AI staff work yet') : `${versionById(s, d.versionId)?.name ?? 'no model'}${d.lineup?.length ? ` + ${d.lineup.length} smaller` : ''}`} />
       ))}
+      <WatchFor />
       {!deps.length && <div className="sg-none">Nothing to safeguard yet: no AI staff work and no product live.</div>}
     </div>
   );

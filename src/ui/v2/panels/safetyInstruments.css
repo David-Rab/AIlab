@@ -83,3 +83,4 @@
 .sfi-more { padding: 0 18px 10px; font-size: 12px; }
 .sfi-dlf { display: flex; align-items: center; gap: 12px; padding: 12px 18px 16px; border-top: 1px solid var(--line); }
 .sfi-lk .tr { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sfi-in .kd .sfi-chip { margin-left: 6px; padding: 0 7px; font-size: 11px; }
