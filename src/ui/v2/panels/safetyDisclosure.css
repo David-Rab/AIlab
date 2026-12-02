@@ -48,3 +48,5 @@
 .sdc-pub { align-items: center; gap: 12px; }
 .sdc-find { grid-template-columns: 92px minmax(0, 1fr) auto auto; }
 .sdc-res { padding: 8px 16px; }
+/* The limit wrapper around the "goes public" chip adds its own marker; the chip carries its own icon. */
+.sdc .limit > svg:first-child { display: none; }

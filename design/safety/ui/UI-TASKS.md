@@ -57,7 +57,7 @@ css each, so they don't collide); then T8. Model: Sonnet high for all (exact spe
 | T5 | Safeguards tab | SafetySafeguards.tsx, safetySafeguards.css | |
 | T6 | Framework tab | SafetyFramework.tsx, safetyFramework.css | |
 | T7 | Disclosure tab (incl. incidents) | SafetyDisclosure.tsx, safetyDisclosure.css | |
-| T8 | Cleanup: delete the old tab files and css, re-point links to new tab ids and drop TAB_ALIAS, glossary terms for every new label, uitest updates (data-test ids, Term/one-home/raw-float checks pass), AS-BUILT "Where on screen" column, OPEN.md rows | old Safety*.tsx, uitest.mjs, glossary.ts, docs | |
+| T8 | Cleanup: delete the old tab files and css, re-point links to new tab ids and drop TAB_ALIAS, glossary terms for every new label, uitest updates (data-test ids, Term/one-home/raw-float checks pass), AS-BUILT "Where on screen" column, OPEN.md rows | old Safety*.tsx, uitest.mjs, glossary.ts, docs | done |
 
 Rules for T1–T7: may read any old Safety*.tsx and copy code, but never import from an old tab file (only from
 safetyKit.tsx, engine, ui, kit); new glossary terms are added in glossary.ts directly after an existing safety
@@ -82,3 +82,4 @@ day400 and day900, compared by eye with the mockup. No uitest runs in task agent
 - T8: Disclosure row "Withheld" shows a stray icon between its two chips; publish-policy segment labels lower-case ("none / selective / all") → capitalised like the other segmented controls.
 - 2026-12-02 lead: merged T1 (saf-ov); glossary conflict resolved (kept T6's releaseChecks/externalEval/canEvade; one getsPast entry). tsc clean, build ok, Overview shot matches the mockup.
 - T8: Overview › Instruments card: check the binding-limit line ("short of research engineers") appears when RESEARCH shows "limited by research engineers" (day400 shows it on Research but not on the card). Exposure chart: a thin red spike at the exposure marker (density drawn through the marker?) — check.
+- 2026-12-02 T8 done: nine old tab files and four css files deleted, dead rules pruned from safety.css, TAB_ALIAS gone; every link, tag, alert tab (engine alerts.ts now names framework / disclosure / safeguards) and limit home points at the new tabs; the For T8 items fixed (picker label, What binds tooltip, run-in-training title, Can't see range, Disclosure labels and stray limit icon, Instruments limit line, exposure chart edge); uitest follows the six tabs (not run); AS-BUILT and OPEN.md renamed; shots of every tab on day0/day400/day900 plus a hold, an incident set and the framework-minimum marker checked. Still open for the designer: the three dropped items above (Detection grid drawer, What to watch for card, Restraint levels cross-link).
