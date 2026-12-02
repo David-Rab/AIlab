@@ -1,4 +1,4 @@
-// UB-C: shared pieces of the SAFETY sub-tabs (Model, Instruments, Safeguards, Incidents & cases): the L2 side drawer and
+// UB-C: shared pieces of the SAFETY sub-tabs (Model, Instruments, Safeguards, Incidents & deep looks): the L2 side drawer and
 // the belief range cell (best guess + 90% range, or Unknown per VOCAB's rule). Display only.
 import { useEffect, type ReactNode } from 'react';
 import { isUnknown } from '../../../engine/v2';

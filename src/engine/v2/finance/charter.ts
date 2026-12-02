@@ -66,7 +66,7 @@ export function ipTransferVote(s: GameStateV2, to: string): BoardVote | undefine
 export function charterReleaseBlock(s: GameStateV2, v: ModelVersion, channel: Channel): string | undefined {
   if (!external(channel)) return undefined;
   if (missionPowers(s)) {
-    const f = safetyRedFlags(v, COMMITTEE_EST);
+    const f = safetyRedFlags(s, v, COMMITTEE_EST);
     if (f.length) return `Safety committee halts the release: your evals red-flag ${v.name} (${f.map((x) => `${x.name.toLowerCase()} ${Math.round(x.est * 100)}%`).join(', ')}). It releases once every estimate is ${Math.round(COMMITTEE_EST * 100)}% or less (investigate, patch, retrain)`;
   }
   const tv = transferVote(s, v, channel);
@@ -99,7 +99,7 @@ export function charterHolds(s: GameStateV2): { versionId: string; name: string;
   const out: { versionId: string; name: string; reason: string }[] = [];
   for (const v of [...s.player.models.versions].reverse()) {
     if (v.status !== 'ready') continue;
-    const f = safetyRedFlags(v, COMMITTEE_EST);
+    const f = safetyRedFlags(s, v, COMMITTEE_EST);
     if (f.length) out.push({ versionId: v.id, name: v.name, reason: f.map((x) => `${x.name.toLowerCase()} ${Math.round(x.est * 100)}%`).join(', ') });
     if (out.length >= 4) break;
   }

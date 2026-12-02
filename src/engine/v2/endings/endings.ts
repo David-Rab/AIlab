@@ -6,12 +6,10 @@ import { cadencesDue, decimalYear } from '../core/time';
 import { CHINAGOV } from '../world/chinagov';
 import { nationalProjectAbsorber } from '../world/usgov';
 import { activeRivals } from '../models/labs';
-import { defenceIndex } from '../worldfx/readouts';
+import { defenceIndex } from '../world/defence';
 import type { EndingV2, EngineSystem, GameStateV2, LabId, PowerOutcome, RivalLab, SystemCtx } from '../types';
 import { labOf } from '../actors/rivals';
 import { lagDaysOrLevel } from '../models/capability';
-import { escapeResolved } from '../safety/footholds';
-import { rogueCopy } from '../safety/control';
 import { alignedPower, epilogueLost, leadingCompetitor, resolveAsi, runEpilogue } from './epilogue';
 import { scoreEnding, verdictOf } from './scoring';
 
@@ -108,21 +106,14 @@ export const endingsSystem: EngineSystem = {
     if (s.chinagov.tension >= 4 && cadencesDue(s.time.startDate, day).includes('quarterly') && rng.chance(CHINAGOV.warPerQuarter)) return endGame(s, ctx, 'war', 'none');
     // 6. Rogue (model v3 E9: a process, no roll). The hunt for a noticed escape may capture the copy each day; after
     //    90 d it goes quiet (location unknown). Any escaped copy still out there (hunted, quiet, or one security never
-    //    noticed) acquires compute (safety/control.ts controlStep) and takes control once it holds two copies' worth,
+    //    noticed) acquires compute (safety/control.ts footholdGrowth) and takes control once it holds two copies' worth,
     //    its exposure Mis · (1 + 0.25·log₂ copies) exceeds the world's tolerance, and the frontier is at SAR level.
-    if (sec.loose) {
-      const hunt = sec.hunt;
-      if (hunt && rng.chance(hunt === 'quiet' ? 0.004 : 0.01 * Math.max(0.5, s.player.security.wsl - 2))) {
-        delete sec.loose;
-        escapeResolved(s, day, 'captured');
-        ctx.log('alert', 'The escaped copy was found and shut down.', 4);
-      }
-    }
-    if (rogueCopy(s)) return endGame(s, ctx, 'rogue', 'none');
+    const captured = huntStep(s, ctx);
+    if (!captured && s.player.safety.endCheck.rogue) return endGame(s, ctx, 'rogue', 'none');
     if (sec.loose && day - sec.loose.day >= 90) {
       delete sec.loose;
-      escapeResolved(s, day, 'quiet');
-      ctx.log('alert', 'The escaped copy went quiet. Nobody knows where it is.', 3);
+      sec.huntEnd = 'quiet';
+      ctx.log('incident', 'The escaped copy went quiet. Nobody knows where it is.', 3);
     }
     // 7. Another lab's ASI first (active labs only).
     const pAsi = s.player.milestoneDays[6];
@@ -152,6 +143,17 @@ export const endingsSystem: EngineSystem = {
     if (!observer && (ep.retired || decimalYear(s) >= 2051)) return lossEnding(s, ctx, 'retired');
   },
 };
+
+/** The hunt for a noticed escape may capture the copy today (the foothold is resolved by safety's next step). */
+function huntStep(s: GameStateV2, ctx: SystemCtx): boolean {
+  const sec = s.player.security;
+  const hunt = sec.hunt;
+  if (!sec.loose || !hunt || !ctx.rng('endings').chance(hunt === 'quiet' ? 0.004 : 0.01 * Math.max(0.5, sec.wsl - 2))) return false;
+  delete sec.loose;
+  sec.huntEnd = 'captured';
+  ctx.log('incident', 'The escaped copy was found and shut down.', 4);
+  return true;
+}
 
 const round3 = (x: number) => Math.round(x * 1000) / 1000;
 

@@ -24,19 +24,17 @@ import { levelValueG } from '../../src/data/v2/market';
 import { SECTORS } from '../../src/data/v2/sectors';
 import { deserialize } from '../../src/engine/v2/core/save';
 import { applyEdit } from '../../src/engine/v2/models/productOps';
-import { monitorOverhead } from '../../src/engine/v2/models/products';
-import { productSafeguardOverhead } from '../../src/engine/v2/safety/safeguards';
 import { offerHoursIn, ratioChoice, type MarketWork, type Tier } from '../../src/engine/v2/worldfx/choice';
 import { levelOfCover, levelQuantile } from '../../src/engine/v2/worldfx/levels';
 import { worldMix } from '../../src/engine/v2/worldfx/mix';
 import { goingRateTargets, type PriceSeller } from '../../src/engine/v2/worldfx/prices';
 import { productReadouts } from '../../src/engine/v2/worldfx/productView';
 import { workBilling } from '../../src/engine/v2/worldfx/readouts';
-import { revenueReadout, sectorSpendParts } from '../../src/engine/v2/worldfx/revenue';
+import { revenueReadout, sectorSpendParts, servingOverhead } from '../../src/engine/v2/worldfx/revenue';
 import { serveDollarsPerHour, wagePerHour } from '../../src/engine/v2/worldfx/serving';
 import { settleAiWork } from '../../src/engine/v2/worldfx/sectors';
 import type { Deployment, GameStateV2, ModelVersion, RegionId } from '../../src/engine/v2/types';
-import { FIXTURE_DIR, check, finish } from './lib';
+import { FIXTURE_DIR, check, finish, pushVersionCopy } from './lib';
 
 const REGIONS: RegionId[] = ['US', 'CN', 'ROW'];
 const fixture = (d: number) => deserialize(readFileSync(join(FIXTURE_DIR, `day${d}.json`), 'utf8'));
@@ -119,7 +117,7 @@ function swapped(s0: GameStateV2, dG: number, k: number): GameStateV2 {
   nv.fpt *= k;
   nv.domainDg = { ...(nv.domainDg ?? {}) };
   for (const d of DOMAIN_IDS) nv.domainDg[d] = (nv.domainDg[d] ?? 0) + dG;
-  s.player.models.versions.push(nv);
+  pushVersionCopy(s, nv, v0.id);
   for (const ch of ['api', 'enterprise'] as const) {
     const d = prod(s, ch);
     if (!d) continue;
@@ -229,7 +227,7 @@ for (const d of [0, 400, 900]) {
   const bad: string[] = [];
   for (const x of rd.deps) {
     const dep = s.player.deployments.find((y) => y.id === x.id)!;
-    const mon = 1 + monitorOverhead(s, dep) + productSafeguardOverhead(dep);
+    const mon = servingOverhead(s, dep);
     if (x.channel === 'consumer') {
       nChat++;
       // subscribers × the allowance: the serving need of the paying users in dollars a month = subscribers × cost per subscriber-month

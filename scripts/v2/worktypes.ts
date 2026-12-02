@@ -117,7 +117,7 @@ const mk = (seed = 21, world: 'tl-central' | 'tl-fast' = 'tl-central'): GameStat
   for (let d = 0; d < 365 * 4; d++) {
     g.player.computeOnline = 1e6;
     tick(g, { skip: ['endings'] });
-    const st = g.player.tree['L.data']?.cap;
+    const st = g.player.tree['L.data']?.proj;
     if (d % 10 === 0 && st) realised.push({ Q: st.input ?? 0, e: pool.r * Math.log10((pool.n0 + (st.pool ?? 0)) / pool.n0) });
   }
   const Qend = realised[realised.length - 1]?.Q ?? 0;
@@ -207,7 +207,8 @@ const mk = (seed = 21, world: 'tl-central' | 'tl-fast' = 'tl-central'): GameStat
     if (spare < setup) ok = false;
     rows.push(`${start} ${cap.toFixed(1)} − ${up.toFixed(1)} tw/wk → ${spare.toFixed(1)} vs setup ${setup.toFixed(2)}`);
   }
-  check(ok, 'engineering: every start type carries its upkeep plus a base run setup in its first quarter', rows.join('; '));
+  const label = 'engineering: every start type carries its upkeep plus a base run setup in its first quarter';
+  check(ok, label, rows.join('; '));
 }
 
 // ---------- lint: no player mechanism reads the reference path or the knot tables ----------

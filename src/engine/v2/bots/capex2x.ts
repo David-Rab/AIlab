@@ -3,14 +3,14 @@
 // CAPEX2X_AUTOPILOT (strategic deal and off-balance-sheet financing, no runway guard, no rescue).
 import { CAPEX2X_AUTOPILOT, financeAutopilot } from '../finance/plan';
 import type { BotPolicy } from '../types';
-import { answerFramework, mergerChoice, pickByTags } from './common';
+import { mergerChoice, setRestraintLevels, pickByTags } from './common';
 import { refPlay } from './ref';
 
 export const capex2xBot: BotPolicy = {
   id: 'capex2x',
   act(s, api) {
+    setRestraintLevels(s, api, 'standard', 'standard');
     refPlay(s, api);
-    answerFramework(s, api); // RefBot's old E17 Continue
     financeAutopilot(s, CAPEX2X_AUTOPILOT);
   },
   decide(s, d) {

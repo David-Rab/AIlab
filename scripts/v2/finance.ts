@@ -36,6 +36,7 @@ import { affiliatedLab, dealVotes, dealWith, exclusiveBlocker, firstYearCommit, 
 import { capabilityThresholds, leadEstimate, licensedGap, licensedModel } from '../../src/engine/v2/finance/observe';
 import { addLedger, ledgerDue, monthFirsts, qOf, RENEGOTIATE, totalFlows } from '../../src/engine/v2/finance/ledger';
 import { budgetFactor, budgetRoom, DIVISION, divisionView, parentPaymentQ } from '../../src/engine/v2/finance/parent';
+import { priorBelief } from '../../src/engine/v2/safety/beliefs';
 import { parentBudgetYear, positionOf } from '../../src/data/v2/starts';
 import { runwayOf } from '../../src/engine/v2/finance/runway';
 import { deployGate } from '../../src/engine/v2/models/deployments';
@@ -43,7 +44,8 @@ import { editBlock } from '../../src/engine/v2/models/productOps';
 import { applyShock, capitalQSystem, trancheConditionMet } from '../../src/engine/v2/finance/investors';
 import { EVENT_BY_ID } from '../../src/engine/v2/core/registry';
 import type { GameStateV2 } from '../../src/engine/v2/types';
-import { FIXTURE_DIR, SMOKE, check, finish, validateJson } from './lib';
+import { FIXTURE_DIR, SMOKE, check, finish, validateJson, pushVersionCopy } from './lib';
+import { alignOf } from '../../src/engine/v2/safety/align';
 
 
 
@@ -481,7 +483,7 @@ for (const a of FINANCE_ACTIONS) {
 // ───────────────────────────── FIN3b: charter rights, low confidence, distress (FINANCE-V3 §7.2, §7.5, §8) ─────────────
 {
   const fx = () => deserialize(readFileSync(join(FIXTURE_DIR, 'day400.json'), 'utf8'));
-  const B = (k: number, est: number, clarity = 0.7) => ({ est, sd: 0.1, clarity, lastObsDay: k, evidence: [] });
+  const B = (k: number, est: number) => priorBelief(k, 'prior', est, 0.1);
   /** A ready full-model copy of the newest full version (so a live product can swap to it). */
   const candidate = (s: GameStateV2, id: string) => {
     const v = [...s.player.models.versions].reverse().find((x) => x.variant === 'full' && (x.status === 'ready' || x.status === 'deployed'))!;
@@ -489,7 +491,7 @@ for (const a of FINANCE_ACTIONS) {
     c.id = id;
     c.name = `${v.name}-test`;
     c.status = 'ready';
-    s.player.models.versions.push(c);
+    pushVersionCopy(s, c, v.id);
     return c;
   };
   {
@@ -498,7 +500,7 @@ for (const a of FINANCE_ACTIONS) {
     // what is read; the hold lifts when the estimate falls to 50% or less.
     const s = shape(fx(), 'mission');
     const v = candidate(s, 'VCOMMITTEE');
-    v.beliefs.SCHEME = B(s.time.day, 0.6);
+    alignOf(s, v.id).beliefs.SCHEME = B(s.time.day, 0.6);
     const g1 = deployGate(s, v, 'api');
     const gc = deployGate(s, v, 'consumer');
     const gi = deployGate(s, v, 'internal');
@@ -507,13 +509,13 @@ for (const a of FINANCE_ACTIONS) {
     s.player.charter.missionBody = false;
     const g2 = deployGate(s, v, 'api');
     s.player.charter.missionBody = true;
-    for (const k of ['SCHEME', 'AF', 'SAND'] as const) v.beliefs[k] = B(s.time.day, 0.45);
+    for (const k of ['SCHEME', 'AF', 'SAND'] as const) alignOf(s, v.id).beliefs[k] = B(s.time.day, 0.45);
     const g3 = deployGate(s, v, 'api');
     const isHold = (g: true | string | undefined) => typeof g === 'string' && /Safety committee/.test(g);
     check(isHold(g1) && isHold(gc) && gi === true && isHold(swap) && !isHold(g2) && !isHold(g3), 'FIN3b a mission body: the safety committee halts the release of a red-flagged model (every external channel and a live swap; not internal use; the charter is read; lifts at ≤ 50%; the 30% E17 alarm alone does not halt)', `${g1} · consumer ${isHold(gc)} · internal ${gi} · swap ${isHold(swap)} · veto off ${isHold(g2)} · cleared ${isHold(g3)}`);
     const l = fx();
     const lv = candidate(l, 'VLEGACY');
-    lv.beliefs.SCHEME = B(l.time.day, 0.6);
+    alignOf(l, lv.id).beliefs.SCHEME = B(l.time.day, 0.6);
     shape(l, 'boardRun');
     check(!isHold(deployGate(l, lv, 'api')) && charterRights(l).every((r) => r.id !== 'safetyCommittee') && charterRights(s).some((r) => r.id === 'safetyCommittee'), 'FIN3b the release block is a mission body\'s alone (a board-run lab: no committee)');
   }

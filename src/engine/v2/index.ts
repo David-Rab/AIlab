@@ -170,7 +170,7 @@ export * from './safety/readoutsSafeguards';
 export * from './safety/readoutsIncidents';
 export * from './core/certainty';
 export * from './models/discoveryView';
-export { sightCurve } from './safety/sightLimit';
+export { sightCurve, sightLimitIfOwned } from './safety/sightLimit';
 // Model v3 D5: RL environment suites (readout and costs).
 export { suitesView, suiteWorkCost, suiteWorkEffect, familyDomain, demosAvailable, type SuiteRow } from './models/suites';
 // Model v3 D6: the suites view (Models › Suites): previews of suite work on a planned post-train (output only).
@@ -212,7 +212,7 @@ export function actionVote(s: GameStateV2, id: string, params: Record<string, nu
 
 // ───────────── End screen (the one hidden-reading selector; src/ui/v2/end only) ─────────────
 export { endingView, lagText } from './endings/view';
-export type { EndingView, EndStep, FutureHolder, EndTone, PowerDomain, ScoreView, RaceLab, WhyView, HiddenLab, HiddenFact, AgendaTruth, CompanyStatus, AsiOutcome, LabKind, LabStatusView, LabShare } from './endings/view';
+export type { EndingView, EndStep, FutureHolder, EndTone, PowerDomain, ScoreView, RaceLab, WhyView, HiddenLab, TruthBand, LineSpot, WorldTruth, CompanyStatus, AsiOutcome, LabKind, LabStatusView, LabShare } from './endings/view';
 export type { ScoreKey, ScoreTerm } from './endings/scoring';
 export * from './compute/waits';
 

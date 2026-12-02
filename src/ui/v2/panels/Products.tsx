@@ -6,7 +6,7 @@
 // Work sold and Price tiles, serving compute with its rationing consequence, the price-stance switch, the lineup (click a
 // model to swap or remove it, "+ Add a model"), tools with certification marks, footer links; a launch card in the place
 // of a product not launched. L2: the lineup popover (M13), the tools editor, the customers drawer. L3: tooltips.
-// One home per datum: the business-buyer share lives on the strip only; safeguards on SAFETY › Safeguards; the serving
+// One home per datum: the business-buyer share lives on the strip only; safeguards on SAFETY › Restrain; the serving
 // split on LAB (the strip's Compute link).
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import {
@@ -24,7 +24,7 @@ import {
   buildEtas, deployGate, dateOf, editBlock, fmtDate, isProduct,
   featureView, toolRivalsView, measuredLOf, nodeKnown, previewEdit, versionById,
   pendingLaunch, charterHolds, CERT_CASH, CERT_DAYS, CERT_FRICTION_CUT, CERT_SECTORS,
-  limitReason, demandModifiers, launchReady, winBack, marketBase, productCards, productsStrip, lineupSwapOptions, lineupAddOptions, lineupRemovePreview, toolAddOptions, toolRemovePreview, stancePreview, buildWaitNew, featureBuildBlock,
+  limitReason, demandModifiers, kycDemandFactor, KYC_REFUSE, launchReady, winBack, marketBase, productCards, productsStrip, lineupSwapOptions, lineupAddOptions, lineupRemovePreview, toolAddOptions, toolRemovePreview, stancePreview, buildWaitNew, featureBuildBlock,
 } from '../../../engine/v2';
 import type {
   Channel, Deployment, FeatureKind, GameStateV2, ModelVersion, PriceStance, ProductChanges, ProductRead,
@@ -65,16 +65,14 @@ function editParams(id: string, c: ProductChanges): Params {
   const p: Params = { id };
   if (c.versionId) p.versionId = c.versionId;
   if (c.lineup !== undefined) p.lineup = c.lineup.join(',');
-  if (c.monitorId !== undefined) p.monitorId = c.monitorId ?? '';
   if (c.stance) p.stance = c.stance;
-  if (c.safeguards) p.safeguards = c.safeguards;
   if (c.kyc !== undefined) p.kyc = c.kyc;
   if (c.features) p.features = c.features.join(',');
   return p;
 }
 
 /** What the readouts depend on besides the day: the products as edited (so an edit re-reads the market at once). */
-const depKey = (s: GameStateV2) => JSON.stringify([s.player.policies.servingAuto, s.player.features, s.player.deployments.map((d) => [d.id, d.status, d.versionId, d.lineup, d.stance, d.features, d.servingShare, d.safeguards, d.monitorId, (d.certs ?? []).length])]);
+const depKey = (s: GameStateV2) => JSON.stringify([s.player.policies.servingAuto, s.player.features, s.player.deployments.map((d) => [d.id, d.status, d.versionId, d.lineup, d.stance, d.features, d.servingShare, d.restraint, (d.certs ?? []).length])]);
 
 /** The popover of a product's lineup or tools: swap or add a model, remove or add a tool (anchored beside the clicked row). */
 interface PopAt { id: string; mode: 'swap' | 'add' | 'tool' | 'toolAdd'; slot?: string; x: number; y: number; arrowY: number; side: 'left' | 'right' }
@@ -323,7 +321,7 @@ function PCard({ s, d, c, base, scale, pop, toggle }: { s: GameStateV2; d: Deplo
 
       <div className="pfoot">
         <button className="ref-chip" data-test={`prod-open.${d.id}`} onClick={() => store.setTab(DRAWER, drawerOpen ? '' : d.id)}><Users size={12} /> {chat ? 'Users' : 'Customers by sector'} <ChevronRight size={12} /></button>
-        <Ref id="productSafeguards" to={{ panel: 'safety', tab: 'safeguards' }}><Shield size={12} /> Safeguards</Ref>
+        <Ref id="productSafeguards" to={{ panel: 'safety', tab: 'restrain' }}><Shield size={12} /> Safeguards</Ref>
       </div>
     </section>
   );
@@ -765,12 +763,28 @@ function WinBackSec({ s, d, close, openSwap }: { s: GameStateV2; d: Deployment; 
 }
 
 
-/** UB-F: the product's safeguards (monitor, level, KYC) live on SAFETY › Safeguards (their one home; the card's
- *  "Safeguards ›" chip links there): the drawer keeps Retire only. */
+/** The product's buyer checks (KYC, API only: a lever on who may buy, so it sits with the product) and Retire. The restraint
+ *  level, monitor and misuse filter live on SAFETY › Restrain (the card's "Safeguards" chip links there). */
 function GuardsSec({ d }: { d: Deployment }) {
   return (
     <div className="sec" data-test={`prod-guards.${d.id}`}>
+      {d.channel === 'api' && <KycRow d={d} />}
       <div className="row-i"><span className="sp" /><ActBtn id="product.retire" testId={`product.retire.${d.id}`} params={{ id: d.id }} label={`Retire ${pname(d.channel)}`} /></div>
+    </div>
+  );
+}
+
+/** KYC 0-3: each level leaves ten times fewer of the anonymous buyers distillers hide among, and some buyers leave rather than verify. */
+function KycRow({ d }: { d: Deployment }) {
+  const tip = () => <TipCard title={<Term id="kyc">KYC</Term>} value={`level ${d.kyc}`} rows={[{ label: 'Distiller leak through this product', value: `÷${10 ** d.kyc}` }, { label: 'Buyers who leave rather than verify', value: F.pct(KYC_REFUSE * d.kyc, 0) }, { label: 'Demand', value: `×${F.num(kycDemandFactor(d), 3)}` }]}>Each level leaves ten times fewer of the anonymous buyers distillers hide among; {F.pct(KYC_REFUSE, 0)} of those asked leave rather than verify.</TipCard>;
+  return (
+    <div className="row-i" data-test={`prod-kyc.${d.id}`} data-home="kyc">
+      <Tip content={tip}><span><Term id="kyc">KYC</Term></span></Tip>
+      <span className="row-i">
+        {[0, 1, 2, 3].map((k) => (k === d.kyc
+          ? <span key={k} className="seg-on" data-test={`kyc.${k}`}>{k}</span>
+          : <ActBtn key={k} id="product.update" testId={`kyc.${d.id}.${k}`} params={{ id: d.id, kyc: k }} label={String(k)} />))}
+      </span>
     </div>
   );
 }

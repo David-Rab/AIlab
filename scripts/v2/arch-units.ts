@@ -21,7 +21,7 @@ export const UNITS: Unit[] = [
 
 /** Engine system id -> unit. */
 export const SYSTEM_UNIT: Record<string, UnitId> = {
-  computeOnline: 'lab', production: 'lab', research: 'lab', build: 'lab', safetyFramework: 'lab', runs: 'lab', continual: 'lab', milestones: 'lab', autoSplit: 'lab', safetyResearch: 'lab', traitsDaily: 'lab', incidents: 'lab', security: 'lab', opex: 'lab', products: 'lab', hiring: 'lab', payroll: 'lab', sitesQ: 'lab', boardQ: 'lab', copyrightQ: 'lab',
+  computeOnline: 'lab', production: 'lab', research: 'lab', build: 'lab', runs: 'lab', continual: 'lab', milestones: 'lab', autoSplit: 'lab', safety: 'lab', security: 'lab', opex: 'lab', products: 'lab', hiring: 'lab', payroll: 'lab', staffLanes: 'lab', sitesQ: 'lab', boardQ: 'lab', copyrightQ: 'lab',
   revenue: 'productMarket',
   marketQ: 'computeMarket', computeHistQ: 'computeMarket', geoShocksQ: 'computeMarket',
   capitalQ: 'financeMarket',
@@ -53,10 +53,10 @@ export const LAB_PARTS: LabPart[] = [
 export const SYSTEM_LAB_PART: Record<string, LabPartId> = {
   computeOnline: 'compute', autoSplit: 'compute', sitesQ: 'compute',
   production: 'research', research: 'research',
-  build: 'people', hiring: 'people',
+  build: 'people', hiring: 'people', staffLanes: 'people',
   runs: 'models', continual: 'models', milestones: 'models',
   products: 'products',
-  safetyFramework: 'safety', safetyResearch: 'safety', traitsDaily: 'safety', incidents: 'safety',
+  safety: 'safety',
   security: 'security',
   opex: 'finance', payroll: 'finance', boardQ: 'finance', copyrightQ: 'finance',
 };

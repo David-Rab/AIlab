@@ -8,14 +8,16 @@ import { DOMAIN_IDS } from '../../src/data/v2/calibration';
 import { WORK_TYPES, skillRefDelta as refDelta } from '../../src/data/v2/workTypes';
 import { COGNITIVE, REFERENCE_BASE, REFERENCE_POST, RL_BUDGET } from '../../src/data/v2/runDesign';
 import { defaultSetupV2, newGame } from '../../src/engine/v2/core/init';
-import { domainRefShift, domainsOf, gOfBuild, gV0, levelOfG, skillMarks } from '../../src/engine/v2/models/capability';
+import { domainsOf, gOfBuild, skillMarks } from '../../src/engine/v2/models/capability';
+import { domainRefShift, gV0, levelOfG } from '../../src/engine/v2/core/capScale';
 import { postEffect } from '../../src/engine/v2/models/design';
 import { domainG, fitOf } from '../../src/engine/v2/departments/workfit';
 import { clamp } from '../../src/engine/rng';
 import { PRE_GAME_G_PER_YEAR } from '../../src/data/v2/runDesign';
 import {
-  REF_RL_PROFILE, continueGPre, distillGap, effectiveTokens, fData, fOver, flopOfDesign, rlCeiling, rlFamiliesAvailable, rlGains, rlWeights, trainFlop,
+  REF_RL_PROFILE, continueGPre, distillGap, effectiveTokens, fData, fOver, flopOfDesign, rlCeiling, rlFamiliesAvailable, rlGains, trainFlop,
 } from '../../src/engine/v2/models/effective';
+import { rlWeights } from '../../src/engine/v2/core/traitInputs';
 import { planRun, postRecipeNow } from '../../src/engine/v2/models/runs';
 import { suiteFidMap } from '../../src/engine/v2/models/suites';
 import { positionOf } from '../../src/data/v2/starts';

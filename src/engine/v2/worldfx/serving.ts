@@ -24,10 +24,10 @@
 // Rivals and China serve their own designs (model v3 F1, actors/rivalModel.ts): FLOP per token 2·N_active of their base,
 // fit their G. Nothing here reads a relative serve cost, the research-speed multiplier M or the level bridge for prices, costs or
 // coverage.
-import { controlOn } from '../safety/safeguards';
+import { productOut } from '../core/restraint';
 import {
-  ATTENDED_AI_SHARE, BUSINESS_TOKENS, CHAT_WORK, CONSUMER_MKT, CONTROL_LAYER_DG, LINEUP, WIN_SHARE_FRACTION,
-  SAFEGUARD_DG, SECTOR_REF, SECTOR_WORK, type TokenProfile,
+  ATTENDED_AI_SHARE, BUSINESS_TOKENS, CHAT_WORK, CONSUMER_MKT, LINEUP, WIN_SHARE_FRACTION,
+  SECTOR_REF, SECTOR_WORK, type TokenProfile,
 } from '../../../data/v2/serving';
 import { P05_ORCHESTRATION, TOOL_BY_ID, enablerNeed, type ToolId, type FeatureFx, type WorkScope } from '../../../data/v2/features';
 import { MARKET } from '../../../data/v2/deals';
@@ -36,7 +36,8 @@ import { ECON, REGION_SCALE, SECTORS } from '../../../data/v2/sectors';
 import { DISTILL, REFERENCE_BASE, PARAM_RANGE } from '../../../data/v2/runDesign';
 import { COVER, TOK_MIN, TOK_PER_RL_OOM, U_DECODE, type WorkTypeId } from '../../../data/v2/workTypes';
 import { computeHours, computeHoursPerWorkHour, domainG, flopPerToken, lambdaOf, pSuccess, tcoDollarsPerH100eHour, workFit } from '../departments/workfit';
-import { gV0, h50Growth, h50Of } from '../models/capability';
+import { h50Of } from '../models/capability';
+import { gV0, h50Growth } from '../core/capScale';
 import { refGAt, refYear } from '../npc/reference';
 import { fptOfSimpleModel } from '../npc/model';
 import { versionById } from '../models/labs';
@@ -434,8 +435,9 @@ export function buyerCostMixOf(line: readonly Offer[], tw: readonly number[] | u
   return n > 0 ? { gate, bc, autonomy: au } : { gate: 0, bc: wageH, autonomy: 1 };
 }
 
-/** ΔG of a product's settings (safeguards, control layer). */
-export const settingsDG = (d: Deployment) => (SAFEGUARD_DG[d.safeguards] ?? 0) + (controlOn(d) ? CONTROL_LAYER_DG : 0);
+/** ΔG of a product's restraint: its misuse filter's capability cost (safety's restraint outputs; open weights none). A
+ *  product's control protocol costs usage only (CHOICES §E), not capability. */
+export const settingsDG = (s: GameStateV2, d: Deployment) => productOut(s, d).dG;
 
 /** A product's offer on a sector. RD-B11 (B16): at its serving cost (markup 1): MK-6 the market (mix.ts) adds the lab's
  *  margin per region, and the revenue reads those prices (SectorMix.playerLines). RD-P07: its tools (productTools) widen
@@ -443,7 +445,7 @@ export const settingsDG = (d: Deployment) => (SAFEGUARD_DG[d.safeguards] ?? 0) +
  *  multipliers act only on the internal agents). Under the no-drop-in usage policy its use is attended (Offer.autonomy). */
 export function productOffer(s: GameStateV2, d: Deployment, sid: SectorId, uses = productUses(s, d), fx = productFx(s, d), tools = productTools(s, d)): Offer {
   const x = fxOn(fx, sid);
-  return offerOf(s, uses, sid, { dG: settingsDG(d) + x.dG, hMult: x.hMult, markup: 1, rate: serveDollarsPerHour(s), ud: decodeUtilNow(s), tools, attended: d.usagePolicy.noDropInReplacement });
+  return offerOf(s, uses, sid, { dG: settingsDG(s, d) + x.dG, hMult: x.hMult, markup: 1, rate: serveDollarsPerHour(s), ud: decodeUtilNow(s), tools, attended: d.usagePolicy.noDropInReplacement });
 }
 
 // ───────────────────────────── consumer chat ─────────────────────────────
@@ -476,7 +478,7 @@ export function chatFreeTier(s: GameStateV2, d: Deployment): { fit: number; cove
   const v = freeTierVersion(s, d);
   if (!v) return undefined;
   const x = fxOn(productFx(s, d), 'CHAT');
-  const opts: OfferOpts = { dG: settingsDG(d) + x.dG, hMult: x.hMult, markup: 1, rate: serveDollarsPerHour(s), ud: decodeUtilNow(s) };
+  const opts: OfferOpts = { dG: settingsDG(s, d) + x.dG, hMult: x.hMult, markup: 1, rate: serveDollarsPerHour(s), ud: decodeUtilNow(s) };
   const fpt = flopPerToken(s, v);
   const o = offerOf(s, [{ v, fpt, w: 1 }], 'CHAT', opts);
   return { fit: o.fit, cover: o.a, fpt, tau: tokEff(v), id: v.id };

@@ -25,32 +25,22 @@ import {
   SUITE_BUILD, SUITE_DECAY, SUITE_HARDEN, SUITE_UPKEEP, TASK_TOKENS_T,
 } from '../../../data/v2/suites';
 import { RL_FAMILIES, RL_FAMILY_IDS, RL_FAMILY_NEEDS } from '../../../data/v2/runDesign';
-import { POSITION_BY_ID, positionOf, type PositionDef } from '../../../data/v2/starts';
-import { rlWeights, type FamilyMap } from './effective';
+import { positionOf } from '../../../data/v2/starts';
+import { rlWeights, type FamilyMap } from '../core/traitInputs';
 import { nodeKnown } from './tree';
 import { aiOversight } from '../safety/ideas';
 import { queueBuild } from '../departments/build';
 import { bookCash } from '../finance/ledger';
 import type { ActionDef, CostLine, DomainId, EnvSuite, GameStateV2, PostDesign, RLFamily, SystemCtx } from '../types';
+import { startExploit, startSuite, suiteS2 } from '../core/traitInputs';
 
 export type SuiteWork = 'build' | 'harden';
 
-/** Families whose environments exist without a paradigm (every start suite). */
-export const START_SUITE_FAMILIES: RLFamily[] = RL_FAMILY_IDS.filter((f) => !RL_FAMILY_NEEDS[f]);
 /** A family's environments can exist: no paradigm needed, or the paradigm is known (computer use: P06). */
 export const familyUnlocked = (s: GameStateV2, f: RLFamily) => !RL_FAMILY_NEEDS[f] || nodeKnown(s, RL_FAMILY_NEEDS[f] as string);
 
 /** The start suites' exploitability multiplier of the player's position (data/v2/starts.ts exploitMult). */
 const startMult = (s: Pick<GameStateV2, 'setup'>) => positionOf(s).exploitMult;
-const startExploit = (f: RLFamily, mult: number) => Math.min(1, EXPLOIT_START[f] * mult);
-/** A start suite holds EXPERT_START_T of expert data (START_TASKS tasks); a family's first suite starts empty (RD-B03). */
-const startSuite = (f: RLFamily, mult: number, empty = false): EnvSuite => ({ exploit: startExploit(f, mult), expertT: empty ? 0 : EXPERT_START_T, tasks: empty ? 0 : START_TASKS, builds: 0, hardenings: 0 });
-
-/** Start suites of a start position: the six start families, start exploitability × the position's multiplier. */
-export function startSuites(position: Pick<PositionDef, 'exploitMult'> = POSITION_BY_ID.frontier): Partial<Record<RLFamily, EnvSuite>> {
-  const m = position.exploitMult;
-  return Object.fromEntries(START_SUITE_FAMILIES.map((f) => [f, startSuite(f, m)])) as Partial<Record<RLFamily, EnvSuite>>;
-}
 
 /** The family's own domain (RL_FAMILIES own). */
 export const familyDomain = (f: RLFamily): DomainId => RL_FAMILIES[f].own;
@@ -111,10 +101,6 @@ export const suiteRlWeights = (s: GameStateV2, focus: PostDesign['rlFocus']): Fa
 
 /** S2 per unit of exploitable RL share, stated directly (data/v2/suites.ts S2_PER_EXPLOIT, RD-T07). */
 export { S2_PER_EXPLOIT };
-/** S2 before the RL budget's pressure, the one formula: S2_PER_EXPLOIT · Σ_f w_f · x_f (MODEL-V3 §11.2: RL compute
- *  share × exploitability). */
-export const suiteS2 = (w: FamilyMap, exploit: FamilyMap) =>
-  S2_PER_EXPLOIT * (Object.entries(w) as [RLFamily, number][]).reduce((a, [f, wf]) => a + wf * (exploit[f] ?? EXPLOIT_START[f]), 0);
 
 // ───────────────────────────── work on a suite ─────────────────────────────
 
@@ -211,6 +197,7 @@ export function completeSuiteWork(s: GameStateV2, ctx: SystemCtx, ref: string) {
     const before = x.exploit;
     x.exploit = hardenedExploit(r.family, x.exploit, hardenCut(s));
     x.hardenings++;
+    x.hardenedDay = ctx.day;
     ctx.log('research', `Engineers finished hardening the ${RL_FAMILY_LABEL[r.family]} environments: exploitable ${(before * 100).toFixed(1)}% → ${(x.exploit * 100).toFixed(1)}% of tasks.`, 1, r.family);
   }
 }

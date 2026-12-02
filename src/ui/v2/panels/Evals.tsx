@@ -18,6 +18,7 @@ import * as F from '../fmt';
 import { ICON } from '../icons';
 import { SkillHead, SkillTrack, rulerHi, standing } from './SkillBars';
 import './evals.css';
+import { aligned } from '../../../engine/v2/safety/align';
 
 type Depth = EvalTaskView['depth'];
 type By = EvalTaskView['by'];
@@ -80,12 +81,12 @@ function PolicyCard({ s }: { s: GameStateV2 }) {
     <Card title={<span className="row-i"><ListChecks size={15} /><Term id="evals">Eval policy</Term></span>} home="evalPolicy" className="ev-pol">
       <div className="ev-pol-row" data-test="eval-policy">
         <Tip content={() => <TipCard title={<Term id="safetyFramework">Evals before release</Term>} value={gate === 'none' ? 'off' : D.label} rows={[
-          { label: 'Before release', value: gate === 'none' ? 'none (ready at once)' : `${D.label}${fw.externalReview ? ' + external' : ''}` },
+          { label: 'Before release', value: gate === 'none' ? 'none (ready at once)' : `${D.label}${fw.evaluator !== 'none' ? ' + external' : ''}` },
           { label: 'Re-tests', value: D.label },
         ]} footer="Set in your Safety framework (Safety › Policies).">The depth of evals your Safety framework asks of a new model before release, and of re-tests (basic when it asks for none).</TipCard>}>
-          <span className="ev-pol-item" data-test="eval-policy-depth"><span className="tip-cap"><Term id="safetyFramework">Before release</Term></span><b>{gate === 'none' ? 'off' : D.label}</b>{fw.externalReview && <span className="dim small">+ external</span>}</span>
+          <span className="ev-pol-item" data-test="eval-policy-depth"><span className="tip-cap"><Term id="safetyFramework">Before release</Term></span><b>{gate === 'none' ? 'off' : D.label}</b>{fw.evaluator !== 'none' && <span className="dim small">+ external</span>}</span>
         </Tip>
-        <Ref id="safetyFramework" to={{ panel: 'safety', tab: 'safeguards', anchor: 'policy' }}>Safety</Ref>
+        <Ref id="safetyFramework" to={{ panel: 'safety', tab: 'hold', anchor: 'framework' }}>Safety</Ref>
         <span className="ev-sep" />
         <ActBtn id="products.policy" testId="products.policy.autoEvaluate" params={{ autoEvaluate: !auto }}
           label={<span className="psw"><span className={`sw ${auto ? 'on' : ''}`}><i /></span><Term id="autoEvaluate">Auto-evaluate</Term></span>} />
@@ -177,13 +178,13 @@ const pr = (lo: number, hi: number) => `${F.pct(lo)}–${F.pct(hi)}`;
 /** Alignment-eval results of the selected version: k of n test scenarios with the 90% interval (evidence on beliefs),
  *  the believed real-use band and the test-vs-real gap. Reads measured records and beliefs only. */
 function AlignCard({ s, v }: { s: GameStateV2; v: ModelVersion }) {
-  const { rows, gap } = alignmentEvalView(v);
+  const { rows, gap } = alignmentEvalView(aligned(s, v));
   const gapTip = () => (
     <TipCard title={<Term id="testGap">In tests · In real use</Term>} value={`×${F.num(gap.gLo, 2)}–${F.num(gap.gHi, 2)}`} rows={[
       { label: <Term id="evalaware">Believed eval awareness</Term>, value: pr(gap.eaLo, gap.eaHi) },
       ...(gap.measured ? [{ label: 'Eval-awareness eval', value: `${gap.measured.k} of ${gap.measured.n} scenarios · ${pr(gap.measured.lo, gap.measured.hi)}` }] : []),
       ...(gap.logs ?? []).map((l) => ({ label: `${l.trait}: real-use reading vs test`, value: `${F.pct(l.real)} vs ${F.pct(l.test)} (×${F.num(l.ratio, 2)})` })),
-    ]} footer="A model that notices it is being tested behaves better in tests. The range comes from your belief about how much it notices, and widens when monitor logs or cases read more than the tests.">How much behaviour in tests may understate behaviour in real use.</TipCard>
+    ]} footer="A model that notices it is being tested behaves better in tests. The range comes from your belief about how much it notices, and widens when monitor logs or deep looks read more than the tests.">How much behaviour in tests may understate behaviour in real use.</TipCard>
   );
   return (
     <Card title={<span><Term id="alignmentEval">Alignment evals</Term> <span className="dim">· {v.name}</span></span>} home="evalAlign" className="ev-al"

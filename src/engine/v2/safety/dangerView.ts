@@ -11,17 +11,16 @@
 //   catch            internal: believed CoT/white-box detection on the measured level × (½ + ½ × the fleet's monitor
 //                      strength, from measured levels), human review on the measured gap above expert humans, control
 //                      deferral; product: its monitor's catch rate (already from measured levels)
-// U-modes are left out (the player does not know which model carries one) and so is misuse (it is not a disposition:
+// blind spots are left out (the player does not know which model carries one) and so is misuse (it is not a disposition:
 // Products › Safeguards). An internal lane reads its own use's work-type horizon and compute share, so the lanes of one
 // model add up to E5's fleet row.
 // Control: E9's controlView (stored believed control) with its believed parts (believedTerms), the oversight gap of the
 // model that sets it, the footholds the lab knows of, and the control layer's tax (E6).
 // SR-03: both danger readouts are the believed act table's trait rows (actTable.ts actSite + siteActs), so this view and
 // the SAFETY act table cannot drift.
-import { believedRdShare } from '../departments/workfit';
-import { controlOn, labControlSetting } from './safeguards';
+import { controlOn, labControlSetting, staffControlOn } from '../core/safeguards';
 import { AGENT_USES } from '../../../data/v2/agents';
-import { DANGER_ACTS } from '../../../data/v2/danger';
+import { ACTS, type ActId } from '../../../data/v2/danger';
 import { HUMAN_REVIEW_L } from '../../../data/v2/oversight';
 import { agentSplitShare, agentVersion, monitorVersion } from '../departments/agents';
 import { measuredLOf } from '../models/labs';
@@ -29,13 +28,14 @@ import type { AgentUse, Deployment, DomainId, GameStateV2, TraitId } from '../ty
 import { TRAIT_BY_ID } from '../../../data/v2/traits';
 import { versionById } from './common';
 import { actSite, siteActs, type ActOpts, type ActRow, type ActSite } from './actTable';
-import { believedLowest, believedTerms, controlView } from './control';
+import { believedLowest, controlView, exposureTerms } from './control';
+import { BELIEF } from './safetyView';
 import { footholdView } from './footholdDetection';
 import { lossOfControlRisk, unstoppedHarmPerYear, type LossRisk } from './lossRisk';
-import { controlProtocol, oversightGap, underControl, type ControlReadout } from './oversight';
+import { controlProtocol, oversightGap, type ControlReadout } from '../core/oversight';
 
-/** Restricted status scales opportunity (incidents.ts siteOf), and usage and revenue (revenue.ts) by the same 0.3; misuse
- *  reach follows that usage (RD-P10, incidents.ts misuseReach); F6e: the Restrict context preview reads it. */
+/** Restricted status scales opportunity (sites.ts siteOf), and usage and revenue (revenue.ts) by the same 0.3; misuse
+ *  reach follows that usage (RD-P10, sites.ts misuseReach); F6e: the Restrict context preview reads it. */
 export { RESTRICT } from './actTable';
 
 /** One act at one site, as the player estimates it. */
@@ -75,8 +75,8 @@ type Opts = Pick<ActOpts, 'control' | 'restrict'>;
 
 /** One site's believed acts: the believed act table's trait rows (SR-03), largest harmful rate first. */
 function readActs(s: GameStateV2, a: ActSite): DangerActRead[] {
-  return siteActs(s, a, true).map((r: ActRow) => ({
-    trait: r.id as TraitId, act: DANGER_ACTS[r.id as TraitId]!.act, est: r.x, disposition: r.wouldTry, domain: r.domain as DomainId, level: r.level, theta: r.theta,
+  return siteActs(s, a, BELIEF).map((r: ActRow) => ({
+    trait: r.id as TraitId, act: ACTS[r.id as ActId].act, est: r.x, disposition: r.wouldTry, domain: r.domain as DomainId, level: r.level, theta: r.theta,
     capability: r.ableTo, opportunity: r.chances, alpha: r.alpha, block: r.block, catch: r.catch, oversight: r.stopRate, attempts: r.attempts, harmful: r.unstopped,
   })).sort((a, b) => b.harmful - a.harmful);
 }
@@ -95,7 +95,7 @@ function summed(acts: DangerActRead[]) {
 
 /** Believed danger of a product (a live external deployment). */
 function productDanger(s: GameStateV2, d: Deployment, o: Opts = {}): DangerRead | undefined {
-  const a = d.channel === 'internal' ? undefined : actSite(s, { deploymentId: d.id }, true, o);
+  const a = d.channel === 'internal' ? undefined : actSite(s, { deploymentId: d.id }, BELIEF, o);
   if (!a) return undefined;
   const { site } = a;
   const acts = readActs(s, a);
@@ -108,7 +108,7 @@ function productDanger(s: GameStateV2, d: Deployment, o: Opts = {}): DangerRead 
 
 /** Believed danger of one internal agent lane (its model at its use's horizon and compute share). */
 function laneDanger(s: GameStateV2, use: AgentUse, o: Opts = {}): DangerRead | undefined {
-  const a = actSite(s, { use }, true, o);
+  const a = actSite(s, { use }, BELIEF, o);
   if (!a) return undefined;
   const { site, d } = a;
   const acts = readActs(s, a);
@@ -122,7 +122,7 @@ function laneDanger(s: GameStateV2, use: AgentUse, o: Opts = {}): DangerRead | u
 /** What lowers a site's danger, with the same selector's estimate after each lever where it has one. */
 function levers(s: GameStateV2, d: Deployment, acts: DangerActRead[], monitored: boolean, restricted: boolean, what: (o: Opts) => number | undefined): DangerLever[] {
   const out: DangerLever[] = [];
-  if (!controlOn(d)) out.push({ id: 'control', label: 'Control protocol', after: what({ control: true }), note: 'blocks risky actions and defers the most suspicious to a trusted model (Safety › Overview)' });
+  if (!controlOn(s, d)) out.push({ id: 'control', label: 'Control protocol', after: what({ control: true }), note: 'blocks risky actions and defers the most suspicious to a trusted model (Safety › Overview)' });
   if (!monitored) out.push({ id: 'monitor', label: 'Add a monitor', note: d.channel === 'internal' ? 'the AI staff & needs tab of Lab' : 'the monitor chip on this card' });
   if (!restricted) out.push({ id: 'restrict', label: 'Restrict context', after: what({ restrict: true }), note: d.channel === 'internal' ? 'chances ×0.3 (an incident response)' : 'chances ×0.3; revenue ×0.5 (an incident response)' });
   const top = acts[0];
@@ -145,52 +145,6 @@ export function dangerView(s: GameStateV2): { products: Record<string, DangerRea
     if (r) lanes[u] = r;
   }
   return { products, lanes };
-}
-
-/** Believed harmful acts per year at the sites a version's control layer covers (its products, and every internal lane
- *  when it is the internal deployment's model), now and with the layer `on` (model v3 F6: the add / remove-control
- *  previews; the same estimate as dangerView). */
-export function controlDangerDelta(s: GameStateV2, versionId: string, on: boolean): { now: number; after: number; sites: number } {
-  let now = 0;
-  let after = 0;
-  let sites = 0;
-  for (const d of s.player.deployments) {
-    if (d.versionId !== versionId || d.status === 'withdrawn') continue;
-    if (d.channel === 'internal') {
-      for (const u of AGENT_USES) {
-        const a = laneDanger(s, u);
-        const b = laneDanger(s, u, { control: on });
-        if (!a || !b) continue;
-        now += a.harmful;
-        after += b.harmful;
-        sites++;
-      }
-      continue;
-    }
-    const a = productDanger(s, d);
-    const b = productDanger(s, d, { control: on });
-    if (!a || !b) continue;
-    now += a.harmful;
-    after += b.harmful;
-    sites++;
-  }
-  return { now, after, sites };
-}
-
-/** F6e: believed harmful acts a year at the given products now and restricted (Restrict context's preview). */
-export function restrictDangerDelta(s: GameStateV2, deps: readonly Deployment[]): { now: number; after: number; sites: number } {
-  let now = 0;
-  let after = 0;
-  let sites = 0;
-  for (const d of deps) {
-    const a = productDanger(s, d);
-    const b = productDanger(s, d, { restrict: true });
-    if (!a || !b) continue;
-    now += a.harmful;
-    after += b.harmful;
-    sites++;
-  }
-  return { now, after, sites };
 }
 
 // ───────────────────────────── control ─────────────────────────────
@@ -229,14 +183,14 @@ export function controlReadout(s: GameStateV2): ControlRead {
     if (b) cv = { believed: Math.round(b.control * 1e4) / 1e4, versionId: b.versionId };
   }
   const v = versionById(s, cv.versionId);
-  const t = v ? believedTerms(s, v, believedRdShare(s)) : { mis: 0, oversight: 0, F: 0, exposure: 0, control: 1 };
+  const t = v ? exposureTerms(s, v, BELIEF) : { mis: 0, oEff: 0, F: 0, exposure: 0, control: 1 };
   const fv = footholdView(s);
   const w = s.hidden.timeline;
   const L = v ? measuredLOf(s, v).L : 0;
   const lane = v ? AGENT_USES.find((u) => agentVersion(s, u)?.id === v.id && monitorVersion(s, u)) : undefined;
   const mon = lane ? monitorVersion(s, lane) : undefined;
   const g = mon ? oversightGap(w, L, measuredLOf(s, mon).L) : undefined;
-  const layer = underControl(s);
+  const layer = staffControlOn(s);
   let best: ControlReadout | undefined;
   let bestUse: AgentUse | undefined;
   for (const u of AGENT_USES) {
@@ -251,12 +205,12 @@ export function controlReadout(s: GameStateV2): ControlRead {
   const h = unstoppedHarmPerYear(s);
   return {
     believed: cv.believed, band: controlBand(cv.believed), versionId: v?.id, name: v?.name,
-    mis: t.mis, oversight: t.oversight, F: t.F, exposure: t.exposure,
+    mis: t.mis, oversight: t.oEff, F: t.F, exposure: t.exposure,
     monitorGapOom: g?.oom, monitorGapL: g?.levels, monitorName: mon ? (mon.id === v?.id ? `copy of ${mon.name}` : mon.name) : undefined,
     humanGapOom: oversightGap(w, L, HUMAN_REVIEW_L).oom,
     suspected: fv.suspected, located: fv.located, removed: fv.removed,
     layer, tax: p.tax, missMult: p.missMult, taxUse: bestUse,
-    layerVersionId: s.player.deployments.find((d) => d.channel === 'internal' && d.status === 'live' && controlOn(d))?.versionId,
+    layerVersionId: s.player.deployments.find((d) => d.channel === 'internal' && d.status === 'live' && controlOn(s, d))?.versionId,
     risk, harm: h.harm, harmActs: h.acts,
   };
 }

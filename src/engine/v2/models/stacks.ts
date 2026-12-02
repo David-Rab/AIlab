@@ -24,7 +24,8 @@ import { FLOP_RL_REF, RL_BUDGET } from '../../../data/v2/runDesign';
 import { K_STEP, TRAIN_CAP } from '../../../data/v2/research';
 import { SERVE_FLOP_MAX, U_DECODE, U_DECODE_MAX } from '../../../data/v2/workTypes';
 import type { GameStateV2, ModelVersion, StackKey, StackState, SystemCtx } from '../types';
-import { rlFamiliesAvailable, rlGainGeneral, rlWeights } from './effective';
+import { rlFamiliesAvailable, rlGainGeneral } from './effective';
+import { rlWeights } from '../core/traitInputs';
 
 export const STACK_KEYS: StackKey[] = ['pre', 'rlMid', 'rlCeil', 'train', 'serve'];
 

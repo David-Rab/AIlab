@@ -14,7 +14,7 @@ import { RE_UNIT_HEADS } from '../../src/data/v2/workTypes';
 import { deserialize } from '../../src/engine/v2/core/save';
 import { workContext } from '../../src/engine/v2/departments/workfit';
 import {
-  capReCapacity, experimentRate, freshCap, isCapProject, projectExpInputs, reAllocation, reOpsNeed, researchInputs, unitProjectRe,
+  capReCapacity, experimentRate, freshCap, isCapProject, newCandidate, projectExpInputs, reAllocation, reOpsNeed, researchInputs, unitProjectRe,
 } from '../../src/engine/v2/models/research';
 import { Xces } from '../../src/engine/v2/production/ces';
 import type { GameStateV2 } from '../../src/engine/v2/types';
@@ -39,7 +39,7 @@ function state(heads: number, m: number, nExp: number, ops: boolean): GameStateV
   }
   p.research.queue = [...IDS];
   IDS.forEach((id, i) => {
-    p.tree[id] = { status: 'researching', progress: 0, attempts: 1, cap: { ...freshCap(), ...(i < nExp ? { stage: 'test' as const } : {}) } };
+    p.tree[id] = { status: 'researching', progress: 0, attempts: 1, proj: { ...freshCap(), ...(i < nExp ? { stage: 'small' as const, test: { c: newCandidate(s, PROJECT_BY_ID[id], freshCap(), 1, 1), work: 0, workNeed: 1, flop: 0, flopNeed: 0, fTest: 0 } } : {}) } };
   });
   workContext(s).slots.EXP.m = m;
   return s;

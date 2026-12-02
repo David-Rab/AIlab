@@ -2,7 +2,7 @@
 // so tooling can build a bot with other choices (`makeRefBot(settings)`, `makeMixedBot(settings)`). The defaults hold
 // today's values exactly; the comment on each field names its balance registry id (balance/params/core.ts, area 'bots').
 // The caricature bots (race, safe, capex2x) and the finance autopilot's own values (finance/plan.ts) stay where they are.
-import type { AgendaId, AgentUse, TraitId } from '../types';
+import type { AgendaId } from '../types';
 import { REF_AUTOPILOT, type AutopilotOpts } from '../finance/plan';
 import type { LinePlan } from './common';
 import { RE_TEAMS_PER_UNIT, SCI_TEAMS_PER_STD } from '../../../data/v2/research';
@@ -52,7 +52,7 @@ export interface RefBotSettings {
   productChannels: string[];
   /** bots.ref.PUBLIC_CHANNELS: the public release channels (where the minis go). */
   publicChannels: string[];
-  /** bots.ref.REF_LINES: safety science lines, teams and ideas in order. */
+  /** bots.ref.REF_LINES: safety programmes and teams in order. */
   lines: LinePlan[];
   /** bots.ref.REF_SAFETY_SCI_TEAMS: safety science teams targeted on day 0. */
   safetySciTeams: number;
@@ -62,16 +62,6 @@ export interface RefBotSettings {
   safetyShareFloor: number;
   /** bots.ref.refSafetyAgents.tolerance: relative move in the safety agents' compute before it is reset. */
   safetyAgentsTolerance: number;
-  /** bots.ref.REF_MONITOR_SPEND: share of the watched fleets' compute spent on monitoring. */
-  monitorSpend: number;
-  /** bots.ref.REF_MONITOR_COST: the monitor's FLOP per token as a fraction of the watched model's. */
-  monitorCost: number;
-  /** bots.ref.REF_MONITORED: the agent uses RefBot watches with monitors. */
-  monitored: AgentUse[];
-  /** bots.ref.refMonitors.shareCap: most of the safety compute the monitors may take. */
-  monitorShareCap: number;
-  /** bots.ref.refMonitors.tolerance: relative move in the monitor budget before it is reset. */
-  monitorTolerance: number;
   /** bots.ref.refPlay.splitCadence: days between compute split and hiring updates. */
   splitCadence: number;
   /** bots.ref.refPlay.hiringLead: years ahead of today the hiring target tracks H_ref. */
@@ -114,8 +104,6 @@ export interface RefBotSettings {
   trustSabMax: number;
   /** bots.ref.refTrusted.step: the Trusted to AI share moves in steps of this size. */
   trustStep: number;
-  /** bots.ref.FOOTHOLD_CASE_FTE: safety research engineers put on a foothold case. */
-  footholdCaseFte: number;
   /** No registry id (finance/plan.ts REF_AUTOPILOT): the finance autopilot options the bot runs. */
   autopilot: AutopilotOpts;
 }
@@ -141,20 +129,15 @@ export const DEFAULT_REF: RefBotSettings = {
   productChannels: ['consumer', 'api', 'enterprise'],
   publicChannels: ['consumer', 'api'],
   lines: [
-    { ag: 'AG18', teams: SCI_TEAMS_PER_STD, ideas: ['T-CONFESS', 'T-ANTISCHEME'] },
-    { ag: 'AG02', teams: SCI_TEAMS_PER_STD, ideas: ['T-DECEPT', 'T-NLA'] },
-    { ag: 'AG08', teams: SCI_TEAMS_PER_STD, ideas: ['T-HONEY', 'T-AUDIT'] },
-    { ag: 'AG07', teams: SCI_TEAMS_PER_STD, ideas: ['T-RESAMPLE', 'T-CEVAL', 'T-LOCK'] },
+    { ag: 'AG18', teams: SCI_TEAMS_PER_STD },
+    { ag: 'AG02', teams: SCI_TEAMS_PER_STD },
+    { ag: 'AG08', teams: SCI_TEAMS_PER_STD },
+    { ag: 'AG07', teams: SCI_TEAMS_PER_STD },
   ],
   safetySciTeams: 4 * SCI_TEAMS_PER_STD,
   alignShare: [{ year: 2025.5, share: 0.04 }, { year: 2026.5, share: 0.03 }],
   safetyShareFloor: 0.2,
   safetyAgentsTolerance: 0.1,
-  monitorSpend: 1 / 20,
-  monitorCost: 0.1,
-  monitored: ['capRoutine', 'capFrontier'],
-  monitorShareCap: 0.8,
-  monitorTolerance: 0.1,
   splitCadence: 30,
   hiringLead: 0.12,
   rlSaturation: 0.95,
@@ -176,7 +159,6 @@ export const DEFAULT_REF: RefBotSettings = {
   trustOversight: [0.4, 0.8],
   trustSabMax: 0.1,
   trustStep: 0.1,
-  footholdCaseFte: 15,
   autopilot: REF_AUTOPILOT,
 };
 
@@ -194,10 +176,6 @@ export interface MixedBotSettings {
   reTeams: number;
   /** bots.mixed.mixedLines: safety lines in priority order with the teams each should have. */
   lines: MixedLine[];
-  /** bots.mixed.RED_FLAGS: traits answered with patches and methods. */
-  redFlags: TraitId[];
-  /** bots.mixed.redFlagThresholds: believed estimate and clarity a trait must exceed to be answered. */
-  redFlagThresholds: [number, number];
   /** bots.mixed.latentOk: posterior mean of AG01 or AG02 above which latent reasoning (P17) is researched. */
   latentOk: number;
   /** bots.mixed.MIXED_PLAY: the post-train design the mixed bot asks for and its release mode. */
@@ -230,8 +208,6 @@ export const DEFAULT_MIXED: MixedBotSettings = {
     ...[...MIXED_CORE, 'lottery' as const].map((ag) => ({ ag, teams: SCI_TEAMS_PER_STD })),
     ...[...MIXED_CORE, 'lottery' as const].map((ag) => ({ ag, teams: 2 * SCI_TEAMS_PER_STD })),
   ],
-  redFlags: ['SCHEME', 'AF', 'SAND', 'POWER', 'SUCC', 'COLLUDE', 'TGAME'],
-  redFlagThresholds: [0.25, 0.3],
   latentOk: 0.6,
   play: { post: { pref: 'constitution', rlBudget: 'standard', cot: 'visible', safety: 'standard' }, release: 'mini' },
   safetyShareBounds: [0.03, 0.12],
@@ -239,6 +215,6 @@ export const DEFAULT_MIXED: MixedBotSettings = {
   govBriefing: 2,
   securityStep: 0.6,
   mergerChoice: { cushion: 20, maxStake: 0.1 },
-  acts: { every: 15, ids: ['A1', 'A6'] },
+  acts: { every: 15, ids: ['A6'] },
   autopilot: REF_AUTOPILOT,
 };

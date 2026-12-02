@@ -123,8 +123,8 @@ const MODELS: Param[] = [
   inl('mod.benchmarks.horizonNoise', MD + 'benchmarks.ts', 'Math.exp(rng.normal(0, 0.2 * k))', 0.2, 'log-sd', { ...CAP, kind: 'untagged', evidence: 'no tag; benchmarks.ts:53' }),
 
   // capability.ts
-  inl('mod.capability.LEVEL_AT', MD + 'capability.ts', 'const LEVEL_AT = [LEVEL_KNOTS[0], LEVEL_KNOTS[3], LEVEL_KNOTS[4], LEVEL_KNOTS[5], LEVEL_KNOTS[6]]', [5, 10, 12, 13.5, 15], 'level L', { ...CAP, kind: 'derived',
-    evidence: 'capability.ts:39 "Level knots (V0 L 5; SC 10, SAR 12, SIAR 13.5, ASI 15 = v2\'s LEVEL_KNOTS at those milestones)"; picked from LEVEL_KNOTS in code',
+  inl('mod.capability.LEVEL_AT', 'src/engine/v2/core/capScale.ts', 'const LEVEL_AT = [LEVEL_KNOTS[0], LEVEL_KNOTS[3], LEVEL_KNOTS[4], LEVEL_KNOTS[5], LEVEL_KNOTS[6]]', [5, 10, 12, 13.5, 15], 'level L', { ...CAP, kind: 'derived',
+    evidence: 'core/capScale.ts "Level knots (V0 L 5; SC 10, SAR 12, SIAR 13.5, ASI 15 = v2\'s LEVEL_KNOTS at those milestones)"; picked from LEVEL_KNOTS in code',
     notes: 'Array order = V0, SC, SAR, SIAR, ASI. LEVEL_KNOTS lives in data/v2/calibration.ts.' }),
   ex(MD + 'capability.ts', 'V2_DOMAIN_OFF', ['CYBER'], -1, 'level L', { ...CAP, kind: 'untagged',
     evidence: 'no tag; capability.ts:204-206 "CAL2-X: v2\'s level profile on the domains RD-U05 moved (REF_OFF, deleted in RD-U05) ... A unit, not a parameter."', notes: 'See Q-models-2.' }),
@@ -162,8 +162,6 @@ const MODELS: Param[] = [
     notes: 'Solved at load by bisection from RL_REF_GAIN and RL_CURVE; the comment tags it [fit] but no script fits it. See Q-models-3.' }),
 
   // products.ts, suites.ts, suitesPreview.ts
-  inl('mod.products.catchRate', MD + 'products.ts', 'Math.min(0.99, 1 - (1 - base) * (1 - 0.5 * control) * defer)', [0.99, 0.5], 'probability cap, weight of containment', { ...SAF, kind: 'untagged',
-    evidence: 'no tag; products.ts:190', notes: 'Array order = cap on the catch rate, weight of the control layer.' }),
   inl('mod.suites.hardenCap', MD + 'suites.ts', 'Math.min(0.95, SUITE_HARDEN.cut * aiOversight(s).cutMult)', 0.95, 'fraction', { ...SAF, kind: 'untagged',
     evidence: 'no tag; suites.ts:143 (hardenCut cap; the 0.4 base cut is SUITE_HARDEN.cut in data)' }),
   inl('mod.suitesPreview.p11S2', MD + 'suitesPreview.ts', "adopted(s, 'P11') ? 0.2 : 0", 0.2, 'S2 pressure added', { ...SAF, kind: 'untagged',
@@ -176,8 +174,6 @@ const MODELS: Param[] = [
     evidence: 'no tag; runs.ts:74 "Share of the training pool a run can take (LIMITS: one range for the engine and the run designer slider)."', notes: 'Array order = lowest, highest.' }),
   inl('mod.runs.newVersionMonitorability', MD + 'runs.ts', 'monitorability: 0.9, fpt: base.fpt', 0.9, 'fraction (0..1)', { ...SAF, actor: 'model', kind: 'untagged',
     evidence: 'no tag; runs.ts:855 (starting monitorability of every new model version)' }),
-  inl('mod.runs.blankBeliefPrior', MD + 'runs.ts', '{ est: 0.2, sd: 0.3, clarity: 1 - 0.3 / 0.35, evidence: [] }', [0.2, 0.3, 0.35], 'trait belief (estimate, sd, sd cap)', { ...SAF, kind: 'stand-in',
-    evidence: 'runs.ts:829 "// placeholder: applyRunToTraits sets the beliefs"', notes: 'Array order = est, sd, sd cap (the 0.35 also caps inherited sd + 0.05).' }),
 
   // research.ts
   inl('mod.research.ideaTasteFloor', MD + 'research.ts', '1 + TASTE_MEAN * (1 - 1 / Math.max(0.2, q))', 0.2, 'taste T', { ...RES, kind: 'designer',

@@ -2,7 +2,7 @@
 // saf-model-evidence.png). HOME of: the trait beliefs of the picked model (families with their highest trait, every trait's
 // best guess and 90% range or Unknown, protective traits shown the risky way round, the framework's line, evidence chips),
 // In tests vs in real use, Where these beliefs come from, and the trait's evidence drawer (L2: readings and what each
-// counts for, how often each instrument would show it, Open a case). Reads beliefs, measured records and facts only
+// counts for, how often each instrument would show it, Start a deep look). Reads beliefs, measured records and facts only
 // (readoutsModel.ts, riskFamilies, instrumentReliability), never the truth.
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { Activity, BrainCircuit, ClipboardCheck, Crosshair, EyeOff, FlaskConical, GitBranch, MessageSquareText, ScanEye, Search, Shapes, ShieldCheck, Syringe, TriangleAlert } from 'lucide-react';
@@ -10,10 +10,10 @@ import { RISK_FAMILIES } from '../../../data/v2/agents';
 import { TRAIT_BY_ID, TRAIT_IDS } from '../../../data/v2/traits';
 import {
   beliefSources, chanceCertainty, dateOf, fmtDate, frameworkLine, HIDDEN_GOAL_TRAITS, instrumentHasReading, instrumentReliability, isUnknown, riskFamilies, testsVsUse,
-  traitCase, traitEvidence, versionById,
+  traitEvidence, versionById,
 } from '../../../engine/v2';
 import type { EvidenceKind, GameStateV2, ModelVersion, TraitEvidence, TraitId } from '../../../engine/v2';
-import { ActBtn, Term, Tip, TipCard } from '../ui';
+import { Term, Tip, TipCard } from '../ui';
 import { store } from '../store';
 import { Ref } from '../kit';
 import * as F from '../fmt';
@@ -21,6 +21,7 @@ import { FAMILY_ICON } from '../icons';
 import { useSafetyPick } from './SafetyRisks';
 import { RangeVal, SfDrawer } from './safetyKit';
 import './safetyModel.css';
+import { aligned } from '../../../engine/v2/safety/align';
 
 const TAB = (tab: string) => ({ panel: 'safety', tab });
 /** Traits outside the four risk families (situational awareness and the protective traits). */
@@ -50,9 +51,9 @@ function RBar({ est, lo, hi, line, big }: { est: number; lo: number; hi: number;
 
 const KIND_CHIP: { k: EvidenceKind; label: string; icon: typeof ClipboardCheck }[] = [
   { k: 'tests', label: 'tests', icon: ClipboardCheck }, { k: 'reasoning', label: 'reasoning', icon: MessageSquareText },
-  { k: 'internals', label: 'internals', icon: ScanEye }, { k: 'realUse', label: 'in use', icon: Activity }, { k: 'case', label: 'case', icon: Search },
+  { k: 'internals', label: 'internals', icon: ScanEye }, { k: 'realUse', label: 'in use', icon: Activity }, { k: 'look', label: 'deep look', icon: Search },
 ];
-const KIND_WORD: Record<string, string> = { tests: 'Tests (alignment evals and behavioural tests)', reasoning: 'Reasoning readers', internals: 'Internals readings', realUse: 'Real-use logs', case: 'Case verdicts', external: 'External evaluation', formal: 'Formal checks' };
+const KIND_WORD: Record<string, string> = { tests: 'Tests (alignment evals and behavioural tests)', reasoning: 'Reasoning readers', internals: 'Internals readings', realUse: 'Real-use logs', case: 'Deep-look verdicts', external: 'External evaluation', formal: 'Formal checks' };
 
 function Chips({ e }: { e: TraitEvidence }) {
   const ks = KIND_CHIP.filter((c) => (e.counts[c.k] ?? 0) > 0);
@@ -136,7 +137,7 @@ function TraitTable({ s, v, ev, onOpen, sel }: { s: GameStateV2; v: ModelVersion
 // ───────── In tests vs in real use ─────────
 
 function TestGapCard({ s, v }: { s: GameStateV2; v: ModelVersion }) {
-  const g = useMemo(() => testsVsUse(v), [v, store.version]);
+  const g = useMemo(() => testsVsUse(aligned(s, v)), [s, v, store.version]);
   const max = Math.min(1, Math.max(0.5, Math.ceil(Math.max(0, ...g.rows.map((r) => r.realHi)) * 10) / 10));
   const X = (x: number) => `${Math.min(100, (x / max) * 100)}%`;
   const ticks = Array.from({ length: Math.round(max * 10) + 1 }, (_, i) => i / 10).filter((_, i, a) => a.length <= 6 || i % 2 === 0);
@@ -175,7 +176,7 @@ function TestGapCard({ s, v }: { s: GameStateV2; v: ModelVersion }) {
         {g.logs ? <Tip content={() => <TipCard title={<Term id="realUseLogs">Real-use logs</Term>} rows={g.logs!.map((l) => ({ label: TRAIT_BY_ID[l.trait]?.name ?? l.trait, value: `tests ${F.pct(l.test)} · in use ${F.pct(l.real)}` }))} footer="Latest reading of each; monitors' logs on its work.">What monitors saw of it at work next to what tests saw.</TipCard>}>
           <span><Term id="realUseLogs">Real-use logs</Term>: higher in use than in tests on {g.logs.filter((l) => l.ratio > 1).length} of {g.logs.length} traits{g.logs.some((l) => l.ratio > 1) ? `, up to ×${F.num(Math.max(...g.logs.map((l) => l.ratio)), 1)}` : ''}.</span>
         </Tip> : <span><Term id="realUseLogs">Real-use logs</Term>: none yet on {v.name}. They come from monitors on its work.</span>}
-        <span className="sp" /><Ref id="agentMonitor" to={TAB('safeguards')}>Monitors</Ref>
+        <span className="sp" /><Ref id="agentMonitor" to={TAB('restrain')}>Monitors</Ref>
       </div>
     </section>
   );
@@ -198,8 +199,8 @@ function SourcesCard({ s, v, onCase }: { s: GameStateV2; v: ModelVersion; onCase
       <div className="sfm-more">
         <div className="sfm-cap">Learn more</div>
         <div className="sfm-acts">
-          <button className="btn btn-sm btn-primary" data-test="case-on-trait" onClick={onCase}><Search size={14} /> Open case on a trait</button>
-          <Ref id="watchInUse" to={TAB('safeguards')}>Watch it in use</Ref>
+          <button className="btn btn-sm btn-primary" data-test="case-on-trait" onClick={onCase}><Search size={14} /> Start a deep look on a trait</button>
+          <Ref id="watchInUse" to={TAB('restrain')}>Watch it in use</Ref>
           <Ref id="validateInstruments" to={TAB('instruments')}>Validate instruments</Ref>
         </div>
         <div className="sfm-foot">Unknown traits stay Unknown until an instrument that reads them exists. <Ref id="safetyProgrammes" to={{ panel: 'research', tab: 'projects' }}>Safety programmes</Ref></div>
@@ -210,16 +211,13 @@ function SourcesCard({ s, v, onCase }: { s: GameStateV2; v: ModelVersion; onCase
 
 // ───────── the evidence drawer (L2) ─────────
 
-const EV_ICON: Record<EvidenceKind, typeof ClipboardCheck> = { start: GitBranch, tests: ClipboardCheck, reasoning: MessageSquareText, internals: ScanEye, formal: ClipboardCheck, realUse: Activity, case: Search, external: ClipboardCheck };
-const FTES = [5, 10, 15, 20, 30, 40];
+const EV_ICON: Record<EvidenceKind, typeof ClipboardCheck> = { start: GitBranch, tests: ClipboardCheck, reasoning: MessageSquareText, internals: ScanEye, formal: ClipboardCheck, realUse: Activity, look: Search, external: ClipboardCheck };
 
 function EvidenceBody({ s, v, t, e }: { s: GameStateV2; v: ModelVersion; t: TraitId; e: TraitEvidence }) {
-  const [fte, setFte] = useState(10);
   const flip = !!FLIP[t];
   const x = shown(e, t);
   const ir = useMemo(() => instrumentReliability(s, v.id), [s, store.version, v.id]);
   const inst = ir.rows.filter((r) => r.reads.includes(t));
-  const cs = useMemo(() => traitCase(s, v, t, fte), [s, store.version, v, t, fte]);
   const P = (z: number) => `${Math.max(0, Math.min(100, z * 100))}%`;
   const unk = isUnknown(x.lo, x.hi);
   const wide = e.rows.filter((r) => r.kind !== 'start' && r.weight < 0.05).length;
@@ -261,7 +259,7 @@ function EvidenceBody({ s, v, t, e }: { s: GameStateV2; v: ModelVersion; t: Trai
         <div className="sfm-cap">How often each instrument would show it, if present</div>
         {inst.length ? <div className="sfm-ir">
           {inst.map((r) => {
-            const has = instrumentHasReading(v, t, s.player.safety.techniques[r.id] ?? { family: 'BB' });
+            const has = instrumentHasReading(s, v, t, r.family);
             const one = r.pct > 0.005 ? Math.max(1, Math.round(1 / r.pct)) : 0;
             return (
               <Tip key={r.id} as="div" className="sfm-irr" content={() => <TipCard title={<Term id="technique">{r.name}</Term>} value={F.pct(r.pct)} rows={[
@@ -281,29 +279,10 @@ function EvidenceBody({ s, v, t, e }: { s: GameStateV2; v: ModelVersion; t: Trai
       <div className="card2 sfm-dc">
         <div className="sfm-cap">Learn more</div>
         <div className="sfm-lm">
-          <div>
-            <b className="w"><Term id="investigation">Open a case</Term></b>: {t === 'SCHEME' ? `"Is ${v.name} scheming?"` : `${tname(t)} in ${v.name}`}
-            <div className="t3 small">{cs.instruments.length ? `${cs.instruments.join(', ')}: ${cs.kinds} independent kind${cs.kinds > 1 ? 's' : ''}${cs.kinds >= 2 ? ', so it can also catch a false instrument and look for footholds' : '; it can also look for footholds'}` : 'no instrument you own reads it: a case cannot open'}</div>
-          </div>
-          <div className="sfm-lmr">
-            <span className="row-i">
-              <Tip content={() => <TipCard title={<Term id="caseStaffing">Case staffing</Term>} value={`${fte} engineers`}>Safety research engineers on the case: more finish sooner.</TipCard>}>
-                <select className="text-input sfm-sel" data-test="case-fte" value={fte} onChange={(ev) => setFte(Number(ev.target.value))}>{FTES.map((n) => <option key={n} value={n}>{n} engineers</option>)}</select>
-              </Tip>
-              <ActBtn id="safety.investigate" testId="trait-case" params={{ versionId: v.id, trait: t, fte }} icon={Search} label="Open case" primary />
-            </span>
-            <Tip content={() => <TipCard title={<Term id="investigation">Case</Term>} rows={[
-              { label: 'Time', value: cs.done < 1 ? `${F.pct(cs.done)} done by ${cs.days} d` : `~${cs.days} d` },
-              { label: 'Engineers', value: String(cs.fte) },
-              { label: 'Compute', value: `${F.h100e(cs.h100e)} H100e` },
-              { label: 'Instruments together catch', value: `~${F.pct(cs.reliability)} (believed)` },
-              { label: 'AI share of the work', value: F.pct(cs.aiShare) },
-            ]} footer="Estimate from your beliefs about the instruments.">What the case would take at this staffing.</TipCard>}>
-              <span className="mono t2 small" data-test="case-cost">~{cs.days} d · {cs.fte} engineers · {F.h100e(cs.h100e)} H100e</span>
-            </Tip>
-          </div>
+          <div><b className="w"><Term id="deepLook">Deep look</Term></b>: runs by itself on {v.name} after a serious or surprising incident, a disagreement between your instruments or a suspected foothold<div className="t3 small">it reads the model with every instrument you own</div></div>
+          <div className="sfm-lmr" />
           <div><b className="w"><Term id="realUseLogs">Real-use logs</Term></b>: watch {v.name}&apos;s work with a monitor<div className="t3 small">compares what it does in use with what it does in tests</div></div>
-          <div className="sfm-lmr"><Ref id="agentMonitor" to={TAB('safeguards')}>Monitors</Ref></div>
+          <div className="sfm-lmr"><Ref id="agentMonitor" to={TAB('restrain')}>Monitors</Ref></div>
         </div>
       </div>
     </>
@@ -319,7 +298,7 @@ export function ModelTab({ s }: { s: GameStateV2 }) {
   const close = useCallback(() => setOpen(undefined), []);
   const ev = useMemo(() => (v ? Object.fromEntries(TRAIT_IDS.map((t) => [t, traitEvidence(s, v, t)])) as Record<TraitId, TraitEvidence> : undefined), [s, store.version, v]);
   if (!v || !ev) return <div className="card2 sfm-empty dim">{pick ? `${pick.name} has no beliefs yet.` : 'No model runs yet: beliefs fill in once a model is trained.'}</div>;
-  // "Open case on a trait": the hidden-goal trait whose range reaches highest.
+  // "Start a deep look on a trait": the hidden-goal trait whose range reaches highest.
   const riskiest = [...HIDDEN_GOAL_TRAITS].sort((a, b) => ev[b].hi - ev[a].hi)[0];
   const sel = open ? ev[open] : undefined;
   return (

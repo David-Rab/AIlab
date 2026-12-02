@@ -22,14 +22,16 @@ import { yearOfDay } from '../../src/engine/v2/models/capability';
 import { effectiveTokens, fDataEff } from '../../src/engine/v2/models/effective';
 import { planRun } from '../../src/engine/v2/models/runs';
 import { decodeUtilNow } from '../../src/engine/v2/models/stacks';
-import { completeSuiteWork, START_SUITE_FAMILIES, suiteExpertT, suiteRef, suiteWorkCost } from '../../src/engine/v2/models/suites';
+import { completeSuiteWork, suiteExpertT, suiteRef, suiteWorkCost } from '../../src/engine/v2/models/suites';
 import {
   deliverData, drawData, playerDraw, playerStock, startStockCtx, stockCtx, stockOf, stockParts, rephraseH100e, rephraserId, realGrowthPerDayT, synTokensPerH100eDay,
   unlicensedPublicT, usageAccrual, usageTokensPerDay, webStockT, type StockCtx,
 } from '../../src/engine/v2/production/data';
-import { AI_SOURCE_FRAC, AI_USAGE_FRAC, aiDataShare, baseSignals, SAFETY_PRETRAIN_AI_CUT, S5_AI, K_S5G, G_S5_0 } from '../../src/engine/v2/safety/traits';
+import { AI_SOURCE_FRAC, AI_USAGE_FRAC, aiDataShare, baseSignals, SAFETY_PRETRAIN_AI_CUT } from '../../src/engine/v2/safety/traits';
+import { S5_AI, K_S5G, G_S5_0 } from '../../src/engine/v2/core/traitGraph';
+import { START_SUITE_FAMILIES } from '../../src/engine/v2/core/traitInputs';
 import type { BaseDesign, DataPortfolio, GameStateV2, LabKindId, OwnedDataAsset } from '../../src/engine/v2/types';
-import { check, finish } from './lib';
+import { check, finish, pushVersionCopy } from './lib';
 
 const near = (a: number, b: number, tol: number) => Math.abs(a - b) <= tol;
 const T = 1e12;
@@ -215,7 +217,8 @@ const deliverAt = (s: GameStateV2, day: number) => {
   const v0 = sW.player.models.versions[0];
   const cheap = { ...structuredClone(v0), id: 'VCHEAP', fpt: Math.min(...sW.player.models.versions.map((v) => v.fpt)) / 4 };
   const dear = { ...structuredClone(v0), id: 'VDEAR', fpt: Math.max(...sW.player.models.versions.map((v) => v.fpt)) * 4 };
-  sW.player.models.versions.push(dear, cheap);
+  pushVersionCopy(sW, dear, v0.id);
+  pushVersionCopy(sW, cheap, v0.id);
   const other = structuredClone(sW);
   other.player.models.versions = [];
   check(rephraserId(sW) === 'VCHEAP' && stockCtx(sW).writerId === 'VCHEAP' && rephraserId(other) === '' && (drawData(sW.player.dataPortfolio, 1e14, stockCtx(sW)).bySynTeacher?.VCHEAP ?? 0) > 0,

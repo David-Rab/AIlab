@@ -27,6 +27,7 @@ import { PRODUCT_TOOL_BY_ID, TOOL_UPKEEP, toolOffered, toolUpkeepTW, type Produc
 import { AGENT_USES } from '../../../data/v2/agents';
 import type { ActionDef, BuildItem, BuildKind, Deployment, EngineSystem, GameStateV2, RunKind, SystemCtx, TrainingRun } from '../types';
 import { agentSplitShare, monitorVersion } from './agents';
+import { jobOut, productOut } from '../core/restraint';
 import { deploy } from '../models/deployments';
 import { launchFeatures, productMonitorVersion } from '../models/products';
 import { buildCapacity } from './teams';
@@ -64,12 +65,13 @@ export function runSetupTW(kind: RunKind, scale = 1): number {
 }
 
 /** Standing engineering load, team-weeks per week [D] (J2 P1). Product: 0.2 + 1.6 × √(revenue ÷ $10B/yr), so a $10B/yr
- *  product keeps 1.8 team-weeks a week busy; each monitor in production 0.4 (RD-B09: runs and the continual-learning
+ *  product keeps 1.8 team-weeks a week busy; each monitor in production 0.4 at the reference 5% of the watched compute (UPKEEP.monitorSpend:
+ *  Standard's monitor budget), in proportion to the share it actually runs on, since what engineers operate is what the monitor reads (RD-B09: runs and the continual-learning
  *  stream are operated by research engineers, data/v2/research.ts RE_OPS, so engineers carry no run upkeep). Model v3 V3: product
  *  and monitor upkeep × 0.4 (were 0.5 + 4√… and 1): J2 tuned it to v2's build capacity, whose AI speed-up came from AI 2027's automation
  *  knots (×4.7 at the start); the physical SWE coverage of a 2025 model (≈ 0.2) gives ×1.35, and at the old upkeep the
  *  start lab's products alone needed twice its capacity. */
-export const UPKEEP = { product: 0.2, productRev: 1.6, revUnit: 10, monitor: 0.4, featureYr: TOOL_UPKEEP.yr, featureIdle: TOOL_UPKEEP.idle } as const;
+export const UPKEEP = { product: 0.2, productRev: 1.6, revUnit: 10, monitor: 0.4, monitorSpend: 0.05, featureYr: TOOL_UPKEEP.yr, featureIdle: TOOL_UPKEEP.idle } as const;
 /** One-off builds [D]: launching a product 4 team-weeks. */
 export const LAUNCH_TW = 4;
 
@@ -93,6 +95,9 @@ export function featureInUse(s: GameStateV2, f: ProductToolDef): boolean {
 /** Upkeep of one live product per week (revenue in $B/yr). */
 export const productUpkeepTW = (revenue: number) => UPKEEP.product + UPKEEP.productRev * Math.sqrt(Math.max(0, revenue) / UPKEEP.revUnit);
 
+/** A monitor's upkeep line: the reference upkeep × the share of the watched compute it runs on ÷ the reference share (none when it runs on none). */
+const monitorLine = (ref: string, spend: number): UpkeepLine[] => (spend > 0 ? [{ kind: 'monitor', ref, tw: (UPKEEP.monitor * spend) / UPKEEP.monitorSpend }] : []);
+
 /** Standing load lines (team-weeks per week): products, monitors in production, built product tools, RL environment suites
  *  (no run lines: research engineers operate runs, RD-B09). */
 export function upkeepLines(s: GameStateV2): UpkeepLine[] {
@@ -101,9 +106,9 @@ export function upkeepLines(s: GameStateV2): UpkeepLine[] {
   for (const d of p.deployments) {
     if (!isLiveProduct(d)) continue;
     out.push({ kind: 'product', ref: d.id, tw: productUpkeepTW(d.revenueRate ?? 0) });
-    if (productMonitorVersion(s, d)) out.push({ kind: 'monitor', ref: d.id, tw: UPKEEP.monitor });
+    if (productMonitorVersion(s, d)) out.push(...monitorLine(d.id, productOut(s, d).monitorSpend));
   }
-  for (const u of AGENT_USES) if (monitorVersion(s, u) && agentSplitShare(s, u) > 0) out.push({ kind: 'monitor', ref: u, tw: UPKEEP.monitor });
+  for (const u of AGENT_USES) if (monitorVersion(s, u) && agentSplitShare(s, u) > 0) out.push(...monitorLine(u, jobOut(s, u).monitorSpend));
   for (const id of p.features) {
     const f = PRODUCT_TOOL_BY_ID[id as ProductToolId];
     if (f && f.buildTW > 0) out.push({ kind: 'feature', ref: id, tw: featureUpkeepTW(f, featureInUse(s, f)) });
@@ -248,7 +253,7 @@ function complete(s: GameStateV2, ctx: SystemCtx, it: BuildItem) {
     // RD-B12 (B20): the product starts with the lab's built tools for its channel on.
     const d = deploy(s, ctx, {
       versionId: l.versionId, channel: l.channel, stance: l.stance ?? 'profit',
-      ...(l.kyc !== undefined ? { kyc: l.kyc } : {}), ...(l.monitorId ? { monitorId: l.monitorId } : {}),
+      ...(l.kyc !== undefined ? { kyc: l.kyc } : {}), ...(l.restraint ? { restraint: l.restraint } : {}),
       features: launchFeatures(s, l.channel),
     });
     if (typeof d === 'string') ctx.log('company', `The ${l.channel} launch is built but cannot go live: ${d}.`, 2);

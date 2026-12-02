@@ -13,7 +13,7 @@ import { GLOSSARY_V2 } from '../../src/data/v2/glossary';
 import { LIMITS } from '../../src/data/v2/limits';
 import { STORY } from '../../src/engine/v2/finance/story';
 import { RIVAL } from '../../src/engine/v2/finance/rivalFinance';
-import { FIXTURE_DIR } from './lib';
+import { FIXTURE_DIR, pushVersionCopy } from './lib';
 import { tipSites } from './lint-tips';
 
 let fails = 0;
@@ -30,7 +30,7 @@ for (const fx of ['day400.json', 'day900.json']) {
   const L0 = measuredL(s);
   const U0 = understanding(s).U;
   const child = { ...structuredClone(v), id: `${v.id}-uxtest`, name: `${v.name}-test`, parentVersionId: v.id, status: 'evaluating' as const, evals: { bench: {}, safety: {} } };
-  s.player.models.versions.push(child);
+  pushVersionCopy(s, child, v.id);
   s.player.agents.capRoutine.versionId = child.id;
   const e = internalEval(s);
   const U1 = understanding(s).U;
@@ -63,13 +63,13 @@ ok(`UI terms resolve (${used.size} used)`, missing.length === 0, missing.join(',
 const REQUIRED = [
   'h100e', 'runway', 'covenant', 'dilution', 'evalaware', 'monitorability', 'rlBudget', 'distill', 'spv', 'lta', 'wsl', 'L',
   'bottleneck', 'computeBound', 'catRisk', 'lead', 'idleChips', 'computeOnline', 'pool', 'split', 'burn', 'netBurn', 'liquidity', 'ledger',
-  'raiseCeiling', 'valuation', 'boardConf', 'rdmult', 'misalign', 'agenda', 'technique', 'finding', 'traitGraph', 'evidenceGrade', 'safetyFramework',
+  'raiseCeiling', 'valuation', 'boardConf', 'rdmult', 'misalign', 'agenda', 'technique', 'finding', 'evidenceGrade', 'safetyFramework',
   'servingShare', 'capacityBound', 'kyc', 'leverage', 'sector', 'commitment', 'watch',
   // R10: the tycoon-restructure vocabulary (STRUCTURE, TECH-TREE, mockups-v3 *-IA.md glossary lists).
   'coreLoop', 'takeoffLoop', 'verbSet', 'limit', 'startType', 'ownerBudget', 'revenueRun',
   'team', 'roleEng', 'roleRE', 'roleSci', 'specialty', 'specialtyBonus', 'keepHiring', 'talentPull', 'payroll', 'morale', 'buildCapacity',
   'techTree', 'knowHow', 'trainedIn', 'depth', 'layer', 'layerBackbone', 'layerTraining', 'layerScaffold', 'layerLab', 'effortClass', 'teamMonth', 'odds',
-  'researchLine', 'lineHealth', 'diminishingReturns', 'projectQueue', 'autoAssign', 'diffusion',
+  'researchLine', 'diminishingReturns', 'projectQueue', 'autoAssign', 'diffusion',
   'blueprint', 'effCompute', 'baseRun', 'postTrain', 'distillRun', 'continueRun', 'flop', 'wallTime', 'behindAtFinish', 'staleness', 'dataWall', 'goodput', 'activeParams', 'tokensPerParam', 'servingFlop', 'gGain', 'distillGap', 'graders',
   'faultTolerant', 'buildQueue', 'teamWeek', 'poolShare', 'idleCompute', 'moe', 'neuralese', 'nativeMultimodal', 'hazardFilter', 'safetyPretrain',
   'rlFocus', 'hardenedGraders', 'cot', 'constitution', 'inoculation', 'honestyTraining', 'antiScheming', 'riskFamily', 'evals', 'autoEvaluate',
@@ -81,7 +81,7 @@ const REQUIRED = [
   'nextPrior', 'realisedEffect', 'teamsWanted', 'riskPolicy', 'reopenSpeculative', 'scienceWhy', 'recipeStack', 'stackEfficiency',
   'softwareRate', 'expCompute', 'expLabour', 'labSpeed', 'workType', 'fit', 'medianExpert', 'bestHuman', 'coverage', 'pAtLength', 'winRate', 'assist',
   'effectiveLabour', 'humanShare', 'reNeeds', 'engNeeds', 'allocCap', 'overflow', 'laborBound', 'humanBound', 'tasteBound', 'aiFte',
-  'detector', 'estimateBand', 'deadEnd', 'seriousStaffing', 'followUp', 'investigation', 'caseStaffing', 'clarity',
+  'detector', 'estimateBand', 'deadEnd', 'seriousStaffing', 'followUp', 'deepLook', 'lookStaffing', 'clarity',
   // model v3 B1: serving economics on the product card.
   'workLeverage', 'weeklyReach', 'paidShare', 'goingPrice', 'wtp', 'valueCap', 'markup', 'serveOrder',
   // model v3 B2: customers as a stock, typed features.

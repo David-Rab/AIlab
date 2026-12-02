@@ -65,6 +65,11 @@ export const CAND = { mean0: 0.75, meanNov: 0.5, sd0: 0.15, sdNov: 0.6 };
 export const TASTE_MEAN = 0.5;
 /** A direction that does not work in this world: candidates are noise around 0 with this sd × the prior mean [D]. */
 export const DUD_SD = 0.1;
+/** A rigged test reading of a safety project (SPEC-RESEARCH §2.7, R6): the saboteur adds RIG_BETA standard errors of the
+ *  project's small-test reading (√b × prior mean × EXP_NOISE) to every AI-run reading of the candidate [D: enough to lift a
+ *  dud (x ≈ 0) to 0.5 × the prior mean, past the drop floors (DROP_FRAC; SURVIVE_FRAC of the estimate), and inside the
+ *  spread of honest candidates, so no single reading looks wrong; S for the act: MacDiarmid et al. 2025]. */
+export const RIG_BETA = 2;
 /** Hidden per-world, per-generation draw of a project's mean: prior × lognormal(sd) [D]. */
 export const PROJECT_SD = 0.25;
 /** Risk policy: κ in the score μ + κσ a team maximises when it picks a candidate [D, V3-BUILD V2.4]. */
@@ -121,6 +126,11 @@ export const IDEA_STAGES = {
 };
 /** An unfitted idea's or axis's effort (team-months, all stages): the v2 default E = 8, × IDEA_WORK_PER_E. */
 export const IDEA_DEFAULT_TM = 8 * IDEA_WORK_PER_E;
+/** Unlock projects' effort refit (designer 2026-12-01, safety rework R2): their effort values were fitted when the old
+ *  single test ran the science and experiment rates together (a clean pass took half the stated effort). On the
+ *  candidate lifecycle a clean pass takes the stated effort, so the fitted values are halved to keep the fitted
+ *  milestone timing (a refit of the same data, not a forcing rule; checked in the calibration session). */
+export const UNLOCK_EFFORT_REFIT = 0.5;
 
 // ───────────────────────────── stacks ─────────────────────────────
 
@@ -194,10 +204,6 @@ export const AUTO_RANK_W = 0.8;
  *  of new versions) counts `domainOom` of a software OOM; an unlock (no typed effect: an RL focus, option, feature) and
  *  a data effect count `unlock` OOM × the attempt's odds (about one mid-sized stack idea, 0.02–0.06 OOM). */
 export const VALUE_PROXY = { domainOom: 0.1, unlock: 0.05 };
-/** RD-R03: the safety planner's per-line weight [D] (value proxy = results per day × chance it works × weight; the
- *  safety department is planned on its own, so only ratios between lines matter). 1 for every line until a line's
- *  results are priced (SAFETY-REDESIGN §3.1); a line listed here counts that much more or less. */
-export const SAF_LINE_WEIGHT: Partial<Record<string, number>> = {};
 /** L5 (LABOUR-ROUND §3.1): a full project's labour, the base need of one project in experiments, in EFFECTIVE
  *  research-engineer team-equivalents (m_EXP × human team-equivalents: AI agents are part of the pool). Not a cap: labour
  *  left after every need is spread evenly over the projects in experiments (models/research.ts reAllocation). A policy
@@ -214,12 +220,12 @@ export const RE_OPS = { base: 1, mid: 0.5, small: 0.2, stream: 0.5 };
 export const DEFAULT_RE_ALLOC: Allocation<ReNeed> = { order: ['ops', 'exp'], max: {}, share: {} };
 export const DEFAULT_ENG_ALLOC: Allocation<EngNeed> = { order: ['runs', 'upkeep', 'builds'], max: {}, share: {} };
 /** SR-21 (SAFETY-REDESIGN §5): the safety research engineers' default order: human review on the safeguards (SR-13b took
- *  it before the list), SR-22 spot-checks of AI-done safety work, cases, validations and ports, pre-release eval suites, foothold removals, research
+ *  it before the list), SR-22 spot-checks of AI-done safety work, deep looks (the ones a framework hold waits on, then the others), validations and ports, pre-release eval suites, foothold removals, research
  *  experiments (RF-S8: environment fixes are hardening passes, the capability engineers' build queue). The player reorders it in LAB (OD-9). */
-export const SAF_RE_NEEDS: SafReNeed[] = ['review', 'spotCheck', 'cases', 'validation', 'evals', 'removal', 'safExp'];
+export const SAF_RE_NEEDS: SafReNeed[] = ['review', 'spotCheck', 'holdLooks', 'looks', 'validation', 'evals', 'removal', 'safExp'];
 export const DEFAULT_SAF_RE_ALLOC: Allocation<SafReNeed> = { order: [...SAF_RE_NEEDS], max: {}, share: {} };
 export const SAF_RE_NEED_LABEL: Record<SafReNeed, string> = {
-  review: 'Human review (safeguards)', spotCheck: 'Spot-checks of AI safety work', cases: 'Open cases', validation: 'Validation jobs', evals: 'Eval suites',
+  review: 'Human review (safeguards)', spotCheck: 'Spot-checks of AI safety work', holdLooks: 'Deep looks a hold waits on', looks: 'Other deep looks', validation: 'Validation jobs', evals: 'Eval suites',
   removal: 'Foothold removals', safExp: 'Line experiments',
 };
 export const RE_NEED_LABEL: Record<ReNeed, string> = { ops: 'Run operations', exp: 'Project experiments' };

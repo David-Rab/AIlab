@@ -53,7 +53,7 @@ const fails = [];
 const KNOWN = {};
 const KNOWN_LIMITS = {
   'research.rePerProject': 'OPEN.md § UI: Two registry limits have no readout where they bind: research.rePerProject has no data-limit readout on Research › Projects (the number shows on Lab › Work as "Base need each")',
-  'response.hardenFloor': 'OPEN.md § UI: Two registry limits have no readout where they bind: response.hardenFloor has no readout on Safety › Cases (hardenLevel() in safety/responses.ts is unused by the UI)',
+  'response.hardenFloor': 'OPEN.md § UI: Two registry limits have no readout where they bind: response.hardenFloor shows on Safety › Cases only on an incident that has an automatic fix (L8, SafetyIncidents.tsx), and the test incidents carry none',
 };
 let warn = 0;
 const gaps = [];
@@ -289,6 +289,11 @@ for (let a = 0; a < 6 && JSON.parse(await get('s.events.pending.length')) === 0;
   for (const sel of ['[data-test=recap-ok]', '[data-test=notice-ok]']) { const b = await page.$(sel); if (b) await b.click(); }
 }
 ok('FF stops with a reason', JSON.parse(await get('store.speed')) === 0, JSON.parse(await get('store.flash ? store.flash.text : ""')));
+// Decisions are rare and their timing moves with every change to the world's draws: when none came up, open one (as FIN3c does for E32).
+if (JSON.parse(await get('s.events.pending.length')) === 0) {
+  await page.evaluate(() => { const s = window.ai27v2.state; s.events.pending.push({ id: 'E12', instance: 'E12@ui', day: s.time.day, deadline: s.time.day + 30, data: {}, crisis: false }); window.ai27v2.notify(); });
+  await wait(100);
+}
 const pend = JSON.parse(await get('s.events.pending.map(p => p.instance)'));
 ok('A decision is pending', pend.length > 0, pend.join(','));
 if (pend.length) {
@@ -411,6 +416,8 @@ for (const p of PANELS) {
   }
 }
 ok(`Action buttons: ${tally.changed} changed state`, tally.changed >= 40, `${tally.same} no-op, ${tally.rejected} rejected`);
+// The sweep pressed 'Pause frontier training' (SAFETY › Hold or stop): release it, so the runs after it are not held.
+await page.evaluate(() => window.ai27v2.act('safety.pauseTraining', { on: false }));
 for (const r of rejected) console.log(`     rejected ${r}`);
 
 // Controls that are not action buttons: segs, sliders, selects, toggles
@@ -424,7 +431,7 @@ await check('LAB: a bar segment opens the allocation editor', '!!document.queryS
 await check('LAB editor: slider moves the draft', `document.querySelector('[data-test=alloc-editor]').innerText`, () => setSlider(page.locator('#ctl-split-training input[type=range]').first(), 0.6));
 await check('LAB editor: Apply sets the allocation', 'JSON.stringify(s.player.split)', () => page.click('[data-panel=lab] [data-act=setSplit]'));
 // Locks: lock Products, move Training; Products stays. The group is one row with its six lines; Safeguards' lock is disabled.
-ok('LAB editor: AI staff & safety is one row with its six lines inside, Safeguards locked', !!(await page.$('[data-test=alloc-group]')) && (await page.$$('[data-test=alloc-editor] .lab-ed-sub [data-lock]')).length === 6 && !!(await page.$('[data-lock=monitors][disabled]')));
+ok('LAB editor: AI staff & safety is one row with its six lines inside (no Safeguards line: watchers are paid by the jobs)', !!(await page.$('[data-test=alloc-group]')) && (await page.$$('[data-test=alloc-editor] .lab-ed-sub [data-lock]')).length === 6 && !(await page.$('[data-lock=monitors]')));
 {
   const val = (k) => page.locator(`#ctl-split-${k} .alloc-val`).innerText();
   await page.click('[data-lock=serving]'); await wait(60);
@@ -462,20 +469,17 @@ await shot('20-lab-people');
 await tabTo('work');
 // R7 / UB-B AI staff & needs: four job cards (model chip, AI share, work done; watcher chip on the three capability
 // jobs; AI share allowed and spot-checks on Safety), then the three needs lists.
-ok('AI staff: four job cards with a model chip, watcher chips on the capability jobs', JSON.parse(await get(`['eng', 'capRoutine', 'capFrontier', 'safety'].every((u) => !!document.querySelector('[data-home=agents] [data-lane=' + u + '] [data-chip=model]')) && ['eng', 'capRoutine', 'capFrontier'].every((u) => !!document.querySelector('[data-home=agents] [data-lane=' + u + '] [data-chip=monitor]'))`)));
-ok('AI staff: AI share on every job', JSON.parse(await get(`['eng', 'capRoutine', 'capFrontier', 'safety'].every((u) => !!document.querySelector('[data-test="ai-share.' + u + '"]'))`)));
+ok('AI staff: five job cards with a model chip, the watcher as a readout on the capability jobs (no watcher chip)', JSON.parse(await get(`['eng', 'capRoutine', 'capFrontier', 'safetyRe', 'safetySci'].every((u) => !!document.querySelector('[data-home=agents] [data-lane=' + u + '] [data-chip=model]')) && ['eng', 'capRoutine', 'capFrontier'].every((u) => !!document.querySelector('[data-home=agents] [data-lane=' + u + '] b[data-test="agent-monitor.' + u + '"]') && !document.querySelector('[data-home=agents] [data-lane=' + u + '] [data-chip=monitor]'))`)));
+ok('AI staff: AI share on every job', JSON.parse(await get(`['eng', 'capRoutine', 'capFrontier', 'safetyRe', 'safetySci'].every((u) => !!document.querySelector('[data-test="ai-share.' + u + '"]'))`)));
 ok('AI staff: three needs lists', (await page.$$('[data-panel=lab] .la-ncard')).length === 3);
-await page.selectOption('[data-test="agent-monitor.eng"]', 'same');
+await page.selectOption('[data-test="agent-model.eng"]', { index: 1 });
 await wait(80);
-ok('Agents: a watcher pick opens the before → after preview', !!(await page.$('[data-test="agent-edit.eng"] .pv')));
+ok('Agents: a model pick opens the before → after preview', !!(await page.$('[data-test="agent-edit.eng"] .pv')));
 await page.click('[data-test="agent-cancel.eng"]');
 await wait(60);
-ok('Agents: Cancel closes the preview and keeps the package', JSON.parse(await get('s.player.agents.eng.monitorId === undefined && !document.querySelector(\'[data-test="agent-edit.eng"]\')')));
-await page.selectOption('[data-test="agent-monitor.capFrontier"]', '');
-await wait(80);
-await check('Agents: Apply removes the frontier monitor', 'JSON.stringify(s.player.agents.capFrontier.monitorId || null)', () => page.click('[data-act="agents.set.capFrontier"]'));
+ok('Agents: Cancel closes the preview', !(await page.$('[data-test="agent-edit.eng"]')));
 await check('AI share allowed: + raises it', 's.player.policies.trustedToAI', () => page.click('[data-act="agents.trusted.up"]'));
-ok('AI share allowed: home on the Safety job card', !!(await page.$('[data-lane=safety] [data-home=trustedToAI]')));
+ok('AI share allowed: its home is the AI staff header (it limits the safety jobs)', !!(await page.$('[data-home=agents] [data-home=trustedToAI]')));
 await check('Needs: Change order opens the editor', '!!document.querySelector(".la-needs.editing")', () => page.click('[data-test="order.research.reAlloc"]'));
 await shot('21-lab-agents');
 // UB-B Security: a Set per level in What a higher level costs (range 2–5 as in the engine).
@@ -605,7 +609,12 @@ await page.click('[data-panel=lab] [data-act=setSplit]');
 await closeModals();
 await nav('models');
 const vids = JSON.parse(await get('s.player.models.versions.map(v => v.id)'));
-if (vids.length > 1) await check('Select version in the family tree', 'store.sel.versionId', () => page.click(`[data-version="${vids[0]}"]`));
+if (vids.length > 1) {
+  // Click a version that is not the one already picked (the SAFETY picker or the sweep may have picked the first).
+  const picked = JSON.parse(await get('store.sel.versionId ?? ""'));
+  const other = vids.find((v) => v !== picked) ?? vids[0];
+  await check('Select version in the family tree', 'store.sel.versionId', () => page.click(`[data-version="${other}"]`));
+}
 // ── Products (MK-13; design/archive/MARKET.md M12, M13): totals strip (profit, serving compute, business share), four cards in
 // screen order (live or the launch card in its place), the price-stance switch (tooltip: next-day cost and the gradual
 // move of buyers), the lineup popover (swap / remove / add through product.update), tools, the drawer (customers by
@@ -629,7 +638,14 @@ if (apiId) {
   await page.click(`[data-test="prod-open.${apiId}"]`);
   await wait(120);
   ok('Products: the drawer shows customers by sector and Limited by in words', !!(await page.$('[data-test=prod-drawer] [data-test=prod-sectors] [data-sector]')) && /Limited by/.test(await page.$eval('[data-test=prod-limit]', (e) => e.textContent ?? '').catch(() => '')));
-  ok('Products (UB-F): the drawer has no safeguard controls; the card links to SAFETY › Safeguards (their home)', !(await page.$(`[data-test=prod-drawer] [data-test="prod-monitor.${apiId}"]`)) && !(await page.$(`[data-test=prod-drawer] [data-test="prod-sg.${apiId}"]`)) && !!(await page.$(`[data-panel=products] [data-product="${apiId}"] [data-ref=productSafeguards]`)));
+  ok('Products (UB-F): the drawer has no safeguard controls; the card links to SAFETY › Restrain (their home)', !(await page.$(`[data-test=prod-drawer] [data-test="prod-monitor.${apiId}"]`)) && !(await page.$(`[data-test=prod-drawer] [data-test="prod-sg.${apiId}"]`)) && !!(await page.$(`[data-panel=products] [data-product="${apiId}"] [data-ref=productSafeguards]`)));
+  // L12: KYC (buyer checks) sits with the API product, one click per level through product.update.
+  const kycNow = JSON.parse(await get(`s.player.deployments.find((d) => d.id === "${apiId}").kyc`));
+  const kycTo = kycNow === 2 ? 1 : 2;
+  ok('Products (L12): the API drawer holds the KYC levels', !!(await page.$(`[data-test=prod-drawer] [data-test="prod-kyc.${apiId}"]`)));
+  await check('Products (L12): a KYC level applies through product.update', `s.player.deployments.find((d) => d.id === "${apiId}").kyc`, () => page.click(`[data-act="kyc.${apiId}.${kycTo}"]`));
+  await page.click(`[data-act="kyc.${apiId}.${kycNow}"]`, { timeout: 3000 }).catch(() => {});
+  await wait(80);
   await page.click('[data-test=prod-drawer-close]');
   await wait(80);
   // Price stance: the Win share tooltip shows the change in profit over the coming year (money, not a target share) and says buyers move over the following months (MARKET-V4 rule 7).
@@ -739,64 +755,48 @@ await clearTips();
     await page.evaluate(() => { window.ai27v2.sel.versionId = undefined; window.ai27v2.notify(); });
   }
 }
-await check('SAFETY › Risks: the safeguards link opens Safeguards', 'store.tab.safety || ""', () => page.click('[data-test=sfr-guards] [data-ref=safeguardsTab]'));
-// UB-C: Safeguards (deployments grid with the act-table stop rate, step by step, levers, framework card and its drawer).
-ok('SAFETY › Safeguards: deployments grid, step by step, levers and the framework card', !!(await page.$('[data-home=staffSafeguards] [data-dep]')) && !!(await page.$('[data-home=stopSteps]')) && !!(await page.$('[data-home=stopSteps] [data-test^="lever."]')) && !!(await page.$('[data-home=safetyFramework]#ctl-policy')));
+await check('SAFETY › Risks: the safeguards link opens Restrain', 'store.tab.safety || ""', () => page.click('[data-test=sfr-guards] [data-ref=safeguardsTab]'));
+// L12: Restrain: a card per deployment with the four levels (stop rates, slowdown, compute), the stop-rate steps, one click to pick a level,
+// optional item edits, and the override confirm in the page when a pick falls below the framework's minimum.
+ok('SAFETY › Restrain: the AI staff card has four levels with stop rates and slowdown, and the steps card follows', (await page.$$('[data-home=staffRestraint] [data-level]')).length === 4 && !!(await page.$('[data-home=staffRestraint] [data-m="slowdown.strict"]')) && !!(await page.$('[data-home=staffRestraint] [data-m^="stop."]')) && !!(await page.$('[data-home=stopSteps]')));
 {
-  // The AI staff stop rate is the act table's (Risks) range, so the two screens agree.
-  const rng = await page.$eval('[data-test=staff-stop]', (e) => e.textContent ?? '').catch(() => '');
-  await tabTo('risks');
-  const stops = (await page.$$eval('[data-home=actTable] .sfr-tr:not(.hero) [data-col=stop]', (els) => els.map((e) => e.textContent ?? ''))).map((x) => parseInt(x, 10)).filter((x) => x > 0);
-  const staff = /AI staff work/.test(await page.$eval('[data-home=actTable]', (e) => e.innerText).catch(() => ''));
-  await tabTo('safeguards');
-  const rt = staff && stops.length ? [Math.min(...stops), Math.max(...stops)] : null;
-  ok('SAFETY › Safeguards: AI staff stop rate equals the act table range', !rt || (rng.includes(String(rt[0])) && rng.includes(String(rt[1]))), `${rng} vs ${JSON.stringify(rt)}`);
+  const cur = JSON.parse(await get('s.player.safety.staff.level'));
+  const to = cur === 'standard' ? 'strict' : 'standard';
+  await check('SAFETY › Restrain (L4): picking an AI staff level applies it through safety.restraint', 's.player.safety.staff.level', () => page.click(`[data-test="rst-level.staff.${to}"]`));
+  await page.click(`[data-test="rst-level.staff.${cur}"]`, { timeout: 3000 }).catch(() => {});
+  await wait(100);
+  ok('SAFETY › Restrain: the level in force is shown as the highest level met', /Light|Standard|Strict|Locked down|Below Light/.test(await page.$eval('[data-test="rst-met.staff"]', (e) => e.textContent ?? '').catch(() => '')));
+  await page.click('[data-test="rst-items-toggle.staff"]');
+  await wait(100);
+  ok('SAFETY › Restrain: the item edits open under the level (budget, control, review, spot-checks, lockdown, watchers)', !!(await page.$('[data-test="rst-items.staff"] [data-item=monitorBudget]')) && !!(await page.$('[data-test="rst-items.staff"] [data-item=spot]')) && !!(await page.$('[data-test="rst-items.staff"] [data-item^="watcher."]')));
+  const spot0 = JSON.parse(await get('s.player.safety.staff.edits.spot ?? -1'));
+  await check('SAFETY › Restrain: a spot-check setting is an edit on the level (safety.restraint)', 'JSON.stringify([s.player.safety.staff.edits.spot ?? -1, s.player.safety.staff.level])', () => page.click(`[data-opt="spot.${spot0 === 0.1 ? 0.02 : 0.1}"]`));
+  await page.click(`[data-test="rst-level.staff.${JSON.parse(await get('s.player.safety.staff.level'))}"]`, { timeout: 3000 }).catch(() => {});
+  await page.click('[data-test="rst-items-toggle.staff"]');
+  await wait(100);
 }
-await page.click('[data-test=framework-edit]');
-await wait(150);
-ok('SAFETY › Safeguards: the framework drawer holds release evals and rule lines', !!(await page.$('[data-home=safetyPolicy] [data-act^="fw-depth."]')) && !!(await page.$('[data-home=safetyPolicy] [data-act^="fw-rule."]')));
-await page.click('[data-test=sf-drawer-close]');
-await wait(100);
-// UB-F: Safeguards is the one home of every safeguard control: the control protocol's setting switches here (with its
-// preview), and each product's monitor, misuse level and KYC are edited here with a before → after preview.
-if (await page.$('[data-test=control-edit]')) {
-  await page.click('[data-test=control-edit]');
-  await wait(150);
-  const cur = JSON.parse(await get(`(s.player.deployments.find((d) => d.channel === 'internal' && d.status === 'live')?.guards ?? []).find((g) => g.kind === 'control')?.setting ?? ''`));
-  const to = cur === 'defer20' ? 'defer10' : 'defer20';
-  await page.click(`[data-test="ctl-opt.${to}"]`);
-  await wait(100);
-  await page.hover(`[data-act="control-switch.${to}"]`, { timeout: 2000 }).catch(() => {});
-  await tipUp();
-  ok('SAFETY › Safeguards (UB-F): switching the control setting previews its slowdown and unstopped acts', /slowdown/.test(await page.evaluate(() => document.querySelector('.tip')?.innerText ?? '')));
-  await page.mouse.move(1, 1); // not clearTips: Escape would close the drawer
-  await wait(150);
-  await check('SAFETY › Safeguards (UB-F): Switch applies the control setting', `(s.player.deployments.find((d) => d.channel === 'internal' && d.status === 'live')?.guards ?? []).find((g) => g.kind === 'control')?.setting ?? ''`, () => page.click(`[data-act="control-switch.${to}"]`));
-  await page.click(`[data-test="ctl-opt.${cur}"]`, { timeout: 3000 }).catch(() => {});
-  await wait(80);
-  await page.click(`[data-act="control-switch.${cur}"]`, { timeout: 3000 }).catch(() => {});
-  await wait(80);
-  await page.click('[data-test=sf-drawer-close]', { timeout: 3000 }).catch(() => {});
-  await wait(100);
-} else ok('SAFETY › Safeguards (UB-F): control setting switch (no control protocol on this fixture)', true);
-if (await page.$('[data-test=product-guards-edit]')) {
-  await page.click('[data-test=product-guards-edit]');
-  await wait(150);
-  const pid = await page.$eval('[data-test=product-guards-drawer] [data-test^="pg."]', (e) => e.getAttribute('data-test').slice(3)).catch(() => '');
-  const lvl = JSON.parse(await get(`s.player.deployments.find((d) => d.id === "${pid}")?.safeguards ?? ''`));
-  const to = lvl === 'hardened' ? 'classifiers' : 'hardened';
-  await page.click(`[data-test="pg-level.${pid}"] [data-opt=${to}]`);
-  await wait(150);
-  const pv = await page.$eval(`[data-test="pg-preview.${pid}"]`, (e) => e.innerText).catch(() => '');
-  ok('SAFETY › Safeguards (UB-F): a product safeguard edit shows its stop rate and revenue before → after', /Stop rate, misuse/.test(pv) && /→/.test(pv) && /Revenue, coming year/.test(pv), pv.replace(/\n/g, ' ').slice(0, 140));
-  await check('SAFETY › Safeguards (UB-F): Apply sets the product safeguard level', `s.player.deployments.find((d) => d.id === "${pid}")?.safeguards ?? ''`, () => page.click(`[data-act="pg-apply.${pid}"]`));
-  await page.click(`[data-test="pg-level.${pid}"] [data-opt=${lvl}]`, { timeout: 3000 }).catch(() => {});
-  await wait(100);
-  await page.click(`[data-act="pg-apply.${pid}"]`, { timeout: 3000 }).catch(() => {});
-  await wait(100);
-  await page.click('[data-test=sf-drawer-close]', { timeout: 3000 }).catch(() => {});
-  await wait(100);
-} else ok('SAFETY › Safeguards (UB-F): product safeguards editor (no live product on this fixture)', true);
+{
+  // A constructed minimum: every capability rule triggers, so Strict is the framework's minimum; a pick below it asks for the override in place.
+  const pid = await page.$eval('[data-home=restrain] [data-dep]:not([data-dep=staff])', (e) => e.getAttribute('data-dep')).catch(() => '');
+  if (pid) {
+    await page.evaluate(() => { const s = window.ai27v2.state; window.__fwLines = s.player.safety.framework.rules.map((r) => r.trigger.level); for (const r of s.player.safety.framework.rules) if (r.trigger.kind === 'capability') r.trigger.level = 0.5; window.ai27v2.notify(); });
+    await wait(200);
+    ok('SAFETY › Restrain: a triggered framework rule marks its minimum level', !!(await page.$(`[data-test="rst-min.${pid}"]`)) && !!(await page.$(`[data-test="rst-level.${pid}.light"].below`)));
+    const was = JSON.parse(await get(`s.player.deployments.find((d) => d.id === "${pid}").restraint?.level ?? 'standard'`));
+    await page.click(`[data-test="rst-level.${pid}.light"]`);
+    await wait(150);
+    ok('SAFETY › Restrain: a pick below the minimum asks in place, with the override\'s cost, and changes nothing yet', !!(await page.$(`[data-test="rst-confirm.${pid}"] .pv`)) && JSON.parse(await get(`(s.player.deployments.find((d) => d.id === "${pid}").restraint?.level ?? 'standard') === "${was}"`)));
+    await page.click(`[data-test="rst-cancel.${pid}"]`);
+    await wait(80);
+    ok('SAFETY › Restrain: Cancel closes the confirm', !(await page.$(`[data-test="rst-confirm.${pid}"]`)));
+    await page.click(`[data-test="rst-level.${pid}.light"]`);
+    await wait(100);
+    await check('SAFETY › Restrain: Override and apply sets the lower level in the same click', `s.player.deployments.find((d) => d.id === "${pid}").restraint?.level ?? 'standard'`, () => page.click(`[data-test="rst-override.${pid}"]`));
+    await page.evaluate(() => { const s = window.ai27v2.state; s.player.safety.framework.rules.forEach((r, i) => { if (r.trigger.kind === 'capability') r.trigger.level = window.__fwLines[i]; }); window.ai27v2.notify(); });
+    await page.click(`[data-test="rst-level.${pid}.${was}"]`, { timeout: 3000 }).catch(() => {});
+    await wait(100);
+  } else ok('SAFETY › Restrain: framework minimum and override (no live product on this fixture)', true);
+}
 await tabTo('instruments');
 ok('SAFETY › Instruments: reliability grid, hidden goals you can read, validation, disagreements', !!(await page.$('[data-home=reliabilityGrid] [data-instrument]')) && !!(await page.$('[data-home=hiddenGoalReads]')) && !!(await page.$('[data-home=validation]')) && !!(await page.$('[data-home=disagreements]')));
 await page.click('[data-test=detection-open]');
@@ -811,17 +811,20 @@ await tabTo('model');
 ok('SAFETY › Model: trait beliefs (4 families + other), in tests vs in real use, where beliefs come from', (await page.$$('[data-home=traitBeliefs] [data-family]')).length === 5 && (await page.$$('[data-home=traitBeliefs] [data-trait]')).length === 17 && !!(await page.$('[data-home=testGap]')) && !!(await page.$('[data-home=beliefSources]')));
 await page.click('[data-test="trait-open.SCHEME"]');
 await wait(150);
-ok('SAFETY › Model: a trait opens its evidence drawer with an Open case button', !!(await page.$('[data-home=traitEvidence] [data-act="trait-case"]')));
+ok('SAFETY › Model: a trait opens its evidence drawer', !!(await page.$('[data-home=traitEvidence]')));
 await page.click('[data-test=sf-drawer-close]');
 // UB-9: safety programmes live on RESEARCH › Portfolio (UB-6); SAFETY has a link chip, no second copy.
 ok('SAFETY: no Programmes tab; a Safety programmes chip links to RESEARCH › Portfolio', !(await page.$('main.center [data-tabs=safety] [data-tab=lines]')) && !(await page.$('[data-home=researchLines]')) && !!(await page.$('.sf-tabs [data-ref=safetyProgrammes]')));
 await check('SAFETY: the Safety programmes chip opens RESEARCH › Portfolio', 'store.panel + "." + (store.tab.research || "")', () => page.click('.sf-tabs [data-ref=safetyProgrammes]'));
 ok('SAFETY: the chip lands on the Portfolio safety column', !!(await page.$('[data-home=safetyProgrammes]')));
 await nav('safety');
-await tabTo('cases');
-await check('Investigations: open a case with 20 engineers', 'JSON.stringify(s.player.safety.investigations.filter((i) => !i.outcome).map((i) => i.fte))', async () => { await page.selectOption('[data-test=inv-trait]', 'SUCC'); await page.selectOption('[data-test=inv-fte]', '20'); await page.click('[data-panel=safety] [data-home=investigations] [data-act="safety.investigate"]'); });
-ok('Investigations: the open case shows as a case card', !!(await page.$('[data-home=investigations] [data-case]')));
-ok('SAFETY › Incidents & cases: incident timeline and disclosure policy', !!(await page.$('[data-home=incidentTimeline]')) && !!(await page.$('[data-home=disclosure] [data-act^="disclosure."]')));
+await tabTo('incidents');
+ok('Deep looks: the card lists the looks (they run by themselves)', !!(await page.$('[data-panel=safety] [data-home=looks]')));
+ok('SAFETY › Incidents: the timeline', !!(await page.$('[data-home=incidentTimeline]')));
+await tabTo('hold');
+ok('SAFETY › Hold or stop: pause switch, release checks, rules and the stop entry', !!(await page.$('[data-home=holdNow] [data-test=pause-training]')) && !!(await page.$('[data-home=releaseChecks] [data-act^="fw-depth."]')) && !!(await page.$('[data-home=frameworkRules] [data-rule]')) && !!(await page.$('[data-home=stopModel] [data-act^="stop-model."]')));
+await tabTo('tell');
+ok('SAFETY › Tell: disclosure policy and commitments', !!(await page.$('[data-home=disclosure] [data-act^="disclosure."]')) && !!(await page.$('[data-home=commitments]')));
 for (const t of await tabsOf()) await check(`Safety tab ${t}`, 'store.tab.safety || ""', () => tabTo(t), 30).catch(() => {});
 await tabTo('risks');
 await nav('codex');
@@ -883,8 +886,11 @@ await wait(80);
 ok('Portfolio: Limited-by strip with four segments, one lit (or a red zero)', JSON.parse(await get(`document.querySelectorAll('[data-home=limitedBy] [data-lim]').length === 4 && document.querySelectorAll('[data-home=limitedBy] [data-state=on], [data-home=limitedBy] [data-state=bad]').length >= 1`)));
 ok('Portfolio: science split is read-only here, with a link to LAB', !!(await page.$('[data-test=sci-split-ro] [data-ref=sciSplit]')) && !(await page.$('[data-test=sci-split-ro] [data-act]')));
 ok('Portfolio: capability and safety columns side by side', JSON.parse(await get(`(() => { const a = document.querySelector('[data-home=priorities]')?.getBoundingClientRect(); const b = document.querySelector('[data-home=safetyProgrammes]')?.getBoundingClientRect(); return !!a && !!b && b.left >= a.right - 1 && Math.abs(a.top - b.top) < 4; })()`)));
-ok('Portfolio: capability cards with stage tracks, next result and a programme rate', JSON.parse(await get(`document.querySelectorAll('[data-home=priorities] [data-card]').length >= 2 && document.querySelectorAll('[data-home=priorities] [data-test^="track."] .pf-stg').length >= 4 && !!document.querySelector('[data-home=priorities] [data-test^="next."]')`)));
-ok('Portfolio: safety cards with the three-stage track (Ideas · Small test · Validate) and an outlook', JSON.parse(await get(`(() => { const c = document.querySelector('[data-home=safetyProgrammes] [data-card]'); return !!c && c.querySelectorAll('.pf-stg').length === 3 && /Validate/.test(c.innerText) && /Promising|Mixed|Struggling/.test(c.innerText); })()`)));
+ok('Portfolio: capability rows with stage tracks, next result and an expected effect', JSON.parse(await get(`document.querySelectorAll('[data-home=priorities] [data-card]').length >= 2 && document.querySelectorAll('[data-home=priorities] [data-test^="track."] .pf-stg').length >= 4 && !!document.querySelector('[data-home=priorities] [data-test^="next."]')`)));
+ok('Portfolio: safety rows in the same format (tag, what it produces, stage track, next result, chance it works)', JSON.parse(await get(`(() => { const c = document.querySelector('[data-home=safetyProgrammes] [data-card]'); return !!c && c.querySelectorAll('.pf-stg').length >= 2 && /Frontier test|Test/.test(c.innerText) && !!c.querySelector('.otag') && !!c.querySelector('.pf-mk') && !!c.querySelector('[data-test^="next."]') && !c.querySelector('.olk'); })()`)));
+await check('Portfolio: a safety row opens the same drawer', 'store.tab["research.drawer"] || ""', () => page.click('[data-home=safetyProgrammes] [data-card] .nm'));
+ok('Portfolio drawer (safety): stage track, results so far with a link to all results, Gets', JSON.parse(await get(`(() => { const d = document.querySelector('[data-test=drawer]'); return !!d && !!d.querySelector('[data-test^="drawer-track."]') && !!d.querySelector('[data-test=results]') && /Gets/i.test(d.innerText) && !!d.querySelector('[data-test=results] [data-ref=safetyResults]'); })()`)));
+await page.keyboard.press('Escape');
 await check('Portfolio: reorder by drag', 'JSON.stringify(s.player.research.queue)', () => page.locator('[data-home=priorities] [data-card=elastic]').dragTo(page.locator('[data-home=priorities] [data-card]').first()));
 await page.focus('[data-home=priorities] [data-card=elastic]');
 await check('Portfolio: Alt+↓ on a focused card moves it down', 'JSON.stringify(s.player.research.queue)', () => page.keyboard.press('Alt+ArrowDown'));
@@ -905,10 +911,10 @@ await check('Portfolio: + Add project', 'JSON.stringify(s.player.research.queue)
 }
 if (await page.$('[data-test=saf-more]')) await check('Portfolio: more safety programmes open', 'document.querySelectorAll("[data-home=safetyProgrammes] [data-card]").length', () => page.click('[data-test=saf-more]'));
 await shot('42-research-portfolio');
-if (await page.$('[data-home=priorities] [data-test^="rate."]')) {
-  await page.hover('[data-home=priorities] [data-test^="rate."]');
+if (await page.$('[data-home=priorities] [data-test^="next."]')) {
+  await page.hover('[data-home=priorities] [data-test^="next."]');
   await tipUp();
-  ok('Portfolio: the rate tooltip gives results a year and the next result', /Results a year/.test(await page.evaluate(() => document.querySelector('.tip')?.innerText ?? '')));
+  ok('Portfolio: the result tooltip gives the ideas and test parts of the days', /Ideas/.test(await page.evaluate(() => document.querySelector('.tip')?.innerText ?? '')));
   await clearTips();
 }
 await tabTo('knowhow');
@@ -1276,13 +1282,16 @@ async function e11Check(where, plant = false) {
   await tabTo('work');
   const lanes = await page.$$eval('[data-test^="agent-danger."]', (els) => els.map((e) => [e.getAttribute('data-test').slice(13), Number(e.getAttribute('data-harm'))]));
   const lv = await sel('Object.fromEntries(Object.entries(r.dangerView(s).lanes).map(([k, x]) => [k, x.harmful]))');
-  const running = await page.evaluate(() => ['eng', 'capRoutine', 'capFrontier', 'safety'].filter((u) => !!document.querySelector(`[data-lane="${u}"]`) && !document.querySelector(`[data-test="lane-off.${u}"]`)));
+  const running = await page.evaluate(() => ['eng', 'capRoutine', 'capFrontier', 'safetyRe', 'safetySci'].filter((u) => !!document.querySelector(`[data-lane="${u}"]`) && !document.querySelector(`[data-test="lane-off.${u}"]`)));
   ok(`E11 ${where}: a danger readout on every running agent lane, equal to the belief selector`, lanes.length >= 1 && lanes.length === running.filter((u) => lv[u] !== undefined).length && lanes.every(([u, h]) => Math.abs(h - lv[u]) < 1e-4), JSON.stringify(lanes));
   if (lanes.length) { await page.hover(`[data-test="agent-danger.${lanes[0][0]}"]`); await tipUp(); await shot(`e11-${tag}-lane-danger`); await clearTips(); }
   // UB-9: SAFETY's Loss-of-control risk tile equals the believed selector for the picked model; the true level never
   // shows; the AI staff safeguards card (SAFETY › Safeguards) holds the control layer; footholds count known ones only.
   await nav('safety');
   await tabTo('risks');
+  // The model pick carries over from the Models panel (a version that may run nowhere yet): take one doing AI staff work, as a player's first visit does.
+  await page.selectOption('[data-test=sf-model]', await page.$$eval('[data-test=sf-model] option', (os) => os.find((o) => /AI staff/.test(o.textContent))?.value ?? os[0].value));
+  await wait(80);
   const pickId = await page.$eval('[data-test=sf-model]', (e) => e.value).catch(() => '');
   const shown = await page.$eval('[data-test=sf-risk]', (e) => Number(e.getAttribute('data-risk'))).catch(() => NaN);
   const lr = JSON.parse(await get(`(() => { const r = store.readouts.lossOfControlRisk(s, ${JSON.stringify(pickId)}); return r ? r.p : -1; })()`));
@@ -1296,43 +1305,19 @@ async function e11Check(where, plant = false) {
   await tipUp();
   ok(`E11 ${where}: the risk tooltip shows its parts (would try, stop rate, footholds)`, /Stop rate/.test(await page.evaluate(() => document.querySelector('.tip')?.innerText ?? '')) && /Footholds/.test(await page.evaluate(() => document.querySelector('.tip')?.innerText ?? '')));
   await clearTips();
-  await tabTo('safeguards');
-  // Model v3 F6: the control layer has an off switch next to Add control (the response's preview, its effect).
+  await tabTo('restrain');
   await clearTips();
-  if (await page.$('[data-act="control-add"]')) {
-    await page.click('[data-act="control-add"]');
-    await wait(150);
-    const onNow = JSON.parse(await get('s.player.deployments.some((d) => d.channel === "internal" && d.status === "live" && (d.guards || []).some((g) => g.kind === "control"))'));
-    // UB-C: once on, the control cell opens the control protocol drawer, which holds Remove.
-    if (await page.$("[data-test=control-edit]")) { await page.click("[data-test=control-edit]"); await wait(150); }
-    const btn = await page.$('[data-act="control-remove"]');
-    let rtip = '';
-    if (btn) { await page.hover('[data-act="control-remove"]'); await tipUp(); rtip = await page.evaluate(() => document.querySelector('.tip')?.innerText ?? ''); await clearTips(); if (!(await page.$('[data-act="control-remove"]'))) { await page.click('[data-test=control-edit]'); await wait(150); } await page.click('[data-act="control-remove"]'); await wait(150); }
-    const offNow = JSON.parse(await get('!s.player.deployments.some((d) => d.channel === "internal" && (d.guards || []).some((g) => g.kind === "control"))'));
-    ok(`F6 ${where}: Remove control sits in the control protocol drawer, previews the tax saved and the believed danger, and turns the layer off`, onNow && !!btn && /slowdown ends/.test(rtip) && /harmful acts/.test(rtip) && offNow && !!(await page.$('[data-act="control-add"]')), rtip.replace(/\s+/g, ' ').slice(0, 200));
-    if (await page.$("[data-test=sf-drawer-close]")) await page.click("[data-test=sf-drawer-close]");
-  }
-  await clearTips();
-  await tabTo('safeguards');
+  await tabTo('restrain');
   const html = await page.locator('main.center').innerHTML();
   const rows = await page.$$eval('[data-foothold]', (els) => els.map((e) => e.getAttribute('data-foothold')));
   ok(`E11 ${where}: Footholds lists every known foothold and no hidden one`, !html.includes('FH-E11-HIDDEN') && rows.length === fv.rows.length && fv.rows.every((x) => rows.includes(x.id)), rows.join(','));
   await shot(`e11-${tag}-footholds`);
   if (plant) {
-    // The remove response's preview matches its effect (engineers × days, agents off, compute released).
-    await page.hover('[data-act="foothold-remove.FH-E11-LOC"]');
-    await tipUp();
-    const tip = await page.evaluate(() => document.querySelector('.tip')?.innerText ?? '');
-    await shot(`e11-${tag}-remove-preview`);
-    await clearTips();
-    const day = JSON.parse(await get('s.time.day'));
-    const m = { fte: Number((tip.match(/([\d.]+) staff/) ?? [])[1]), days: Number((tip.match(/engineers for (\d+) d/) ?? [])[1]), off: Number((tip.match(/(\d+) compute\s*days with AI staff off/) ?? [])[1]), gain: /3K compute/.test(tip) };
-    await page.evaluate(() => { window.ai27v2.state.player.safety.agentsOffUntil = -1; window.ai27v2.notify(); });
-    await page.click('[data-act="foothold-remove.FH-E11-LOC"]');
+    // L8: a located foothold is removed by itself (safety/fixes.ts): its row says so and has no button.
+    const note = await page.locator('[data-test="foothold-remove.FH-E11-LOC"]').innerText();
+    ok(`E11 ${where}: a located foothold shows that its removal starts by itself`, /automatically/.test(note) && !(await page.$('[data-act="foothold-remove.FH-E11-LOC"]')), note);
+    await page.evaluate(() => { const s = window.ai27v2.state; const f = s.player.safety.footholds.find((x) => x.id === 'FH-E11-LOC'); f.status = 'removed'; f.removedDay = s.time.day; window.ai27v2.notify(); });
     await wait(150);
-    const f = JSON.parse(await get(`s.player.safety.footholds.find((x) => x.id === 'FH-E11-LOC')`));
-    const off = JSON.parse(await get(`s.player.safety.agentsOffUntil`));
-    ok(`E11 ${where}: Remove's preview matches its effect`, f.status === 'removed' && f.removal?.fte === m.fte && f.removal?.until === day + m.days && off === day + m.off && m.gain, `preview ${JSON.stringify(m)} · effect ${JSON.stringify(f.removal)} off ${off} (day ${day}) · ${tip.replace(/\s+/g, ' ').slice(0, 140)}`);
     ok(`E11 ${where}: a removed foothold moves to the history`, !!(await page.$('[data-foothold="FH-E11-LOC"][data-status=removed]')));
     await shot(`e11-${tag}-footholds-removed`);
   }
@@ -1386,7 +1371,17 @@ async function d6Check(where, complete) {
     const after = (await page.$eval(`[data-suite="${fam}"] [data-test="suite-after.build"]`, (e) => e.textContent ?? '')).match(/→ (\d+%)/)?.[1];
     // The finished build equals the preview only while the upkeep is served every day: a day that run work (evals, adoptions) takes first
     // leaves the upkeep short and the suites' tasks decay (RD-T07), which the preview does not forecast. So the engineers serve upkeep first.
-    if (complete) await page.evaluate(() => window.ai27v2.act('build.engAlloc', { order: 'upkeep,runs,builds' }));
+    if (complete) {
+      await page.evaluate(() => window.ai27v2.act('build.engAlloc', { order: 'upkeep,runs,builds' }));
+      // The fixture's upkeep (products, monitors, suites) is a little over its engineers' capacity even when served first (OPEN.md
+      // § Balance: upkeep exceeds the engineers' build capacity), so every suite goes stale: the case adds engineer teams until it is covered.
+      await page.evaluate(() => {
+        const st = window.ai27v2.state;
+        const t = st.player.teams.find((x) => x.role === 'eng');
+        for (let i = 0; i < 2 && t; i++) st.player.teams.push({ ...structuredClone(t), id: `${t.id}-ui${i}` });
+        window.ai27v2.notify();
+      });
+    }
     const cash0 = Number(await get('s.player.finance.cash'));
     await page.click(`[data-act="suite.build"][data-family="${fam}"]`);
     await wait(120);
@@ -1549,6 +1544,9 @@ async function e12Check(where) {
   if (where === 'day 400') {
     await page.click('[data-test=bp-succ] [data-ref=successorPull]');
     await wait(150);
+    // The picker starts on the best measured model, which may run nowhere yet (no act table): take one doing AI staff work.
+    await page.selectOption('[data-test=sf-model]', await page.$$eval('[data-test=sf-model] option', (os) => os.find((o) => /AI staff/.test(o.textContent))?.value ?? os[0].value));
+    await wait(80);
     ok('F6b: the Training successor link opens SAFETY › Risks (successor steering is an act row there)', !!(await page.$('[data-home=actTable]')));
   }
   await collectTerms();
@@ -2088,8 +2086,9 @@ await page.evaluate(() => { window.ai27v2.state.player.finance.revenueRun = wind
     const c = JSON.parse(JSON.stringify(fulls[fulls.length - 1]));
     c.id = 'V-ui-held'; c.name = 'Held-1'; c.status = 'ready';
     s.player.models.versions.push(c);
-    window.__schemeSave = Object.fromEntries(fulls.map((v) => [v.id, JSON.stringify(v.beliefs.SCHEME ?? null)]));
-    for (const v of [...fulls, c]) v.beliefs.SCHEME = { est: 0.6, sd: 0.1, clarity: 0.7, lastObsDay: s.time.day };
+    s.player.safety.models[c.id] = JSON.parse(JSON.stringify(s.player.safety.models[fulls[fulls.length - 1].id]));
+    window.__schemeSave = Object.fromEntries(fulls.map((v) => [v.id, JSON.stringify(s.player.safety.models[v.id].beliefs.SCHEME ?? null)]));
+    for (const v of [...fulls, c]) s.player.safety.models[v.id].beliefs.SCHEME = { est: 0.6, sd: 0.1, clarity: 0.7, lastObsDay: s.time.day };
     window.ai27v2.notify();
   });
   await nav('finance');
@@ -2146,11 +2145,12 @@ await page.evaluate(() => { window.ai27v2.state.player.finance.revenueRun = wind
     if (o.warn === undefined) delete s.player.finance.ws3.boardWarnDay;
     if (o.critics === undefined) delete s.player.finance.ws3.criticsDay;
     s.player.models.versions = s.player.models.versions.filter((x) => x.id !== 'V-ui-held');
+    delete s.player.safety.models['V-ui-held'];
     for (const x of s.player.models.versions) {
       const b = window.__schemeSave?.[x.id];
       if (b === undefined) continue;
       const o2 = JSON.parse(b);
-      if (o2) x.beliefs.SCHEME = o2; else delete x.beliefs.SCHEME;
+      if (o2) s.player.safety.models[x.id].beliefs.SCHEME = o2; else delete s.player.safety.models[x.id].beliefs.SCHEME;
     }
     s.causes.byKey['board.confidence'] = o.causes;
     window.ai27v2.notify();
@@ -2335,32 +2335,25 @@ await tipUp();
 ok('J2 P1: the build tooltip splits upkeep and the build queue', JSON.parse(await get(`(() => { const t = document.querySelector('.tip')?.innerText ?? ''; return /Upkeep/.test(t) && /Build queue/.test(t); })()`)));
 await shot('50-j2-build-load');
 await clearTips();
-// UB-F: the monitor and the control protocol readouts live on SAFETY › Safeguards (OQ-7): a same-family monitor shows
-// its chip and its lower stop on scheming-type acts; under the control protocol the cell shows its slowdown and its
-// tooltip names the deferral and what slips past.
+// L12: the AI staff watchers (a same-family watcher is named in its item row) and the control protocol's slowdown read on SAFETY › Restrain:
+// under a control protocol (Strict defers 10%) the Strict column shows its slowdown, and its tooltip says what is lost.
 await nav('safety');
-await tabTo('safeguards');
+await tabTo('restrain');
 await wait(120);
 {
-  const sameUse = JSON.parse(await get(`(() => { return [...document.querySelectorAll('[data-home=staffSafeguards] [data-test^="same-monitor."]')].map((e) => e.getAttribute('data-test').slice(13))[0] ?? ''; })()`));
-  if (sameUse) {
-    await page.hover(`[data-test="same-monitor.${sameUse}"]`);
-    await tipUp();
-    ok('J2 AG1: a same-family monitor shows its lower stop on scheming-type acts (SAFETY › Safeguards)', !!(await page.$(`.tip [data-test="agent-catch.${sameUse}.coll"]`)));
-    await clearTips();
-  } else ok('J2 AG1: a same-family monitor shows its lower stop on scheming-type acts (no same-family monitor on this fixture)', true);
+  await page.click('[data-test="rst-items-toggle.staff"]');
+  await wait(120);
+  const note = await page.$eval('[data-test="rst-items.staff"] [data-item^="watcher."] .rst-note', (e) => e.textContent ?? '').catch(() => '');
+  ok('J2 AG1: each AI staff job names its watcher\'s watched share (and "same family" where it is one) in the Restrain items', /watched/.test(note), note);
+  await page.click('[data-test="rst-items-toggle.staff"]');
+  await wait(80);
 }
-const ctlWasOn = !!(await page.$('[data-test=control-edit]'));
-await page.evaluate(() => { const s = window.ai27v2.state; for (const d of s.player.deployments) if (d.channel === 'internal' && d.status === 'live' && !(d.guards ?? []).some((g) => g.kind === 'control')) d.guards = [...(d.guards ?? []), { kind: 'control', setting: 'defer10', since: s.time.day }]; window.ai27v2.notify(); });
-await wait(200);
-ok('E6: under the control protocol the Safeguards grid shows its cell and the AI staff slowdown (a percent; 0% when the monitor is as capable as the watched model)', !!(await page.$('[data-test=control-edit]')) && /^\d+(\.\d+)?%$/.test(await page.$eval('[data-test=staff-slowdown]', (e) => (e.textContent ?? '').trim()).catch(() => '')));
-await page.hover('[data-test=control-edit]', { timeout: 2000 }).catch(() => {});
+ok('E6: the Strict column of the AI staff shows its slowdown as a percent and the control protocol as an item', /^\d+(\.\d+)?%$/.test(await page.$eval('[data-m="slowdown.strict"]', (e) => (e.textContent ?? '').trim()).catch(() => '')));
+await page.hover('[data-m="slowdown.strict"]', { timeout: 2000 }).catch(() => {});
 await tipUp();
-ok('E6: the control-protocol tooltip names the deferral, what slips past and the AI labour lost', JSON.parse(await get(`(() => { const t = document.querySelector('.tip')?.innerText ?? ''; return /deferred/.test(t) && /slip/.test(t) && /AI labour/.test(t); })()`)));
+ok('E6: the slowdown tooltip names the AI staff work lost', JSON.parse(await get(`(() => { const t = document.querySelector('.tip')?.innerText ?? ''; return /AI staff work/.test(t); })()`)));
 await shot('51-e6-control-tax');
 await clearTips();
-if (!ctlWasOn) await page.evaluate(() => { for (const d of window.ai27v2.state.player.deployments) if (d.channel === 'internal') d.guards = (d.guards ?? []).filter((g) => g.kind !== 'control'); window.ai27v2.notify(); });
-await wait(100);
 await nav('lab');
 await tabTo('board');
 ok('RD-A05b: LAB shows idle serving compute inside the Products segment', JSON.parse(await get(`(() => { const e = document.querySelector('[data-test=alloc-bar] [data-seg=serving] .idle'); return !!e && parseFloat(e.style.width) > 0; })()`)));
@@ -2434,8 +2427,8 @@ for (const x of iaIssues.slice(8, 30)) console.log('     ' + x);
     const V = window.ai27v2Views.actionView;
     const p22 = V(s, 'research.queue', { id: 'P22' }).gains.find((g) => g.currency === 'progress');
     const sc = V(s, 'research.queue', { id: 'L.scale' }).gains.find((g) => g.currency === 'progress');
-    const v = s.player.models.versions.find((x) => x.status !== 'retired' && x.status !== 'rolledBack' && !Object.values(s.player.agents).some((a) => a.versionId === x.id || a.monitorId === x.id)
-      && s.player.models.stream?.versionId !== x.id && !s.player.deployments.some((d) => d.status !== 'withdrawn' && (d.versionId === x.id || d.monitorId === x.id || d.miniVersionId === x.id || (d.lineup ?? []).includes(x.id))));
+    const v = s.player.models.versions.find((x) => x.status !== 'retired' && x.status !== 'rolledBack' && !(Object.values(s.player.agents).some((a) => a.versionId === x.id) || Object.values(s.player.safety.staff.edits.watchers ?? {}).includes(x.id))
+      && s.player.models.stream?.versionId !== x.id && !s.player.deployments.some((d) => d.status !== 'withdrawn' && (d.versionId === x.id || d.restraint?.edits.watcher === x.id || d.miniVersionId === x.id || (d.lineup ?? []).includes(x.id))));
     const r = v ? V(s, 'retireVersion', { versionId: v.id }) : undefined;
     if (v) store.act('retireVersion', { versionId: v.id });
     return { p22, sc, r, name: v?.name, after: v ? s.player.models.versions.find((x) => x.id === v.id)?.status : undefined };
@@ -2445,35 +2438,20 @@ for (const x of iaIssues.slice(8, 30)) console.log('     ' + x);
 }
 
 // F6d: safety-node previews state their real effect (no `0.05 × saf` alignment). T-DECEPT's preview names the traits the
-// deception probe detects with the coverage the detection code reads from the lab's technique state; no tree preview
+// deception probe detects; no tree preview
 // has a unitless alignment line.
 {
   const f6d = JSON.parse(await get(`(() => {
     const V = window.ai27v2Views.actionView;
     const g = V(s, 'research.queue', { id: 'T-DECEPT' }).gains.find((x) => x.currency === 'alignment');
-    const cov = Object.entries(s.player.safety.techniques['T-DECEPT']?.coverage ?? {}).sort((a, b) => b[1] - a[1]).slice(0, 3);
     const ids = ['T-DECEPT', 'T-TMON', 'T-INOC', 'P25', 'P17', 'P14', 'engagement'];
     const bad = ids.filter((id) => { const p = V(s, 'research.queue', { id }); return [...p.gains, ...p.exposure].some((x) => x.currency === 'alignment' && !x.unit); });
     const p25 = V(s, 'research.queue', { id: 'P25' }).gains.find((x) => x.currency === 'alignment');
-    return { g, cov, bad, p25 };
+    return { g, bad, p25 };
   })()`));
-  const covOk = f6d.cov.length > 0 && f6d.cov.every(([, c]) => f6d.g?.target.includes(` ${c}`));
-  ok('F6d: a safety node previews its real effect (T-DECEPT: detector, the coverage the detection reads; P25 0.5 defence levels)', f6d.g?.unit === 'detector' && f6d.g.amount === 1 && covOk && f6d.p25?.unit === 'defence levels' && f6d.p25.amount === 0.5 && !f6d.bad.length, JSON.stringify(f6d));
+  ok('F6d: a safety node previews its real effect (T-DECEPT: detector; P25 0.5 defence levels)', f6d.g?.unit === 'detector' && f6d.g.amount === 1 && f6d.p25?.unit === 'defence levels' && f6d.p25.amount === 0.5 && !f6d.bad.length, JSON.stringify(f6d));
 }
 
-// F6e: no response preview carries a unitless alignment line. (Targeted training and Disclose were deleted by SR-18,
-// f5b145e0; the responses on offer follow the believed cause, safety/responses.ts CAUSE_RESPONSES.)
-{
-  const f6e = JSON.parse(await get(`(() => {
-    const V = window.ai27v2Views.actionView;
-    const v = s.player.models.versions.find((x) => x.id === s.player.agents.capRoutine.versionId);
-    if (!v) return {};
-    const kinds = ['patchSignal', 'addMethod', 'rollback', 'restrictContext', 'addControl', 'addLockdown'];
-    const bad = kinds.filter((k) => { const p = V(s, 'safety.respond', { kind: k, versionId: v.id }); return [...p.gains, ...p.exposure].some((x) => x.currency === 'alignment' && !x.unit && x.amount !== 0); });
-    return { n: kinds.length, bad };
-  })()`));
-  ok('F6e: no response preview carries a unitless alignment line', f6e.n > 0 && !f6e.bad.length, JSON.stringify(f6e));
-}
 }
 
 if (want('speed4')) {
@@ -2569,7 +2547,6 @@ await page.evaluate(() => {
   const st = window.ai27v2;
   const s = st.state;
   s.setup.tutorial = false;
-  s.flags.paused = true;
   let inc = s.player.safety.incidents.find((i) => i.status === 'open');
   // FIN5b: the regenerated day-900 fixture may hold no open incident (the world drifts with every engine change); open
   // one on a live deployment so the incident limits have something to bind on.
@@ -2583,14 +2560,13 @@ await page.evaluate(() => {
   st.notify();
 });
 await closeModals();
-await page.evaluate(() => window.ai27v2.act('safety.investigate', { trait: 'SUCC', fte: 20 }));
 for (const l of LIMIT_DEFS.filter((x) => x.panel !== 'codex')) {
   if (limitSeen.has(l.id)) continue;
   if (l.id.startsWith('speed.')) { await hoverCollect('.topstrip2 [data-test=speed]'); continue; } // UB-5: research speed's limits sit in its L0 tooltip
   await nav(l.panel);
   if (l.tab) await tabTo(l.tab);
   if (l.panel === 'research' && l.tab === 'projects') { await page.click('[data-home=priorities] [data-card] .nm').catch(() => {}); await wait(80); } // UB-6: per-programme limits sit in the card drawer
-  if (l.panel === 'safety' && l.tab === 'cases') { await page.click('[data-test=earlier-show]', { timeout: 2000 }).catch(() => {}); await wait(80); for (const b of await page.$$('[data-test^="inc-list."]')) await b.click().catch(() => {}); await wait(80); } // UB-F: an incident's public timer sits in its group's dates list
+  if (l.panel === 'safety' && l.tab === 'incidents') { await page.click('[data-test=earlier-show]', { timeout: 2000 }).catch(() => {}); await wait(80); } // an incident's public timer sits on its card
   if (l.panel === 'research' && l.tab !== 'projects') {
     const ids = await page.$$eval('[data-panel=research] .dc-nd:not(.st-known):not(.st-soon)', (els) => els.map((e) => e.getAttribute('data-node')));
     for (const id of ids) {
@@ -2619,7 +2595,6 @@ ok(`R10 limits: every registry limit is shown where it binds (${LIMIT_DEFS.lengt
 ok('R10 codex: every limit listed under Limits', codexLimits.length === LIMIT_DEFS.length, `${codexLimits.length} of ${LIMIT_DEFS.length}`);
 const unknownLimits = [...limitSeen].filter((id) => !LIMIT_DEFS.some((l) => l.id === id));
 ok('R10 limits: every data-limit is in the registry', unknownLimits.length === 0, unknownLimits.join(', '));
-await page.evaluate(() => { window.ai27v2.state.flags.paused = false; window.ai27v2.notify(); });
 // Codex opens on the structure diagram; the simulated-world note is there.
 await page.click('[data-codex-cat="Structure"]');
 await wait(80);

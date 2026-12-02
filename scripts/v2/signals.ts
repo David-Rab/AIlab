@@ -11,15 +11,15 @@ import { REFERENCE_BASE, REFERENCE_POST, RL_BUDGET } from '../../src/data/v2/run
 import { defaultSetupV2, newGame } from '../../src/engine/v2/core/init';
 import { makeCtx } from '../../src/engine/v2/core/loop';
 import { planRun } from '../../src/engine/v2/models/runs';
-import { suiteExploitMap, suiteRlWeights, suiteS2 } from '../../src/engine/v2/models/suites';
+import { suiteExploitMap, suiteRlWeights } from '../../src/engine/v2/models/suites';
+import { suiteS2 } from '../../src/engine/v2/core/traitInputs';
 import { playerDraw } from '../../src/engine/v2/production/data';
-import {
-  aiDataShare, applyRunToTraits, basePrior, baseSignals, deploymentS8, distillSignals, distilledStart, hackRates, imitatedStart, OC_VIS, OMEGA_KIND, optimisationPressure, postSignals,
-  playerEnv, prefShare, RHO_REF, runOmega, sameBaseFamily, stepTraits, synTeachers, type Signals,
-} from '../../src/engine/v2/safety/traits';
+import { aiDataShare, applyRunToTraits, baseSignals, deploymentS8, distillSignals, distilledStart, imitatedStart, OMEGA_KIND, postSignals, playerEnv, runOmega, sameBaseFamily, synTeachers } from '../../src/engine/v2/safety/traits';
+import { basePrior, hackRates, OC_VIS, optimisationPressure, prefShare, RHO_REF, stepTraits, type Signals } from '../../src/engine/v2/core/traitGraph';
 import { TRAIT_START } from '../../src/data/v2/traits';
 import type { BaseDesign, GameStateV2, ModelVersion, OwnedDataAsset, PostDesign, TrainingRun, TraitVector } from '../../src/engine/v2/types';
 import { check, finish } from './lib';
+import { alignOf } from '../../src/engine/v2/safety/align';
 
 const near = (a: number, b: number, tol: number) => Math.abs(a - b) <= tol;
 /** Share of a draw's tokens that are rephrased (synthetic) text. */
@@ -49,14 +49,14 @@ const refBase = baseSignals(REFERENCE_BASE, bq(s0, REFERENCE_BASE));
 // start recipe (a few hundredths of an OOM off that anchor = 0.002 of S5), so V1's 0.28 holds within 0.005 (0.1 OOM of G).
 check(near(refBase.S5, 0.28, 0.005) && refBase.S6 === 0,
   "reference base at the start (B0's G, the start portfolio) has V1's S5 0.28 (0.2 + 0.1 × start tier 0.8) within 0.005; S6 0 (AF2: no narrow harmful fine-tune)", fmt(refBase, ['S5', 'S6']));
-const om = runOmega(s0, { kind: 'post', name: 'post', baseId: 'B0', flopNeeded: RL_BUDGET.standard * B0.flop });
-check(om.growth === OMEGA_KIND.post && om.safety === OMEGA_KIND.post && runOmega(s0, { kind: 'base', name: 'b', flopNeeded: 1 }).growth === 1
-  && runOmega(s0, { kind: 'distill', name: 'd', flopNeeded: 1 }).growth === 0.4, 'reference ω per run kind is V1\'s (base 1, post 0.6, distill 0.4)', `post ${om.growth}`);
+const om = runOmega(s0, { kind: 'post', baseId: 'B0', flopNeeded: RL_BUDGET.standard * B0.flop });
+check(om.growth === OMEGA_KIND.post && om.safety === OMEGA_KIND.post && runOmega(s0, { kind: 'base', flopNeeded: 1 }).growth === 1
+  && runOmega(s0, { kind: 'distill', flopNeeded: 1 }).growth === 0.4, 'reference ω per run kind is V1\'s (base 1, post 0.6, distill 0.4)', `post ${om.growth}`);
 
 // ---------- S2 and ω: more RL FLOP on the same suites ----------
 const rhos = [0.05, RHO_REF, 0.3, 0.6];
 const s2s = rhos.map((rho) => postSignals(s0, post(), undefined, { rho }).S2);
-const oms = rhos.map((rho) => runOmega(s0, { kind: 'post', name: 'post', baseId: 'B0', flopNeeded: rho * B0.flop }));
+const oms = rhos.map((rho) => runOmega(s0, { kind: 'post', baseId: 'B0', flopNeeded: rho * B0.flop }));
 check(s2s.every((x, i) => i === 0 || x > s2s[i - 1]), 'more RL FLOP on the same suites raises S2 (Gao: over-optimisation rises with log optimisation)',
   rhos.map((r, i) => `ρ ${r}: ${s2s[i].toFixed(3)}`).join(', '));
 check(near(optimisationPressure(RL_BUDGET.light), 0.5, 0.01) && near(optimisationPressure(RL_BUDGET.heavy), 1.3, 0.01),
@@ -119,9 +119,10 @@ function distillTo(sameFamily: boolean, withTeacher = true): TraitVector {
   const v0 = s.player.models.versions[0];
   const teacher: ModelVersion = JSON.parse(JSON.stringify(v0));
   teacher.id = 'VT';
-  teacher.uModes = [];
-  teacher.traitsTrue.PERSONA = 0.8;
-  teacher.traitsTrue.AF = 0.8;
+  s.player.safety.models.VT = JSON.parse(JSON.stringify(s.player.safety.models[v0.id]));
+  alignOf(s, teacher.id).blindSpots = [];
+  alignOf(s, teacher.id).traitsTrue.PERSONA = 0.8;
+  alignOf(s, teacher.id).traitsTrue.AF = 0.8;
   if (!sameFamily) {
     const other = { ...JSON.parse(JSON.stringify(s.player.models.bases[0])), id: 'BX', lineage: 'L-other' };
     s.player.models.bases.push(other);
@@ -130,10 +131,10 @@ function distillTo(sameFamily: boolean, withTeacher = true): TraitVector {
   s.player.models.versions.push(teacher);
   const student: ModelVersion = JSON.parse(JSON.stringify(v0));
   student.id = 'VS';
-  s.player.models.bases[0].uModes = [];
+  s.player.models.bases[0].blindSpots = [];
   const run = { id: 'RD', kind: 'distill', name: 'distill', startDay: 0, flopNeeded: 1, flopDone: 1, poolShare: 0.1, cashCost: 0, status: 'done', baseId: 'B0', ...(withTeacher ? { teacherVersionId: 'VT' } : {}) } as unknown as TrainingRun;
   applyRunToTraits(s, ctx, run, student);
-  return student.traitsTrue;
+  return alignOf(s, student.id).traitsTrue;
 }
 // Model v3 E19: a distilled student is a new network (no shared initialisation with the teacher or its base), so no
 // subliminal pull (Cloud et al. 2025: "we do not observe the effect when the teacher and student have different base
@@ -157,8 +158,9 @@ check(near(xSame.PERSONA, xCross.PERSONA, 2e-3) && near(xSame.AF, xCross.AF, 2e-
 {
   const sT = game();
   const vt: ModelVersion = { ...JSON.parse(JSON.stringify(sT.player.models.versions[0])), id: 'VT' };
-  vt.traitsTrue.PERSONA = 0.8;
-  vt.traitsTrue.AF = 0.8;
+  sT.player.safety.models.VT = JSON.parse(JSON.stringify(sT.player.safety.models.V0));
+  alignOf(sT, vt.id).traitsTrue.PERSONA = 0.8;
+  alignOf(sT, vt.id).traitsTrue.AF = 0.8;
   sT.player.models.versions.push(vt);
   vt.fpt = 1e-3 * Math.min(...sT.player.models.versions.map((v) => v.fpt)); // the cheapest model writes the rephrasings
   sT.player.research.dataFx = { synKappa: 38 }; // a synthetic-heavy stock: kappa 40
@@ -178,7 +180,7 @@ check(near(xSame.PERSONA, xCross.PERSONA, 2e-3) && near(xSame.AF, xCross.AF, 2e-
 // 2024), so E13 (√(SA·PROXY) → AF) and E27 (PERSONA → AF) do not fire in a pretraining run; a post run on the same
 // traits still grows AF along them.
 const xAF = { ...TRAIT_START, SA: 0.6, PROXY: 0.5, PERSONA: 0.5, AF: 0.05 };
-const envPre = { ...playerEnv(sF, xAF, refBase, OMEGA_KIND.base, undefined, 'L-probe', [], undefined, t0.G), pretrain: true };
+const envPre = { ...playerEnv(sF, xAF, refBase, OMEGA_KIND.base, undefined, 'L-probe', undefined, t0.G), pretrain: true };
 const afPre = stepTraits(xAF, envPre).AF;
 const afPreOn = stepTraits(xAF, { ...envPre, pretrain: false }).AF;
 check(near(afPre, xAF.AF, 1e-12) && afPreOn > xAF.AF + 0.05,
@@ -194,7 +196,11 @@ check(bbTrain.S7 > ref.S7 && postSignals(s0, post({ rlFocus: ['mlResearch'] })).
   `ref ${ref.S7.toFixed(3)}, vs a BB detector ${bbTrain.S7.toFixed(3)}, ML focus ${postSignals(s0, post({ rlFocus: ['mlResearch'] })).S7.toFixed(3)}`);
 // E17: S7 split. S7 (capability RL, eval-like data) feeds only eval awareness (E11, Schoen); S9 (oversight-conditional
 // reward) feeds only alignment faking (E14, MATS/GDM) and is 0 unless the run trains against a behavioural detector.
-const bb2 = postSignals(s0, post({ methods: ['against:T-PROP', 'against:T-MO'] }));
+// Training against reads owned instruments (R5a): T-MO is no longer one (dropped, R1), so a second behavioural detector is
+// given to a clone of the start state (a copy of the owned T-PROP item under another behavioural instrument's id).
+const sTwo = game();
+sTwo.player.safety.items['T-HONEY'] = { ...sTwo.player.safety.items['T-PROP'], id: 'T-HONEY' };
+const bb2 = postSignals(sTwo, post({ methods: ['against:T-PROP', 'against:T-HONEY'] }));
 const heavyS9 = postSignals(s0, post({ rlBudget: 'heavy', rlFocus: ['mlResearch'] })).S9;
 const into = (sig: string) => EDGES.filter((e) => (e.from as string[]).includes(sig)).map((e) => `${e.id}→${e.to}`);
 check(ref.S9 === 0 && heavyS9 === 0 && near(bbTrain.S9, 0.3, 1e-9) && near(bb2.S9, 0.6, 1e-9) && cotTrain.S9 === 0

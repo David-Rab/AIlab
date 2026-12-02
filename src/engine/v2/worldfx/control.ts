@@ -7,7 +7,8 @@
 import { SECTORS } from '../../../data/v2/sectors';
 import { DOMAIN_IDS } from '../../../data/v2/calibration';
 import { internalVersion } from '../models/labs';
-import { domainScaleG, gOfLevel, levelGate, levelOfG, v2LevelGate } from '../models/capability';
+import { domainScaleG, levelGate, v2LevelGate } from '../models/capability';
+import { gOfLevel, levelOfG } from '../core/capScale';
 import type { ControlDomainId, ControlState, GameStateV2, LabId, SectorId, SystemCtx } from '../types';
 import { paidDeployments, productGVec, type WorldMix } from './mix';
 import { clamp01, techRamp } from './util';

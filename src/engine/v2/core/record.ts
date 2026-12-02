@@ -1,9 +1,10 @@
 // record (160, weekly): series samples and cause-ledger trim (V2-SPEC §2.2, §2.5 budgets). Owner: WS1.
-import { TECHNIQUE_BY_ID } from '../../../data/v2/techniques';
+import { itemView } from '../../../data/v2/safetyItems';
 import { bestG, bestLg, publicG, internalVersion, measuredLOf, otherLabs } from '../models/labs';
-import { misalignment, misalignmentEstimate } from '../safety/traits';
+import { misalignmentEstimate } from '../safety/traits';
+import { misalignment } from './traitGraph';
 import { sightLimitPoint, trueSightLimit } from '../safety/sightLimit';
-import { METHOD_BY_ID } from '../safety/methods';
+import { instruments } from '../safety/instruments';
 import { automationShare } from '../worldfx/readouts';
 import { isProduct } from '../worldfx/marketView';
 import { runwayOf } from '../finance/runway';
@@ -12,6 +13,7 @@ import { knownLeads } from '../actors/intel';
 import { recordCause, trimCauses } from './causes';
 import { aiStaffSpeedPart, labSpeedRel } from '../production/production';
 import type { EngineSystem, GameStateV2, SeriesV2 } from '../types';
+import { alignOfMaybe } from '../safety/align';
 
 export function emptySeries(labIds: string[]): SeriesV2 {
   return {
@@ -69,8 +71,8 @@ export function sampleSeries(s: GameStateV2) {
   (S.aiWork ??= []).push(r4(automationShare(s, 'US')));
   (S.aiIncome ??= []).push(r4(s.world.aiIncomeShare));
   (S.robots ??= []).push(Math.round(s.world.robots.prodPerYear / 12));
-  S.misTrue.push(r3(v ? misalignment(v.traitsTrue, v.uModes) : 0));
-  S.misEst.push(r3(v ? misalignmentEstimate(v) : 0));
+  S.misTrue.push(r3(v ? misalignment(s.player.safety.models[v.id].traitsTrue) : 0));
+  S.misEst.push(r3(v ? misalignmentEstimate(s.player.safety.models[v.id]) : 0));
 }
 
 /**
@@ -81,13 +83,13 @@ export function sampleSeries(s: GameStateV2) {
  */
 function noteUnderstandingMove(s: GameStateV2, U: number, prevU: number | undefined) {
   const v = internalVersion(s);
-  const tools = Object.values(s.player.safety.techniques).filter((t) => t.unlocked && t.active);
+  const tools = instruments(s);
   const now = {
     model: v?.id ?? '',
     L: measuredLOf(s, v).L,
     tools: tools.map((t) => t.id).sort().join(','),
-    ea: Math.round((v?.beliefs.EA?.est ?? 0) * 100) / 100,
-    val: Object.values(s.player.safety.techniques).filter((t) => t.measured?.on === v?.id && !METHOD_BY_ID[t.id]).length, // RF-S14: instruments only
+    ea: Math.round((alignOfMaybe(s, v?.id)?.beliefs.EA?.est ?? 0) * 100) / 100,
+    val: tools.filter((t) => t.measured?.on === v?.id).length,
   };
   const prev = s.flags['ws2.uDrivers'];
   s.flags['ws2.uDrivers'] = JSON.stringify(now);
@@ -101,7 +103,7 @@ function noteUnderstandingMove(s: GameStateV2, U: number, prevU: number | undefi
     const b = new Set(now.tools.split(',').filter(Boolean));
     const added = [...b].filter((x) => !a.has(x));
     const lost = [...a].filter((x) => !b.has(x));
-    const nm = (id: string) => TECHNIQUE_BY_ID[id]?.name ?? id;
+    const nm = (id: string) => itemView(id)?.name ?? id;
     if (added.length) why.push(['new tool', `new tool ${added.map(nm).join(', ')}`]);
     if (lost.length) why.push(['tool off', `tool off ${lost.map(nm).join(', ')}`]);
   }

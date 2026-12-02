@@ -1,20 +1,19 @@
 // Safety research agendas AG01–AG18 (V2-SPEC §3.5.2, research/14 §1.2). Owner: WS2.
 // Every numeric parameter is a research/14 [D] value (R14 states there is no expert survey of per-agenda credences);
 // Compute ranges are R14's "serious programme at one frontier lab" column, `computeRef` is their midpoint.
-import type { AgendaId, Column, SafetyLatents, ToolFamily, TraitId } from '../../engine/v2/types';
+import type { AgendaId, Column, ToolFamily, TraitId, ProgrammeId } from '../../engine/v2/types';
 import { PHI_FLOP_PER_H100E_DAY } from './calibration';
 import { C_UNIT_FLOP_PER_DAY } from './workTypes';
 
 export type AgendaFamily = ToolFamily | 'fix' | 'contain' | 'meta' | 'BB+';
+/** Correlation groups of tools (R14 §1.6B). */
+export type ToolAssumption = 'legibility' | 'cotLoadBearing' | 'verificationAdvantage' | 'benignGeneralization' | 'formalizability';
 
 export interface AgendaDef {
   id: AgendaId;
   name: string;
   /** Beta(a, b) prior on efficacy e. */
   prior: [number, number];
-  /** Latent loadings: e = clamp(Beta + Σ load·λ, 0, 1). Magnitudes [D] (M2: spread × 0.75 for S1): ++ .15, + .09,
-   *  weak .045, λ6 adversary −.09. */
-  loadings: Partial<Record<keyof SafetyLatents, number>>;
   /** Months to the first expected result at serious staffing (R8: the effort of every project on the line). */
   T1: number;
   /** Capability robustness (model v3 E6): strength halves when the overseen model is oHalf OOM of effective compute above
@@ -36,8 +35,9 @@ export interface AgendaDef {
    *  computeRef × the leader lab's day-0 compute (1e6 H100e) × PHI ÷ C_UNIT = computeRef × 96.8 (the pre-RD-R02a reference
    *  compute, restated in the shared unit). At this compute a line's c = 1. */
   computeNeed: number;
-  /** Latent the agenda's tools mainly rest on: tools sharing it are correlated evidence (§3.5.6, R14 §1.6B). */
-  mainLatent: keyof SafetyLatents | 'none';
+  /** The assumption the agenda's tools mainly rest on (named after R14's world latents, no longer drawn, DL3): tools sharing
+   *  it are correlated evidence (§3.5.6, R14 §1.6B; safety/detection.ts groupKeyOf). */
+  mainLatent: ToolAssumption | 'none';
   /** Tree column of the line's follow-up project (the column most of its nodes sit in). */
   column: Column;
 }
@@ -47,25 +47,25 @@ const mid = (r: [number, number]) => (r[0] + r[1]) / 2;
 
 type Row = Omit<AgendaDef, 'computeRef' | 'computeNeed' | 'column'>;
 const ROWS: Row[] = [
-  { id: 'AG01', name: 'Ambitious mech interp', prior: [1.5, 4], loadings: { legibility: 0.09 }, T1: 9, oHalf: 13.788, k: 0.5, G: 0.5, auto: 0.6, family: 'WB', coverage: ['SCHEME', 'AF', 'SUCC'], computeRange: [0.03, 0.08], mainLatent: 'legibility' },
-  { id: 'AG02', name: 'Applied interp', prior: [3, 3], loadings: { legibility: 0.09 }, T1: 4, oHalf: 10.018, k: 0.7, G: 0.8, auto: 0.9, family: 'WB', coverage: ['EA', 'TGAME', 'AF', 'SCHEME'], computeRange: [0.01, 0.03], mainLatent: 'legibility' },
-  { id: 'AG03', name: 'RepE / steering', prior: [2.5, 3], loadings: { legibility: 0.09 }, T1: 4, oHalf: 10.018, k: 0.7, G: 0.6, auto: 0.9, family: 'WB', coverage: ['SYC', 'PERSONA', 'EA'], computeRange: [0.005, 0.01], mainLatent: 'legibility' },
-  { id: 'AG04', name: 'Heuristic args / ELK', prior: [1, 6], loadings: { legibility: 0.045, formalizability: 0.15 }, T1: 24, oHalf: INF, k: 0, G: 0.1, auto: 0.5, family: 'OR', coverage: ['SCHEME', 'AF'], computeRange: [0.001, 0.003], mainLatent: 'formalizability' },
-  { id: 'AG05', name: 'Scalable oversight', prior: [2, 4], loadings: { cotLoadBearing: 0.09, verificationAdvantage: 0.15, schemingDefault: -0.09 }, T1: 9, oHalf: 10.018, k: 1, G: 0.3, auto: 0.6, family: 'BB+', coverage: ['SYC', 'RH', 'CONCEAL', 'PROXY'], computeRange: [0.03, 0.1], mainLatent: 'verificationAdvantage' },
-  { id: 'AG06', name: 'Weak-to-strong', prior: [2, 4], loadings: { verificationAdvantage: 0.09, benignGeneralization: 0.09, schemingDefault: -0.09 }, T1: 6, oHalf: 4.218, k: 1, G: 0.2, auto: 0.8, family: 'fix', coverage: ['SYC', 'PROXY'], computeRange: [0.01, 0.03], mainLatent: 'verificationAdvantage' },
-  { id: 'AG07', name: 'AI control', prior: [4, 2.5], loadings: { cotLoadBearing: 0.09 }, T1: 3, oHalf: 4.678, k: 2, G: 0.2, auto: 1.0, family: 'contain', coverage: ['SCHEME', 'POWER', 'COLLUDE'], computeRange: [0.01, 0.05], mainLatent: 'cotLoadBearing' },
-  { id: 'AG08', name: 'Model organisms & evals', prior: [4, 2], loadings: { verificationAdvantage: 0.09, schemingDefault: -0.09 }, T1: 3, oHalf: 4.218, k: 1, G: 0.5, auto: 1.0, family: 'BB', coverage: ['RH', 'EA', 'AF', 'SCHEME', 'SAND', 'POWER'], computeRange: [0.01, 0.03], mainLatent: 'verificationAdvantage' },
-  { id: 'AG09', name: 'CoT monitorability', prior: [3.5, 2.5], loadings: { cotLoadBearing: 0.15 }, T1: 3, oHalf: 10.018, k: 1, G: 0.9, auto: 0.9, family: 'COT', coverage: ['RH', 'CONCEAL', 'AF', 'SAND', 'SCHEME'], computeRange: [0.004, 0.006], mainLatent: 'cotLoadBearing' },
-  { id: 'AG10', name: 'Guaranteed-safe AI', prior: [1, 5], loadings: { formalizability: 0.15 }, T1: 18, oHalf: INF, k: 0, G: 0, auto: 0.8, family: 'OR', coverage: [], computeRange: [0.008, 0.012], mainLatent: 'formalizability' },
-  { id: 'AG11', name: 'Scientist AI guardrail', prior: [1.5, 5], loadings: { formalizability: 0.09 }, T1: 18, oHalf: 10.018, k: 0.5, G: 0.2, auto: 0.6, family: 'OR', coverage: ['POWER'], computeRange: [0.02, 0.05], mainLatent: 'formalizability' },
-  { id: 'AG12', name: 'Agent foundations', prior: [1, 8], loadings: {}, T1: 36, oHalf: INF, k: 0, G: 0, auto: 0.2, family: 'fix', coverage: ['CORRIG'], computeRange: [0, 0.002], mainLatent: 'none' },
-  { id: 'AG13', name: 'Dev interp / SLT', prior: [1.5, 5], loadings: { legibility: 0.09, benignGeneralization: 0.09 }, T1: 12, oHalf: 10.018, k: 0.5, G: 0.3, auto: 0.6, family: 'WB', coverage: ['TGAME', 'AF'], computeRange: [0.005, 0.01], mainLatent: 'legibility' },
-  { id: 'AG14', name: 'Cooperative AI', prior: [2, 4], loadings: {}, T1: 9, oHalf: 10.018, k: 1, G: 0.4, auto: 0.7, family: 'BB', coverage: ['COLLUDE', 'SUCC'], computeRange: [0.004, 0.006], mainLatent: 'none' },
-  { id: 'AG15', name: 'Unlearning & curation', prior: [3, 3], loadings: { benignGeneralization: 0.09 }, T1: 6, oHalf: 10.018, k: 0.7, G: 0.2, auto: 0.9, family: 'fix', coverage: [], computeRange: [0.01, 0.03], mainLatent: 'benignGeneralization' },
-  { id: 'AG16', name: 'Adversarial robustness', prior: [3, 3], loadings: {}, T1: 3, oHalf: 10.018, k: 1, G: 0, auto: 1.0, family: 'fix', coverage: [], computeRange: [0.02, 0.05], mainLatent: 'none' },
+  { id: 'AG01', name: 'Ambitious mech interp', prior: [1.5, 4], T1: 9, oHalf: 13.788, k: 0.5, G: 0.5, auto: 0.6, family: 'WB', coverage: ['SCHEME', 'AF', 'SUCC'], computeRange: [0.03, 0.08], mainLatent: 'legibility' },
+  { id: 'AG02', name: 'Applied interp', prior: [3, 3], T1: 4, oHalf: 10.018, k: 0.7, G: 0.8, auto: 0.9, family: 'WB', coverage: ['EA', 'TGAME', 'AF', 'SCHEME'], computeRange: [0.01, 0.03], mainLatent: 'legibility' },
+  { id: 'AG03', name: 'RepE / steering', prior: [2.5, 3], T1: 4, oHalf: 10.018, k: 0.7, G: 0.6, auto: 0.9, family: 'WB', coverage: ['SYC', 'PERSONA', 'EA'], computeRange: [0.005, 0.01], mainLatent: 'legibility' },
+  { id: 'AG04', name: 'Heuristic args / ELK', prior: [1, 6], T1: 24, oHalf: INF, k: 0, G: 0.1, auto: 0.5, family: 'OR', coverage: ['SCHEME', 'AF'], computeRange: [0.001, 0.003], mainLatent: 'formalizability' },
+  { id: 'AG05', name: 'Scalable oversight', prior: [2, 4], T1: 9, oHalf: 10.018, k: 1, G: 0.3, auto: 0.6, family: 'BB+', coverage: ['SYC', 'RH', 'CONCEAL', 'PROXY'], computeRange: [0.03, 0.1], mainLatent: 'verificationAdvantage' },
+  { id: 'AG06', name: 'Weak-to-strong', prior: [2, 4], T1: 6, oHalf: 4.218, k: 1, G: 0.2, auto: 0.8, family: 'fix', coverage: ['SYC', 'PROXY'], computeRange: [0.01, 0.03], mainLatent: 'verificationAdvantage' },
+  { id: 'AG07', name: 'AI control', prior: [4, 2.5], T1: 3, oHalf: 4.678, k: 2, G: 0.2, auto: 1.0, family: 'contain', coverage: ['SCHEME', 'POWER', 'COLLUDE'], computeRange: [0.01, 0.05], mainLatent: 'cotLoadBearing' },
+  { id: 'AG08', name: 'Model organisms & evals', prior: [4, 2], T1: 3, oHalf: 4.218, k: 1, G: 0.5, auto: 1.0, family: 'BB', coverage: ['RH', 'EA', 'AF', 'SCHEME', 'SAND', 'POWER'], computeRange: [0.01, 0.03], mainLatent: 'verificationAdvantage' },
+  { id: 'AG09', name: 'CoT monitorability', prior: [3.5, 2.5], T1: 3, oHalf: 10.018, k: 1, G: 0.9, auto: 0.9, family: 'COT', coverage: ['RH', 'CONCEAL', 'AF', 'SAND', 'SCHEME'], computeRange: [0.004, 0.006], mainLatent: 'cotLoadBearing' },
+  { id: 'AG10', name: 'Guaranteed-safe AI', prior: [1, 5], T1: 18, oHalf: INF, k: 0, G: 0, auto: 0.8, family: 'OR', coverage: [], computeRange: [0.008, 0.012], mainLatent: 'formalizability' },
+  { id: 'AG11', name: 'Scientist AI guardrail', prior: [1.5, 5], T1: 18, oHalf: 10.018, k: 0.5, G: 0.2, auto: 0.6, family: 'OR', coverage: ['POWER'], computeRange: [0.02, 0.05], mainLatent: 'formalizability' },
+  { id: 'AG12', name: 'Agent foundations', prior: [1, 8], T1: 36, oHalf: INF, k: 0, G: 0, auto: 0.2, family: 'fix', coverage: ['CORRIG'], computeRange: [0, 0.002], mainLatent: 'none' },
+  { id: 'AG13', name: 'Dev interp / SLT', prior: [1.5, 5], T1: 12, oHalf: 10.018, k: 0.5, G: 0.3, auto: 0.6, family: 'WB', coverage: ['TGAME', 'AF'], computeRange: [0.005, 0.01], mainLatent: 'legibility' },
+  { id: 'AG14', name: 'Cooperative AI', prior: [2, 4], T1: 9, oHalf: 10.018, k: 1, G: 0.4, auto: 0.7, family: 'BB', coverage: ['COLLUDE', 'SUCC'], computeRange: [0.004, 0.006], mainLatent: 'none' },
+  { id: 'AG15', name: 'Unlearning & curation', prior: [3, 3], T1: 6, oHalf: 10.018, k: 0.7, G: 0.2, auto: 0.9, family: 'fix', coverage: [], computeRange: [0.01, 0.03], mainLatent: 'benignGeneralization' },
+  { id: 'AG16', name: 'Adversarial robustness', prior: [3, 3], T1: 3, oHalf: 10.018, k: 1, G: 0, auto: 1.0, family: 'fix', coverage: [], computeRange: [0.02, 0.05], mainLatent: 'none' },
   // AG17 "5-15 FTE plus lots of compute (OpenAI pledged 20%)": compute ref [D] 5-15%.
-  { id: 'AG17', name: 'Automated alignment research', prior: [3, 3], loadings: { verificationAdvantage: 0.15, schemingDefault: -0.09 }, T1: 3, oHalf: 10.018, k: 1, G: 0, auto: 1.0, family: 'meta', coverage: [], computeRange: [0.05, 0.15], mainLatent: 'verificationAdvantage' },
-  { id: 'AG18', name: 'Training-signal design', prior: [3.5, 3], loadings: { benignGeneralization: 0.15 }, T1: 3, oHalf: 4.218, k: 1, G: 0.5, auto: 1.0, family: 'fix', coverage: ['SYC', 'RH', 'PERSONA', 'CONCEAL', 'SCHEME'], computeRange: [0.02, 0.1], mainLatent: 'benignGeneralization' },
+  { id: 'AG17', name: 'Automated alignment research', prior: [3, 3], T1: 3, oHalf: 10.018, k: 1, G: 0, auto: 1.0, family: 'meta', coverage: [], computeRange: [0.05, 0.15], mainLatent: 'verificationAdvantage' },
+  { id: 'AG18', name: 'Training-signal design', prior: [3.5, 3], T1: 3, oHalf: 4.218, k: 1, G: 0.5, auto: 1.0, family: 'fix', coverage: ['SYC', 'RH', 'PERSONA', 'CONCEAL', 'SCHEME'], computeRange: [0.02, 0.1], mainLatent: 'benignGeneralization' },
 ];
 
 /** Column of each line's follow-up project (TECH-TREE §2.4–2.6: where its nodes sit). */
@@ -107,8 +107,8 @@ export const SERIOUS_CAP = 4;
 export const SAF_STAGES = { idea: 0.2, small: 0.35, val: 0.45 } as const;
 /** RD-R02a: a serious programme's line experiments ask this many experiment-labour units (RE_LABOUR_UNIT research-engineer
  *  team-equivalents each, the capability unit): 0.25 = 50 heads (the pre-RD-R02a SAF_RE_UNIT) [D, calibration];
- *  a project asks in proportion to its science staffing (× capacity ÷ SERIOUS_CAP, at most LINE_MULT_MAX). A staffing
- *  need, as capability's RE_FULL_PROJECT, not a unit. */
+ *  every project in its tests asks this much (R4: not scaled by its science staffing: its scientists leave during the tests).
+ *  A staffing need, as capability's RE_FULL_PROJECT, not a unit. */
 export const SAF_RE_ASK = 0.25;
 
 /** Cap on the line multiplier (capacity ÷ SERIOUS_CAP) where the pre-R8 code read funding (AG18 healing): the old Major
@@ -135,7 +135,7 @@ export const VAL_COMPUTE_FRAC = 0.25;
 export const VAL_N = 20;
 /** SR-24b organism realism (OD-7 (a)): recall on planted model organisms overstates recall on the real model's natural
  *  traits: real recall = planted recall × r, r a hidden per-world draw from U[lo, hi] (HiddenWorld.organismRealism); the
- *  lab knows only the range [D: proxy, research/RD-SR24-safety-params.md §1b R3, R4: low end AuditBench arXiv 2602.22755
+ *  lab knows the range (its prior r̂, learned from there: safety/realism.ts) [D: proxy, research/RD-SR24-safety-params.md §1b R3, R4: low end AuditBench arXiv 2602.22755
  *  §4 Fig. 4 (TD+KTO 22.2% ÷ SDF+SFT 51.3% = 0.43); high end Goldowsky-Dill et al. 2025 arXiv 2502.03407 (AUROC
  *  0.96–0.999 from simple to realistic prompted deception); R2: no measured organism → natural ratio exists (Smith,
  *  Chughtai, Nanda 2025 arXiv 2511.22662)]. CAL-S: kept as the proxy; abstracts re-checked (AuditBench: demonstration-
@@ -171,8 +171,6 @@ export const METHOD_TESTED_OOM: Record<string, { oom: number; src: string }> = {
 export const METHOD_SCALE = { lo: 0, hi: 2, k: 2 } as const;
 /** The lab's belief about q: the range's midpoint (a uniform belief over [lo, hi]). */
 export const METHOD_SCALE_BELIEVED = (METHOD_SCALE.lo + METHOD_SCALE.hi) / 2;
-/** The lab's belief about r: the stated range's midpoint (a uniform belief over [lo, hi]). */
-export const ORGANISM_REALISM_BELIEVED = (ORGANISM_REALISM.lo + ORGANISM_REALISM.hi) / 2;
 /** SR-09: believed reliability away from the measured model is extrapolated: its 90% range widens by VAL_WIDEN_PER_OOM
  *  per OOM of capability gap; never measured (start tools, unlocked tools before a job): VAL_UNMEASURED_HALF on top [D]. */
 export const VAL_WIDEN_PER_OOM = 0.06;
@@ -180,7 +178,7 @@ export const VAL_UNMEASURED_HALF = 0.15;
 
 /** AG09 under latent reasoning (R14 §1.2: "250 / 1 legible → 5 / 2 neuralese"; v2 M½ 5 = the SC level; RD-U03: OOM literal, the value the removed reference-path conversion gave). */
 export const AG09_LATENT = { oHalf: 2.492, k: 2 };
-/** Tool verifiability for investigation corruption (§3.5.8). */
+/** How well a spot-check of AI-done safety work re-checks each instrument family (§3.5.8; safety/stop.ts spot-checks). */
 export const VERIFIABILITY: Record<ToolFamily, number> = { WB: 0.7, OR: 0.9, BB: 0.5, COT: 0.6 };
 
 /** SR-10 (SAFETY-REDESIGN §4.3 channels 1–2): instrument trust. A reading of a trait disagrees with the latest reading
@@ -195,3 +193,58 @@ export const DISAGREE_Z = 1.64;
 export const TRUST_MAX = 1.5;
 export const TRUST_EVIDENCE_CAP = 20;
 export const DISAGREE_CAP = 40;
+
+/** Deep looks (SPEC-LEVERS §4.1–4.2; safety/deepLooks.ts). `work`: engineer-days per unit of depth (d = engineer-days
+ *  done ÷ 30) [stand-in, proxy: research/RD-SR24-safety-params.md C1, C3: an audit is 0.2–30 person-days (Marks et al.
+ *  2025: 1.5–70+ researcher-hours; Taylor et al. 2025: blue budget ≈ 240 person-hours); 30 = the top of the range,
+ *  research/CAL-safety-sources.md §2, proxy, low]. Each open look asks `engineers` safety engineers and `compute` of the
+ *  safety research line [D: the old case's defaults], served in the needs order; it ends when its work is done or
+ *  `maxDays` after it first got engineers [D]. A look whose depth reached less than `minDepth` reads nothing [D]. */
+export const DEEP_LOOK = { work: 30, engineers: 15, compute: 0.05, maxDays: 120, minDepth: 0.05 } as const;
+/** SPEC-LEVERS §4.1: the depth each trigger asks (the framework rules' own: data/v2/framework.ts FRAMEWORK_LOOK) [D]. */
+export const LOOK_DEPTH = { now: 1, foothold: 2, incident: 1, surprise: 1, disagreement: 1, heavy: 1 } as const;
+/** SPEC-LEVERS §4.1: an incident of at least this severity is serious [D]; one whose act the belief view expected less
+ *  than `surprisePerYear` times a year at its site is surprising (D4 L-1) [D]. */
+export const LOOK_INCIDENT = { serious: 3, surprisePerYear: 0.5 } as const;
+/** SPEC-LEVERS §4.2: a tampered look's readings on the saboteur's traits are biased down by β standard errors (D1 §2.7's
+ *  β, R6's rigged shift) [D]. */
+export const LOOK_TAMPER_BETA = 2;
+
+// ───────────────────── programmes (safety rework, SPEC-RESEARCH §2.13; additive until the agenda fields go) ─────────────────────
+/** A programme: an agenda as the research machine sees it. The efficacy prior becomes `odds = a/(a+b)` (the chance a
+ *  direction works, §2.2); mainLatent, oHalf / k / G / family / coverage move to the items' data
+ *  (data/v2/safetyItems.ts). */
+export interface ProgrammeDef {
+  id: ProgrammeId;
+  name: string;
+  odds: number;
+  T1: number;
+  computeNeed: number;
+  auto: number;
+  /** The line law of the programme's version projects (§2.4): prior mean per idea of a version = r·log₁₀((M + q)/M) in logit
+   *  units, M = n0 + the programme's pool (research input so far). n0 is stored per programme (derived from r and the first
+   *  version's mean, as models/research.ts freshN0 derives a capability line's). */
+  r: number;
+  n0: number;
+  column: Column;
+  /** Shown when the programme gives up a project (the give-up texts of F15, F33, F36). */
+  giveUpText?: string;
+}
+/** [D stand-in, a known gap: no source or fit gives a safety line's returns r_p or its first version's gain. Capability lines
+ *  take r from the world's returns preset (rShare × r) and the first idea's mean from the lines' fitted start rates (Ho et
+ *  al.; LINE_FIT, LINE_START_INPUT); nothing measures how much a second version of a probe or a monitor improves on the
+ *  first. One value for every programme, stored per programme (`r`, `n0`) so the calibration session can set them one by
+ *  one.] In logit units: r, and the first version's expected gain per idea at one idea's research input. */
+const LINE_R_STANDIN = 0.25;
+const FIRST_VERSION_MU = 0.15;
+/** A fresh pool's n₀ from the first idea's mean μ₁ = r·log₁₀(1 + 1/n₀) (models/research.ts freshN0). */
+const startPool = (r: number, mu1: number) => 1 / (Math.pow(10, mu1 / r) - 1);
+const GIVE_UP: Partial<Record<ProgrammeId, string>> = {
+  AG04: 'Explanations cannot be found efficiently (Matolcsi 2025, "Obstacles in ARC\'s agenda")',
+  AG10: 'World-model specifications are intractable for open-ended agents (ARIA pivot: TA2 dropped)',
+  AG12: 'Corrigibility is anti-natural to planning (Soares 2015; MIRI 2024)',
+};
+export const PROGRAMMES: ProgrammeDef[] = AGENDAS.map((a) => ({
+  id: a.id, name: a.name, odds: a.prior[0] / (a.prior[0] + a.prior[1]), T1: a.T1, computeNeed: a.computeNeed, auto: a.auto,
+  r: LINE_R_STANDIN, n0: startPool(LINE_R_STANDIN, FIRST_VERSION_MU), column: a.column, ...(GIVE_UP[a.id] ? { giveUpText: GIVE_UP[a.id] } : {}),
+}));

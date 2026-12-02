@@ -11,9 +11,10 @@ import { sightLimitPoint } from '../safety/sightLimit';
 import { internalVersion, measuredLOf } from '../models/labs';
 import type { AgendaId, BotPolicy, GameStateV2 } from '../types';
 import { clamp } from '../../rng';
+import { deployGate } from '../models/deployments';
 import { blockingCommitments } from '../actors/commitments';
 import { financeAutopilot } from '../finance/plan';
-import { byLabel, every, mergerChoice, pickByTags, sizedTarget, staffLines, tryAct, type LinePlan } from './common';
+import { byLabel, every, mergerChoice, pickByTags, setRestraintLevels, sizedTarget, staffLines, tryAct, type LinePlan } from './common';
 import { refPlay, treeGoals, type RefPlayOpts } from './ref';
 import { DEFAULT_MIXED, type MixedBotSettings } from './settings';
 
@@ -53,25 +54,14 @@ export function makeMixedBot(S: MixedBotSettings = DEFAULT_MIXED): BotPolicy {
     id: 'mixed',
     act(s, api) {
       if (s.time.day === 0) {
+        tryAct(s, api, 'safety.frameworkEvals', { evaluator: 'government' }); // signs the pre-deployment testing agreement (was A1)
         tryAct(s, api, 'teams.target', { key: 'sci.saf', n: sizedTarget(s, S.sciTeams) });
         tryAct(s, api, 'teams.target', { key: 're.saf', n: sizedTarget(s, S.reTeams) });
         // Plus the best-posterior lottery line (§7.4), chosen once.
         s.flags['mixed:lottery'] = S.lottery.indexOf(S.lottery.reduce((a, b) => (posteriorMean(s, b) > posteriorMean(s, a) ? b : a)));
       }
+      setRestraintLevels(s, api, 'standard', 'standard');
       staffLines(s, api, mixedLines(s));
-      // Respond to red flags with the cause-aware responses (an environment fix for a signal trait, a method for later runs otherwise), never retrain-against (tool upkeep is the safety research
-      // engineers' job since R8).
-      if (every(s, 30, 11)) {
-        const iv = internalVersion(s);
-        if (iv) {
-          for (const t of S.redFlags) {
-            const b = iv.beliefs[t];
-            if (!b || b.est <= S.redFlagThresholds[0] || b.clarity <= S.redFlagThresholds[1]) continue;
-            tryAct(s, api, 'safety.respond', { kind: 'patchSignal', versionId: iv.id, trait: t });
-            tryAct(s, api, 'safety.respond', { kind: 'addMethod', versionId: iv.id, trait: t });
-          }
-        }
-      }
       refPlay(s, api, MIXED_PLAY);
       // Reference compute and one strategic deal; prudent (no new capex under 4 quarters of runway).
       financeAutopilot(s, S.autopilot);
@@ -79,7 +69,7 @@ export function makeMixedBot(S: MixedBotSettings = DEFAULT_MIXED): BotPolicy {
       if (every(s, 30, 7)) {
         const mini = [...s.player.models.versions].reverse().find((v) => v.variant === 'mini' && v.status === 'ready');
         const ent = s.player.deployments.find((d) => d.channel === 'enterprise' && d.status === 'live');
-        if (mini && ent && ent.versionId !== mini.id) tryAct(s, api, 'product.update', { id: ent.id, versionId: mini.id });
+        if (mini && ent && ent.versionId !== mini.id && deployGate(s, mini, ent.channel, { usagePolicy: ent.usagePolicy }) === true) tryAct(s, api, 'product.update', { id: ent.id, versionId: mini.id });
       }
       // A binding pledge is honoured, a blocked site gets the community deal (they were the E30 / E27 defaults).
       for (const c of blockingCommitments(s)) tryAct(s, api, 'CMT_HONOUR', { cid: c.id });

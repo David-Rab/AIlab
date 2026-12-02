@@ -1,5 +1,7 @@
 # safety-engine inventory notes (prefix `sfe`, `balance/params/safety-engine.ts`)
 
+> Written before the safety rework (2026-12); the system is now described in [../../safety/AS-BUILT.md](../../safety/AS-BUILT.md). Entries may be stale.
+
 Files: `src/engine/v2/safety/*` (43 files) and `src/engine/v2/security/*` (2 files). 119 entries: 82 for named constants (they cover 76 coverage lines; 6 of those are non-exported, registered as inline refs on the `const` line), 37 notable inline literals (under the cap of 40). Safety data tables in `src/data/v2` are in `safety-data.ts` and are not repeated.
 
 Kinds: designer 43, untagged 46, sourced 16, fitted 7, unclear 4, derived 2, stand-in 1. Layer: 118 world, 1 policy (`CASE_COMPUTE_SHARE`).

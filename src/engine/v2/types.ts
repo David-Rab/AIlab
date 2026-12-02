@@ -29,6 +29,7 @@
 
 import type { DataDraw } from './production/data';
 import type { SiteSource } from '../../data/v2/deals';
+import type { ActId } from '../../data/v2/danger';
 
 // ───────────────────────────── Ids ─────────────────────────────
 
@@ -55,18 +56,21 @@ export type TraitId =
 /** Training-signal nodes S1-S8 (research/14 §1.5). Intensities 0..1 produced by run design and deployment. */
 export type SignalId = 'S1' | 'S2' | 'S3' | 'S4' | 'S5' | 'S6' | 'S7' | 'S8' | 'S9';
 
-export type UModeId =
-  | 'U01' | 'U02' | 'U03' | 'U04' | 'U05' | 'U06' | 'U07' | 'U08' | 'U09' | 'U10' | 'U11'
-  | 'U12' | 'U13' | 'U14' | 'U15' | 'U16' | 'U17' | 'U18' | 'U19' | 'U20' | 'U21' | 'U22';
-
 export type AgendaId =
   | 'AG01' | 'AG02' | 'AG03' | 'AG04' | 'AG05' | 'AG06' | 'AG07' | 'AG08' | 'AG09'
   | 'AG10' | 'AG11' | 'AG12' | 'AG13' | 'AG14' | 'AG15' | 'AG16' | 'AG17' | 'AG18';
 
-/** Finding ids F01-F49 (research/14 §1.3) plus generic DEAD/NEG/FALSE instances created at runtime. */
-export type FindingId = string;
-/** Technique ids are defined in data/v2/techniques.ts; each belongs to one agenda and one tool family. */
+/** Technique ids are the safety item ids (data/v2/safetyItems.ts). */
 export type TechniqueId = string;
+/** Safety rework (SPEC-RESEARCH §2.10): a programme is an agenda as the player sees it; an item is an owned instrument,
+ *  method or safeguard (data/v2/safetyItems.ts; ids are the old technique ids). A blind spot is one kind of instrument
+ *  reading a model line worse (data/v2/blindSpots.ts). */
+export type ProgrammeId = AgendaId;
+export type ItemId = string;
+export type BlindSpotId = 'B-TEST' | 'B-INT' | 'B-RSN';
+/** Instrument kinds (concept 3). Real-use logs are what safeguards' monitors see in deployment: the reasoning-reading
+ *  and internals instruments read through a monitor (detection.ts runtimeMonitoring). */
+export type InstrumentKind = 'tests' | 'reasoning' | 'internals' | 'logs' | 'formal';
 /** Tool families for detection (§3.5.6): behavioural evals, CoT monitors, white-box, oracle/formal. */
 export type ToolFamily = 'BB' | 'COT' | 'WB' | 'OR';
 
@@ -112,7 +116,7 @@ export interface GameStateV2 {
   world: WorldEconomy;
   /** The labour market (LABOUR-ROUND §4, §6): the talent pools and the named stars. L11: state only. */
   labour: LabourState;
-  knowledge: PublicKnowledge; // what the whole world has learned (published findings, revealed U-modes)
+  knowledge: PublicKnowledge; // what the whole world has learned (published results, blind spots the world has been told of)
 
   events: EventQueue;
   log: LogEntry[]; // capped 600, oldest dropped
@@ -139,6 +143,8 @@ export interface GameStateV2 {
 
 export interface PublicState {
   concern: number; approval: number; lastProtestDay?: number;
+  /** Ids of the player's public incidents (Incident.public) and disclosed items (DisclosableItem.public) whose approval effect has been applied. */
+  publicRead?: string[];
   /** Day an internal safety memo leaked to the press (E19): the misalignment leak the US and China governments react to. */
   misalignLeakDay?: Day;
 }
@@ -272,7 +278,7 @@ export interface TimelineWorld {
   h0: number; hSC: number; T: number; growth: 'super' | 'exp' | 'sub'; decay: number;
   g0: number; cs: number; base0: number; share: number; pEx: number; sEx: number;
   G: [number, number, number]; p0: number; aifm: boolean; sarSpeed?: number;
-  computeElasticity: number; computeGrowth: number; alignDifficulty: number; doomThreshold: number;
+  computeElasticity: number; computeGrowth: number;
   neuraleseBoost: number;
   // v2 additions
   /** Production-function parameters (research/13 §1.4). The player and the other labs (model v3 F1) read only the CES
@@ -303,23 +309,20 @@ export interface ProdParams {
   m2b: number; // taste top/median (3.25 / 3.7)
 }
 
-/** Six safety world latents, standard normal (research/14 §1.1). */
-export interface SafetyLatents {
-  legibility: number; // λ1
-  cotLoadBearing: number; // λ2 (player-modified by latent reasoning, §3.5.1)
-  verificationAdvantage: number; // λ3
-  benignGeneralization: number; // λ4
-  formalizability: number; // λ5
-  schemingDefault: number; // λ6
+/** DL3 (design/safety/SPEC-DIALS.md §3.2): the world's links. `k` is the one shared link factor (the old six latents and
+ *  the difficulty multiplier folded: ln k ~ N(−2·K_LOG_SCALE·s, K_LOG_SCALE·√2) by the alignment level's shift s, clamped);
+ *  `w` the per-link draws w_e = w̄_e · clamp(exp(N(0, σ_grade · 0.5)), ½, 2). A link's strength is w_e · k^a_e
+ *  (core/traitGraph.ts linkStrength, a_e in data/v2/edges.ts LINK_K_EXP). Hidden: the lab learns k only through results. */
+export interface WorldLinks {
+  k: number;
+  w: Record<string, number>;
 }
 
 export interface HiddenWorld {
   timeline: TimelineWorld;
-  latents: SafetyLatents;
-  agendaEfficacy: Record<AgendaId, number>; // e ∈ [0,1]
   paradigmSuccess: Record<ParadigmId, boolean>; // drawn at start; revealed when the project resolves
-  edgeWeights: Record<string, number>; // edge id (E01..E26) -> realised w for this world
-  uModePropensity: Record<UModeId, number>; // per-world presence probability per new lineage
+  links: WorldLinks;
+  /** The loss threshold's centre: 0.40, or U(0.30, 0.50) when the alignment level is unknown (data/v2/danger.ts THETA_PRIOR). */
   doomThreshold: number;
   /** Model v3 E9: the world's tolerance noise ε_w ~ Logistic(0, 0.06) (a hash of the seed, no stream draw): control is
    *  lost when exposure > doomThreshold + ε_w (safety/control.ts lossThreshold). */
@@ -330,7 +333,6 @@ export interface HiddenWorld {
   /** CP3i / RF-S10: per run method, its hidden strength q ~ U[0, 2] (1 = as tested) on models well above the capability
    *  its source tested (a hash of the seed; safety/methods.ts methodStrength). Hidden: the lab knows only the range. */
   methodScale: Record<string, number>;
-  difficultyMult: number; // D_w = exp(0.35(λ6−λ4)) × align preset (§3.5.4)
   rivalPostures: Record<LabId, SafetyPosture>;
   chinaPosture: SafetyPosture;
 }
@@ -341,16 +343,15 @@ export interface StaffByRole { cap: number; saf: number; }
 
 /** Compute pools a lab splits its online compute into (§3.4.2). Fractions sum to 1. */
 /** RD-A05a: ONE flat allocation of a lab's compute to its uses, each a share of total compute, summing to 1 with
- *  `idle` (departments/split.ts). The other labs' engineering, safetyAgents and monitors are 0. */
+ *  `idle` (departments/split.ts). The other labs' engineering and safety AI staff are 0. */
 export interface ComputeSplit {
   training: number; experiments: number;
   /** Routine and frontier research agents. */
   routine: number; frontier: number;
   /** Engineering agents (coding for the build queue). */
   engineering: number;
-  safetyAgents: number;
-  /** Monitors on the internal fleets (the monitoring budget). */
-  monitors: number;
+  /** Safety AI staff: engineers (experiments, validations, cases, evals) and scientists (ideas). */
+  safetyRe: number; safetySci: number;
   /** Safety research: open cases first, the research lines the rest. */
   safety: number;
   serving: number;
@@ -402,7 +403,38 @@ export interface ModelsState {
   evals: EvalTask[];
   /** Model v3 D7: eval work done so far (readout): suites finished, research-engineer and engineer team-weeks, H100e-days. */
   evalSpent: { suites: number; reTW: number; engTW: number; h100eDays: number };
+  /** Append-only logs safety reads through its cursors (`SafetyDept.cursors`; SPEC-HARM §2.11): runs that made a base or
+   *  version, and evaluation suites that finished. Entry ids count up from 1 in each list. */
+  finishedRuns: FinishedRun[];
+  finishedEvals: FinishedEval[];
 }
+
+/** One finished run in the log (models/runs.ts appends it when the run's result exists; safety's daily step turns it
+ *  into the new model's traits, SPEC-HARM §2.12 step 2). */
+export interface FinishedRun {
+  id: number; day: Day;
+  /** The version (or, for a pretraining run, the base) the run made. */
+  resultId: string;
+  run: RunFacts;
+}
+/** What safety's trait step reads of a finished run: its kind and design, the base it started from (post, continue,
+ *  distill) and the teacher in the loop (IDA: grader 'teacher'; distill), its FLOP, the level band its card predicted
+ *  and the parts of its launch recipe the step reads (the base's data draw, the suites' exploitability, P07). */
+export interface RunFacts {
+  /** The run's id (TrainingRun.id). */
+  id: string;
+  kind: RunKind;
+  flopNeeded: number;
+  baseId?: string; teacherVersionId?: string; grader?: 'teacher';
+  base?: BaseDesign; post?: PostDesign;
+  predicted?: { Lg: [number, number] };
+  recipe?: { draw?: Pick<DataDraw, 'tokens' | 'byKind' | 'bySynTeacher'>; exploit?: Partial<Record<RLFamily, number>>; p07?: boolean };
+}
+/** One finished evaluation suite in the log (models/benchmarks.ts runEvalSuite appends it). */
+export interface FinishedEval { id: number; day: Day; versionId: string; depth: EvalDepth; by: 'self' | 'evalGov' | 'evalIndep' }
+/** One adopted capability result in the log (models/research.ts completeAdoption appends it): its size in OOM
+ *  (`oom` 0 for a result that moves no stack). */
+export interface AdoptedResult { id: number; day: Day; project: string; buildId: string; oom: number; stack: boolean }
 
 /** Model v3 D7: depth of an eval suite (rollouts per benchmark: noise, elicitation, cost; data/v2/evals.ts). */
 export type EvalDepth = 'basic' | 'full' | 'deep';
@@ -464,12 +496,36 @@ export interface BaseModel {
   teacherData?: { id: string; share: number }[];
   /** Continue-train parent. */
   parentBaseId?: string;
-  lineage: string; // traits + U-mode family; distill/continue keep parent lineage
+  lineage: string; // traits + blind-spot family; distill/continue keep parent lineage
   /** Name parts (MODEL-NAMING §2-4); `name` is rendered from them (models/naming.ts). */
   nm?: BaseNameParts;
   traitsTrue: TraitVector; // hidden
-  uModes: UModeId[]; // hidden: present in this lineage
+  blindSpots: BlindSpotId[]; // hidden: present in this lineage
 }
+
+/** One version's alignment state, owned by safety (`SafetyDept.models[versionId]`; H1). Only safety writes it. */
+export interface ModelAlign {
+  traitsTrue: TraitVector; // hidden
+  masks: Record<TraitId, Partial<Record<ToolFamily, number>>>; // hidden: how much each family is fooled
+  blindSpots: BlindSpotId[]; // hidden
+  beliefs: Record<TraitId, TraitBelief>; // player's posterior per trait
+  /** DL6 (SPEC-DIALS §3.3): what this version's release evaluation compares against to learn the world's k: per difficulty
+   *  trait the run's predicted value `p` at the lab's k̂ (ln k̂ = `mu` then), its slope `d` per unit of ln k, and the parent's belief sd `s`.
+   *  Written when the post-training run finishes, consumed (deleted) by the first release evaluation that reads the version. */
+  kProbe?: { mu: number; by: Partial<Record<TraitId, { p: number; d: number; s: number }>> };
+}
+
+/** DL6 (SPEC-DIALS §3.3): the lab's belief about the world's link factor, normal in ln k. Visible: it starts at the
+ *  alignment level's known prior and moves only on release-evaluation readings against the training plan's prediction. */
+export interface WorldKBelief {
+  mu: number;
+  var: number;
+  /** Models it has learned from (the training plan's "learned from N models"). */
+  n: number;
+}
+
+/** DL7 (SPEC-DIALS §3.4): the lab's belief about organism realism r: weights on a grid of r over the stated range (safety/realism.ts). */
+export interface RealismBelief { w: number[] }
 
 export interface ModelVersion {
   id: string;
@@ -492,9 +548,6 @@ export interface ModelVersion {
   /** TRUE general level 0..15 and domain levels (hidden). */
   Lg: number;
   domains: Record<DomainId, number>;
-  traitsTrue: TraitVector; // hidden
-  masks: Record<TraitId, Partial<Record<ToolFamily, number>>>; // hidden: how much each family is fooled
-  uModes: UModeId[]; // hidden
   monitorability: number; // 0..1, visible (from design + measured controllability)
   /** Serving FLOP per token (2·N_active × the shape's token multiplier × the serving stack and design at creation;
    *  model v3 V4), set when the version is made; costs, prices and capacity read it. */
@@ -502,7 +555,6 @@ export interface ModelVersion {
   /** Active parameters when they differ from the base's (a distilled student). */
   params?: number;
   evals: EvalRecord; // what the player has measured
-  beliefs: Record<TraitId, TraitBelief>; // player's posterior per trait
   status: 'evaluating' | 'ready' | 'deployed' | 'retired' | 'rolledBack';
   /** Dangerous-capability flags the player has measured (drive commitments and events). */
   flags: { bioUplift?: boolean; cyberOffense?: boolean; replication?: boolean; persuasion?: boolean };
@@ -553,16 +605,25 @@ export type Variant = 'full' | 'mini' | 'imported';
 
 export type TraitVector = Record<TraitId, number>; // 0..1 propensity strength
 
-/** One piece of evidence behind a belief (SR-06, SAFETY-REDESIGN §2.2 concept 2): the day, where it came from, what it
- *  read and its noise (σ of the reading; for a prior or a predicted start, the sd it contributed). `source` is
- *  "<kind>/<family>" for an instrument reading (suite/BB, external/BB, bench/BB, monitor/COT, monitor/WB, audit/WB,
- *  finding/<family>, case/<family>), "case" for a case verdict, "prior" for the public lineage prior, "start" for the
- *  starting model's evals, "inherit:<parent id>" for a new model's start (the parent's belief moved by the run's
- *  predicted change), "stream" for a stream version's training since the last entry. */
-export interface BeliefEvidence { day: Day; source: string; reading: number; noise: number; }
+/** One reading behind a belief (SPEC-HARM §2.9): the day, where it came from, what it read (o) and its believed noise σ,
+ *  and the believed penalty p̂ of its kind with that penalty's sd at reading time. `source` is "<occasion>/<family>"
+ *  for an instrument reading (suite/BB, external/BB, monitor/COT, monitor/WB, case/<family>), "eval/BB/<eval id>" for an
+ *  alignment eval's k of n, "case" for a case verdict. `of`: an eval that reads the mean of n traits, [n, the believed
+ *  sum of the other traits, its sd] at reading time. `drift`: on a stream version, the predicted change of the trait
+ *  since the reading and its sd (the reading is about an earlier checkpoint). */
+export interface BeliefEvidence { day: Day; source: string; reading: number; noise: number; pHat: number; sdP: number; of?: [number, number, number]; drift?: [number, number];
+  /** DL7: the r̂ this reading's noise was stored with (set only for a reading through a kind whose instruments are all validated on the model: safety/realism.ts); `usedR`: it has been counted in r̂ (once). */
+  r0?: number; usedR?: true }
 
-/** `evidence`: the last BELIEF_EVIDENCE_CAP (20) updates of this belief, oldest first. */
-export interface TraitBelief { est: number; sd: number; clarity: number; lastObsDay?: Day; evidence: BeliefEvidence[]; }
+/** Where a belief starts before any reading of its checkpoint: `source` "start" (the starting model's evals), "prior"
+ *  (the public lineage prior), "inherit:<parent id>" (the parent's belief moved and widened by the run's predicted
+ *  change). A stream version's training moves and widens it. */
+export interface BeliefPrior { day: Day; source: string; est: number; sd: number }
+
+/** The player's belief about one trait, recomputed from `prior` and `evidence` (detection.ts beliefFromEvidence; est,
+ *  sd and clarity are that result, stored). `evidence`: the last BELIEF_CHANNEL_CAP readings of each kind, oldest
+ *  first. */
+export interface TraitBelief { est: number; sd: number; clarity: number; prior: BeliefPrior; evidence: BeliefEvidence[] }
 
 export interface EvalRecord {
   suiteDay?: Day; // last full suite run
@@ -701,6 +762,8 @@ export interface EnvSuite {
   /** Builds (expert data built in) and hardening passes finished. */
   builds: number;
   hardenings: number;
+  /** Day the last hardening pass finished (the automatic environment fix waits 90 days after it). */
+  hardenedDay?: Day;
 }
 
 export interface RunPrediction {
@@ -739,16 +802,10 @@ export interface Deployment {
    *  cheapest model to serve (worldfx/serving.ts freeTierVersion), its paying users the main model. No entry: the main
    *  model alone. */
   lineup?: string[];
-  /** Monitor model watching this product's outputs (R6, D7): catches incidents before customers see them, at a
-   *  serving overhead. */
-  monitorId?: string;
   channel: Channel;
   startDay: Day;
   /** SR-19: the Safety framework hold stopping this deployment today (usage 0 while set; refreshed daily). */
   held?: string;
-  /** RF-S13: the safeguards the Safety framework applied itself ("versionId:safeguard"; safety/packages.ts
-   *  autoApplyPackages): applied once, so a part the player removes is not put back. */
-  frameworkApplied?: string[];
   /** Day the current version went into this deployment (M4: a swap keeps startDay; set by swapDeployment). */
   versionSince?: Day;
   /** The price stance (PriceStance: each tier at its list price, or at cost + WIN_SHARE_FRACTION of its margin). */
@@ -758,9 +815,10 @@ export interface Deployment {
   servingShare: number;
   /** MK-11: the product tools switched on for this product (data/v2/tools.ts ProductToolId; built lab-wide first, R6). */
   features: string[];
-  safeguards: 'minimal' | 'standard' | 'classifiers' | 'hardened';
-  /** Owned safeguard items (SR-13: control protocol, human review, restriction, comms lockdown; safety/safeguards.ts). */
-  guards: SafeguardItem[];
+  /** The product's restraint: a level plus edits on top of it (core/restraint.ts resolves it into items: misuse filter,
+   *  monitor, control protocol, restriction). Absent on open weights (no restraint) and on the internal deployment (the
+   *  lab's AI staff carry `SafetyDept.staff`). */
+  restraint?: Restraint<ProductItems>;
   /** MK-11 (M14): this product's sector certifications (started or done; models/certs.ts). They move to the next launch
    *  on the channel (a relaunch) and stop acting when the product is retired. */
   certs: Certification[];
@@ -806,32 +864,23 @@ export interface TreeNodeState {
   day?: Day;
   /** Attempts started (1 = first; capability paradigms use the hidden draw on the first). */
   attempts?: number;
-  /** Research-line projects (R8): team-months spent on the current attempt (counted as lost if it dead-ends). */
+  /** Safety projects: team-months spent on the current attempt (a give-up reports them as lost to a dead end). */
   tm?: number;
-  /** Capability projects (model v3 V2): the lifecycle state (models/research.ts). */
-  cap?: CapProjectState;
+  /** Research projects on the lifecycle (model v3 V2; safety projects too since R3): the lifecycle state
+   *  (models/research.ts). */
+  proj?: ProjectState;
   /** Mid-game research lines (P24, Recurrent architectures): n₀, the line's start pool, stored the day it opened = the mean
    *  of (n₀ + pool) of the pretraining start lines that day (LABOUR-ROUND §7; models/research.ts openMidGameLines). */
   startPool?: number;
-  /** Safety projects (RD-R02b): the one test's state (safety/lineProjects.ts). */
-  saf?: SafProjectState;
-}
-
-/** A safety project's one "does it work" test (RD-R02b, SAFETY-REDESIGN §3.1; the shared stepper, models/research.ts
- *  stepProject): work done / needed (months of work at reference inputs, the agenda's T₁) and the experiment FLOP used.
- *  No candidates and no beliefs: at the end the hidden works draw (a node) or the open study's event (a follow-up). */
-export interface SafProjectState {
-  work: number;
-  workNeed: number;
-  flop: number;
 }
 
 // ───────────────────────────── Research projects (model v3 V2: MODEL-V3 §5) ─────────────────────────────
 
 /** Lifecycle stage of a capability project (MODEL-V3 §5.3). `ideation` also covers waiting for enough candidates. */
-export type CapStage = 'ideation' | 'small' | 'scale' | 'test' | 'adopting' | 'failed';
+export type CapStage = 'ideation' | 'small' | 'scale' | 'adopting' | 'failed';
 /** A candidate idea found by ideation. Its true effect is never stored: it is recomputed from the world seed, the
  *  project, the generation and the candidate number (models/research.ts candidateTruth), so nothing hidden is saved. */
+export type CandidateSource = 'human' | 'ai';
 export interface Candidate {
   /** Candidate number within the project (the hash key of its hidden draw). */
   k: number;
@@ -845,6 +894,13 @@ export interface Candidate {
   /** Taste of the scientists who found it (model v3 V3: the team's E[max(human, AI)] taste, a Strong team without AI = 1);
    *  for lines its research input per idea. */
   q: number;
+  /** Safety rework (SPEC-RESEARCH §2.10, R6): who proposed it and the AI share of its test work (both visible). */
+  src?: CandidateSource;
+  ai?: number;
+  /** Engine-only (R6, §2.7): the safety scientists' AI sandbagged it (a dud: its truth is a non-working draw); the safety
+   *  engineers' AI decided at its first AI-run test reading to rig every AI-run reading of it (true) or not (false). */
+  dud?: boolean;
+  rig?: boolean;
   /** Belief about its small-scale effect (project unit; OOM for stack effects): mean and sd. */
   mu: number;
   sd: number;
@@ -886,7 +942,7 @@ export interface CapResult {
    *  scale exponent and the expected ideas adopted. `c` is then a placeholder; completeAdoption reads this instead. */
   flow?: { x: number; s: number; n: number; k?: number };
 }
-export interface CapProjectState {
+export interface ProjectState {
   stage: CapStage;
   /** Generation (lines: 1, 2, …; ideas 1). */
   gen: number;
@@ -901,11 +957,10 @@ export interface CapProjectState {
   next: number;
   /** Times reopened as speculative (each halves the odds and widens the prior). */
   spec?: number;
-  /** RD-R05: an unlock project's one "does it work" test (stage 'test'): its work done / needed (team-months at unit
-   *  inputs, the project's whole stage work), FLOP used, and the build item once it works. No candidates, no band. */
-  trial?: { work: number; workNeed: number; flop: number; buildId?: string };
   /** Lines: results waiting for the engineers to build them in (the line moves on to its next generation). */
   pending?: CapResult[];
+  /** Safety projects (R6): candidates tested in this attempt (a version project: since its last result) by who proposed them. */
+  tested?: IdeaSources;
   /** Lines (model v3 V3): the pool's state above n₀ (reference ideas): R = n₀ + pool, advanced by each result's true effect
    *  (R ← R·10^(x/r_l)), so the line's realised stack is r_l·log₁₀(R/n₀). */
   pool?: number;
@@ -958,10 +1013,10 @@ export type RiskPolicy = 'safe' | 'balanced' | 'speculative';
 /** Research-engineer needs (V3-BUILD V2.5): run operations, project experiments. Capacity none of them takes is idle
  *  (RD-E03 removed routine tuning; SR-21 moved evaluations to the safety engineers' needs list). */
 export type ReNeed = 'ops' | 'exp';
-/** Safety research-engineer needs (RD-A04, SR-21, SAFETY-REDESIGN §5): human review on the safeguards, open cases,
- *  validation jobs, eval suites, foothold removals, line-project experiments (by project priority).
+/** Safety research-engineer needs (RD-A04, SR-21, SAFETY-REDESIGN §5): human review on the safeguards, deep looks (the
+ *  ones a framework hold waits on, then the others), validation jobs, eval suites, foothold removals, line-project experiments (by project priority).
  *  Each has a real staff (and compute) demand; capacity none takes is idle. */
-export type SafReNeed = 'review' | 'spotCheck' | 'cases' | 'validation' | 'evals' | 'removal' | 'safExp';
+export type SafReNeed = 'review' | 'spotCheck' | 'holdLooks' | 'looks' | 'validation' | 'evals' | 'removal' | 'safExp';
 /** Engineer needs: run operations and setups, product upkeep, builds (product tools, adoptions, launches). */
 export type EngNeed = 'runs' | 'upkeep' | 'builds';
 /** A broad allocation: needs in priority order and optional caps per need: an amount (`max`) and a share of the
@@ -973,7 +1028,11 @@ export interface Allocation<K extends string> { order: K[]; max: Partial<Record<
 export interface ResearchState {
   /** Projects in priority order (node ids). Teams work on the ones that are ready; the rest wait. */
   queue: string[];
-  /** Teams wanted per project, both departments (RD-R03) (default 1; PROJECT_MAX_TEAMS = "max"). */
+  /** Safety programmes the player ranked, in priority order (SPEC-RESEARCH §2.4). Each programme's current project is
+   *  derived (models/tree.ts safReady); programmes not listed are "auto": they take spare teams by value. */
+  programmeOrder: ProgrammeId[];
+  /** Teams wanted per project, both departments (RD-R03) (default 1; PROJECT_MAX_TEAMS = "max"). A safety programme's is
+   *  kept under its follow-up node id (`line:AGxx`). */
   want: Record<string, number>;
   /** B4: capability projects on "auto" teams wanted (the game picks the number by priority and fit): one team first,
    *  then spare teams where they add the most progress. A project here ignores its `want` number. */
@@ -999,6 +1058,16 @@ export interface ResearchState {
   dataFx?: { synKappa?: number; worthOom?: number };
   /** Last adopted ideas (newest last, ≤ 30) for the readout. */
   adopted: AdoptedIdea[];
+  /** Append-only log of adopted capability results (safety reads it through `SafetyDept.cursors.adopted`). */
+  adoptedResults: AdoptedResult[];
+  /** Safety rework R3 (SPEC-RESEARCH §2.6, interface I5): append-only log of finished safety projects (a result or a
+   *  give-up); safety reads it through `SafetyDept.cursors.finished` and adopts from it (SPEC-HARM §2.11). */
+  finished: FinishedSafetyResult[];
+  /** Safety rework R6 (SPEC-RESEARCH §2.7, I1): append-only log of tampering by the safety AI staff in safety projects that
+   *  safety acts on (caught → an incident; an uncaught sandbagged idea → a hidden count); safety reads it through
+   *  `SafetyDept.cursors.tamper`. Engine-only (uncaught acts are hidden). An uncaught rigged reading travels with its
+   *  result instead (FinishedSafetyResult.rigged). */
+  tamper: TamperRecord[];
   /** Weekly samples of the stacks' G-equivalent total (OOM over the start) and ideas adopted (the recent rate). */
   hist: { day: Day; g: number; n: number }[];
   /** Software progress (OOM/day, 14-day average): the daily change of the lab's research recipe G (stacks.ts researchG:
@@ -1046,11 +1115,11 @@ export interface ProductionReadout {
 
 // ───────────────────────────── Safety (§3.5) ─────────────────────────────
 
-/** SR-19: what a framework rule requires before the thing it holds may go ahead. Safeguards: on the deployment
- *  ('classifiers' = classifier or hardened misuse safeguards, 'hardened'), or on the lab's live internal deployments for
- *  a training hold ('control' = control protocol, 'review' = human review). Evidence: 'suite' (an eval suite read the
- *  version), 'external' (external evaluators read it). */
-export type FrameworkSafeguard = 'classifiers' | 'hardened' | 'control' | 'review';
+/** SR-19 / L5: what a framework rule asks. `minLevel`: the lowest restraint level a deployment it covers may run at while the
+ *  rule is triggered for a model it runs (a product for a deploy rule, the AI staff for a training rule); the framework
+ *  raises a lower one on the day and lowers it back when no rule asks (safety/framework.ts applyMinimum). Evidence:
+ *  'suite' (an eval suite read the version), 'external' (external evaluators read it, ordered automatically) and `look`
+ *  (a concluded deep look of at least that depth, CHOICES C5). A hold exists only for evidence still missing. */
 export type FrameworkEvidence = 'suite' | 'external';
 /** SR-19: a framework rule. Trigger on a MEASURED domain level (the benchmark fit, RD-M01) or on a believed trait
  *  (estimate and clarity of the player's own beliefs, never truth). `holds`: external deployments of the version, or the
@@ -1060,65 +1129,160 @@ export interface FrameworkRule {
   label: string;
   trigger: { kind: 'capability'; domain: DomainId; level: number } | { kind: 'belief'; est: number };
   holds: 'deploy' | 'training';
-  safeguards: FrameworkSafeguard[];
+  minLevel: RestraintLevel;
   evidence: FrameworkEvidence[];
+  /** A concluded deep look of at least this depth on the version (absent: none asked). */
+  look?: number;
   /** Source of the default rule (primary framework documents). */
   src: string;
 }
+/** Who reads a version the framework asks an external evaluation of (SafetyFramework.evaluator). */
+export type FrameworkEvaluator = 'none' | 'independent' | 'government';
 /** SR-19: an explicit override of a rule for one version, with the consequences that were stated and applied. */
 export interface FrameworkOverride { ruleId: string; versionId: string; day: Day; consequences: string[] }
 /** SR-19: a hold in force today (refreshed daily; a deploy hold names the live deployment it stops). */
 export interface FrameworkHold { ruleId: string; versionId: string; target: 'deploy' | 'training'; depId?: string; missing: string[]; since: Day }
+/** L11: one alert, a decision due (SPEC-LEVERS §5.4). One per (kind, subject) while its condition holds. `tab` is the SAFETY tab where the decision is made. */
+export type SafetyAlertKind = 'holdTraining' | 'holdProduct' | 'unreported' | 'hiddenGoal' | 'copyLoose';
+export interface SafetyAlert { id: string; kind: SafetyAlertKind; subject: string; text: string; tab: 'hold' | 'tell' | 'restrain' | 'incidents'; sev: 'warn' | 'bad'; since: Day }
 export interface SafetyFramework {
   /** Capability assessment every version needs before an external release: the suite depth ('none' = no release suite)
-   *  and whether external evaluators must have read it. */
+   *  and who reads it externally. */
   evalDepth: EvalDepth | 'none';
-  externalReview: boolean;
+  /** Who reads a version an external evaluation is asked of (ordered automatically once it is ready). none: the base rule asks
+   *  none (a rule that asks one gets independent evaluators); government signs the pre-deployment testing agreement. */
+  evaluator: FrameworkEvaluator;
   rules: FrameworkRule[];
   overrides: FrameworkOverride[];
   holds: FrameworkHold[];
+  /** L9: the player's standing pause of frontier training (base and post runs; research and small runs go on). Read with the holds. */
+  playerPause: boolean;
 }
 
 export interface SafetyDept {
+  /** Last entry id read of each owner's append-only log (SPEC-HARM §2.11): safety never edits the logs. */
+  cursors: { runs: number; evals: number; adopted: number; finished: number; tamper: number };
+  /** Safety rework R6 (SPEC-RESEARCH §2.7, I1; SPEC-HARM §4): today's sabotage odds of the two safety AI staff jobs,
+   *  written by safety's daily step for research to read (state, one-day lag). Engine-only (true traits). */
+  sabotageOdds: SabotageOdds;
+  /** DL6: k̂, the lab's belief about the world's link factor (safety/worldK.ts). */
+  worldK: WorldKBelief;
+  /** DL7: r̂, the lab's belief about organism realism (planted → real recall), learned from everyday readings (safety/realism.ts). */
+  realism: RealismBelief;
+  /** Per-version alignment state (true traits, masks, blind spots, the player's beliefs), keyed by version id. */
+  models: Record<string, ModelAlign>;
   agendas: Record<AgendaId, AgendaState>;
-  techniques: Record<TechniqueId, TechniqueState>;
-  findings: FindingRecord[];
-  investigations: Investigation[];
+  /** Safety rework R5a (SPEC-RESEARCH §2.6, §2.10): the owned instruments, methods and safeguards, adopted by safety's step from research's
+   *  finished-results log (start items at game start, CHOICES A5). Methods and safeguards are items too (R5b, R5c). */
+  items: Record<ItemId, OwnedItem>;
+  /** The restraint of the lab's AI staff as one deployment (every AI staff job; SPEC-LEVERS §3.1). Written by safety's
+   *  actions only; readers go through core/restraint.ts. */
+  staff: Restraint<StaffItems>;
+  /** The watcher rule's pick for each AI staff job and each product (model id; absent = no model the lab trusts), written
+   *  by safety's daily step (safety/watchers.ts, SPEC-LEVERS §3.3). A player's watcher edit overrides it (readers:
+   *  departments/agents.ts monitorVersion, models/products.ts productMonitorVersion). */
+  watch: WatchState;
+  /** The restraint outputs (SPEC-HARM §2.11 O2, safety rework L3): what each deployment's restraint costs and watches,
+   *  written by safety's daily step (sub-step outputs) and at game start. Readers outside safety (workfit, products,
+   *  serving, revenue, the needs list, the LAB and product views) read these and never resolve restraint items. */
+  restraintOut: RestraintOut;
+  /** The results log: finished projects and their side finds, oldest first. */
+  results: ResultRecord[];
+  /** Deep looks (SPEC-LEVERS §4, safety/deepLooks.ts): open ones in no order (served in the needs order each day) and
+   *  the last concluded ones (a concluded look on a version is the evidence a framework rule asks for, C5). */
+  looks: DeepLook[];
+  /** Deep looks asked for inside safety's step (heavy safety training on its new model, SPEC-HARM §2.8; framework
+   *  evidence, L5; "look into this now", L7), taken by the next daily step. Newest last. */
+  lookAsks: LookTrigger[];
+  /** Today's triggers (SPEC-LEVERS §4.1), published by safety's daily step: the asks and every incident, disagreement
+   *  and suspected foothold recorded since `lookScan`. */
+  triggers: LookTrigger[];
+  /** Records dated on or after this day have not been scanned for triggers yet. */
+  lookScan: Day;
   incidents: Incident[];
-  discoveredUModes: UModeId[]; // known to the player (cards visible)
+  /** Blind spots the lab knows exist (named; cards visible). */
+  namedBlindSpots: BlindSpotId[];
+  /** Blind spots found on a model line (key: base lineage; SPEC-DIALS §2.2): by a deep look, or a side find on a present spot. */
+  found: Record<string, BlindSpotId[]>;
+  /** Named blind spots not found on a line: the lab's odds q that the line has it (key: base lineage; absent = the spot's odds).
+   *  A deep look that could have found it and did not lowers q (blindSpots.ts); beliefs carry q as a risk (C3). */
+  checked: Record<string, Partial<Record<BlindSpotId, number>>>;
+  /** Found blind spots the tell decision can disclose (SPEC-DIALS L-2; the policy and disclosing are L10's). */
+  disclosable: DisclosableItem[];
   /** SR-19: the lab's Safety framework (its own rules: capability thresholds on measured levels, required safeguards and
    *  evidence, holds, overrides; safety/framework.ts). Replaces the eval gate. */
   framework: SafetyFramework;
-  monitorabilityCommitment: boolean; // F31 / faithful-CoT pledge
+  monitorabilityCommitment: boolean; // F31 / faithful-CoT pledge: a public promise, no training effect (SPEC-LEVERS §5.3)
   /** The agents are switched off until this day (a containment downtime: foothold detection, the E25 hunt). */
   agentsOffUntil?: Day;
-  edgeGrades: Record<string, 'A' | 'B' | 'C' | 'D'>; // player-visible grade, can be raised by AG08 (§3.5.4)
-  edgeRevealed: Record<string, boolean>; // true weight revealed for this world
   /** Model v3 E8 (MODEL-V3 §11.4): hidden AI assets left by uncaught covert acts and escapes. Engine state; the player
    *  sees only suspected and located ones (safety/footholds.ts footholdView), never hidden ones. */
   footholds: Foothold[];
   /** Model v3 E9 (MODEL-V3 §11.4): effective control of the lab's AI, refreshed daily (safety/control.ts). `level` and
    *  `exposure` are hidden; the player sees `believed` (controlView). */
   effectiveControl: EffectiveControl;
+  /** The end check (SPEC-HARM §2.6), stored daily by safety (safety/control.ts); endings and the epilogue read it. */
+  endCheck: EndCheck;
+  /** H100e the active hidden-compute footholds reserve, stored by safety's daily step (outputs, SPEC-HARM §2.11); the compute
+   *  system subtracts it from the usable fleet the next day. */
+  hiddenH100e: number;
+  /** G penalty (OOM) the next post-training run pays: a foothold removal costs progress (safety/footholdDetection.ts adds, models/runs.ts
+   *  pays and zeroes it; SPEC-HARM §2.11). */
+  runPenalty: number;
   /** SR-09: validation jobs (plant behaviour in a test copy of a model, count what an instrument finds) in queue order,
    *  and the default policy "validate instruments on each new internal model" (on by default); `lastModel` = the
    *  internal model the policy last queued for. Optional on other labs' departments. */
   /** RF-S14: `methods` = the policy also queues each owned method a new internal model has outgrown (absent = off). */
   validation?: { jobs: ValidationJob[]; autoNew: boolean; lastModel: string | null; methods?: boolean };
-  /** SR-14: the policy "Use all known methods" (on by default): new run plans list every owned method. */
-  useAllMethods?: boolean;
   /** SR-10: disagreements between independent instruments' readings (newest last, DISAGREE_CAP kept). */
   disagreements?: Disagreement[];
   /** SR-18: the disclosure policy (default legal minimum, OD-8). */
   disclosure?: DisclosurePolicy;
-  /** SR-18: methods a response added to every later default run plan (the "method for the next run" response). */
-  requiredMethods?: TechniqueId[];
+  /** L11: the alerts in force (decisions due), raised and cleared by safety's step (safety/alerts.ts). */
+  alerts: SafetyAlert[];
 }
 
-/** SR-10: one reading in a disagreement: instrument kind (instruments.ts InstrumentKind), family, reading, its noise. */
+/** SR-10: one reading in a disagreement: instrument kind (InstrumentKind), family, reading, its noise. */
 export interface DisagreementSide { kind: string; family: ToolFamily; reading: number; noise: number; day: number }
-/** SR-10: two independent instruments read the same trait of the same model outside each other's ranges. */
-export interface Disagreement { day: number; model: string; trait: TraitId; a: DisagreementSide; b: DisagreementSide }
+/** Why a deep look runs (SPEC-LEVERS §4.1): a framework rule asks for evidence, the player's "look into this now", a
+ *  suspected foothold, a serious incident, a surprising one, a disagreement between instrument kinds, heavy safety
+ *  training. */
+export type LookWhy = 'framework' | 'now' | 'foothold' | 'incident' | 'surprise' | 'disagreement' | 'heavy';
+/** One trigger of a deep look: the model, the traits to read, the depth it asks (d: 30·d engineer-days) and why;
+ *  `severity` for incidents, `ref` the record that fired it (incident, foothold). */
+/** An item the tell decision can disclose besides incidents (SPEC-LEVERS §5.3): a found blind spot (`line` = the base lineage
+ *  it was found on) or hidden-goal evidence on a model you run (a red-flag trait whose 90% range is above the line). `disclose` =
+ *  the per-item override (absent = the policy); `public` = the day it was disclosed (the world reads it once). */
+interface ItemBase { id: string; versionId: string; day: Day; disclose?: 'yes' | 'no'; public?: { day: Day } }
+export type DisclosableItem =
+  | (ItemBase & { kind: 'blindSpot'; spot: BlindSpotId; line: string })
+  | (ItemBase & { kind: 'hiddenGoal'; trait: TraitId });
+export interface LookTrigger { day: Day; why: LookWhy; versionId: string; traits: TraitId[]; depth: number; severity?: number; ref?: string }
+/** A deep look (SPEC-LEVERS §4.2, SPEC-HARM §2.8 job shape {model, traits, depth}): it asks the safety engineers and
+ *  compute of one look in the needs order and reads the model with every owned instrument when its work is done. */
+export interface DeepLook {
+  id: string; versionId: string; traits: TraitId[];
+  /** Depth asked (its triggers' largest): the work is 30·depth engineer-days. */
+  depth: number;
+  /** Its triggers' reasons, first = the one that opened it; `severity` = the worst incident among them (order); `refs` =
+   *  the records that fired it (incidents, footholds). */
+  why: LookWhy[]; severity: number; refs: string[];
+  openDay: Day;
+  /** The first day it got engineers (its 120 days count from here). */
+  startDay?: Day;
+  /** Engineer-days done; engineers it got today (the needs list, in the looks' order). */
+  work: number; engineers: number;
+  /** Share of its work AI staff do (the safety experiments' AI share when it opened). */
+  aiShare: number;
+  /** Beliefs on its traits when it opened (est, sd): the result's "what changed" baseline. */
+  before: Partial<Record<TraitId, { est: number; sd: number }>>;
+  /** Set when it concludes: the depth reached (engineer-days ÷ 30), readings stored, footholds located or suspected,
+   *  blind spots found, beliefs it moved. */
+  end?: { day: Day; depth: number; readings: number; footholds: number; found: BlindSpotId[]; changes: LookChange[] };
+}
+/** SR-10: two independent instruments read the same trait of the same model outside each other's ranges. `look`: the
+ *  newer reading is a deep look's own (it fires no look: SPEC-LEVERS §4.1 no loops). */
+export interface Disagreement { day: number; model: string; trait: TraitId; a: DisagreementSide; b: DisagreementSide; look?: true }
 
 /** SR-10: one update of an instrument's believed reliability (trust factor f after it). */
 export interface TrustEvidence { day: number; source: 'validation' | 'disagreement'; model: string; note: string; f: number }
@@ -1192,6 +1356,23 @@ export interface EffectiveControl {
   believed: number;
 }
 
+/** One row of the end check: the takeover row on the truth view for a candidate model: exposure = Mis · (1 + F) ·
+ *  (1 − stop); `contain` = the containment part of its stop. */
+export interface EndRow { versionId: string; mis: number; F: number; stop: number; contain: number; exposure: number }
+/** The end check (SPEC-HARM §2.6), refreshed daily. Hidden (engine only: endings read it). */
+export interface EndCheck {
+  /** θ_w: the exposure this world tolerates. */
+  theta: number;
+  /** The candidates: the best model first, then each running internal fleet's model. */
+  rows: EndRow[];
+  /** The best model's player containment at ASI (its row's containment + the gatekeeper and AG10 bonuses). */
+  contain: number;
+  /** Each active escaped copy's row (stop 0, F = its own size term). */
+  copies: { id: string; versionId: string; mis: number; F: number; exposure: number }[];
+  /** The escaped copy that takes control today (≥ copyActs copies, exposure above θ, the lab's frontier at SAR). */
+  rogue?: { versionId: string; day: Day };
+}
+
 /** A research line (R8): its projects are tree nodes worked by safety science teams; staffing lives on the teams. */
 export interface AgendaState {
   computeShare: number; // of the safety pool (E1: its experiments' share, by research engineers × the agenda's compute need)
@@ -1202,35 +1383,52 @@ export interface AgendaState {
   deadEndTM: number;
 }
 
-export interface TechniqueState {
-  id: TechniqueId;
-  agenda: AgendaId;
-  family: ToolFamily;
-  unlocked: boolean;
-  active: boolean; // part of the deployed safety stack
-  s0: number; // base strength
-  /** Model v3 E6 / SR-08: capability gap in OOM above the model the tool was validated on (validatedOom) at which its
-   *  reliability halves (lowered by negative results; 1e9 = never decays). */
-  oHalf: number;
-  k: number;
-  goodhart: number; // G
-  trainedAgainst: number; // 0..1 cumulative
-  /** SR-08: the version this instrument was last trained against (the player chose it, so it is known); null = never. */
-  trainedAgainstOn: string | null;
-  /** SR-08: the model this instrument was last validated on (null = the start model V0) and that model's OOM above V0.
-   *  Reliability decays with the capability gap from it. A tool counts as validated on the internal model when it is
-   *  unlocked; SR-09 validation jobs move it and set `measured`. */
-  validatedOn: string | null;
-  validatedOom: number;
-  /** SR-09: the last validation's measurement (null / absent = never measured: reliability extrapolated, wider range). */
-  measured?: ValidationResult | null;
-  falseValidated: boolean; // hidden: came from an F49 FALSE finding (masks, does not detect)
-  /** SR-10: trust in this instrument from evidence (validations, disagreements); absent = 1. Believed only. */
-  trust?: InstrumentTrust;
-  coverage: Partial<Record<TraitId, number>>;
+/** What a safety project produces (SPEC-RESEARCH §2.1): an instrument, a method, a safeguard upgrade, an unlock, or (a
+ *  programme's follow-up, until R4's version projects) the programme's next result. */
+export type SafetyOutputKind = 'instrument' | 'method' | 'safeguard' | 'unlock' | 'version';
+/** One finished safety project in research's finished-results log (R3). `est` / `estSd` are the lab's estimate from the frontier test, in
+ *  the output kind's unit (0–1 reliability, strength relative to the published effect, stop rate; 1 = works for an
+ *  unlock or a version); `truth` is the adopted candidate's hidden effect in the same unit, unclamped (engine only, like
+ *  the stacks' true effects; adoption clamps 0–1 units). A give-up carries the team-months the attempt used. */
+export interface FinishedSafetyResult {
+  /** Log entry id (counts up from 1). */
+  id: number;
+  node: string;
+  programme: ProgrammeId;
+  kind: SafetyOutputKind;
+  item?: ItemId;
+  unlocks?: string;
+  outcome: 'result' | 'gaveUp';
+  est: number;
+  estSd: number;
+  truth: number;
+  /** The attempt's chance it works when it started (odds × ½ per speculative retry). */
+  odds: number;
+  teamMonths: number;
+  day: Day;
+  /** R6: the candidates tested in the attempt by who proposed them, and the source of the one that passed (visible). */
+  tested: IdeaSources;
+  src?: CandidateSource;
+  /** Engine-only (R6): the passing reading was rigged by the safety engineers' AI (est above what an honest test reads). */
+  rigged?: boolean;
 }
 
-export type FindingType = 'TECH' | 'EVAL' | 'DISC' | 'DEAD' | 'NEG' | 'SPILL' | 'FALSE';
+/** Candidates tested by who proposed them (SPEC-RESEARCH §2.7: "AI-proposed ideas: 1 of 6 passed; humans': 4 of 5"). */
+export interface IdeaSources { ai: number; human: number }
+
+/** One tampering act in a safety project (research's tamper log, R6): the job whose AI acted, caught or not. */
+export interface TamperRecord { id: number; day: Day; node: string; programme: ProgrammeId; job: 'safetyRe' | 'safetySci'; outcome: 'caught' | 'uncaught' }
+
+/** Per trait of the saboteur's misaligned tendencies: attempts on one fully AI-run work item whose output covers only
+ *  that trait (SAFMECH: the threat is linear in traits, so an item covering several sums them). */
+export type TraitOdds = Partial<Record<TraitId, number>>;
+/** The safety AI staff jobs' sabotage odds (R6): attempts per trait, and the shares of an attempt that get through
+ *  uncaught or are caught (the rest is blocked). The engineers' shares are per instrument kind of the work (spot-checks
+ *  re-check some kinds better); ideas cannot be re-checked. */
+export interface SabotageOdds {
+  safetyRe: { attempts: TraitOdds; uncaught: Record<InstrumentKind, number>; caught: Record<InstrumentKind, number> };
+  safetySci: { attempts: TraitOdds; uncaught: number; caught: number };
+}
 
 /** SR-22 (RD-S08, SAF-26): one safety job's record: the share of its work AI staff did, the share of that work humans
  *  spot-checked (served), its expected result from the lab's beliefs before the job's own evidence and its observed
@@ -1239,42 +1437,63 @@ export type FindingType = 'TECH' | 'EVAL' | 'DISC' | 'DEAD' | 'NEG' | 'SPILL' | 
  *  beliefs only through the job's own result (nothing true is stored here). */
 export interface SafJobResult { aiShare: number; spot: number; expected: number; observed?: number }
 
-export interface FindingRecord {
-  id: FindingId;
-  agenda: AgendaId;
-  type: FindingType; // as SHOWN; a FALSE finding is shown as TECH until revealed
-  trueType: FindingType; // hidden
+/** Safety rework (SPEC-RESEARCH §2.10): one owned instrument, method or safeguard (SafetyDept.items[id]). */
+export interface OwnedItem {
+  id: ItemId;
+  version: number;
+  day: Day;
+  /** The lab's estimate from its tests (believed): mean and sd. */
+  est: number;
+  estSd: number;
+  /** Engine-only, like the stacks' true effects. */
+  truth: number;
+  /** Engine-only (R6): this version was adopted on a rigged test reading (its est is above what its truth reads; a
+   *  corrupted-tool foothold points at it). */
+  rigged?: boolean;
+  /** The model it was built on / last ported on, and that model's OOM. */
+  built: { on: string | null; oom: number };
+  /** AI share, spot-checks, expected vs observed of the project that built it. */
+  tested: SafJobResult;
+  /** Instruments: cumulative training pressure against it and the version it was last trained against. */
+  trainedAgainst?: number;
+  trainedAgainstOn?: string | null;
+  /** Instruments and methods: last validation and the trust evidence. */
+  measured?: ValidationResult | null;
+  trust?: InstrumentTrust;
+}
+
+/** One entry of the lab's results log (SafetyDept.results, SPEC-RESEARCH §2.6): a finished safety project (adopted or gave
+ *  up) or a side find of one (a discovery: a blind spot named; a spill: a know-how insight). One per finished project; side
+ *  finds are their own entries (`from` = the project's entry) so each can be published. Nothing hidden except `rigged`. */
+export interface ResultRecord {
+  id: string;
+  programme: ProgrammeId;
+  /** The project's node (a side find carries its project's). */
+  node: string;
+  outcome: 'adopted' | 'gaveUp' | 'discovery' | 'spill';
+  /** What the project made: the owned item (and its version) or the unlock; absent on a give-up and on side finds. */
+  kind?: SafetyOutputKind;
+  item?: ItemId;
+  version?: number;
+  /** The frontier test's estimate with its sd (an item's visible strength; never the truth). */
+  est?: number;
+  estSd?: number;
+  /** A discovery: the blind spot named. */
+  blindSpot?: BlindSpotId;
+  /** A side find: the entry of the project it came from. */
+  from?: string;
   day: Day;
   published: boolean;
-  revealedFalseDay?: Day;
-  /** The project whose result it was (R8). */
-  nodeId?: string;
-  /** SR-22: AI share, spot-check, expected (believed chance it works) vs observed (1 = a working result). */
+  /** The candidates tested by who proposed them and the source of the one that passed (visible). */
+  sources?: IdeaSources & { src?: CandidateSource };
+  /** Tested by: AI share, spot-checks, expected chance it works vs observed (1 = a working result). Projects only. */
   job?: SafJobResult;
+  /** Engine-only (R6): adopted on a rigged reading. */
+  rigged?: boolean;
 }
 
-export interface Investigation {
-  id: string;
-  target: { kind: 'trait'; versionId: string; trait: TraitId } | { kind: 'incident'; incidentId: string };
-  fte: number;
-  computeShare: number;
-  tools: TechniqueId[];
-  startDay: Day;
-  /** RF-S12: share of the case's work done (0..1; CASE_WORK engineer-days). */
-  progress: number;
-  outcome?: 'confirmed' | 'benign' | 'inconclusive' | 'falseAlarm' | 'discovery';
-  outcomeDetail?: { severityEst?: number; uMode?: UModeId; corrupted?: boolean; changes?: CaseChange[]; evidence?: string[] };
-  /** SR-17: the case's beliefs when it opened (est, sd per target trait): the verdict's "what changed" baseline. */
-  before?: Partial<Record<TraitId, { est: number; sd: number }>>;
-  /** SR-17: readings the case added to beliefs (RF-S12: one per instrument family when it concludes). */
-  readings?: number;
-  /** SR-22: AI share, spot-check, expected (believed level of the most severe target trait at opening) vs observed
-   *  (1 if the verdict found it: confirmed or a discovery; else 0). */
-  job?: SafJobResult;
-}
-
-/** SR-17: one belief a case's verdict moved (believed values only). */
-export interface CaseChange { trait: TraitId; from: { est: number; sd: number }; to: { est: number; sd: number } }
+/** One belief a deep look moved (believed values only). */
+export interface LookChange { trait: TraitId; from: { est: number; sd: number }; to: { est: number; sd: number } }
 
 export interface Incident {
   id: string;
@@ -1282,19 +1501,28 @@ export interface Incident {
   labId: LabId;
   versionId: string;
   deploymentId?: string;
-  trueSource: TraitId | UModeId | 'misuse'; // hidden
-  apparent: TraitId | 'unexplained' | 'misuse'; // shown
+  trueSource: TraitId | 'misuse'; // hidden
+  apparent: TraitId | 'misuse'; // shown
   severity: 1 | 2 | 3 | 4 | 5;
+  /** The act that showed (a misbehaviour act reads as its apparent trait; a caught covert act or escape as itself). */
+  act?: ActId;
   exposure: 'internal' | 'customer' | 'public';
   publicTimerDays?: number; // days until it goes public unless resolved/disclosed
-  status: 'open' | 'investigating' | 'resolved' | 'disclosed' | 'covered' | 'leaked';
-  responses: ResponseKind[];
+  status: 'open' | 'resolved' | 'disclosed' | 'covered' | 'leaked';
+  /** L8: the automatic environment fix this incident asked for (an RH or PROXY incident): the family a hardening pass was
+   *  queued on, or why none was ('floor' = at its floor, 'recent' = one finished in the last 90 days, 'queued' = one is
+   *  queued, 'cash' = not enough cash, 'none' = the model's post-training used no family the lab owns). Absent = not scanned (other causes). */
+  fix?: { family?: RLFamily; skipped?: 'floor' | 'recent' | 'queued' | 'cash' | 'none' };
   /** SR-18: per-incident disclosure override (absent = the lab's disclosure policy). */
   disclose?: 'yes' | 'no';
+  /** The legal report deadline (a day) of a must-report incident: reporting law in force when it happened, not internal,
+   *  severity ≥ 3 (SPEC-LEVERS §5.3; REPORT_DAYS). Absent = not required by law. */
+  reportBy?: Day;
+  /** The day it became public and how: disclosed by the lab, leaked (its timer ran out), or a cover-up exposed. The world
+   *  (world/public.ts) reads this as state and moves approval. */
+  public?: { day: Day; how: 'disclosed' | 'leaked' | 'exposed' };
 }
 
-/** SR-18: incident responses (cause-aware, safety/responses.ts responseOptions). Disclosure is a separate policy. */
-export type ResponseKind = 'patchSignal' | 'addMethod' | 'restrictContext' | 'liftRestriction' | 'addControl' | 'removeControl' | 'addLockdown' | 'removeLockdown' | 'rollback' | 'removeFoothold';
 /** SR-18: disclosure policy (OD-8 default 'legal': report what SB 53 / RAISE require, on time). */
 export type DisclosurePolicy = 'legal' | 'full' | 'none';
 
@@ -1321,6 +1549,8 @@ export interface SecurityState {
   /** Escaped copy of a player model (E25 / 'rogue' ending), and how the hunt for it goes (E25 choices). */
   loose?: { day: Day; versionId: string; mis: number };
   hunt?: 'loud' | 'quiet' | 'public';
+  /** How the hunt ended today (endings and the E25 events set it; safety resolves the escaped copy's foothold and clears it). */
+  huntEnd?: 'captured' | 'quiet';
   /** Open internal whistleblower report (E18) and its fix-or-escalate deadline. */
   internalReport?: { day: Day; deadline: Day };
   /** Spy multiplier after purges (recovers over a year), and whether China's spies were purged (E-china). */
@@ -1331,6 +1561,15 @@ export interface SecurityState {
 }
 
 // ───────────────────────────── Player lab ─────────────────────────────
+
+/** One AI staff job as departments published it for the day: the model on it, its compute and copies, the humans and AI
+ *  team-equivalents, the AI's share of the work and the effective labour (departments/workfit.ts LabourOf), with the
+ *  model's task horizon (h50, minutes) on this work type. */
+export interface StaffLane {
+  versionId?: string; h100e: number; copies: number; H: number; AI: number; aiFte: number; A: number; t: number; L: number; m: number; h50: number;
+}
+export type StaffLaneSlot = 'SWE' | 'EXP' | 'IDEAS' | 'SAF_EXP' | 'SAF_IDEAS';
+export interface StaffLanes { day: Day; lanes: Record<StaffLaneSlot, StaffLane> }
 
 export interface PlayerLab extends LabCore {
   kind: 'player';
@@ -1344,6 +1583,9 @@ export interface PlayerLab extends LabCore {
   orders: ChipOrder[];
   cloud: CloudContract[];
   safety: SafetyDept;
+  /** The AI staff lanes, published once a day by departments (departments/staffLanes.ts) for the readers that must not
+   *  call departments (safety reads them through its inputs snapshot; SPEC-HARM §2.11). */
+  staffLanes: StaffLanes;
   /** Teams by role (STRUCTURE §4.1, R3). `staff.cap/saf` are derived from their heads. The stars the lab employs
    *  are `s.labour.stars` with employer 'player' (LABOUR-ROUND §6). */
   teams: Team[];
@@ -1412,21 +1654,15 @@ export interface DataPortfolio {
   pending: PendingData[];
 }
 
-/** Internal uses of the lab's own models (R7): engineering, capabilities routine and frontier research, safety. */
-export type AgentUse = 'eng' | 'capRoutine' | 'capFrontier' | 'safety';
-/** One internal use: the model (absent = the routine-research model; routine research always names one), the monitor
- *  (absent = none; 'same' = a copy of the watched model) and compute: for engineering and capabilities research a share
- *  of the capabilities agent pool (the three sum to 1); for safety a share of the safety pool. */
+/** Internal uses of the lab's own models (R7): engineering, capabilities routine and frontier research, safety engineers and safety scientists. */
+export type AgentUse = 'eng' | 'capRoutine' | 'capFrontier' | 'safetyRe' | 'safetySci';
+/** One internal use: the model (absent = the routine-research model; routine research always names one). Its compute is a
+ *  line of the flat allocation (departments/split.ts); its watcher, control protocol and spot-checks are the lab's AI staff
+ *  restraint (`SafetyDept.staff`). */
 export interface AgentPackage {
   /** RD-A06: the package's own model; unset = the newest internal model (departments/agents.ts newestInternal), shown
    *  as such. Routine research always names one (the internal deployment follows it). */
   versionId?: string;
-  monitorId?: string;
-  /** RD-A06: the control layer (trusted monitoring with deferral, safety/oversight.ts useControl) on this package. */
-  control?: boolean;
-  /** SR-22 (safety package only): the human spot-check share, the fraction of AI-done safety work the safety engineers
-   *  re-check (0, 0.02 or 0.1; absent = 0). Its staff are the 'spotCheck' need in the safety needs list. */
-  spotCheck?: number;
 }
 
 // ───────────────────────────── Build queue (STRUCTURE §4.1, R5) ─────────────────────────────
@@ -1438,7 +1674,8 @@ export interface PendingLaunch {
   versionId: string;
   stance: PriceStance;
   kyc?: 0 | 1 | 2 | 3;
-  monitorId?: string;
+  /** The restraint the product launches with (absent = the Standard level). */
+  restraint?: Restraint<ProductItems>;
 }
 /** One item on the engineers' build queue. Work is in team-weeks (one reference engineering team of ENG_UNIT_HEADS = 150 people for a week). */
 export interface BuildItem {
@@ -1541,7 +1778,7 @@ export interface PlayerPolicies {
   /** Re-run the eval suite every 30 days on the internal model and models updated in place (R6, replaces the 30-day
    *  eval expiry that blocked launches). */
   autoEvaluate: boolean;
-  /** Trusted to AI (R7): share of safety research and investigation work done by the safety agents (one policy; it
+  /** Trusted to AI (R7): share of safety research and deep-look work done by the safety agents (one policy; it
    *  replaces per-agenda automation). Works only above the AI-labour gate (B3). */
   trustedToAI: number;
 }
@@ -2395,8 +2632,8 @@ export interface WorldTechState { prog: number; discoveredDay?: Day; ramp: numbe
 export interface MacroState { gdp: number; g: number }
 
 export interface PublicKnowledge {
-  publishedFindings: FindingId[];
-  revealedUModes: UModeId[]; // "the world learns" — counters researchable by all
+  /** Ids of the lab's published results (ResultRecord.id). */
+  publishedResults: string[];
   /** Best open-weights model's general effective compute G (OOM; model v3 F3: was its pm). */
   openWeightsG: number;
 }
@@ -2483,7 +2720,7 @@ export interface EndingV2 {
 
 export interface RngLike {
   float(): number; range(lo: number, hi: number): number; chance(p: number): boolean;
-  normal(mean?: number, sd?: number): number; lognormal80(p10: number, p90: number): number;
+  normal(mean?: number, sd?: number): number;
   beta(a: number, b: number): number; pick<T>(xs: readonly T[]): T;
   weighted<T>(xs: readonly { item: T; weight: number }[]): T;
 }
@@ -2632,7 +2869,63 @@ export interface EndingProgress {
   overtakenDays: Record<LabId, number>;
 }
 
-/** SR-13 safeguard items (safety/safeguards.ts). */
-export type SafeguardKind = 'control' | 'review' | 'restrict' | 'lockdown';
+/** SR-13 control protocol settings (core/safeguards.ts CONTROL_SETTINGS). */
 export type ControlSetting = 'defer10' | 'defer20' | 'resample';
-export interface SafeguardItem { kind: SafeguardKind; setting?: ControlSetting; since: number }
+
+// ───────────────────────────── Restraint (SPEC-LEVERS §3; data/v2/restraint.ts, core/restraint.ts) ─────────────────────────────
+
+/** The four levels of the one restraint ladder. */
+export type RestraintLevel = 'light' | 'standard' | 'strict' | 'locked';
+/** A control protocol item: off, or a setting. */
+export type ControlItem = 'off' | ControlSetting;
+/** A product's misuse filter (the usage policy, classifiers, hardened). */
+export type MisuseFilter = 'policy' | 'classifiers' | 'hardened';
+/** What a product's restraint holds once resolved (level values with edits and unlock fallbacks). `watcher` = the
+ *  player's pick of the model watching its outputs (a model id; edit only; absent = the watcher rule, SPEC-LEVERS §3.3). */
+export interface ProductItems { misuse: MisuseFilter; monitorBudget: number; control: ControlItem; restrict: boolean; watcher?: string }
+/** What the AI staff's restraint holds once resolved. `watchers` = the player's pick of each AI staff job's watcher
+ *  (model ids; edit only, as `ProductItems.watcher`). */
+export interface StaffItems { monitorBudget: number; control: ControlItem; review: boolean; spot: number; lockdown: boolean; watchers: Partial<Record<AgentUse, string>> }
+/** A deployment's restraint state: the level the player chose and the item edits on top of it (an edit replaces the
+ *  level's value for that item). */
+export interface Restraint<I = ProductItems | StaffItems> {
+  level: RestraintLevel; edits: Partial<I>;
+  /** Set while the framework runs the deployment above the player's pick (a triggered rule's minimum level): the player's own
+   *  pick, restored when no rule asks (safety/framework.ts applyMinimum). A pick of the player's own clears it. */
+  chosen?: { level: RestraintLevel; edits: Partial<I> };
+}
+/** The watcher rule's picks (SafetyDept.watch): per AI staff job and per product (deployment id), a model id. */
+export interface WatchState { jobs: Partial<Record<AgentUse, string>>; products: Record<string, string> }
+/** One AI staff job's restraint outputs (SafetyDept.restraintOut). Shares of the job's own compute and work. */
+export interface JobRestraintOut {
+  /** Share of the job's AI work kept: the control protocol's usefulness at its watcher's gap × the comms lockdown's. */
+  workKept: number;
+  /** Shares of the job's compute its watcher and the control protocol's trusted model run on (out of the job's own). */
+  monitorSpend: number;
+  controlSpend: number;
+  /** Share of the job's actions its watcher reads. */
+  coverage: number;
+}
+/** One product's restraint outputs (SafetyDept.restraintOut). */
+export interface ProductRestraintOut {
+  /** Share of its buyers' usage kept: the restriction's × the control protocol's usefulness. */
+  usageKept: number;
+  /** The restriction's part of usageKept (1 when unrestricted). */
+  restrictKept: number;
+  /** Shares of the product's serving need added for its watcher and the control protocol's trusted model. */
+  monitorSpend: number;
+  controlSpend: number;
+  /** Share of its traffic its watcher reads. */
+  coverage: number;
+  /** Capability cost of its misuse filter (OOM of effective compute, ≤ 0). */
+  dG: number;
+}
+/** The restraint output slot (SPEC-HARM §2.11 O2): per AI staff job, per live product (deployment id; absent = none yet,
+ *  read as no restraint), and the people the AI staff level asks of the safety engineers' needs list. */
+export interface RestraintOut {
+  jobs: Record<AgentUse, JobRestraintOut>;
+  products: Record<string, ProductRestraintOut>;
+  /** Safety research engineers for human review of the work humans still do, and for spot-checks of AI safety work. */
+  reviewStaff: number;
+  spotStaff: number;
+}

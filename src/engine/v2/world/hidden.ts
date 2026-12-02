@@ -1,34 +1,45 @@
 // Hidden world sampling at newGame (V2-SPEC §2.3). Owner: WS1. All draws from stream 'world', in spec order.
-// Wraps src/data/world.ts makeWorld UNCHANGED (audited R11 presets) and adds the v2 latents and presets.
-import { AGENDAS, METHOD_SCALE, METHOD_TESTED_OOM, ORGANISM_REALISM } from '../../../data/v2/agendas';
+// Wraps src/data/world.ts makeWorld UNCHANGED (audited R11 presets) and adds the v2 world draws and presets.
+import { METHOD_SCALE, METHOD_TESTED_OOM, ORGANISM_REALISM } from '../../../data/v2/agendas';
 import { PROD_DEFAULT, PROD_PRESETS } from '../../../data/v2/calibration';
 import { drawAt, drawCount, timelineOf } from '../../../data/v2/timelineWorlds';
 import { H50_PER_OOM, V3_CAL } from '../../../data/v2/workTypes';
-import { EDGE_FACTOR_RANGE, EDGE_SIGMA_SCALE, EDGES, GRADE_SIGMA, type EdgeDef } from '../../../data/v2/edges';
+import { DIFFICULTY_RANGE, DIFFICULTY_SCALE, EDGE_FACTOR_RANGE, EDGE_SIGMA_SCALE, EDGES, GRADE_SIGMA, type EdgeDef } from '../../../data/v2/edges';
 import { PARADIGMS } from '../../../data/v2/paradigms';
 import { CHINA_POSTURE_BASE } from '../../../data/v2/postures';
-import { UMODES } from '../../../data/v2/umodes';
 import { makeWorld } from '../../../data/world';
-import { CONTROL } from '../../../data/v2/danger';
+import { CONTROL, THETA_PRIOR } from '../../../data/v2/danger';
 import { hash32 } from '../core/rng';
 import { Rng, clamp } from '../../rng';
 import { cesFromAsymptotes } from '../production/ces';
 import { anchorOffset } from '../models/capability';
 import type {
-  AgendaId, HiddenWorld, LabId, ProdParams, SafetyLatents, SafetyPosture, SetupV2, TimelineWorld, UModeId,
+  AlignDiffId, HiddenWorld, LabId, ProdParams, SafetyPosture, SetupV2, TimelineWorld, WorldKBelief, WorldLinks,
 } from '../types';
 
-/** Balance knob #1 (§7.4): global scale on difficultyMult [D]. M4: 1.4 (step 1) hurt the mixed bot more than the race
- *  bot; 1.2 (step 2) pushed RefBot past S4 (P_mis 0.89), so it stays 1. */
-export const DIFFICULTY_SCALE = 1;
-/** M4 [D]: difficultyMult is kept within [0.6, 1.65] (|λ6 − λ4| ≲ 1.4 sd) so a hard world raises trait growth by
- *  at most 65%: the world sets how hard alignment is, the player's training and safety choices decide the outcome. */
-export const DIFFICULTY_RANGE: [number, number] = [0.6, 1.65];
+/** DL3 (SPEC-DIALS §3.2): the scale of ln k. ln k ~ N(−2·K_LOG_SCALE·s, K_LOG_SCALE·√2) is exactly the old
+ *  ln D_w = 0.35·(λ6 − λ4) with λ4 = z4 + s, λ6 = z6 − s (z standard normal), so every level keeps its distribution. */
+export const K_LOG_SCALE = 0.35;
+/** The alignment level's shift s (SD of the old latents λ4 and −λ6): easy +0.8, hard −0.8, medium and unknown 0. */
+export const ALIGNMENT_SHIFT = 0.8;
 
-/** Realised edge weight (§2.3 step 6, M4 bounds). */
-function drawEdge(rng: Rng, e: EdgeDef, schemingDefault: number): number {
-  const wBar = e.schemingScaled ? e.wBar * Math.exp(0.5 * schemingDefault) : e.wBar;
-  return wBar * clamp(Math.exp(rng.normal(0, GRADE_SIGMA[e.grade] * EDGE_SIGMA_SCALE)), EDGE_FACTOR_RANGE[0], EDGE_FACTOR_RANGE[1]);
+/** The level's shift s (+ALIGNMENT_SHIFT easy, −ALIGNMENT_SHIFT hard, 0 medium or unknown). */
+export const alignmentShiftOf = (alignment: AlignDiffId) => (alignment === 'easy' ? ALIGNMENT_SHIFT : alignment === 'hard' ? -ALIGNMENT_SHIFT : 0);
+
+/** The world's link factor k (one normal draw): k = DIFFICULTY_SCALE · clamp(exp(N(−2·K_LOG_SCALE·s, K_LOG_SCALE·√2)), DIFFICULTY_RANGE). */
+export function drawLinkK(rng: Pick<Rng, 'normal'>, alignment: AlignDiffId): number {
+  const lnK = rng.normal(-2 * K_LOG_SCALE * alignmentShiftOf(alignment), K_LOG_SCALE * Math.SQRT2);
+  return DIFFICULTY_SCALE * clamp(Math.exp(lnK), DIFFICULTY_RANGE[0], DIFFICULTY_RANGE[1]);
+}
+
+/** DL6: the lab's prior on ln k, the distribution drawLinkK draws from at the player's level (the level is known, k is not). */
+export function linkKPrior(alignment: AlignDiffId): WorldKBelief {
+  return { mu: Math.log(DIFFICULTY_SCALE) - 2 * K_LOG_SCALE * alignmentShiftOf(alignment), var: 2 * K_LOG_SCALE * K_LOG_SCALE, n: 0 };
+}
+
+/** Realised link draw w_e (§2.3 step 6, M4 bounds). */
+function drawEdge(rng: Rng, e: EdgeDef): number {
+  return e.wBar * clamp(Math.exp(rng.normal(0, GRADE_SIGMA[e.grade] * EDGE_SIGMA_SCALE)), EDGE_FACTOR_RANGE[0], EDGE_FACTOR_RANGE[1]);
 }
 
 /** R3.1: a per-game draw world's AIFM run: the index in the timeline's SAR group is a hash of the game's seed (no named stream moves, so a
@@ -48,8 +59,6 @@ export function prodParamsFor(setup: Pick<SetupV2, 'world'> & Partial<Pick<Setup
   return { ...base, ...ces };
 }
 
-const LATENT_KEYS: (keyof SafetyLatents)[] = ['legibility', 'cotLoadBearing', 'verificationAdvantage', 'benignGeneralization', 'formalizability', 'schemingDefault'];
-
 export function noisyPosture(rng: Rng, p: SafetyPosture, noise: number): SafetyPosture {
   const out = { ...p };
   if (noise > 0) for (const k of Object.keys(out) as (keyof SafetyPosture)[]) out[k] = clamp(out[k] + rng.range(-noise, noise), 0, 1);
@@ -58,9 +67,9 @@ export function noisyPosture(rng: Rng, p: SafetyPosture, noise: number): SafetyP
 
 /** Steps 1–2 of sampleHidden: the timeline world with its production parameters and the per-preset work-type
  *  calibration (no hidden draws beyond the v1 world's). */
-export function timelineFor(rng: Rng, setup: Pick<SetupV2, 'world' | 'alignment'> & Partial<Pick<SetupV2, 'seed'>>): TimelineWorld {
-  // 1. Timeline world (unchanged audited presets; also draws v1 alignDifficulty and doomThreshold — step 10).
-  const w1 = makeWorld(rng, setup.world, setup.alignment);
+export function timelineFor(setup: Pick<SetupV2, 'world'> & Partial<Pick<SetupV2, 'seed'>>): TimelineWorld {
+  // 1. Timeline world (unchanged audited presets; no draw).
+  const w1 = makeWorld();
   // 2. Production parameters.
   // Model v3 V3: the per-preset work-type calibration (G_SC, Δ_bm, r); no draw.
   const prod = prodParamsFor(setup);
@@ -88,27 +97,17 @@ const TRAILING_DRAWS = [0.8, 0.7];
 
 /**
  * Sample the hidden world. `rng` must be the 'world' stream Rng; the caller stores rng.state back into s.rng.world.
- * Order (binding, §2.3): timeline, production, latents, agendas, paradigms, edges, U-modes, economy, actors, doom.
+ * Order (binding, §2.3; DL3): timeline, production, safety (link factor k, loss threshold), agendas, paradigms, edges,
+ * postures, late edges.
  */
 export function sampleHidden(rng: Rng, setup: SetupV2): HiddenWorld {
-  // 1–2. Timeline world and production parameters.
-  const timeline = timelineFor(rng, setup);
+  // 1–2. Timeline world and production parameters (no draw).
+  const timeline = timelineFor(setup);
 
-  // 3. Safety latents λ1–λ6 ~ N(0,1), shifted by the alignment preset.
-  const latents = {} as SafetyLatents;
-  for (const k of LATENT_KEYS) latents[k] = rng.normal();
-  const shift = setup.alignment === 'easy' ? 0.8 : setup.alignment === 'hard' ? -0.8 : 0;
-  latents.benignGeneralization += shift;
-  latents.schemingDefault -= shift;
-  const difficultyMult = DIFFICULTY_SCALE * clamp(Math.exp(0.35 * (latents.schemingDefault - latents.benignGeneralization)), DIFFICULTY_RANGE[0], DIFFICULTY_RANGE[1]);
-
-  // 4. Agenda efficacy.
-  const agendaEfficacy = {} as Record<AgendaId, number>;
-  for (const a of AGENDAS) {
-    let e = rng.beta(a.prior[0], a.prior[1]);
-    for (const [k, load] of Object.entries(a.loadings) as [keyof SafetyLatents, number][]) e += load * latents[k];
-    agendaEfficacy[a.id] = clamp(e, 0, 1);
-  }
+  // 3. Safety: the world's link factor k (the alignment level moves only how training generalises, CHOICES D5) and the
+  // loss threshold's centre (0.40, or U(0.30, 0.50) when the level is unknown).
+  const k = drawLinkK(rng, setup.alignment);
+  const doomThreshold = setup.alignment === 'sampled' ? rng.range(THETA_PRIOR.lo, THETA_PRIOR.hi) : THETA_PRIOR.centre;
 
   // 5. Paradigm success.
   const paradigmSuccess: Record<string, boolean> = {};
@@ -120,15 +119,9 @@ export function sampleHidden(rng: Rng, setup: SetupV2): HiddenWorld {
   }
   for (const prior of TRAILING_DRAWS) rng.chance(prior);
 
-  // 6. Edge weights.
-  const edgeWeights: Record<string, number> = {};
-  for (const e of EDGES) if (!e.late) edgeWeights[e.id] = drawEdge(rng, e, latents.schemingDefault);
-
-  // 7. U-mode propensity.
-  const uModePropensity = {} as Record<UModeId, number>;
-  for (const u of UMODES) {
-    uModePropensity[u.id] = u.kind === 'real' ? rng.range(0.3, 0.7) : clamp(rng.range(0.05, 0.3) * (1 + 0.3 * latents.schemingDefault), 0, 1);
-  }
+  // 6. Link draws.
+  const links: WorldLinks = { k, w: {} };
+  for (const e of EDGES) if (!e.late) links.w[e.id] = drawEdge(rng, e);
 
   // 9. Postures (R17 §1.6.4, ±0.15 noise in Realistic). The actor presets (gov, public, China) were deleted in W1d.
   // The NPC cast is built from setup.cast (core/init.ts), which writes the labs' postures (npc/lab.ts postureOfKind): nothing is drawn for them.
@@ -136,25 +129,13 @@ export function sampleHidden(rng: Rng, setup: SetupV2): HiddenWorld {
   const rivalPostures: Record<LabId, SafetyPosture> = {};
   const chinaPosture = noisyPosture(rng, CHINA_POSTURE_BASE, noise / 3);
   // 11. Edges added in M4 (drawn last so the earlier draws are unchanged).
-  for (const e of EDGES) if (e.late) edgeWeights[e.id] = drawEdge(rng, e, latents.schemingDefault);
+  for (const e of EDGES) if (e.late) links.w[e.id] = drawEdge(rng, e);
 
-  // 10. Doom threshold: drawn inside makeWorld (0.40, or U(0.30, 0.50) when alignment is sampled).
   return {
-    timeline, latents, agendaEfficacy, paradigmSuccess, edgeWeights, uModePropensity,
-    doomThreshold: timeline.doomThreshold, toleranceNoise: toleranceNoiseOf(setup.seed), organismRealism: organismRealismOf(setup.seed), methodScale: methodScaleOf(setup.seed), difficultyMult,
+    timeline, paradigmSuccess, links,
+    doomThreshold, toleranceNoise: toleranceNoiseOf(setup.seed), organismRealism: organismRealismOf(setup.seed), methodScale: methodScaleOf(setup.seed),
     rivalPostures, chinaPosture,
   };
-}
-
-/** U-modes present in a new lineage (§3.5.5). M0 helper used for the starting lineages; WS2 owns the full rule
- *  (modifiers by design/paradigm) in safety/umodes.ts. Speculative modes need tier ≥ SC. */
-export function drawLineageUModes(rng: Pick<Rng, 'chance'>, h: Pick<HiddenWorld, 'uModePropensity'>, tierAtLeastSC: boolean): UModeId[] {
-  const out: UModeId[] = [];
-  for (const u of UMODES) {
-    if (u.kind === 'speculative' && !tierAtLeastSC) continue;
-    if (rng.chance(h.uModePropensity[u.id])) out.push(u.id);
-  }
-  return out;
 }
 
 /** Model v3 E9: the world's tolerance noise ε_w ~ Logistic(0, 0.06) from a hash of the seed (no named stream moves):

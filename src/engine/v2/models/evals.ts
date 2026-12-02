@@ -23,19 +23,18 @@
 //   auto-evaluate       the internal models and the continual-learning stream are re-run when they changed in place by
 //                       ≥ REEVAL_DG OOM (the recipe the stream applied) or REEVAL_DAYS after their last suite, at the policy depth (the gate's, basic if none).
 import { BENCHMARKS, BENCH_NOISE_SD, SAFETY_EVALS } from '../../../data/v2/benchmarks';
-import { jobAiShare } from '../safety/workPackage';
 import { EVAL_DEPTHS, EVAL_DEPTH_IDS, EVAL_SPAN, EVAL_TOKENS_PER_HOUR, EXT_EVAL_STAFF, FULL_ROLLOUTS, REEVAL_DAYS, REEVAL_DG } from '../../../data/v2/evals';
 import { PEAK_FLOPS, RE_UNIT_HEADS, U_DECODE, U_PREFILL } from '../../../data/v2/workTypes';
 import { AGENT_USES } from '../../../data/v2/agents';
 import type { EvalDepth, EvalTask, GameStateV2, ModelVersion, SafetyFramework, SystemCtx } from '../types';
-import { frameworkOf } from '../safety/framework';
 import { policyOf } from '../safety/traits';
 import { measuredHorizonH } from './products';
 import { flopPerToken, safetyLabour } from '../departments/workfit';
 import { buildEtas, queueBuild } from '../departments/build';
 import { agentVersion } from '../departments/agents';
 import { expectedFitSd, measuredSd, runEvalSuite, type Evaluator } from './benchmarks';
-import { versionById } from './labs';
+import { externallyEvaluated, versionById } from './labs';
+import { externalAsked, externalEvaluator } from '../safety/framework';
 import { inPlaceRecipe } from './stacks';
 import { needRoom, safAllocation } from '../safety/lineProjects';
 
@@ -51,7 +50,7 @@ export function evalStaffToday(s: GameStateV2): { re: number; h100e: number } {
 export function gateDepth(depth: SafetyFramework['evalDepth']): EvalDepth | undefined {
   return depth === 'none' ? undefined : depth;
 }
-const fwDepth = (s: GameStateV2) => frameworkOf(s).evalDepth;
+const fwDepth = (s: GameStateV2) => s.player.safety.framework.evalDepth; // the framework's own rule, read as state
 /** Depth of the standing policy's suites: the framework's assessment depth, basic when it asks for none. */
 export const policyDepth = (s: GameStateV2): EvalDepth => gateDepth(fwDepth(s)) ?? 'basic';
 
@@ -211,12 +210,14 @@ function finishEval(s: GameStateV2, ctx: SystemCtx, t: EvalTask, v: ModelVersion
 }
 
 /** Release gate (runs system, daily): each version in evaluation has its release suite queued; with no gate it is ready
- *  at once (auto-evaluate then gives it a basic suite that blocks nothing). */
+ *  the next day (auto-evaluate then gives it a basic suite that blocks nothing). A version made today waits for
+ *  safety's step (order 75), which sets its traits from the finished-runs log: until then nothing may use it. */
 export function releaseEvals(s: GameStateV2) {
   const depth = gateDepth(fwDepth(s));
   for (const v of s.player.models.versions) {
     if (v.status !== 'evaluating') continue;
     if (!depth) {
+      if (v.day === s.time.day) continue;
       v.status = 'ready';
       const open = openEval(s, v.id);
       if (open?.why === 'release') open.why = 'policy';
@@ -225,6 +226,18 @@ export function releaseEvals(s: GameStateV2) {
     }
     const open = openEval(s, v.id);
     if (!open || open.why !== 'release') queueEval(s, v, depth, 'self', 'release');
+  }
+  externalEvals(s);
+}
+
+/** L5: the external evaluations the framework asks (its base rule's, a triggered rule's: safety/framework.ts externalAsked) are
+ *  ordered by themselves once the version is ready and measured, by the evaluator the framework names (no chore). */
+function externalEvals(s: GameStateV2) {
+  const by = externalEvaluator(s);
+  for (const v of s.player.models.versions) {
+    if ((v.status !== 'ready' && v.status !== 'deployed') || v.evals.suiteDay === undefined || externallyEvaluated(v)) continue;
+    if (openEval(s, v.id, 'evalGov') || openEval(s, v.id, 'evalIndep') || !externalAsked(s, v)) continue;
+    queueEval(s, v, policyDepth(s), by, 'release');
   }
 }
 
@@ -324,7 +337,7 @@ export function evalQueueView(s: GameStateV2): EvalTaskView[] {
     const binds = engDays > 0 && engDays >= Math.max(reDays, computeDays) ? 'engineers' : computeShort ? 'compute' : 'researchEngineers';
     return {
       id: t.id, versionId: t.versionId, name: v?.name ?? t.versionId, depth: t.depth, by: t.by, why: t.why, progress: t.progress,
-      reTW: t.reTW, engTW: t.engTW, h100eDays: t.h100eDays, aiShare: t.by === 'self' ? jobAiShare(s, 'suite') : 0, ...(waiting ? { waiting } : {}), binds, reDays, engDays, computeDays,
+      reTW: t.reTW, engTW: t.engTW, h100eDays: t.h100eDays, aiShare: t.by === 'self' ? Math.min(1, Math.max(0, s.player.staffLanes.lanes.SAF_EXP.A)) : 0, ...(waiting ? { waiting } : {}), binds, reDays, engDays, computeDays,
       reNow: h, reMax: want, etaDays: Math.max(reDays, computeDays, engDays),
     };
   });

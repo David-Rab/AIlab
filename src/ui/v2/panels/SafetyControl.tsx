@@ -1,12 +1,11 @@
-// Model v3 E11 / UB-9 / UB-C: SAFETY › Safeguards' footholds card (HOME of every foothold the lab knows of: symptoms of
-// suspected ones with where a case could look, located ones with the remove response, removed ones as history) and the
-// framework package button. The AI staff safeguards themselves live in SafetySafeguards.tsx (UB-C). Reads footholdView
+// Model v3 E11 / UB-9 / UB-C: SAFETY › Restrain's footholds card (HOME of every foothold the lab knows of: symptoms of
+// suspected ones with where a deep look could look, located ones with the remove response, removed ones as history). The
+// restraint levels themselves live in SafetyRestrain.tsx (L12). Reads footholdView
 // only: never a hidden foothold.
-import { PACKAGE_LABEL, packageMeets } from '../../../engine/v2/safety/packages';
 import { dateOf, fmtDate, footholdView, versionById } from '../../../engine/v2';
 import type { FootholdRow, GameStateV2 } from '../../../engine/v2';
 import { TRAIT_BY_ID } from '../../../data/v2/traits';
-import { ActBtn, Term, Tip, TipCard } from '../ui';
+import { Term, Tip, TipCard } from '../ui';
 import { Card, Ref } from '../kit';
 import * as F from '../fmt';
 import { FOOTHOLD_ICON, ICON } from '../icons';
@@ -65,7 +64,7 @@ export function FootholdsTab({ s }: { s: GameStateV2 }) {
     <div className="sf-fh">
       <div className="sf-fh-list">
       <Card title={<span className="row-i"><ICON.foothold size={14} /><Term id="foothold">Footholds</Term></span>} home="footholds" id="ctl-footholds"
-        sub={<Tip content={() => <TipCard title={<Term id="foothold">Footholds you know of</Term>} rows={[{ label: <Term id="footholdSuspected">Suspected</Term>, value: String(fv.suspected) }, { label: <Term id="footholdLocated">Located</Term>, value: String(fv.located) }, { label: 'Removed', value: String(fv.removed) }]}>Only what your monitors, accounting, evals, cases and security have turned up. Others may exist.</TipCard>}><span>{fv.suspected} suspected · {fv.located} located · {fv.removed} removed</span></Tip>}
+        sub={<Tip content={() => <TipCard title={<Term id="foothold">Footholds you know of</Term>} rows={[{ label: <Term id="footholdSuspected">Suspected</Term>, value: String(fv.suspected) }, { label: <Term id="footholdLocated">Located</Term>, value: String(fv.located) }, { label: 'Removed', value: String(fv.removed) }]}>Only what your monitors, accounting, evals, deep looks and security have turned up. Others may exist.</TipCard>}><span>{fv.suspected} suspected · {fv.located} located · {fv.removed} removed</span></Tip>}
         right={<Ref id="lossRisk" to={{ panel: 'safety', tab: 'risks' }}>Loss-of-control risk</Ref>}>
         <div className="tip-cap"><Term id="symptom">Symptoms</Term> · suspected</div>
         {sus.map((r) => (
@@ -74,22 +73,21 @@ export function FootholdsTab({ s }: { s: GameStateV2 }) {
             <span className="sf-fh-main"><span className="sf-fh-sym">{r.symptom}</span><span className="small dim"><KindName r={r} /> · since {date(r.suspectedDay)}</span></span>
             {r.caseVersionId && r.caseTrait ? (
               <span className="sf-fh-act">
-                <Tip content={() => <TipCard title={<Term id="investigation">Where a case could look</Term>} rows={[{ label: 'Model', value: vname(r.caseVersionId) }, { label: 'Trait', value: TRAIT_BY_ID[r.caseTrait!]?.name ?? r.caseTrait! }]}>A case on this model and trait may locate the foothold; the better your evidence, the likelier.</TipCard>}>
+                <Tip content={() => <TipCard title={<Term id="deepLook">Where a deep look reads</Term>} rows={[{ label: 'Model', value: vname(r.caseVersionId) }, { label: 'Trait', value: TRAIT_BY_ID[r.caseTrait!]?.name ?? r.caseTrait! }]}>A deep look on this model starts by itself and may locate the foothold; the better your instruments, the likelier.</TipCard>}>
                   <span className="small dim">{vname(r.caseVersionId)} · <Term id={`trait:${r.caseTrait}`}>{TRAIT_BY_ID[r.caseTrait]?.name ?? r.caseTrait}</Term></span>
                 </Tip>
-                <ActBtn id="safety.investigate" testId={`foothold-case.${r.id}`} params={{ versionId: r.caseVersionId, trait: r.caseTrait, fte: 15 }} icon={ICON.investigate} label="Open case" />
               </span>
             ) : <span className="small dim">{r.kind === 'exfiltratedCopy' ? 'outside the lab: only the hunt' : 'no running model to examine'}</span>}
           </div>
         ))}
         {!sus.length && <div className="small dim sf-fh-none">No symptom open.</div>}
-        <div className="tip-cap sf-sep"><Term id="footholdLocated">Located</Term> · <Term id="footholdRemove">remove</Term> ends its effect</div>
+        <div className="tip-cap sf-sep"><Term id="footholdLocated">Located</Term> · <Term id="footholdRemove">removal</Term> ends its effect and starts by itself</div>
         {loc.map((r) => (
           <div className="sf-fh-row loc" key={r.id} data-foothold={r.id} data-status="detected">
             <ICON.foothold size={14} className="tone-neg" />
             <span className="sf-fh-main"><KindName r={r} /><span className="small dim">made by {vname(r.versionId)} · located {date(r.detectedDay)} · {r.symptom}</span></span>
             <Tip content={() => <TipCard title="Size" value={fmtSize(r)}>As far as the lab now knows it.</TipCard>}><span className="num sf-fh-size">{fmtSize(r)}</span></Tip>
-            <ActBtn id="safety.respond" testId={`foothold-remove.${r.id}`} params={{ kind: 'removeFoothold', footholdId: r.id }} label="Remove" block={r.kind === 'exfiltratedCopy' ? 'Outside the lab: only the hunt can end it' : undefined} />
+            <span className="small dim" data-test={`foothold-remove.${r.id}`}>{r.kind === 'exfiltratedCopy' ? 'outside the lab: only the hunt' : 'removed automatically when its engineers are free'}</span>
           </div>
         ))}
         {!loc.length && <div className="small dim sf-fh-none">None located.</div>}
@@ -108,16 +106,5 @@ export function FootholdsTab({ s }: { s: GameStateV2 }) {
       </div>
       <WatchCard />
     </div>
-  );
-}
-
-/** SR-20 / RF-S2: the "Meet my framework" package on one deployment (product or internal agents): one button; its
- *  preview lists every part's charged cost and the stop rates (safety.package). Parts stay editable on their own controls. */
-export function PackageRow({ s, depId, testId }: { s: GameStateV2; depId: string; testId: string }) {
-  return (
-    <span className="row-i small" data-test={testId}>
-      <Tip content={() => { const d = s.player.deployments.find((x) => x.id === depId); return <TipCard title="Framework safeguards">Adds what {d ? packageMeets(s, d) : 'your Safety framework asks'} that this deployment lacks. Your framework does this by itself when a rule starts asking; use this to put back a part you removed. The preview shows each part's cost.</TipCard>; }}><span className="dim">Framework safeguards</span></Tip>
-      <ActBtn id="safety.package" testId={`${testId}.framework`} params={{ deploymentId: depId }} label={PACKAGE_LABEL} />
-    </span>
   );
 }

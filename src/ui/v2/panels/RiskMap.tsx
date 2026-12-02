@@ -8,6 +8,7 @@ import { SECTOR_BY_ID } from '../../../data/v2/sectors';
 import { store } from '../store';
 import { Rich, Term, Tip, TipCard, unlocked } from '../ui';
 import { PRODUCT_DEFS } from '../../../data/v2/features';
+import { deploymentLevel } from '../../../engine/v2/core/restraint';
 import * as F from '../fmt';
 import { C, seq, SPHERE } from '../theme';
 
@@ -29,7 +30,7 @@ export function RiskFlows({ s }: { s: GameStateV2 }) {
   const lev = leverageAll(s);
   const risks = engine.riskSources(s);
   const riskOf = (id: string) => risks.find((r) => r.id === id)?.estimate;
-  const openInc = s.player.safety.incidents.filter((i) => i.status === 'open' || i.status === 'investigating');
+  const openInc = s.player.safety.incidents.filter((i) => i.status === 'open');
   const nodes: Node[] = [];
   const edges: Edge[] = [];
   nodes.push({
@@ -67,7 +68,7 @@ export function RiskFlows({ s }: { s: GameStateV2 }) {
     nodes.push({
       id, label: PRODUCT_DEFS[d.channel]?.name ?? d.channel, sub: v?.name ?? '', x: W / 2 + Math.cos(a) * (300 + (i % 2) * 50), y: H / 2 - 20 + Math.sin(a) * (150 + (i % 2) * 30), r: 11, color: SPHERE.prod, halo: 0,
       pulse: openInc.some((x) => x.deploymentId === d.id), panel: 'products',
-      tip: () => <TipCard title={`${PRODUCT_DEFS[d.channel]?.name ?? d.channel} · ${v?.name ?? 'no model'}`} rows={[{ label: 'Revenue', value: F.money(d.revenueRate ?? 0, { perYear: true }) }, { label: 'Limited by', value: d.demandBound ?? '—' }, { label: <Term id="safeguards">Safeguards</Term>, value: d.safeguards }, { label: <Term id="kyc">KYC</Term>, value: d.kyc }]} />,
+      tip: () => <TipCard title={`${PRODUCT_DEFS[d.channel]?.name ?? d.channel} · ${v?.name ?? 'no model'}`} rows={[{ label: 'Revenue', value: F.money(d.revenueRate ?? 0, { perYear: true }) }, { label: 'Limited by', value: d.demandBound ?? '—' }, { label: <Term id="safeguards">Safeguards</Term>, value: deploymentLevel(d, s)?.label ?? 'none' }, { label: <Term id="kyc">KYC</Term>, value: d.kyc }]} />,
     });
     edges.push({ from: 'player', to: id, kind: 'serve', w: Math.min(1, (d.revenueRate ?? 0) / 20), label: '' });
   });

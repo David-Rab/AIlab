@@ -10,6 +10,8 @@
 |---|---|
 | Overall game (v2 base, sections updated by later work) | [V2-SPEC.md](V2-SPEC.md) |
 | Models, research, products, safety (v3) | [MODEL-V3.md](MODEL-V3.md) |
+| Safety (rework 2026-12, built): **the system as built** | [safety/AS-BUILT.md](safety/AS-BUILT.md) |
+| Safety rework: plan, old map (historical), task log, safety stand-in, decisions for the designer | [safety/MECHANICS.md](safety/MECHANICS.md), [safety/TODAY.md](safety/TODAY.md), [safety/SAFETY-TASKS.md](safety/SAFETY-TASKS.md), [safety/STANDIN.md](safety/STANDIN.md), [safety/FOR-DESIGNER.md](safety/FOR-DESIGNER.md) |
 | Model naming | [MODEL-NAMING.md](MODEL-NAMING.md) |
 | Finance | [FINANCE-V3.md](FINANCE-V3.md) (governance, board, partners and starts superseded by corp) |
 | Corporate structure, partners, lab kinds | [corp/CORPORATE.md](corp/CORPORATE.md), audit [corp/DEALS-AUDIT.md](corp/DEALS-AUDIT.md), tasks [corp/CORP-TASKS.md](corp/CORP-TASKS.md) |

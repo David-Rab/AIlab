@@ -66,7 +66,7 @@ const JOBS: Job[] = [
   { id: 'successor', script: 'successor.ts', budget: { quick: 15, full: 45 }, ...S(ALL, 30) } as Job,
   { id: 'research', script: 'research.ts', budget: { quick: 30, full: 30 }, ...S(ALL, 35) } as Job,
   { id: 'evals', script: 'evals.ts', args: { quick: SMOKE }, mode: { quick: 'SMOKE' }, budget: { quick: 25, full: 30 }, ...S(ALL, 30) } as Job,
-  { id: 'safetyresearch', script: 'safetyresearch.ts', budget: { quick: 20, full: 20 }, ...S(ALL, 25) } as Job,
+  { id: 'safetyresearch', script: 'safetyresearch.ts', budget: { quick: 10, full: 10 }, ...S(ALL, 25) } as Job,
   { id: 'worktypes', script: 'worktypes.ts', args: { quick: SMOKE }, mode: { quick: 'SMOKE' }, budget: { quick: 25, full: 70 }, ...S(ALL, 60) } as Job,
   { id: 'fixtures', script: 'fixtures.ts', budget: { quick: 5, full: 5 }, ...S(ALL, 120) } as Job,
   { id: 'hygiene', script: 'hygiene.ts', args: { quick: ['--no-perf'], full: ['--no-perf', '--deep'], perf: ['--perf-only'] }, mode: { quick: 'no perf', full: 'no perf, deep sweeps', perf: 'perf only' }, budget: { quick: 45, full: 100 }, ...S(['quick', 'full', 'perf'], 120) } as Job,
@@ -85,7 +85,28 @@ const JOBS: Job[] = [
   { id: 'sabotage', script: 'sabotage.ts', budget: { quick: 30, full: 30 }, ...S(ALL, 60) } as Job,
   { id: 'footholds', script: 'footholds.ts', budget: { quick: 25, full: 25 }, ...S(ALL, 60) } as Job,
   { id: 'control', script: 'control.ts', budget: { quick: 30, full: 30 }, ...S(ALL, 60) } as Job,
+  { id: 'viewLeak', script: 'viewLeak.ts', budget: { quick: 30, full: 30 }, ...S(ALL, 40) } as Job, // H3: the belief view reads no hidden value; the truth view does
+  { id: 'tell', script: 'tell.ts', budget: { quick: 10, full: 10 }, ...S(ALL, 3) } as Job, // safety rework L10: legal clocks, disclosable items, the pledge changes no training
+  { id: 'blindSpots', script: 'blindSpots.ts', budget: { quick: 15, full: 15 }, ...S(ALL, 3) } as Job, // safety rework DL4: blind-spot factors on the truth reading rule, inheritance, redraw
+  { id: 'beliefs', script: 'beliefs.ts', budget: { quick: 15, full: 15 }, ...S(ALL, 8) } as Job, // H9: the belief rule (de-bias, per-kind floor, recompute from the list, no drift)
   // E13 (merged in M5).
+  { id: 'safetyitems', script: 'safetyitems.ts', budget: { quick: 10, full: 10 }, ...S(ALL, 3) } as Job, // safety rework R1: item / programme / node-output data shape
+  { id: 'methoditems', script: 'methoditems.ts', budget: { quick: 30, full: 30 }, ...S(ALL, 3) } as Job, // safety rework R5b: methods as owned items (start truth, strength reads the item, healing, adoption, validation, F2 / F5 cuts)
+  { id: 'worldLinks', script: 'worldLinks.ts', budget: { quick: 15, full: 15 }, ...S(ALL, 3) } as Job, // safety rework DL3: the links object and the fold (stepTraits equals the pre-DL3 one with D = k, ln k's draw per level, the loss threshold draw)
+  { id: 'restraint', script: 'restraint.ts', budget: { quick: 10, full: 10 }, ...S(ALL, 3) } as Job, // safety rework L1: restraint data (four ordered values per item), defaults, resolver (edits, label, unlock fallbacks), builders, writers
+  { id: 'restrain', script: 'restrain.ts', budget: { quick: 10, full: 10 }, ...S(ALL, 3) } as Job, // safety rework L4: the restrain action: first-day default, preview = next-day outputs, below-minimum override, item edits
+  { id: 'alerts', script: 'alerts.ts', budget: { quick: 10, full: 10 }, ...S(ALL, 3) } as Job, // safety rework L11: the alert channel: each kind fires once and ends with its condition; raises, looks ending and fixes raise none
+  { id: 'frameworkmin', script: 'frameworkMin.ts', budget: { quick: 10, full: 10 }, ...S(ALL, 3) } as Job, // safety rework L5: framework minimum levels (raise / lower), holds only for missing evidence, C5 deep look, automatic external evaluation, evaluator choice
+  { id: 'watchers', script: 'watchers.ts', budget: { quick: 10, full: 10 }, ...S(ALL, 3) } as Job, // safety rework L2: monitors paid by the watched job / product (coverage, spend, work), no trusted model → no watcher, the watcher rule's coverage-vs-catch trade
+  { id: 'fixes', script: 'fixes.ts', budget: { quick: 10, full: 10 }, ...S(ALL, 3) } as Job, // safety rework L8: automatic fixes after incidents (an RH / PROXY incident queues one hardening pass on the right family: none while queued, within 90 days or at the floor; a new run plan lists every owned method)
+  { id: 'stopcontrols', script: 'stopcontrols.ts', budget: { quick: 10, full: 10 }, ...S(ALL, 3) } as Job, // safety rework L9: the two stop controls (pause frontier training: base and post runs only, lifting resumes; stop using a model: every deployment and job moves to the checkpoint, the preview is the applied state)
+  { id: 'worldK', script: 'worldK.ts', budget: { quick: 25, full: 25 }, ...S(ALL, 10) } as Job, // safety rework DL6: k̂ (prior from the level, Kalman update on release readings, method-targeted traits out, no hidden read)
+  { id: 'lookNow', script: 'lookNow.ts', budget: { quick: 25, full: 25 }, ...S(ALL, 10) } as Job, // safety rework L7: look into this now (preview = the stepped queue)
+  { id: 'deepLooks', script: 'deepLooks.ts', budget: { quick: 25, full: 25 }, ...S(ALL, 10) } as Job, // safety rework L6: deep looks (triggers once, merge, no loop, order, readings through read, tampering)
+  { id: 'realism', script: 'realism.ts', budget: { quick: 10, full: 10 }, ...S(ALL, 5) } as Job, // safety rework DL7: r-hat (prior = the stated range, weekly update from reading scatter, censored readings, each reading once, no hidden read)
+  { id: 'safeguarditems', script: 'safeguarditems.ts', budget: { quick: 10, full: 10 }, ...S(ALL, 3) } as Job, // safety rework R5c: safeguards as owned items (start truth, containment, adoption, gatekeeper, classifiers)
+  { id: 'results', script: 'results.ts', budget: { quick: 10, full: 10 }, ...S(ALL, 3) } as Job, // safety rework R9: the results log (one record per project, side finds, publishing)
+  { id: 'instrumentitems', script: 'instrumentitems.ts', budget: { quick: 10, full: 10 }, ...S(ALL, 3) } as Job, // safety rework R5a: instruments as owned items (start truth, believed vs true, validation, adoption)
   { id: 'safetyideas', script: 'safetyideas.ts', budget: { quick: 12, full: 12 }, ...S(ALL, 30) } as Job,
   // E10: safety-rate mechanisms (directions and identities) on one typical probe world; the sourced bands are estimates (estimates/safety.ts).
   { id: 'safetyrates', script: 'safetyrates.ts', budget: { quick: 10, full: 10 }, ...S(ALL, 3) } as Job,
@@ -134,6 +155,7 @@ const JOBS: Job[] = [
   { id: 'startstaff', script: 'startstaff.ts', budget: { quick: 5, full: 15 }, ...S(ALL, 3) } as Job,
   { id: 'stars', script: 'stars.ts', budget: { quick: 10, full: 30 }, ...S(ALL, 7) } as Job,
   { id: 'repool', script: 'repool.ts', budget: { quick: 5, full: 15 }, ...S(ALL, 3) } as Job,
+  { id: 'safjobs', script: 'safjobs.ts', budget: { quick: 5, full: 15 }, ...S(ALL, 3) } as Job,
   { id: 'safpool', script: 'safpool.ts', budget: { quick: 10, full: 30 }, ...S(ALL, 4) } as Job,
   { id: 'linestart', script: 'linestart.ts', budget: { quick: 20, full: 60 }, ...S(ALL, 9) } as Job,
   { id: 'rdm01', script: 'rdm01.ts', budget: { quick: 15, full: 45 }, ...S(ALL, 7) } as Job,
@@ -150,6 +172,8 @@ const JOBS: Job[] = [
   { id: 'naming', script: 'naming.ts', budget: { full: 60 }, ...S(['full'], 30) } as Job,
   // One played RefBot game (tl-central) against wide "nothing is absurd" bounds (TESTING.md §0). Full only.
   // Data-flow guard + input map (ARCHITECTURE.md S1): 2 fixtures x 100 days x2, plus one act() per available action. Full only. Budget 40: measured 36 cpu s (800 ticked days incl. the proxy overhead).
+  // Safety stand-in (SPEC-HARM §2.13, H14): safety alone on a recording equals the coupled game (30 live days + the stored 400). Measured ~8 + ~8 CPU-s. Full only.
+  { id: 'standin', script: 'standin.ts', budget: { full: 25 }, ...S(['full'], 12) } as Job,
   { id: 'flow', script: 'flow.ts', budget: { full: 40 }, ...S(['full'], 30) } as Job,
   { id: 'sanity', script: 'sanity.ts', budget: { full: 300 }, ...S(['full'], 300) } as Job,
   { id: 'ui', argv: ['npm', 'run', 'test:ui'], budget: { full: 60 }, ...S(['full'], 300, { first: true }) } as Job,
@@ -160,7 +184,7 @@ const JOBS: Job[] = [
 const TOOLS = [
   'balrun', 'baldash', 'baldash-live', 'worlddash', 'bots', 'botgame', 'policies', 'matched', 'forcedInputs', 'overridePreload', 'paramOverride',
   'observer', 'calseeds', 'calibscore', 's1compare', 'tastecurve', 'calscan', 'starts', 'safety-emu', 'worldfx-refplay', 'readsweep', 'lint-tips',
-  'profile', 'ref-trace', 'botfingerprint', 'lib', 'run', 'simcache', 'uitest',
+  'profile', 'ref-trace', 'standinLib', 'botfingerprint', 'lib', 'run', 'simcache', 'uitest',
   // Asserts, but against AIFM rollout data outside git (aifm-runs/out/_scratch/...): a balance-session tool, not a suite test.
   'srefcheck',
   // The calibration report (TESTING.md §0): a balance tool, run at balance checkpoints, never a merge gate.

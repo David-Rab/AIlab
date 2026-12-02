@@ -4,7 +4,7 @@
 //   p = clamp(1 − months to the nearest competitor, ahead or behind, ÷ RACE_MONTHS, 0, 1)
 //   m = M_world(G_internal) × (1 − 0.5 × safety emphasis × (1 − race response × p))
 //   model incidents a year = H0_PER_YEAR × (m ÷ M_world(G(V0))) × (1 − 0.8 × safety emphasis)
-import { gV0, levelOfG } from '../models/capability';
+import { gV0, levelOfG } from '../core/capScale';
 import { activeRivals, bestG } from '../models/labs';
 import { clockOfGAt, refSlopePerDay } from './lab';
 import { mWorld } from './misalignment';
@@ -63,7 +63,7 @@ export function npcIncidentRate(s: Pick<GameStateV2, 'hidden'>, m: number, safet
 /** The generic model-incident row: hazard per day and the severity before rounding. */
 export function npcModelRow(s: Pick<GameStateV2, 'hidden'>, G: number, m: number, safety: number) {
   const lv = levelOfG(s.hidden.timeline, G);
-  return { source: 'SCHEME' as const, apparent: 'unexplained' as const, h: npcIncidentRate(s, m, safety) / 365.25, sev: 1 + SEV_SPAN * Math.max(0, Math.min(1, lv / SEV_LEVEL_TOP)), disposition: 1, capability: 1, opportunity: 1, block: 0 };
+  return { source: 'SCHEME' as const, apparent: 'SCHEME' as const, h: npcIncidentRate(s, m, safety) / 365.25, sev: 1 + SEV_SPAN * Math.max(0, Math.min(1, lv / SEV_LEVEL_TOP)), disposition: 1, capability: 1, opportunity: 1, block: 0 };
 }
 
 /** m stored on the lab (0 until its first day). */

@@ -8,7 +8,7 @@
 //                               + output × τ ÷ U_decode) ÷ peak ÷ 3600
 // with BUSINESS_TOKENS per work-hour (below), utilisation and peak from data/v2/workTypes.ts. The internal agents read
 // their own table (workTypes INTERNAL_TOKENS_PER_WORK_HOUR).
-import type { DomainId, RegionId, SectorId } from '../../engine/v2/types';
+import type { DomainId, MisuseFilter, RegionId, SectorId } from '../../engine/v2/types';
 
 /** FLOP-bearing tokens (uncached input, output) of one hour of use (uncached input and output of a profile). */
 export type TokenProfile = { input: number; output: number };
@@ -127,10 +127,10 @@ export const CHAT_BETA = 2;
  *  cost falls more than its use grows. */
 export const PLAN_MARKUP = 9;
 
-/** Safeguards and the AI-control layer cost fit, in OOM [D] (RD-U01: v2's level offsets restated in OOM): hardened
- *  −0.1667 (was −0.2 L), classifiers −0.0417 (was −0.05 L), control layer −0.0833 (was −0.1 L). The UI shows these. */
-export const SAFEGUARD_DG: Record<'minimal' | 'standard' | 'classifiers' | 'hardened', number> = { minimal: 0, standard: 0, classifiers: -0.0417, hardened: -0.1667 };
-export const CONTROL_LAYER_DG = -0.0833;
+/** The misuse filters' cost in fit, in OOM [D] (RD-U01: v2's level offsets restated in OOM): hardened −0.1667 (was
+ *  −0.2 L), classifiers −0.0417 (was −0.05 L). The UI shows these. A product's control protocol has no capability cost:
+ *  it costs usage only (CHOICES §E; the old control layer's −0.0833 OOM is gone). */
+export const SAFEGUARD_DG: Record<MisuseFilter, number> = { policy: 0, classifiers: -0.0417, hardened: -0.1667 };
 
 /** Chat's users are a stock (V4.2): each app's share of a region's users moves toward the users' choice with this time
  *  constant (years): consumers keep their chat app for about a year (MARKET-V4 B5: was 3 weeks, which let the best free

@@ -1,5 +1,7 @@
 # safety-data inventory notes
 
+> Written before the safety rework (2026-12); the system is now described in [../../safety/AS-BUILT.md](../../safety/AS-BUILT.md). Entries may be stale.
+
 Registry: `balance/params/safety-data.ts` (`PARAMS_SAFETY_DATA`, 201 entries). Files: `src/data/v2/{agendas,techniques,edges,danger,findings,limits,oversight,safetyIdeas,framework,postures,traits,umodes}.ts`.
 
 ## Questions

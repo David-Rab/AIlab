@@ -9,6 +9,7 @@
 //    capability is G, its display level λ(G) from models/capability.ts levelOfG) anywhere in src/ or scripts/v2/ (UB-3: no
 //    exemptions since the save break deleted the migrations). Code only: comments, strings and regex
 //    literals are stripped first.
+// 5. Safety rework H1: only src/engine/v2/safety/ writes a version's alignment state (SafetyDept.models).
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,11 +24,6 @@ const ok = (name: string, cond: boolean, detail = '') => {
   if (!cond) fails++;
   console.log(`${cond ? 'OK  ' : 'FAIL'} ${name}${detail ? `  ${detail}` : ''}`);
 };
-/** Known findings (a real rule hit in src data, owned by OPEN.md): printed WARN, listed by action id; any other hit fails. */
-const KNOWN_LONG: Record<string, string> = {
-  'research.safReAlloc': 'OPEN.md § UI: Action title over 4 words: research.safReAlloc "Safety research engineers by need" (src/data, UI wording)',
-};
-
 const badSys = SYSTEMS.filter((s) => !SYSTEM_IDS.includes(s.system as StructureSystem)).map((s) => s.id);
 ok(`Every engine system has a structure tag (${SYSTEMS.length})`, badSys.length === 0, badSys.join(', '));
 
@@ -46,9 +42,7 @@ ok('Every R2 verb is used', deadVerb.length === 0, deadVerb.join(', '));
 const ids = ACTIONS.map((a) => a.id);
 const dup = ids.filter((x, i) => ids.indexOf(x) !== i);
 ok('Action ids unique', dup.length === 0, dup.join(', '));
-const longAll = ACTIONS.filter((a) => a.title.trim().split(/\s+/).length > 4);
-for (const a of longAll) if (KNOWN_LONG[a.id]) console.log(`WARN Action "${a.id}" title "${a.title}" > 4 words\n     known: ${KNOWN_LONG[a.id]}`);
-const long = longAll.filter((a) => !KNOWN_LONG[a.id]).map((a) => `${a.id} "${a.title}"`);
+const long = ACTIONS.filter((a) => a.title.trim().split(/\s+/).length > 4).map((a) => `${a.id} "${a.title}"`);
 ok('Action titles ≤ 4 words', long.length === 0, long.join(', '));
 
 // 4. No pm / Φ / pa readers (model v3 F3).
@@ -81,6 +75,18 @@ ok('Action titles ≤ 4 words', long.length === 0, long.join(', '));
     });
   }
   ok(`No pm / Φ / pa readers (${files.length} files)`, bad.length === 0, bad.slice(0, 8).join(' | '));
+  // 5. Safety rework H1: the per-version alignment state (true traits, masks, blind spots, beliefs: SafetyDept.models) is
+  // written only inside src/engine/v2/safety/ (an assignment to one of its fields, or to the models record, elsewhere in src/).
+  const WRITES = /\.(traitsTrue|masks|blindSpots|beliefs)(\[[^\]]*\])*(\.\w+)*\s*(=[^=>]|\?\?=|\+=|-=)|safety\.models(\[[^\]]*\])?\s*(=[^=>]|\?\?=)|delete\s+[^;]*safety\.models/;
+  const writers: string[] = [];
+  for (const f of files) {
+    const rel = f.split('\\').join('/');
+    if (!rel.startsWith('src/') || rel.startsWith('src/engine/v2/safety/')) continue;
+    codeOf(readFileSync(join(root, f), 'utf8')).split('\n').forEach((line, i) => {
+      if (WRITES.test(line)) writers.push(`${rel}:${i + 1}: ${line.trim().slice(0, 90)}`);
+    });
+  }
+  ok('Only safety writes a version alignment state (traits, masks, blind spots, beliefs)', writers.length === 0, writers.slice(0, 8).join(' | '));
 }
 
 // Summary table (verbs × systems), for the PROGRESS log.

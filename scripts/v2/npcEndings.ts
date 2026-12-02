@@ -1,7 +1,7 @@
 // N5 test: endings read the NPC lab's m (endings/epilogue.ts, endings.ts rule 7). Direct calls on a fresh state; no simulation.
 // Run: npx tsx scripts/v2/npcEndings.ts
 import { newGame, defaultSetupV2 } from '../../src/engine/v2/core/init';
-import { gOfLevel } from '../../src/engine/v2/models/capability';
+import { gOfLevel } from '../../src/engine/v2/core/capScale';
 import { LEVEL_KNOTS } from '../../src/data/v2/calibration';
 import { persOf } from '../../src/engine/v2/npc/lab';
 import { mWorld } from '../../src/engine/v2/npc/misalignment';

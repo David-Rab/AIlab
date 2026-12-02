@@ -1,30 +1,48 @@
-// GUARDS: safety line projects (E1 pacing and inputs, E2 AI labour from the SAF_* work types, sabotage weight). Cost: no game
-// ticks; one newGame per seed (cloned per case), line tests walked day by day on 2 lines, 36 seed builds for the result-type
-// odds, 4x1200 finding draws. About 18 CPU-s. Tier: quick.
-// Safety research lines on the project mechanism (model v3 E1; design/archive/notes/E1.md). Owner: WS2.
-// Reference inputs reproduce research/14's T₁ pacing; engineers, compute and AI labour speed the stages through the
-// capability projects' experiment CES; taste lowers the belief noise; result types still follow the hidden efficacy.
+// GUARDS: safety projects on the research lifecycle (R3, design/safety/SPEC-RESEARCH.md §2.1–2.3, §2.6) and the programmes
+// that run them (R4, §2.4–2.5: current project order, no idle teams, the version line law, unranked programmes, pipelining):
+// T₁ pacing of a clean pass, the per-project draw's mean, taste's effect on drops and adopted truth, the finished-results log; E1 inputs
+// (engineers, compute, capacity) and E2 AI labour from the SAF_* work types (sabotage: scripts/v2/sabotage.ts). Cost: no game ticks; one
+// newGame per seed (cloned per case), projects stepped day by day on a few constructed cases, quadrature and forced-reading
+// grids for the expectations (no seed sweeps). About 7 CPU-s. Tier: quick. Sabotage symptoms (rigged readings, sandbagged ideas, caught acts) are checked in sabotage.ts.
 // Model v3 E2 (§5b): AI labour from the SAF_EXP / SAF_IDEAS work types through the capabilities labour function, the
-// Trusted-to-AI share, parity with capability work, sabotage ∝ the work AI does (design/archive/notes/E2.md).
-import { AGENDA_BY_ID, AGENDA_IDS, SAF_RE_ASK, SERIOUS_CAP } from '../../src/data/v2/agendas';
-import { PROJECT_BY_ID, lineNodeId } from '../../src/data/v2/tree';
+// Trusted-to-AI share, parity with capability work (design/archive/notes/E2.md).
+import { publishLanes } from '../../src/engine/v2/departments/staffLanes';
+import { AGENDA_BY_ID, PROGRAMMES, SAF_RE_ASK, SERIOUS_CAP } from '../../src/data/v2/agendas';
+import { DROP_FRAC, EXP_NOISE, MAX_DROPS, PICK_AT, PROJECT_SD, SURVIVE_FRAC, TEST_READ_SD } from '../../src/data/v2/research';
+import { SAFETY_ITEM_BY_ID } from '../../src/data/v2/safetyItems';
+import { ITEM_MAX } from '../../src/engine/v2/safety/items';
+import { PROJECT_BY_ID, TREE, lineNodeId, type TreeNodeDef } from '../../src/data/v2/tree';
+import { DEFAULT_TEAMS_WANTED } from '../../src/data/v2/research';
+import { latestBaseFlop } from '../../src/engine/v2/models/stacks';
+import { assignSafTeams, idleTeams, nodeKnown, programmeCurrent, programmeProjects, rankProgramme, researchDay, safProjectValue, safTargets, teamsOn } from '../../src/engine/v2/models/tree';
 import { defaultSetupV2, newGame } from '../../src/engine/v2/core/init';
 import { makeCtx } from '../../src/engine/v2/core/loop';
 import { deserialize, serialize } from '../../src/engine/v2/core/save';
-import { fireFinding } from '../../src/engine/v2/safety/findings';
-import { trueEfficacy } from '../../src/engine/v2/safety/common';
+import { adoptFinishedResults } from '../../src/engine/v2/safety/results';
 import {
-  freshSaf, resetSafAllocation, lineCycleDays, lineEtaDays, lineLabour, lineLabourMult, linePoolH100e, lineRates, safAllocation, safSciOn,
+  HEADS_PER_LABOUR_UNIT, beliefSd, candidateScore, candidateX, dropRule, ideaTaste, isSafetyProject, pickCandidate, priorMean, projectDraw,
+  candidateTruth, capState, freshCap, newCandidate, readBelief, safResearchDay, safetyEta, safetyPub, safetyRates,
+} from '../../src/engine/v2/models/research';
+import { researchMods } from '../../src/engine/v2/departments/workfit';
+import { Phi } from '../../src/engine/v2/production/ces';
+import {
+  resetSafAllocation, lineLabour, lineLabourMult, linePoolH100e, safAllocation, safProjectInputs, safProjectRates, safSciOn,
 } from '../../src/engine/v2/safety/lineProjects';
 import { safetyRe } from '../../src/engine/v2/safety/agendas';
 import { safetyAgentVersion, safetyFleet } from '../../src/engine/v2/safety/agents';
-import { WORK_TYPES } from '../../src/data/v2/workTypes';
-import { labourOf, resetWorkContext, safetyLabour, workContext } from '../../src/engine/v2/departments/workfit';
-import type { AgendaId, FindingType, GameStateV2, ModelVersion, SystemCtx, Team } from '../../src/engine/v2/types';
-import { stepProject } from '../../src/engine/v2/models/research';
-import { check, finish, KNOWN } from './lib';
+import { C_UNIT_FLOP_PER_DAY, WORK_TYPES } from '../../src/data/v2/workTypes';
+import { hash32 } from '../../src/engine/v2/core/rng';
+import { labourOf, safetyLabour, workContext } from '../../src/engine/v2/departments/workfit';
+import type { AgendaId, FinishedSafetyResult, GameStateV2, ModelVersion, Team } from '../../src/engine/v2/types';
+import { check, finish, setSafetyAgents } from './lib';
 import { RE_LABOUR_UNIT } from '../../src/data/v2/workTypes';
 import { RE_UNIT_HEADS } from '../../src/data/v2/workTypes';
+
+/** A forced standard-normal reading k of case i (Box–Muller on fixed hashes: the same readings for every taste). */
+const forcedZ = (i: number, k: number) => {
+  const u = (x: string) => (hash32(0x5a3, `${i}:${k}:${x}`) + 0.5) / 4294967297;
+  return Math.sqrt(-2 * Math.log(u('a'))) * Math.cos(2 * Math.PI * u('b'));
+};
 
 /** A serious programme's line-experiment engineers in heads × quality (RD-R02a: SAF_RE_ASK labour units). */
 const REF_RE_HEADS = SAF_RE_ASK * RE_LABOUR_UNIT * RE_UNIT_HEADS;
@@ -53,7 +71,7 @@ function lab(ag: AgendaId, o: { seed?: number; cap?: number; re?: number; c?: nu
   sci.manual = true;
   re.heads = REF_RE_HEADS * (o.re ?? 1) * 2; // twice the ask (pre-RD-A04: the ask at SAF_EXP_SHARE 0.5); the rest re-validates or idles
   p.research.queue = [id];
-  p.split.safetyAgents = 0;
+  setSafetyAgents(p.split, 0);
   p.computeOnline = 1e6;
   // SR-21: the other needs in LAB's list (human review at the start) take engineers before the line experiments; staff
   // them on top so the line still gets `re` × the ask (heads × quality: scaled by the allocation's heads per team head).
@@ -77,70 +95,204 @@ function lab(ag: AgendaId, o: { seed?: number; cap?: number; re?: number; c?: nu
 /** Give the safety model (the routine-research model the safety package follows) +dg OOM of effective compute in every
  *  domain, so its SAF_* fit and horizon cover the work (E2 stubs). */
 function strong(s: GameStateV2, dg = 6) {
-  const v = safetyAgentVersion(s) as ModelVersion;
+  const v = safetyAgentVersion(s, 'safetyRe') as ModelVersion;
   if (v.build) v.build.dg += dg;
   resetSafAllocation(s);
   return v;
 }
 
-/** Run a line project day by day (stages only) and return the days of its first `n` results. */
-function results(s: GameStateV2, id: string, n: number, maxDays = 4000, onResult?: () => void): number[] {
-  const ts = (s.player.tree[id] ??= { status: 'researching', progress: 0, attempts: 1 });
-  const nd = PROJECT_BY_ID[id];
+/** Run a safety project day by day (its lifecycle only, models/research.ts safResearchDay, at the inputs the safety side
+ *  gathers) and return the days of its first `n` finished results (entries of research's finished-results log). */
+function results(s: GameStateV2, id: string, n: number, maxDays = 4000): number[] {
+  s.player.tree[id] ??= { status: 'researching', progress: 0, attempts: 1 };
+  const ctx = makeCtx(s);
   const out: number[] = [];
+  let seen = s.player.research.finished.length;
   for (let d = 1; d <= maxDays && out.length < n; d++) {
     resetSafAllocation(s);
-    const r = lineRates(s, id, safAllocation(s));
-    // RD-R02b: the shared stepper; each finished test is one result (the next attempt starts fresh).
-    stepProject(s, {} as SystemCtx, nd, {
-      dept: 'saf', trial: (ts.saf ??= freshSaf(nd)), sciRate: r.sci, expRate: r.exp, flopDay: r.flop,
-      onResult: () => {
-        out.push(d);
-        onResult?.();
-        ts.saf = freshSaf(nd);
-      },
-    });
+    const a = safAllocation(s);
+    safResearchDay(s, ctx, [id], (x) => safProjectInputs(s, x, a));
+    for (const r of s.player.research.finished.slice(seen)) if (r.outcome === 'result') out.push(d);
+    seen = s.player.research.finished.length;
   }
   return out;
 }
-
-// ───────────────────────────── 1. pacing: the stepper does what the rates say ─────────────────────────────
-// The agendas.ts contract says the first result arrives after T₁ at reference inputs; stepTest adds the science and the
-// experiment rate (each 1/30 of T₁ months a day at reference), so the first result comes at about T₁/2 (design/bal/
-// SAFETY-UNIFY.md line 37 noted it). Whether the contract or the stepper is right is the designer's call.
-KNOWN['E1 reference inputs (serious staffing, SAF_RE_ASK engineers, reference compute at day-0 compute): first result after T₁ (±2%), every line'] = 'OPEN.md § Safety: Safety line pacing: the first result at reference inputs comes at ≈ T₁/2, not the documented T₁ (stepTest sums the science and experiment rates)';
-{
-  const rows: string[] = [];
-  let worst = 0;
-  let nLines = 0;
-  for (const ag of AGENDA_IDS) {
-    const { s, id } = lab(ag);
-    const r = lineRates(s, id, safAllocation(s, id));
-    // The first result is the test's work ÷ the summed daily rates; the stepper is walked day by day on the two shortest lines (cost).
-    const want = AGENDA_BY_ID[ag].T1 / (r.sci + r.exp);
-    const T = 30 * AGENDA_BY_ID[ag].T1;
-    worst = Math.max(worst, Math.abs(want / T - 1));
-    const days = ['AG18', 'AG02'].includes(ag) ? results(s, id, 1) : [Math.ceil(want)];
-    if (['AG18', 'AG02'].includes(ag)) check(Math.abs(days[0] - want) <= 1.01, `E1 ${ag}: first result day = T₁ ÷ (science + experiment rate) (the stepper does what lineRates says)`, `${days[0]} d vs ${want.toFixed(1)}`);
-    nLines++;
-    if (['AG18', 'AG02', 'AG01', 'AG12'].includes(ag)) rows.push(`${ag} T₁ ${AGENDA_BY_ID[ag].T1} mo: first ${days[0]} d (c ${r.c.toFixed(2)}, ℓ ${r.l.toFixed(2)}, X ${r.X.toFixed(2)})`);
+/** Days of a clean pass of a project at its inputs today (as a fresh project: priced at the engineers and compute it gets in
+ *  its tests). */
+const cleanDays = (s: GameStateV2, id: string) => safetyEta(PROJECT_BY_ID[id], undefined, safProjectRates(s, id, safAllocation(s, id)));
+/** Step a project until it is in a test stage (its engineers and compute flow only then). */
+function untilTest(s: GameStateV2, id: string, maxDays = 2000) {
+  s.player.tree[id] ??= { status: 'researching', progress: 0, attempts: 1 };
+  const ctx = makeCtx(s);
+  for (let d = 0; d < maxDays && !s.player.tree[id].proj?.test; d++) {
+    resetSafAllocation(s);
+    const a = safAllocation(s);
+    safResearchDay(s, ctx, [id], (x) => safProjectInputs(s, x, a));
   }
-  check(nLines >= 10, 'E1 every agenda line is covered', `${nLines} lines`);
+  resetSafAllocation(s);
+}
+
+// ───────────────────────────── 1. R3: the lifecycle (constructed cases) ─────────────────────────────
+// Reference inputs (SPEC-RESEARCH §2.3): a serious programme's science capacity (SERIOUS_CAP, no AI), SAF_RE_ASK labour units of
+// engineers (heads), the programme's compute need (c = 1). Every stage then runs at 1/30 of a month of work per day (at
+// research speed 1), so a clean pass (no drops) takes T₁ months.
+const programme = (n: TreeNodeDef) => PROGRAMMES.find((p) => p.id === n.agenda) as (typeof PROGRAMMES)[number];
+const refInputs = (n: TreeNodeDef) => ({
+  sci: { cap: SERIOUS_CAP, q: 1 }, mIdeas: 1, kLine: 1, re: SAF_RE_ASK * HEADS_PER_LABOUR_UNIT, flop: programme(n).computeNeed * C_UNIT_FLOP_PER_DAY, aiRe: 0,
+});
+/** Step one safety project at reference inputs until its first finished-results log entry (a result or a give-up). */
+function refRun(s: GameStateV2, n: TreeNodeDef, maxDays = 3000): { days: number; rec?: FinishedSafetyResult; drops: number } {
+  s.player.tree[n.id] = { status: 'researching', progress: 0, attempts: 1 };
+  s.player.research.finished = [];
+  s.player.safety.cursors.finished = 0;
+  const ctx = makeCtx(s);
+  let drops = 0;
+  for (let d = 1; d <= maxDays; d++) {
+    safResearchDay(s, ctx, [n.id], () => refInputs(n));
+    drops = Math.max(drops, s.player.tree[n.id].proj?.drops ?? 0);
+    const rec = s.player.research.finished[0];
+    if (rec) return { days: d, rec, drops };
+  }
+  return { days: Infinity, drops };
+}
+/** The first seed (from 1) whose project at reference inputs passes cleanly: the case is constructed, not sampled. */
+function cleanCase(n: TreeNodeDef): { s: GameStateV2; days: number; seed: number } | undefined {
+  for (let seed = 1; seed <= 40; seed++) {
+    const s = baseGame(seed);
+    const r = refRun(structuredClone(s), n);
+    if (r.rec?.outcome === 'result' && r.drops === 0) return { s, days: r.days, seed };
+  }
+  return undefined;
+}
+{
+  // (a) A clean pass at reference inputs takes T₁ (± 1 day) for each output kind; the ETA readout of a fresh project says so.
+  const rows: string[] = [];
+  let ok = true;
+  for (const id of ['T-DECEPT', 'T-CONFESS', 'T-RESAMPLE', 'T-CEVAL', lineNodeId('AG08')]) {
+    const n = PROJECT_BY_ID[id];
+    const c = cleanCase(n);
+    const speed = c ? researchMods(c.s).speed : 0;
+    const want = (30 * programme(n).T1) / speed;
+    const eta = c ? safetyEta(n, undefined, safetyRates(c.s.hidden.timeline.prod, speed, n, refInputs(n))) : NaN;
+    const good = !!c && Math.abs(c.days - want) <= 1 && Math.abs(eta - want) < 1e-6;
+    ok &&= good;
+    rows.push(`${id} (${n.output?.kind ?? 'follow-up'}, T₁ ${programme(n).T1} mo): ${c ? `${c.days} d (seed ${c.seed}), ETA ${eta.toFixed(2)} d` : 'no clean case'} vs ${want.toFixed(1)} d`);
+  }
   console.log(`      ${rows.join('\n      ')}`);
-  check(worst <= 0.02, 'E1 reference inputs (serious staffing, SAF_RE_ASK engineers, reference compute at day-0 compute): first result after T₁ (±2%), every line', `worst ${(worst * 100).toFixed(1)}%`);
-  // Readouts equal effects: the ETA of a fresh project (believed inputs) is the days the stepper takes, and the cycle is
-  // the ETA (no stages: one test after another).
-  const { s, id } = lab('AG08');
-  const eta = lineEtaDays(s, id);
-  const d = results(s, id, 2);
-  check(Math.abs(eta - d[0]) / d[0] < 0.1 && Math.abs(lineCycleDays(s, id) - eta) < 1e-6 && Math.abs(d[1] - 2 * d[0]) <= 2, 'E1 readouts: ETA of a fresh project = days to the first result, the steady cycle = the ETA (a result follows every test)', `ETA ${eta.toFixed(1)} d, results at ${d.join(', ')} d`);
+  check(ok, '(a) R3 a clean pass at reference inputs takes T₁ (±1 day) for an instrument, a method, a safeguard, an unlock and a follow-up; the fresh-project ETA equals it');
+}
+{
+  // (b) The per-world draw keeps the mean world: the expected truth of a candidate (before selection) of a working direction
+  //     at taste 1 is the published value, s0 × the programme's prior mean for instruments and safeguards, 1 for methods.
+  //     Expectation over the draw functions: trapezoid on N(0, 1) for the project draw and the candidate's normal, midpoints
+  //     in novelty (no sampling).
+  const ZG: [number, number][] = [];
+  for (let z = -10; z <= 10 + 1e-9; z += 0.05) ZG.push([z, (0.05 * Math.exp(-z * z / 2)) / Math.sqrt(2 * Math.PI)]);
+  const NOV = 40;
+  const expect = (pub: number) => {
+    let e = 0;
+    for (const [zT, wT] of ZG) {
+      const T = projectDraw(pub, PROJECT_SD, zT);
+      for (let i = 0; i < NOV; i++) for (const [zx, wx] of ZG) e += (wT * wx * candidateX(T, (i + 0.5) / NOV, zx)) / NOV;
+    }
+    return e;
+  };
+  let worst = 0;
+  const rows: string[] = [];
+  const s = baseGame(11);
+  const nodes = TREE.filter((n) => isSafetyProject(n) && n.output && n.output.kind !== 'unlock');
+  for (const n of nodes) {
+    const o = n.output as { kind: 'instrument' | 'method' | 'safeguard'; item: string };
+    const want = o.kind === 'method' ? 1 : SAFETY_ITEM_BY_ID[o.item].s0 * programme(n).odds;
+    const pub = safetyPub(n);
+    const e = expect(priorMean(s, n, { q: 1 }));
+    worst = Math.max(worst, Math.abs(pub / want - 1), Math.abs(e / want - 1));
+    if (['T-DECEPT', 'T-ENUM', 'T-CONFESS', 'T-RESAMPLE'].includes(n.id)) rows.push(`${n.id} ${o.kind}: pub ${pub.toFixed(4)}, E[truth] ${e.toFixed(4)} (s0 ${SAFETY_ITEM_BY_ID[o.item].s0} × ē ${programme(n).odds.toFixed(3)})`);
+  }
+  console.log(`      ${rows.join('\n      ')}`);
+  check(nodes.length >= 25 && worst < 1e-6, '(b) R3 expected candidate truth of a working direction (the per-project draw, before selection) = s0 × the programme prior mean (instruments, safeguards), 1 (methods)', `${nodes.length} projects, worst ${worst.toExponential(1)}`);
+}
+{
+  // (c) Taste on the mechanism's own functions (newCandidate's draws: projectDraw, candidateX, beliefSd; pickCandidate,
+  //     readBelief, dropRule and the two tests' floors as resolveStage runs them) over a fixed grid of forced readings, the
+  //     same readings for both tastes: q = 2 gives fewer expected drops and a higher expected adopted truth than q = 1 (a
+  //     working direction at T-DECEPT's published value).
+  const pub0 = safetyPub(PROJECT_BY_ID['T-DECEPT']);
+  const N = 2000;
+  const run = (q: number) => {
+    let drops = 0;
+    let adopted = 0;
+    let truth = 0;
+    for (let i = 0; i < N; i++) {
+      let k = 0;
+      const z = () => forcedZ(i, k++);
+      const pub = pub0 * ideaTaste(q);
+      const T = projectDraw(pub, PROJECT_SD, z());
+      const mk = () => {
+        const nov = Phi(z());
+        const x = candidateX(T, nov, z());
+        const sd = beliefSd(pub, 1, nov, 0, q);
+        return { x, mu: x + sd * z(), sd };
+      };
+      const pool = Array.from({ length: PICK_AT }, mk);
+      let d = 0;
+      for (;;) {
+        const c = pool.splice(pickCandidate(pool.map((o) => ({ ...o, k: 0, gen: 1, nov: 0, b: 1, q, muS: 0, sdS: 0 })), 0), 1)[0];
+        readBelief(c, c.x + pub * EXP_NOISE * z(), pub * EXP_NOISE);
+        const alts = pool.map((o) => candidateScore(o, 0));
+        let drop = dropRule(c.mu, c.mu < DROP_FRAC * pub, alts);
+        if (!drop) {
+          const xT = c.x * (1 + TEST_READ_SD * z());
+          drop = dropRule(xT, xT < SURVIVE_FRAC * c.mu || xT < DROP_FRAC * pub, alts);
+          if (!drop) {
+            adopted++;
+            truth += c.x;
+            break;
+          }
+        }
+        if (++d >= MAX_DROPS) break;
+        while (pool.length < PICK_AT) pool.push(mk());
+      }
+      drops += d;
+    }
+    return { drops: drops / N, truth: truth / Math.max(1, adopted), adopted: adopted / N };
+  };
+  const q1 = run(1);
+  const q2 = run(2);
+  check(q2.drops < q1.drops && q2.truth > q1.truth, "(c) R3 taste q = 2 vs 1 (forced readings, the mechanism's pick and drop functions): fewer expected drops, higher expected adopted truth",
+    `drops ${q1.drops.toFixed(3)} → ${q2.drops.toFixed(3)}; adopted truth ${q1.truth.toFixed(3)} → ${q2.truth.toFixed(3)} (pub ${pub0.toFixed(3)}); adopted ${(q1.adopted * 100).toFixed(0)}% → ${(q2.adopted * 100).toFixed(0)}%`);
+}
+{
+  // (d) A finished result lands in the finished-results log exactly once: a clean T-DECEPT pass logs one entry; 60 more
+  //     days add none (the node is known); safety's step adopts it (R5a: an owned item with the log's estimate and its
+  //     truth clamped to [0, ITEM_MAX], one finding) and moves its cursor past it; a second step adopts nothing.
+  const n = PROJECT_BY_ID['T-DECEPT'];
+  const c = cleanCase(n) as { s: GameStateV2; days: number };
+  const s = structuredClone(c.s);
+  s.player.tree[n.id] = { status: 'researching', progress: 0, attempts: 1 };
+  s.player.research.finished = [];
+  s.player.safety.cursors.finished = 0;
+  const ctx = makeCtx(s);
+  for (let d = 0; d < c.days + 60; d++) safResearchDay(s, ctx, [n.id], () => refInputs(n));
+  const recs = s.player.research.finished.filter((r) => r.node === n.id);
+  const f0 = s.player.safety.results.filter((r) => !r.from).length;
+  adoptFinishedResults(s, ctx);
+  const f1 = s.player.safety.results.filter((r) => !r.from).length;
+  const cur = s.player.safety.cursors.finished;
+  adoptFinishedResults(s, ctx);
+  const item = s.player.safety.items['T-DECEPT'];
+  const clampT = (x: number) => Math.max(0, Math.min(ITEM_MAX, x));
+  check(recs.length === 1 && recs[0].kind === 'instrument' && recs[0].item === 'T-DECEPT' && s.player.tree[n.id].status === 'known' && f1 === f0 + 1 && cur === s.player.research.finished.length && s.player.safety.results.filter((r) => !r.from).length === f1
+    && item?.version === 1 && item.truth === clampT(recs[0].truth) && item.est === clampT(recs[0].est) && item.estSd === recs[0].estSd && !item.rigged,
+    '(d) R3/R5a a finished result lands in the finished-results log exactly once; safety adopts it once into an owned item (truth clamped, its cursor moves past it)',
+    `${recs.length} record(s): est ${recs[0]?.est.toFixed(3)} ± ${recs[0]?.estSd.toFixed(3)}, truth ${recs[0]?.truth.toFixed(3)} → item v${item?.version} truth ${item?.truth.toFixed(3)}; findings ${f0} → ${f1}; cursor ${cur}`);
 }
 
 // ───────────────────────────── 2. engineers and compute speed the experiments ─────────────────────────────
 {
   const X = (o: { re: number; c: number }) => {
     const { s, id } = lab('AG02', o);
-    return lineRates(s, id, safAllocation(s, id)).X;
+    return safProjectRates(s, id, safAllocation(s, id)).X;
   };
   // Below the ask (re 0.5 = the full ask; a line takes no more than its ask since RD-A04).
   const x0 = X({ re: 0.25, c: 1 });
@@ -166,59 +318,32 @@ KNOWN['E1 reference inputs (serious staffing, SAF_RE_ASK engineers, reference co
   const { s: u, id: uid } = lab('AG18');
   resetSafAllocation(u);
   const before = safetyRe(u);
-  results(u, uid, 0, 1);
+  untilTest(u, uid);
   resetSafAllocation(u);
   const after = safetyRe(u);
   check(before.experiments === 0 && after.experiments >= REF_RE_HEADS - 1e-9 && Math.abs(after.experiments - before.experiments - (before.idle - after.idle)) < 1e-9 && after.idle < before.idle, 'E1 a project in experiments takes at least SAF_RE_ASK engineers, all from the idle engineers one for one (none while it ideates; L6: the surplus joins)', `idle ${before.idle} → ${after.idle}, on experiments ${after.experiments.toFixed(0)} (ask ${REF_RE_HEADS})`);
   // Science capacity speeds ideation as √capacity (λ = 0.5 in ai2027).
   const { s: a, id: aid } = lab('AG07', { cap: 1 });
   const { s: b, id: bid } = lab('AG07', { cap: 4 });
-  const ri = lineRates(b, bid, safAllocation(b, bid)).sci / lineRates(a, aid, safAllocation(a, aid)).sci;
+  const ri = safProjectRates(b, bid, safAllocation(b, bid)).sci / safProjectRates(a, aid, safAllocation(a, aid)).sci;
   check(Math.abs(ri - Math.pow(4, a.hidden.timeline.prod.lam)) < 1e-6, 'E1 ideation runs at (capacity ÷ SERIOUS_CAP)^λ × taste, as capability projects', `×${ri.toFixed(3)} for 4× capacity`);
 }
 
-// 3. (taste lowering the belief noise) removed with the candidate pool (RD-R02b).
-
-// ───────────────────────────── 4. result types follow the hidden efficacy ─────────────────────────────
-{
-  // The stages decide when a result comes, never its type: at the same state and day the result is the draw fireFinding
-  // makes without the stages (as before E1), so the distribution at reference inputs is unchanged.
-  let same = 0;
-  const N = 36; // 12 seeds per efficacy third × 3 results: the odds gap (61% vs 92% at 150 seeds) is ≫ the binomial spread (~7 points)
-  const byE: { e: number; tech: number; dead: number }[] = [];
-  const counts: Partial<Record<FindingType, number>> = {};
-  for (let seed = 1; seed <= N; seed++) {
-    const { s, id } = lab('AG08', { seed });
-    const snap = serialize(s);
-    const copy = deserialize(snap);
-    const direct = fireFinding(copy, makeCtx(copy), 'AG08', id)?.trueType;
-    const staged: (FindingType | undefined)[] = [];
-    const ctx = makeCtx(s);
-    results(s, id, 3, 4000, () => { staged.push(fireFinding(s, ctx, 'AG08', id)?.trueType); });
-    if (staged[0] === direct) same++;
-    for (const t of staged) if (t) counts[t] = (counts[t] ?? 0) + 1;
-    byE.push({ e: trueEfficacy(s, 'AG08'), tech: staged.filter((t) => t === 'TECH').length, dead: staged.filter((t) => t === 'DEAD').length });
-  }
-  check(same === N, 'E1 the staged result is the type fireFinding draws at the same state (types unchanged by the stages)', `${same}/${N}; first three results: ${Object.entries(counts).map(([k, v]) => `${k} ${v}`).join(', ')}`);
-  byE.sort((a, b) => a.e - b.e);
-  const odds = (xs: typeof byE) => { const t = xs.reduce((a, x) => a + x.tech, 0); const d = xs.reduce((a, x) => a + x.dead, 0); return t / Math.max(1, t + d); };
-  const lo = odds(byE.slice(0, N / 3));
-  const hi = odds(byE.slice((2 * N) / 3));
-  check(hi > lo + 0.2, 'E1 working results outnumber dead ends more on lines with higher hidden efficacy', `working ÷ (working + dead end) ${(lo * 100).toFixed(0)}% (low-e third) vs ${(hi * 100).toFixed(0)}% (high-e third)`);
-}
+// 3.–4. (taste on the belief noise; result types follow the hidden efficacy) gone with the one-test stepper (R3): taste is
+// checked in 1 (c); a follow-up's result is the next version of the programme's main item (results.ts itemVersion).
 
 // ───────────────────────────── 5. AI labour enters through the same effective-labour input ─────────────────────────────
 {
   const { s, id } = lab('AG08', { re: 0.5, cap: 0.5 });
-  const r0 = lineRates(s, id, safAllocation(s, id));
+  const r0 = safProjectRates(s, id, safAllocation(s, id));
   // Stub (E2): a safety model with high SAF coverage, Trusted to AI 0.5 and a fleet.
   strong(s);
   s.player.policies.trustedToAI = 0.5;
-  s.player.split.safetyAgents = 0.3;
+  setSafetyAgents(s.player.split, 0.3);
   for (let i = 0; i < 4; i++) { resetSafAllocation(s); s.player.split.safety *= (AGENDA_BY_ID.AG08.computeRef * 1e6) / Math.max(1e-9, linePoolH100e(s)); }
   resetSafAllocation(s);
   const m = lineLabourMult(s, 'AG08');
-  const r1 = lineRates(s, id, safAllocation(s, id));
+  const r1 = safProjectRates(s, id, safAllocation(s, id));
 
   check(m.exp > 1 && r1.sci > r0.sci && r1.X > r0.X, 'E1 AI labour (stub: a covering safety model) speeds ideation and experiments', `m ${m.exp.toFixed(2)}: ideation ×${(r1.sci / r0.sci).toFixed(2)}, X ×${(r1.X / r0.X).toFixed(2)}`);
   // Ideation also gets the safety model's AI taste (E2), so compare it with the taste divided out.
@@ -234,7 +359,7 @@ function aiLab(ag: AgendaId, o: { t: number; pkg?: number; dg?: number; seed?: n
   const { s, id } = lab(ag, { seed: o.seed, re: o.re ?? 0.5, cap: o.cap ?? 0.5 });
   if (o.dg) strong(s, o.dg);
   s.player.policies.trustedToAI = o.t;
-  s.player.split.safetyAgents = o.pkg ?? 0.3;
+  setSafetyAgents(s.player.split, o.pkg ?? 0.3);
   for (let i = 0; i < 4; i++) { resetSafAllocation(s); s.player.split.safety *= (AGENDA_BY_ID[ag].computeRef * 1e6) / Math.max(1e-9, linePoolH100e(s)); }
   resetSafAllocation(s);
   return { s, id };
@@ -245,17 +370,17 @@ function aiLab(ag: AgendaId, o: { t: number; pkg?: number; dg?: number; seed?: n
   const { s, id } = lab('AG08');
   const l0 = lineLabour(s, 'AG08');
   const q0 = safSciOn(s, id).q;
-  const d0 = results(s, id, 1)[0];
+  const d0 = cleanDays(s, id);
   const { s: a, id: aid } = aiLab('AG08', { t: 0.5, pkg: 0.2, re: 1, cap: 1 });
   const la = lineLabour(a, 'AG08');
   const sl = safetyLabour(a);
-  const da = results(a, aid, 1)[0];
+  const da = cleanDays(a, aid);
   check(l0.exp === 1 && l0.ideas === 1 && l0.aiShare === 0 && Math.abs(q0 - 1) < 1e-12, "E2 start: Trusted to AI 0 (the default) gives no AI labour and no AI taste, so E1's T₁ pacing is unchanged", `m ${l0.exp}/${l0.ideas}, taste ${q0.toFixed(4)}`);
   // "Adds little" thresholds m_exp < 1.2, m_ideas < 1.05 [D] (M9 re-baseline, lead decision; were 1.1 / 1.01): F4's
   // ai2027 refit raised sd_SC (AI research taste at SC) 0.5 → 1.25 and sdAIOf is anchored at sd_SC, so the start model's
   // AI taste is 0.75 SD higher and its (still few per cent) SAF coverage counts for a little more: m 1.133 / 1.028 on
   // the merged head. The first result still moves by under 4%.
-  check(la.exp < 1.2 && la.ideas < 1.05 && Math.abs(da / d0 - 1) < 0.04,'E2 start: the start model handed half the work adds little (SAF coverage a few per cent)', `SAF_EXP a ${(sl.exp.fit.a * 100).toFixed(1)}%, SAF_IDEAS a ${(sl.ideas.fit.a * 100).toFixed(2)}%; m ${la.exp.toFixed(3)} / ${la.ideas.toFixed(4)}; first result ${d0} → ${da} d`);
+  check(la.exp < 1.2 && la.ideas < 1.05 && Math.abs(da / d0 - 1) < 0.04,'E2 start: the start model handed half the work adds little (SAF coverage a few per cent)', `SAF_EXP a ${(sl.exp.fit.a * 100).toFixed(1)}%, SAF_IDEAS a ${(sl.ideas.fit.a * 100).toFixed(2)}%; m ${la.exp.toFixed(3)} / ${la.ideas.toFixed(4)}; clean pass ${d0.toFixed(1)} → ${da.toFixed(1)} d`);
 }
 {
   // Coverage and copies drive it; no √M cap. A covering model (fit +7 OOM) fully trusted gets more than v2's ceiling
@@ -276,7 +401,7 @@ function aiLab(ag: AgendaId, o: { t: number; pkg?: number; dg?: number; seed?: n
   const ls = lineLabour(some, 'AG08').exp;
   const lm = lineLabour(many, 'AG08').exp;
   const a = safetyLabour(s).exp.fit.a;
-  check(hi.exp > 11 && ls > 2 * lf && ls <= lm && lm / hi.exp < 1.05, "E2 AI labour on safety experiments grows with the package's copies while agents are scarce (no √M cap: above v2's 11), then saturates at the coverage", `m_exp ${lf.toFixed(2)} → ${ls.toFixed(2)} → ${lm.toFixed(2)} at ${safetyFleet(few).copies.toFixed(0)} → ${safetyFleet(some).copies.toFixed(0)} → ${safetyFleet(many).copies.toFixed(0)} copies (SAF_EXP a ${a.toFixed(3)})`);
+  check(hi.exp > 11 && ls > 2 * lf && ls <= lm && lm / hi.exp < 1.05, "E2 AI labour on safety experiments grows with the package's copies while agents are scarce (no √M cap: above v2's 11), then saturates at the coverage", `m_exp ${lf.toFixed(2)} → ${ls.toFixed(2)} → ${lm.toFixed(2)} at ${safetyFleet(few, 'safetyRe').copies.toFixed(0)} → ${safetyFleet(some, 'safetyRe').copies.toFixed(0)} → ${safetyFleet(many, 'safetyRe').copies.toFixed(0)} copies (SAF_EXP a ${a.toFixed(3)})`);
   check(mid.exp < hi.exp && mid.ideas < hi.ideas, 'E2 more SAF coverage (a stronger safety model) gives more AI labour', `fit +2 OOM: m ${mid.exp.toFixed(2)} / ${mid.ideas.toFixed(2)}; +${DG} OOM: ${hi.exp.toFixed(1)} / ${hi.ideas.toFixed(1)}`);
   // Low coverage adds little even with lots of compute and full trust: the work AI does is bounded by the coverage (a ×
   // Auto) and far below a covering model's. The start model's SAF_EXP coverage is ~17% since the F4 refit, so the cuts
@@ -305,9 +430,9 @@ function aiLab(ag: AgendaId, o: { t: number; pkg?: number; dg?: number; seed?: n
   // Trusted to AI 0 → no AI labour, even with a covering model and a fleet.
   const { s, id } = aiLab('AG08', { t: 0, dg: 6 });
   const l = lineLabour(s, 'AG08');
-  const r = lineRates(s, id, safAllocation(s, id));
+  const r = safProjectRates(s, id, safAllocation(s, id));
   const { s: b, id: bid } = aiLab('AG08', { t: 0 });
-  const rb = lineRates(b, bid, safAllocation(b, bid));
+  const rb = safProjectRates(b, bid, safAllocation(b, bid));
   check(l.exp === 1 && l.ideas === 1 && l.aiShare === 0 && safetyLabour(s).exp.m === 1 && Math.abs(r.sci / rb.sci - 1) < 1e-9 && Math.abs(r.X / rb.X - 1) < 1e-9, 'E2 Trusted to AI 0: no AI labour on lines, cases or upkeep (a covering model and a fleet notwithstanding)', `m ${l.exp}/${l.ideas}, SAF_EXP m ${safetyLabour(s).exp.m}`);
   // No fleet (no compute) → nothing is handed.
   const { s: n } = aiLab('AG08', { t: 1, dg: 6, pkg: 0 });
@@ -330,7 +455,7 @@ function aiLab(ag: AgendaId, o: { t: number; pkg?: number; dg?: number; seed?: n
       if (onSaf && (saf === 'SAF_EXP') !== (t.role === 're')) t.heads = 0;
     }
     resetSafAllocation(s);
-    resetWorkContext(s);
+    publishLanes(s);
     const sl = safetyLabour(s);
     const x = saf === 'SAF_EXP' ? sl.exp : sl.ideas;
     const c0 = workContext(s).slots[cap];
@@ -344,44 +469,157 @@ function aiLab(ag: AgendaId, o: { t: number; pkg?: number; dg?: number; seed?: n
   check(worst < 1e-9, 'E2 parity: at equal fit and verifiability, equal people and agent compute, safety work gets the capability multiplier exactly (Trusted to AI 1)', `worst ${worst.toExponential(1)}`);
   // With the real data safety automates later only through its work types: lower verifiability, longer ideas tasks.
   const { s } = aiLab('AG08', { t: 1, dg: 2 });
-  resetWorkContext(s);
+  publishLanes(s);
   const sl = safetyLabour(s);
   const wc = workContext(s);
   check(sl.exp.fit.a < wc.slots.EXP.fit.a && sl.ideas.fit.a < wc.slots.IDEAS.fit.a, 'E2 with the V3 data safety work is covered later than capability work (lower verifiability v, 80 h ideas tasks)', `same model +2 OOM: SAF_EXP ${sl.exp.fit.a.toFixed(3)} vs EXP ${wc.slots.EXP.fit.a.toFixed(3)}; SAF_IDEAS ${sl.ideas.fit.a.toFixed(3)} vs IDEAS ${wc.slots.IDEAS.fit.a.toFixed(3)}`);
 }
-{
-  // Sabotage (F49): FALSE results ∝ the share of the line's work AI does × the safety model's hidden SAND + SCHEME.
-  const rate = (t: number, sand: number) => {
-    const { s } = aiLab('AG08', { t, dg: 6, seed: 6 });
-    const v = safetyAgentVersion(s) as ModelVersion;
-    v.uModes = [];
-    v.traitsTrue.SAND = sand;
-    v.traitsTrue.SCHEME = 0;
-    s.player.policies.publishSafety = 'none';
-    const share = lineLabour(s, 'AG08').aiShare;
-    const snap = JSON.stringify(s.player.safety);
-    const ctx = makeCtx(s);
-    let f = 0;
-    const N = 1200;
-    for (let i = 0; i < N; i++) {
-      if (fireFinding(s, ctx, 'AG08')?.trueType === 'FALSE') f++;
-      s.player.safety = JSON.parse(snap);
-    }
-    return { f: f / N, share };
-  };
-  const z = rate(0, 0.8);
-  const a = rate(0.5, 0.2);
-  const b = rate(0.5, 0.8);
-  const c = rate(1, 0.8);
-  check(z.f === 0 && a.f < b.f && b.f < c.f, "E2 sabotage: FALSE results rise with the safety model's hidden SAND and with the work AI does (none with nothing trusted)", `FALSE share: t 0 → ${(z.f * 100).toFixed(1)}%; t .5 SAND .2 → ${(a.f * 100).toFixed(1)}%; t .5 SAND .8 → ${(b.f * 100).toFixed(1)}%; t 1 SAND .8 → ${(c.f * 100).toFixed(1)}% (work AI does ${(b.share * 100).toFixed(0)}% / ${(c.share * 100).toFixed(0)}%)`);
-}
-
 // ───────────────────────────── 6. state ─────────────────────────────
 {
   const { s, id } = lab('AG18');
-  results(s, id, 1);
+  untilTest(s, id);
+  s.player.research.finished = [{ id: 1, node: id, programme: 'AG18', kind: 'version', outcome: 'result', est: 1, estSd: 0, truth: 1, odds: 1, teamMonths: 2, day: 1, tested: { ai: 0, human: 1 } }];
   const back = deserialize(serialize(s));
-  check(JSON.stringify(back.player.tree[id].saf) === JSON.stringify(s.player.tree[id].saf), 'E1 line project state round-trips through save');
+  check(!!s.player.tree[id].proj?.test && JSON.stringify(back.player.tree[id].proj) === JSON.stringify(s.player.tree[id].proj) && JSON.stringify(back.player.research.finished) === JSON.stringify(s.player.research.finished), 'R3 a safety project in its test and the finished-results log round-trip through save');
+}
+
+// ───────────────────────────── 7. R4: programmes and the planner (constructed cases) ─────────────────────────────
+// SPEC-RESEARCH §2.4–2.5: each programme's current project is derived (open idea, else version project, else retry); its
+// teams stay assigned when a project finishes; version gains follow the line law; unranked programmes take spare teams by
+// value; scientists leave a project in its tests and start the programme's next. Built states, a few daily steps.
+/** A lab with `n` safety science teams of 40 (the leader start has one) and the start programmes plus AG07 ranked, 2 teams wanted each. */
+function staffedLab(n: number): GameStateV2 {
+  const s = baseGame(11);
+  const sci = s.player.teams.find((t) => t.role === 'sci' && t.dept === 'saf') as Team;
+  for (let i = 0; i < n; i++) s.player.teams.push({ ...structuredClone(sci), id: `R4T${i}`, heads: 40, specialty: undefined, projectId: undefined, manual: undefined });
+  for (const ag of ['AG08', 'AG02', 'AG18'] as AgendaId[]) { rankProgramme(s, ag); s.player.research.want[lineNodeId(ag)] = 2; }
+  return s;
+}
+const dayStep = (s: GameStateV2, ctx: ReturnType<typeof makeCtx>) => { s.time.day += 1; researchDay(s, ctx); };
+/** Put the programme's current project in its last test step with a candidate that holds: the next research day finishes it. */
+function nearlyDone(s: GameStateV2, ag: AgendaId): string {
+  const id = programmeCurrent(s, ag) as string;
+  const n = PROJECT_BY_ID[id];
+  const st = capState(s, id);
+  st.cands = [];
+  const c = newCandidate(s, n, st, 1, 1);
+  const x = candidateTruth(s, n, st, c).x;
+  c.mu = x;
+  c.sd = Math.abs(x) * 0.05 + 1e-9;
+  st.stage = 'scale';
+  st.test = { c, work: 0, workNeed: 0, flop: 0, flopNeed: 0, fTest: latestBaseFlop(s) };
+  return id;
+}
+{
+  // (a) A programme's project finishes (a built state, one research day): the programme at once has its next project (open
+  //     idea, else version, else retry: first by tree order) and its teams stay on it, none idle while any programme is not exhausted.
+  let ok = false;
+  let row = 'no start programme finished a project in the constructed world';
+  for (const ag of ['AG08', 'AG02', 'AG18'] as AgendaId[]) {
+    const s = staffedLab(6);
+    const ctx = makeCtx(s);
+    assignSafTeams(s);
+    const progTeams = () => s.player.teams.filter((t) => t.dept === 'saf' && t.role === 'sci' && t.projectId && PROJECT_BY_ID[t.projectId].agenda === ag).length;
+    const id = nearlyDone(s, ag);
+    assignSafTeams(s);
+    const on = progTeams();
+    const was = s.player.research.finished.length;
+    dayStep(s, ctx);
+    if (s.player.research.finished.length === was || s.player.research.finished[was].outcome !== 'result') continue;
+    const next = programmeCurrent(s, ag);
+    const order = programmeProjects(s, ag);
+    const exhausted = safTargets(s).ready.length === 0;
+    ok = nodeKnown(s, id) && on >= 2 && !!next && next !== id && next === order[0] && progTeams() === on && (idleTeams(s, 'saf').length === 0 || exhausted);
+    row = `${ag}: ${id} finished; the programme's ${on} team(s) were on its next project already (pipelining) and ${progTeams()} are now on ${next} (order ${order.slice(0, 3).join(', ')}), ${idleTeams(s, 'saf').length} idle`;
+    break;
+  }
+  check(ok, "(a) R4 when a programme's project finishes, its next project is there at once and its teams stay assigned (no idle safety team)", row);
+}
+{
+  // (a2) The order: open ideas, then the version project (when an item is owned), then a retry of a failed idea (reopened as speculative).
+  const s = baseGame(11);
+  const open = programmeProjects(s, 'AG08');
+  const first = TREE.find((n) => n.agenda === 'AG08' && !n.star && isSafetyProject(n) && !nodeKnown(s, n.id))?.id;
+  const t1 = open[0] === first;
+  for (const n of TREE) if (n.agenda === 'AG08' && !n.star) s.player.tree[n.id] = { status: 'known', progress: 1, day: 0 };
+  const t2 = programmeCurrent(s, 'AG08') === lineNodeId('AG08');
+  for (const n of TREE) if (n.agenda === 'AG12' && !n.star) {
+    for (const r of n.needs) s.player.tree[r] = { status: 'known', progress: 1, day: 0 };
+    s.player.tree[n.id] = { status: 'failed', progress: 0, day: 0, attempts: 1, proj: { ...freshCap(), stage: 'failed' } };
+  }
+  const t3 = programmeCurrent(s, 'AG12') === TREE.find((n) => n.agenda === 'AG12' && !n.star)?.id;
+  rankProgramme(s, 'AG12', 0);
+  assignSafTeams(s);
+  const retry = s.player.tree[programmeCurrent(s, 'AG12') as string];
+  const t4 = retry.status === 'researching' && retry.proj?.spec === 1;
+  check(t1 && t2 && t3 && t4, '(a2) R4 a programme takes its first open idea, else its version project (it owns an item), else a retry (reopened, speculative ×1)', `open first ${open[0]}; AG08 all known → ${programmeCurrent(s, 'AG08')}; AG12 all failed → ${programmeCurrent(s, 'AG12')} spec ${retry.proj?.spec}`);
+}
+{
+  // (b) Version gains diminish by the line law: three results in a row of AG08's version project; the pool advances as a
+  //     capability line's (R ← R·10^(Δ/r)) and the prior mean falls with it, r·log₁₀((M + q)/M).
+  const { s, id } = lab('AG08');
+  const n = PROJECT_BY_ID[id];
+  const pg = programme(n);
+  const mean = () => priorMean(s, n, { q: 1 });
+  const m0 = mean();
+  const days = results(s, id, 3);
+  const recs = s.player.research.finished.filter((r) => r.outcome === 'result');
+  let M = pg.n0;
+  for (const r of recs) M *= Math.pow(10, Math.max(0, r.truth) / pg.r);
+  const pool = s.player.tree[id].proj?.pool ?? 0;
+  const lawOk = Math.abs(pg.n0 + pool - M) < 1e-9 * M && Math.abs(m0 - pg.r * Math.log10((pg.n0 + 1) / pg.n0)) < 1e-12;
+  const m3 = mean();
+  const law3 = pg.r * Math.log10((pg.n0 + pool + 1) / (pg.n0 + pool));
+  check(days.length === 3 && lawOk && m3 < m0 && Math.abs(m3 - law3) < 1e-12, "(b) R4 version gains diminish by the line law: the pool advances by each result's Δ and the prior mean per idea is r·log₁₀((M + q)/M)", `3 results by day ${days.at(-1)}; prior Δ ${m0.toFixed(4)} → ${m3.toFixed(4)} logit (r ${pg.r}, n₀ ${pg.n0.toFixed(2)}); truths ${recs.map((r) => r.truth.toFixed(3)).join(', ')}`);
+}
+{
+  // (c) Programmes the player has not ranked are auto: every one's current project gets its first DEFAULT_TEAMS_WANTED teams,
+  //     and teams beyond that (a lab with more teams than projects × DEFAULT_TEAMS_WANTED) go by value, so the spares do not
+  //     spread evenly and the plan is worth clearly more than handing the spares out down the list. No team idles.
+  const s = staffedLab(0);
+  s.player.research.programmeOrder = [];
+  const ready = safTargets(s).ready;
+  const spare = 6;
+  const sci = s.player.teams.find((x) => x.role === 'sci' && x.dept === 'saf') as Team;
+  for (let i = 0; i < ready.length * DEFAULT_TEAMS_WANTED + spare - 1; i++) s.player.teams.push({ ...structuredClone(sci), id: `R10T${i}`, heads: 40, specialty: undefined, projectId: undefined, manual: undefined });
+  assignSafTeams(s);
+  const t = safTargets(s);
+  const teams = s.player.teams.filter((x) => x.role === 'sci' && x.dept === 'saf');
+  const count = new Map<string, number>(t.ready.map((id) => [id, 0]));
+  for (const x of teams) if (x.projectId) count.set(x.projectId, (count.get(x.projectId) ?? 0) + 1);
+  const worth = (c: Map<string, number>) => { let v = 0; for (const [id, k] of c) v += safProjectValue(s, id)(k, 1); return v; }; // a team of 40 heads is capacity 1
+  const down = new Map(t.ready.map((id) => [id, DEFAULT_TEAMS_WANTED]));
+  for (let i = 0; i < spare; i++) down.set(t.ready[i % t.ready.length], (down.get(t.ready[i % t.ready.length]) as number) + 1);
+  const got = worth(count);
+  const even = [...count.values()].every((k) => k === DEFAULT_TEAMS_WANTED || k === DEFAULT_TEAMS_WANTED + 1);
+  check(teams.length === ready.length * DEFAULT_TEAMS_WANTED + spare && ready.length >= 4 && t.auto.size === ready.length && teams.every((x) => x.projectId && t.auto.has(x.projectId))
+    && [...count.values()].every((k) => k >= DEFAULT_TEAMS_WANTED) && !even && got > worth(down) * 1.02,
+  '(c) R4 unranked programmes are all auto: each gets its first teams, the spares go by value (uneven, worth > 2% more than a list-order hand-out), none idle',
+    `${teams.length} teams on ${ready.length} auto projects (${[...count.values()].join(',')}); value ${got.toFixed(3)} vs list order ${worth(down).toFixed(3)}`);
+}
+{
+  // (d) Pipelining: a programme's project in its tests has released its scientists (they start the programme's next project)
+  //     while it keeps its engineers and compute and its test goes on.
+  const s = staffedLab(6);
+  const ctx = makeCtx(s);
+  const ag: AgendaId = 'AG08';
+  rankProgramme(s, ag, 0);
+  const a = programmeCurrent(s, ag) as string;
+  const st = capState(s, a);
+  st.cands = [];
+  const c = newCandidate(s, PROJECT_BY_ID[a], st, 1, 1);
+  st.stage = 'small';
+  st.test = { c, work: 0, workNeed: 1e6, flop: 0, flopNeed: 0, fTest: latestBaseFlop(s) };
+  const b = programmeCurrent(s, ag) as string;
+  assignSafTeams(s);
+  const onA0 = teamsOn(s, a).length;
+  const onB0 = teamsOn(s, b).length;
+  for (let i = 0; i < 20; i++) dayStep(s, ctx);
+  const test = s.player.tree[a].proj?.test;
+  const ideas = (s.player.tree[b].proj?.cands.length ?? 0) + (s.player.tree[b].proj?.idea ?? 0);
+  resetSafAllocation(s);
+  const eng = safAllocation(s).re.get(a) ?? 0;
+  check(b !== a && onA0 === 0 && onB0 >= 1 && !!test && test.work > 0 && eng > 0 && ideas > 0, "(d) R4 a project in its tests releases its scientists (they ideate the programme's next project); its test goes on with engineers and compute", `${a} in tests: ${onA0} team(s), engineers ${eng.toFixed(1)}, test work ${test?.work.toFixed(2)}; ${b}: ${onB0} team(s), ${ideas.toFixed(2)} ideas after 20 days`);
 }
 
 finish('safetyresearch');

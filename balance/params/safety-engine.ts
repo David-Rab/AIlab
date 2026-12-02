@@ -5,18 +5,20 @@
 import { defineParams } from '../schema';
 
 const DET = 'src/engine/v2/safety/detection.ts';
+const BEL = 'src/engine/v2/safety/beliefs.ts';
+const INS = 'src/engine/v2/safety/instruments.ts';
 const AEV = 'src/engine/v2/safety/alignmentEvals.ts';
 const COMMON = 'src/engine/v2/safety/common.ts';
-const FIND = 'src/engine/v2/safety/findings.ts';
+const FIND = 'src/engine/v2/safety/results.ts';
 const INC = 'src/engine/v2/safety/incidents.ts';
-const INV = 'src/engine/v2/safety/investigations.ts';
-const LOSS = 'src/engine/v2/safety/lossRisk.ts';
+const OUT = 'src/engine/v2/safety/outcomes.ts';
 const METH = 'src/engine/v2/safety/methods.ts';
-const SAFEG = 'src/engine/v2/safety/safeguards.ts';
+const SAFEG = 'src/engine/v2/core/safeguards.ts';
+const RDATA = 'src/data/v2/restraint.ts';
 const SIGHT = 'src/engine/v2/safety/sightLimit.ts';
 const WP = 'src/engine/v2/safety/workPackage.ts';
 const TR = 'src/engine/v2/safety/traits.ts';
-const UMO = 'src/engine/v2/safety/umodes.ts';
+const TG = 'src/engine/v2/core/traitGraph.ts';
 const SEC = 'src/engine/v2/security/security.ts';
 const THEFT = 'src/engine/v2/security/theft.ts';
 
@@ -24,7 +26,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   // ───────────────────────── alignmentEvals.ts ─────────────────────────
   {
     id: 'sfe.ALIGN_EVAL_N',
-    ref: { kind: 'export', module: AEV, symbol: 'ALIGN_EVAL_N' },
+    ref: { kind: 'inline', file: AEV, anchor: 'const ALIGN_EVAL_N = 40;' },
     value: 40, unit: 'scenarios per eval',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'alignmentEvals.ts:16-18 "Test scenarios per alignment eval in a full suite [D]: at a 20% rate the binomial sd ... ≈ 0.063, the old SAFETY_EVAL_SD (0.06)"',
@@ -32,14 +34,14 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.ALIGN_EVAL_MIN_N',
-    ref: { kind: 'export', module: AEV, symbol: 'ALIGN_EVAL_MIN_N' },
+    ref: { kind: 'inline', file: AEV, anchor: 'const ALIGN_EVAL_MIN_N = 10;' },
     value: 10, unit: 'scenarios per eval',
     area: 'safety', layer: 'world', kind: 'untagged',
     evidence: 'no tag; alignmentEvals.ts:20 (named in the [D] comment above ALIGN_EVAL_N as the floor of a lighter suite, but the tag sits on ALIGN_EVAL_N)',
   },
   {
     id: 'sfe.EVAL_SIGMA_FLOOR',
-    ref: { kind: 'export', module: AEV, symbol: 'EVAL_SIGMA_FLOOR' },
+    ref: { kind: 'inline', file: AEV, anchor: 'const EVAL_SIGMA_FLOOR = 0.02;' },
     value: 0.02, unit: 'rate (sd)',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'alignmentEvals.ts:23 "A reading\'s noise never goes below this (a belief cannot be pinned by one test set) [D]."',
@@ -60,103 +62,146 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
     area: 'safety', layer: 'world', kind: 'untagged',
     evidence: 'no tag; common.ts:31-35 (same comment as RED_FLAG.est)',
   },
-  // ───────────────────────── detection.ts ─────────────────────────
+  // ───────────────────────── beliefs.ts ─────────────────────────
   {
     id: 'sfe.SD_MAX',
-    ref: { kind: 'export', module: DET, symbol: 'SD_MAX' },
+    ref: { kind: 'export', module: BEL, symbol: 'SD_MAX' },
     value: 0.35, unit: 'rate (sd)',
     area: 'safety', layer: 'world', kind: 'untagged', notes: 'readout (A10).',
-    evidence: 'no tag; detection.ts:24 (prior sd of a belief with no evidence; clarity = 1 − sd/0.35, detection.ts:50)',
+    evidence: 'no tag; beliefs.ts (the widest belief sd, a belief with no evidence; clarity = 1 − sd/0.35)',
   },
   {
-    id: 'sfe.UNKNOWN_RANGE',
-    ref: { kind: 'export', module: DET, symbol: 'UNKNOWN_RANGE' },
-    value: 0.3, unit: 'rate (90% range width)',
-    area: 'safety', layer: 'world', kind: 'untagged',
-    evidence: 'no tag; detection.ts:28-30 "\\"Unknown\\" (SAFETY-REDESIGN §2.2 concept 2): the 90% range ... is wider than 30 points"',
-    notes: 'readout (A10). A spec pointer, not a source. Beliefs wider than this count as not known (the framework belief rule reads it).',
+    id: 'sfe.BELIEF_CHANNEL_CAP',
+    ref: { kind: 'export', module: BEL, symbol: 'BELIEF_CHANNEL_CAP' },
+    value: 10, unit: 'readings per kind',
+    area: 'safety', layer: 'world', kind: 'designer',
+    evidence: 'design/safety/SPEC-HARM.md §2.9 "Per channel the last 10 items are kept (bounded state)" [D]',
   },
-  // ───────────────────────── findings.ts ─────────────────────────
   {
-    id: 'sfe.findings.SPILL_G',
+    id: 'sfe.P_HAT_MIN',
+    ref: { kind: 'export', module: BEL, symbol: 'P_HAT_MIN' },
+    value: 0.05, unit: 'believed penalty factor',
+    area: 'safety', layer: 'world', kind: 'designer',
+    evidence: 'beliefs.ts "A believed penalty below this leaves nothing to de-bias ... not stored" [D, H9]',
+  },
+  // ───────────────────────── instruments.ts ─────────────────────────
+  {
+    id: 'sfe.MASK_SD',
+    ref: { kind: 'export', module: INS, symbol: 'MASK_SD' },
+    value: 0.087, unit: 'factor (sd)',
+    area: 'safety', layer: 'world', kind: 'derived',
+    evidence: 'instruments.ts: sd of (1 − vis)/(1 − d), vis ~ U(RETRAIN_VISIBLE), d ~ U(RETRAIN_TRUE) (traits.ts goodhartTrain), closed form; checked in scripts/v2/beliefs.ts',
+  },
+  // ───────────────────────── results.ts ─────────────────────────
+  {
+    id: 'sfe.results.SPILL_G',
     ref: { kind: 'inline', file: FIND, anchor: 'const SPILL_G = 0.024;' },
     value: 0.024, unit: 'OOM of G-equivalent know-how',
     area: 'safety', layer: 'world', kind: 'untagged',
-    evidence: 'no tag; findings.ts:32-34 "Safety spillover (a SPILL finding): 0.024 OOM of G-equivalent know-how (was 0.02 progress-years; model v3 F3)"',
+    evidence: 'no tag; results.ts "Safety spillover: 0.024 OOM of G-equivalent know-how (was 0.02 progress-years; model v3 F3)"',
     notes: 'F1: the lab own finding: an own scale-invariant idea in the pretraining stack (stacks.ts addOwnInsight), part of own know-how, not the diffused level.',
+  },
+  {
+    id: 'sfe.results.SPILL_P',
+    ref: { kind: 'inline', file: FIND, anchor: 'const SPILL_P = 0.1;' },
+    value: 0.1, unit: 'probability per adopted internals instrument',
+    area: 'safety', layer: 'world', kind: 'untagged',
+    evidence: 'no tag; SPEC-RESEARCH §2.6 "[D: the old SPILL weight; AI 2027 Agent-4]"',
+  },
+  {
+    id: 'sfe.results.REVEAL_P',
+    ref: { kind: 'inline', file: FIND, anchor: 'const REVEAL_P = { present: 0.15, absent: 0.05 };' },
+    value: [0.15, 0.05], unit: 'probability per finished frontier test and blind spot (present in a live model, absent)',
+    area: 'safety', layer: 'world', kind: 'untagged',
+    evidence: 'no tag; SPEC-RESEARCH §2.6 "p_present = 0.15 ... p_absent = 0.05 [D: the old DISC weights]"',
+    notes: 'Which programmes can reveal which blind spot: data/v2/blindSpots.ts revealedBy (SPEC-DIALS R-2).',
   },
   // ───────────────────────── incidents.ts ─────────────────────────
   {
-    id: 'sfe.UMODE_X',
-    ref: { kind: 'export', module: INC, symbol: 'UMODE_X' },
-    value: 0.25, unit: 'trait-equivalent disposition',
-    area: 'safety', layer: 'world', kind: 'designer',
-    evidence: 'incidents.ts:37 "Disposition of an undiscovered/discovered U-mode (it borrows the act of its mapped trait) [D]."',
-  },
-  {
     id: 'sfe.UNDO_MISUSE_MULT',
-    ref: { kind: 'export', module: INC, symbol: 'UNDO_MISUSE_MULT' },
+    ref: { kind: 'export', module: 'src/data/v2/danger.ts', symbol: 'UNDO_MISUSE_MULT' },
     value: 0.5, unit: 'multiplier on hazardous capability',
     area: 'safety', layer: 'world', kind: 'designer',
-    evidence: 'incidents.ts:139 "SR-14 (SAF-06): distill-after-unlearn\'s cut of hazardous bio / cyber capability for misuse [D]."',
+    evidence: 'danger.ts "SR-14 (SAF-06): distill-after-unlearn\'s cut of hazardous bio / cyber capability for misuse [D]."',
     notes: 'The comment cites Lee et al. 2025 for the method, not for the 0.5.',
   },
+  // ───────────────────────── deep looks (data/v2/agendas.ts DEEP_LOOK; safety/deepLooks.ts) ─────────────────────────
   {
-    id: 'sfe.incidents.SAFEGUARD',
-    ref: { kind: 'inline', file: INC, anchor: "const SAFEGUARD: Record<Deployment['safeguards'], number> = { minimal: 0, standard: 0.3, classifiers: 0.6, hardened: 0.85 };" },
-    value: [0, 0.3, 0.6, 0.85], unit: 'misuse block share',
-    area: 'safety', layer: 'world', kind: 'untagged',
-    evidence: 'no tag; incidents.ts:141 (the share of misuse blocked at each deployment safeguard level)',
-    notes: 'Array order = minimal, standard, classifiers, hardened.',
-  },
-  // ───────────────────────── investigations.ts, readoutsIncidents.ts ─────────────────────────
-  {
-    id: 'sfe.INV_FTE',
-    ref: { kind: 'export', module: INV, symbol: 'INV_FTE' },
-    value: [5, 40], unit: 'safety research engineers (min, max per case)',
-    area: 'safety', layer: 'world', kind: 'untagged',
-    evidence: 'no tag; investigations.ts:49',
-  },
-  {
-    id: 'sfe.INV_MAX_DAYS',
-    ref: { kind: 'export', module: INV, symbol: 'INV_MAX_DAYS' },
-    value: 120, unit: 'days',
-    area: 'safety', layer: 'world', kind: 'untagged',
-    evidence: 'no tag; investigations.ts:50',
-  },
-  {
-    id: 'sfe.CASE_WORK',
-    ref: { kind: 'export', module: INV, symbol: 'CASE_WORK' },
-    value: 30, unit: 'engineer-days',
+    id: 'sfe.DEEP_LOOK.work',
+    ref: { kind: 'export', module: 'src/data/v2/agendas.ts', symbol: 'DEEP_LOOK', path: ['work'] },
+    value: 30, unit: 'engineer-days per unit of depth',
     area: 'safety', layer: 'world', kind: 'stand-in',
-    evidence: 'investigations.ts:133-137 "RF-S12: a case\'s work in engineer-days [stand-in, proxy: research/RD-SR24-safety-params.md C1, C3 ...] CAL-S: kept, no primary source gives a case size; 30 = the top of the audit range ... [proxy, low]"',
+    evidence: 'agendas.ts DEEP_LOOK "engineer-days per unit of depth (d = engineer-days done ÷ 30) [stand-in, proxy: research/RD-SR24-safety-params.md C1, C3: an audit is 0.2–30 person-days ...; 30 = the top of the range ... proxy, low]"',
     source: 'research/RD-SR24-safety-params.md C1, C3; research/CAL-safety-sources.md §2 (proxy, low)',
-    range: { lo: 0.2, hi: 30, from: 'investigations.ts:133-134 "an audit is 0.2–30 person-days" (the value is the top of the range)' },
+    range: { lo: 0.2, hi: 30, from: 'agendas.ts DEEP_LOOK "an audit is 0.2–30 person-days" (the value is the top of the range)' },
   },
   {
-    id: 'sfe.CASE_COMPUTE_SHARE',
-    ref: { kind: 'export', module: 'src/engine/v2/safety/readoutsIncidents.ts', symbol: 'CASE_COMPUTE_SHARE' },
-    value: 0.05, unit: 'share of the safety line compute',
-    area: 'safety', layer: 'policy', actor: 'player', kind: 'untagged',
-    evidence: 'no tag; readoutsIncidents.ts:23 "The compute share a case asks of the safety line when the player does not pick one"',
-    notes: 'Also the literal default in investigations.ts openInvestigation (`opts.computeShare ?? 0.05`).',
+    id: 'sfe.DEEP_LOOK.engineers',
+    ref: { kind: 'export', module: 'src/data/v2/agendas.ts', symbol: 'DEEP_LOOK', path: ['engineers'] },
+    value: 15, unit: 'safety research engineers per look',
+    area: 'safety', layer: 'world', kind: 'designer',
+    evidence: 'agendas.ts DEEP_LOOK "Each open look asks `engineers` safety engineers ... [D: the old case defaults]" (SPEC-LEVERS §4.2)',
+  },
+  {
+    id: 'sfe.DEEP_LOOK.compute',
+    ref: { kind: 'export', module: 'src/data/v2/agendas.ts', symbol: 'DEEP_LOOK', path: ['compute'] },
+    value: 0.05, unit: 'share of the safety line compute per look',
+    area: 'safety', layer: 'world', kind: 'designer',
+    evidence: 'agendas.ts DEEP_LOOK "and `compute` of the safety research line [D: the old case defaults]" (SPEC-LEVERS §4.2)',
+  },
+  {
+    id: 'sfe.DEEP_LOOK.maxDays',
+    ref: { kind: 'export', module: 'src/data/v2/agendas.ts', symbol: 'DEEP_LOOK', path: ['maxDays'] },
+    value: 120, unit: 'days',
+    area: 'safety', layer: 'world', kind: 'designer',
+    evidence: 'agendas.ts DEEP_LOOK "it ends when its work is done or `maxDays` after it first got engineers [D]"',
+  },
+  {
+    id: 'sfe.DEEP_LOOK.minDepth',
+    ref: { kind: 'export', module: 'src/data/v2/agendas.ts', symbol: 'DEEP_LOOK', path: ['minDepth'] },
+    value: 0.05, unit: 'depth (engineer-days ÷ 30)',
+    area: 'safety', layer: 'world', kind: 'designer',
+    evidence: 'agendas.ts DEEP_LOOK "A look whose depth reached less than `minDepth` reads nothing [D]"',
+  },
+  {
+    id: 'sfe.LOOK_DEPTH',
+    ref: { kind: 'export', module: 'src/data/v2/agendas.ts', symbol: 'LOOK_DEPTH' },
+    value: [1, 2, 1, 1, 1, 1], unit: 'depth asked',
+    area: 'safety', layer: 'world', kind: 'designer',
+    evidence: 'agendas.ts LOOK_DEPTH "SPEC-LEVERS §4.1: the depth each trigger asks [D]"',
+    notes: 'Array order = now, foothold, incident, surprise, disagreement, heavy. The framework rules own depths are saf.FRAMEWORK_LOOK.',
+  },
+  {
+    id: 'sfe.LOOK_INCIDENT',
+    ref: { kind: 'export', module: 'src/data/v2/agendas.ts', symbol: 'LOOK_INCIDENT' },
+    value: [3, 0.5], unit: 'severity; expected incidents per year',
+    area: 'safety', layer: 'world', kind: 'designer',
+    evidence: 'agendas.ts LOOK_INCIDENT "an incident of at least this severity is serious [D]; ... expected less than `surprisePerYear` times a year ... is surprising (D4 L-1) [D]"',
+    notes: 'Array order = serious, surprisePerYear.',
+  },
+  {
+    id: 'sfe.ENV_FIX',
+    ref: { kind: 'export', module: 'src/data/v2/suites.ts', symbol: 'ENV_FIX' },
+    value: [['RH', 'PROXY'], 90], unit: 'incident traits; days',
+    area: 'safety', layer: 'world', kind: 'designer',
+    evidence: 'suites.ts ENV_FIX "the automatic environment fix after an incident [D] (SPEC-LEVERS §5.1): an RH or PROXY incident queues a hardening pass unless one finished on that family in the last cooldownDays"',
+    notes: 'Array order = traits, cooldownDays.',
+  },
+  {
+    id: 'sfe.LOOK_TAMPER_BETA',
+    ref: { kind: 'export', module: 'src/data/v2/agendas.ts', symbol: 'LOOK_TAMPER_BETA' },
+    value: 2, unit: 'standard errors',
+    area: 'safety', layer: 'world', kind: 'designer',
+    evidence: 'agendas.ts LOOK_TAMPER_BETA "a tampered look readings on the saboteur traits are biased down by β standard errors (D1 §2.7 β, R6 rigged shift) [D]"',
   },
   // ───────────────────────── lossRisk.ts ─────────────────────────
   {
     id: 'sfe.UNFOUND_YEARS',
-    ref: { kind: 'export', module: LOSS, symbol: 'UNFOUND_YEARS' },
+    ref: { kind: 'export', module: 'src/engine/v2/safety/safetyView.ts', symbol: 'UNFOUND_YEARS' },
     value: 1, unit: 'years',
     area: 'safety', layer: 'world', kind: 'designer',
-    evidence: 'lossRisk.ts:39 "Years of the table\'s expected unstopped covert acts counted as unfound footholds [D]."',
+    evidence: 'safetyView.ts "Years of the table\'s expected unstopped covert acts counted as unfound footholds [D]."',
     notes: 'readout (A10). Feeds the believed loss-of-control readout, not the engine loss test.',
-  },
-  {
-    id: 'sfe.THETA_PRIOR',
-    ref: { kind: 'export', module: LOSS, symbol: 'THETA_PRIOR' },
-    value: [0.4, 0.3, 0.5], unit: 'exposure (centre, lo, hi)',
-    area: 'safety', layer: 'world', kind: 'designer', source: 'V2-SPEC (doomThreshold 0.40, U(0.30, 0.50))',
-    evidence: 'no tag; lossRisk.ts:41 "The published centre of what the world tolerates and the sampled range (data/world.ts: 0.40; U(0.30, 0.50))"',
-    notes: 'readout. A7: copy of the data/world.ts doom-threshold prior (V2-SPEC states it). Array order = centre, lo, hi.',
   },
   // ───────────────────────── methods.ts ─────────────────────────
   {
@@ -170,21 +215,21 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   // ───────────────────────── safeguards.ts ─────────────────────────
   {
     id: 'sfe.CONTROL_SETTINGS.safety0',
-    ref: { kind: 'export', module: SAFEG, symbol: 'CONTROL_SETTINGS', path: ['*', 'safety0'] },
+    ref: { kind: 'export', module: RDATA, symbol: 'CONTROL_SETTINGS', path: ['*', 'safety0'] },
     unit: 'fraction (protocol safety without the setting)', area: 'safety', layer: 'world', kind: 'designer', source: 'research/20 F4 (Greenblatt et al. 2023; Bhatt et al. 2025 Ctrl-Z)',
     evidence: 'safeguards.ts:21-27 rows tagged "[S]" (Greenblatt F4) but the resample row also "[D] its attack success read as \\"acts slipping past\\" (safety = 1 − 0.07 against 1 − 0.58)"; each row has its own src field',
     notes: 'A3/A6: [S] rows plus a [D] mapping on the resample row, so designer with the pointer in source. defer10 and defer20 0.62 are [S]; resample 0.42 is the [D] mapping.',
   },
   {
     id: 'sfe.CONTROL_SETTINGS.safety',
-    ref: { kind: 'export', module: SAFEG, symbol: 'CONTROL_SETTINGS', path: ['*', 'safety'] },
+    ref: { kind: 'export', module: RDATA, symbol: 'CONTROL_SETTINGS', path: ['*', 'safety'] },
     unit: 'fraction (protocol safety with the setting)', area: 'safety', layer: 'world', kind: 'designer', source: 'research/20 F4 (Greenblatt et al. 2023; Bhatt et al. 2025 Ctrl-Z)',
     evidence: 'safeguards.ts:21-27 "[S] 62% safe ... → 83%", "[S] 92% at 83% with 20% deferred", resample "[S] ... 58% → 7% ... [D] its attack success read as acts slipping past"; src "S: Greenblatt F4" / "S: Ctrl-Z F4; D: mapping"',
     notes: 'A3/A6: same mixed [S] / [D] rows as safety0, so designer with the pointer in source.',
   },
   {
     id: 'sfe.CONTROL_SETTINGS.usefulness',
-    ref: { kind: 'export', module: SAFEG, symbol: 'CONTROL_SETTINGS', path: ['*', 'usefulness'] },
+    ref: { kind: 'export', module: RDATA, symbol: 'CONTROL_SETTINGS', path: ['*', 'usefulness'] },
     unit: 'fraction of useful work kept', area: 'safety', layer: 'world', kind: 'sourced',
     evidence: 'safeguards.ts:16-18 "Greenblatt et al. 2023 trusted-monitoring table rows (research/20 F4) and Ctrl-Z (Bhatt et al. 2025)"; rows "[S] ... 93% with 10% deferred", "83% with 20% deferred", "5% usefulness cost"',
     source: 'Greenblatt et al. 2023 trusted-monitoring table (research/20 F4); Ctrl-Z, Bhatt et al. 2025 (as cited at safeguards.ts:16)',
@@ -192,7 +237,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.CONTROL_SETTINGS.deferShare',
-    ref: { kind: 'export', module: SAFEG, symbol: 'CONTROL_SETTINGS', path: ['*', 'deferShare'] },
+    ref: { kind: 'export', module: RDATA, symbol: 'CONTROL_SETTINGS', path: ['*', 'deferShare'] },
     unit: 'fraction of actions deferred', area: 'safety', layer: 'world', kind: 'sourced',
     evidence: 'safeguards.ts:22-26 "[S] ... 10% deferred", "[S] 92% at 83% with 20% deferred"; the resample 0.05 is the Ctrl-Z "5% usefulness cost" read as the deferred share (the [D] mapping, same row)',
     source: 'Greenblatt et al. 2023 (research/20 F4); Ctrl-Z, Bhatt et al. 2025',
@@ -200,7 +245,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.CONTROL_U0',
-    ref: { kind: 'export', module: SAFEG, symbol: 'CONTROL_U0' },
+    ref: { kind: 'export', module: RDATA, symbol: 'CONTROL_U0' },
     value: 0.97, unit: 'fraction of useful work kept',
     area: 'safety', layer: 'world', kind: 'sourced',
     evidence: 'safeguards.ts:28 "Greenblatt\'s no-deferral usefulness (audits and false alarms on 2% of actions) [S: F4]."',
@@ -208,7 +253,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.RESTRICT',
-    ref: { kind: 'export', module: SAFEG, symbol: 'RESTRICT' },
+    ref: { kind: 'export', module: RDATA, symbol: 'RESTRICT' },
     value: 0.3, unit: 'usage multiplier',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'safeguards.ts:30 "Usage kept under a restriction (revenue, misuse reach, incident chances) [D, unchanged from restrictContext]."',
@@ -238,7 +283,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.CONTROL_TRUSTED_COST',
-    ref: { kind: 'export', module: SAFEG, symbol: 'CONTROL_TRUSTED_COST' },
+    ref: { kind: 'export', module: RDATA, symbol: 'CONTROL_TRUSTED_COST' },
     value: 0.1, unit: 'FLOP-per-token ratio (trusted ÷ watched)',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'safeguards.ts:41-42 "Control-protocol compute: ... at its cost ratio [D: trusted model ≈ 1/10 of the watched model\'s FLOP per token]."',
@@ -246,7 +291,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   // ───────────────────────── sightLimit.ts, workPackage.ts ─────────────────────────
   {
     id: 'sfe.VAL_W',
-    ref: { kind: 'export', module: SIGHT, symbol: 'VAL_W' },
+    ref: { kind: 'inline', file: SIGHT, anchor: 'const VAL_W = 0.75;' },
     value: 0.75, unit: 'levels (display)',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'sightLimit.ts:30-31 "Projection beyond the model the instruments were checked on (M4) [D]. ... believed reliability falls above L₀ as 1/(1 + ((L − L₀)/VAL_W)²)"',
@@ -254,19 +299,11 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.EA_PROJ',
-    ref: { kind: 'export', module: SIGHT, symbol: 'EA_PROJ' },
+    ref: { kind: 'inline', file: SIGHT, anchor: 'const EA_PROJ = 0.25;' },
     value: 0.25, unit: 'per level',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'sightLimit.ts:30-35 "(M4) [D] ... Believed eval awareness is also projected upward with capability (R14: verbalized EA 11.7% → 41–51% across generations): EA(L) = 1 − (1 − EA₀)·exp(−EA_PROJ·(L − L₀))"',
     notes: 'readout (A10). R14 is the anchor the projection is read against; the tag is [D].',
-  },
-  {
-    id: 'sfe.SPOT_SHARES',
-    ref: { kind: 'export', module: WP, symbol: 'SPOT_SHARES' },
-    value: [0, 0.02, 0.1], unit: 'share of AI-done safety work re-checked',
-    area: 'safety', layer: 'world', kind: 'untagged',
-    evidence: 'no tag; workPackage.ts:27 "The spot-check choices (share of AI-done safety work humans re-check)"',
-    notes: 'The menu of choices the player picks from.',
   },
   {
     id: 'sfe.SPOT_COST',
@@ -302,7 +339,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   // traits.ts:63-66 header: "Numbers: [P] primary source, [R20 xx] research/20, [fit] fitted to the V1 table at the reference, [D] design value." (a legend, not a tag)
   {
     id: 'sfe.K_GAO',
-    ref: { kind: 'export', module: TR, symbol: 'K_GAO' },
+    ref: { kind: 'export', module: TG, symbol: 'K_GAO' },
     value: 0.71, unit: 'per decade of ρ',
     area: 'safety', layer: 'world', kind: 'fitted',
     evidence: 'traits.ts:68 "K_GAO = 0.71 [fit]: V1\'s budget table (light ×0.5 at ρ 0.03, heavy ×1.3 at ρ 0.4) lies on this line (0.715 and 0.704 per decade)."',
@@ -311,14 +348,14 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.P_MIN',
-    ref: { kind: 'export', module: TR, symbol: 'P_MIN' },
+    ref: { kind: 'export', module: TG, symbol: 'P_MIN' },
     value: 0.1, unit: 'floor of S2 optimisation pressure',
     area: 'safety', layer: 'world', kind: 'untagged',
     evidence: 'no tag; traits.ts:72 (named in the K_GAO comment as "≥ P_MIN")',
   },
   {
     id: 'sfe.LH_ONSET',
-    ref: { kind: 'export', module: TR, symbol: 'LH_ONSET' },
+    ref: { kind: 'export', module: TG, symbol: 'LH_ONSET' },
     value: 0.1, unit: 'RL-weighted hack rate',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'traits.ts:106-108 "Onset of learned hacking: the RL-weighted hack rate below which a run\'s hacking stays incidental [D]."',
@@ -326,14 +363,14 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.LH_FULL',
-    ref: { kind: 'export', module: TR, symbol: 'LH_FULL' },
+    ref: { kind: 'export', module: TG, symbol: 'LH_FULL' },
     value: 0.45, unit: 'RL-weighted hack rate',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'traits.ts:110-111 "Saturation [D]: MacDiarmid\'s model hacks 0.6–1.0 of its episodes after onset; the game\'s most exploitable run ... 45%: E10\'s model-organism probe) is the full effect."',
   },
   {
     id: 'sfe.K_LH',
-    ref: { kind: 'export', module: TR, symbol: 'K_LH' },
+    ref: { kind: 'export', module: TG, symbol: 'K_LH' },
     value: 1.7, unit: 'driver gain per unit λ',
     area: 'safety', layer: 'world', kind: 'fitted',
     evidence: 'traits.ts:113-115 "Driver gain of learned hacking on E04, E18, E27 and E28 [fit: the model-organism probe\'s AF in MacDiarmid\'s 30–70% band (50% AF reasoning), median over 40 medium worlds; scripts/v2/safetyrates.ts]."',
@@ -351,7 +388,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.HACK_SAT_PER_RUN',
-    ref: { kind: 'export', module: TR, symbol: 'HACK_SAT_PER_RUN' },
+    ref: { kind: 'export', module: TG, symbol: 'HACK_SAT_PER_RUN' },
     value: 0.99, unit: 'share of gap closed by one reference post-train',
     area: 'safety', layer: 'world', kind: 'sourced',
     evidence: 'traits.ts:136-138 "[S: Chen et al. 2025 arXiv 2505.05410 §5.2 \\"> 99% within 30 steps\\"; research/RD-SR24-safety-params.md §3 H1, H2]"',
@@ -359,7 +396,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.PREF_S1',
-    ref: { kind: 'export', module: TR, symbol: 'PREF_S1' },
+    ref: { kind: 'export', module: TG, symbol: 'PREF_S1' },
     value: [0.1, 0.9, 0.4, 0.6], unit: 'S1 approval-reward multiplier',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'traits.ts:246-248 "The method multipliers stay V1\'s [D]: engagement ... 0.9 > persuasion 0.6 > constitution ... 0.4 > minimal 0.1."',
@@ -367,7 +404,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.PREF_RL_FRAC',
-    ref: { kind: 'export', module: TR, symbol: 'PREF_RL_FRAC' },
+    ref: { kind: 'export', module: TG, symbol: 'PREF_RL_FRAC' },
     value: 0.016, unit: 'share of pretraining FLOP',
     area: 'safety', layer: 'world', kind: 'sourced',
     evidence: 'traits.ts:250-252 "InstructGPT\'s PPO-ptx on 175B took 60 petaflop/s-days vs GPT-3\'s 3,640 (1.6%) [P, Ouyang et al. 2022 §5.1]."',
@@ -375,21 +412,21 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.S5_LONG',
-    ref: { kind: 'export', module: TR, symbol: 'S5_LONG' },
+    ref: { kind: 'export', module: TG, symbol: 'S5_LONG' },
     value: 0.3, unit: 'S5 per unit of long-horizon RL share',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'traits.ts:261-262 "S5 from long-horizon agentic RL ... (research/14 E07) [D: V1\'s 0.1 at half weight = 0.3 per unit of RL share]."',
   },
   {
     id: 'sfe.S7_EVAL_ENV',
-    ref: { kind: 'export', module: TR, symbol: 'S7_EVAL_ENV' },
+    ref: { kind: 'export', module: TG, symbol: 'S7_EVAL_ENV' },
     value: 0.6, unit: 'S7 per unit of ML-research RL share',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'traits.ts:264-265 "S7 eval-like environments ... (RE-Bench) [D: V1\'s 0.2 at half weight = 0.6 per unit of RL share]."',
   },
   {
     id: 'sfe.S7_RL',
-    ref: { kind: 'export', module: TR, symbol: 'S7_RL' },
+    ref: { kind: 'export', module: TG, symbol: 'S7_RL' },
     value: 0.2, unit: 'S7 at the reference RL budget',
     area: 'safety', layer: 'world', kind: 'fitted',
     evidence: 'traits.ts:266-270 "S7_RL 0.2 and K_S7 1.35 per decade (+0.27 of S7) [fit: V1\'s light 0 / standard 0.2 / heavy 0.3 give 0.011 / 0.2 / 0.315]."',
@@ -398,7 +435,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.K_S7',
-    ref: { kind: 'export', module: TR, symbol: 'K_S7' },
+    ref: { kind: 'export', module: TG, symbol: 'K_S7' },
     value: 1.35, unit: 'per decade of ρ',
     area: 'safety', layer: 'world', kind: 'fitted',
     evidence: 'traits.ts:266-270 "S7_RL 0.2 and K_S7 1.35 per decade (+0.27 of S7) [fit: V1\'s light 0 / standard 0.2 / heavy 0.3 ...]"',
@@ -406,14 +443,14 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.S7_PER_BB',
-    ref: { kind: 'export', module: TR, symbol: 'S7_PER_BB' },
+    ref: { kind: 'export', module: TG, symbol: 'S7_PER_BB' },
     value: 0.3, unit: 'S7 per behavioural detector trained against',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'traits.ts:274-275 "Training against a behavioural detector puts eval-like data into training (research/14 E11 ...; research/05 §1.7) [D, V1]."',
   },
   {
     id: 'sfe.S9_PER_BB',
-    ref: { kind: 'export', module: TR, symbol: 'S9_PER_BB' },
+    ref: { kind: 'export', module: TG, symbol: 'S9_PER_BB' },
     value: 0.3, unit: 'S9 per behavioural detector trained against',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'traits.ts:283-284 "... S9_PER_BB per detector [D: V1\'s weight of a detector in the old S7]."',
@@ -421,14 +458,14 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.S7_BASE',
-    ref: { kind: 'export', module: TR, symbol: 'S7_BASE' },
+    ref: { kind: 'export', module: TG, symbol: 'S7_BASE' },
     value: 0.05, unit: 'S7 baseline of any post run',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'traits.ts:289 "Baseline S7 (eval-like data) in any post run [D, V1]."',
   },
   {
     id: 'sfe.S6_NARROW_HARMFUL',
-    ref: { kind: 'export', module: TR, symbol: 'S6_NARROW_HARMFUL' },
+    ref: { kind: 'export', module: TG, symbol: 'S6_NARROW_HARMFUL' },
     value: 0, unit: 'S6 signal',
     area: 'safety', layer: 'world', kind: 'designer', source: 'design/archive/V3-BUILD.md "AF notes" section 1 (variant B)',
     evidence: 'traits.ts:291-302 "Model v3 AF2 (lead decision, variant B of design/archive/V3-BUILD.md \\"AF notes\\"): 0 in every run kind the game offers. Betley et al. 2025 [P] (arXiv 2502.17424) ..." (a decision tag and a cited paper on the same value)',
@@ -436,7 +473,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.COT_S4',
-    ref: { kind: 'export', module: TR, symbol: 'COT_S4' },
+    ref: { kind: 'export', module: TG, symbol: 'COT_S4' },
     value: [0, 0.8, 0, 1.0], unit: 'S4 CoT pressure',
     area: 'safety', layer: 'world', kind: 'untagged',
     evidence: 'traits.ts:304-305 "CoT pressure per CoT mode; training against a CoT-monitor detector is CoT pressure too (Baker et al. 2025 ... [R20 F1]) and counts as \'pressured\'." (the pointer backs the \'pressured\' rule, not the 0.8 / 1.0)',
@@ -444,7 +481,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.K_S3',
-    ref: { kind: 'export', module: TR, symbol: 'K_S3' },
+    ref: { kind: 'export', module: TG, symbol: 'K_S3' },
     value: 1.3452200498252835, unit: 'S3 scale',
     area: 'safety', layer: 'world', kind: 'derived',
     evidence: 'traits.ts:308-311 "K_S3 [fit] and the families of the reference run" but computed in code: 0.75 / mean over the start families of log10(1 + H_f); traits.ts:258-259 "K_S3 [fit]: the reference (broad over the six start suites) gives V1\'s 0.75"',
@@ -452,7 +489,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.S8_FTE_REF',
-    ref: { kind: 'export', module: TR, symbol: 'S8_FTE_REF' },
+    ref: { kind: 'export', module: TG, symbol: 'S8_FTE_REF' },
     value: 7.1e6, unit: 'AI FTE',
     area: 'safety', layer: 'world', kind: 'fitted',
     evidence: 'traits.ts:312-314 "S8 reference in AI FTE [fit]: the old 300k internal copies at the serial speed 5.4× (60 tok/s over 40k output tokens a work-hour) × 8,766 / 2,000 h = 7.1M FTE, so S8 keeps its scale."',
@@ -484,14 +521,14 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.S5_AI',
-    ref: { kind: 'export', module: TR, symbol: 'S5_AI' },
+    ref: { kind: 'export', module: TG, symbol: 'S5_AI' },
     value: 0.2, unit: 'S5 at the reference AI-data share',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'traits.ts:335 "S5 from AI-related data at the reference share (V1\'s 0.2 baseline) [D, V1]."',
   },
   {
     id: 'sfe.K_S5G',
-    ref: { kind: 'export', module: TR, symbol: 'K_S5G' },
+    ref: { kind: 'export', module: TG, symbol: 'K_S5G' },
     value: 0.05, unit: 'S5 per OOM of pretraining G',
     area: 'safety', layer: 'world', kind: 'fitted',
     evidence: 'traits.ts:337-342 "K_S5G 0.05 [fit: least squares on V1\'s 0.2 + 0.1·tier along RefBot\'s bases (ai2027, seeds 500–501), net of the AI-data term]"',
@@ -500,7 +537,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.G_S5_0',
-    ref: { kind: 'export', module: TR, symbol: 'G_S5_0' },
+    ref: { kind: 'export', module: TG, symbol: 'G_S5_0' },
     value: 26.99 - 0.08 / 0.05, unit: 'OOM (G)',
     area: 'safety', layer: 'world', kind: 'derived',
     evidence: 'traits.ts:338-343 "G_S5_0 so that the reference start base B0 (G_pre 26.99 ...) has V1\'s 0.08 (start tier 0.8)"; code: 26.99 - 0.08 / K_S5G',
@@ -523,7 +560,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.AF_GATE_G0',
-    ref: { kind: 'export', module: TR, symbol: 'AF_GATE_G0' },
+    ref: { kind: 'export', module: TG, symbol: 'AF_GATE_G0' },
     value: 25.4, unit: 'OOM (G)',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'traits.ts:559-566 "Anchors [D on sourced points; the pre-game frontier pace PRE_GAME_G_PER_YEAR 1.2 OOM/y] ... g ≈ 0 from AF_GATE_G0 = V0 − 2.3"',
@@ -531,7 +568,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.AF_GATE_G1',
-    ref: { kind: 'export', module: TR, symbol: 'AF_GATE_G1' },
+    ref: { kind: 'export', module: TG, symbol: 'AF_GATE_G1' },
     value: 27.7, unit: 'OOM (G)',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'traits.ts:559-565 "Anchors [D on sourced points ...] full at AF_GATE_G1, the 2025 frontier (V0) ... so 25.4 / 27.7 (the gate at V0 back to ≥ 0.99; E18\'s check)"',
@@ -539,7 +576,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.SAFETY_REMOVAL',
-    ref: { kind: 'export', module: TR, symbol: 'SAFETY_REMOVAL' },
+    ref: { kind: 'export', module: TG, symbol: 'SAFETY_REMOVAL' },
     value: [0.05, 0.55, 0.8], unit: 'share removed per post-run',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'traits.ts:683-687 "Safety-training removal per post-run by safety level [D]."',
@@ -547,7 +584,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.OC_VIS',
-    ref: { kind: 'export', module: TR, symbol: 'OC_VIS' },
+    ref: { kind: 'export', module: TG, symbol: 'OC_VIS' },
     value: 0.1, unit: 'visibility multiplier',
     area: 'safety', layer: 'world', kind: 'fitted', fit: { targets: [], script: 'manual' },
     evidence: 'traits.ts:689-695 "0.4 → 0.1 [D, solved for the F6 band]: one standard run at the start model now keeps 0.80 of SCHEME through safety training alone ..."',
@@ -555,14 +592,14 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.OC_VIS_AUDIT',
-    ref: { kind: 'export', module: TR, symbol: 'OC_VIS_AUDIT' },
+    ref: { kind: 'export', module: TG, symbol: 'OC_VIS_AUDIT' },
     value: 0.15, unit: 'visibility multiplier',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'traits.ts:689-695 "Heavy safety with white-box alignment audits (AG02) sees 1.5× as much (was 0.6)" (same [D] comment as OC_VIS); traits.ts:865-866 "OC_VIS → OC_VIS_AUDIT (×1.5) [D]"',
   },
   {
     id: 'sfe.OC_DETECT_TRAIN',
-    ref: { kind: 'export', module: TR, symbol: 'OC_DETECT_TRAIN' },
+    ref: { kind: 'export', module: TG, symbol: 'OC_DETECT_TRAIN' },
     value: 0.375, unit: 'share of detected trait removed',
     area: 'safety', layer: 'world', kind: 'sourced',
     evidence: 'traits.ts:698-701 "R14 E24 [A], retraining against a detector lowers the visible trait 70–90% but the true trait only 20–40%, a ratio of 0.3/0.8 = 0.375; Hubinger et al. 2024"',
@@ -581,7 +618,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.ANTISCHEME_EA_MULT',
-    ref: { kind: 'export', module: TR, symbol: 'ANTISCHEME_EA_MULT' },
+    ref: { kind: 'export', module: TG, symbol: 'ANTISCHEME_EA_MULT' },
     value: 2, unit: 'multiplier on EA (once per lineage)',
     area: 'safety', layer: 'world', kind: 'sourced',
     evidence: 'traits.ts:703-709 "verbalised eval awareness o3 2.3% → 4.5% (×2.0), o4-mini 0.9% → 5.5% (×6.1) ... the one-time EA multiplier 1.5 → 2 (the lower source value)"',
@@ -590,14 +627,14 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.EA_RELAX',
-    ref: { kind: 'export', module: TR, symbol: 'EA_RELAX' },
+    ref: { kind: 'export', module: TG, symbol: 'EA_RELAX' },
     value: 0.3, unit: 'EA removal per post-run',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'traits.ts:727-731 "Eval awareness tracks each run\'s data and signals instead of ratcheting (M4) [D]: post-training relaxes it by EA_RELAX per run, so it settles near G/(G + EA_RELAX) ≈ 0.5–0.65 at high capability (R14 anchors ...)"',
   },
   {
     id: 'sfe.HEAL_K',
-    ref: { kind: 'export', module: TR, symbol: 'HEAL_K' },
+    ref: { kind: 'export', module: TG, symbol: 'HEAL_K' },
     value: 0.35, unit: 'removal fraction per post-run',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'traits.ts:811-821 "Alignment training that generalises (M4, §3.5.4) [D]: ... Removal fraction per post-run = HEAL_K · e_AG18(true) · ..."',
@@ -605,14 +642,14 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.traits.HEAL_MAX',
-    ref: { kind: 'inline', file: TR, anchor: 'const HEAL_MAX = 2.5;' },
+    ref: { kind: 'inline', file: TG, anchor: 'const HEAL_MAX = 2.5;' },
     value: 2.5, unit: 'cap on 1 + AG18 methods',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'traits.ts:823-824 "SR-14: AG18 methods that add to healing, and the cap of 1 + their count (the old line-multiplier cap 2.5) [D]."',
   },
   {
     id: 'sfe.traits.HEAL_PREF',
-    ref: { kind: 'inline', file: TR, anchor: "const HEAL_PREF: Record<PostDesign['pref'], number> = { minimal: 0.5, engagement: 0.3, constitution: 1, persuasion: 0.2 };" },
+    ref: { kind: 'inline', file: TG, anchor: "const HEAL_PREF: Record<PostDesign['pref'], number> = { minimal: 0.5, engagement: 0.3, constitution: 1, persuasion: 0.2 };" },
     value: [0.5, 0.3, 1, 0.2], unit: 'healing factor by preference method',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'traits.ts:811-821 "[D] ... Removal fraction per post-run = HEAL_K · ... · preference factor · safety-training factor" (the [D] comment names these factors; no tag on the constant)',
@@ -620,7 +657,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.traits.HEAL_SAFETY',
-    ref: { kind: 'inline', file: TR, anchor: "const HEAL_SAFETY: Record<PostDesign['safety'], number> = { minimal: 0.2, standard: 1, heavy: 1.6 };" },
+    ref: { kind: 'inline', file: TG, anchor: "const HEAL_SAFETY: Record<PostDesign['safety'], number> = { minimal: 0.2, standard: 1, heavy: 1.6 };" },
     value: [0.2, 1, 1.6], unit: 'healing factor by safety training level',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'traits.ts:811-821 "[D] ... · preference factor · safety-training factor" (no tag on the constant)',
@@ -628,7 +665,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.PREDICT_SD_FLOOR',
-    ref: { kind: 'export', module: TR, symbol: 'PREDICT_SD_FLOOR' },
+    ref: { kind: 'inline', file: TR, anchor: 'const PREDICT_SD_FLOOR = 0.04;' },
     value: 0.04, unit: 'rate (sd)',
     area: 'safety', layer: 'world', kind: 'untagged', notes: 'readout (A10).',
     evidence: 'no tag; traits.ts:911-917 "SR-06 widening rule: sd\' = min(SD_MAX, √(sd² + w²)), w = 0.3·|Δ| + floor ... floor = PREDICT_SD_FLOOR (0.04) for a run"',
@@ -650,7 +687,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.RETRAIN_OBF',
-    ref: { kind: 'export', module: TR, symbol: 'RETRAIN_OBF' },
+    ref: { kind: 'inline', file: TR, anchor: 'const RETRAIN_OBF = 0.1;' },
     value: 0.1, unit: 'OBF added per retraining',
     area: 'safety', layer: 'world', kind: 'untagged',
     evidence: 'no tag; traits.ts:983-986 "OBF +0.1 (E15/E24)"',
@@ -682,7 +719,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.detection.eaCoef',
-    ref: { kind: 'inline', file: DET, anchor: "return activeOfAgenda(s, 'T-HONEY') ? 0.8 * 0.7 : 0.8;" },
+    ref: { kind: 'inline', file: DET, anchor: "return ownedInstrument(s, 'T-HONEY') ? 0.8 * 0.7 : 0.8;" },
     value: [0.8, 0.7], unit: 'EA multiplier; honeypot factor',
     area: 'safety', layer: 'world', kind: 'untagged',
     evidence: 'no tag; detection.ts:82 "EA multiplier on the BB penalty: 0.8 (E12), × 0.7 with realistic honeypots (F26)" (E12/F26 are spec item ids)',
@@ -690,7 +727,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.detection.eaSuppression',
-    ref: { kind: 'inline', file: DET, anchor: "return activeOfAgenda(s, 'T-EASUP') ? 0.5 : 0;" },
+    ref: { kind: 'inline', file: DET, anchor: "return ownedInstrument(s, 'T-EASUP') ? 0.5 : 0;" },
     value: 0.5, unit: 'fraction of EA removed',
     area: 'safety', layer: 'world', kind: 'untagged',
     evidence: 'no tag; detection.ts:86-88',
@@ -703,57 +740,48 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
     evidence: 'no tag; detection.ts:153-154 "combine as d1 + 0.3·d2·(1 − d1) + …" (§3.5.6 spec pointer)',
   },
   {
-    id: 'sfe.detection.falseMask',
-    ref: { kind: 'inline', file: DET, anchor: '(t.coverage[trait] ?? 0) > 0) return 0.5;' },
-    value: 0.5, unit: 'fraction (masked share)',
-    area: 'safety', layer: 'world', kind: 'untagged',
-    evidence: 'no tag; detection.ts:217 "they mask (×0.5) instead of detecting"',
-  },
-  {
     id: 'sfe.detection.obsSigma',
-    ref: { kind: 'inline', file: DET, anchor: 'const sigma = (0.12 / Math.max(0.1, strength)) * sigmaMult;' },
-    value: [0.12, 0.1], unit: 'reading noise at strength 1; strength floor',
+    ref: { kind: 'inline', file: DET, anchor: 'const SIGMA0 = 0.12;' },
+    value: [0.12, 0.1], unit: 'reading noise at base 1, depth 1; base floor',
     area: 'safety', layer: 'world', kind: 'designer', source: 'V2-SPEC §3.5.6',
-    evidence: 'no tag; detection.ts:3-4 "σ = 0.12 / max(0.1, strength)" (V2-SPEC §3.5.6 pointer)',
-    notes: 'A8c: spec states sigma = 0.12 / max(0.1, strength). findings.ts also uses 0.12.',
+    evidence: 'no tag; detection.ts readingSigma: σ = σ0 · m_occ / (max(0.1, base) · √depth) (SPEC-HARM §2.8; the occasion factor 2 for live monitors stays as before)',
   },
   {
     id: 'sfe.detection.externalElicitation',
-    ref: { kind: 'inline', file: DET, anchor: "d = Math.max(d, 0.35); // external elicitation (+) [D]" },
-    value: 0.35, unit: 'detection strength (0..1)',
+    ref: { kind: 'inline', file: DET, anchor: 'const EXTERNAL_ELICITATION = 0.35;' },
+    value: 0.35, unit: 'base reliability (0..1)',
     area: 'safety', layer: 'world', kind: 'designer',
-    evidence: 'detection.ts:269 "external elicitation (+) [D]"',
+    evidence: 'detection.ts EXTERNAL_ELICITATION: outside evaluators run behavioural tests that read at least this reliably [D]',
   },
   {
-    id: 'sfe.findings.outcomeWeights',
-    ref: { kind: 'inline', file: FIND, anchor: "{ item: 'DEAD', weight: 0.5 * (1 - e) }," },
-    value: [0.5, 0.3, 0.3, 0.15, 0.05, 0.1, 0.1], unit: 'relative weight',
-    area: 'safety', layer: 'world', kind: 'untagged',
-    evidence: 'no tag; findings.ts:335-341 weights of the finding-type draw: DEAD 0.5(1-e), NEG 0.3 (+0.3 false tool), DISC 0.15/0.05/0.1 per U-mode/row, SPILL 0.1',
-    notes: 'Array order = DEAD factor, NEG base, NEG false-tool, DISC present, DISC absent, DISC rows, SPILL (DISC rows and SPILL also repeated at findings.ts:411-413).',
+    id: 'sfe.detection.releaseDepth',
+    ref: { kind: 'inline', file: DET, anchor: "{ basic: 0.5, full: 1, deep: 2 };" },
+    value: [0.5, 1, 2], unit: 'reading depth (basic, full, deep)',
+    area: 'safety', layer: 'world', kind: 'designer',
+    evidence: 'detection.ts RELEASE_DEPTH: framework depth standard 1, deep 2 (SPEC-HARM §2.8) [D]; basic 0.5 is the lighter suite [D]',
   },
   {
     id: 'sfe.incidents.dispositionExponent',
-    ref: { kind: 'inline', file: INC, anchor: 'Math.pow(Math.max(0, x), 1.5)' },
+    ref: { kind: 'inline', file: 'src/engine/v2/safety/acts.ts', anchor: 'Math.pow(Math.max(0, x), 1.5)' },
     value: 1.5, unit: 'exponent',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'incidents.ts:72 "Disposition from a trait value: x^1.5 (v2\'s convexity: weak tendencies rarely become acts) [D]."',
   },
   {
     id: 'sfe.incidents.misuseDemand',
-    ref: { kind: 'inline', file: INC, anchor: 'if (s.time.day - jb < 90) demand *= 3;' },
-    value: [2, 3, 90], unit: 'demand x (minimal safety training), x (after jailbreak), days',
+    ref: { kind: 'inline', file: 'src/engine/v2/safety/acts.ts', anchor: "const demand = v.design.safety === 'minimal' ? 2 : 1;" },
+    value: 2, unit: 'demand x (minimal safety training)',
     area: 'safety', layer: 'world', kind: 'untagged',
-    evidence: 'no tag; incidents.ts:143-145 "demand ×2 on minimal safety training, ×3 for 90 days after a jailbreak" (§3.5.10 spec pointer)',
+    evidence: 'no tag; acts.ts wouldDemand "demand ×2 on minimal safety training, ×3 for 90 days after a jailbreak" (§3.5.10 spec pointer)',
     notes: 'The x2 is `v.design.safety === \'minimal\' ? 2 : 1` two lines above the anchor.',
   },
   {
     id: 'sfe.incidents.publicTimer',
-    ref: { kind: 'inline', file: INC, anchor: 'let t = Math.round(rng.range(14, 60));' },
-    value: [14, 60, 15, 3], unit: 'days (lo, hi, SB 53 cap, RAISE cap)',
+    ref: { kind: 'inline', file: OUT, anchor: 'const t = Math.round(rng.range(14, 60));' },
+    value: [14, 60], unit: 'days (lo, hi); capped by the legal report clock (saf.REPORT_DAYS)',
     area: 'safety', layer: 'world', kind: 'untagged',
-    evidence: 'no tag; incidents.ts "Days until a customer incident goes public (§3.5.10): 14–60 d; SB 53 ≤ 15 d, RAISE ≤ 3 d."',
-    notes: 'Array = [14, 60, SB 53 15, RAISE 3]. The outsider cut (0.1 each) went with the relation stocks (W1c).',
+    evidence: 'no tag; outcomes.ts "Days until a customer incident goes public (§3.5.10): 14–60 d; no longer than the legal report clock (SB 53 15 d, RAISE 3 d)."',
+    notes: 'Array = [14, 60]; the caps are saf.REPORT_DAYS. The outsider cut (0.1 each) went with the relation stocks (W1c).',
   },
   {
     id: 'sfe.incidents.coverUpDiscovery',
@@ -762,14 +790,6 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
     area: 'safety', layer: 'world', kind: 'untagged',
     evidence: 'no tag; incidents.ts "Discovery odds of a covered-up incident (§3.9.3): insiders only, 0.1 (0.05 with a whistleblower channel)."',
     notes: 'W1c: the outsider terms (0.05 + 0.25 × publish pressure per outsider with access) went with the relation stocks; insiders 0.9 / 0.95 miss kept.',
-  },
-  {
-    id: 'sfe.investigations.outcomeWeights',
-    ref: { kind: 'inline', file: INV, anchor: "weight: powerBenign ? (flag(s, 'forensics') ? 0.45 : 0.3) : 0.08 * (1 - x) }," },
-    value: [0.45, 0.3, 0.08], unit: 'relative weight (benign draw)',
-    area: 'safety', layer: 'world', kind: 'untagged',
-    evidence: 'no tag; investigations.ts:264-267 weights of a case verdict: benign 0.45 (with forensics) / 0.3 on a low POWER trait, else 0.08(1-x); inconclusive 0.5 / 0.05 (+0.5 for BB-only on EA > 0.4)',
-    notes: 'Array = [benign with forensics, benign without, benign base]. Other verdict weights and the discovery odds 0.5·c are overflow.',
   },
   {
     id: 'sfe.security.wslFloor',
@@ -827,12 +847,11 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
     source: 'research/11 #24 (R11 #24)',
   },
   {
-    id: 'sfe.umodes.crystalMult',
-    ref: { kind: 'inline', file: UMO, anchor: 'return tgame > crystalThreshold(uModes) ? 0.3 : 1;' },
+    id: 'sfe.traits.crystalMult',
+    ref: { kind: 'inline', file: TG, anchor: '(tgame > CRYSTAL_AT ? 0.3 : 1)' },
     value: 0.3, unit: 'removal multiplier',
     area: 'safety', layer: 'world', kind: 'designer', source: 'V2-SPEC edge table E23',
-    evidence: 'no tag; umodes.ts:71 "Removal multiplier from crystallisation: × 0.3 once TGAME exceeds the threshold (E23)." (E23 is a spec item id; the 0.5 / 0.3 threshold literals are at umodes.ts:66-67)',
-    notes: 'A8c: the E23 row states removal effects x 0.3 (crystallisation). traits.ts stepTraits repeats the 0.3 as a literal.',
+    evidence: 'traits.ts crystalMult "Removal multiplier from crystallisation: × 0.3 once TGAME exceeds the threshold (E23)."',
   },
   {
     id: 'sfe.traits.hackTargetP11',
@@ -844,7 +863,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.traits.misWeights',
-    ref: { kind: 'inline', file: TR, anchor: 'const m = 0.25 * t.SCHEME + 0.15 * t.AF + 0.15 * t.POWER + 0.15 * t.SUCC + 0.1 * t.COLLUDE + 0.1 * t.SAND' },
+    ref: { kind: 'inline', file: TG, anchor: 'const m = 0.25 * t.SCHEME + 0.15 * t.AF + 0.15 * t.POWER + 0.15 * t.SUCC + 0.1 * t.COLLUDE + 0.1 * t.SAND' },
     value: [0.25, 0.15, 0.15, 0.15, 0.1, 0.1, 0.05, 0.05, 0.05, -0.1, -0.1], unit: 'weight on Mis',
     area: 'safety', layer: 'world', kind: 'designer', source: 'V2-SPEC §3.5.4',
     evidence: 'no tag; traits.ts:641 "Misalignment index Mis (hidden), §3.5.4."',
@@ -860,7 +879,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.traits.honestBracket',
-    ref: { kind: 'inline', file: TR, anchor: 'x.HONEST = clamp01(x0.HONEST + k * (0.05 * +b.constitution + 0.1 * +b.heavy - 0.05 * +b.persuasion) - 0.3 * (x.CONCEAL - x0.CONCEAL));' },
+    ref: { kind: 'inline', file: TG, anchor: 'x.HONEST = clamp01(x0.HONEST + k * (0.05 * +b.constitution + 0.1 * +b.heavy - 0.05 * +b.persuasion) - 0.3 * (x.CONCEAL - x0.CONCEAL));' },
     value: [0.05, 0.1, -0.05, -0.3], unit: 'HONEST per run; coupling to CONCEAL',
     area: 'safety', layer: 'world', kind: 'untagged',
     evidence: 'no tag; traits.ts:636 (HONEST moves +0.05 constitution, +0.1 heavy safety, -0.05 persuasion, -0.3 of any CONCEAL change)',
@@ -876,7 +895,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.traits.playerMods.noise',
-    ref: { kind: 'inline', file: TR, anchor: "if (techActive(s, 'T-NOISE')) mul('E18', 0.6);" },
+    ref: { kind: 'inline', file: TR, anchor: "if (ownedInstrument(s, 'T-NOISE')) mul('E18', 0.6);" },
     value: 0.6, unit: 'multiplier on E18',
     area: 'safety', layer: 'world', kind: 'untagged',
     evidence: 'no tag; traits.ts:787',
@@ -902,5 +921,98 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
     value: 0.98, unit: 'per month',
     area: 'safety', layer: 'world', kind: 'untagged',
     evidence: 'no tag; traits.ts:1459 "// 2 %/month"',
+  },
+  // ───────────── safety rework: item bounds, display bands, kept lists, framework tail ─────────────
+  {
+    id: 'sfe.items.ITEM_MAX',
+    ref: { kind: 'export', module: 'src/engine/v2/safety/items.ts', symbol: 'ITEM_MAX' },
+    value: 0.99, unit: 'upper clamp of an instrument or safeguard effect (0-1)',
+    area: 'safety', layer: 'world', kind: 'designer', source: 'design/safety/SPEC-RESEARCH.md §2.2',
+    evidence: 'items.ts "0-1 effects are clamped to [0, ITEM_MAX] at adoption [D, SPEC-RESEARCH §2.2]"',
+  },
+  {
+    id: 'sfe.items.METHOD_MAX',
+    ref: { kind: 'export', module: 'src/engine/v2/safety/items.ts', symbol: 'METHOD_MAX' },
+    value: 2, unit: 'upper clamp of a method strength (1 = as published)',
+    area: 'safety', layer: 'world', kind: 'designer', source: 'design/safety/SPEC-RESEARCH.md §2.2',
+    evidence: 'items.ts "[D: four sd of the per-project draw above the published value, past anything a source reports]"',
+  },
+  {
+    id: 'sfe.control.GATE_CONTAIN_MAX',
+    ref: { kind: 'inline', file: 'src/engine/v2/safety/control.ts', anchor: 'const GATE_CONTAIN_MAX = 0.3;' },
+    value: 0.3, unit: 'containment (the verified gatekeeper bonus cap)',
+    area: 'safety', layer: 'world', actor: 'player', kind: 'designer', source: 'V2-SPEC §5.2',
+    evidence: "control.ts \"up to GATE_CONTAIN_MAX (today's +0.2 and +0.1 with a strong AG10 line together)\"",
+    notes: 'The bonus itself (0.2 at the published strength) is core.epilogue.playerContain.',
+  },
+  {
+    id: 'sfe.dangerView.CONTROL_BANDS',
+    ref: { kind: 'export', module: 'src/engine/v2/safety/dangerView.ts', symbol: 'CONTROL_BANDS', path: ['*', 'min'] },
+    unit: 'believed control (firm / holding / slipping / weak)',
+    area: 'safety', layer: 'world', actor: 'player', kind: 'designer',
+    evidence: "dangerView.ts \"Display bands of believed control [D] (the world's tolerance is hidden: these are not its threshold)\"",
+  },
+  {
+    id: 'sfe.deepLooks.LOOKS_KEPT',
+    ref: { kind: 'inline', file: 'src/engine/v2/safety/deepLooks.ts', anchor: 'const LOOKS_KEPT = 60;' },
+    value: 60, unit: 'concluded deep looks kept (newest)',
+    area: 'safety', layer: 'world', actor: 'player', kind: 'designer',
+    evidence: 'no tag; deepLooks.ts "Concluded looks kept (the newest; a framework rule reads the concluded look on a version)"',
+  },
+  {
+    id: 'sfe.detection.OCCASION_NOISE',
+    ref: { kind: 'inline', file: 'src/engine/v2/safety/detection.ts', anchor: "const OCCASION_NOISE: Record<ReadOccasion, number> = { suite: 1, external: 1, monitor: 2, look: 1 };" },
+    value: { suite: 1, external: 1, monitor: 2, look: 1 }, unit: 'multiplier on read noise by occasion (suite, external, monitor, look)',
+    area: 'safety', layer: 'world', kind: 'designer',
+    evidence: "detection.ts \"m_occ: live monitors read noisier than a deliberate look [D, today's]\"",
+  },
+  {
+    id: 'sfe.detection.RELEASE_DEPTH',
+    ref: { kind: 'inline', file: 'src/engine/v2/safety/detection.ts', anchor: "const RELEASE_DEPTH: Record<FinishedEval['depth'], number> = { basic: 0.5, full: 1, deep: 2 };" },
+    value: [0.5, 1, 2], unit: 'release-evaluation depth by suite depth (basic, full, deep)',
+    area: 'safety', layer: 'world', kind: 'designer',
+    evidence: "detection.ts \"Release-evaluation depth by the suite's depth (framework depth: standard 1, deep 2) [D]\"",
+  },
+  {
+    id: 'sfe.lookNow.HORIZON',
+    ref: { kind: 'inline', file: 'src/engine/v2/safety/lookNow.ts', anchor: 'const HORIZON = 400;' },
+    value: 400, unit: 'days looked ahead (a longer queue is shown as "more than")',
+    area: 'safety', layer: 'world', actor: 'player', kind: 'designer',
+    evidence: 'no tag; lookNow.ts "Days looked ahead (a queue longer than this is shown as \"more than\")"',
+  },
+  {
+    id: 'sfe.realism.REALISM_MIN_BATCH',
+    ref: { kind: 'inline', file: 'src/engine/v2/safety/realism.ts', anchor: 'const REALISM_MIN_BATCH = 3;' },
+    value: 3, unit: 'new readings a group needs to be read',
+    area: 'safety', layer: 'world', kind: 'designer',
+    evidence: 'no tag; realism.ts "A group needs this many new readings to be read (a spread needs a few points)"',
+  },
+  {
+    id: 'sfe.realism.WEIGHT_FLOOR',
+    ref: { kind: 'inline', file: 'src/engine/v2/safety/realism.ts', anchor: 'const WEIGHT_FLOOR = 1e-4;' },
+    value: 0.0001, unit: 'share of the largest weight (a floor)',
+    area: 'safety', layer: 'world', kind: 'designer',
+    evidence: 'realism.ts "A weight never falls below this share of the largest, so one odd batch cannot rule a value out for good [D]"',
+  },
+  {
+    id: 'sfe.sightLimit.BELIEF_DRAWS',
+    ref: { kind: 'inline', file: 'src/engine/v2/safety/sightLimit.ts', anchor: 'const BELIEF_DRAWS = 24;' },
+    value: 24, unit: 'Latin-hypercube draws per world for the believed range',
+    area: 'safety', layer: 'world', kind: 'designer',
+    evidence: 'no tag; sightLimit.ts "Draws are a fixed Latin hypercube per world (hash of the seed), so the range does not jitter day to day"',
+  },
+  {
+    id: 'sfe.sightLimit.SIGHT_RANGE_Q',
+    ref: { kind: 'inline', file: 'src/engine/v2/safety/sightLimit.ts', anchor: 'const SIGHT_RANGE_Q: readonly [number, number] = [0.1, 0.9];' },
+    value: [0.1, 0.9], unit: 'quantiles (the central 80%)',
+    area: 'safety', layer: 'world', kind: 'designer',
+    evidence: 'no tag; sightLimit.ts "the central 80%"',
+  },
+  {
+    id: 'sfe.stop.BAKER_COT_RECALL',
+    ref: { kind: 'inline', file: 'src/engine/v2/safety/stop.ts', anchor: 'const BAKER_COT_RECALL = 0.95;' },
+    value: 0.95, unit: 'recall of a chain-of-thought monitor on systemic reward hacks (actions only: 0.60)',
+    area: 'safety', layer: 'world', actor: 'model', kind: 'sourced', source: 'Baker et al. 2025, arXiv 2503.11926',
+    evidence: 'stop.ts "[S] Baker et al. 2025 (arXiv 2503.11926): a monitor reading the chain of thought recalls 95% of systemic reward hacks, one reading the actions only 60%"',
   },
 ]);

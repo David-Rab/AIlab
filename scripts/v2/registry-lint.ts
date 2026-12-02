@@ -65,7 +65,7 @@ async function checkExport(p: Param, ref: ExportRef): Promise<string[]> {
 function checkInline(p: Param, file: string, anchor: string): string[] {
   const abs = join(ROOT, file);
   if (!existsSync(abs)) return [`${p.id}: file not found ${file}`];
-  const text = readFileSync(abs, 'utf8');
+  const text = readFileSync(abs, 'utf8').replace(/\r\n/g, '\n'); // a Windows checkout has CRLF; anchors are written with LF
   const lines: number[] = [];
   for (let i = text.indexOf(anchor); i >= 0; i = text.indexOf(anchor, i + 1)) lines.push(text.slice(0, i).split('\n').length);
   if (lines.length === 1) return [];
@@ -307,7 +307,7 @@ async function selfTest(): Promise<boolean> {
   } as const;
   const good: Param = {
     ...base, id: 'st.good', value: 1,
-    ref: { kind: 'export', module: 'src/engine/v2/world/hidden.ts', symbol: 'DIFFICULTY_SCALE' },
+    ref: { kind: 'export', module: 'src/data/v2/edges.ts', symbol: 'DIFFICULTY_SCALE' },
   };
   const targets: Target[] = [{
     id: 'st.target', statement: 's', type: 'point', metric: 'm', value: {}, source: 's', role: 'unassigned', checkLabels: [],

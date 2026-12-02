@@ -17,7 +17,7 @@
 //   safety     SAF_EXP / SAF_IDEAS on the safety package through the same functions; Trusted to AI t is the share of
 //              the work handed to AI (handedLabour: A = t·a; t = 1 is the capabilities case exactly; model v3 E2)
 // Nothing here reads pm, the level bridge, the knot tables or a reference path.
-import { LOCKDOWN_SLOWDOWN, controlComputeShare, labControlSetting, lockdownOn } from '../safety/safeguards';
+import { jobOut } from '../core/restraint';
 import {
   ASSIST, CHIP_HOURS_PER_YEAR, COGNITIVE_WORK, COPY_TOKENS_PER_S, COVER, FTE_HOURS_PER_YEAR, H80_OVER_H50, HORIZON_BETA,
   MILESTONE_COVER, PEAK_FLOPS, refDelta, SPEED_CAP, S_WIN, TASTE_LIMIT_MEDIAN, INTERNAL_TOKENS_PER_WORK_HOUR, TOP_SD,
@@ -30,7 +30,8 @@ import { TEAM_SIZE } from '../../../data/v2/teams';
 import { PROJECT_BY_ID, isLineNode } from '../../../data/v2/tree';
 import { teamCapacity } from './capacity';
 import { optimalLabour, Phi, tasteSigma } from '../production/ces';
-import { domainRefShift, gOfLevel, h50Of, h50Ratio, versionDomainG } from '../models/capability';
+import { h50Of, h50Ratio, versionDomainG } from '../models/capability';
+import { domainRefShift, gOfLevel } from '../core/capScale';
 import { measuredDomainOf } from '../models/labs';
 import { believedProd } from '../production/believed';
 import { adopted } from '../models/paradigms';
@@ -38,8 +39,7 @@ import { REF_RL_PROFILE } from '../models/effective';
 import { decimalYear } from '../core/time';
 import { internalFx, tokEff } from '../worldfx/serving';
 import { decodeUtilNow } from '../models/stacks';
-import { agentSplitShare, agentVersion, monitorBudget, monitorVersion } from './agents';
-import { useControl } from '../safety/oversight';
+import { agentSplitShare, agentVersion, jobWorkShare } from './agents';
 import type { DomainId, GameStateV2, ModelVersion, ProdParams, TimelineWorld, VersionBuild } from '../types';
 
 const LIVE = (v: ModelVersion) => v.status !== 'retired' && v.status !== 'rolledBack';
@@ -298,38 +298,30 @@ export interface WorkContext {
   sAI: number;
 }
 
-/** Agent compute (H100e) of a use and the control tax under the AG07 control layer (model v3 E6, Greenblatt et al. 2023:
- *  the usefulness of trusted monitoring with deferral, 93–97% by the gap to the use's trusted monitor). RD-E01b: no
- *  flat paradigm multipliers; P05 orchestration is a typed scaffold (internalFx), P20 is deleted. */
+/** Agent compute (H100e) of a use and the share of its work its restraint keeps (safety's restraint outputs,
+ *  core/restraint.ts jobOut: the control protocol's usefulness, model v3 E6, Greenblatt et al. 2023, 93–97% by the gap to
+ *  the job's trusted watcher; the comms lockdown). RD-E01b: no flat paradigm multipliers; P05 orchestration is a typed
+ *  scaffold (internalFx), P20 is deleted. */
 function useLabour(s: GameStateV2, slot: LabourSlot): { v?: ModelVersion; h100e: number; mult: number } {
   const p = s.player;
   const off = (s.player.safety.agentsOffUntil ?? -1) > s.time.day;
-  const use = slot === 'SWE' ? 'eng' : slot === 'EXP' ? 'capRoutine' : slot === 'IDEAS' ? 'capFrontier' : 'safety'; // SAF_*: the safety package
+  const use = slot === 'SWE' ? 'eng' : slot === 'EXP' ? 'capRoutine' : slot === 'IDEAS' ? 'capFrontier' : slot === 'SAF_EXP' ? 'safetyRe' : 'safetySci';
   const v = agentVersion(s, use);
   let h100e = 0;
   if (!off) {
-    h100e = p.computeOnline * agentSplitShare(s, use);
-    // SR-13b: the control protocol's trusted-model compute the monitors' line cannot pay runs on the agents' own.
-    const b = monitorBudget(s);
-    if (b.controlShort > 1e-12 && b.control > 0) h100e *= 1 - (b.controlShort / b.control) * controlComputeShare(labControlSetting(s));
+    // SPEC-LEVERS §3.3, SR-13b: the job's watcher and the control protocol's trusted model run on the job's own compute.
+    h100e = p.computeOnline * agentSplitShare(s, use) * jobWorkShare(s, use);
   }
-  let mult = useControl(s, v, monitorVersion(s, use), !!p.agents[use].control, false).usefulness;
-  // SR-13: the comms-lockdown safeguard's Slowdown on internal work.
-  if (lockdownOn(s)) mult *= 1 - LOCKDOWN_SLOWDOWN;
-  return { v, h100e, mult };
+  return { v, h100e, mult: jobOut(s, use).workKept };
 }
 
 /** RD-A07: the research modifiers as the physical thing each stands for; one helper read by both departments
  *  (capability: models/research.ts, safety: safety/lineProjects.ts, the lab readout: production/production.ts).
- *  - frontierExp: the share of its experiment FLOP a frontier project may use. A frontier pause (flags.paused) = 0 while it
- *    lasts (HOLD: a Safety framework training hold does not: it stops frontier training runs only, models/runs.ts): frontier projects are the capability department's ('cap'), whose tests
- *    run on the frontier experiment pool and scale toward the frontier run. Ideation (science teams) goes on; safety
- *    research-line projects (agenda-sized compute, far below frontier scale) keep their FLOP.
  *  - speed: the [D] multipliers with no physical counterpart modelled, on both departments' science and experiment
  *    rates. Siloing −5% per level [D: compartmentalisation friction; who cannot share experiments is not modelled];
  *    a custom-ASIC migration −15% [D: toolchain and kernel porting churn; the port itself is not modelled]; the world's
  *    research pace (R2.3, V3Cal.pace, fitted to the AIFM software rate per timeline). */
-export interface ResearchMods { speed: number; frontierExp: number }
+export interface ResearchMods { speed: number }
 export function researchMods(s: GameStateV2): ResearchMods {
   const p = s.player;
   const day = s.time.day;
@@ -338,12 +330,8 @@ export function researchMods(s: GameStateV2): ResearchMods {
   const pace = s.hidden.timeline.v3.pace ?? 1;
   if (pace !== 1) mods *= pace;
   if ((p.finance.ws3.asicMigrationUntil ?? -1) > day) mods *= 0.85;
-  const frontierExp = s.flags.paused ? 0 : 1;
-  return { speed: mods, frontierExp };
+  return { speed: mods };
 }
-/** Experiment FLOP a project of department `dept` may use out of `flop` (RD-A07: a frontier pause stops the
- *  capability department's). */
-export const expFlopAllowed = (s: GameStateV2, dept: 'cap' | 'saf', flop: number) => (dept === 'cap' ? flop * researchMods(s).frontierExp : flop);
 
 /** Human team-equivalents of a role in the lab. */
 export function humansOf(s: GameStateV2, slot: LabourSlot): number {
@@ -489,20 +477,19 @@ export const resetWorkContext = (s: GameStateV2) => ctxMemo.delete(s);
 
 // ───────────────────────────── safety work (model v3 E2) ─────────────────────────────
 
-/** AI labour on safety work: the safety package (its model, its compute on the safety pool) on the two safety work types
- *  through the same functions as capabilities work (MODEL-V3 §6.3, §11.7): coverage from the safety model's SAF_EXP /
- *  SAF_IDEAS fit and horizon, copies and FTE from its compute and FLOP per token, effective labour by the coding CES.
- *  The one difference is the player's policy: Trusted to AI t is the share of safety work handed to the agents
- *  (handedLabour; at t = 1 safety work gets exactly the capabilities multiplier at the same fit). No fleet (no model or
- *  no compute) = nothing handed. The package's compute is spread over the two work types in proportion to the work AI
- *  does in each (A × human team-equivalents) [D]. AI taste on safety ideas: sd_AI from the SAF_IDEAS fit, weighted by AI's
- *  share of the SAF_IDEAS labour (aiIdeasShare, DD-13; 0 at Trusted to AI 0). P27 adds its AAR scaffold's fit (+0.3 OOM on SAF_EXP and SAF_IDEAS) and AG17's science
- *  teams their harness (+0.3 OOM × √(capacity ÷ SERIOUS_CAP); model v3 E14), data/v2/safetyIdeas.ts. */
+/** AI labour on safety work: the two safety AI staff jobs (M10: safety engineers on SAF_EXP, safety scientists on SAF_IDEAS),
+ *  each with its own model and its own compute line, through the same functions as capabilities work (MODEL-V3 §6.3, §11.7):
+ *  coverage from the job's model fit and horizon, copies and FTE from its compute and FLOP per token, effective labour by the
+ *  coding CES. The one difference is the player's policy: Trusted to AI t (one policy for both jobs) is the share of safety
+ *  work handed to the agents (handedLabour; at t = 1 safety work gets exactly the capabilities multiplier at the same fit).
+ *  A job with no model or no compute hands nothing. AI taste on safety ideas: sd_AI from the scientists' SAF_IDEAS fit,
+ *  weighted by AI's share of the SAF_IDEAS labour (aiIdeasShare, DD-13; 0 at Trusted to AI 0). P27 adds its AAR scaffold's fit
+ *  (+0.3 OOM on SAF_EXP and SAF_IDEAS) and AG17's science teams their harness (+0.3 OOM × √(capacity ÷ SERIOUS_CAP); model v3
+ *  E14), data/v2/safetyIdeas.ts. */
 export interface SafetyLabour {
-  /** Trusted to AI in effect (0 with no fleet). */
+  /** Trusted to AI in effect (0 while neither job has a fleet). */
   t: number;
-  versionId?: string;
-  h100e: number;
+  /** The safety engineers' job (SAF_EXP) and the safety scientists' (SAF_IDEAS), each with its own model and compute. */
   exp: LabourOf;
   ideas: LabourOf;
   sdAI: number;
@@ -528,35 +515,29 @@ export const resetSafetyLabour = (s: GameStateV2) => safMemo.delete(s);
 export function safetyLabour(s: GameStateV2): SafetyLabour {
   const hit = safMemo.get(s);
   if (hit && hit.day === s.time.day) return hit.x;
-  const u = useLabour(s, 'SAF_EXP');
   const P = s.hidden.timeline.prod;
-  const run = !!u.v && u.h100e > 0;
-  const t = run ? Math.max(0, Math.min(1, s.player.policies.trustedToAI ?? 0)) : 0;
+  const policy = Math.max(0, Math.min(1, s.player.policies.trustedToAI ?? 0));
   const none: WorkFit = { fit: -Infinity, best: 0, med: 0, h50: 0, a: 0, win: 0, assist: 1 };
-  const wts = ['SAF_EXP', 'SAF_IDEAS'] as const;
   // P27 (automated alignment research at scale, model v3 E13): the AAR harness is a research scaffold on safety work.
   // AG17's science teams run the harness (model v3 E14): a scaffold whose fit grows with their capacity.
   const aar = (adopted(s, 'P27') ? P27_AAR.fitOom : 0) + ag17HarnessOom(s);
-  const fx = wts.map((wt) => { const f = internalFx(s, wt); return aar ? { ...f, dG: f.dG + aar } : f; });
-  const fits = wts.map((wt, i) => (u.v ? workFit(s, u.v, wt, fx[i]) : none));
-  const H = wts.map((wt) => humansOf(s, wt));
-  const w = wts.map((_, i) => t * fits[i].a * H[i]);
-  const wSum = w[0] + w[1];
-  const hSum = H[0] + H[1];
-  const fpt = u.v ? agentFpt(s, u.v) : 1;
-  const slot = (i: number): LabourOf => {
-    const wt = wts[i];
-    const share = wSum > 0 ? w[i] / wSum : hSum > 0 ? H[i] / hSum : 0.5;
-    const h100e = u.h100e * share;
-    const aiFte = u.v ? (h100e * fteOfFpt(fpt) * u.mult) / fx[i].tok : 0;
+  const job = (wt: 'SAF_EXP' | 'SAF_IDEAS'): LabourOf => {
+    const u = useLabour(s, wt);
+    const t = u.v && u.h100e > 0 ? policy : 0;
+    const f = internalFx(s, wt);
+    const fx = aar ? { ...f, dG: f.dG + aar } : f;
+    const fit = u.v ? workFit(s, u.v, wt, fx) : none;
+    const H = humansOf(s, wt);
+    const fpt = u.v ? agentFpt(s, u.v) : 1;
+    const aiFte = u.v ? (u.h100e * fteOfFpt(fpt) * u.mult) / fx.tok : 0;
     const AI = aiFte / WORK_TYPES[wt].heads;
-    const r = aiFte > 0 ? handedLabour(P, fits[i].a, t, H[i], AI, fits[i].assist) : handedLabour(P, 0, 0, H[i], 0, 1);
-    return { wt, ...(u.v ? { versionId: u.v.id } : {}), fit: fits[i], t, A: r.A, H: H[i], AI, aiFte, h100e, copies: u.v ? copiesOf(h100e, fpt) : 0, L: r.L, m: r.m, wH: r.wH, sAI: aiFte > 0 && r.A > 0 ? aiIdeasShare(H[i], r.assist, r.L) : 0 };
+    const r = aiFte > 0 ? handedLabour(P, fit.a, t, H, AI, fit.assist) : handedLabour(P, 0, 0, H, 0, 1);
+    return { wt, ...(u.v ? { versionId: u.v.id } : {}), fit, t, A: r.A, H, AI, aiFte, h100e: u.h100e, copies: u.v ? copiesOf(u.h100e, fpt) : 0, L: r.L, m: r.m, wH: r.wH, sAI: aiFte > 0 && r.A > 0 ? aiIdeasShare(H, r.assist, r.L) : 0 };
   };
-  const exp = slot(0);
-  const ideas = slot(1);
-  const sdAI = u.v ? sdAIOf(s.hidden.timeline, fits[1].fit, 'SAF_IDEAS') : -6;
-  const x: SafetyLabour = { t, ...(u.v ? { versionId: u.v.id } : {}), h100e: u.h100e, exp, ideas, sdAI, sAI: ideas.sAI };
+  const exp = job('SAF_EXP');
+  const ideas = job('SAF_IDEAS');
+  const sdAI = ideas.versionId ? sdAIOf(s.hidden.timeline, ideas.fit.fit, 'SAF_IDEAS') : -6;
+  const x: SafetyLabour = { t: Math.max(exp.t, ideas.t), exp, ideas, sdAI, sAI: ideas.sAI };
   safMemo.set(s, { day: s.time.day, x });
   return x;
 }

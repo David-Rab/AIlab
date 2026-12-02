@@ -6,7 +6,7 @@
 import { ECON, REGIONS, SECTORS, SECTOR_BY_ID, USE_ANCHORS, type UseAnchor } from '../../../data/v2/sectors';
 import { SECTOR_WORK } from '../../../data/v2/serving';
 import type { DomainId, GameStateV2, RegionId, SectorId, SectorState } from '../types';
-import { levelOfG } from '../models/capability';
+import { levelOfG } from '../core/capScale';
 import { worldMix, type WorldMix } from './mix';
 import { sectorSpendParts } from './revenue';
 import { SECTOR_COG, billedTokensPerWorkHour, sectorTheta, tokenGrowth, wagePerHour } from './serving';

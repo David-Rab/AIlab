@@ -10,8 +10,7 @@ import { deserialize } from '../../src/engine/v2/core/save';
 import { act, makeCtx, tick } from '../../src/engine/v2/core/loop';
 import { measuredSd } from '../../src/engine/v2/models/benchmarks';
 import { evalDepthView, openEval } from '../../src/engine/v2/models/evals';
-import { externallyEvaluated } from '../../src/engine/v2/models/deployments';
-import { internalVersion } from '../../src/engine/v2/models/labs';
+import { externallyEvaluated, internalVersion } from '../../src/engine/v2/models/labs';
 import { runForecast, streamPeriodGain, streamUsefulShare } from '../../src/engine/v2/models/runs';
 import { inPlaceRecipe } from '../../src/engine/v2/models/stacks';
 import { STREAM_SHARE_DEFAULT } from '../../src/data/v2/runDesign';
@@ -145,7 +144,7 @@ const iv = internalVersion(s4)!;
     `${e ?? ''} ${JSON.stringify(pv.gains)} previewed → realised ${pairs.map((x) => `${x.pre.toFixed(3)} → ${x.got.toFixed(3)}${x.done ? '' : ' (not done)'}`).join(', ')}`);
   // External evaluators under the framework's external review: the release check is previewed and the finished suite meets it.
   const x = clone(s4);
-  x.player.safety.framework.evalDepth = 'deep'; x.player.safety.framework.externalReview = true;
+  x.player.safety.framework.evalDepth = 'deep'; x.player.safety.framework.evaluator = 'independent';
   const xv = x.player.models.versions.find((y) => y.id === ev.id)!;
   const before = externallyEvaluated(xv);
   const px = pvOf(x, 'runEvals', { versionId: ev.id, by: 'evalIndep', depth: 'full' });

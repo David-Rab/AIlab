@@ -110,14 +110,14 @@ export const PARAMS_WORLDFX = defineParams([
     ...W, kind: 'derived', evidence: 'productView.ts "TAU_DAYS = { consumer: CHAT_USER_TAU * 365, business: TAU_WORK * 365 }" (computed from CHAT_USER_TAU and TAU_WORK)',
     notes: 'Array order = consumer, business. The product card\'s speed of Chat\'s user stock and of the business stores, in days; CHAT_USER_TAU and TAU_WORK are registered in the market chunk.',
   }),
-  exp('DEFENCE_TECHS.bio', 'readouts.ts', 'DEFENCE_TECHS', ['bio', 0, 1], 0.6, 'weight', {
+  exp('DEFENCE_TECHS.bio', '../world/defence.ts', 'DEFENCE_TECHS', ['bio', 0, 1], 0.6, 'weight', {
     ...W, kind: 'designer',
-    evidence: 'readouts.ts:210-211 "Weight of each defensive technology\'s impact ramp in the defence index [D]"',
+    evidence: 'world/defence.ts "Weight of each defensive technology\'s impact ramp in the defence index [D]"',
     notes: 'W06 (antibiotics, antivirals) weight in the bio defence index.',
   }),
-  exp('DEFENCE_TECHS.cyber', 'readouts.ts', 'DEFENCE_TECHS', ['cyber', 0, 1], 0.6, 'weight', {
+  exp('DEFENCE_TECHS.cyber', '../world/defence.ts', 'DEFENCE_TECHS', ['cyber', 0, 1], 0.6, 'weight', {
     ...W, kind: 'designer',
-    evidence: 'readouts.ts:210-211 "Weight of each defensive technology\'s impact ramp in the defence index [D]"',
+    evidence: 'world/defence.ts "Weight of each defensive technology\'s impact ramp in the defence index [D]"',
     notes: 'W24 (autonomous cyber defense) weight in the cyber defence index.',
   }),
 

@@ -12,16 +12,17 @@ import { CalendarDays, ChevronRight, Eye, Gauge, Lock, RotateCcw, Rocket, Slider
 import { PHI_FLOP_PER_H100E_DAY } from '../../../data/v2/calibration';
 import { Crown, Gamepad2, Ghost, ThumbsUp } from 'lucide-react';
 import { TRAIT_BY_ID } from '../../../data/v2/traits';
-import { TECHNIQUE_BY_ID } from '../../../data/v2/techniques';
+import { SAFETY_ITEMS } from '../../../data/v2/safetyItems';
 import { OPTION_NODE, TREE_BY_ID } from '../../../data/v2/tree';
 import {
   AGAINST, METHOD_BY_ID, PARAM_RANGE, PARAM_SNAPS, RUN_PARAM_DEFAULTS, RUN_POOL_DEFAULT, REF_TPP, STUDENT_DEFAULT, TPP_SNAPS,
   againstOptions, baseFromParams, dateOf, evalDaysFor, fmtDate, internalVersion, knowHowAreas, liveCommitments,
-  measuredSd, methodPolicyOn, paramsOfVersion, milestoneMarks, nodeStatus, optionLocked, ownedMethods, planMilestone, plannedPressure, postDaysAfterBase,
+  measuredSd, paramsOfVersion, milestoneMarks, nodeStatus, optionLocked, ownedMethods, planMilestone, plannedPressure, postDaysAfterBase,
   postFromParams, reAllocView, runCard, runTraitPressure, sightCurve, skillGains, skillMarksOf,
   successorPullView, suitesView, tppLabel, versionById,
 } from '../../../engine/v2';
 import type { DomainId, GameStateV2, LaunchRunParams, RunPressure, TraitId } from '../../../engine/v2';
+import { worldKRange } from '../../../engine/v2/safety/worldK';
 import { store, useV2 } from '../store';
 import { ActBtn, Term, Tip, TipCard, unlocked, type Params } from '../ui';
 import { Card, DOMAIN_WORD, PanelHead, Ref, tabOf, Tabs } from '../kit';
@@ -44,7 +45,7 @@ const ACTION: Record<Kind, string> = { base: 'launchBase', post: 'launchPost', d
 const KIND_WORD: Record<Kind, string> = { base: 'new base model', post: 'post-training', distill: 'distil', continue: 'continued pretraining' };
 const DOMS: DomainId[] = ['CODE', 'RSCH', 'REASON', 'AGENCY', 'SOCIAL', 'MEDIA', 'CYBER', 'BIO', 'PHYS'];
 const SHAPE_WORD: Record<string, string> = { moe: 'Mixture of experts', dense: 'Dense', latent: 'Latent reasoning' };
-const TECH_NAME: Record<string, string> = Object.fromEntries(Object.values(TECHNIQUE_BY_ID).map((d) => [d.id, d.name]));
+const TECH_NAME: Record<string, string> = Object.fromEntries(SAFETY_ITEMS.map((d) => [d.id, d.name]));
 const STUDENT_WORDS = ({ 0.5: 'half', 0.25: 'a quarter', 0.125: 'an eighth' } as Record<number, string>)[STUDENT_DEFAULT] ?? `${F.pct(STUDENT_DEFAULT)} of`;
 /** The student sizes a distil offers, as fractions of the teacher's parameters. */
 const STUDENT_FRACTIONS = [1 / 2, 1 / 4, 1 / 8, 1 / 16, 1 / 32, 1 / 64];
@@ -583,7 +584,6 @@ function MethodsRow({ s, p, onPick }: { s: GameStateV2; p: Params; onPick: (p: P
   const insts = againstOptions(s);
   const cur = postFromParams(p, s).methods;
   const toggle = (id: string) => onPick({ ...p, methods: (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]).join(',') });
-  const policy = methodPolicyOn(s);
   const name = (id: string) => TECH_NAME[id] ?? id;
   const nAgainst = insts.filter((id) => cur.includes(AGAINST + id)).length;
   const [showAgainst, setShowAgainst] = useState(nAgainst > 0);
@@ -608,7 +608,6 @@ function MethodsRow({ s, p, onPick }: { s: GameStateV2; p: Params; onPick: (p: P
             </Tip>
           );
         })}
-        <ActBtn id="safety.methodPolicy" params={{ on: !policy }} label={policy ? 'Use all known: on' : 'Use all known: off'} testId="bp-method-policy" />
       </span>
     </div>
   );
@@ -657,6 +656,7 @@ function Pushes({ s, cur, pr, open, setOpen }: { s: GameStateV2; cur: Eval; pr?:
         <span className="sp" />
         <button className="tr-link" data-test="bp-push-details" onClick={() => setOpen(!open)}>{open ? 'hide' : 'details'} <ChevronRight size={12} /></button>
       </div>
+      <WorldKLine s={s} />
       {open && (
         <div className="tr-push-body">
           <div className="row-i small"><span className="dim">signals of this run</span><span className="sp" />{pr && <OmegaChip p={pr} />}</div>
@@ -670,6 +670,18 @@ function Pushes({ s, cur, pr, open, setOpen }: { s: GameStateV2; cur: Eval; pr?:
         </div>
       )}
     </div>
+  );
+}
+
+/** What the lab has learned about how far training effects spread in this world (k̂, DL6): the 90% range of the link factor. */
+function WorldKLine({ s }: { s: GameStateV2 }) {
+  const r = worldKRange(s);
+  const range = `×${r.lo.toFixed(1)}–${r.hi.toFixed(1)}`;
+  const learned = r.n === 0 ? 'from your alignment level' : `learned from ${r.n} ${r.n === 1 ? 'model' : 'models'}`;
+  return (
+    <Tip as="div" content={() => <TipCard title={<Term id="worldK">This world</Term>} value={range} rows={[{ label: 'Evidence', value: learned }]} footer="Narrows with every model you release and evaluate.">How far bad tendencies spread through training in this world, against the published typical (×1). Above ×1, they spread more than the papers measured.</TipCard>}>
+      <div className="dim small" data-test="bp-worldk">this world: training generalises {range} ({learned})</div>
+    </Tip>
   );
 }
 

@@ -7,12 +7,12 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight, GripVertical, Lock, LockOpen } from 'lucide-react';
 import { store } from '../store';
 import {
-  AUTO_SPLIT_USES, autoSplitPlan, engAllocView, lentTrainingH100e, fillWeeks, fullTeamPayroll, idleShares, idleTeams, rankMoves, reAllocView,
+  AUTO_SPLIT_USES, autoSplitPlan, engAllocView, lentTrainingH100e, fillWeeks, fullTeamPayroll, idleShares, idleTeams, monitorH100e, rankMoves, reAllocView,
   responseCurves, RESPONSE_SCALES, safReAllocView, SPLIT_KEYS, SPLIT_LABEL, teamGain, teamsOfKey, workTypeViews,
 } from '../../../engine/v2';
 import type { AutoSplitUse } from '../../../engine/v2/departments/autoSplit';
 import { lineLocked, locksOf, moveSplit, SPLIT_GROUP, splitRange } from '../../../engine/v2/departments/split';
-import type { ComputeSplit, GameStateV2, Move, RankedMove, TeamKey, WorkTypeView } from '../../../engine/v2';
+import type { AgentUse, ComputeSplit, GameStateV2, Move, RankedMove, TeamKey, WorkTypeView } from '../../../engine/v2';
 import { TEAM_SIZE } from '../../../data/v2/teams';
 import { ActBtn, Term, Tip, TipCard } from '../ui';
 import { Card, PanelHead, Ref, tabOf, Tabs } from '../kit';
@@ -26,19 +26,19 @@ import './lab.css';
 type Key = keyof ComputeSplit;
 type Group = 'cap' | 'saf' | 'prod' | 'idle';
 /** Bar order (mockup): capability uses, AI staff by job, safety, products, then the unallocated line. */
-const ORDER: Key[] = ['training', 'experiments', 'engineering', 'routine', 'frontier', 'safetyAgents', 'safety', 'monitors', 'serving', 'idle'];
+const ORDER: Key[] = ['training', 'experiments', 'engineering', 'routine', 'frontier', 'safetyRe', 'safetySci', 'safety', 'serving', 'idle'];
 const GROUP: Record<Key, Group> = {
   training: 'cap', experiments: 'cap', engineering: 'cap', routine: 'cap', frontier: 'cap',
-  safetyAgents: 'saf', safety: 'saf', monitors: 'saf', serving: 'prod', idle: 'idle',
+  safetyRe: 'saf', safetySci: 'saf', safety: 'saf', serving: 'prod', idle: 'idle',
 };
-const AI: Partial<Record<Key, string>> = { engineering: 'Engineering', routine: 'Experiments', frontier: 'Ideas', safetyAgents: 'Safety' };
+const AI: Partial<Record<Key, string>> = { engineering: 'Engineering', routine: 'Experiments', frontier: 'Ideas', safetyRe: 'Safety engineers', safetySci: 'Safety scientists' };
 const GROUP_LABEL = 'AI staff & safety';
 const inGroup = (k: Key) => SPLIT_GROUP.includes(k);
 const SHORT: Partial<Record<Key, string>> = { experiments: 'Experiments', idle: 'Not allocated' };
 const LABEL = (k: Key) => (k === 'idle' ? 'Not allocated' : SPLIT_LABEL[k]);
 const TERM: Record<Key, string> = {
   training: 'poolTraining', experiments: 'poolExperiments', routine: 'poolAgents', frontier: 'aiScience',
-  engineering: 'engAgents', safetyAgents: 'safetyAgents', monitors: 'agentMonitor', safety: 'poolSafety', serving: 'poolServing', idle: 'idleCompute',
+  engineering: 'engAgents', safetyRe: 'safetyRe', safetySci: 'safetySci', safety: 'poolSafety', serving: 'poolServing', idle: 'idleCompute',
 };
 const SHADES: Record<Group, string[]> = { cap: ['#9b6be0', '#8558cc', '#7a52b8', '#b48cf0', '#a07ce6', '#9470dc'], saf: ['#2fb3a3', '#22a394', '#1a8a7d'], prod: ['#b08e1a'], idle: ['#6b7c91'] };
 const COLOR: Record<Key, string> = (() => {
@@ -48,9 +48,8 @@ const COLOR: Record<Key, string> = (() => {
 const WHAT: Record<Key, string> = {
   training: 'Compute your training runs draw on.', experiments: "Compute for your teams' small and big tests.",
   routine: 'Compute for your AI staff running experiments.', frontier: 'Compute for your AI staff working on research ideas.',
-  engineering: 'Compute for your AI staff working through the build queue.', safetyAgents: 'Compute for your AI staff doing safety work.',
-  monitors: "Safeguards: compute spent watching your AI staff's actions. Set on Safety › Safeguards.",
-  safety: 'Safety work: open cases take their compute first, safety programmes and projects the rest.', serving: 'Compute that serves your customers.',
+  engineering: 'Compute for your AI staff working through the build queue.', safetyRe: 'Compute for your AI staff doing safety experiments, validations, deep looks and evals.', safetySci: 'Compute for your AI staff coming up with safety research ideas.',
+  safety: 'Safety work: open deep looks take their compute first, safety programmes and projects the rest.', serving: 'Compute that serves your customers.',
   idle: 'Compute no use draws on: it costs money and does nothing.',
 };
 const GROUP_NAME: Record<Exclude<Group, 'idle'>, string> = { cap: 'Capability', saf: 'Safety', prod: 'Products' };
@@ -59,7 +58,9 @@ const GROUP_COLOR: Record<Exclude<Group, 'idle'>, string> = { cap: SPHERE.cap, s
 /** Percent of compute, at a precision that keeps small uses readable. */
 const pc = (x: number) => (x <= 0 ? '0%' : x < 0.001 ? '< 0.1%' : F.pct(x, x < 0.1 ? 1 : 0));
 
-interface Seg { k: Key; share: number; idle: number; lent: number; why?: string; h: number }
+/** The AI staff job on each AI staff line (its watcher runs on the line's own compute). */
+const LINE_USE: Partial<Record<Key, AgentUse>> = { engineering: 'eng', routine: 'capRoutine', frontier: 'capFrontier', safetyRe: 'safetyRe', safetySci: 'safetySci' };
+interface Seg { k: Key; share: number; idle: number; lent: number; why?: string; h: number; mon: number }
 function segments(s: GameStateV2): { segs: Seg[]; online: number; idle: ReturnType<typeof idleShares> } {
   const p = s.player;
   const online = Math.max(0, p.computeOnline);
@@ -68,9 +69,10 @@ function segments(s: GameStateV2): { segs: Seg[]; online: number; idle: ReturnTy
   const lent = online > 0 ? lentTrainingH100e(s) / online : 0;
   const segs = ORDER.map((k) => {
     const share = Math.max(0, p.split[k]);
-    const id = k === 'training' ? idle.training : k === 'serving' ? idle.serving : k === 'monitors' ? idle.monitors : k === 'idle' ? idle.unallocated : 0;
-    const why = k === 'training' && id > 0 ? (runQueued ? 'no run uses it' : 'no run queued') : k === 'serving' && id > 0 ? 'no product needs it' : k === 'monitors' && id > 0 ? 'beyond full watch' : undefined;
-    return { k, share, idle: Math.min(share, id), lent: k === 'training' ? Math.min(share, lent) : 0, ...(why ? { why } : {}), h: share * online };
+    const id = k === 'training' ? idle.training : k === 'serving' ? idle.serving : k === 'idle' ? idle.unallocated : 0;
+    const why = k === 'training' && id > 0 ? (runQueued ? 'no run uses it' : 'no run queued') : k === 'serving' && id > 0 ? 'no product needs it' : undefined;
+    const use = LINE_USE[k];
+    return { k, share, idle: Math.min(share, id), lent: k === 'training' ? Math.min(share, lent) : 0, ...(why ? { why } : {}), h: share * online, mon: use ? monitorH100e(s, use) : 0 };
   });
   return { segs, online, idle };
 }
@@ -80,8 +82,9 @@ function SegTip({ g, online }: { g: Seg; online: number }) {
     <TipCard title={<Term id={TERM[g.k]}>{LABEL(g.k)}</Term>} value={`${pc(g.share)} · ${F.h100e(g.h)} H100e`} rows={[
       { label: 'In use', value: `${F.h100e((g.share - g.idle - g.lent) * online)} H100e` },
       ...(g.lent > 0 ? [{ label: <Term id="lendTraining">Lent to research experiments</Term>, value: `${F.h100e(g.lent * online)} H100e · returns when a run launches` }] : []),
+      ...(g.mon > 0 ? [{ label: <>of which <Term id="agentMonitor">its watcher</Term></>, value: `${F.h100e(g.mon)} H100e` }] : []),
       ...(g.idle > 0 ? [{ label: <Term id="idleCompute">Idle</Term>, value: `${F.h100e(g.idle * online)} H100e${g.why ? ` · ${g.why}` : ''}`, tone: 'neg' as const }] : []),
-    ]} footer={g.k === 'monitors' ? 'Set on Safety › Safeguards.' : 'Click to change the allocation.'}>{WHAT[g.k]}</TipCard>
+    ]} footer="Click to change the allocation.">{WHAT[g.k]}</TipCard>
   );
 }
 
@@ -160,7 +163,7 @@ function AllocBar({ s, edit, setEdit }: { s: GameStateV2; edit: Key | 'auto' | n
       right={(
         <Tip content={() => <TipCard title={<Term id="idleCompute">Idle</Term>} value={`${pc(idle.total)} · ${F.h100e(idle.total * online)} H100e`} rows={[
           { label: 'Training no run uses', value: pc(idle.training) }, { label: 'Products: serving no product needs', value: pc(idle.serving) },
-          { label: 'Safeguards beyond full watch', value: pc(idle.monitors) }, { label: 'Not allocated', value: pc(idle.unallocated) },
+          { label: 'Not allocated', value: pc(idle.unallocated) },
           { label: <Term id="lendTraining">Lend idle training compute</Term>, value: s.player.policies.lendTraining ? `on · ${F.h100e(lentTrainingH100e(s))} H100e lent` : 'off' },
           { label: <Term id="autoSplit">Auto-split</Term>, value: auto.on ? `on → ${auto.to.map((k) => SPLIT_LABEL[k]).join(', ')}` : 'off' },
         ]} footer="Click to set Auto-split.">Compute no use draws on: it costs money and does nothing. It stays idle unless you move it or Auto-split is on.</TipCard>}>
@@ -211,10 +214,10 @@ function AllocEditor({ s, focus, close }: { s: GameStateV2; focus: Key | 'auto';
   const online = p.computeOnline;
   const groupOf = (sp: ComputeSplit) => SPLIT_GROUP.reduce((a, k) => a + sp[k], 0);
   const setLocks = (lines: Key[], group: boolean) => store.act('split.setLocks', { lines: lines.join(','), group });
-  const lockBtn = (id: string, on: boolean, toggle: () => void, always?: boolean) => (
-    <Tip content={() => <TipCard title={on || always ? 'Locked' : 'Unlocked'}>{always ? 'Set on Safety › Safeguards.' : 'Locked: other changes leave this alone.'}</TipCard>}>
-      <button className={`lab-lock ${on || always ? 'on' : ''}`} data-lock={id} disabled={always} aria-pressed={on || !!always} aria-label={`Lock ${id}`} onClick={toggle}>
-        {on || always ? <Lock size={13} /> : <LockOpen size={13} />}
+  const lockBtn = (id: string, on: boolean, toggle: () => void) => (
+    <Tip content={() => <TipCard title={on ? 'Locked' : 'Unlocked'}>Locked: other changes leave this alone.</TipCard>}>
+      <button className={`lab-lock ${on ? 'on' : ''}`} data-lock={id} aria-pressed={on} aria-label={`Lock ${id}`} onClick={toggle}>
+        {on ? <Lock size={13} /> : <LockOpen size={13} />}
       </button>
     </Tip>
   );
@@ -235,7 +238,6 @@ function AllocEditor({ s, focus, close }: { s: GameStateV2; focus: Key | 'auto';
     </span>
   );
   const rowSlider = (d: RowData) => {
-    if (d.key === 'monitors' && !d.isGroup) return <span className="small dim" style={{ width: 220 }}><Ref id="safeguards" to={{ panel: 'safety' }}>set by safeguards</Ref></span>;
     const why = d.r.off === 'locked' ? 'Locked: unlock it to move it.' : 'Every other row here is locked: nothing to give or take.';
     const what = d.isGroup ? 'The total for the AI staff and safety lines below; they share it.' : WHAT[d.key];
     return (
@@ -255,7 +257,7 @@ function AllocEditor({ s, focus, close }: { s: GameStateV2; focus: Key | 'auto';
       if (d.isGroup) setLocks(locks.lines, !locks.group);
       else setLocks(d.on ? locks.lines.filter((x) => x !== d.key) : [...locks.lines, d.key], locks.group);
     };
-    return lockBtn(d.k, d.on, toggle, d.key === 'monitors' && !d.isGroup);
+    return lockBtn(d.k, d.on, toggle);
   };
   const rowWas = (d: RowData) => {
     const diff = Math.abs(d.val - d.was) > 1e-4;
@@ -348,7 +350,7 @@ interface RowData { k: RowKey; people: number; teams: number; w?: WorkTypeView; 
 
 /** VOCAB names of the needs (the engine's labels are longer). */
 const NEED_WORD: Record<string, string> = {
-  review: 'Human review', spotCheck: 'Spot-checks', cases: 'Cases', validation: 'Validations', evals: 'Safety evals', removal: 'Foothold removal', safExp: 'Research experiments',
+  review: 'Human review', spotCheck: 'Spot-checks', holdLooks: 'Held deep looks', looks: 'Deep looks', validation: 'Validations', evals: 'Safety evals', removal: 'Foothold removal', safExp: 'Research experiments',
   ops: 'Run operations', exp: 'Research experiments', runs: 'Run setup', upkeep: 'Upkeep: products, tools, safeguards', builds: 'Build queue',
 };
 const needWord = (n: { k: string; label: string }) => NEED_WORD[n.k] ?? n.label;

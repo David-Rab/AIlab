@@ -13,13 +13,11 @@ import { milestonesSystem } from '../models/capability';
 import { hiringSystem } from '../departments/teams';
 import { researchSystem } from '../models/tree';
 import { buildSystem } from '../departments/build';
+import { staffLanesSystem } from '../departments/staffLanes';
 import { productsSystem } from '../models/productOps';
 import { MODEL_ACTIONS } from '../models/actions';
 // WS2
-import { safetyResearchSystem } from '../safety/agendas';
-import { traitsDailySystem } from '../safety/traits';
-import { incidentsSystem } from '../safety/incidents';
-import { frameworkSystem } from '../safety/packages';
+import { safetySystem } from '../safety/daily';
 import { SAFETY_ACTIONS } from '../safety/actions';
 // WS3
 import { computeOnlineSystem } from '../compute/power';
@@ -65,16 +63,14 @@ export const SYSTEMS: readonly EngineSystem[] = [
   computeOnlineSystem, // 20 WS3 daily
   productionSystem, // 30 WS1 daily
   researchSystem, // 35 WS1 daily (R4 tree projects)
+  staffLanesSystem, // 37 WS1 daily (the AI staff lanes, published for safety)
   buildSystem, // 38 WS1 daily (R5 engineers' build queue)
-  frameworkSystem, // 39 WS2 daily (SR-19: Safety framework holds, before runs)
   runsSystem, // 40 WS1 daily
   continualSystem, // 45 WS1+WS2 daily
   milestonesSystem, // 50 WS1 daily
   revenueSystem, // 60 WS5 daily
   autoSplitSystem, // 62 WS1 daily (RD-A05b: Auto-split idle compute, off by default)
-  safetyResearchSystem, // 70 WS2 daily
-  traitsDailySystem, // 75 WS2 daily
-  incidentsSystem, // 80 WS2 daily
+  safetySystem, // 75 WS2 daily (SPEC-HARM §2.12: the safety unit, one step; holds act from the next day)
   securitySystem, // 90 WS4 daily
   rivalsChinaSystem, // 100 WS4 daily
   worldDailySystem, // 110 WS5 daily

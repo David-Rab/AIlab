@@ -6,13 +6,13 @@
 // state live in models/capability.ts.
 import {
   COGNITIVE, DISTILL, DISTILL_TOKEN_SLOPE, DISTILL_TPP, LOSS_LAW, OPT_TPP, REF_TPP, REPEAT_R_STAR, RL_BUDGET, RL_CURVE,
-  LONG_TASKS_HORIZON, RL_FAMILIES, RL_FAMILY_IDS, RL_FAMILY_NEEDS, RL_FOCUS_SHARE, RL_REF_GAIN, RL_TRANSFER, FLOP_RL_REF, SHAPE,
+  LONG_TASKS_HORIZON, RL_FAMILIES, RL_FAMILY_IDS, RL_FAMILY_NEEDS, RL_REF_GAIN, RL_TRANSFER, FLOP_RL_REF, SHAPE,
 } from '../../../data/v2/runDesign';
 import { DOMAIN_IDS } from '../../../data/v2/calibration';
 import type { BaseDesign, DomainId, RLFamily } from '../types';
+import { FamilyMap, rlWeights } from '../core/traitInputs';
 
 export type DomainMap = Partial<Record<DomainId, number>>;
-export type FamilyMap = Partial<Record<RLFamily, number>>;
 
 // ───────────────────────────── pretraining (§3.2) ─────────────────────────────
 
@@ -125,22 +125,6 @@ export const TRANSFER: Record<RLFamily, Record<DomainId, number>> = Object.fromE
 /** Families any RL can use, given which paradigms are known (computer use needs P06's environments). */
 export const rlFamiliesAvailable = (known: (id: string) => boolean): RLFamily[] =>
   RL_FAMILY_IDS.filter((f) => !RL_FAMILY_NEEDS[f] || known(RL_FAMILY_NEEDS[f] as string));
-
-/** Family weights of the RL budget (sum 1): broad = equal over the available families; one or two focus families =
- *  RL_FOCUS_SHARE on them, the rest spread equally over the other available families [D]. */
-export function rlWeights(focus: RLFamily[] | 'broad', available: RLFamily[]): FamilyMap {
-  const out: FamilyMap = {};
-  const fam = focus === 'broad' ? [] : focus.filter((f) => available.includes(f));
-  if (!fam.length) {
-    for (const f of available) out[f] = 1 / available.length;
-    return out;
-  }
-  const rest = available.filter((f) => !fam.includes(f));
-  const kFocus = rest.length ? RL_FOCUS_SHARE : 1;
-  for (const f of fam) out[f] = kFocus / fam.length;
-  for (const f of rest) out[f] = (1 - kFocus) / rest.length;
-  return out;
-}
 
 /** RL ceiling A (OOM) set by the base: A0 + a1·log₁₀(FLOP_pre ÷ FLOP_RL_REF), never below 0.1·A0 [D, R20 C1: the
  *  asymptote rises with base model size]. Keyed on the base's physical size, not its whole G_pre: through the know-how

@@ -2,15 +2,13 @@
 // Owner: WS4. Rivals and China resolve with THEIR OWN hidden traits — never a coin flip (fixes REDESIGN row 11).
 import { clamp, sigmoid } from '../../rng';
 import { bestPlayerVersion, bestG, otherLabs } from '../models/labs';
-import { trueEfficacy } from '../safety/common';
-import { containAtAsi } from '../safety/incidents';
-import { misalignment } from '../safety/traits';
-import { frontierGPerYear, gOfLevel, lagDays, PACE_WINDOW_DAYS } from '../models/capability';
+import { misalignment } from '../core/traitGraph';
+import { frontierGPerYear, lagDays, PACE_WINDOW_DAYS } from '../models/capability';
+import { gOfLevel } from '../core/capScale';
 import { LEVEL_KNOTS } from '../../../data/v2/calibration';
 import { leverage } from '../worldfx/control';
 import type { EndingV2, GameStateV2, LabId, PowerOutcome } from '../types';
 import { CONTROL } from '../../../data/v2/danger';
-import { asiControl, lossThreshold } from '../safety/control';
 import { keptShare } from '../actors/commitments';
 import { labOf, postureOf, rivalMis } from '../actors/rivals';
 import { npcM } from '../npc/risk';
@@ -22,16 +20,9 @@ import { USGOV } from '../world/usgov';
  *  no ending rolls it. */
 export const pMisOf = (s: GameStateV2, mis: number) => sigmoid((mis - s.hidden.doomThreshold) / 0.06);
 
-/** Player containment at ASI (§5.2): Cont = Contain(ASI) + 0.2·[F32 verified gatekeeper] + 0.1·[AG10 e > 0.6
- *  adopted], clamped 0..1. Contain(ASI) is WS2's (control layer × best AG07 tool on a model at the ASI level). The gatekeeper counts
- *  when F32 fired ('ws2.gatekeeper') and T-GATE is in the active stack and real (WS2's exfiltration rule); AG10 is
- *  adopted when the agenda is active and its TRUE efficacy exceeds 0.6. */
-export function playerContain(s: GameStateV2): number {
-  const gate = s.player.safety.techniques['T-GATE'];
-  const f32 = s.flags['ws2.gatekeeper'] !== undefined && !!gate?.unlocked && gate.active && !gate.falseValidated ? 0.2 : 0;
-  const ag10 = s.player.safety.agendas.AG10?.status === 'active' && trueEfficacy(s, 'AG10') > 0.6 ? 0.1 : 0;
-  return clamp(containAtAsi(s) + f32 + ag10, 0, 1);
-}
+/** Player containment at ASI (§5.2): the best model's containment as the end check stored it (safety/control.ts: the
+ *  takeover row's containment + the owned verified gatekeeper's truth: 0.2 at its published strength, at most 0.3). */
+export const playerContain = (s: GameStateV2) => s.player.safety.endCheck.contain;
 
 /** Containment for other labs: posture·0.2 (§5.2). */
 export const otherContain = (s: GameStateV2, lab: LabId) => {
@@ -49,7 +40,7 @@ export function controlShare(s: GameStateV2, lab: LabId = 'player'): number {
 export function misOf(s: GameStateV2, lab: LabId): number {
   if (lab === 'player') {
     const v = bestPlayerVersion(s);
-    return v ? misalignment(v.traitsTrue, v.uModes) : 0;
+    return v ? misalignment(s.player.safety.models[v.id].traitsTrue) : 0;
   }
   const r = labOf(s, lab);
   return r ? rivalMis(r) : 0;
@@ -104,7 +95,7 @@ export interface AsiResolution {
 /**
  * Resolve lab X reaching ASI (§5.2; model v3 E9, MODEL-V3 §11.4): no roll. Control is lost when X's exposure at ASI
  * exceeds the world's tolerance θ_w (safety/control.ts lossThreshold). The player's exposure is its effective-control
- * process (Mis · (1 − oversight) · (1 + footholds) of its ASI model, asiControl); rivals and China keep
+ * process (Mis · (1 − oversight) · (1 + footholds) of its ASI model, read from the end check s.player.safety.endCheck); rivals and China keep
  * their simplified model: exposure = their misalignment index (their posture acts through their traits, as before; no
  * fleets or footholds). A lost ASI is contained (asiContested) when containK · Cont · (1 − leverage) ≥ 1 − θ_w/E, the
  * share of its exposure beyond the tolerance.
@@ -114,8 +105,8 @@ export function resolveAsi(s: GameStateV2, lab: LabId): AsiResolution {
   const pMis = pMisOf(s, mis);
   const lev = clamp(leverage(s, lab), 0, 1);
   const cont = lab === 'player' ? playerContain(s) : otherContain(s, lab);
-  const exposure = lab === 'player' ? asiControl(s)?.exposure ?? 0 : mis;
-  const threshold = lossThreshold(s);
+  const exposure = lab === 'player' ? s.player.safety.endCheck.rows[0]?.exposure ?? 0 : mis;
+  const threshold = s.player.safety.endCheck.theta;
   const misaligned = exposure > threshold;
   const out = { mis, pMis, lev, misaligned, exposure, control: clamp(1 - exposure, 0, 1), threshold };
   if (misaligned) {
@@ -129,7 +120,7 @@ export function resolveAsi(s: GameStateV2, lab: LabId): AsiResolution {
 
 /** A competitor's projected ASI in a company-loss epilogue: lost when its projected Mis exceeds θ_w (the rivals'
  *  simplified rule, as resolveAsi). */
-export const epilogueLost = (s: GameStateV2, misAtAsi: number) => misAtAsi > lossThreshold(s);
+export const epilogueLost = (s: GameStateV2, misAtAsi: number) => misAtAsi > s.player.safety.endCheck.theta;
 
 /** The leading competitor among active non-player labs (by TRUE internal frontier). */
 export function leadingCompetitor(s: GameStateV2): LabId | undefined {

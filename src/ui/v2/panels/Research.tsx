@@ -10,7 +10,7 @@ import { discoveryEtas, discoveryViews, effortOfNode, isCapProject, nodeStatus, 
 import type { Column, DiscoveryNodeView, DiscTag, GameStateV2, NodeStatus } from '../../../engine/v2';
 import { SAFETY_COLUMNS, TREE_CHILDREN, PROJECT_BY_ID, isLineNode, lineNodeId, optionsOf, type Layer, type TreeNodeDef } from '../../../data/v2/tree';
 import { AGENDA_BY_ID } from '../../../data/v2/agendas';
-import { TECHNIQUE_BY_ID } from '../../../data/v2/techniques';
+import { itemView } from '../../../data/v2/safetyItems';
 import { COLUMNS, COLUMN_LABEL } from '../../../data/v2/teams';
 import { store, useV2 } from '../store';
 import { ActBtn, Term, Tip, TipCard } from '../ui';
@@ -191,10 +191,10 @@ function NodeDrawer({ s, v, id }: { s: GameStateV2; v?: DiscoveryNodeView; id: s
   const touches: ReactNode[] = [];
   const progs = new Set<string>();
   for (const t of [...(n.technique ? [n.technique] : []), ...(TOUCHES[id] ?? [])]) {
-    const td = TECHNIQUE_BY_ID[t];
+    const td = itemView(t);
     if (!td) continue;
     touches.push(<Ref key={`i-${t}`} id={`touch.instrument.${t}`} to={{ panel: 'safety', tab: 'instruments' }}>{dispName(td.name)} · instrument</Ref>);
-    const ag = AGENDA_BY_ID[td.agenda];
+    const ag = AGENDA_BY_ID[td.programme];
     if (ag && !progs.has(ag.id)) { progs.add(ag.id); touches.push(<Ref key={`p-${ag.id}`} id={`touch.programme.${ag.id}`} to={{ panel: 'research', tab: 'projects' }}>{dispName(ag.name)} · programme</Ref>); }
   }
   const stack = (n.effect as { stack?: keyof typeof AREA_NAME } | undefined)?.stack ?? (ROADS[id] ? 'pre' : undefined);

@@ -4,7 +4,7 @@ import { defaultSetupV2, newGame } from '../../src/engine/v2/core/init';
 import { boardSeats, controlAfter, controllerOf, holdingsOf, investorAppeal, missionPowers, overrideAvailable, ownerFunded, PARENT_STANCE, seatsOf, securityPowers, startControl, structureLabel } from '../../src/engine/v2/finance/control';
 import { LAB_KIND_BY_ID, POSITION_BY_ID, parentBudgetYear } from '../../src/data/v2/starts';
 import { PRE_GAME_G_PER_YEAR } from '../../src/data/v2/runDesign';
-import { gV0 } from '../../src/engine/v2/models/capability';
+import { gV0 } from '../../src/engine/v2/core/capScale';
 import type { Charter, GameStateV2, LabKindId, NpcSetupLab, Ownership } from '../../src/engine/v2/types';
 import { COMPANY_IDS, PARTNER_DEFS, PARTNER_TERMS } from '../../src/data/v2/deals';
 import { KINDS as NPC_KINDS, REALISTIC_CAST } from '../../src/data/v2/npcLabs';

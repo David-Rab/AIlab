@@ -5,47 +5,47 @@
 //   P27 aarAuto (+ P27_AAR.fitOom in workfit.ts)     the safety AI labour of research lines (lineProjects.ts)
 //   F44 aarFindingOom (model v3 E14)                 the safety model's fit on the benchmarked agendas' lines (lineProjects.ts)
 //   AG17's harness (workfit.ts ag17HarnessOom, E14)  the safety package's SAF_* fit from AG17's science teams
-import { LOCKDOWN_COLLUSION_MULT, lockdownOn } from './safeguards';
+import { LOCKDOWN_COLLUSION_MULT, lockdownOn } from '../core/safeguards';
 import { COPY_COLLUSION } from '../../../data/v2/features';
-import { F44_AAR, FAITHFUL_COT, P14_STEER, P15_OVERSIGHT, P27_AAR } from '../../../data/v2/safetyIdeas';
+import { F44_AAR, P14_STEER, P15_OVERSIGHT, P27_AAR } from '../../../data/v2/safetyIdeas';
 import { TRAIT_ORDER } from '../../../data/v2/traits';
-import { safetyLabour } from '../departments/workfit';
+import { staffLane } from './inputs';
 import { internalVersion } from '../models/labs';
-import { sameLineage } from '../models/products';
-import type { AgendaId, GameStateV2, ModelVersion, PostDesign, TechniqueState, TraitId } from '../types';
+import { sameLineage } from './stop';
+import type { AgendaId, GameStateV2, ModelAlign, OwnedItem, TraitId } from '../types';
 import { adopted, clamp01, flag } from './common';
 import { combineTools, familyPenalty } from './detection';
-import { measuredOom, versionOom } from './oversight';
-import { believedMask, strengthBelieved, strengthTrue, techniqueRole } from './techniques';
+import { measuredOom, versionOom } from '../core/oversight';
+import { believedMask, coverageOf, familyOf, instrumentStrength, instruments, programmeOf } from './instruments';
 import { agentVersion } from '../departments/agents';
+import { type AlignedVersion } from './align';
 
 // ───────────────────────────── P14 interp-guided training ─────────────────────────────
 
 /** Traits a run can steer: every trait the trait step grows (HONEST and CORRIG are set by the brackets). */
 const STEERABLE: TraitId[] = TRAIT_ORDER.filter((t) => t !== 'HONEST' && t !== 'CORRIG');
 
-const wbTools = (s: GameStateV2): TechniqueState[] =>
-  Object.values(s.player.safety.techniques).filter((t) => t.unlocked && t.active && t.family === 'WB' && techniqueRole(t) !== 'fix');
+const wbTools = (s: GameStateV2): OwnedItem[] => instruments(s).filter((t) => familyOf(t) === 'WB');
 
 /**
- * P14: the white-box probes' detection d_t of each trait on version v (the new model as training meets it): the active
- * WB detect tools' coverage × strength at v's capability (E6: decays in OOM above V0), combined as correlated tools, ×
- * the WB family penalty (masks, hidden U-modes). `believed`: posterior efficacy, measured capability and the player's
+ * P14: the white-box probes' detection d_t of each trait on version v (the new model as training meets it): the owned
+ * internals instruments' coverage × strength at v's capability (E6: decays in OOM above V0), combined as correlated
+ * tools, × the WB family penalty (masks, blind spots). `believed`: the items' estimates, measured capability and the player's
  * own masks (the run card and predicted beliefs). Empty unless P14 is adopted.
  */
-export function probeSteer(s: GameStateV2, v: ModelVersion, believed = false): Partial<Record<TraitId, number>> {
+export function probeSteer(s: GameStateV2, v: AlignedVersion, believed = false): Partial<Record<TraitId, number>> {
   const out: Partial<Record<TraitId, number>> = {};
   if (!adopted(s, 'P14')) return out;
   const tools = wbTools(s);
   if (!tools.length) return out;
   const X = believed ? measuredOom(s, v) : versionOom(s, v);
-  const str = tools.map((t) => (believed ? strengthBelieved(s, t, X) : strengthTrue(s, t, X)));
+  const str = tools.map((t) => instrumentStrength(s, t, X, believed));
   const seen = believed ? 1 - believedMask(s, 'WB', false) : 1;
   for (const trait of STEERABLE) {
     const items: { agenda: string; d: number }[] = [];
     tools.forEach((t, i) => {
-      const cov = t.coverage[trait] ?? 0;
-      if (cov > 0 && str[i] > 0) items.push({ agenda: t.agenda, d: cov * str[i] });
+      const cov = coverageOf(t, trait);
+      if (cov > 0 && str[i] > 0) items.push({ agenda: programmeOf(t), d: cov * str[i] });
     });
     if (!items.length) continue;
     const d = clamp01(combineTools(items) * (believed ? seen : familyPenalty(s, v, trait, 'WB')));
@@ -62,7 +62,7 @@ export function steerGrowth(d: Partial<Record<TraitId, number>>): Partial<Record
 }
 
 /** P14 Goodhart: the steered version's WB mask on each steered trait rises by mask·d_t (E24's mask mechanism). */
-export function probeGoodhart(v: ModelVersion, d: Partial<Record<TraitId, number>>): void {
+export function probeGoodhart(v: Pick<ModelAlign, 'masks'>, d: Partial<Record<TraitId, number>>): void {
   for (const [t, x] of Object.entries(d) as [TraitId, number][]) {
     const m = (v.masks[t] ??= {});
     m.WB = clamp01(1 - (1 - (m.WB ?? 0)) * (1 - P14_STEER.mask * x));
@@ -71,7 +71,7 @@ export function probeGoodhart(v: ModelVersion, d: Partial<Record<TraitId, number
 
 // ───────────────────────────── P15 AI-assisted oversight ─────────────────────────────
 
-export interface AiOversight {
+interface AiOversight {
   /** AI share of the safety engineering work (E2: Trusted to AI × the safety model's SAF_EXP coverage). */
   A: number;
   /** The critic shares the lineage of the model the suites train (the internal model): same-lineage collusion. */
@@ -82,14 +82,14 @@ export interface AiOversight {
   cashMult: number;
   cutMult: number;
 }
-export const NO_AI_OVERSIGHT: AiOversight = { A: 0, collusion: false, Aeff: 0, cashMult: 1, cutMult: 1 };
+const NO_AI_OVERSIGHT: AiOversight = { A: 0, collusion: false, Aeff: 0, cashMult: 1, cutMult: 1 };
 
 /** P15 on a suite hardening pass today (1, 1 without P15 or without safety work handed to AI). */
 export function aiOversight(s: GameStateV2): AiOversight {
   if (!adopted(s, 'P15')) return NO_AI_OVERSIGHT;
-  const A = safetyLabour(s).exp.A;
+  const A = staffLane(s, 'SAF_EXP').A;
   if (A <= 0) return NO_AI_OVERSIGHT;
-  const critic = agentVersion(s, 'safety');
+  const critic = agentVersion(s, 'safetyRe');
   const policy = internalVersion(s);
   const collusion = !!critic && !!policy && sameLineage(critic, policy);
   const pen = collusion ? COPY_COLLUSION * (lockdownOn(s) ? LOCKDOWN_COLLUSION_MULT : 1) : 0;
@@ -98,11 +98,6 @@ export function aiOversight(s: GameStateV2): AiOversight {
 }
 
 // ───────────────────────────── P23 faithful-CoT architecture ─────────────────────────────
-
-/** P23: share of CoT pressure and CoT controllability a design's reasoning resists (faithful-by-construction: 0.5). */
-export function cotResist(cot: PostDesign['cot'] | undefined): number {
-  return cot === 'faithful' ? FAITHFUL_COT.resist : 0;
-}
 
 // ───────────────────────────── P27 automated alignment research at scale ─────────────────────────────
 

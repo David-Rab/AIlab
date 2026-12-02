@@ -1,7 +1,7 @@
 // M_world(G): the world's reference misalignment curve (design/npc/MISALIGNMENT.md §2; NPC-LABS.md §8a). Owner: NPC.
 //
 // One reference lineage per world: a base trained at capability G, then POSTS post-trainings at the reference recipe
-// (REFERENCE_POST), on the 2025 start suites with expert-human graders and the world's own edge weights and difficulty.
+// (REFERENCE_POST), on the 2025 start suites with expert-human graders and the world's own link strengths (links: w_e · k^a_e).
 // It runs the trait graph's pure functions through the state-free referenceEnv / referenceSignalLab (safety/traits.ts),
 // so it reads s.hidden and data constants only, never s.player. M_world(G) is the mean of the lineage's Mis over the
 // posts (the base-cycle mean, decision Q1). No RNG, nothing saved.
@@ -11,11 +11,9 @@
 // saved, not in the state hash). Between points it is linear in G; flat below L 0 and above ASI.
 import { REFERENCE_POST } from '../../../data/v2/runDesign';
 import { H50_V0_MIN } from '../../../data/v2/workTypes';
-import { gOfLevel, gV0, h50Growth, levelOfG } from '../models/capability';
-import {
-  basePrior, G_S5_0, K_S5G, misalignment, postHackOf, postSignalsOf, referenceEnv, referenceSignalLab, RHO_REF, S5_AI, stepTraits, zeroSignals,
-} from '../safety/traits';
-import { tierOfLevel } from '../safety/common';
+import { gOfLevel, gV0, h50Growth, levelOfG } from '../core/capScale';
+import { basePrior, G_S5_0, K_S5G, misalignment, postHackOf, postSignalsOf, referenceEnv, referenceSignalLab, RHO_REF, S5_AI, stepTraits, zeroSignals } from '../core/traitGraph';
+import { tierOfLevel } from '../core/capScale';
 import type { GameStateV2, HiddenWorld, TraitVector } from '../types';
 
 /** Post-trainings per base: 12 months of base cycle ÷ 56 days. */
@@ -29,7 +27,7 @@ export const MW_LEVEL_MAX = 15;
 
 const mean = (a: number[]) => a.reduce((p, q) => p + q, 0) / a.length;
 
-/** The reference lineage at capability G: Mis after each of its posts (no U-modes). */
+/** The reference lineage at capability G: Mis after each of its posts (no blind spots). */
 export function referenceLineage(h: HiddenWorld, G: number, extraMods?: Record<string, number>): number[] {
   const w = h.timeline;
   const tier = tierOfLevel(levelOfG(w, G));

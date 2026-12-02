@@ -8,7 +8,7 @@ import {
   blockingCommitments, deployGate, divisionView, engine, idleChips, idleShares, idleTeams, internalVersion, isProduct,
   revenueReadout, runStall, whatWeOwe,
 } from '../../../engine/v2';
-import type { GameStateV2 } from '../../../engine/v2';
+import type { GameStateV2, SafetyAlertKind } from '../../../engine/v2';
 import { newestCleared } from '../../../engine/v2/models/products';
 import { CRITICAL_TRAITS } from '../../../data/v2/traits';
 import * as F from '../fmt';
@@ -48,7 +48,13 @@ export const TAG_TYPES: TagType[] = [
   T('moraleLow', 'need', 'lab', 'people', 'Morale low', 'Lab'),
   T('keyFinding', 'new', 'safety', 'instruments', 'Key finding', 'Safety'),
   T('unseenTraits', 'need', 'safety', 'instruments', 'Critical traits unseen', 'Safety'),
-  T('incident', 'need', 'safety', 'cases', 'Incident going public', 'Safety', true),
+  T('incident', 'need', 'safety', 'incidents', 'Incident going public', 'Safety', true),
+  // The safety alerts (SafetyDept.alerts, safety/alerts.ts): a decision is due; one tag type per alert kind, each on the tab where it is decided.
+  T('holdTraining', 'need', 'safety', 'hold', 'Frontier training held', 'Safety', true),
+  T('holdProduct', 'need', 'safety', 'hold', 'Product held', 'Safety', true),
+  T('unreported', 'need', 'safety', 'tell', 'Report overdue soon', 'Safety', true),
+  T('hiddenGoal', 'need', 'safety', 'restrain', 'Hidden-goal evidence', 'Safety', true),
+  T('copyLoose', 'need', 'safety', 'incidents', 'Copy loose', 'Safety', true),
   T('raiseClosed', 'new', 'finance', 'cash', 'Raise closed', 'Finance'),
   T('contractSigned', 'new', 'finance', 'contracts', 'Contract signed', 'Finance'),
   T('runway', 'need', 'finance', 'cash', 'Runway tight', 'Finance', true),
@@ -94,8 +100,12 @@ export interface TagItem {
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 interface NeedHit { sev: 'warn' | 'bad'; text: string; go: GoTarget; goLabel: string; detail?: string }
+/** The alerts of one kind, as needs-you hits (the engine decides what is due; the text and the tab come with the alert). */
+const safetyAlerts = (s: GameStateV2, kind: SafetyAlertKind): NeedHit[] => s.player.safety.alerts.filter((a) => a.kind === kind)
+  .map((a) => ({ sev: a.sev, text: a.text, go: { panel: 'safety', tab: a.tab }, goLabel: tabLabel('safety', a.tab) }));
+
 /** The needs-you rules: id → what is wrong today, or undefined. Pure over visible state (moved from the old watch.ts). */
-const NEEDS: Record<string, (s: GameStateV2) => NeedHit | undefined> = {
+const NEEDS: Record<string, (s: GameStateV2) => NeedHit | NeedHit[] | undefined> = {
   // Training compute no run draws (a share of all compute; with the lend policy on it goes to experiments, so it is not idle).
   trainingIdle: (s) => {
     const x = idleShares(s).training;
@@ -114,7 +124,7 @@ const NEEDS: Record<string, (s: GameStateV2) => NeedHit | undefined> = {
   newerModel: (s) => {
     if (s.player.policies.upgradeToNewest) return undefined;
     const n = s.player.deployments.filter((d) => isProduct(d) && d.status === 'live'
-      && newestCleared(s, d, (x) => deployGate(s, x, d.channel, { safeguards: d.safeguards, guards: d.guards, usagePolicy: d.usagePolicy, frameworkApplied: d.frameworkApplied }))).length;
+      && newestCleared(s, d, (x) => deployGate(s, x, d.channel, { usagePolicy: d.usagePolicy }))).length;
     return n ? { sev: 'warn', text: n === 1 ? 'A product can run a newer model' : `${n} products can run a newer model`, go: { panel: 'products' }, goLabel: 'Products' } : undefined;
   },
   // Products capped by serving capacity (the Auto split cuts the lowest $ per H100e first).
@@ -127,10 +137,9 @@ const NEEDS: Record<string, (s: GameStateV2) => NeedHit | undefined> = {
     const idle = idleChips(s);
     return idle > 0.05 * Math.max(1, s.player.computeOnline + idle) ? { sev: 'warn', text: `${F.count(idle)} H100e delivered, no free rack`, go: { panel: 'compute', tab: 'overview' }, goLabel: 'Compute' } : undefined;
   },
-  // The idle line (compute set to nothing) and unused monitor budget; idle training has its own tag, idle serving is headroom.
+  // The idle line (compute set to nothing); idle training has its own tag, idle serving is headroom.
   computeUnused: (s) => {
-    const i = idleShares(s);
-    const x = i.unallocated + i.monitors;
+    const x = idleShares(s).unallocated;
     return x > 0.05 ? { sev: 'warn', text: `${F.pct(x)} of compute has no use`, go: { panel: 'lab', anchor: 'split' }, goLabel: 'Lab' } : undefined;
   },
   moraleLow: (s) => (s.player.morale.overall < 40 ? { sev: 'warn', text: `Morale ${Math.round(s.player.morale.overall)}: hiring slows`, go: { panel: 'lab', tab: 'people' }, goLabel: 'People' } : undefined),
@@ -142,8 +151,13 @@ const NEEDS: Record<string, (s: GameStateV2) => NeedHit | undefined> = {
   },
   incident: (s) => {
     const inc = s.player.safety.incidents.find((i) => i.status === 'open' && i.publicTimerDays !== undefined && i.publicTimerDays <= 14);
-    return inc ? { sev: 'bad', text: `Incident S${inc.severity} goes public in ${inc.publicTimerDays} d`, go: { panel: 'safety', tab: 'cases' }, goLabel: 'Incidents' } : undefined;
+    return inc ? { sev: 'bad', text: `Incident S${inc.severity} goes public in ${inc.publicTimerDays} d`, go: { panel: 'safety', tab: 'incidents' }, goLabel: 'Incidents' } : undefined;
   },
+  holdTraining: (s) => safetyAlerts(s, 'holdTraining'),
+  holdProduct: (s) => safetyAlerts(s, 'holdProduct'),
+  unreported: (s) => safetyAlerts(s, 'unreported'),
+  hiddenGoal: (s) => safetyAlerts(s, 'hiddenGoal'),
+  copyLoose: (s) => safetyAlerts(s, 'copyLoose'),
   // Runway state will change at the next board review.
   runway: (s) => {
     const rl = runwayLive(s);
@@ -175,8 +189,8 @@ export function needItems(s: GameStateV2, only?: (id: string) => boolean): TagIt
   const out: TagItem[] = [];
   for (const t of TAG_TYPES) {
     if (t.kind !== 'need' || (only && !only(t.id))) continue;
-    const h = NEEDS[t.id](s);
-    if (h) out.push({ type: t.id, kind: 'need', panel: t.panel, ...(t.tab ? { tab: t.tab } : {}), sev: h.sev, text: h.text, go: h.go, goLabel: h.goLabel, ...(h.detail ? { detail: h.detail } : {}) });
+    const r = NEEDS[t.id](s);
+    for (const h of r ? [r].flat() : []) out.push({ type: t.id, kind: 'need', panel: t.panel, ...(t.tab ? { tab: t.tab } : {}), sev: h.sev, text: h.text, go: h.go, goLabel: h.goLabel, ...(h.detail ? { detail: h.detail } : {}) });
   }
   return out.sort((a, b) => (a.sev === b.sev ? 0 : a.sev === 'bad' ? -1 : 1));
 }
@@ -239,7 +253,7 @@ export function tagsByPanel(s: GameStateV2): Record<string, PanelTags> {
 const TAB_LABEL: Record<string, string> = {
   'models.versions': 'Your models', 'models.evals': 'Evals', 'blueprint.runs': 'Runs', 'research.projects': 'Portfolio',
   'compute.overview': 'Overview', 'lab.board': 'Allocation', 'lab.people': 'Hiring & teams', 'safety.instruments': 'Instruments',
-  'safety.cases': 'Incidents & cases', 'finance.cash': 'Cash', 'finance.contracts': 'Contracts', 'finance.owe': 'What we owe',
+  'safety.incidents': 'Incidents', 'safety.hold': 'Hold or stop', 'safety.tell': 'Tell', 'safety.restrain': 'Restrain', 'finance.cash': 'Cash', 'finance.contracts': 'Contracts', 'finance.owe': 'What we owe',
   'finance.owners': 'Board & owners',
 };
 /** The sub-tab's name as its tab shows it; a panel without tabs gives the panel's name. */

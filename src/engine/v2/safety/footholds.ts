@@ -8,9 +8,10 @@
 //                                                                  pool per severity point  the "unexplained compute use" symptom
 //   steeredSuccessor  an uncaught SUCCSTEER act on a run           the extra pull ω         E4/E7: the successor starts with `delta` toward
 //                                                                                           its makers (applied by traits.ts pulledTraits)
-//   corruptedTool     an uncaught SAFSAB act (a FALSE finding)      the tool's s0            the F49 tool masks instead of detecting
-//   exfiltratedCopy   an escape (security.ts → E25, loose;               copies (grows, E9)       E9 (control.ts): capacity outside
-//                     hidden if security missed it, E9)                                     the lab; 'rogue' once grown
+//   corruptedTool     a result adopted on a rigged reading (R6)    the item's believed est  the item is weaker than the lab
+//                                                                                           believes (its est above its truth)
+//   exfiltratedCopy   an uncaught escape (outcomes.ts), hidden;    copies (grows, E9)     E9 (control.ts): capacity outside
+//                     its traffic starts the E25 hunt                                       the lab; 'rogue' once grown
 // Steering of capability research (STEER) stays a recipe property (covert.ts steered stock → hidden S4), not an asset.
 // Status: hidden → suspected (a symptom seen) → detected (located) → removed. The player never sees hidden ones.
 import { FOOTHOLD, type CovertActId } from '../../../data/v2/danger';
@@ -54,7 +55,7 @@ const agentPool = (s: GameStateV2) => Math.max(0, s.player.computeOnline * ((s.p
  * Book an uncaught covert act as a foothold (called by covert.ts noteCovert). A backdoor or hidden compute act grows
  * its lineage's foothold of that kind while that one is still hidden or suspected (the same access paths, the same
  * reservation), else it starts a new one; successor steering grows the foothold of the same run (`ref`); a corrupted
- * tool is one per FALSE finding (findings.ts sets `ref` and `size` when it creates the tool). `fleetH` = the internal
+ * tool is one per rigged result adopted (`ref` = the item; covert.ts noteRiggedAdoption sets its `size`). `fleetH` = the internal
  * fleet's compute (H100e) that hidden compute hides in. Returns the foothold.
  */
 export function footholdFromAct(s: GameStateV2, day: number, act: CovertActId, v: ModelVersion, sev: number, ref?: string, fleetH = agentPool(s)): Foothold | undefined {
@@ -100,16 +101,11 @@ export function linkSteeredSuccessor(s: GameStateV2, runId: string, target: stri
   }
 }
 
-/** An escape (security.ts): the copy is outside the lab. Noticed (the E25 alert): located at once. Model v3 E9: an
- *  escape security did not notice stays hidden (control.ts escapeNoticed). `mis` = the copy's misalignment index. */
-export function footholdFromEscape(s: GameStateV2, day: number, v: ModelVersion, mis?: number, noticed = true): Foothold {
+/** An uncaught escape (outcomes.ts): a hidden copy outside the lab. Nobody sees it until its outbound traffic gives it
+ *  away (footholdDetection.ts). `mis` = the copy's misalignment index. */
+export function footholdFromEscape(s: GameStateV2, day: number, v: ModelVersion, mis?: number): Foothold {
   const f = newFoothold(s, 'exfiltratedCopy', v, day, 5, 1);
   if (mis !== undefined) f.mis = mis;
-  if (!noticed) return f;
-  f.status = 'detected';
-  f.suspectedDay = day;
-  f.detectedDay = day;
-  f.symptom = 'escape detected by security';
   return f;
 }
 
@@ -129,18 +125,6 @@ export function escapeResolved(s: GameStateV2, day: number, how: 'captured' | 'q
   }
 }
 
-/** A false-validated tool was exposed (findings.ts revealFalse: cross-check or an independent-family case): its
- *  corrupted-tool foothold is located and removed (the tool is withdrawn). */
-export function toolExposed(s: GameStateV2, day: number, techniqueId: string): void {
-  for (const f of footholdsOf(s)) {
-    if (f.kind !== 'corruptedTool' || f.ref !== techniqueId || f.status === 'removed') continue;
-    f.suspectedDay ??= day;
-    f.detectedDay ??= day;
-    f.status = 'removed';
-    f.removedDay = day;
-    f.symptom = 'cross-check: the tool masks instead of detecting';
-  }
-}
 
 /** A caught covert act prompts a sweep for earlier successes of the same kind by the same lineage: each hidden one
  *  becomes suspected with FOOTHOLD.caughtSuspect (hash draw keyed by `key`). */
@@ -154,7 +138,7 @@ export function sweepOnCaught(s: GameStateV2, ctx: SystemCtx, act: CovertActId, 
     f.status = 'suspected';
     f.suspectedDay = ctx.day;
     f.symptom = `a caught ${FOOTHOLD_NAME[kind].toLowerCase()} attempt prompted a sweep`;
-    ctx.log('alert', `Suspected foothold: ${f.symptom} (${FOOTHOLD_NAME[kind]}).`, 3, f.id);
+    ctx.log('incident', `Suspected foothold: ${f.symptom} (${FOOTHOLD_NAME[kind]}).`, 3, f.id);
   }
 }
 

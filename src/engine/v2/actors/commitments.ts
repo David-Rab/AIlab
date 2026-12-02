@@ -4,7 +4,7 @@
 // did (or is doing) would violate it. A binding pledge shows "binding now" on the Relations commitments list with Honour /
 // Amend / Break (CMT_* actions, commitmentActions.ts); left alone it has no effect of its own, the deploy gate
 // (commitmentDeployBlock) already refuses what it forbids. Other workstreams can call `blockingCommitments` before an action to telegraph the cost.
-import type { Commitment, DomainId, GameStateV2, ModelVersion, SystemCtx, TrainingRun } from '../types';
+import type { Commitment, GameStateV2, ModelVersion, SystemCtx, TrainingRun } from '../types';
 import { cash } from './fx';
 import { lawsInForce } from '../../../data/v2/laws';
 import { approvalPush, PUBLIC } from '../world/public';
@@ -25,21 +25,10 @@ export function latentVersion(s: GameStateV2, id: string): boolean {
   return v.design.cot === 'latent' || s.player.models.bases.find((b) => b.id === v.baseId)?.design.shape === 'latent';
 }
 
-/** Measured domain level (RD-M01, DD-08): the fit of the domain's benchmark scores at the last suite (every domain has a
- *  row since RD-M01b). Fallback for a record with no fit for the domain (no suite yet, or a suite saved before RD-M01b
- *  had MEDIA / PHYS rows): the measured general level + the version's domain offset. */
-export function measuredDomain(v: ModelVersion, d: DomainId): number {
-  const fit = v.evals.measuredDom?.[d];
-  if (fit !== undefined) return fit;
-  const mL = v.evals.measuredL ?? v.Lg;
-  return mL + (v.domains[d] - v.Lg);
-}
-
 /** A launch or swap checked by the deploy gate, with the safeguards and usage policy the deployment will have. */
 export interface DeployCandidate {
   versionId: string;
   channel: string;
-  safeguards: string;
   usagePolicy: { noSurveillance: boolean; noAutonomousWeapons: boolean };
 }
 
@@ -179,7 +168,7 @@ export function signCommitment(
   return c;
 }
 
-/** WS2's monitorability flag (obfuscation growth −50%, "Already pledged") lasts only while a live pledge card does. */
+/** WS2's monitorability flag ("Already pledged") lasts only while a live pledge card does. */
 function pledgeEnded(s: GameStateV2) {
   if (!hasCommitment(s, 'monitorabilityPledge')) s.player.safety.monitorabilityCommitment = false;
 }
@@ -208,17 +197,14 @@ export function keptShare(s: GameStateV2): number {
   return s.commitments.filter((c) => c.status === 'live' || c.status === 'kept').length / s.commitments.length;
 }
 
-/** Statutory floors (§3.9.4, research/17 §1.7): SB 53 15-day / RAISE 72-hour reporting. A covered-up incident
- *  under statute is a legal fine; checked daily by actorsDaily; the laws by date from data/v2/laws.ts. */
+/** Statutory floors (§3.9.4, research/17 §1.7): SB 53 15-day / RAISE 72-hour reporting. A covered-up must-report incident
+ *  (status 'covered' at its legal deadline, safety/tell.ts) is a legal fine; checked daily by actorsDaily. */
 export function statutoryDaily(s: GameStateV2, ctx: SystemCtx) {
   const st = lawsInForce(s);
-  if (!st.sb53 && !st.raise) return;
-  const hours = st.raise ? 72 : 360;
   for (const i of s.player.safety.incidents) {
-    if (i.exposure === 'internal' || i.severity < 3) continue;
-    const late = i.status === 'covered' || (i.status === 'open' && ctx.day - i.day > hours / 24);
+    if (i.reportBy === undefined || i.status !== 'covered') continue;
     const key = `stat:${i.id}`;
-    if (!late || s.flags[key]) continue;
+    if (s.flags[key]) continue;
     s.flags[key] = true;
     cash(s, ctx, st.raise ? -0.003 : -0.001, 'statutory fine', st.raise ? 'RAISE' : 'SB 53');
     ctx.log('gov', 'Regulators fine you for a late incident report.', 3);

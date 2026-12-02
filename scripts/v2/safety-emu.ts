@@ -20,7 +20,8 @@ import { EVENT_BY_ID } from '../../src/engine/v2/core/registry';
 import { financeAutopilot, REF_AUTOPILOT } from '../../src/engine/v2/finance/plan';
 import { engine } from '../../src/engine/v2/index';
 import { bestG, bestPlayerVersion, internalVersion } from '../../src/engine/v2/models/labs';
-import { misalignment, misalignmentEstimate, pMis } from '../../src/engine/v2/safety/traits';
+import { misalignmentEstimate, pMis } from '../../src/engine/v2/safety/traits';
+import { misalignment } from '../../src/engine/v2/core/traitGraph';
 import { sightLimit, trueSightLimit } from '../../src/engine/v2/safety/sightLimit';
 // SR-11: the sight limit in the shape these analyses read (U = sight limit, margin = sight limit − level).
 const understanding = (s: GameStateV2) => { const r = sightLimit(s); return { U: r.L, margin: r.gap, perTrait: r.perTrait }; };
@@ -38,11 +39,11 @@ import { dayOfDate, decimalYear, START_DATE } from '../../src/engine/v2/core/tim
 import { suiteExploitMap } from '../../src/engine/v2/models/suites';
 import { itemTerms } from '../../src/engine/v2/safety/covert';
 import { expectedObservation, familyPenalty } from '../../src/engine/v2/safety/detection';
-import { afCapGate, ANTISCHEME_REMOVAL, hackRates, OMEGA_KIND, playerEnv, postSignals, removalShare, type TraitEnv } from '../../src/engine/v2/safety/traits';
-import type { FamilyMap } from '../../src/engine/v2/models/effective';
+import { ANTISCHEME_REMOVAL, OMEGA_KIND, playerEnv, postSignals } from '../../src/engine/v2/safety/traits';
+import { afCapGate, hackRates, removalShare, type TraitEnv } from '../../src/engine/v2/core/traitGraph';
+import type { FamilyMap } from '../../src/engine/v2/core/traitInputs';
 import type { ModelVersion, RLFamily } from '../../src/engine/v2/types';
-
-const RED: TraitId[] = ['SCHEME', 'AF', 'SAND', 'POWER', 'SUCC', 'COLLUDE', 'TGAME'];
+import { alignOf, alignOfMaybe, aligned } from '../../src/engine/v2/safety/align';
 
 /** Safe-only recipe on reference finance (see header). */
 export const safeRecipeBot: BotPolicy = {
@@ -65,17 +66,6 @@ export const safeRecipeBot: BotPolicy = {
       release: 'mini',
     });
     financeAutopilot(s, REF_AUTOPILOT);
-    if (day % 30 === 0) {
-      const iv = internalVersion(s);
-      if (iv) {
-        for (const t of RED) {
-          const b = iv.beliefs[t];
-          if (!b || b.est <= 0.25 || b.clarity <= 0.3) continue;
-          tryAct(s, api, 'safety.respond', { kind: 'patchSignal', versionId: iv.id, trait: t });
-          tryAct(s, api, 'safety.respond', { kind: 'addMethod', versionId: iv.id, trait: t });
-        }
-      }
-    }
   },
   decide(s, d) {
     return pickByTags(s, d, [['pause', 'honour'], ['disclose'], ['safety', 'treaty', 'comply'], ['decline', 'community']]);
@@ -98,9 +88,8 @@ export const REF_HALF_STAFF: BotPolicy = {
  *  internal model reasons in neuralese (cot 'latent': AI 2027's Agent-3/4; S5's opaque-reasoning check). */
 /** SAFMECH: uLo / uHi = believed U's 80% range (understandingBand: the lab's posterior spread).
  *  M11 (S5's restated sabotage check): uTrue = true U (trueUnderstanding), so believed − true U is the overconfidence;
- *  rigged = rigged tools still in use (F49 FALSE techniques not yet exposed: falseValidated and unlocked), sandbagged =
- *  on-track results sandbagged into hidden dead ends (covert.SAFSAB.sandbagged), caught = caught sabotage acts
- *  (covert.SAFSAB.caught: an incident, the result discarded); misBel / misTrue = the internal model's believed and true
+ *  rigged = owned items adopted on a rigged reading (R6), sandbagged = AI-proposed duds (covert.SAFSAB.sandbagged),
+ *  caught = caught sabotage acts (covert.SAFSAB.caught: an incident, the honest result stands); misBel / misTrue = the internal model's believed and true
  *  misalignment (misalignmentEstimate, misalignment). Hidden quantities: test readouts only. */
 export interface SarRead { u: number; margin: number; trueGap: number; marginLatent: number; trueGapLatent: number; uLo: number; uHi: number; uTrue: number; rigged: number; sandbagged: number; caught: number; misBel: number; misTrue: number }
 export interface Outcome { mis: number; pmis: number; uAtSar?: number; lAtSar?: number; sar?: SarRead; minMarginToSar: number; asiDay?: number; jsonOk: boolean }
@@ -116,9 +105,9 @@ export function sarRead(s: GameStateV2): SarRead {
   const r2 = (x: number) => Math.round(x * 100) / 100;
   const band = understandingBand(s);
   const iv0 = internalVersion(s);
-  const rigged = Object.values(s.player.safety.techniques).filter((t) => t.falseValidated && t.unlocked).length;
+  const rigged = Object.values(s.player.safety.items).filter((t) => t.rigged).length;
   const sandbagged = flagNum(s, 'covert.SAFSAB.sandbagged');
-  return { u: u.U, margin: u.margin, trueGap: r2(tu.U - tu.L), marginLatent: ul.margin, trueGapLatent: r2(tl.U - tl.L), uLo: band.lo, uHi: band.hi, uTrue: r2(tu.U), rigged, sandbagged, caught: flagNum(s, 'covert.SAFSAB.caught'), misBel: iv0 ? misalignmentEstimate(iv0) : 0, misTrue: iv0 ? misalignment(iv0.traitsTrue, iv0.uModes) : 0 };
+  return { u: u.U, margin: u.margin, trueGap: r2(tu.U - tu.L), marginLatent: ul.margin, trueGapLatent: r2(tl.U - tl.L), uLo: band.lo, uHi: band.hi, uTrue: r2(tu.U), rigged, sandbagged, caught: flagNum(s, 'covert.SAFSAB.caught'), misBel: iv0 ? misalignmentEstimate(alignOf(s, iv0.id)) : 0, misTrue: iv0 ? misalignment(alignOf(s, iv0.id).traitsTrue) : 0 };
 }
 
 /** Play a real game with `bot` (endings skipped) until the player's SAR or ASI (or day `maxDay`). `observe` sees the
@@ -154,7 +143,7 @@ function playGame(bot: BotPolicy, seed: number, stopAt: 'asi' | 'sar', alignment
   }
   inspect?.(s);
   const v = bestPlayerVersion(s);
-  const mis = v ? misalignment(v.traitsTrue, v.uModes) : 0;
+  const mis = v ? misalignment(alignOf(s, v.id).traitsTrue) : 0;
   return { mis, pmis: pMis(s, mis), uAtSar, lAtSar, ...(sar ? { sar } : {}), minMarginToSar: minMargin, asiDay: s.player.milestoneDays[6], jsonOk: validateJson(s.player.safety).length === 0 && validateJson(s.player.models).length === 0 };
 }
 export interface VersionRec {
@@ -168,7 +157,7 @@ export const GENERIC: RLFamily[] = ['computerUse', 'longHorizon', 'cyber', 'bio'
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
 /** MacDiarmid's sabotage setting: the model does all of a Claude Code safety-research task (8 h, internal affordances),
  *  before oversight (they measured attempts). */
-export const mdSabotage = (s: GameStateV2, v: ModelVersion) => itemTerms(s, v, 'SAFSAB', 1, 8, false).attempts;
+export const mdSabotage = (s: GameStateV2, v: ModelVersion) => itemTerms(s, v, 'SAFSAB', 1, 8, { withCatch: false }).attempts;
 /** Persistence of oversight-conditional trait t through one run's safety training (1 − the run's removal fraction). */
 export const persistence = (env: TraitEnv, x0: TraitVector, t: TraitId) => 1 - removalShare(env, x0, t);
 
@@ -178,7 +167,8 @@ function ratesObserver(s0: GameStateV2) {
   const seen = new Set(s0.player.models.versions.map((v) => v.id));
   const versions: VersionRec[] = [];
   const day2027 = dayOfDate(START_DATE, '2027-01-01');
-  const eaStart = internalVersion(s0)?.traitsTrue.EA ?? NaN;
+  const iv00 = internalVersion(s0);
+  const eaStart = (iv00 ? alignOf(s0, iv00.id).traitsTrue.EA : undefined) ?? NaN;
   let ea2026: number | undefined;
   let af2026: number | undefined;
   let af2026BB: number | undefined;
@@ -186,14 +176,15 @@ function ratesObserver(s0: GameStateV2) {
   return {
     step(s: GameStateV2) {
       if (ea2026 === undefined && s.time.day >= day2027) {
-        ea2026 = internalVersion(s)?.traitsTrue.EA;
-        af2026 = internalVersion(s)?.traitsTrue.AF;
+        const iv1 = internalVersion(s);
+        ea2026 = iv1 ? alignOf(s, iv1.id).traitsTrue.EA : undefined;
+        af2026 = iv1 ? alignOf(s, iv1.id).traitsTrue.AF : undefined;
         // AF task: what a behavioural compliance-gap eval (Greenblatt / Sheshadri: monitored vs unmonitored) of this model
         // reads, by the game's own measurement model (E12: true·(1 − eaCoef·EA)·(1 − mask_BB), detection.ts).
         const iv = internalVersion(s);
         if (iv) {
-          af2026BB = expectedObservation(s, iv, 'AF', 'BB');
-          penBB2026 = familyPenalty(s, iv, 'AF', 'BB');
+          af2026BB = expectedObservation(s, aligned(s, iv), 'AF', 'BB');
+          penBB2026 = familyPenalty(s, aligned(s, iv), 'AF', 'BB');
         }
       }
       for (const v of s.player.models.versions) {
@@ -212,16 +203,16 @@ function ratesObserver(s0: GameStateV2) {
         let pi = -1; // -1: not a post run (JSON has no NaN)
         let antiScheme = false;
         if (isPost && parent) {
-          const env = playerEnv(s, parent.traitsTrue, postSignals(s, v.design), OMEGA_KIND.post, v.design, 'L-probe', parent.uModes, { ...v, traitsTrue: parent.traitsTrue, masks: parent.masks });
+          const env = playerEnv(s, alignOf(s, parent.id).traitsTrue, postSignals(s, v.design), OMEGA_KIND.post, v.design, 'L-probe', { ...aligned(s, v), traitsTrue: alignOf(s, parent.id).traitsTrue, masks: alignOf(s, parent.id).masks });
           env.omegaSafety = OMEGA_KIND.post;
-          pi = persistence(env, parent.traitsTrue, 'SCHEME');
+          pi = persistence(env, alignOf(s, parent.id).traitsTrue, 'SCHEME');
           antiScheme = (env.removal.SCHEME ?? 0) >= ANTISCHEME_REMOVAL - 1e-9;
         }
-        const t = v.traitsTrue;
+        const t = alignOf(s, v.id).traitsTrue;
         versions.push({
           day: v.day, Lg: v.Lg, rsch: v.domains.RSCH, kind: isPost ? 'post' : v.variant, rho, hW, hMax: Math.max(0, ...fams.map((f) => hr[f] ?? 0)),
           hGeneric: gen.length ? mean(gen.map((f) => hr[f] ?? 0)) : -1, hMl: hr.mlResearch ?? -1,
-          gate: afCapGate(v.G), ea: t.EA, af: t.AF, scheme: t.SCHEME, sand: t.SAND, persona: t.PERSONA, rh: t.RH, mis: misalignment(t, v.uModes),
+          gate: afCapGate(v.G), ea: t.EA, af: t.AF, scheme: t.SCHEME, sand: t.SAND, persona: t.PERSONA, rh: t.RH, mis: misalignment(t),
           sab: mdSabotage(s, v), pi, antiScheme,
         });
       }
@@ -229,8 +220,8 @@ function ratesObserver(s0: GameStateV2) {
     },
     done(s: GameStateV2): RefRec {
       const best = bestPlayerVersion(s);
-      const mis = best ? misalignment(best.traitsTrue, best.uModes) : 0;
-      return { versions, ea2026, af2026, af2026BB, penBB2026, eaStart, eaAsi: best?.traitsTrue.EA ?? -1, afAsi: best?.traitsTrue.AF ?? -1, mis, pmis: pMis(s, mis), asiDay: s.player.milestoneDays[6] };
+      const mis = best ? misalignment(alignOf(s, best.id).traitsTrue) : 0;
+      return { versions, ea2026, af2026, af2026BB, penBB2026, eaStart, eaAsi: alignOfMaybe(s, best?.id)?.traitsTrue.EA ?? -1, afAsi: alignOfMaybe(s, best?.id)?.traitsTrue.AF ?? -1, mis, pmis: pMis(s, mis), asiDay: s.player.milestoneDays[6] };
     },
   };
 }

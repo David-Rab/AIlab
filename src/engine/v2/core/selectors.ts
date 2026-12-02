@@ -3,12 +3,12 @@
 // UI code imports from here (or src/engine/v2/index.ts) only. Selectors return what the PLAYER knows: measured
 // levels, beliefs, intel. `selectHidden` is for the end screen only (scripts/v2/lint-hidden.ts enforces this).
 import { bestLg, internalVersion, measuredLOf, PLAYER_ID } from '../models/labs';
-import { misalignment, predictBeliefs, runHack, runOmega, type Signals } from '../safety/traits';
+import { predictBeliefs, runHack, runOmega } from '../safety/traits';
+import { misalignment, type Signals } from './traitGraph';
 import { sightLimitPoint } from '../safety/sightLimit';
-import { levelOfOom, oomOfLevel } from '../safety/oversight';
-import { strengthBelieved } from '../safety/techniques';
 import { planRun, type LaunchRunParams } from '../models/runs';
 import type { DecisionSnapshot, GameStateV2, HiddenWorld, SignalId, TraitId } from '../types';
+import { aligned } from '../safety/align';
 
 export { production, responseCurves, RESPONSE_SCALES } from '../production/readout';
 export type { ResponseCurves } from '../production/readout';
@@ -27,7 +27,7 @@ export { goodputOf, paramsOfVersion, runFlopPerShareDay } from '../models/runs';
 export type { LaunchRunParams, RunPlan } from '../models/runs';
 export { PARADIGM_BY_ID } from '../models/paradigms';
 export { capEta, effortClassOf, effortOfNode, isCapProject, stagesOf } from '../models/research';
-export { assignBlock, effortOf, idleTeams, isProject, safIdleFlag, missingNeeds, nextLineProject, nodeDept, nodeKnown, nodeOdds, nodeStatus, optionLocked, projectCapacity, projectEta, projectRate, projectReady, projectTeams, teamGain as projectTeamGain, teamsOn, treeCounts } from '../models/tree';
+export { assignBlock, idleTeams, isProject, safIdleFlag, missingNeeds, nextLineProject, nodeDept, nodeKnown, nodeOdds, nodeStatus, optionLocked, projectCapacity, projectEta, projectRate, projectReady, projectTeams, teamGain as projectTeamGain, teamsOn, treeCounts } from '../models/tree';
 export type { NodeStatus } from '../models/tree';
 export { benchName, benchGen, measuredSd } from '../models/benchmarks';
 export { evalDaysFor, evalDaysEstimate, evalCost, evalDepthView, evalMeasureView, evalPolicyView, evalQueueView, gateDepth, policyDepth } from '../models/evals';
@@ -42,29 +42,29 @@ export { teamGain } from '../departments/teamActions';
 export { aiShareByRole, buildCapacity, fillWeeks, fullTeamPayroll, keyOf, payrollOf, playerH, teamLabel, teamPayroll, teamsOfKey } from '../departments/teams';
 export { labHeads, marketWage, offerOf, openPositions, outsideHeads, weeklyHires } from '../departments/market';
 export { RUN_PARAM_DEFAULTS, baseFromParams, postFromParams } from '../models/actions';
-export { AGAINST, FOLDED_METHODS, METHOD_BY_ID, METHODS, againstOptions, defaultMethods, methodPolicyOn, ownedMethods } from '../safety/methods';
+export { AGAINST, monitorCatchAt } from './traitInputs';
+export { FOLDED_METHODS, METHOD_BY_ID, METHODS, againstOptions, defaultMethods, ownedMethods } from '../safety/methods';
 export { plannedSightLimit, sightGrid, sightLimit } from '../safety/sightLimit';
 export { knownLeads, leadDays, riskLevers, riskSources, RISK_LEVERS } from '../actors/intel';
 export type { Lead } from '../actors/intel';
 export { raiseCeiling } from '../finance/equity';
-// WS2 safety-panel selectors (beliefs, posteriors, incidents as the player sees them). `safetyTruth` is END SCREEN ONLY.
-export { beliefView, findingRows, incidentRows, lineBadges, lineRows, riskFamilies, safetyTruth, safetyUtilisation, safetyView, techniqueRows, traitGraph, uModeCards, validationPanel } from '../safety/view';
-export type { FindingRow, LineRow, SafetyUtilisation, TechniqueRow } from '../safety/view';
+// WS2 safety-panel selectors (beliefs, posteriors, incidents as the player sees them).
+export { resultRows, riskFamilies, safetyView, validationPanel } from '../safety/view';
+export type { ResultRow, ResultType } from '../safety/view';
 export { footholdView } from '../safety/footholdDetection';
 export { controlView } from '../safety/control';
-export { believedInternalOversight } from '../safety/believedOversight';
 export type { FootholdRow } from '../safety/footholdDetection';
-export { lineMult, lineResultsPerYear, posteriorBand, promisingIdle, safetyRe } from '../safety/agendas';
+export { lineMult, lineResultsPerYear, posteriorBand, safetyRe } from '../safety/agendas';
 export { safetySpend, type SafetySpend, type SafetyNeedRow } from '../safety/spend';
 export { basePressure, plannedPressure, postPressure, signalPushes, storedBaseRows, successorPullView, versionPressure } from '../safety/pressureView';
 export type { FamilyId, ImitationView, PressureRow, PushTarget, RunPressure, SuccessorPartView, SuccessorPullView } from '../safety/pressureView';
-export { INV_FTE, INV_MAX_DAYS } from '../safety/investigations';
+export { DEEP_LOOK } from '../../../data/v2/agendas';
 export { safetyAgentVersion, safetyFleet, trustedShare } from '../safety/agents';
 export { lineLabour } from '../safety/lineProjects';
 // R7 internal agent packages (Lab › AI staff & needs).
-export { agentVersion, newestInternal, monitorBudget, monitoredUses, monitorVersion, riskBadges, usesOf } from '../departments/agents';
+export { agentVersion, monitorH100e, newestInternal, monitoredUses, monitorVersion, riskBadges, usesOf } from '../departments/agents';
 export type { RiskBadge } from '../departments/agents';
-export { agentChangeBlock, agentsView, toolingView, MONITOR_BUDGET_STEP, monitorAt, previewAgentChange, previewTrusted, withAgentChange } from '../departments/agentActions';
+export { agentChangeBlock, agentsView, toolingView, previewAgentChange, previewTrusted, withAgentChange } from '../departments/agentActions';
 export type { AgentChange, AgentLane, AgentPreview, AgentsView } from '../departments/agentActions';
 // WS5 world readouts (observables only).
 export { automationShare, firmAdoption, remoteWorkAutomation, unemploymentChange12m, workUse, youthExposedEmployment } from '../worldfx/readouts';
@@ -98,25 +98,11 @@ export function decisionSnapshot(s: GameStateV2): DecisionSnapshot {
     L: v?.evals.measuredL ?? bestLg(s, PLAYER_ID),
     U: sightLimitPoint(s),
     cash: s.player.finance.cash,
-    misTrue: v ? misalignment(v.traitsTrue, v.uModes) : 0,
+    misTrue: v ? misalignment(s.player.safety.models[v.id].traitsTrue) : 0,
   };
 }
 
 // ───────── M5 UX read-only selectors (Safety lab, Run designer). Player-visible data only. ─────────
-
-/** Believed strength of a technique against capability level (Tools tab small multiples): strength at each level
- *  in `levels`, the level at which the overseen model reaches the tool's half-strength point (model v3 E6: oHalf OOM
- *  above the start model, as a level; undefined when it does not decay or lies beyond L 15), and the current measured
- *  level. */
-export function techniqueCurve(s: GameStateV2, id: string, levels: number[]): { strength: number[]; halfL: number | undefined; L: number } | undefined {
-  const t = s.player.safety.techniques[id];
-  if (!t) return undefined;
-  const w = s.hidden.timeline;
-  const L = measuredLOf(s, internalVersion(s)).L;
-  let halfL: number | undefined;
-  if (t.k > 0 && t.oHalf < 1e8 && t.agenda !== 'AG05' && t.oHalf < oomOfLevel(w, 15)) halfL = Math.round(levelOfOom(w, t.oHalf) * 100) / 100;
-  return { strength: levels.map((l) => strengthBelieved(s, t, oomOfLevel(w, l))), halfL, L };
-}
 
 /** Training-signal pressure of the run(s) that built a version (the player's own recipe). */
 export function versionSignals(s: GameStateV2, versionId?: string): Partial<Record<SignalId, number>> {
@@ -128,14 +114,14 @@ export function versionSignals(s: GameStateV2, versionId?: string): Partial<Reco
  *  player moderators, safety-training removal), relative to the internal model's current beliefs. Visible only. */
 export function runTraitPressure(s: GameStateV2, p: LaunchRunParams): Partial<Record<TraitId, number>> {
   const v = internalVersion(s);
-  const prior = v?.beliefs;
+  const prior = (v ? s.player.safety.models[v.id] : undefined)?.beliefs;
   if (!prior) return {};
   const plan = planRun(s, p);
   const base = p.baseId ? s.player.models.bases.find((b) => b.id === p.baseId) : undefined;
   const runLike = { kind: p.kind, name: p.kind, ...(p.grader ? { grader: p.grader } : {}), flopNeeded: plan.flopNeeded, ...(p.baseId ? { baseId: p.baseId } : {}), ...(p.post ? { post: p.post } : {}) };
   const om = runOmega(s, runLike);
   const lh = runHack(s, runLike).lambda; // E16: learned hacking from the planned run's suites and RL budget
-  const next = predictBeliefs(s, prior, plan.prediction.signals as Signals, om.growth, p.kind === 'post' ? p.post : undefined, base?.lineage ?? 'L-unknown', om.safety, undefined, lh, plan.g.G > 0 ? plan.g.G : undefined, p.kind === 'base' || p.kind === 'continue', undefined, undefined, undefined, v); // SR-15: detection-gated removal through the believed stack on the internal model // E18: the AF gate at the planned model's G; E20: no E13 / E27 in pretraining
+  const next = predictBeliefs(s, prior, plan.prediction.signals as Signals, om.growth, p.kind === 'post' ? p.post : undefined, base?.lineage ?? 'L-unknown', om.safety, undefined, lh, plan.g.G > 0 ? plan.g.G : undefined, p.kind === 'base' || p.kind === 'continue', undefined, undefined, undefined, v ? aligned(s, v) : undefined); // SR-15: detection-gated removal through the believed stack on the internal model // E18: the AF gate at the planned model's G; E20: no E13 / E27 in pretraining
   const out: Partial<Record<TraitId, number>> = {};
   for (const t of Object.keys(next) as TraitId[]) out[t] = next[t].est - (prior[t]?.est ?? 0);
   return out;
@@ -156,15 +142,20 @@ export { flopPerToken, researchMods } from '../departments/workfit';
 export type { ProductRead, ProductEcon, EditPreview, MarketBase, CustomerView, CustomerSeg, FeatureView, FeatureKind, FeatureLine, LineupRow, ModelShort } from '../worldfx/productView';
 export { editBlock, editedProduct, previewEdit } from '../models/productOps';
 export type { ProductChanges } from '../models/productOps';
-export { activeFeatures, catchRate, collusionTrait, sameLineage, featureBuildBlock, featureToggleBlock, isProduct, measuredHorizonH, monitorOverhead } from '../models/products';
-export { monitorCatchAt, type ControlReadout } from '../safety/oversight';
+export { monitorRead } from '../safety/actTable';
+export { sameLineage } from '../safety/stop';
+export { activeFeatures, featureBuildBlock, featureToggleBlock, isProduct, measuredHorizonH } from '../models/products';
+export { type ControlReadout } from '../core/oversight';
 export { idleServing, servingPool } from '../worldfx/revenue';
 // Model v3 V2b research UI: projects, recipe stacks, allocations, AI labour per work type, milestones, research speed.
 export {
-  STAGES, UNLOCK_STAGES, PROJECT_MAX_TEAMS, addableProjects, buildSplit, capPriorityList, capProjectView, engAllocView, milestoneViews,
+  buildSplit, engAllocView, milestoneViews,
   measuredDelta, otherEffectViews, reAllocView, safReAllocView, labSpeedView, softwareRate, stackViews, workTypeViews,
 } from '../models/researchView';
-export type { AdoptedView, AllocView, CapProjectView, ReNeedTotal, EffectRowView, MeasuredDelta, MilestoneView, NeedView, OtherEffectView, ResearchSpeedView, StackView, StageId, WorkTypeView } from '../models/researchView';
+export type { AdoptedView, AllocView, ReNeedTotal, EffectRowView, MeasuredDelta, MilestoneView, NeedView, OtherEffectView, ResearchSpeedView, StackView, WorkTypeView } from '../models/researchView';
+// One project view for both research departments (RESEARCH › Portfolio rows and drawer).
+export { STAGES, UNLOCK_STAGES, PROJECT_MAX_TEAMS, addableProjects, capPriorityList, projectView, safPriorityList, stagesOfView } from '../models/projectView';
+export type { CandidateView, ProjectEffect, ProjectMakes, ProjectTag, ProjectTeamView, ProjectView, StageId } from '../models/projectView';
 // Model v3 E11: the player's danger readout per product and internal lane, and the control readout (beliefs only).
 export { CONTROL_BANDS, controlBand, controlReadout, dangerView } from '../safety/dangerView';
 export type { ControlBand, ControlRead, DangerActRead, DangerLever, DangerRead } from '../safety/dangerView';

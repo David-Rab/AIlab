@@ -30,30 +30,36 @@ import { postEffect } from '../../src/engine/v2/models/design';
 import { internalVersion } from '../../src/engine/v2/models/labs';
 import { planRun } from '../../src/engine/v2/models/runs';
 import { completeSuiteWork, exploitFloor, hardenCut, suiteWorkCost, suiteWorkEffect } from '../../src/engine/v2/models/suites';
-import { cotControllability, familyPenalty } from '../../src/engine/v2/safety/detection';
-import { oomOfLevel } from '../../src/engine/v2/safety/oversight';
+import { cotControllability, familyDetection, familyPenalty } from '../../src/engine/v2/safety/detection';
+import { versionOom } from '../../src/engine/v2/core/oversight';
+import { oomOfLevel } from '../../src/engine/v2/core/capScale';
+import { unlockItem } from '../../src/engine/v2/safety/items';
 import { aarAuto, aarFindingOom, aiOversight, probeSteer, steerGrowth } from '../../src/engine/v2/safety/ideas';
 import { lineLabour, resetSafAllocation } from '../../src/engine/v2/safety/lineProjects';
-import { addSafeguard } from '../../src/engine/v2/safety/safeguards';
+import { addSafeguard } from '../../src/engine/v2/core/safeguards';
 import { researchMods } from '../../src/engine/v2/departments/workfit';
 /** RD-R02b: lineSpeed is gone; a line's speed is the shared research modifiers. */
 const lineSpeed = (s: GameStateV2, _ag: string) => researchMods(s).speed;
-import { applyRunToTraits, playerEnv, postSignals, stepTraits, zeroSignals } from '../../src/engine/v2/safety/traits';
-import { gOfLevel } from '../../src/engine/v2/models/capability';
-import type { GameStateV2, ModelVersion, PostDesign, Team, TrainingRun } from '../../src/engine/v2/types';
-import { FIXTURE_DIR, check, finish } from './lib';
+import { applyRunToTraits, playerEnv, postSignals } from '../../src/engine/v2/safety/traits';
+import { stepTraits, zeroSignals } from '../../src/engine/v2/core/traitGraph';
+import { gOfLevel } from '../../src/engine/v2/core/capScale';
+import type { GameStateV2, ModelVersion, PostDesign, Team, TraitId, TrainingRun } from '../../src/engine/v2/types';
+import { FIXTURE_DIR, check, finish, setSafetyAgents, pushVersionCopy } from './lib';
+import { publishLanes } from '../../src/engine/v2/departments/staffLanes';
+import { safetyAgents } from '../../src/engine/v2/departments/split';
+import { alignOf, aligned, type AlignedVersion } from '../../src/engine/v2/safety/align';
 
 const near = (a: number, b: number, tol: number) => Math.abs(a - b) <= tol;
 const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
 const game = () => newGame(defaultSetupV2({ world: 'tl-central', alignment: 'medium', seed: 2027, tutorial: false }));
 const fixture = (n: string) => deserialize(readFileSync(join(FIXTURE_DIR, n), 'utf8'));
-const adopt = (s: GameStateV2, id: string) => { s.player.tree[id] = { status: 'known', progress: 1 }; resetSafAllocation(s); };
+const adopt = (s: GameStateV2, id: string) => { s.player.tree[id] = { status: 'known', progress: 1 }; resetSafAllocation(s); publishLanes(s); };
 const post = (o: Partial<PostDesign> = {}): PostDesign => ({ ...REFERENCE_POST, methods: [], ...o });
 /** Hand safety work to the agents: Trusted to AI t on the internal model with 20% of the safety pool. */
 function trust(s: GameStateV2, t: number) {
   s.player.policies.trustedToAI = t;
-  s.player.split.safetyAgents = Math.max(s.player.split.safetyAgents, 0.2);
-  resetSafAllocation(s);
+  setSafetyAgents(s.player.split, Math.max(safetyAgents(s.player.split), 0.2));
+  resetSafAllocation(s); publishLanes(s);
 }
 
 /** The day-400 fixture has its safety scientists on no line, and SAF_IDEAS is the humans' scientists on lines (workfit humansOf):
@@ -62,7 +68,7 @@ function staffLine(s: GameStateV2) {
   const sci = s.player.teams.find((t) => t.role === 'sci' && t.dept === 'saf') as Team;
   sci.projectId = lineNodeId('AG08');
   sci.manual = true;
-  resetSafAllocation(s);
+  resetSafAllocation(s); publishLanes(s);
 }
 
 /** A post-training run on the start model's lineage: the new version (a copy of V0) after applyRunToTraits. */
@@ -72,8 +78,8 @@ function postRun(s: GameStateV2, design: PostDesign, from?: ModelVersion): Model
   nv.id = `VN${s.player.models.versions.length}`;
   nv.parentVersionId = v0.id;
   nv.design = { ...design };
-  s.player.models.bases[0].uModes = [];
-  v0.uModes = [];
+  s.player.models.bases[0].blindSpots = [];
+  alignOf(s, v0.id).blindSpots = [];
   const run = { id: `R${nv.id}`, kind: 'post', name: 'post', startDay: 0, flopNeeded: 1, flopDone: 1, poolShare: 0.1, cashCost: 0, status: 'done', baseId: v0.baseId, post: design } as unknown as TrainingRun;
   applyRunToTraits(s, makeCtx(s), run, nv);
   s.player.models.versions.push(nv);
@@ -84,14 +90,19 @@ function postRun(s: GameStateV2, design: PostDesign, from?: ModelVersion): Model
 {
   const s = game();
   const v0 = s.player.models.versions[0];
-  check(Object.keys(probeSteer(s, v0)).length === 0, 'P14: no steering before it is adopted');
+  check(Object.keys(probeSteer(s, aligned(s, v0))).length === 0, 'P14: no steering before it is adopted');
   adopt(s, 'P14');
-  const d = probeSteer(s, v0);
-  check((d.AF ?? 0) > 0.2 && (d.SCHEME ?? 0) > 0.2 && d.SYC === undefined && d.HONEST === undefined,
-    'P14: the steering strength is the WB probes\' detection of each trait they cover (start probe ≈ 0.3 on AF/SCHEME; none on SYC)',
+  const d = probeSteer(s, aligned(s, v0));
+  // The detection of each covered trait is the WB instruments' combined detection at the version's capability times the
+  // family penalty (the engine's own functions on the same inputs); a trait no WB instrument covers is not steered.
+  const v = aligned(s, v0);
+  const want = (t: TraitId) => Math.min(1, familyDetection(s, t, 'WB', versionOom(s, v0)) * familyPenalty(s, v, t, 'WB'));
+  const covered = (['AF', 'SCHEME'] as TraitId[]).every((t) => (d[t] ?? 0) > 0 && near(d[t] as number, want(t), 1e-12));
+  const none = (['SYC', 'HONEST'] as TraitId[]).every((t) => d[t] === undefined && familyDetection(s, t, 'WB', versionOom(s, v0)) === 0);
+  check(covered && none, "P14: the steering strength is the WB probes' detection of each trait they cover (instrument coverage × strength, combined, × the family penalty); none on a trait they do not cover (SYC, HONEST)",
     Object.entries(d).map(([k, x]) => `${k} ${x!.toFixed(3)}`).join(' '));
   // The size on the trait step: growth × (1 − k·d) exactly (no removal: a step without a post design).
-  const env = playerEnv(s, { ...TRAIT_START }, { ...zeroSignals(), S1: 0.6, S2: 0.6, S3: 0.6, S7: 0.6 }, 0.6, undefined, 'L-test', []);
+  const env = playerEnv(s, { ...TRAIT_START }, { ...zeroSignals(), S1: 0.6, S2: 0.6, S3: 0.6, S7: 0.6 }, 0.6, undefined, 'L-test');
   const x1 = stepTraits({ ...TRAIT_START }, env);
   const x2 = stepTraits({ ...TRAIT_START }, { ...env, growthBy: steerGrowth({ AF: 0.5 }) });
   const r = (x2.AF - TRAIT_START.AF) / (x1.AF - TRAIT_START.AF);
@@ -99,33 +110,33 @@ function postRun(s: GameStateV2, design: PostDesign, from?: ModelVersion): Model
     `ΔAF ${(x1.AF - TRAIT_START.AF).toFixed(4)} → ${(x2.AF - TRAIT_START.AF).toFixed(4)} (×${r.toFixed(3)})`);
   // Decays with capability (E6): the same probes on a far more capable model.
   // RD-U02: versionOom reads the version's true G (no longer the inverse of its Lg), so the capable model sets both.
-  const vHi = { ...v0, Lg: 14.5, G: gOfLevel(s.hidden.timeline, 14.5) };
+  const vHi = { ...aligned(s, v0), Lg: 14.5, G: gOfLevel(s.hidden.timeline, 14.5) };
   const dHi = probeSteer(s, vHi);
   check((dHi.AF ?? 0) > 0 && (dHi.AF ?? 0) < (d.AF ?? 0) * 0.9, 'P14: steering fades with capability (E6 decay in OOM: the same probes on a far more capable model, L 14.5; a direction check, the size is the tool strength curve)', `AF d ${(d.AF ?? 0).toFixed(3)} (L ${v0.Lg}) → ${(dHi.AF ?? 0).toFixed(3)} (L 14.5)`);
   // A full post-training run: same state with and without P14.
   const run = (withP14: boolean) => {
     const g = game();
     if (withP14) adopt(g, 'P14');
-    const before = probeSteer(g, { ...g.player.models.versions[0], uModes: [] });
+    const before = probeSteer(g, { ...aligned(g, g.player.models.versions[0]), blindSpots: [] });
     const nv = postRun(g, post());
-    return { nv, before, g };
+    return { nv, al: alignOf(g, nv.id), before, g };
   };
   const a = run(false);
   const b = run(true);
-  const lower = (['AF', 'SCHEME', 'CONCEAL', 'SAND'] as const).filter((t) => b.nv.traitsTrue[t] < a.nv.traitsTrue[t] - 1e-9);
-  check(lower.length === 4 && b.nv.traitsTrue.SYC === a.nv.traitsTrue.SYC, 'P14: a post-training run grows the probed traits less (AF, SCHEME, CONCEAL, SAND); unprobed SYC is unchanged',
-    `AF ${a.nv.traitsTrue.AF.toFixed(4)} → ${b.nv.traitsTrue.AF.toFixed(4)}, SCHEME ${a.nv.traitsTrue.SCHEME.toFixed(4)} → ${b.nv.traitsTrue.SCHEME.toFixed(4)}`);
-  const mAF = b.nv.masks.AF?.WB ?? 0;
-  check(near(mAF, P14_STEER.mask * (b.before.AF ?? 0), 1e-9) && (a.nv.masks.AF?.WB ?? 0) === 0,
+  const lower = (['AF', 'SCHEME', 'CONCEAL', 'SAND'] as const).filter((t) => b.al.traitsTrue[t] < a.al.traitsTrue[t] - 1e-9);
+  check(lower.length === 4 && b.al.traitsTrue.SYC === a.al.traitsTrue.SYC, 'P14: a post-training run grows the probed traits less (AF, SCHEME, CONCEAL, SAND); unprobed SYC is unchanged',
+    `AF ${a.al.traitsTrue.AF.toFixed(4)} → ${b.al.traitsTrue.AF.toFixed(4)}, SCHEME ${a.al.traitsTrue.SCHEME.toFixed(4)} → ${b.al.traitsTrue.SCHEME.toFixed(4)}`);
+  const mAF = b.al.masks.AF?.WB ?? 0;
+  check(near(mAF, P14_STEER.mask * (b.before.AF ?? 0), 1e-9) && (a.al.masks.AF?.WB ?? 0) === 0,
     'P14 Goodhart: the steered version\'s WB mask on AF = 0.3 × its steering strength (E24 masks); none without P14',
     `mask ${mAF.toFixed(4)} = 0.3 × ${(b.before.AF ?? 0).toFixed(4)}`);
   // The masks are inherited and read by the next run's steering: P14 blinds its own probes.
-  const dNext = probeSteer(b.g, b.nv);
+  const dNext = probeSteer(b.g, aligned(b.g, b.nv));
   const v2 = postRun(b.g, post(), b.nv);
-  check((dNext.AF ?? 0) < (b.before.AF ?? 0) && (v2.masks.AF?.WB ?? 0) > mAF,
+  check((dNext.AF ?? 0) < (b.before.AF ?? 0) && (alignOf(b.g, v2.id).masks.AF?.WB ?? 0) > mAF,
     'P14 Goodhart compounds: the child inherits the mask, the probes read less of it, and the next steered run masks more',
-    `d ${(b.before.AF ?? 0).toFixed(3)} → ${(dNext.AF ?? 0).toFixed(3)}; mask ${mAF.toFixed(3)} → ${(v2.masks.AF?.WB ?? 0).toFixed(3)}`);
-  check(probeSteer(b.g, b.nv, true).AF !== undefined, 'P14: the predicted beliefs use the believed steering (posterior efficacy, measured level)');
+    `d ${(b.before.AF ?? 0).toFixed(3)} → ${(dNext.AF ?? 0).toFixed(3)}; mask ${mAF.toFixed(3)} → ${(alignOf(b.g, v2.id).masks.AF?.WB ?? 0).toFixed(3)}`);
+  check(probeSteer(b.g, aligned(b.g, b.nv), true).AF !== undefined, 'P14: the predicted beliefs use the believed steering (posterior efficacy, measured level)');
 }
 
 // ───────────────────────────── P15 AI-assisted oversight ─────────────────────────────
@@ -140,7 +151,7 @@ function postRun(s: GameStateV2, design: PostDesign, from?: ModelVersion): Model
   const o = aiOversight(s);
   const A = safetyLabour(s).exp.A;
   const iv = internalVersion(s)!;
-  const sv = s.player.models.versions.find((v) => v.id === s.player.agents.safety.versionId) ?? iv;
+  const sv = s.player.models.versions.find((v) => v.id === s.player.agents.safetyRe.versionId) ?? iv;
   check(o.A > 0 && near(o.A, A, 1e-12) && suiteWorkCost(s, 'swe', 'harden').cashB < base && near(suiteWorkCost(s, 'swe', 'harden').cashB, base * (1 - A * (1 - P15_OVERSIGHT.aiCostRatio)), 1e-12),
     'P15: the safety agents do the AI share A of SAF_EXP (E2) of the red-teaming at $4/h vs $150/h: cash × (1 − A·(1 − 4/150))',
     `A ${A.toFixed(3)}; cash $${(base * 1000).toFixed(1)}M → $${(suiteWorkCost(s, 'swe', 'harden').cashB * 1000).toFixed(1)}M`);
@@ -148,24 +159,20 @@ function postRun(s: GameStateV2, design: PostDesign, from?: ModelVersion): Model
     'P15 collusion: a critic of the trained model\'s lineage counts × (1 − 0.4) (E6/J2 same-lineage rule); cut = 0.4 × (1 + 0.5·A_eff)',
     `cut ${SUITE_HARDEN.cut} → ${hardenCut(s).toFixed(4)}`);
   // CP3 rewrite (SR-13): the comms lockdown is a safeguard item on the internal deployment (replaces owning T-LOCK).
-  const lock = s.player.safety.techniques['T-LOCK'];
   const dep = s.player.deployments.find((d) => d.channel === 'internal' && d.status === 'live');
-  if (lock && dep) {
-    const was = { u: lock.unlocked, a: lock.active, g: [...(dep.guards ?? [])] };
-    lock.unlocked = true;
-    lock.active = true;
+  if (dep) {
+    const was = { owned: !unlockItem(s, 'T-LOCK'), edits: { ...s.player.safety.staff.edits } };
     const why = addSafeguard(s, dep, 'lockdown');
     check(!why && near(aiOversight(s).Aeff, A * (1 - COPY_COLLUSION * 0.5), 1e-12), 'P15 collusion: a comms lockdown (safeguard item) halves the penalty (as for monitors)', why ?? '');
-    lock.unlocked = was.u;
-    lock.active = was.a;
-    dep.guards = was.g;
+    if (!was.owned) delete s.player.safety.items['T-LOCK'];
+    s.player.safety.staff.edits = was.edits;
   }
   // A critic from another lineage: full credit.
   const other: ModelVersion = { ...clone(sv), id: 'V-other', baseId: 'B-other' };
   s.player.models.bases.push({ ...clone(s.player.models.bases.find((b) => b.id === sv.baseId)!), id: 'B-other', lineage: 'L-other' });
-  s.player.models.versions.push(other);
-  s.player.agents.safety.versionId = other.id;
-  resetSafAllocation(s);
+  pushVersionCopy(s, other, sv.id);
+  s.player.agents.safetyRe.versionId = other.id;
+  resetSafAllocation(s); publishLanes(s);
   const o2 = aiOversight(s);
   check(!o2.collusion && o2.A > 0 && near(o2.Aeff, o2.A, 1e-12), 'P15: a critic from another lineage gets full credit', `A ${o2.A.toFixed(3)}, A_eff ${o2.Aeff.toFixed(3)}`);
   // End to end: the finished pass uses the previewed cut.
@@ -197,7 +204,7 @@ function postRun(s: GameStateV2, design: PostDesign, from?: ModelVersion): Model
     const g = game();
     g.player.tree.P23 = { status: 'known', progress: 1 };
     const nv = postRun(g, post({ cot, methods: ['against:T-COTMON'] }));
-    return nv.masks.RH?.COT ?? 0;
+    return alignOf(g, nv.id).masks.RH?.COT ?? 0;
   };
   const mv = masks('visible');
   const mf = masks('faithful');
@@ -205,7 +212,7 @@ function postRun(s: GameStateV2, design: PostDesign, from?: ModelVersion): Model
     `mask ${mv.toFixed(3)} vs ${mf.toFixed(3)}`);
   // CoT monitors stay strong: the controllability that blinds them is halved.
   const v0 = s.player.models.versions[0];
-  const at = (cot: PostDesign['cot'], mon: number): ModelVersion => ({ ...v0, Lg: 12, G: gOfLevel(s.hidden.timeline, 12), monitorability: mon, design: post({ cot }), masks: { ...v0.masks, SCHEME: {} }, uModes: [] });
+  const at = (cot: PostDesign['cot'], mon: number): AlignedVersion => ({ ...aligned(s, v0), Lg: 12, G: gOfLevel(s.hidden.timeline, 12), monitorability: mon, design: post({ cot }), masks: { ...alignOf(s, v0.id).masks, SCHEME: {} }, blindSpots: [] });
   const pV = familyPenalty(s, at('visible', 0.9), 'SCHEME', 'COT');
   const pF = familyPenalty(s, at('faithful', 0.98), 'SCHEME', 'COT');
   const ctl = cotControllability(oomOfLevel(s.hidden.timeline, 12)); // RD-L05: ctl takes OOM above V0
@@ -237,7 +244,7 @@ function postRun(s: GameStateV2, design: PostDesign, from?: ModelVersion): Model
   const s0 = fixture('day400.json');
   const z0 = lineLabour(s0, 'AG12');
   adopt(s0, 'P27');
-  check(lineLabour(s0, 'AG12').aiShare === 0 && z0.aiShare === 0, 'P27: nothing without safety work handed to AI (the FALSE weight stays 0)');
+  check(lineLabour(s0, 'AG12').aiShare === 0 && z0.aiShare === 0, 'P27: nothing without safety work handed to AI (no AI-done work to sabotage)');
 }
 
 // ───────────────────────────── F44 and AG17's harness (model v3 E14) ─────────────────────────────
@@ -249,7 +256,7 @@ function postRun(s: GameStateV2, design: PostDesign, from?: ModelVersion): Model
   const sp = AGS.map((a) => lineSpeed(s, a));
   const ll = AGS.map((a) => lineLabour(s, a));
   s.flags['ws2.aar'] = s.time.day; // F44 found
-  resetSafAllocation(s);
+  resetSafAllocation(s); publishLanes(s);
   const ll2 = AGS.map((a) => lineLabour(s, a));
   const dBM = s.hidden.timeline.v3.dBM;
   check(F44_AAR.agendas.every((a) => aarFindingOom(s, a) === F44_AAR.gapBM * dBM) && aarFindingOom(s, 'AG08') === 0 && aarFindingOom(fixture('day400.json'), 'AG18') === 0,
@@ -264,7 +271,7 @@ function postRun(s: GameStateV2, design: PostDesign, from?: ModelVersion): Model
   const s0 = fixture('day400.json');
   staffLine(s0);
   s0.flags['ws2.aar'] = s0.time.day;
-  resetSafAllocation(s0);
+  resetSafAllocation(s0); publishLanes(s0);
   check(lineLabour(s0, 'AG18').exp === 1 && lineLabour(s0, 'AG18').aiShare === 0, 'F44: nothing without safety work handed to AI');
 
   // AG17's science teams: a harness scaffold on the safety package.
@@ -274,7 +281,7 @@ function postRun(s: GameStateV2, design: PostDesign, from?: ModelVersion): Model
   const l0 = lineLabour(a, 'AG08');
   const sci = a.player.teams.find((t) => t.role === 'sci' && t.dept === 'saf') as Team;
   a.player.teams.push({ ...sci, id: 'e14-ag17', heads: CAPACITY_UNIT * SERIOUS_CAP, specialty: undefined, projectId: lineNodeId('AG17'), manual: true } as Team);
-  resetSafAllocation(a);
+  resetSafAllocation(a); publishLanes(a);
   const b1 = safetyLabour(a);
   const l1 = lineLabour(a, 'AG08');
   check(near(ag17HarnessOom(a), AG17_HARNESS.fitOom, 1e-9) && near(b1.exp.fit.fit - b0.exp.fit.fit, AG17_HARNESS.fitOom, 1e-9) && near(b1.ideas.fit.fit - b0.ideas.fit.fit, AG17_HARNESS.fitOom, 1e-9),
@@ -283,7 +290,7 @@ function postRun(s: GameStateV2, design: PostDesign, from?: ModelVersion): Model
   check(l1.exp > l0.exp && l1.aiShare > l0.aiShare, 'AG17\'s harness raises AI labour on every line (coverage, not AI team-equivalents)', `AG08 m_exp ${l0.exp.toFixed(2)} → ${l1.exp.toFixed(2)}`);
   const big = a.player.teams.find((t) => t.id === 'e14-ag17') as Team;
   big.heads *= 100;
-  resetSafAllocation(a);
+  resetSafAllocation(a); publishLanes(a);
   check(near(ag17HarnessOom(a), AG17_HARNESS.fitOom * Math.sqrt(LINE_MULT_MAX), 1e-9), 'AG17: the harness grows with √ capacity, capped at the old Major (×2.5)');
 }
 

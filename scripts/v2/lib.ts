@@ -5,10 +5,16 @@ import { GOLDEN_TOL } from '../../src/data/v2/calibration';
 import { tick } from '../../src/engine/v2/core/loop';
 import { newGame } from '../../src/engine/v2/core/init';
 import { decimalYear } from '../../src/engine/v2/core/time';
-import { refPlay } from '../../src/engine/v2/bots/ref';
+import { REF_PLAY, refAct, refPlay } from '../../src/engine/v2/bots/ref';
 import { engine } from '../../src/engine/v2/index';
 import { refTotal } from '../../src/engine/v2/production/ces';
-import type { EngineSystem, GameStateV2, SetupV2, TickOptions } from '../../src/engine/v2/types';
+import { SAFETY_JOB_SHARES, SAFETY_USES } from '../../src/data/v2/agents';
+import type { ComputeSplit, EngineSystem, GameStateV2, ModelAlign, ModelVersion, SetupV2, TickOptions } from '../../src/engine/v2/types';
+
+/** Give the safety AI staff `total` of the compute, split between the two jobs as the game starts them (81 : 19). */
+export function setSafetyAgents(sp: ComputeSplit, total: number) {
+  for (const u of SAFETY_USES) sp[u] = total * SAFETY_JOB_SHARES[u];
+}
 
 export const HERE = dirname(fileURLToPath(import.meta.url));
 export const FIXTURE_DIR = join(HERE, 'fixtures');
@@ -80,6 +86,17 @@ export function refGame(setup: SetupV2): GameStateV2 {
   return s;
 }
 
+/** The same with RefBot's whole turn but its finance autopilot (the stub pays): the safety programme, restraint levels and
+ *  Trusted to AI as well as the model play (L14; the fixtures). */
+export function runRefBot(s: GameStateV2, day: number, opts: TickOptions = {}) {
+  const o: TickOptions = { ...opts, extraSystems: [refComputeStub, ...(opts.extraSystems ?? [])], skip: ['endings', ...(opts.skip ?? [])] };
+  while (s.time.day < day && !s.ending) {
+    refAct(s, engine, REF_PLAY, undefined, undefined, false);
+    tick(s, o);
+  }
+  return s;
+}
+
 /** Run RefBot's model policy (refPlay) with the reference-compute stub until `day` or until `stop(s)` is true. The
  *  endings system is skipped: T1 measures the capability timeline, not how the game would end. */
 export function runRef(s: GameStateV2, day: number, stop?: (s: GameStateV2) => boolean, opts: TickOptions = {}) {
@@ -114,4 +131,17 @@ export function finish(name: string) {
   if (SMOKE) console.log(`\n${name}: SMOKE mode (reduced seeds/horizons): ${smokeSkipped} calibration target(s) informational; run without --smoke for the binding checks`);
   console.log(failures ? `\n${name}: ${failures} failure(s)` : `\n${name}: all passed`);
   process.exit(failures ? 1 : 0);
+}
+
+/** A hypothetical model for a constructed case: run `f` with a version's alignment state partly replaced, then put it back. */
+export function withAlign<T>(s: GameStateV2, versionId: string, over: Partial<ModelAlign>, f: () => T): T {
+  const was = s.player.safety.models[versionId];
+  s.player.safety.models[versionId] = { ...was, ...over };
+  try { return f(); } finally { s.player.safety.models[versionId] = was; }
+}
+
+/** Add a test copy of version `fromId` to the lab: the version, and its alignment state copied from the original's. */
+export function pushVersionCopy(s: GameStateV2, v: ModelVersion, fromId: string): void {
+  s.player.models.versions.push(v);
+  s.player.safety.models[v.id] = structuredClone(s.player.safety.models[fromId]);
 }

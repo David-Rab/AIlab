@@ -56,7 +56,7 @@ Owner: the balance session. Its live list is [bal/RECAP-2026-11-27.md](bal/RECAP
 | World: the lead NPC lab shows a research agent (milestone 2) by mid-2026 in ~half the seeds on every timeline, so US stage 1 / concern / China's collective fire before Nov 2026. Cause: the per-draw coverage curve (covS, covTop; workfit.ts:85-91, :568) puts coverage near 0.5 at the start. Place the curve so start coverage = the AIFM's 2025 automation fraction | Stage 1 follow-up (world) | AI27-bal/.scratch/w1a/W1A.md |
 | World: the NPC lead lab reaches ASI ~10 y before the AIFM in long (slow-tail) draws (observer seed 2027: 2035.6 vs 2045.4) | Stage 1 follow-up (world) | NPC-FIX follow-up; refG/refS tails |
 | Re-measure Stage 1 after the market's shared agent tokens table (D19, K2: internal AI FTE per H100e ~19.5 → ~5) lands on master | Stage 1 follow-up | market session ai27-d8; design/market/DECISIONS.md D19 |
-| Default start: product upkeep (6.07 team-wk/wk) exceeds the engineers' build capacity (6.05) by ~day 60, so builds stop under the default order (found by fix-cp3, research.ts) | Check (balance/market) | AI27-l8 fix-cp3 report; departments/build.ts |
+| Default start: product upkeep (6.07 team-wk/wk) exceeds the engineers' build capacity (6.05) by ~day 60, so builds stop under the default order (found by fix-cp3, research.ts). The saf day-400 fixture too: upkeep 6.33 (monitors 2.0 of it) vs capacity 6.16, so every RL suite decays 3% a day-share and a finished suite build/hardening misses its preview (CP3: the UI D6 case adds engineer teams) | Check (balance/market) | AI27-l8 fix-cp3 report; departments/build.ts |
 | Per-timeline horizon law (built, unused) | Parked (raise only if M4 shows it blocks calibration) | bal/FIXC-TRANSLATION.md §6 |
 | Idea diminishing returns within a project (R2.4 option D) | Parked (raise only if M4 shows it blocks calibration) | BAL-TASKS.md; bal/STAGE1-DESIGN.md |
 | Registry housekeeping: 9 comment/code mismatches (§B), 12 duplicated constants (§C), closure-held effects (§D), target re-triage (§E), one-offs (§F); the B6 target discussion | Parked | bal/B5-QUESTIONS.md; bal/B6-PREP.md |
@@ -111,19 +111,42 @@ Spec [MARKET-V4.md](MARKET-V4.md) (the old [archive/MARKET.md](archive/MARKET.md
 
 ## Safety
 
-All of these go to one **dedicated safety session, started when the designer says** (designer 2026-11-23 and 2026-11-27). Sources: archive/RD-AUDIT/REVIEW-FIXES.md and the v3 tasks.
+The safety rework (2026-12-01 to 12-02) is built: the system as built is design/safety/AS-BUILT.md, the log design/safety/SAFETY-TASKS.md. Rows below say which task resolved each old item.
 
 | Item | Kind | Detail |
 |---|---|---|
-| `player.safety.disagreements` has two writers (system:research and system:safetyResearch both reach the disagreement note; recorded in the flow baseline 2026-12-01 when regenerated fixtures first exercised the safety-research path; it exists on master dabb199f too). Give the list one owner | Safety session | design/ARCHITECTURE.md (lab cross-writes); safety/disagreement.ts |
-| Over-confident beliefs | Safety session | archive/RD-AUDIT/REVIEW-FIXES.md |
-| S5 option (a): instruments get harder with capability (sourced) | Safety session | archive/RD-AUDIT/REVIEW-FIXES.md |
-| S4 re-judge; the S4 band 0.55–0.85 has no source | Safety session | archive/RD-AUDIT/REVIEW-FIXES.md; archive/PROGRESS.md |
-| Safety programmes stop after a finished project; teams idle for the rest of the game (day 900: 0 of 18 staffed) | Bug → safety session | archive/RD-AUDIT/REVIEW-FIXES.md |
-| Monitor stop rate vs SR-12 (a93a01ec may have fixed it) | Safety session | archive/RD-AUDIT/REVIEW-FIXES.md |
-| Sandbagged discoveries should read "nothing found" (SABREAD) | Safety session | archive/V3-TASKS.md |
-| F6 persistence of SCHEME through a standard safety run stays below the sourced 0.8 (64-66% vs 80-100%); closing it means a HEAL_K or detection weight below the sourced ratio, a design bet | Safety session (KNOWN in safetyrates F6) | scripts/v2/safetyrates.ts |
-| Safety line pacing: the first result at reference inputs comes at ≈ T₁/2, not the documented T₁ (`stepTest` adds the science and experiment rates); which one is right | Bug or spec fix → safety session (KNOWN in safetyresearch E1) | bal/SAFETY-UNIFY.md:37; test-audit/G2-report.md |
+| `player.safety.disagreements` has two writers (system:research and system:safetyResearch). Both systems are now folded into one safety system (H11); confirm the list has one owner in the flow baseline at the next regeneration | Check (probably done by H11) | design/safety/SAFETY-TASKS.md (H11); safety/disagreement.ts |
+| ~~Over-confident beliefs~~ done by the belief rule (H9, H9b; choice B4) | Done | design/safety/SAFETY-TASKS.md |
+| ~~S5 option (a): instruments get harder with capability~~ dropped (CHOICES B5: no source, not added) | Dropped | design/safety/CHOICES.md |
+| S4 re-judge; the S4 band 0.55-0.85 has no source | Safety calibration (below) | archive/RD-AUDIT/REVIEW-FIXES.md; archive/PROGRESS.md |
+| ~~Monitor stop rate vs SR-12~~ replaced by the one stop function (H4) and the watcher rule (L2); its calibration is in the list below | Done | design/safety/SAFETY-TASKS.md |
+| ~~Sandbagged discoveries should read "nothing found" (SABREAD)~~ done by the safety rework R6 | Done | design/safety/SAFETY-TASKS.md |
+| F6 persistence of SCHEME through a standard safety run: healing now reads the owned Safety training item's per-world truth (R5b); seed-1 probe 0.78 to 0.68, still below the sourced ~0.8. Closing it is a design bet | Safety calibration (below) | scripts/v2/safetyrates.ts; design/safety/FOR-DESIGNER.md |
+| ~~Safety line pacing T1 vs T1/2~~ resolved by the safety rework R3 (T1 = one clean pass; designer A1 2026-12-01) | Done | design/safety/SAFETY-TASKS.md |
+
+### Safety calibration (with the designer)
+
+From design/safety/FOR-DESIGNER.md "For the calibration session"; tools: design/safety/STANDIN.md (safety alone, open loop).
+
+| Item | Kind | Detail |
+|---|---|---|
+| Framework (L5): a triggered misalignment or AI-R&D rule puts AI staff at Strict (about 7% slowdown) and training waits for a concluded deep look (C5); training pauses will appear | Safety calibration | FOR-DESIGNER |
+| Restrain costs: a product at Standard pays x0.91 capability for misuse classifiers; Locked down cuts 75% of usage. Check against the source | Safety calibration | FOR-DESIGNER (restrain.png) |
+| ~~Monitor upkeep leaves the breakaway start short of engineers~~ fixed in L14 (upkeep scales with the monitor's spend) | Done | design/safety/SAFETY-TASKS.md |
+| Residual leak: an instrument's `built.oom` is set from the true capability at validation and feeds the believed reliability of unmeasured models (small) | Bug (safety, small) | design/safety/SAFETY-TASKS.md (cleanup B) |
+| Safety research pace (A1) and the version law (r = 0.25, first-version mean 0.15 logit: two design values) | Safety calibration | FOR-DESIGNER; R4 |
+| Beliefs (H9): ranges at day 400; RefBot's monitor coverage and what live monitoring tells you | Safety calibration | FOR-DESIGNER |
+| Sabotage (R6): rates and visibility changed; give-ups no longer lower believed programme odds | Safety calibration | FOR-DESIGNER |
+| Hidden world (DL3): one link factor replaces six latents; E19 successor/AF chain 5-15% weaker in hard worlds; rival misalignment at ASI 0.31 / 0.45 / 0.53 / 0.57 (easy to hard) | Safety calibration | FOR-DESIGNER |
+| Escapes (H6, B2): a caught escape is stopped; hidden copies surface only through traffic; the rogue ending's frequency moves | Safety calibration | FOR-DESIGNER |
+| Readings (H8): release evaluations read once, internals at release, monitor noise follows the square root of coverage, the hidden audit and research readings are gone | Safety calibration | FOR-DESIGNER |
+| Internal stop rates fell (the half-coverage floor was removed, H4); check against the sources | Safety calibration | FOR-DESIGNER |
+| Day-900 RefBot fixture: believed sight limit "none" (only weak start instruments); is RefBot under-researching or are the start instruments too weak | Safety calibration | FOR-DESIGNER; SAFETY-TASKS CP1 |
+| Player misalignment slightly lower (about 7 failure modes per line removed, DL1); win bands per alignment level need re-measuring | Safety calibration | FOR-DESIGNER |
+| Nearly every incident opens a deep look (believed rates are tiny); revisit the surprise threshold if incidents become common | Safety calibration | SAFETY-TASKS L6 |
+| Side-find odds (discovery 0.15 / 0.05, internals spill 0.1) and METHOD_MAX 2 are design values with no source | Safety calibration | SAFETY-TASKS R9, R5b |
+| End screen: check the "Planted vs real" range (100% on the day-900 game: grid saturating at 1.0?) and the methods-at-scale prior | Safety calibration | SAFETY-TASKS DL8 |
+| CPU: the watcher rule costs about 5-7% of tick time; fixture regeneration takes ~1m47s; stand-in recording is stale after any change to the game before safety | Later (speed) | SAFETY-TASKS L2, L14; STANDIN.md |
 
 ## UI
 
@@ -131,12 +154,12 @@ From the R&D UI phase follow-ups (archive/RD-AUDIT/UI-BUILD.md) unless noted.
 
 | Item | Kind | Detail |
 |---|---|---|
+| ~~SAFETY's model picker could start on a model that runs nowhere~~ fixed at CP3: running models first, then by risk (spec: 'your riskiest running model') | Done | design/safety/SAFETY-TASKS.md CP3 |
 | Evals tab still shows raw levels (OQ-6) | Check | UI-BUILD |
-| Two registry limits have no readout where they bind: `research.rePerProject` (Research › Projects), `response.hardenFloor` (Safety › Cases, "diminishing fixes"; hardenLevel unused) | Bug (KNOWN in uitest R10) | UI-BUILD; test-audit/G7-report.md |
+| Two registry limits have no readout where they bind: `research.rePerProject` (Research › Projects), `response.hardenFloor` (Safety › Cases: the readout now exists (L8) but the UI test's incidents carry no automatic fix, so it never renders there; give the test an incident with `fix.family`) | Bug (KNOWN in uitest R10) | UI-BUILD; test-audit/G7-report.md |
 | Retire version preview says ok for a version in a live lineup; the act then refuses it | Bug (small; KNOWN in uitest F6c) | test-audit/G7-report.md |
-| Action title over 4 words: `research.safReAlloc` "Safety research engineers by need" | Bug (KNOWN in lint-structure) | test-audit/G6-report.md |
 | Lab › People: each action click takes ≈ 1.2 s in the app (13 clicks ≈ 16 s of uitest) | Check (performance) | test-audit/G7-report.md |
-| SAFETY › Safeguards as the one home for monitors, safeguard level, KYC | Check | UI-BUILD |
+| ~~SAFETY › Safeguards as the one home for monitors, safeguard level, KYC~~ done by L12 (Restrain tab, KYC on PRODUCTS) | Done | design/safety/SAFETY-TASKS.md |
 | Race (now on Powers) "YOU · Atlas-2.10": which model the lead is measured on (the NPC merge rebuilt lead measurement) | Check | UI-BUILD |
 | Race full fix: one continuous-clock lead measure for every lab (lagDays on the stepped line is not additive: US lead over China ≠ sum of the lanes), stored report errors (removes the leadDays leak of China's true lag), a stored player-estimate history so the Powers China spark returns, explicit truth twin for tension/talks/end screen, one rule for theft odds (estimate vs truth), re-base the attention lag | Later | archive/uifix/RACE-DIAG.md |
 | Overview is the Hub only since the race moved to Powers (2026-11-29): anything else belongs there? | Decide | archive/uifix/TASKS.md |

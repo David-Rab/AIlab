@@ -8,9 +8,8 @@ import { PLAYER_MODEL_FAMILY } from '../../../data/v2/names';
 import { DISTILL_TPP, REFERENCE_BASE, REFERENCE_POST, RL_BUDGET } from '../../../data/v2/runDesign';
 import { B0_DAY, B0_START_DAY, SHARE_REF, V0_DAY } from '../../../data/v2/calibration';
 import { kindOf, positionOf, startLagG } from '../../../data/v2/starts';
-import { TECHNIQUE_BY_ID } from '../../../data/v2/techniques';
-import { TRAIT_IDS, TRAIT_START } from '../../../data/v2/traits';
-import { Rng, clamp } from '../../rng';
+import { TRAIT_START } from '../../../data/v2/traits';
+import { Rng } from '../../rng';
 import { initialChina } from '../npc/china';
 import { FIN } from '../actors/rivals';
 import { initialNpcLab, castOf, postureOfKind } from '../npc/lab';
@@ -27,11 +26,13 @@ import { startStory } from '../finance/story';
 import { recordThesisHist } from '../finance/promises';
 import { startDivision } from '../finance/parent';
 import { applyFit, benchScore } from '../models/benchmarks';
-import { domainsOf, gOfBuild, gV0, levelOfG, medianExpertLevel, startLab, startStateOf, updateMilestones } from '../models/capability';
+import { domainsOf, gOfBuild, startLab, updateMilestones } from '../models/capability';
+import { gV0, levelOfG, medianExpertLevel, startStateOf } from './capScale';
 import { initialStacks, ownKnowhowOf } from '../models/stacks';
 import { fillRecipe } from '../models/runs';
-import { distillGap, flopOfDesign, rlFamiliesAvailable, rlWeights, fptOfDesign } from '../models/effective';
-import { distilledBeliefs, distilledStart } from '../safety/traits';
+import { distillGap, flopOfDesign, rlFamiliesAvailable, fptOfDesign } from '../models/effective';
+import { rlWeights } from './traitInputs';
+import { distilledAlignment, startAlignment } from '../safety/traits';
 import { lineupSizes } from '../worldfx/serving';
 import { LINEUP } from '../../../data/v2/serving';
 import { PLAYER_ID } from '../models/labs';
@@ -40,15 +41,21 @@ import { initialBuild } from '../departments/build';
 import { initialAgents } from '../departments/agents';
 import { computeProduction } from '../production/production';
 import { startPortfolio, startStockCtx, stockOf } from '../production/data';
-import { startSuites } from '../models/suites';
+import { startSuites } from './traitInputs';
+import { emptyStaffLanes, publishLanes } from '../departments/staffLanes';
 import { initialSafetyDept } from '../safety/agendas';
+import { newProductRestraint } from './restraint';
+import { lossThreshold } from '../safety/control';
 import { frameworkHighL } from '../../../data/v2/framework';
 import { initialSecurity } from '../security/security';
-import { drawLineageUModes, sampleHidden } from '../world/hidden';
+import { sampleHidden } from '../world/hidden';
+import { startBlindSpots } from '../safety/blindSpots';
+import { pickWatchers } from '../safety/watchers';
+import { writeRestraintOut } from '../safety/restraintOut';
 import { initSectorStart, initialWorld } from '../worldfx/sectors';
 import { initChatShare } from '../worldfx/mix';
 import type {
-  Deployment, DomainId, EvalRecord, GameStateV2, LabourState, ModelVersion, PlayerLab, SetupV2, TimelineWorld, ToolFamily, TraitBelief, TraitId, TrainingRun, VersionBuild, Star,
+  Deployment, DomainId, EvalRecord, GameStateV2, LabourState, ModelVersion, PlayerLab, SetupV2, TimelineWorld, TrainingRun, VersionBuild, Star,
 } from '../types';
 import { emptySeries, sampleSeries } from './record';
 import { seedStreams, stream } from './rng';
@@ -158,24 +165,18 @@ function buildPlayer(rng: Rng, s: Pick<GameStateV2, 'setup' | 'hidden'>, startDa
   const Lg = levelOfG(w, G0);
   const domains = domainsOf(w, G0, build);
   const lineage = 'L-player-1';
-  const uModes = drawLineageUModes(rng, hidden, false);
-  const beliefs = {} as Record<TraitId, TraitBelief>;
-  const masks = {} as Record<TraitId, Partial<Record<ToolFamily, number>>>;
-  for (const t of TRAIT_IDS) {
-    const est = clamp(TRAIT_START[t] + rng.normal(0, 0.08), 0, 1);
-    beliefs[t] = { est, sd: 0.2, clarity: 1 - 0.2 / 0.35, lastObsDay: -20, evidence: [{ day: -20, source: 'start', reading: Math.round(est * 1000) / 1000, noise: 0.2 }] };
-    masks[t] = {};
-  }
+  const blindSpots = startBlindSpots(setup.seed);
+  const align0 = startAlignment(rng, blindSpots);
   const V0: ModelVersion = {
     id: 'V0', name: def.imported ? 'Open-weight import' : `${PLAYER_MODEL_FAMILY}-1.0`, baseId: 'B0', day: -20, variant: def.imported ? 'imported' : 'full', design: { ...REFERENCE_POST },
-    G: G0, Lg, domains, traitsTrue: { ...TRAIT_START }, masks, uModes, monitorability: 0.9, fpt: sm.fpt,
-    evals: startEvals(domains, -20), beliefs, status: 'deployed', flags: {}, build, appeal: 1,
+    G: G0, Lg, domains, monitorability: 0.9, fpt: sm.fpt,
+    evals: startEvals(domains, -20), status: 'deployed', flags: {}, build, appeal: 1,
   };
   applyFit(hidden.timeline, V0, () => 0, false); // RD-M01: the start scores are the original editions, survive not 'hard'
   // RD-P01b (DD-01): the start lineup is real models. V0's distilled students at the lineup sizes (data/v2/serving.ts
   // LINEUP: 1/2.8, 1/5.7, 1/80 of its active parameters), each as a finished Distill a mini run makes it: the teacher's
   // build less the distillation gap at full teacher-output tokens (DISTILL_TPP × N_S), FLOP per token ∝ its size, the
-  // teacher's distilled-start traits, masks, U-modes and distilled beliefs (safety/traits.ts, E19, without the run's
+  // teacher's distilled-start traits, masks, blind spots and distilled beliefs (safety/traits.ts, E19, without the run's
   // step: no run happened in the game). Known since before the start, measured like V0.
   const nT = REFERENCE_BASE.params;
   const minis: ModelVersion[] = lineupSizes(nT).map((r, i) => {
@@ -185,12 +186,10 @@ function buildPlayer(rng: Rng, s: Pick<GameStateV2, 'setup' | 'hidden'>, startDa
     const G = gOfBuild(b);
     const L = levelOfG(w, G);
     const ds = domainsOf(w, G, b);
-    const mk = {} as Record<TraitId, Partial<Record<ToolFamily, number>>>;
-    for (const t of TRAIT_IDS) mk[t] = { ...masks[t] };
     return {
       id: `V0-${i + 1}`, name: `${V0.name}-${START_MINI_NAMES[i] ?? `mini${i + 1}`}`, baseId: 'B0', parentVersionId: 'V0', day: -20, variant: 'mini', design: { ...REFERENCE_POST },
-      G, Lg: L, domains: ds, traitsTrue: distilledStart(V0.traitsTrue), masks: mk, uModes: [...uModes], monitorability: V0.monitorability, fpt: sm.fpt * r,
-      params: nS, evals: startEvals(ds, -20), beliefs: distilledBeliefs(beliefs), status: 'deployed', flags: {}, build: b, appeal: 1,
+      G, Lg: L, domains: ds, monitorability: V0.monitorability, fpt: sm.fpt * r,
+      params: nS, evals: startEvals(ds, -20), status: 'deployed', flags: {}, build: b, appeal: 1,
     };
   });
   for (const m of minis) applyFit(hidden.timeline, m, () => 0, false); // RD-M01: measured like V0, from its start scores
@@ -200,7 +199,7 @@ function buildPlayer(rng: Rng, s: Pick<GameStateV2, 'setup' | 'hidden'>, startDa
   const dep = (id: string, channel: Deployment['channel'], servingShare: number, kyc: Deployment['kyc']): Deployment => ({
     id, kind: channel === 'internal' ? 'internal' : 'product', versionId: 'V0', channel, startDay: -20, stance: 'profit', servingShare,
     ...(channel === 'internal' || channel === 'open' || !minis.length ? {} : { lineup: minis.filter((x) => channel !== 'consumer' || (x.params ?? 0) >= chatFloor).map((x) => x.id) }),
-    safeguards: channel === 'internal' ? 'standard' : 'classifiers', guards: channel === 'internal' ? [{ kind: 'review', since: -20 }] : [], certs: [], features: [],
+    ...(channel === 'internal' || channel === 'open' ? {} : { restraint: newProductRestraint() }), certs: [], features: [],
     usagePolicy: { noDropInReplacement: false, noSurveillance: false, noAutonomousWeapons: false, minorsProtections: channel === 'consumer' },
     kyc, status: 'live',
   });
@@ -211,12 +210,10 @@ function buildPlayer(rng: Rng, s: Pick<GameStateV2, 'setup' | 'hidden'>, startDa
         ...def.products.map((x, i) => ({ ...dep(`D${i + 1}`, x.channel, x.servingShare, x.channel === 'api' ? 1 : 0), features: [...(x.features ?? [])] })),
         dep(`D${def.products.length + 1}`, 'internal', 0, 0),
       ];
-  const safety = initialSafetyDept(frameworkHighL(medianExpertLevel(hidden.timeline))); // CAL2-S decision 11
-  // Known safety ideas come with their tools (research/18 §5: probes, SAEs).
-  for (const id of def.known) {
-    const t = leader ? undefined : safety.techniques[id];
-    if (t && !t.unlocked) Object.assign(t, { unlocked: true, active: TECHNIQUE_BY_ID[id]?.role !== 'fix' });
-  }
+  // Known safety ideas come with their tools (research/18 §5: probes, SAEs): known instruments are owned items.
+  const known = leader ? [] : def.known;
+  const safety = initialSafetyDept(frameworkHighL(medianExpertLevel(hidden.timeline)), { [V0.id]: align0, ...Object.fromEntries(minis.map((m) => [m.id, distilledAlignment(align0, V0.id)])) }, setup.seed, known, setup.alignment); // CAL2-S decision 11
+  safety.endCheck.theta = lossThreshold({ hidden }); // the end check reads the world's tolerance from day 0
   const compute = leader ? undefined : startCompute(def, kind, startDate);
   return {
     id: 'player', name: setup.companyName, kind: 'player', status: 'active',
@@ -228,13 +225,16 @@ function buildPlayer(rng: Rng, s: Pick<GameStateV2, 'setup' | 'hidden'>, startDa
         id: 'B0', name: def.imported ? 'Open-weight base (imported)' : `${PLAYER_MODEL_FAMILY}-1`, day: B0_DAY, startDay: B0_START_DAY, flop: sm.flop,
         params: REFERENCE_BASE.params, tokens: sm.tokens, gPre: sm.gPre, ePre: sm.ePre, epochs: sm.epochs,
         design: { ...REFERENCE_BASE, curation: { ...REFERENCE_BASE.curation } }, sD: {}, fpt: sm.fpt, monitorability: 1, signals: {},
-        lineage, traitsTrue: { ...TRAIT_START }, uModes: [...uModes],
+        lineage, traitsTrue: { ...TRAIT_START }, blindSpots: [...blindSpots],
       }],
       versions: [V0, ...minis],
       // A post-training run in flight on B0 (the spinout starts with none: its base is a download).
       runs: def.imported ? [] : [startRun(w, k, sm.flop, Lg, domains)],
       nextName: 1,
       evals: [],
+      finishedRuns: [],
+      // The start versions' suites (day -20) are in the log, so safety reads them like any other suite.
+      finishedEvals: [V0, ...minis].map((v, i) => ({ id: i + 1, day: -20, versionId: v.id, depth: 'full' as const, by: 'self' as const })),
       evalSpent: { suites: 0, reTW: 0, engTW: 0, h100eDays: 0 },
     },
     deployments,
@@ -248,6 +248,7 @@ function buildPlayer(rng: Rng, s: Pick<GameStateV2, 'setup' | 'hidden'>, startDa
     orders: compute ? [] : initialOrders(),
     cloud: compute ? compute.cloud : initialCloud(startDate),
     safety,
+    staffLanes: emptyStaffLanes(),
     teams: roster.teams,
     hiring: roster.hiring,
     pay: { ...W0 }, // LABOUR-ROUND §4.1: the lab starts paying the market wage
@@ -353,7 +354,7 @@ export function newGame(setupIn: SetupV2): GameStateV2 {
     capital: initialCapital(rSector),
     world: initialWorld(labIds),
     labour: initialLabour({ rng: rngState, hidden }, player),
-    knowledge: { publishedFindings: [], revealedUModes: [], openWeightsG: openGs.length ? Math.max(...openGs) : g0 - 1.2 /* was 1 progress-year */ },
+    knowledge: { publishedResults: [], openWeightsG: openGs.length ? Math.max(...openGs) : g0 - 1.2 /* was 1 progress-year */ },
     events: { pending: [], fired: {}, director: { tension: 0, lastCrisisDay: -999, quietUntil: 0, concurrentCrises: 0 }, requests: [] },
     rivalIncidents: [],
     endingProgress: { retired: false, overtakenDays: {} },
@@ -374,6 +375,8 @@ export function newGame(setupIn: SetupV2): GameStateV2 {
   // step would be a shortfall no lab chose.
   for (const r of s.rivals) placeLabOrder(s, r.core.id, r.core.computeOnline * RIVAL_GROWTH_Q, 1, 1.2);
   startMarket(s); // L12: the labour market's start reference E0, U0 per kind (departments/market.ts)
+  pickWatchers(s); // SPEC-LEVERS §3.3: day 0's watchers by the watcher rule (safety's daily step picks them from then on)
+  writeRestraintOut(s); // L3: day 0's restraint outputs (safety's daily step writes them from then on)
   // Readout: the player only (NPC labs have no production readout; leaving the key out keeps the state plain JSON).
   s.player.prodCache = computeProduction(s, PLAYER_ID);
   // RD-B02: the start run's launch snapshot (its RL recipe is its launch day's; suites, domain effects, P07 and the
@@ -389,6 +392,7 @@ export function newGame(setupIn: SetupV2): GameStateV2 {
   // team its why before the first tick (initialResearch sets the lines and teams wanted, not the teams).
   assignCapNow(s);
   assignSafTeams(s);
+  publishLanes(s); // the AI staff lanes of day 0 (departments publish them daily from the first tick)
   sampleSeries(s);
   return s;
 }

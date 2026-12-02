@@ -12,7 +12,8 @@
 // The player's moonshot adds S_player = M_sci(internal)·computeShare·10 [D] and opens the gate to the internal model.
 import { TECH_BY_ID, WORLD_TECHS, type WorldTechDef } from '../../../data/v2/techs';
 import { internalVersion } from '../models/labs';
-import { domainRefShift, domainScaleGs, gOfLevel, gOfV2Level, levelOfG, oomPerLevel, v2LevelGate } from '../models/capability';
+import { domainScaleGs, gOfV2Level, oomPerLevel, v2LevelGate } from '../models/capability';
+import { domainRefShift, gOfLevel, levelOfG } from '../core/capScale';
 import type { DomainId, GameStateV2, SystemCtx, TimelineWorld } from '../types';
 import { worldMix, type WorldMix } from './mix';
 import { sigmoid, techRamp } from './util';
@@ -61,7 +62,7 @@ export function playerScience(s: GameStateV2, techId: string): number {
 export function techBlocker(s: GameStateV2, t: WorldTechDef, g: Record<DomainId, number>): string | undefined {
   for (const p of t.prereqs) if (s.world.techs[p]?.discoveredDay === undefined) return `needs ${TECH_BY_ID[p]?.name ?? p}`;
   if (t.needs === 'sez' && !s.world.robots.sezOpen) return 'needs Special Economic Zones'; // opened by the US SEZ law (world/usgov.ts)
-  if (t.needs === 'findings' && s.knowledge.publishedFindings.length < 3) return 'needs 3 published safety findings';
+  if (t.needs === 'findings' && s.knowledge.publishedResults.length < 3) return 'needs 3 published safety results';
   const w = s.hidden.timeline;
   for (const [d, min] of GATES[t.id]) if (g[d] < gOfV2Level(w, d, min)) return `${d} ${fmtGate(levelOfG(w, gOfV2Level(w, d, min)))}`;
   return undefined;

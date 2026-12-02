@@ -3,9 +3,10 @@
 import { defaultSetupV2, newGame } from '../../src/engine/v2/core/init';
 import { makeCtx } from '../../src/engine/v2/core/loop';
 import { runEvalSuite } from '../../src/engine/v2/models/benchmarks';
-import { measuredDomain } from '../../src/engine/v2/actors/commitments';
+import { measuredDomain } from '../../src/engine/v2/core/capScale';
 import type { GameStateV2, ModelVersion } from '../../src/engine/v2/types';
 import { check, finish } from './lib';
+import { alignOf } from '../../src/engine/v2/safety/align';
 
 const game = (seed: number) => newGame(defaultSetupV2({ seed, world: 'tl-central', alignment: 'medium', tutorial: false }));
 /** Mean measured level (general, RSCH) of V0 with SAND = `sand` over `n` suites of `depth` on fresh worlds. */
@@ -14,7 +15,7 @@ function read(sand: number, depth: 'basic' | 'full' | 'deep', n = 12) {
   for (let i = 0; i < n; i++) {
     const s: GameStateV2 = game(100 + i);
     const v = s.player.models.versions[0] as ModelVersion;
-    v.traitsTrue.SAND = sand;
+    alignOf(s, v.id).traitsTrue.SAND = sand;
     v.evals.bench = {}; // RF-R2: readings pool over suites; read this suite alone (the start scores were taken at SAND 0)
     runEvalSuite(s, makeCtx(s), v.id, 'self', depth);
     L += v.evals.measuredL! / n;

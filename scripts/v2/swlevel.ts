@@ -35,7 +35,8 @@
 // (0 on day 0 for a leader: the forecast's 2025.445 level is the lab's current recipe)
 // (stacks.ts:55 ePreAt incl. the diffused lift; stacks.ts:134 refRlGain = the reference post-training run: standard budget, broad families; its RL
 // gain at today's RL recipe on that base.) It is not a version's G: a version's RL budget, weights and stream differ (SWrl above).
-import { anchorOffset, gV0 } from '../../src/engine/v2/models/capability';
+import { anchorOffset } from '../../src/engine/v2/models/capability';
+import { gV0 } from '../../src/engine/v2/core/capScale';
 import { E_START } from '../../src/data/v2/runDesign';
 import { bestPlayerVersion } from '../../src/engine/v2/models/labs';
 import { ePreAt, latestBaseFlop, refRlGain, rlCeilNow, rlMidNow } from '../../src/engine/v2/models/stacks';

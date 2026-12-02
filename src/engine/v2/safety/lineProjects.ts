@@ -1,73 +1,63 @@
-// Safety projects on the shared project stepper (RD-R02b, design/archive/RD-AUDIT/SAFETY-REDESIGN.md §3.1). Owner: WS2.
-//
-// A safety project asks one question: does this node's technique / finding work? It runs as RD-R05's unlock projects do:
-// one test (SafProjectState: work / workNeed = the agenda's T₁ months at reference inputs) that the science teams and the
-// experiment CES work through together (models/research.ts stepProject, dept 'saf'), at
-//   science      (m_ideas × capacity ÷ SERIOUS_CAP)^λ × speed ÷ 30 per day (models/research.ts sciWorkRate, the capability
-//                projects' science rate: taste does not speed the work, it would set quality, and a safety test has no
-//                candidates to grade), and
-//   experiments  X(c, ℓ) × speed ÷ (30 X_ref) per day, in the capability units (RD-R02a): c = the project's experiment FLOP per
-//                day ÷ (its agenda's computeNeed × C_UNIT_FLOP_PER_DAY), ℓ = (k_line × effective engineers ÷ RE_LABOUR_UNIT)^λ (L6: the engineers are the pool, m_exp is in it; k_line = the line's m over the slot's), X_ref =
-//                X(1, SAF_RE_ASK^λ);
-// speed = the research modifiers every project has (departments/workfit.ts researchMods). Then the hidden works draw
-// against the agenda's true efficacy decides: works → the node's own technique or finding (findings.ts nodeTestResult;
-// SAFSAB can rig it into a FALSE result); doesn't → a dead end for this attempt (the posterior moves toward failure, the
-// project retries at the posterior odds). A line's follow-up is its open study: its result is an event (fireFinding:
-// discoveries, negatives, spillovers, tools no node owns). No candidates, no beliefs.
+// Safety projects' inputs and the safety needs list (RD-R02b; SPEC-RESEARCH §2.3, §2.5). Owner: WS2. Since R3 the projects
+// run the research lifecycle in models/research.ts (candidates, small test, frontier test, the finished-results log);
+// this file gathers each project's inputs on the safety side (safProjectInputs: the science teams' capacity and taste, the
+// safety AI labour multipliers, the engineers and compute the needs list gives the project) and prices the readouts (ETA,
+// cycle) with research's pure rate functions (safetyRates, safetyEta).
 //
 // Research engineers (RD-A04, SR-21): one needs list in the player's order (research.safRe, set in LAB; models/research.ts
-// allocate, the capability engineers' allocator): human review, open cases, validation jobs, eval suites,
+// allocate, the capability engineers' allocator): human review, spot-checks, deep looks, validation jobs, eval suites,
 // foothold removals, line experiments (L6: a pool, the people it gets × the slot's m; each project's base need in priority
 // order is SAF_RE_ASK labour units × its science staffing, the surplus spread evenly over the projects); the rest is idle. safetySpend sums the filled needs' staff and compute cost.
-// Compute: the safety line after cases and eval suites (in the list's order) goes to validation and the projects in experiments by need (RD-R02a, the capability
+// Compute: the safety line after deep looks and eval suites (in the list's order) goes to validation and the projects in experiments by need (RD-R02a, the capability
 // rule of RD-B08 expShares): each project's need is its ask × its agenda's computeNeed; a project with engineers takes
 // its full share, one with none leaves its share unused (idle). AI labour enters as the effective-labour multipliers m_ideas and m_exp from
 // the SAF_IDEAS / SAF_EXP work types (lineLabour, model v3 E2). Taste (safSciOn: the capabilities' human/AI mixture,
 // models/research.ts sciTasteOf, on the safety model's SAF_IDEAS fit) is a readout here; no safety rate reads it.
-import { HUMAN_REVIEW } from '../../../data/v2/danger';
-import { AGENDA_BY_ID, LINE_MULT_MAX, SAF_RE_ASK, SERIOUS_CAP } from '../../../data/v2/agendas';
-import { C_UNIT_FLOP_PER_DAY, RE_LABOUR_UNIT, RE_UNIT_HEADS } from '../../../data/v2/workTypes';
+import { DEEP_LOOK } from '../../../data/v2/agendas';
+import { AGENDA_BY_ID, SAF_RE_ASK, SAF_STAGES } from '../../../data/v2/agendas';
+import { RE_UNIT_HEADS } from '../../../data/v2/workTypes';
 import { PHI_FLOP_PER_H100E_DAY } from '../../../data/v2/calibration';
 import { DEFAULT_SAF_RE_ALLOC, SAF_RE_NEEDS } from '../../../data/v2/research';
 import { evalH100eAsk, evalM, evalReDemand } from '../models/evals';
 import { removalFte } from './footholds';
-import { allocate, expLabour, sciTasteOf, sciWorkRate } from '../models/research';
+import { HEADS_PER_LABOUR_UNIT, allocate, isSafetyProject, safetyEta, safetyRates, sciTasteOf, type SafProjectInputs, type SafRates } from '../models/research';
 import { jobComputeNeed, jobStaffing, liveJobs, validationDemand } from './validation';
 import { PROJECT_BY_ID, isLineNode, type TreeNodeDef } from '../../../data/v2/tree';
 import { aiIdeasShare, handedLabour, measuredLabour, researchMods, resetSafetyLabour, safetyLabour, sdAIOf, shiftFit, tasteLimitOf, type LabourOf } from '../departments/workfit';
 import { believedProd } from '../production/believed';
-import { Xces } from '../production/ces';
 import { trainNow } from '../models/stacks';
-import type { AgendaId, GameStateV2, SafReNeed, SafProjectState, TreeNodeState } from '../types';
+import type { AgendaId, DeepLook, GameStateV2, SafReNeed } from '../types';
 import type { SciTaste } from '../models/research';
-import { aiShareOf } from './agents';
-import { spotCheckFte } from './workPackage';
-import { safetySandbag } from './covert';
-import { investigationFte, safeguardFte, safetyReHeads } from './investigations';
+import { labReviewOn, reviewStaff } from '../core/safeguards';
+import { aiRdShare } from './acts';
 import { aarAuto, aarFindingOom } from './ideas';
 
 const node = (id: string): TreeNodeDef | undefined => PROJECT_BY_ID[id];
 
-/** RD-R02a: safety research-engineer heads (the allocator's unit) in one experiment-labour unit
- *  (RE_LABOUR_UNIT team-equivalents of RE_UNIT_HEADS heads; departments/capacity.ts reCapacity). */
-const HEADS_PER_LABOUR_UNIT = RE_LABOUR_UNIT * RE_UNIT_HEADS;
 const agendaOf = (n: TreeNodeDef) => n.agenda as AgendaId;
 
-// ───────────────────────────── state ─────────────────────────────
-
-/** A fresh test of a safety project: the agenda's T₁ months of work at reference inputs. */
-export const freshSaf = (n: TreeNodeDef): SafProjectState => ({ work: 0, workNeed: AGENDA_BY_ID[agendaOf(n)].T1, flop: 0 });
-
-/** The project's test state (created on first use). */
-export function safState(_s: GameStateV2, ts: TreeNodeState, n: TreeNodeDef): SafProjectState {
-  ts.saf ??= freshSaf(n);
-  return ts.saf;
+/** Safety research engineers (heads): who staffs deep looks, removals, validations and the line experiments (R8). */
+export function safetyReHeads(s: GameStateV2): number {
+  let h = 0;
+  for (const t of s.player.teams) if (t.role === 're' && t.dept === 'saf') h += t.heads;
+  return h;
 }
 
-/** Progress readout of a project (0..1 of its test). */
-export function safProgress(st: SafProjectState | undefined): number {
-  return st && st.workNeed > 0 ? Math.min(1, st.work / st.workNeed) : 0;
+/** SR-13b: safety research engineers human review on the lab's internal work takes: reviewStaff(human share of R&D), the
+ *  people cost its safeguard line shows (the needs list reads it from the restraint outputs, restraintOut.ts). */
+export function safeguardFte(s: GameStateV2): number {
+  return labReviewOn(s) ? reviewStaff(1 - aiRdShare(s)) : 0;
 }
+
+/** Open deep looks (safety/deepLooks.ts): each asks DEEP_LOOK.engineers and DEEP_LOOK.compute of the line. The ones a framework
+ *  hold waits on (asked by a rule) are the 'holdLooks' need, the others the 'looks' need (SPEC-LEVERS §4.3). */
+export const countLooks = (looks: readonly DeepLook[]) => {
+  let hold = 0, other = 0;
+  for (const l of looks) if (!l.end) { if (l.why.includes('framework')) hold++; else other++; }
+  return { hold, other };
+};
+const openLookCounts = (s: GameStateV2) => countLooks(s.player.safety.looks);
+const looksOf = (s: GameStateV2, o?: { hold: number; other: number }) => o ?? openLookCounts(s);
 
 // ───────────────────────────── inputs ─────────────────────────────
 
@@ -75,7 +65,7 @@ export function safProgress(st: SafProjectState | undefined): number {
  *  (models/research.ts sciTasteOf: the human/AI mixture T = (1 − s)·T_human + s·T_AI on the AIFM taste distribution,
  *  capacity-weighted; no star hires, those are the capability teams'), with the safety model's AI taste from its SAF_IDEAS
  *  fit and AI's share of the SAF_IDEAS labour as s (DD-13; departments/workfit.ts aiIdeasShare); on the benchmarked
- *  agendas F44 raises that fit (model v3 E14, safety/ideas.ts aarFindingOom). Taste does not enter any rate (lineRates). */
+ *  agendas F44 raises that fit (model v3 E14, safety/ideas.ts aarFindingOom). Taste sets candidate quality (models/research.ts), not any rate. */
 export function safSciOn(s: GameStateV2, id: string, truth = true): SciTaste & { heads: number } {
   const n = node(id);
   if (!n) return { cap: 0, q: 1, heads: 0 };
@@ -103,27 +93,24 @@ export function safSciOn(s: GameStateV2, id: string, truth = true): SciTaste & {
  *  coverage (a × Auto; Auto 1 = the work type, AG12's 0.2 barely automatable; P27's AAR harnesses close half the gap to
  *  1, safety/ideas.ts aarAuto, and add fit on SAF_*, workfit.ts safetyLabour; AG17's science teams add their harness's
  *  fit there too, model v3 E14), and F44 raises the safety model's fit on the benchmarked agendas' work (AG18 / AG03 /
- *  AG16: safety/ideas.ts aarFindingOom, E14). A sabotaging safety model sandbags a share of its own labour (model v3
- *  E7, safety/covert.ts safetySandbag): the lines slow. */
-export function lineLabour(s: GameStateV2, ag: AgendaId, truth = true): { ideas: number; exp: number; aiShare: number } {
+ *  AG16: safety/ideas.ts aarFindingOom, E14). `aiRe`: the engineers' job's share of the line's test work (a reading is
+ *  AI-run with it, R6). */
+export function lineLabour(s: GameStateV2, ag: AgendaId, truth = true): { ideas: number; exp: number; aiShare: number; aiRe: number } {
   const sl = safetyLabour(s);
-  if (sl.t <= 0) return { ideas: 1, exp: 1, aiShare: 0 };
+  if (sl.t <= 0) return { ideas: 1, exp: 1, aiShare: 0, aiRe: 0 };
   // UB-2: the readouts (truth false) use the believed production parameters and the measured fits.
   const P = truth ? s.hidden.timeline.prod : believedProd(s).mid;
   const auto = aarAuto(s, AGENDA_BY_ID[ag].auto);
-  // Model v3 E7: the share of their own work the safety agents sandbag (SAFSAB attempts containment does not stop) is lost;
-  // SAFMECH: on the lines whose work would expose them (× the line's threat). Hidden: the readouts (`truth` false: ETAs,
-  // cycle times, results per year) leave it out, so a sandbagged line runs slower than the lab expects (the symptom).
-  const kept = truth ? 1 - safetySandbag(s, ag) : 1;
   const dG = aarFindingOom(s, ag);
   const one = (x: LabourOf) => {
     if (x.aiFte <= 0) return { m: 1, A: 0 };
     const f = shiftFit(s.hidden.timeline, x.wt, truth ? x.fit : measuredLabour(s, x).fit, dG);
-    return handedLabour(P, f.a * auto, sl.t, x.H, x.AI * kept, f.assist);
+    return handedLabour(P, f.a * auto, x.t, x.H, x.AI, f.assist);
   };
   const e = one(sl.exp);
   const i = one(sl.ideas);
-  return { ideas: i.m, exp: e.m, aiShare: aiShareOf(i.A, e.A) };
+  // The share of the line's work AI does on its own: the ideas and experiments jobs' A weighted by their stage shares.
+  return { ideas: i.m, exp: e.m, aiShare: SAF_STAGES.idea * i.A + (1 - SAF_STAGES.idea) * e.A, aiRe: e.A };
 }
 /** The multipliers alone (E1's plug). */
 export function lineLabourMult(s: GameStateV2, ag: AgendaId, truth = true): { ideas: number; exp: number } {
@@ -131,53 +118,46 @@ export function lineLabourMult(s: GameStateV2, ag: AgendaId, truth = true): { id
   return { ideas: l.ideas, exp: l.exp };
 }
 
-/** Safety projects in their test (priority order), optionally counting `extra` as one (previews). */
+/** The safety projects in tree order, built on first use (not at load: models/research.ts may still be loading in an import cycle). */
+let safetyProjects: TreeNodeDef[] | undefined;
+const SAFETY_PROJECTS = () => (safetyProjects ??= Object.values(PROJECT_BY_ID).filter((n) => isSafetyProject(n)));
+
+/** Safety projects in a test stage, in their programmes' priority order (ranked programmes first, then tree order; R4: a
+ *  project in tests keeps its engineers after its scientists have moved on to the programme's next project; ideation takes
+ *  no engineers), optionally counting `extra` as one (previews). */
 function experimenting(s: GameStateV2, extra?: string): string[] {
-  const out: string[] = [];
-  for (const id of s.player.research.queue) {
-    const n = node(id);
-    if (!n || !isLineNode(n)) continue;
-    const st = s.player.tree[id];
-    if (id !== extra && st?.status !== 'researching') continue;
-    if (!s.player.teams.some((t) => t.projectId === id && t.role === 'sci')) continue;
-    out.push(id);
-  }
-  if (extra && !out.includes(extra) && node(extra)) out.push(extra);
-  return out;
+  const order = s.player.research.programmeOrder;
+  const rank = (n: TreeNodeDef) => { const i = order.indexOf(n.agenda as AgendaId); return i < 0 ? Infinity : i; };
+  return SAFETY_PROJECTS()
+    .filter((n) => n.id === extra || (s.player.tree[n.id]?.status === 'researching' && !!s.player.tree[n.id]?.proj?.test))
+    .sort((a, b) => rank(a) - rank(b))
+    .map((n) => n.id);
 }
 
-/** H100e left for validation jobs and line experiments (the safety line after cases and eval suites; a readout). */
+/** H100e left for validation jobs and line experiments (the safety line after deep looks and eval suites; a readout). */
 export const linePoolH100e = (s: GameStateV2): number => safAllocation(s).pool;
 
 /** SR-21: a safety need's compute (H100e): its ask and what the safety line gave it. */
-export interface SafCompute { ask: number; got: number }
-/** Open cases' compute shares of the safety line (the player's choice per case). */
-const openCaseShare = (s: GameStateV2) => s.player.safety.investigations.filter((i) => !i.outcome).reduce((a, i) => a + i.computeShare, 0);
+interface SafCompute { ask: number; got: number }
 /** The safety compute line (H100e): split.safety of the online compute (RD-A05a's flat allocation). */
-export const safetyLineH100e = (s: GameStateV2) => s.player.computeOnline * Math.max(0, s.player.split.safety);
+const safetyLineH100e = (s: GameStateV2) => s.player.computeOnline * Math.max(0, s.player.split.safety);
 
 /** Today's safety research-engineer and compute allocation (SR-21: LAB's one needs list). Heads are heads. */
 export interface SafAlloc {
-  /** Engineers not on review, cases, fixes or removals; on line experiments; on validation jobs (SR-09; valPool = their
+  /** Engineers not on review, spot-checks, deep looks or removals; on line experiments; on validation jobs (SR-09; valPool = their
    *  H100e of the line); idle (no need takes them); on human review (the 'review' need, SR-21: in the list). */
   free: number; exp: number; validation: number; valPool: number; idle: number; safeguards: number;
   /** RD-A04 / SR-21: capacity (heads), each need's demand and what it got (player's order). */
   heads: number; demand: Record<SafReNeed, number>; got: Record<SafReNeed, number>;
-  /** SR-21: each need's compute on the safety line (H100e). Cases and evals ask a fixed amount, filled in the needs
+  /** SR-21: each need's compute on the safety line (H100e). Deep looks and evals ask a fixed amount, filled in the needs
    *  list's order; validation jobs and line experiments share what is left by need (RD-B08 rule). computeIdle = the
-   *  line's H100e no need uses. caseScale = the cases' compute granted ÷ asked (1 when filled). */
-  compute: Record<SafReNeed, SafCompute>; line: number; computeIdle: number; caseScale: number;
+   *  line's H100e no need uses. */
+  compute: Record<SafReNeed, SafCompute>; line: number; computeIdle: number;
   /** Engineers and experiment FLOP per day per project in experiments. `re` is EFFECTIVE heads (L6: the safety slot's m is
    *  in it already); `exp` and `got.safExp` are the people. */
   re: Map<string, number>; flop: Map<string, number>;
   /** Pool left for validation and line experiments (H100e) and the line experiments' share of it per agenda. */
   pool: number; share: Partial<Record<AgendaId, number>>;
-}
-/** RD-A04: share of the open cases' engineers served today (1 with no case): a case below its staffing gains clarity at
- *  the engineers it gets. */
-export function casesServed(s: GameStateV2): number {
-  const a = safAllocation(s);
-  return a.demand.cases > 1e-12 ? Math.min(1, a.got.cases / a.demand.cases) : 1;
 }
 /** SR-21: share of a need's staff served today (1 with no demand). */
 export function needServed(s: GameStateV2, k: SafReNeed): number {
@@ -185,7 +165,7 @@ export function needServed(s: GameStateV2, k: SafReNeed): number {
   return a.demand[k] > 1e-12 ? Math.min(1, a.got[k] / a.demand[k]) : 1;
 }
 /** L6: safety research engineers (heads) a need `k` would gain if its demand rose by `add` today, at its place in the
- *  player's order: the needs list is served by priority, so a new case, removal or suite claims what the needs above it
+ *  player's order: the needs list is served by priority, so a new removal or suite claims what the needs above it
  *  leave (the line experiments' surplus included); no one has to be idle. */
 export function needRoom(s: GameStateV2, k: SafReNeed, add: number): number {
   const a = safAllocation(s);
@@ -193,20 +173,6 @@ export function needRoom(s: GameStateV2, k: SafReNeed, add: number): number {
   const d = a.demand;
   return Math.max(0, allocate(a.heads, order, { ...d, [k]: d[k] + Math.max(0, add) })[k] - allocate(a.heads, order, d)[k]);
 }
-/** RF-S11 (SR-21): human review's catch at the staffing it gets: HUMAN_REVIEW × the 'review' need's served share (an
- *  unstaffed review stops nothing). Staffing is the player's own quantity, so the believed readouts use it too. */
-export const reviewCatch = (s: GameStateV2): number => HUMAN_REVIEW * needServed(s, 'review');
-/** SR-21: the cases' compute granted ÷ asked with `extraShare` more asked (the Investigate preview): the line minus what
- *  the needs ahead of cases in the order (eval suites) took, over the cases' ask. */
-export function caseComputeScale(s: GameStateV2, extraShare = 0): number {
-  const a = safAllocation(s);
-  const ask = a.line * (openCaseShare(s) + Math.max(0, extraShare));
-  if (ask <= 1e-12) return 1;
-  const order = (s.player.research.safRe ?? DEFAULT_SAF_RE_ALLOC).order;
-  const ahead = order.indexOf('evals') >= 0 && order.indexOf('evals') < order.indexOf('cases') ? a.compute.evals.got : 0;
-  return Math.min(1, Math.max(0, a.line - ahead) / ask);
-}
-
 /** Today's allocation is memoised per state and day (understanding and the readouts ask for it many times a tick); the
  *  research system and every player action recompute it (resetSafAllocation). Previews (extra) are never memoised. */
 const allocMemo = new WeakMap<GameStateV2, { day: number; a: SafAlloc }>();
@@ -214,28 +180,39 @@ export const resetSafAllocation = (s: GameStateV2) => {
   allocMemo.delete(s);
   resetSafetyLabour(s); // the safety agents' labour reads the same inputs (teams, Trusted to AI, the package)
 };
-export function safAllocation(s: GameStateV2, extra?: string, extraCap?: number): SafAlloc {
-  if (extra === undefined) {
+/** Hand the safety line's compute to the needs that ask, in the list's order; what is left. */
+function fillCompute(compute: Record<SafReNeed, SafCompute>, order: readonly SafReNeed[], line: number): number {
+  let left = line;
+  for (const k of order) {
+    const c = compute[k];
+    if (!c || c.ask <= 0) continue;
+    c.got = Math.min(left, c.ask);
+    left -= c.got;
+  }
+  return left;
+}
+/** `openLooks`: the open deep looks a preview runs with (a queue run forward, lookNow.ts), instead of the state's (not memoised). */
+export function safAllocation(s: GameStateV2, extra?: string, openLooks?: { hold: number; other: number }): SafAlloc {
+  const memo = extra === undefined && openLooks === undefined;
+  if (memo) {
     const hit = allocMemo.get(s);
     if (hit && hit.day === s.time.day) return hit.a;
   }
   const heads = safetyReHeads(s);
   const ids = experimenting(s, extra);
-  // L6 (LABOUR-ROUND §3.2): the line experiments' engineers are one POOL, as the capability engineers' (L5). A project's
-  // BASE need is its ask: engineers in proportion to its science staffing (a serious programme: SAF_RE_ASK labour units; at
-  // most the old Major level), in EFFECTIVE heads (x quality, AI labour included). The pool is the people the needs list
+  // L6 (LABOUR-ROUND §3.2): the line experiments' engineers are one POOL, as the capability engineers' (L5). A project in
+  // tests asks a fixed SAF_RE_ASK labour units (R4: no longer scaled by its science staffing, its scientists leave during the
+  // tests; as a capability project's RE_FULL_PROJECT), in EFFECTIVE heads (x quality, AI labour included). The pool is the people the needs list
   // gives line experiments x the safety slot's m (the needs list is in people, as every other need); the base needs are
   // served in priority order, the last one partial, and what is left is spread evenly over the programmes in experiments.
-  // A project's compute need is the ask x its agenda's computeNeed (capability C_UNITs).
+  // A project's compute need is its agenda's computeNeed (capability C_UNITs).
   const ask = new Map<string, number>();
   const need = new Map<string, number>();
   let askSum = 0;
   let needSum = 0;
   for (const id of ids) {
-    const m = (id === extra && extraCap !== undefined ? extraCap : safSciOn(s, id).cap) / SERIOUS_CAP;
-    const units = SAF_RE_ASK * Math.min(LINE_MULT_MAX, m);
-    const x = units * HEADS_PER_LABOUR_UNIT;
-    const k = (units / SAF_RE_ASK) * AGENDA_BY_ID[agendaOf(node(id) as TreeNodeDef)].computeNeed;
+    const x = SAF_RE_ASK * HEADS_PER_LABOUR_UNIT;
+    const k = AGENDA_BY_ID[agendaOf(node(id) as TreeNodeDef)].computeNeed;
     ask.set(id, x);
     need.set(id, k);
     askSum += x;
@@ -244,13 +221,16 @@ export function safAllocation(s: GameStateV2, extra?: string, extraCap?: number)
   const mSaf = evalM(s);
   // SR-21: one needs list; human review (SR-13b's pre-commit) and eval suites (the capability engineers' 'evals' need)
   // are needs in it; eval staff are safety engineers (heads = team-equivalents × RE_UNIT_HEADS).
+  // L3: the AI staff level's people (review, spot-checks) are safety's restraint outputs (restraintOut.ts), as stored.
+  const out = s.player.safety.restraintOut;
+  const looks = looksOf(s, openLooks);
   const demand: Record<SafReNeed, number> = {
-    review: safeguardFte(s), spotCheck: spotCheckFte(s), cases: investigationFte(s), validation: validationDemand(s), evals: evalReDemand(s, mSaf) * RE_UNIT_HEADS,
+    review: out.reviewStaff, spotCheck: out.spotStaff, holdLooks: looks.hold * DEEP_LOOK.engineers, looks: looks.other * DEEP_LOOK.engineers, validation: validationDemand(s), evals: evalReDemand(s, mSaf) * RE_UNIT_HEADS,
     removal: removalFte(s), safExp: askSum / mSaf, // people: the base needs (effective) / m_SAF_EXP
   };
   const order = s.player.research.safRe ?? DEFAULT_SAF_RE_ALLOC;
   const got = allocate(heads, order, demand);
-  const free = Math.max(0, heads - got.review - got.spotCheck - got.cases - got.removal);
+  const free = Math.max(0, heads - got.review - got.spotCheck - got.holdLooks - got.looks - got.removal);
   // L6: the people no need takes go to the line experiments (a player cap on the need still holds): the surplus.
   const spare = Math.max(0, heads - SAF_RE_NEEDS.reduce((a, k) => a + got[k], 0));
   if (ids.length && spare > 1e-12) {
@@ -268,20 +248,14 @@ export function safAllocation(s: GameStateV2, extra?: string, extraCap?: number)
   }
   if (ids.length && left > 1e-12) for (const id of ids) re.set(id, (re.get(id) ?? 0) + left / ids.length);
   const exp = got.safExp; // people
-  // SR-21 compute: the safety line's sub-uses. Cases (their chosen shares of the line) and eval suites (H100e at the
+  // SR-21 compute: the safety line's sub-uses. Deep looks (DEEP_LOOK.compute of the line each) and eval suites (H100e at the
   // engineers they got) ask fixed amounts, filled in the list's order; the rest goes to validation and line experiments.
   const line = safetyLineH100e(s);
   const compute = Object.fromEntries(SAF_RE_NEEDS.map((k) => [k, { ask: 0, got: 0 }])) as Record<SafReNeed, SafCompute>;
-  compute.cases.ask = line * openCaseShare(s);
+  compute.holdLooks.ask = line * DEEP_LOOK.compute * looks.hold;
+  compute.looks.ask = line * DEEP_LOOK.compute * looks.other;
   compute.evals.ask = evalH100eAsk(s, mSaf, got.evals / RE_UNIT_HEADS);
-  let cLeft = line;
-  for (const k of order.order) {
-    const c = compute[k];
-    if (!c || c.ask <= 0) continue;
-    c.got = Math.min(cLeft, c.ask);
-    cLeft -= c.got;
-  }
-  const pool = Math.max(0, cLeft);
+  const pool = Math.max(0, fillCompute(compute, order.order, line));
   const flopPerH = PHI_FLOP_PER_H100E_DAY * Math.pow(10, trainNow(s));
   const flop = new Map<string, number>();
   const share: Partial<Record<AgendaId, number>> = {};
@@ -310,65 +284,48 @@ export function safAllocation(s: GameStateV2, extra?: string, extraCap?: number)
   for (const k of SAF_RE_NEEDS) used += got[k];
   const a: SafAlloc = {
     free, exp, validation: got.validation, valPool, idle: Math.max(0, heads - used), safeguards: got.review, heads, demand, got,
-    compute, line, computeIdle: Math.max(0, line - cUsed), caseScale: compute.cases.ask > 1e-12 ? compute.cases.got / compute.cases.ask : 1,
+    compute, line, computeIdle: Math.max(0, line - cUsed),
     re, flop, pool, share,
   };
-  if (extra === undefined) allocMemo.set(s, { day: s.time.day, a });
+  if (memo) allocMemo.set(s, { day: s.time.day, a });
   return a;
 }
 
-/** Work rates of a safety project's test (months of work per day; each is 1/30 at reference inputs): the science teams'
- *  and the experiment CES's, and the experiment inputs in reference units (c, ℓ, X). `cap` overrides the science capacity
- *  (previews). */
-export interface LineRates { sci: number; exp: number; c: number; l: number; X: number; re: number; flop: number; q: number; cap: number }
-export function lineRates(s: GameStateV2, id: string, alloc: SafAlloc, cap?: number, truth = true): LineRates {
-  const n = node(id);
-  const zero = { sci: 0, exp: 0, c: 0, l: 0, X: 0, re: 0, flop: 0, q: 1, cap: 0 };
-  if (!n || !isLineNode(n)) return zero;
-  const ag = agendaOf(n);
-  const def = AGENDA_BY_ID[ag];
-  const P = truth ? s.hidden.timeline.prod : believedProd(s).mid; // UB-2: readouts on the believed parameters
+/** A safety project's inputs today (SPEC-RESEARCH §2.5; models/research.ts SafProjectInputs): the science teams' capacity
+ *  and taste (safSciOn; `cap` previews another capacity), the safety AI labour multiplier on ideas, the line's experiment
+ *  multiplier over the safety slot's (L6: `re` is EFFECTIVE, the pool carries the slot's m; what is line-specific on top
+ *  of it, the programme's Auto, a sandbagging model, the AAR finding gain, the readouts' belief, enters once), and the
+ *  engineers and FLOP per day the needs list gives it. `truth` false: the readouts' believed inputs (UB-2). */
+export function safProjectInputs(s: GameStateV2, id: string, alloc: SafAlloc, cap?: number, truth = true): SafProjectInputs {
+  const n = node(id) as TreeNodeDef;
+  const m = lineLabour(s, agendaOf(n), truth);
   const sci = safSciOn(s, id, truth);
-  const capNow = cap ?? sci.cap;
-  const m = lineLabourMult(s, ag, truth);
-  // L6: re is EFFECTIVE (the pool carries the safety slot's m). What is line-specific on top of the slot (the agenda's Auto,
-  // a sandbagging model, the AAR finding gain, the readouts' belief) is the line's multiplier over the slot's: m enters once.
-  const kLine = m.exp / evalM(s);
-  const speed = researchMods(s).speed;
-  const sciRate = sciWorkRate(P.lam, m.ideas, { cap: capNow / SERIOUS_CAP }, speed);
-  const re = alloc.re.get(id) ?? 0;
-  const flop = alloc.flop.get(id) ?? 0;
-  // RD-R02a: shared units. c in the agenda's need of capability C_UNITs, ℓ in RE_LABOUR_UNITs; X ÷ X_ref keeps rate 1
-  // (the first result at T₁) at reference inputs (c = 1, ℓ = SAF_RE_ASK^λ).
-  const c = flop / (def.computeNeed * C_UNIT_FLOP_PER_DAY);
-  const l = expLabour(P.lam, kLine, re, HEADS_PER_LABOUR_UNIT);
-  const X = re > 0 && flop > 0 ? Xces(P, Math.max(1e-12, c), l) : 0;
-  const Xref = Xces(P, 1, Math.pow(SAF_RE_ASK, P.lam));
-  return { sci: sciRate, exp: (X * speed) / (30 * Xref), c, l, X, re, flop, q: sci.q, cap: capNow };
+  return { sci: cap === undefined ? sci : { ...sci, cap }, mIdeas: m.ideas, kLine: m.exp / evalM(s), re: alloc.re.get(id) ?? 0, flop: alloc.flop.get(id) ?? 0, aiRe: m.aiRe };
+}
+/** A safety project's stage rates today (models/research.ts safetyRates) at its inputs; `truth` false: the believed
+ *  production parameters (UB-2). */
+export function safProjectRates(s: GameStateV2, id: string, alloc: SafAlloc, cap?: number, truth = true): SafRates {
+  const P = truth ? s.hidden.timeline.prod : believedProd(s).mid;
+  return safetyRates(P, researchMods(s).speed, node(id) as TreeNodeDef, safProjectInputs(s, id, alloc, cap, truth));
 }
 
 // ───────────────────────────── readouts ─────────────────────────────
 
-/** Days to a project's result at today's inputs (Infinity with no input). `cap` previews another science capacity. A
- *  project not in its test is priced at the engineers and compute it would get once it is. */
+/** Days to a project's result at today's inputs (Infinity with no input; models/research.ts safetyEta). `cap` previews
+ *  another science capacity. A project not in its test is priced at the engineers and compute it would get once it is. */
 export function lineEtaDays(s: GameStateV2, id: string, cap?: number): number {
   const n = node(id);
   if (!n || !isLineNode(n)) return Infinity;
   const ts = s.player.tree[id];
-  const st = ts?.status === 'researching' && ts.saf ? ts.saf : freshSaf(n);
-  const r = lineRates(s, id, safAllocation(s, id, cap), cap, false);
-  const rate = r.sci + r.exp;
-  return rate > 0 ? Math.max(0, st.workNeed - st.work) / rate : Infinity;
+  return safetyEta(n, ts?.status === 'researching' ? ts.proj : undefined, safProjectRates(s, id, safAllocation(s, id), cap, false));
 }
 
-/** Days between results of a project (one test after another) at today's inputs. `cap` previews another science
- *  capacity. */
+/** Days of a clean pass of a project (its ideation, then its tests, no drops) at today's inputs: the days between results
+ *  of a follow-up. `cap` previews another science capacity. */
 export function lineCycleDays(s: GameStateV2, id: string, cap?: number): number {
   const n = node(id);
   if (!n || !isLineNode(n)) return Infinity;
-  const r = lineRates(s, id, safAllocation(s, id, cap), cap, false);
-  const rate = r.sci + r.exp;
-  return rate > 0 ? AGENDA_BY_ID[agendaOf(n)].T1 / rate : Infinity;
+  return safetyEta(n, undefined, safProjectRates(s, id, safAllocation(s, id), cap, false));
 }
 
 /** The line projects teams work on, with their science teams. */

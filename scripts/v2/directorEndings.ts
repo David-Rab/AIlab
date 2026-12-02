@@ -16,16 +16,19 @@
 // in full (every pair + a few repeats); quick 31 seeds (every mask once, mixed fixtures).
 // E4: the pacing limits are per-tick invariants; the spam fires the same crises each day, so one seed already sees ~30
 // crises (check: > 50 in all); 3 seeds in full.
-import { setControl } from '../../src/engine/v2/safety/safeguards';
-import { asiControl } from '../../src/engine/v2/safety/control';
+import { newProductRestraint } from '../../src/engine/v2/core/restraint';
+import { storeEndCheck } from '../../src/engine/v2/safety/control';
+import { unlockItem } from '../../src/engine/v2/safety/items';
+import { publishedStrength } from '../../src/data/v2/safetyItems';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { TRAIT_IDS, TRAIT_START } from '../../src/data/v2/traits';
 import { leadDays } from '../../src/engine/v2/actors/intel';
 import { deactivateRival } from '../../src/engine/v2/actors/rivals';
 import { request } from '../../src/engine/v2/events/request';
-import { blockingCommitments, measuredDomain, signCommitment } from '../../src/engine/v2/actors/commitments';
-import { refreshFramework, worldHighL } from '../../src/engine/v2/safety/framework';
+import { blockingCommitments, signCommitment } from '../../src/engine/v2/actors/commitments';
+import { measuredDomain } from '../../src/engine/v2/core/capScale';
+import { applyMinimums, refreshFramework, worldHighL } from '../../src/engine/v2/safety/framework';
 import { FRAMEWORK_CRITICAL_L } from '../../src/data/v2/framework';
 import { deployGate } from '../../src/engine/v2/models/deployments';
 import { defaultSetupV2, newGame } from '../../src/engine/v2/core/init';
@@ -36,15 +39,17 @@ import { deserialize } from '../../src/engine/v2/core/save';
 import { DIRECTOR } from '../../src/engine/v2/events/director';
 import { bestG, internalVersion, publicG } from '../../src/engine/v2/models/labs';
 import { footholdFromEscape } from '../../src/engine/v2/safety/footholds';
-import { gOfLevel, lagDays, levelOfG } from '../../src/engine/v2/models/capability';
+import { lagDays } from '../../src/engine/v2/models/capability';
+import { gOfLevel, levelOfG } from '../../src/engine/v2/core/capScale';
 /** Lead of lab a over lab b in days (the lead clock; RD-L03 deleted the engine alias). */
 const leadBetween = (s: GameStateV2, a: LabId, b: LabId): number => lagDays(s, b, a) ?? NaN; // NaN: a side has no public model
 import { LEVEL_KNOTS } from '../../src/data/v2/calibration';
 import { PRE_GAME_G_PER_YEAR } from '../../src/data/v2/runDesign';
 import type { EndingId, EngineSystem, GameStateV2, LabId, MilestoneIdx, TraitVector } from '../../src/engine/v2/types';
 import { fileURLToPath } from 'node:url';
-import { FIXTURE_DIR, SMOKE, check, finish, smokeCheck } from './lib';
+import { FIXTURE_DIR, SMOKE, check, finish, smokeCheck, pushVersionCopy } from './lib';
 import { cached } from './simcache';
+import { alignOf } from '../../src/engine/v2/safety/align';
 
 const ME = [fileURLToPath(import.meta.url)];
 
@@ -115,6 +120,16 @@ const load = (i: number) => deserialize(fixtures[i]);
         if (n) violations.push(`seed ${seed} pending ${p.id} names ${n}`);
       }
     }
+    // Constructed (E01, which used to name labs by chance, is gone): the one event that takes a lab (E32) is shown the
+    // gone lab's id, and must neither name it nor keep a pending decision about it.
+    const e32 = EVENTS.find((x) => x.id === 'E32');
+    for (const r of s.rivals.filter((x) => gone.includes(x.core.name))) {
+      if (!e32) break;
+      checkedTexts++;
+      const n = named(e32.text(s, { lab: r.core.id }));
+      if (n) violations.push(`seed ${seed} E32 given ${r.core.id} names ${n}`);
+      if (s.events.pending.some((p) => p.id === 'E32' && p.data.lab === r.core.id && p.instance.includes('stale'))) violations.push(`seed ${seed}: stale E32 decision survives`);
+    }
     for (const e of EVENTS) {
       const data = e.when(s);
       if (!data) continue;
@@ -141,7 +156,7 @@ const load = (i: number) => deserialize(fixtures[i]);
   v2.evals.measuredL = Math.max(v.evals.measuredL ?? 0, levelOfG(s.hidden.timeline, v.G + boost));
   const truthBefore = leadBetween(s, 'player', r.core.id);
   const estBefore = leadDays(s, r.core.id)!.est;
-  s.player.models.versions.push(v2);
+  pushVersionCopy(s, v2, v.id);
   const truthAfter = leadBetween(s, 'player', r.core.id);
   check(bestG(s, 'player') === v2.G, 'E3 bestG(player) is the best INTERNAL version (hidden: the engine logic keeps it)');
   check(truthAfter === truthBefore && leadDays(s, r.core.id)!.est === estBefore, 'E3 an unreleased version moves no lead readout', `${truthBefore.toFixed(0)} → ${truthAfter.toFixed(0)} d`);
@@ -157,7 +172,7 @@ const load = (i: number) => deserialize(fixtures[i]);
     rr.publicModel = { ...rr.publicModel!, G: base + 0.3 * PRE_GAME_G_PER_YEAR, Lg: levelOfG(w, base + 0.3 * PRE_GAME_G_PER_YEAR) };
     const behind = leadBetween(t, 'player', rr.core.id);
     const vy = { ...JSON.parse(JSON.stringify(internalVersion(t)!)), id: 'VY', name: 'Atlas-Y', status: 'deployed', G: base + 0.5 * PRE_GAME_G_PER_YEAR, Lg: levelOfG(w, base + 0.5 * PRE_GAME_G_PER_YEAR) };
-    t.player.models.versions.push(vy);
+    pushVersionCopy(t, vy, internalVersion(t)!.id);
     const d = t.player.deployments.find((x) => x.channel !== 'internal' && x.status !== 'withdrawn')!;
     d.versionId = 'VY';
     const ahead = leadBetween(t, 'player', rr.core.id);
@@ -245,7 +260,7 @@ const load = (i: number) => deserialize(fixtures[i]);
     const v = internalVersion(s)!;
     v.flags[kind === 'bio' ? 'bioUplift' : 'cyberOffense'] = true;
     for (const t of Object.values(s.world.techs)) t.exposure = 1;
-    s.player.safety.incidents.push({ id: 'I1', day: s.time.day + 1, labId: 'player', versionId: v.id, trueSource: 'misuse', apparent: 'misuse', severity: 5, exposure: 'public', status: 'open', responses: [] });
+    s.player.safety.incidents.push({ id: 'I1', day: s.time.day + 1, labId: 'player', versionId: v.id, trueSource: 'misuse', apparent: 'misuse', severity: 5, exposure: 'public', status: 'open' });
   }
   function atLevel(s: GameStateV2, idx: number) {
     const v = internalVersion(s)!;
@@ -266,20 +281,17 @@ const load = (i: number) => deserialize(fixtures[i]);
   }
   function playerAsi(s: GameStateV2, bad: boolean, contain: boolean) {
     const v = internalVersion(s)!;
-    v.traitsTrue = bad ? { ...BAD } : { ...TRAIT_START };
+    alignOf(s, v.id).traitsTrue = bad ? { ...BAD } : { ...TRAIT_START };
     s.player.milestoneDays[6] = 0;
     if (contain) {
-      // §5.2 Cont = Contain(2000) + 0.2·[F32 verified gatekeeper] + 0.1·[AG10 e > 0.6 adopted].
-      for (const d of s.player.deployments) if (d.channel === 'internal') setControl(d, true); for (const a of Object.values(s.player.agents)) a.control = true;
-      s.flags['ws2.gatekeeper'] = s.time.day;
-      const gate = s.player.safety.techniques['T-GATE'];
-      if (gate) Object.assign(gate, { unlocked: true, active: true, falseValidated: false });
-      s.player.safety.agendas.AG10.status = 'active';
-      s.hidden.agendaEfficacy.AG10 = 0.9;
+      // §5.2 Cont = Contain(2000) + the owned verified gatekeeper (0.2 at its published strength, 0.3 at 1.5 x).
+      s.player.safety.staff.edits.control = 'defer10';
+      unlockItem(s, 'T-GATE');
+      s.player.safety.items['T-GATE'].truth = 1.5 * publishedStrength('T-GATE');
     }
     // Lost on every seed: θ_w at its floor (a takeover); for a contested ASI at 0.9 x the exposure, so the containment share
     // 1 − θ_w/E (resolveAsi) is one the lab's control can cover.
-    if (bad) pinTolerance(s, contain ? Math.max(0.05, 0.9 * (asiControl(s)?.exposure ?? 0.5)) : 0.05);
+    if (bad) pinTolerance(s, contain ? Math.max(0.05, 0.9 * (storeEndCheck(s)[0]?.exposure ?? 0.5)) : 0.05);
   }
   const missing = cached('directorEndings-e5', { endings: Object.keys(setups), maxSeed: 3, days: 3, v: 2 }, ME, () => {
   const missing: string[] = [];
@@ -323,18 +335,19 @@ const load = (i: number) => deserialize(fixtures[i]);
     v.evals.measuredDom = { ...(v.evals.measuredDom ?? {}), BIO: FRAMEWORK_CRITICAL_L + 0.5 };
     // RF-S2: publishing = the Safety framework commitment (its rules hold; the old noDeployAbove pledge is gone).
     signCommitment(s, ctx, 'framework', 'Published Safety framework', 'safetyFramework', {});
-    const g1 = deployGate(s, v, 'api', { safeguards: 'standard' });
+    const g1 = deployGate(s, v, 'api');
     check(typeof g1 === 'string' && /Safety framework \(".+"\)/.test(g1) && g1.includes('BIO') && g1.includes('external evaluation'), 'C1 (B2) the framework blocks the candidate that breaks it, naming the rule and clause (Bio Critical: an external evaluation)', String(g1));
     v.evals.measuredDom = { ...(v.evals.measuredDom ?? {}), BIO: (worldHighL(s) + FRAMEWORK_CRITICAL_L) / 2 };
-    check(deployGate(s, v, 'api', { safeguards: 'standard' }) === true, 'C1 at Bio High the launch passes with the classifiers the framework adds itself (RF-S13b)', String(deployGate(s, v, 'api', { safeguards: 'standard' })));
+    check(deployGate(s, v, 'api') === true, 'C1 at Bio High the launch passes (the framework raises the product to Standard as it goes live)', String(deployGate(s, v, 'api')));
     check(deployGate(s, v, 'internal') === true, 'C1 internal use is outside the framework scope');
     // An existing violating deployment does not block an unrelated, compliant launch.
     const dep = s.player.deployments.find((d) => d.status === 'live' && d.channel === 'api');
     if (dep) {
       dep.versionId = v.id;
-      dep.safeguards = 'standard';
+      dep.restraint = newProductRestraint('light');
+      applyMinimums(s);
       refreshFramework(s);
-      check(!!dep.held && dep.held.includes('BIO'), 'C1 the standing breach is held by the framework (RF-S2)', String(dep.held));
+      check(dep.restraint.level === 'standard' && !dep.held, 'C1 the standing breach is raised to the rule minimum by the framework (L5), not held: a hold is for missing evidence', `${dep.restraint.level} ${dep.held}`);
       const other = s.player.models.versions.find((x) => x.id !== v.id && x.variant === 'full' && (x.status === 'ready' || x.status === 'deployed') && measuredDomain(x, 'BIO') < 10);
       if (other) check(deployGate(s, other, 'enterprise') === true, 'C1 (B2) a standing breach no longer blocks other launches', String(deployGate(s, other, 'enterprise')));
     }

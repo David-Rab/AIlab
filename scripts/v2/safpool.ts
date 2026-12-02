@@ -13,9 +13,10 @@ import { safetyLabour } from '../../src/engine/v2/departments/workfit';
 import { expLabour } from '../../src/engine/v2/models/research';
 import { evalM } from '../../src/engine/v2/models/evals';
 import { safetyAgentVersion } from '../../src/engine/v2/safety/agents';
-import { lineLabourMult, lineRates, resetSafAllocation, safAllocation, safSciOn, type SafAlloc } from '../../src/engine/v2/safety/lineProjects';
+import { lineLabourMult, resetSafAllocation, safAllocation, safProjectRates, safSciOn, type SafAlloc } from '../../src/engine/v2/safety/lineProjects';
+import { freshCap } from '../../src/engine/v2/models/research';
 import type { GameStateV2, ModelVersion, Team } from '../../src/engine/v2/types';
-import { check, finish } from './lib';
+import { check, finish, setSafetyAgents } from './lib';
 
 const UNIT = RE_LABOUR_UNIT * RE_UNIT_HEADS; // heads x quality in one experiment-labour unit
 const N = 6; // programmes in experiments
@@ -34,13 +35,17 @@ function lab(hx: number, m: number, n: number, ai = false): { s: GameStateV2; id
   p.teams = p.teams.filter((t) => !(t.dept === 'saf' && t.role === 'sci'));
   ids.slice(0, n).forEach((id, i) => {
     p.teams.push({ ...sci, id: `${sci.id}-l6-${i}`, heads: 40 * SERIOUS_CAP, projectId: id, manual: true, specialty: undefined } as Team);
-    p.tree[id] = { status: 'researching', progress: 0, attempts: 1 };
+    // In its small test (R3: only projects in a test stage take engineers and compute).
+    const cap = freshCap();
+    cap.stage = 'small';
+    cap.test = { c: { k: 0, gen: 1, nov: 0, b: 1, q: 1, mu: 1, sd: 1, muS: 0, sdS: 0 }, work: 0, workNeed: 1, flop: 0, flopNeed: 0, fTest: 1 };
+    p.tree[id] = { status: 'researching', progress: 0, attempts: 1, proj: cap };
   });
   p.research.queue = ids;
-  p.split.safetyAgents = ai ? 0.3 : 0;
+  setSafetyAgents(p.split, ai ? 0.3 : 0);
   p.computeOnline = 1e6;
   if (ai) {
-    const v = safetyAgentVersion(s) as ModelVersion;
+    const v = safetyAgentVersion(s, 'safetyRe') as ModelVersion;
     if (v.build) v.build.dg += 6;
     p.policies.trustedToAI = 1;
   }
@@ -114,7 +119,7 @@ const fmt = (x: number[]) => x.map((v) => v.toFixed(2)).join(' ');
   const a = safAllocation(s);
   const id = ids[0];
   const lineM = lineLabourMult(s, AGENDA_IDS[0], true).exp;
-  const r = lineRates(s, id, a, undefined, true);
+  const r = safProjectRates(s, id, a, undefined, true);
   const people = (a.re.get(id) ?? 0) / mSlot;
   const lOld = expLabour(s.hidden.timeline.prod.lam, lineM, people, UNIT);
   check(mSlot > 1.5 && near(a.re.get(id) ?? 0, a.got.safExp * mSlot) && near(r.l, lOld),
@@ -123,7 +128,7 @@ const fmt = (x: number[]) => x.map((v) => v.toFixed(2)).join(' ');
   // Without AI (m = 1) the pool is the people and l = (people / unit)^lam.
   const { s: s1, ids: i1 } = lab(150, 1, 1, false);
   const a1 = safAllocation(s1);
-  const r1 = lineRates(s1, i1[0], a1, undefined, true);
+  const r1 = safProjectRates(s1, i1[0], a1, undefined, true);
   check(near(a1.re.get(i1[0]) ?? 0, a1.got.safExp) && near(r1.l, Math.pow(a1.got.safExp / UNIT, s1.hidden.timeline.prod.lam)),
     '(d) at m = 1 the pool is the people: l = (people / unit)^lam', `l ${r1.l.toExponential(4)}`);
 }

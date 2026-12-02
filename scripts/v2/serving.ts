@@ -73,19 +73,19 @@ import {
   tokEff, wagePerHour, chatFreeTier, labToolOpts, planCost, subscriberDay, freeUserDay, monthCost, tokenGrowth, tokenGrowthSince, chatGrowth, chatHoursPerDay,
 } from '../../src/engine/v2/worldfx/serving';
 import { consumerUse, workBilling } from '../../src/engine/v2/worldfx/readouts';
-import { monitorOverhead } from '../../src/engine/v2/models/products';
+import { productOut } from '../../src/engine/v2/core/restraint';
 import { paramsOfVersion, planRun } from '../../src/engine/v2/models/runs';
 import { DISTILL } from '../../src/data/v2/runDesign';
 import { baseParams, fptOfParams, fptOfSimpleModel, npcDecodeU, npcServeFpt, npcServeOom } from '../../src/engine/v2/npc/model';
 import { npcModelFlop, setNpcModel } from '../../src/engine/v2/npc/lab';
-import { gV0 } from '../../src/engine/v2/models/capability';
+import { gV0 } from '../../src/engine/v2/core/capScale';
 import { SERVE_FLOP_MAX, TOK_MIN, TOK_PER_RL_OOM, INTERNAL_TOKENS_PER_WORK_HOUR, U_DECODE, U_DECODE_MAX, U_PREFILL } from '../../src/data/v2/workTypes';
 import { SERVE_RATE0 } from '../../src/data/v2/npcLabs';
 import { decodeUtilNow, decodeUtilOf, rlGOfBuild, serveFlopOomOf, serveNow, SERVE_U_OOM } from '../../src/engine/v2/models/stacks';
 import { serveTechMult } from '../../src/engine/v2/models/runs';
 import { agentFpt, agentFptEq, computeHoursPerWorkHour, lambdaOf } from '../../src/engine/v2/departments/workfit';
 import type { BuyerGroupId, Deployment, GameStateV2, ModelVersion, SectorId } from '../../src/engine/v2/types';
-import { FIXTURE_DIR, SMOKE, check, finish } from './lib';
+import { FIXTURE_DIR, SMOKE, check, finish, pushVersionCopy } from './lib';
 import { cheapestAt } from './cheapest';
 
 
@@ -112,7 +112,7 @@ const near = (a: number, b: number, rel = 1e-9) => Math.abs(a - b) <= rel * Math
 const fixture = (d: number) => deserialize(readFileSync(join(FIXTURE_DIR, `day${d}.json`), 'utf8'));
 function cloneVersion(s: GameStateV2, from: ModelVersion, id: string, over: Partial<ModelVersion>): ModelVersion {
   const v = { ...JSON.parse(JSON.stringify(from)), id, name: `${from.name}-${id}`, status: 'ready', ...over } as ModelVersion;
-  s.player.models.versions.push(v);
+  pushVersionCopy(s, v, from.id);
   return v;
 }
 
@@ -369,7 +369,7 @@ for (const d of [400, 900]) {
   const x = revenueReadout(s).deps.find((z) => z.id === chat.id)!;
   // A7: on the free tier (its mini, else the cheapest student of its model).
   const ft = chatFreeTier(s, chat)!;
-  const want = (((x.users ?? 0) - (x.subs ?? 0)) * freeUserDay(s, ft.fpt, ft.tau, decodeUtilNow(s)).served) / 24 * (1 + monitorOverhead(s, chat));
+  const want = (((x.users ?? 0) - (x.subs ?? 0)) * freeUserDay(s, ft.fpt, ft.tau, decodeUtilNow(s)).served) / 24 * (1 + productOut(s, chat).monitorSpend);
   check(fr.input + fr.output >= 8e3 && fr.input + fr.output <= 1e4 && near(x.needFree ?? 0, want, 1e-6) && near((x.needPaid ?? 0) + (x.needFree ?? 0), x.needH100e, 1e-6),
     'C4 free users need ≈ 9k tokens per weekly-user-day (3.75 messages; R22: 8–10k, was 1.6k) on the free tier model; paid + free = the product\'s need',
     `${((x.users ?? 0) / 1e6).toFixed(0)}M users: free ${Math.round((x.needFree ?? 0) / 1e3)}k + paid ${Math.round((x.needPaid ?? 0) / 1e3)}k H100e; cut ${Math.round(x.cutH100e / 1e3)}k (free ${Math.round((x.cutFree ?? 0) / 1e3)}k)`);

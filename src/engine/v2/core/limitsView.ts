@@ -1,6 +1,6 @@
 // Read-only views of the limits the player can hit (STRUCTURE R11, data/v2/limits.ts): the live reading of each cap,
 // floor or gate where the UI shows it. Pure selectors; nothing here changes state or reads hidden truth.
-import { RESTRICT, controlOn, isRestricted, productUsageMult, restrictMult } from '../safety/safeguards';
+import { productOut } from './restraint';
 import { SITE_MIN_MW, SOURCES, type SiteSource } from '../../../data/v2/deals';
 import { decimalYear } from './time';
 import { diffusionPerDay } from '../production/production';
@@ -15,10 +15,9 @@ import { SECTORS } from '../../../data/v2/sectors';
 import { idleChips } from '../compute/forecast';
 import { idleTeams } from '../models/tree';
 import type { Deployment, GameStateV2 } from '../types';
-import { lawsInForce } from '../../../data/v2/laws';
 
 export interface SpeedLimitLine {
-  id: 'speed.pause' | 'speed.diffusion';
+  id: 'speed.diffusion';
   /** Multiplier on research speed (or know-how rate) it applies today; 1 = not binding. */
   mult: number;
   /** Short reading for the line. */
@@ -34,8 +33,6 @@ export interface SpeedLimitLine {
 export function labSpeedLimits(s: GameStateV2): SpeedLimitLine[] {
   const out: SpeedLimitLine[] = [];
   const p = s.player;
-  // Pause of frontier experiments.
-  if (s.flags.paused) out.push({ id: 'speed.pause', mult: 0, binding: true, text: 'no experiment FLOP for capability projects while paused (ideation goes on)' });
   // Knowledge diffusion (RD-X04 rule A, F1): the diffused know-how in effect rising toward the best public know-how.
   {
     const dif = diffusionPerDay(s);
@@ -64,12 +61,6 @@ export function incidentBoardHit(s: GameStateV2): { raw: number; capped: number;
   const capped = Math.min(raw, INCIDENT_BC_CAP_Q);
   const mult = moodWeight(s, 'incidents');
   return { raw, capped, cap: INCIDENT_BC_CAP_Q, mult, hit: capped * mult };
-}
-
-/** Why an incident's public timer is what it is (LIMITS incident.publicTimer). */
-export function publicTimerRules(s: GameStateV2): { sb53: boolean; raise: boolean; maxDays: number } {
-  const { sb53, raise } = lawsInForce(s);
-  return { sb53, raise, maxDays: raise ? 3 : sb53 ? 15 : 60 };
 }
 
 /** Spot rental headroom this quarter (LIMITS rent.spotCap). */
@@ -103,13 +94,15 @@ export function demandModifiers(s: GameStateV2, d: Deployment): { label: string;
     }
     for (const [e, names] of by) out.push({ label: `Tools in ${names.join(', ')} (coverage in the buyers' choice)`, mult: e });
   }
-  if (isRestricted(d)) out.push({ label: 'Restricted', mult: RESTRICT });
-  if (controlOn(d)) out.push({ label: 'Control protocol (Slowdown)', mult: productUsageMult(d) / restrictMult(d) });
+  // Its restraint's usage kept (safety's restraint outputs): the restriction and the control protocol's Slowdown.
+  const r = productOut(s, d);
+  if (r.restrictKept < 1) out.push({ label: 'Restricted', mult: r.restrictKept });
+  if (r.usageKept < r.restrictKept) out.push({ label: 'Control protocol (Slowdown)', mult: r.usageKept / r.restrictKept });
   if (d.usagePolicy.noDropInReplacement) out.push({ label: 'No drop-in agents', mult: NaN });
   return out;
 }
 
-export { DISCLOSURE_LABEL, DISCLOSURE_POLICIES, RESPONSE_INFO, disclosurePolicy, hardenLevel, mustReport, responseOptions, willDisclose } from '../safety/responses';
+export { DISCLOSURE_LABEL, DISCLOSURE_POLICIES, disclosurePolicy, mustReport, tellControls, willDisclose } from '../safety/tell';
 export { bestMeasuredVersion } from '../models/labs';
 
 // ───────── Idle stocks (STRUCTURE R5 and §8 idle test) ─────────

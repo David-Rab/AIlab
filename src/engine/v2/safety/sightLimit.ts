@@ -4,29 +4,29 @@
 // instruments together still read the hidden-goal traits (CRITICAL_TRAITS) at ≥ 50% believed reliability on average:
 //   read_k(L) = combine_t( cov_t,k · reliability_t(x(L), believed) · extrapolation(L − L₀) ),  x(L) = λ⁻¹(L) − G_V0
 // where reliability is SR-08's one function per instrument (safety/instruments.ts), so each instrument decays from the
-// model it was validated on. Believed inputs only: posterior-mean efficacy, believed eval awareness, the player's own
-// training-against history (Sylvester rule). Its range comes from the posterior uncertainty of efficacy. It replaces
+// model it was validated on. Believed inputs only: each instrument's estimate, believed eval awareness, the player's own
+// training-against history (Sylvester rule). Its range comes from the instruments' estimate ranges. It replaces
 // understanding U, its margin, "validated to", "seen to", the likely range, BLIND/AHEAD and the detection grid (the
 // per-trait readings at a level stay only as the sight limit's drill-down, sightGrid). The true version
 // (trueSightLimit) is engine-only, for endings and analysis.
 import { CRITICAL_TRAITS } from '../../../data/v2/traits';
 import { internalVersion, measuredLOf } from '../models/labs';
-import type { AgendaId, GameStateV2, ModelVersion, TechniqueState, TraitId } from '../types';
+import { measuredOom } from '../core/oversight';
+import type { GameStateV2, ItemId, ModelVersion, OwnedItem, TraitId } from '../types';
 import { hash32 } from '../core/rng';
-import { believedEfficacy, clamp01 } from './common';
-import { oomOfLevel } from './oversight';
+import { clamp01 } from './common';
+import { oomOfLevel } from '../core/capScale';
 import { combineKeyed, combineTools, groupKeyOf, cotObfuscation, eaSuppression } from './detection';
-import { techniqueRole } from './techniques';
-import { reliability } from './instruments';
+import { coverageOf, instruments, programmeOf, reliability } from './instruments';
+import { adoptItem, publishedResult } from './items';
+import { alignOf, aligned, type AlignedVersion } from './align';
 
 /** The sight limit as the player sees it, for the internal model. `level`: that model's measured level; `gap` =
  *  L − level (negative: the model is beyond what your instruments read); `perTrait`: the reading of each hidden-goal
  *  trait at `level` (drill-down); `none`: no level at all is read at 50% (L is then 0 as a floor, not a level that is read). */
-export interface SightLimit { none: boolean; L: number; lo: number; hi: number; level: number; gap: number; versionId?: string; perTrait: Partial<Record<TraitId, number>> }
+interface SightLimit { none: boolean; L: number; lo: number; hi: number; level: number; gap: number; versionId?: string; perTrait: Partial<Record<TraitId, number>> }
 
-function detTools(s: GameStateV2): TechniqueState[] {
-  return Object.values(s.player.safety.techniques).filter((t) => t.unlocked && t.active && techniqueRole(t) !== 'fix');
-}
+const detTools = (s: GameStateV2): OwnedItem[] => instruments(s);
 
 /**
  * Projection beyond the model the instruments were checked on (M4) [D]. How well they work on a more capable model is
@@ -34,8 +34,8 @@ function detTools(s: GameStateV2): TechniqueState[] {
  * validation evidence replaces this). Believed eval awareness is also projected upward with capability (R14: verbalized
  * EA 11.7% → 41–51% across generations): EA(L) = 1 − (1 − EA₀)·exp(−EA_PROJ·(L − L₀)). Both only apply above L₀.
  */
-export const VAL_W = 0.75;
-export const EA_PROJ = 0.25;
+const VAL_W = 0.75;
+const EA_PROJ = 0.25;
 function valAt(dL: number): number {
   return dL <= 0 ? 1 : 1 / (1 + (dL / VAL_W) ** 2);
 }
@@ -46,16 +46,16 @@ export function sightAt(s: GameStateV2, v: ModelVersion, trait: TraitId, L: numb
   return detector(s, v, tools, measuredLOf(s, v).L)(trait, L);
 }
 
-interface BeliefDraw { eff?: Partial<Record<AgendaId, number>> }
+interface BeliefDraw { est?: Partial<Record<ItemId, number>> }
 type Det = (trait: TraitId, L: number) => number;
 
 /** Believed readings for many levels at once: SR-08 each instrument's believed reliability (safety/instruments.ts) at
  *  the level, combined over the covering instruments; the covering rows per trait are computed once. */
-function detector(s: GameStateV2, v: ModelVersion, tools: TechniqueState[], L0: number, draw?: BeliefDraw): Det {
+function detector(s: GameStateV2, v: ModelVersion, tools: OwnedItem[], L0: number, draw?: BeliefDraw): Det {
   const w = s.hidden.timeline;
-  const ea0 = (v.beliefs.EA?.est ?? 0.15) * (1 - eaSuppression(s));
-  const obf = cotObfuscation(v.beliefs.OBF?.est ?? 0);
-  const tl = tools.map((t) => ({ t, eff: draw?.eff?.[t.agenda] }));
+  const ea0 = (alignOf(s, v.id).beliefs.EA?.est ?? 0.15) * (1 - eaSuppression(s));
+  const obf = cotObfuscation(alignOf(s, v.id).beliefs.OBF?.est ?? 0);
+  const tl = tools.map((t) => ({ t, est: draw?.est?.[t.id] }));
   const rows = new Map<TraitId, { i: number; cov: number }[]>();
   const rowKeys = new Map<TraitId, string[]>();
   const rowOf = (trait: TraitId) => {
@@ -63,12 +63,12 @@ function detector(s: GameStateV2, v: ModelVersion, tools: TechniqueState[], L0: 
     if (r) return r;
     r = [];
     tl.forEach(({ t }, i) => {
-      const cov = t.coverage[trait] ?? 0;
+      const cov = coverageOf(t, trait);
       if (cov <= 0) return;
       r!.push({ i, cov });
     });
     rows.set(trait, r);
-    rowKeys.set(trait, r.map((x) => groupKeyOf(tl[x.i].t.agenda)));
+    rowKeys.set(trait, r.map((x) => groupKeyOf(programmeOf(tl[x.i].t))));
     return r;
   };
   return (trait: TraitId, L: number) => {
@@ -78,8 +78,8 @@ function detector(s: GameStateV2, v: ModelVersion, tools: TechniqueState[], L0: 
     const va = valAt(dL);
     const ds: number[] = [];
     for (const row of rowOf(trait)) {
-      const { t, eff } = tl[row.i];
-      ds.push(row.cov * reliability(s, t, { x, v, trait, eff, ea, obf }, true).value * va);
+      const { t, est } = tl[row.i];
+      ds.push(row.cov * reliability(s, t, { x, v, trait, est, ea, obf }, true).value * va);
     }
     return combineKeyed(ds, rowKeys.get(trait)!);
   };
@@ -114,22 +114,11 @@ export function sightLimitPoint(s: GameStateV2): number {
   return limitOf((L) => meanDet(det, L));
 }
 
-/** Whether the believed gap (sight limit − measured level, to 0.01) is below thr, stopping the bisection once both ends
- *  give the same answer (the result lies in [lo, hi] at every step and the gap is monotone in it: exact). */
-export function sightGapBelow(s: GameStateV2, thr: number): boolean {
-  const v = internalVersion(s);
-  const L0 = measuredLOf(s, v).L;
-  const below = (x: number) => Math.round((x - L0) * 100) / 100 < thr;
-  if (!v) return below(0);
-  const det = detector(s, v, detTools(s), L0);
-  return below(limitOf((L) => meanDet(det, L), (lo, hi) => below(lo) === below(hi)));
-}
-
-// Range: the sight limit recomputed on BELIEF_DRAWS draws of each line's efficacy from its Beta posterior (normal
-// approximation with the posterior's mean and sd, clamped to [0, 1]), the central 80%. Few results leave it wide; more
-// narrow it. Draws are a fixed Latin hypercube per world (hash of the seed), so the range does not jitter day to day.
-export const BELIEF_DRAWS = 24;
-export const SIGHT_RANGE_Q: readonly [number, number] = [0.1, 0.9];
+// Range: the sight limit recomputed on BELIEF_DRAWS draws of each instrument's estimate (normal with its est and estSd,
+// clamped to [0, 1]), the central 80%. Draws are a fixed Latin hypercube per world (hash of the seed), so the range does
+// not jitter day to day.
+const BELIEF_DRAWS = 24;
+const SIGHT_RANGE_Q: readonly [number, number] = [0.1, 0.9];
 
 /** Inverse standard normal CDF (Acklam's rational approximation, |error| < 1.2e-9). */
 function probit(p: number): number {
@@ -156,27 +145,20 @@ export function sightLimit(s: GameStateV2): SightLimit {
   const level = measuredLOf(s, v).L;
   if (!v) return { none: true, L: 0, lo: 0, hi: 0, level, gap: Math.round(-level * 100) / 100, perTrait: {} };
   const tools = detTools(s);
-  const dept = s.player.safety;
-  const key = `${s.time.day}|${v.id}|${level}|${dept.findings.length}|${tools.map((t) => `${t.id}:${t.validatedOom}:${t.trainedAgainst}`).join(',')}|${JSON.stringify(v.beliefs.EA)}|${JSON.stringify(v.beliefs.OBF)}`;
+  const key = `${s.time.day}|${v.id}|${level}|${tools.map((t) => `${t.id}:${t.est}:${t.built.oom}:${t.trainedAgainst ?? 0}:${t.measured?.day ?? ''}`).join(',')}|${JSON.stringify(alignOf(s, v.id).beliefs.EA)}|${JSON.stringify(alignOf(s, v.id).beliefs.OBF)}`;
   const hit = memo.get(s);
   if (hit?.key === key) return hit.r;
   const det = detector(s, v, tools, level);
   const L = limitOf((x) => meanDet(det, x));
-  const ags = [...new Set(tools.map((t) => t.agenda))].filter((a) => dept.agendas[a]).sort();
   const N = BELIEF_DRAWS;
-  // Latin hypercube: line j's draw k sits in stratum perm_j(k) of N.
+  // Latin hypercube: instrument j's draw k sits in stratum perm_j(k) of N.
   const strata = (j: string) => Array.from({ length: N }, (_, k) => k).sort((x, y) => hash32(s.setup.seed, `uband:${j}:${x}`) - hash32(s.setup.seed, `uband:${j}:${y}`));
-  const pEff = ags.map((a) => strata(a));
+  const pEst = tools.map((t) => strata(t.id));
   const Ls: number[] = [];
   for (let k = 0; k < N; k++) {
-    const eff: Partial<Record<AgendaId, number>> = {};
-    ags.forEach((a, i) => {
-      const p = dept.agendas[a].posterior;
-      const n = p.a + p.b;
-      const sd = Math.sqrt((p.a * p.b) / (n * n * (n + 1)));
-      eff[a] = clamp01(believedEfficacy(s, a) + sd * probit((pEff[i][k] + 0.5) / N));
-    });
-    const d = detector(s, v, tools, level, { eff });
+    const est: Partial<Record<ItemId, number>> = {};
+    tools.forEach((t, i) => { est[t.id] = clamp01(t.est + t.estSd * probit((pEst[i][k] + 0.5) / N)); });
+    const d = detector(s, v, tools, level, { est });
     Ls.push(limitOf((x) => meanDet(d, x)));
   }
   Ls.sort((x, y) => x - y);
@@ -237,17 +219,18 @@ export function sightCurve(s: GameStateV2, step = 0.25): { L: number; points: { 
 /**
  * TRUE sight limit (hidden, engine only: endings and analysis): the same bisection on the TRUE reliability of the active
  * instruments on the internal model (true efficacy, true eval awareness projected upward with capability as for the
- * believed one, true masks, OBF and undiscovered U-modes). `level` is the true level Lg.
+ * believed one, true masks, OBF and blind spots). `level` is the true level Lg.
  */
 export function trueSightLimit(s: GameStateV2): { L: number; level: number } {
   const v = internalVersion(s);
   if (!v) return { L: 0, level: 0 };
   const tools = detTools(s);
   const L0 = v.Lg;
-  const cache = new Map<number, ModelVersion>();
+  const av = aligned(s, v);
+  const cache = new Map<number, AlignedVersion>();
   const at = (L: number) => {
     let pv = cache.get(L);
-    if (!pv) cache.set(L, (pv = { ...v, Lg: L, traitsTrue: { ...v.traitsTrue, EA: eaAt(v.traitsTrue.EA, L - L0) } }));
+    if (!pv) cache.set(L, (pv = { ...av, Lg: L, traitsTrue: { ...av.traitsTrue, EA: eaAt(av.traitsTrue.EA, L - L0) } }));
     return pv;
   };
   const mean = (L: number) => {
@@ -257,14 +240,26 @@ export function trueSightLimit(s: GameStateV2): { L: number; level: number } {
     for (const k of CRITICAL_TRAITS) {
       const items: { agenda: string; d: number }[] = [];
       for (const t of tools) {
-        const cov = t.coverage[k] ?? 0;
+        const cov = coverageOf(t, k);
         if (cov <= 0) continue;
         const d = reliability(s, t, { x, v: pv, trait: k }, false).value; // SR-08: the one reliability, true version
-        if (d > 0) items.push({ agenda: t.agenda, d: cov * d });
+        if (d > 0) items.push({ agenda: programmeOf(t), d: cov * d });
       }
       sum += combineTools(items);
     }
     return sum / CRITICAL_TRAITS.length;
   };
   return { L: limitOf(mean), level: L0 };
+}
+
+/** The believed sight limit if the lab owned instrument `id` too (the RESEARCH › idea preview): a copy of the state with the
+ *  item at its published estimate, built on the internal model at its measured capability. Beliefs only (the hypothetical
+ *  truth is never read).
+ *  undefined when it is already owned. */
+export function sightLimitIfOwned(s: GameStateV2, id: ItemId): number | undefined {
+  if (s.player.safety.items[id]) return undefined;
+  const hypo = { ...s, player: { ...s.player, safety: { ...s.player.safety, items: { ...s.player.safety.items } } } } as GameStateV2;
+  const iv = internalVersion(s);
+  adoptItem(hypo, id, publishedResult(id), { day: s.time.day, built: { on: iv?.id ?? null, oom: iv ? measuredOom(s, iv) : 0 }, tested: { aiShare: 0, spot: 0, expected: 1 } });
+  return sightLimit(hypo).L;
 }

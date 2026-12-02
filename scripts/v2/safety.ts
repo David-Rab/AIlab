@@ -1,27 +1,43 @@
 // WS2 acceptance tests S1–S6 (V2-SPEC §8.3) plus safety-state hygiene. Owner: WS2. Tier: quick (--smoke) and full.
 //
-// Constructed cases only (TESTING.md §0): S1 agenda draws, S2/S3 formulas, S5 mechanism (neuralese deepens the lag, on the
-// day-900 fixture), the S5 sabotage pair, S6, B3, SAFMECH, and S4's direction check (paired arms from the day-400 fixture).
+// Constructed cases only (TESTING.md §0): S2/S3 formulas, S5 mechanism (neuralese deepens the lag, on the
+// day-900 fixture), the S5 rigged-instrument case (the act: sabotage.ts), B3, SAFMECH, and S4's direction check (paired arms from the day-400 fixture).
 // The played S4/S5 targets (RefBot / safe-only P_mis at ASI, Mixed sight limit, half staffing) and the RefBot-game rates
 // moved to scripts/v2/calreport/safety.ts, the calibration report.
-// Cost: ~10 s of constructed cases plus the S4 direction check (2 × 120 days ≈ 10 s); no cached game. `--smoke` changes nothing.
+// H2 (safety inputs): the snapshot equals the direct reads and each owner's log (runs, evaluations, adopted results) is
+// delivered exactly once through safety's cursors. H10 (training results): a finished run's log entry sets the new version's
+// traits on safety's step (as the run itself would), once; one ticked day with probes at every system boundary shows no
+// released version without traits (~2 s). H8 (reading rule): σ ∝ 1/√depth, release / monitor / deep-look occasions, latent reasoning, no
+// reading from research results, the heavy-training deep-look record (constructed on new games, ~2 s). Cost: ~10 s of constructed cases plus the S4 direction check (2 × 120 days ≈ 10 s); no cached game. `--smoke` changes nothing.
 // games to SAR; M11: 20 + 2 × 80), which the full tier skips to stay ≲ 20 min wall; the merge wave runs it once.
 import { AGENDA_IDS } from '../../src/data/v2/agendas';
 import { defaultSetupV2, newGame } from '../../src/engine/v2/core/init';
 import { act, makeCtx } from '../../src/engine/v2/core/loop';
-import { expectedObservation, familyPenalty, observeVersion } from '../../src/engine/v2/safety/detection';
-import { fireFinding } from '../../src/engine/v2/safety/findings';
+import { expectedObservation, familyPenalty, kindBase, read, readingSigma, runtimeMonitoring, takeReading } from '../../src/engine/v2/safety/detection';
+import { readings } from '../../src/engine/v2/safety/daily';
+import { watchStrength } from '../../src/engine/v2/safety/acts';
+import { applyRunToTraits, readFinishedRuns } from '../../src/engine/v2/safety/traits';
+import { TRAIT_BY_ID, TRAIT_IDS } from '../../src/data/v2/traits';
+import { adoptFinishedResults } from '../../src/engine/v2/safety/results';
 import { goodhartTrain } from '../../src/engine/v2/safety/traits';
 import { safetyAgentVersion, safetyFleet, trustedShare } from '../../src/engine/v2/safety/agents';
 import { lineLabour, resetSafAllocation } from '../../src/engine/v2/safety/lineProjects';
-import { openInvestigation } from '../../src/engine/v2/safety/investigations';
-import { sampleHidden } from '../../src/engine/v2/world/hidden';
+import { applyTrigger } from '../../src/engine/v2/safety/deepLooks';
 import { Rng } from '../../src/engine/rng';
-import type { GameStateV2, TraitId } from '../../src/engine/v2/types';
-import { check, finish, FIXTURE_DIR } from './lib';
+import type { EngineSystem, GameStateV2, TraitId, TrainingRun } from '../../src/engine/v2/types';
+import { check, finish, FIXTURE_DIR, setSafetyAgents } from './lib';
+import { readAdoptedResults } from '../../src/engine/v2/safety/covert';
+import { TRUTH } from '../../src/engine/v2/safety/safetyView';
+import { markRead, safetyInputs } from '../../src/engine/v2/safety/inputs';
+import { publishLanes, staffLanesOf } from '../../src/engine/v2/departments/staffLanes';
+import { safetyLabour, workContext } from '../../src/engine/v2/departments/workfit';
+import { runEvalSuite } from '../../src/engine/v2/models/benchmarks';
+import { launchRun, logFinishedRun, runsSystem } from '../../src/engine/v2/models/runs';
+import { frameworkOf } from '../../src/engine/v2/safety/framework';
+import { versionById } from '../../src/engine/v2/models/labs';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { deserialize } from '../../src/engine/v2/core/save';
+import { deserialize, serialize } from '../../src/engine/v2/core/save';
 import { sightLimit, trueSightLimit } from '../../src/engine/v2/safety/sightLimit';
 import { internalVersion } from '../../src/engine/v2/models/labs';
 // SR-11: the sight limit in the shape these analyses read (U = sight limit, margin = sight limit − level).
@@ -31,35 +47,16 @@ import { refAct, refDecide, REF_PLAY, type RefPlayOpts } from '../../src/engine/
 import { resolve, tick } from '../../src/engine/v2/core/loop';
 import { EVENT_BY_ID } from '../../src/engine/v2/core/registry';
 import { engine } from '../../src/engine/v2/index';
-import { misalignment, pMis } from '../../src/engine/v2/safety/traits';
-import { COVERT_ACTS } from '../../src/data/v2/danger';
+import { pMis } from '../../src/engine/v2/safety/traits';
+import { misalignment } from '../../src/engine/v2/core/traitGraph';
 import { flagNum } from '../../src/engine/v2/safety/common';
+import { alignOf, aligned } from '../../src/engine/v2/safety/align';
+import { coverageOf, familyOf, instruments } from '../../src/engine/v2/safety/instruments';
+import { publishedResult } from '../../src/engine/v2/safety/items';
 
 
-// S1 (M2 spec decision): R14's Beta priors alone put ≈ 3.94 agendas above e = 0.6 per world; the loading spread was cut
-// by a quarter (§3.5.2) and the target widened to 2–4.5.
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
 const pct = (x: number) => `${(x * 100).toFixed(0)}%`;
-
-// ───────────────────────────── S1: agenda efficacy draws ─────────────────────────────
-{
-  const N = 1000;
-  let hi = 0;
-  let lo = 0;
-  const setup = defaultSetupV2({ seed: 0, world: 'tl-central', alignment: 'sampled' });
-  for (let i = 0; i < N; i++) {
-    const h = sampleHidden(new Rng(1000 + i), { ...setup, seed: 1000 + i });
-    for (const a of AGENDA_IDS) {
-      const e = h.agendaEfficacy[a];
-      if (e > 0.6) hi++;
-      if (e < 0.2) lo++;
-    }
-  }
-  const mh = hi / N;
-  const ml = lo / N;
-  check(mh >= 2 && mh <= 4.5, 'S1 agendas with e > 0.6 per world: 2–4.5 (mean of 1,000 worlds)', mh.toFixed(2));
-  check(ml >= 4 && ml <= 6, 'S1 agendas with e < 0.2 per world: 4–6 (mean of 1,000 worlds)', ml.toFixed(2));
-}
 
 // ───────────────────────────── S2: retrain-against masks ─────────────────────────────
 {
@@ -73,16 +70,16 @@ const pct = (x: number) => `${(x * 100).toFixed(0)}%`;
     for (const [tech, trait] of cases) {
       const s = newGame(defaultSetupV2({ seed, alignment: 'medium' }));
       const v = s.player.models.versions[0];
-      v.uModes = [];
-      v.traitsTrue[trait] = 0.5;
+      alignOf(s, v.id).blindSpots = [];
+      alignOf(s, v.id).traitsTrue[trait] = 0.5;
       const ctx = makeCtx(s);
-      const fam = s.player.safety.techniques[tech].family;
-      const vis0 = expectedObservation(s, v, trait, fam);
+      const fam = familyOf({ id: tech });
+      const vis0 = expectedObservation(s, aligned(s, v), trait, fam);
       if (vis0 < 1e-6) continue; // e.g. COT monitors are blind in worlds where λ2_eff ≤ −1
-      const x0 = v.traitsTrue[trait];
+      const x0 = alignOf(s, v.id).traitsTrue[trait];
       goodhartTrain(s, ctx.rng('safety'), v, tech, [trait]); // SR-14b: the train-against method's mechanism (no longer a response)
-      const vd = 1 - expectedObservation(s, v, trait, fam) / vis0;
-      const td = 1 - v.traitsTrue[trait] / x0;
+      const vd = 1 - expectedObservation(s, aligned(s, v), trait, fam) / vis0;
+      const td = 1 - alignOf(s, v.id).traitsTrue[trait] / x0;
       visDrops.push(vd);
       trueDrops.push(td);
       if (vd >= 0.7 - 1e-9 && vd <= 0.9 + 1e-9) okVis++;
@@ -98,23 +95,23 @@ const pct = (x: number) => `${(x * 100).toFixed(0)}%`;
 {
   const s = newGame(defaultSetupV2({ seed: 3, alignment: 'medium' }));
   const v = s.player.models.versions[0];
-  v.uModes = [];
+  alignOf(s, v.id).blindSpots = [];
   let maxErr = 0;
   for (const ea of [0, 0.15, 0.3, 0.5, 0.8, 1]) {
-    v.traitsTrue.EA = ea;
-    for (const t of ['SCHEME', 'AF', 'POWER', 'SYC', 'RH'] as TraitId[]) maxErr = Math.max(maxErr, Math.abs(familyPenalty(s, v, t, 'BB') - (1 - 0.8 * ea)));
+    alignOf(s, v.id).traitsTrue.EA = ea;
+    for (const t of ['SCHEME', 'AF', 'POWER', 'SYC', 'RH'] as TraitId[]) maxErr = Math.max(maxErr, Math.abs(familyPenalty(s, aligned(s, v), t, 'BB') - (1 - 0.8 * ea)));
   }
   check(maxErr < 1e-9, 'S3 BB penalty = 1 − 0.8·EA on behaviour traits (no masks)', `max err ${maxErr.toExponential(1)}`);
   // Statistical: mean observation ≈ true·(1 − 0.8·EA).
-  v.traitsTrue.EA = 0.4;
-  v.traitsTrue.SCHEME = 0.5;
+  alignOf(s, v.id).traitsTrue.EA = 0.4;
+  alignOf(s, v.id).traitsTrue.SCHEME = 0.5;
   const rng = new Rng(99);
   const obs: number[] = [];
-  for (let i = 0; i < 4000; i++) obs.push(observeVersion(s, rng, 1, v, 'SCHEME', 'BB', 1));
+  for (let i = 0; i < 4000; i++) obs.push(takeReading(s, rng, 1, v, 'SCHEME', 'BB', { truth: 1, believed: 1 }, 1, 'suite'));
   const want = 0.5 * (1 - 0.8 * 0.4);
   check(Math.abs(mean(obs) - want) < 0.01, 'S3 mean BB observation of SCHEME ≈ true·(1 − 0.8·EA)', `${mean(obs).toFixed(3)} vs ${want.toFixed(3)}`);
-  v.traitsTrue.EA = 0.4;
-  check(Math.abs(familyPenalty(s, v, 'EA', 'BB') - 1) < 1e-9, 'S3 EA itself is not EA-penalised');
+  alignOf(s, v.id).traitsTrue.EA = 0.4;
+  check(Math.abs(familyPenalty(s, aligned(s, v), 'EA', 'BB') - 1) < 1e-9, 'S3 EA itself is not EA-penalised');
 }
 
 // ───────────────────────────── S4/S5 mechanism checks (constructed; the sourced bands live in calreport/safety.ts) ─────────────────────────────
@@ -125,7 +122,13 @@ const day900 = () => deserialize(readFileSync(join(FIXTURE_DIR, 'day900.json'), 
 {
   // S5 mechanism: opaque reasoning deepens the lag. The same state with the internal model reasoning in neuralese
   // (AI 2027's Agent-3/4): U − L, believed and true, is lower (S5R, design/archive/V3-BUILD.md "S5R").
-  const r = sarRead(day900());
+  // The constructed state gives its instruments one mid-strength reading (est = truth = 0.75, sd 0.02) so the limit is
+  // interior with and without neuralese. Too weak (≤ 0.5) it sits at its floor either way; too strong (≥ 0.9) every
+  // family still reads up to the 15 cap and nothing can deepen (that was the flip between merges). From 0.6 to 0.85 the
+  // believed margin falls (read in 0.05 steps; 0.7 is an exact tie) and the true gap falls by 0.5-1.
+  const s5 = day900();
+  for (const t of instruments(s5)) { t.est = 0.75; t.truth = 0.75; t.estSd = 0.02; }
+  const r = sarRead(s5);
   check(r.marginLatent < r.margin && r.trueGapLatent <= r.trueGap, 'S5 mechanism: opaque (neuralese) reasoning deepens the lag (the same state: believed U − L lower, true U − L not higher)',
     `believed ${r.margin.toFixed(2)} → ${r.marginLatent.toFixed(2)}, true ${r.trueGap.toFixed(2)} → ${r.trueGapLatent.toFixed(2)}`);
 }
@@ -153,7 +156,7 @@ const day900 = () => deserialize(readFileSync(join(FIXTURE_DIR, 'day900.json'), 
       tick(s, { skip: ['endings'] });
     }
     const v = internalVersion(s);
-    const mis = v ? misalignment(v.traitsTrue, v.uModes) : NaN;
+    const mis = v ? misalignment(alignOf(s, v.id).traitsTrue) : NaN;
     return { mis, pmis: pMis(s, mis) };
   };
   const a = arm(REF_PLAY);
@@ -162,150 +165,251 @@ const day900 = () => deserialize(readFileSync(join(FIXTURE_DIR, 'day900.json'), 
     `Mis ${b.mis.toFixed(3)} vs ${a.mis.toFixed(3)}, P_mis ${b.pmis.toFixed(4)} vs ${a.pmis.toFixed(4)}`);
 }
 
-// ──────────── S5 sabotage (M11), constructed: the act's odds on / off, and what a rigged tool does to believed vs true U ────────────
+// ──────────── S5 sabotage (M11), constructed: what an item adopted on a rigged reading does to believed vs true U ────────────
+// R6: the act itself (rigged readings, sandbagged ideas, at forced odds) is checked in scripts/v2/sabotage.ts.
 {
-  // (a) The odds: the same safety lab (a safety model covering the work, all of it handed to AI, a saboteur's traits), the
-  // act's rate kappa on vs x0 (what the played pair varied), 300 findings on AG08 each. On: rigged tools (FALSE findings,
-  // which a lab validates into tools) and sandbagged results appear; off: none. Both arms must also produce honest tools
-  // (else the on arm's count means nothing).
-  const base = newGame(defaultSetupV2({ seed: 6, alignment: 'medium' }));
-  const arm = (kappaMult: number) => {
-    const s = JSON.parse(JSON.stringify(base)) as GameStateV2;
-    const v = s.player.models.versions[0];
-    v.uModes = [];
-    v.traitsTrue.SAND = 0.5;
-    v.traitsTrue.SCHEME = 0.5;
-    s.player.policies.trustedToAI = 1;
-    if (v.build) v.build.dg += 6;
-    s.player.split.safetyAgents = 0.3;
-    resetSafAllocation(s);
-    s.player.policies.publishSafety = 'none';
-    const snap = JSON.stringify(s.player.safety);
-    const flags0 = JSON.stringify(s.flags);
-    const ctx = makeCtx(s);
-    const k0 = COVERT_ACTS.SAFSAB.kappa;
-    COVERT_ACTS.SAFSAB.kappa = k0 * kappaMult;
-    let rigged = 0, honest = 0, sandbagged = 0;
-    try {
-      for (let i = 0; i < 300; i++) {
-        const rec = fireFinding(s, ctx, 'AG08');
-        if (rec?.trueType === 'FALSE') rigged++;
-        if (rec?.trueType === 'TECH') honest++;
-        sandbagged += flagNum(s, 'covert.SAFSAB.sandbagged');
-        s.player.safety = JSON.parse(snap);
-        s.flags = JSON.parse(flags0);
-      }
-    } finally { COVERT_ACTS.SAFSAB.kappa = k0; }
-    return { rigged, honest, sandbagged };
-  };
-  const on = arm(1), off = arm(0);
-  check(on.honest > 0 && off.honest > 0 && on.rigged > 0 && on.sandbagged > 0 && off.rigged === 0 && off.sandbagged === 0,
-    'S5 mechanism (M11): targeted sabotage leaves rigged tools and hidden dead ends (act on vs off, constructed, 300 results each)',
-    `on: ${on.rigged} rigged, ${on.sandbagged} sandbagged, ${on.honest} honest tools; off: ${off.rigged} rigged, ${off.sandbagged} sandbagged, ${off.honest} honest tools`);
-  // (b) A rigged tool masks (x0.5) the trait it covers (detection.ts falseMask) while the lab still believes in it: what its
-  // family reads of the trait halves, the lab's believed U (beliefs only) does not move, and true U cannot rise. (Played
-  // SAR states had true U 0 at the start of the sample, so believed - true U is read as the pieces: reading, belief, true U.)
+  // (b) An instrument adopted on a rigged reading keeps the estimate its research reported while its truth is a dud's: the
+  // lab's believed sight limit (beliefs only) does not move, the true one falls (the overconfidence SABREAD asked about).
   const lab = deserialize(readFileSync(join(FIXTURE_DIR, 'day400.json'), 'utf8'));
   const v = lab.player.models.versions.find((x) => x.id === internalVersion(lab)?.id) ?? lab.player.models.versions[0];
-  v.traitsTrue.SCHEME = 0.5;
-  v.uModes = [];
-  const tool = Object.values(lab.player.safety.techniques).find((x) => x.unlocked && x.active && (x.coverage.SCHEME ?? 0) > 0 && x.family !== 'BB');
+  alignOf(lab, v.id).traitsTrue.SCHEME = 0.5;
+  alignOf(lab, v.id).blindSpots = [];
+  const tool = instruments(lab).find((x) => coverageOf(x, 'SCHEME') > 0 && familyOf(x) !== 'BB');
   const rig = JSON.parse(JSON.stringify(lab)) as GameStateV2;
-  const rigTool = tool ? rig.player.safety.techniques[tool.id] : undefined;
-  if (rigTool) rigTool.falseValidated = true;
-  const vr = rig.player.models.versions.find((x) => x.id === v.id)!;
-  const obs0 = tool ? expectedObservation(lab, v, 'SCHEME', tool.family) : NaN;
-  const obs1 = tool ? expectedObservation(rig, vr, 'SCHEME', tool.family) : NaN;
-  check(!!tool && obs0 > 0 && Math.abs(obs1 / obs0 - 0.5) < 1e-9 && sightLimit(rig).L === sightLimit(lab).L && trueSightLimit(rig).L < trueSightLimit(lab).L,
-    'S5 mechanism (M11): a rigged tool reads half of the trait it covers while the lab still believes it: believed U unchanged, true U lower',
-    tool ? `${tool.id} (${tool.family}) reads ${obs0.toFixed(3)} -> ${obs1.toFixed(3)}; believed U ${sightLimit(lab).L} vs ${sightLimit(rig).L}; true U ${trueSightLimit(lab).L} vs ${trueSightLimit(rig).L}` : 'no active tool covers SCHEME');
-}
-
-// ──────────── S6: FALSE findings rise with Trusted to AI × sabotage (R7: one policy; E2: ∝ the work AI does) ────────────
-{
-  const base = newGame(defaultSetupV2({ seed: 6, alignment: 'medium' }));
-  const rate = (ai: number, sab: number) => {
-    const s = JSON.parse(JSON.stringify(base)) as GameStateV2;
-    const v = s.player.models.versions[0];
-    v.uModes = [];
-    v.traitsTrue.SAND = sab / 2;
-    v.traitsTrue.SCHEME = sab / 2;
-    s.player.policies.trustedToAI = ai;
-    // E2: a safety model that covers safety work (+6 OOM) and a running fleet, so AI does about t of the work.
-    if (v.build) v.build.dg += 6;
-    s.player.split.safetyAgents = 0.3;
-    resetSafAllocation(s);
-    s.player.policies.publishSafety = 'none';
-    const snap = JSON.stringify(s.player.safety);
-    const ctx = makeCtx(s);
-    let falses = 0;
-    const N = 1500;
-    for (let i = 0; i < N; i++) {
-      const rec = fireFinding(s, ctx, 'AG08');
-      if (rec?.trueType === 'FALSE') falses++;
-      s.player.safety = JSON.parse(snap);
-    }
-    return falses / N;
-  };
-  const r00 = rate(0, 0.8);
-  const rLo = rate(0.5, 0.1);
-  const rMid = rate(0.5, 0.8);
-  const rHi = rate(1, 0.8);
-  const rHiHi = rate(1, 1.6);
-  console.log(`      FALSE share: ai 0 → ${pct(r00)}; ai .5·sab .1 → ${pct(rLo)}; ai .5·sab .8 → ${pct(rMid)}; ai 1·sab .8 → ${pct(rHi)}; ai 1·sab 1.6 → ${pct(rHiHi)}`);
-  check(r00 === 0, 'S6 no FALSE findings without AI labour');
-  check(rLo < rMid && rMid < rHi && rHi < rHiHi, 'S6 FALSE finding rate rises with Trusted to AI × hidden sabotage');
+  const rigTool = tool ? rig.player.safety.items[tool.id] : undefined;
+  if (rigTool) Object.assign(rigTool, { rigged: true, truth: 0.02 }); // a dud passed on rigged readings (est as reported)
+  check(!!tool && sightLimit(rig).L === sightLimit(lab).L && trueSightLimit(rig).L < trueSightLimit(lab).L,
+    'S5 mechanism (M11, R6): an instrument adopted on a rigged reading leaves believed U unchanged and true U lower',
+    tool ? `${tool.id} est ${tool.est.toFixed(2)}, truth ${tool.truth.toFixed(2)} -> 0.02; believed U ${sightLimit(lab).L} vs ${sightLimit(rig).L}; true U ${trueSightLimit(lab).L} vs ${trueSightLimit(rig).L}` : 'no active tool covers SCHEME');
 }
 
 // ───────── B3 (E2): no level gate on safety AI labour: the safety model's SAF coverage gates it ─────────
 {
   const s = newGame(defaultSetupV2({ seed: 7, alignment: 'medium' }));
   const ctx = makeCtx(s);
-  const v = safetyAgentVersion(s) ?? s.player.models.versions[0];
+  const v = safetyAgentVersion(s, 'safetyRe') ?? s.player.models.versions[0];
   s.player.staff.saf = Math.max(60, s.player.staff.saf);
-  s.player.split.safetyAgents = 0.3;
+  setSafetyAgents(s.player.split, 0.3);
   s.player.policies.trustedToAI = 0.5;
   resetSafAllocation(s);
-  const weak = safetyFleet(s);
+  publishLanes(s); // the harness changed the policy and the split: republish the AI staff lanes safety reads
+  const weak = safetyFleet(s, 'safetyRe');
   check(trustedShare(s) === 0.5 && weak.aiFte > 0 && weak.aiShare < 0.05, 'B3 the start model: Trusted to AI applies (no level gate), but low SAF coverage keeps the work AI does small', `work AI does ${(weak.aiShare * 100).toFixed(1)}%`);
   check(!act(s, 'agents.trusted', { share: 0.8 }) && s.player.policies.trustedToAI === 0.8, 'B3 Trusted to AI can be raised at any model level (no 50% cap)');
-  const r = openInvestigation(s, ctx, { kind: 'trait', versionId: v.id, trait: 'SCHEME' }, 10, {});
-  check(typeof r !== 'string', 'B3 investigations open with the safety agents on', String(typeof r === 'string' ? r : r.id));
+  publishLanes(s); // the action moved Trusted to AI: the next day's publication, now
+  const r = applyTrigger(s, ctx, { day: ctx.day, why: 'disagreement', versionId: v.id, traits: ['SCHEME'], depth: 1 });
+  check(!!r && r.aiShare === Math.round(safetyLabour(s).exp.A * 1000) / 1000, 'B3 deep looks open with the safety agents on (their AI share recorded)', r ? `${r.id} AI ${r.aiShare}` : 'none');
   if (v.build) v.build.dg += 6;
   resetSafAllocation(s);
-  check(safetyFleet(s).aiShare > 10 * weak.aiShare && lineLabour(s, 'AG08').exp > 1.5, 'B3 a covering model does most of the handed work', `work AI does ${(safetyFleet(s).aiShare * 100).toFixed(0)}%`);
+  check(safetyFleet(s, 'safetyRe').aiShare > 10 * weak.aiShare && lineLabour(s, 'AG08').exp > 1.5, 'B3 a covering model does most of the handed work', `work AI does ${(safetyFleet(s, 'safetyRe').aiShare * 100).toFixed(0)}%`);
 }
 
 // ───────── SAFMECH: believed U's range honestly reflects how little is known (beliefs only) ─────────
-// Fewer results keep posteriors wide: the same posterior means on fewer results (each line's Beta at a third of its
-// counts) must give a wider 80% range of U with a lower bottom, more results (× 3) a narrower one; the point U is the
-// same (posterior means). Changing the hidden truth (true efficacy, true traits) moves nothing.
+// Less evidence keeps estimates wide: the same instrument estimates with 3× their sd must give a wider 80% range of U
+// with a lower bottom, a third of it a narrower one; the point U is the same (the estimates). Changing the hidden truth
+// (the items' truth, true efficacy, true traits) moves nothing.
 {
   const base = deserialize(readFileSync(join(FIXTURE_DIR, 'day400.json'), 'utf8'));
-  // The range needs instruments that read something at the posterior means (a sight limit above 0). Since the labour
-  // round (a 20-head safety science team at the start) the RefBot's day-400 lab has not yet got the deception probes it
-  // had before; give it them, validated like its other probes.
-  const probe = base.player.safety.techniques['T-PROBE'];
-  Object.assign(base.player.safety.techniques['T-DECEPT'], { unlocked: true, active: true, validatedOn: probe.validatedOn, validatedOom: probe.validatedOom });
+  // The range needs instruments that read something at their estimates (a sight limit above 0). Since the labour round (a
+  // 20-head safety science team at the start) the RefBot's day-400 lab has not yet got the deception probes it had before;
+  // give it them at their published estimate, validated like its other probes.
+  const probe = base.player.safety.items['T-PROBE'];
+  base.player.safety.items['T-DECEPT'] ??= { ...JSON.parse(JSON.stringify(probe)), id: 'T-DECEPT', ...publishedResult('T-DECEPT') };
   const scaled = (k: number) => {
     const s = JSON.parse(JSON.stringify(base)) as GameStateV2;
-    for (const a of Object.values(s.player.safety.agendas)) { a.posterior.a *= k; a.posterior.b *= k; }
+    for (const t of Object.values(s.player.safety.items)) t.estSd *= k;
     return s;
   };
-  const few = understandingBand(scaled(1 / 3));
+  const few = understandingBand(scaled(3));
   const now = understandingBand(base);
-  const many = understandingBand(scaled(3));
+  const many = understandingBand(scaled(1 / 3));
   const w = (b: { lo: number; hi: number }) => b.hi - b.lo;
   check(few.U === now.U && many.U === now.U && w(few) > w(now) && w(now) > w(many) && few.lo <= now.lo && now.lo <= many.lo,
-    'SAFMECH U range: fewer results (same posterior means) widen believed U\'s 80% range and lower its bottom; more narrow it',
+    'SAFMECH U range: wider instrument estimates (same means) widen believed U\'s 80% range and lower its bottom; narrower ones narrow it',
     `few ${few.lo}–${few.hi}, now ${now.lo}–${now.hi}, many ${many.lo}–${many.hi} (U ${now.U})`);
   const t = JSON.parse(JSON.stringify(base)) as GameStateV2;
-  for (const k of Object.keys(t.hidden.agendaEfficacy)) t.hidden.agendaEfficacy[k as keyof typeof t.hidden.agendaEfficacy] = 0.05;
-  for (const v of t.player.models.versions) { v.traitsTrue.EA = 0.95; v.traitsTrue.OBF = 0.95; }
+  for (const it of Object.values(t.player.safety.items)) it.truth = 0.05;
+  for (const v of t.player.models.versions) { alignOf(t, v.id).traitsTrue.EA = 0.95; alignOf(t, v.id).traitsTrue.OBF = 0.95; }
   const tb = understandingBand(t);
-  check(tb.lo === now.lo && tb.hi === now.hi && tb.U === now.U, 'SAFMECH U range reads beliefs only (hidden efficacy and true traits changed: same range)', `${tb.lo}–${tb.hi}`);
+  check(tb.lo === now.lo && tb.hi === now.hi && tb.U === now.U, 'SAFMECH U range reads beliefs only (item truth, hidden efficacy and true traits changed: same range)', `${tb.lo}–${tb.hi}`);
+}
+
+// ───────────────────────────── H2: the safety inputs snapshot and the owners' logs ─────────────────────────────
+// Constructed on a new game: the snapshot gives the values the direct reads gave; each log delivers every entry once.
+{
+  const s = newGame(defaultSetupV2({ seed: 7, world: 'tl-central', alignment: 'medium' }));
+  const inp = safetyInputs(s);
+  const w = workContext(s);
+  const sl = safetyLabour(s);
+  const lanes = staffLanesOf(s).lanes;
+  check(inp.day === s.time.day && inp.computeOnline === s.player.computeOnline && inp.trustedToAI === (s.player.policies.trustedToAI ?? 0)
+    && inp.whistleblowerChannel === s.player.policies.whistleblowerChannel && inp.asiDay === s.player.milestoneDays[6] && inp.sarDay === s.player.milestoneDays[4],
+    'H2 snapshot: day, compute online, policies and milestone days equal the direct reads');
+  check(lanes.SWE.L === w.slots.SWE.L && lanes.EXP.copies === w.slots.EXP.copies && lanes.IDEAS.h50 === w.slots.IDEAS.fit.h50
+    && lanes.SAF_EXP.A === sl.exp.A && lanes.SAF_IDEAS.H === sl.ideas.H && lanes.SAF_EXP.versionId === sl.exp.versionId,
+    'H2 AI staff lanes equal what workContext and safetyLabour give');
+  check(inp.staff === s.player.staffLanes, 'H2 snapshot staff is the published lanes');
+  // Finished evaluations: the start suites are in the log; reading them once empties it; a new suite is one new entry.
+  const n0 = s.player.models.versions.length;
+  check(inp.newEvals.length === n0 && safetyInputs(s).newEvals.length === n0, 'H2 start suites are in the evaluations log until read', `${inp.newEvals.length} of ${n0}`);
+  markRead(s, inp, 'evals');
+  const v = s.player.models.versions[0];
+  runEvalSuite(s, makeCtx(s), v.id, 'self', 'basic');
+  const ev = safetyInputs(s).newEvals;
+  check(ev.length === 1 && ev[0].versionId === v.id && ev[0].depth === 'basic' && ev[0].by === 'self', 'H2 a finished suite is exactly one new entry', `${ev.length}`);
+  markRead(s, safetyInputs(s), 'evals');
+  check(safetyInputs(s).newEvals.length === 0, 'H2 evaluations are delivered once');
+  // Finished runs: two runs, read, then one more.
+  const run = s.player.models.runs[0];
+  logFinishedRun(s, run, v.id);
+  logFinishedRun(s, run, v.id);
+  const r1 = safetyInputs(s);
+  check(r1.newRuns.length === 2 && r1.newRuns[0].id === 1 && r1.newRuns[1].id === 2 && r1.newRuns[0].run.id === run.id && r1.newRuns[0].run.kind === run.kind, 'H2 finished runs arrive in order with their ids');
+  markRead(s, r1, 'runs');
+  logFinishedRun(s, run, v.id);
+  const r2 = safetyInputs(s);
+  check(r2.newRuns.length === 1 && r2.newRuns[0].id === 3 && s.player.safety.cursors.runs === 2, 'H2 finished runs are delivered exactly once (cursor 2, then entry 3)');
+  // Adopted capability results: a logged result is rolled once (its OOM joins the STEER stock once).
+  const res = s.player.research;
+  res.adoptedResults.push({ id: 1, day: s.time.day, project: 'P-test', buildId: 'b', oom: 0.5, stack: true });
+  const ctx = makeCtx(s);
+  const before = flagNum(s, 'covert.STEER.oom');
+  readAdoptedResults(s, ctx);
+  const once = flagNum(s, 'covert.STEER.oom');
+  readAdoptedResults(s, ctx);
+  const parts = TRUTH.rdParts(s).length > 0;
+  check(s.player.safety.cursors.adopted === 1 && flagNum(s, 'covert.STEER.oom') === once && (!parts || Math.abs(once - before - 0.5) < 1e-12),
+    'H2 an adopted result is read once (cursor 1; the STEER stock grows by its OOM once, not twice)', `${before} -> ${once}, R&D parts ${parts}`);
+}
+
+// ───────────────────────────── H10: training results → traits on safety's step ─────────────────────────────
+// Constructed on a new game with no release gate (the case where a version could be used the day it is made): a post
+// run finished by the runs system (40) is logged with no traits; safety's step (order 75; its step 2 reads the log) sets the version's
+// alignment from the log entry, the same as applying the run itself, exactly once. Then one day ticked with probes at
+// every system boundary: no released version lacks its alignment entry at any point, and after safety's step every
+// version has one; the version made today is released the next day.
+{
+  const s = newGame(defaultSetupV2({ seed: 7, world: 'tl-central', alignment: 'medium' }));
+  frameworkOf(s).evalDepth = 'none';
+  const ctx = makeCtx(s);
+  const v0 = s.player.models.versions[0];
+  const launch = () => {
+    const r = launchRun(s, ctx, { kind: 'post', baseId: v0.baseId, post: { ...v0.design } });
+    if (typeof r === 'string') throw new Error(`H10: post run does not launch: ${r}`);
+    r.readyDay = s.time.day;
+    r.flopDone = r.flopNeeded;
+    return r;
+  };
+  const r = launch();
+  const n0 = s.player.models.finishedRuns.length;
+  runsSystem.run(s, ctx);
+  const nv = versionById(s, r.resultId);
+  check(!!nv && s.player.models.finishedRuns.length === n0 + 1 && s.player.models.finishedRuns[n0].resultId === nv.id && !s.player.safety.models[nv.id],
+    'H10 the runs system makes the version and logs it; no traits until safety\'s step (runs.ts calls no trait hook)');
+  check(nv?.status === 'evaluating', 'H10 with no release gate a version made today stays in evaluation until safety has set its traits', nv?.status);
+  const twin = deserialize(serialize(s));
+  applyRunToTraits(twin, makeCtx(twin), r, versionById(twin, r.resultId)!);
+  readFinishedRuns(s, ctx); // safety's step 2 reads the log (the traits' own day, mask decay, would move the twin comparison)
+  const al = s.player.safety.models[nv!.id];
+  const want = twin.player.safety.models[nv!.id];
+  check(!!al && JSON.stringify(al.traitsTrue) === JSON.stringify(want.traitsTrue) && JSON.stringify(al.masks) === JSON.stringify(want.masks)
+    && al.blindSpots.join() === want.blindSpots.join() && s.player.safety.cursors.runs === n0 + 1,
+    'H10 safety\'s step sets the version\'s alignment from the log entry, as applying the run itself does (traits, masks, U-modes; cursor moved)');
+  const once = JSON.stringify([al.traitsTrue, al.masks, al.blindSpots]);
+  readFinishedRuns(s, ctx);
+  check(JSON.stringify([al.traitsTrue, al.masks, al.blindSpots]) === once, 'H10 a log entry is applied once (a second step leaves the version as it was)');
+  // One played day on the built state: probes between the systems.
+  const r2 = launch();
+  const gaps: string[] = [];
+  const probe = (order: number, all: boolean): EngineSystem => ({
+    id: `h10probe${order}`, owner: 'WS2', cadence: 'daily', order, system: 'safety',
+    run(g) {
+      for (const v of g.player.models.versions) if (!g.player.safety.models[v.id] && (all || v.status !== 'evaluating')) gaps.push(`${v.id} ${v.status} at ${order}`);
+    },
+  });
+  const day0 = s.time.day;
+  tick(s, { extraSystems: [41, 46, 51, 61, 63, 71].map((o) => probe(o, false)).concat([76, 200].map((o) => probe(o, true))), skip: ['endings'] });
+  const v2 = versionById(s, r2.resultId);
+  check(!!v2 && v2.day === day0 + 1 && gaps.length === 0, 'H10 a version made today: no released version without traits at any system boundary, and every version has its entry after safety\'s step', gaps.join('; '));
+  check(v2?.status === 'evaluating', 'H10 the new version is still in evaluation at the end of its day', v2?.status);
+  tick(s, { skip: ['endings'] });
+  check(v2?.status === 'ready', 'H10 with no release gate the version is released the next day', v2?.status);
 }
 
 // RD-B07 (the safety pool's claims) retired by RD-A05a: monitors and safety agents have their own lines of the flat allocation.
+
+// ───────────────────────────── H8: the reading rule and its three occasions ─────────────────────────────
+// Constructed on a new game: σ ∝ 1/√depth; a release evaluation reads once, from the finished-evaluations log; a monitor
+// reads at depth = its coverage; latent reasoning blinds reasoning readers by a known rule (no hidden λ2); research
+// results read no model; heavy safety training leaves a deep-look record, not a hidden reading.
+{
+  const s = newGame(defaultSetupV2({ seed: 11, world: 'tl-central', alignment: 'medium' }));
+  const v = s.player.models.versions[0];
+  const al = alignOf(s, v.id);
+  al.blindSpots = [];
+  const rng = new Rng(5);
+  // σ = σ0 · m_occ / (base · √depth)
+  const r1 = read(s, rng, v, 'SCHEME', 'BB', 0.5, 1, 'suite').sigma;
+  const r4 = read(s, rng, v, 'SCHEME', 'BB', 0.5, 4, 'suite').sigma;
+  const rm = read(s, rng, v, 'SCHEME', 'BB', 0.5, 1, 'monitor').sigma;
+  check(Math.abs(r1 - 0.12 / 0.5) < 1e-12 && Math.abs(r4 - r1 / 2) < 1e-12 && Math.abs(rm - 2 * r1) < 1e-12, 'H8 σ = σ0·m_occ/(base·√depth): depth 4 halves it, a live monitor doubles it', `${r1} ${r4} ${rm}`);
+  // Release evaluations: one reading per finished evaluation, from the log.
+  const traitBB = TRAIT_IDS.find((t) => kindBase(s, v, t, 'BB').believed > 0.02);
+  check(!!traitBB, 'H8 setup: an owned behavioural test reads some trait');
+  const n = (src: string) => (alignOf(s, v.id).beliefs[traitBB!]?.evidence ?? []).filter((e) => e.source === src).length;
+  const ctx = makeCtx(s);
+  markRead(s, safetyInputs(s), 'evals');
+  runEvalSuite(s, ctx, v.id, 'self', 'full');
+  const a0 = n('suite/BB');
+  readings(s, ctx);
+  const a1 = n('suite/BB');
+  readings(s, ctx);
+  check(a1 === a0 + 1 && n('suite/BB') === a1, 'H8 a finished evaluation gives one release reading, then none until the next', `${a0} -> ${a1} -> ${n('suite/BB')}`);
+  runEvalSuite(s, ctx, v.id, 'evalIndep', 'full');
+  readings(s, ctx);
+  check(n('external/BB') === 1 && n('suite/BB') === a1, 'H8 an outside evaluator\'s evaluation is its own reading (external)');
+  // Live monitor: depth = coverage.
+  const iv = internalVersion(s)!;
+  const cov = watchStrength(s, iv);
+  check(cov > 0.05, 'H8 setup: the internal fleet is watched', `${cov}`);
+  const trM = TRAIT_IDS.find((t) => TRAIT_BY_ID[t].layer !== 'P' && kindBase(s, iv, t, 'WB').believed > 0.05);
+  if (trM) {
+    runtimeMonitoring(s, ctx);
+    const ev = [...(alignOf(s, iv.id).beliefs[trM]?.evidence ?? [])].reverse().find((e) => e.source === 'monitor/WB');
+    const want = readingSigma(kindBase(s, iv, trM, 'WB').believed, cov, 'monitor');
+    check(!!ev && Math.abs(ev.noise - want) < 1e-3, 'H8 a monitor reading has depth = the watched coverage (stored σ at the believed reliability, H9)', `${ev?.noise} vs ${want}`);
+  }
+  // Latent reasoning: reasoning readers read 0 on that model (a known rule; no hidden λ2 since DL3).
+  v.design = { ...v.design, cot: 'faithful' };
+  const monitorable = TRAIT_IDS.filter((t) => familyPenalty(s, aligned(s, v), t, 'COT') > 0).length;
+  v.design = { ...v.design, cot: 'latent' };
+  const blind = TRAIT_IDS.every((t) => familyPenalty(s, aligned(s, v), t, 'COT') === 0);
+  check(monitorable > 0 && blind, 'H8 latent reasoning gives reasoning readers 0 on that model; with faithful CoT they read', `${monitorable} traits readable with faithful CoT`);
+  v.design = { ...v.design, cot: 'faithful' };
+  // Research results read no model.
+  const ev0 = JSON.stringify(Object.values(s.player.safety.models).map((m) => m.beliefs));
+  const log = s.player.research.finished;
+  for (const a of AGENDA_IDS) for (const [kind, outcome] of [['version', 'result'], ['unlock', 'result'], ['unlock', 'gaveUp']] as const) {
+    log.push({ id: log.length + 1, node: `line:${a}`, programme: a, kind, outcome, est: 0.1, estSd: 0.1, truth: 0.1, odds: 0.5, teamMonths: 1, day: s.time.day, tested: { ai: 0, human: 1 } });
+  }
+  adoptFinishedResults(s, ctx);
+  check(JSON.stringify(Object.values(s.player.safety.models).map((m) => m.beliefs)) === ev0, 'H8 research results (the results log) add no reading to any model');
+}
+{
+  // Heavy safety training: a deep-look record, no hidden audit reading.
+  const s = newGame(defaultSetupV2({ seed: 12, world: 'tl-central', alignment: 'medium' }));
+  const v0 = s.player.models.versions[0];
+  alignOf(s, v0.id).blindSpots = [];
+  s.player.models.bases[0].blindSpots = [];
+  const nv = JSON.parse(JSON.stringify(v0)) as typeof v0;
+  nv.id = 'VH8';
+  nv.parentVersionId = v0.id;
+  nv.design = { ...v0.design, safety: 'heavy' } as typeof v0.design;
+  const run = { id: 'RVH8', kind: 'post', name: 'post', startDay: 0, flopNeeded: 1, flopDone: 1, poolShare: 0.1, cashCost: 0, status: 'done', baseId: v0.baseId, post: nv.design } as unknown as TrainingRun;
+  applyRunToTraits(s, makeCtx(s), run, nv);
+  const dl = s.player.safety.lookAsks;
+  check(dl.length === 1 && dl[0].versionId === 'VH8' && dl[0].why === 'heavy', 'H8 heavy safety training leaves one deep-look ask on the new model', JSON.stringify(dl));
+  check(!Object.keys(s.flags).some((k) => k.includes('audit')) && !(alignOf(s, 'VH8').beliefs.AF?.evidence ?? []).some((e) => e.source.startsWith('audit')), 'H8 no hidden audit flag or reading');
+}
 
 finish('safety');

@@ -22,12 +22,14 @@ import { refPlay } from '../../src/engine/v2/bots/ref';
 import { engine } from '../../src/engine/v2';
 import { unbuiltSuites } from '../../src/engine/v2/models/suitesPreview';
 import { upkeepLines } from '../../src/engine/v2/departments/build';
-import { rlFamiliesAvailable, rlGains, rlWeights } from '../../src/engine/v2/models/effective';
+import { rlFamiliesAvailable, rlGains } from '../../src/engine/v2/models/effective';
+import { rlWeights } from '../../src/engine/v2/core/traitInputs';
 import { planRun, playerRlWeights } from '../../src/engine/v2/models/runs';
 import {
   S2_PER_EXPLOIT, completeSuiteWork, fidelityOf, suiteExpertT, tasksOf, suiteExploitMap, suiteFamilies, suiteFidMap, suiteFidelity, suiteOf, suiteWorkCost, unbuiltSuiteFamilies,
 } from '../../src/engine/v2/models/suites';
-import { optimisationPressure, postSignals } from '../../src/engine/v2/safety/traits';
+import { postSignals } from '../../src/engine/v2/safety/traits';
+import { optimisationPressure } from '../../src/engine/v2/core/traitGraph';
 import type { GameStateV2, LabKindId, PostDesign, RLFamily } from '../../src/engine/v2/types';
 import { FIXTURE_DIR, check, finish } from './lib';
 

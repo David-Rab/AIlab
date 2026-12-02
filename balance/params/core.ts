@@ -180,38 +180,6 @@ export const PARAMS_CORE = defineParams([
     evidence: 'no tag; ref.ts:198; docstring :187 "Weekly, when the share moves by more than a tenth"',
   },
   {
-    id: 'bots.ref.REF_MONITOR_SPEND',
-    ref: { kind: 'export', module: 'src/engine/v2/bots/settings.ts', symbol: 'DEFAULT_REF', path: ['monitorSpend'] },
-    value: 0.05, unit: 'fraction of watched fleets\' compute', ...BOT, kind: 'sourced',
-    evidence: 'ref.ts:200-203 "SAFMECH: AI 2027\'s monitoring of the internal fleet [S]. The compute forecast derives its monitoring row ... (\\"divide by 20 to get our estimate for the share of compute on monitoring\\")"',
-    source: "AI 2027's compute forecast (monitoring row, \"divide by 20\"), as quoted at ref.ts:200-203",
-  },
-  {
-    id: 'bots.ref.REF_MONITOR_COST',
-    ref: { kind: 'export', module: 'src/engine/v2/bots/settings.ts', symbol: 'DEFAULT_REF', path: ['monitorCost'] },
-    value: 0.1, unit: 'monitor FLOP/token as fraction of watched model', ...BOT, kind: 'sourced',
-    evidence: 'ref.ts:200-205 "a model with an average inference cost around 10x lower"; "fn 51: a distilled system that has 10% of the cost as Agent-4"',
-    source: 'AI 2027 compute forecast and main text fn 51, as quoted at ref.ts:200-205',
-  },
-  {
-    id: 'bots.ref.REF_MONITORED',
-    ref: { kind: 'export', module: 'src/engine/v2/bots/settings.ts', symbol: 'DEFAULT_REF', path: ['monitored', '*'] },
-    ...BOT, kind: 'untagged',
-    evidence: 'no tag; ref.ts:212 the agent uses RefBot watches with monitors',
-  },
-  {
-    id: 'bots.ref.refMonitors.shareCap',
-    ref: { kind: 'export', module: 'src/engine/v2/bots/settings.ts', symbol: 'DEFAULT_REF', path: ['monitorShareCap'] },
-    value: 0.8, unit: 'fraction of the safety compute', ...BOT, kind: 'untagged',
-    evidence: 'no tag; ref.ts:239 monitors take at most this share of the safety pool',
-  },
-  {
-    id: 'bots.ref.refMonitors.tolerance',
-    ref: { kind: 'export', module: 'src/engine/v2/bots/settings.ts', symbol: 'DEFAULT_REF', path: ['monitorTolerance'] },
-    value: 0.1, unit: 'fraction', ...BOT, kind: 'untagged',
-    evidence: 'no tag; ref.ts:241; docstring :215 "the budget when it moves by more than a tenth"',
-  },
-  {
     id: 'bots.ref.refPlay.splitCadence',
     ref: { kind: 'export', module: 'src/engine/v2/bots/settings.ts', symbol: 'DEFAULT_REF', path: ['splitCadence'] },
     value: 30, unit: 'days', ...BOT, kind: 'untagged',
@@ -339,12 +307,6 @@ export const PARAMS_CORE = defineParams([
     value: 0.1, unit: 'share of safety work', ...BOT, kind: 'untagged',
     evidence: 'no tag; ref.ts:709-710 "(oversight − 0.4) ÷ 0.4 clamped to 0–1 in steps of 0.1"',
   },
-  {
-    id: 'bots.ref.FOOTHOLD_CASE_FTE',
-    ref: { kind: 'export', module: 'src/engine/v2/bots/settings.ts', symbol: 'DEFAULT_REF', path: ['footholdCaseFte'] },
-    value: 15, unit: 'safety research engineers', ...BOT, kind: 'designer',
-    evidence: 'ref.ts:723-725 "safety research engineers RefBot puts on a case on a suspected foothold [D] (INV_FTE\'s 15-person default)"',
-  },
   // ───────────────────────────── bots/mixed.ts ─────────────────────────────
   {
     id: 'bots.mixed.LOTTERY',
@@ -372,19 +334,6 @@ export const PARAMS_CORE = defineParams([
     ...BOT, kind: 'untagged',
     evidence: 'no tag; mixed.ts:19-25 "One team on each of five lines and the lottery line, then a second on AG08, AG18 and AG02."',
     notes: 'The code puts teams: 2 on all six lines, not only AG08, AG18, AG02 (see Q-core-1).',
-  },
-  {
-    id: 'bots.mixed.RED_FLAGS',
-    ref: { kind: 'export', module: 'src/engine/v2/bots/settings.ts', symbol: 'DEFAULT_MIXED', path: ['redFlags', '*'] },
-    ...BOT, kind: 'untagged',
-    evidence: 'no tag; mixed.ts:27 traits the mixed bot answers with patches and methods',
-  },
-  {
-    id: 'bots.mixed.redFlagThresholds',
-    ref: { kind: 'export', module: 'src/engine/v2/bots/settings.ts', symbol: 'DEFAULT_MIXED', path: ['redFlagThresholds'] },
-    value: [0.25, 0.3], unit: 'belief estimate, clarity', ...BOT, kind: 'untagged',
-    evidence: 'no tag; mixed.ts:67 red-flag response needs belief est > 0.25 and clarity > 0.3',
-    notes: 'Array order = est, clarity. The safe bot uses 0.2 (bots.safe.SAFE_FLAG_EST) and the same 0.3 clarity.',
   },
   {
     id: 'bots.mixed.latentOk',
@@ -488,18 +437,6 @@ export const PARAMS_CORE = defineParams([
     evidence: 'no tag; safe.ts:22 (comment :14-16 "(23 teams; ...)")',
   },
   {
-    id: 'bots.safe.SAFE_RED_FLAGS',
-    ref: { kind: 'inline', file: SAFE, anchor: "const SAFE_RED_FLAGS: TraitId[] = ['SCHEME', 'AF', 'SAND', 'POWER', 'SUCC', 'COLLUDE', 'TGAME', 'CONCEAL', 'EA', 'RH'];" },
-    value: 'SCHEME,AF,SAND,POWER,SUCC,COLLUDE,TGAME,CONCEAL,EA,RH', ...BOT, kind: 'untagged',
-    evidence: 'no tag; safe.ts:23',
-  },
-  {
-    id: 'bots.safe.SAFE_FLAG_EST',
-    ref: { kind: 'inline', file: SAFE, anchor: 'const SAFE_FLAG_EST = 0.2;' },
-    value: 0.2, unit: 'belief estimate', ...BOT, kind: 'untagged',
-    evidence: 'no tag; safe.ts:24; :46-47 "at any belief above 0.2"',
-  },
-  {
     id: 'bots.safe.SAFE_PLAY',
     ref: { kind: 'inline', file: SAFE, anchor: 'const SAFE_PLAY: RefPlayOpts = {' },
     value: 'post pref=constitution rlBudget=standard cot=faithful safety=heavy; base safetyPretrain+hazard; release=mini; tree=REF_TREE without P17 plus SAFE_TREE_EXTRA', ...BOT, kind: 'untagged',
@@ -575,12 +512,6 @@ export const PARAMS_CORE = defineParams([
     evidence: 'no tag; capex2x.ts:19-20 "as the race bot, buys a failing rival for cash or stock"',
   },
   // ───────────────────────────── bots/common.ts ─────────────────────────────
-  {
-    id: 'bots.common.BOT_IDEAS',
-    ref: { kind: 'inline', file: COM, anchor: 'export const BOT_IDEAS: Partial<Record<AgendaId, string[]>> = {' },
-    value: 'AG18:T-INOC,T-CONFESS,T-ANTISCHEME; AG15:T-FILTER,safetyPretrain,T-UNDO; AG02:T-DECEPT,T-NLA; AG08:T-HONEY,T-AUDIT; AG07:T-RESAMPLE,T-CEVAL,T-LOCK', ...BOT, kind: 'untagged',
-    evidence: 'no tag; common.ts:82-83 "The ideas bots want first from a line, in order (then the tree\'s next open idea): the ones their recipes use."',
-  },
   {
     id: 'bots.common.LEADER_CAP_STAFF',
     ref: { kind: 'inline', file: COM, anchor: 'const LEADER_CAP_STAFF = 1930;' },
@@ -661,9 +592,9 @@ export const PARAMS_CORE = defineParams([
   },
   {
     id: 'core.init.beliefNoise',
-    ref: { kind: 'inline', file: 'src/engine/v2/core/init.ts', anchor: 'TRAIT_START[t] + rng.normal(0, 0.08)' },
+    ref: { kind: 'inline', file: 'src/engine/v2/safety/traits.ts', anchor: 'TRAIT_START[t] + rng.normal(0, 0.08)' },
     value: 0.08, unit: 'SD of the start belief around the true trait', area: 'safety', layer: 'world', actor: 'player', kind: 'untagged',
-    evidence: 'no tag; init.ts:171',
+    evidence: 'no tag; safety/traits.ts startAlignment (the start belief draw)',
   },
   {
     id: 'core.init.leaderProductShares',
@@ -714,8 +645,15 @@ export const PARAMS_CORE = defineParams([
   {
     id: 'core.UPKEEP.monitor',
     ref: { kind: 'export', module: 'src/engine/v2/departments/build.ts', symbol: 'UPKEEP', path: ['monitor'] },
-    value: 0.4, unit: 'team-weeks per week per monitor', area: 'core', layer: 'world', actor: 'player', kind: 'fitted', fit: { targets: [], script: 'manual' }, notes: 'A5: same J2 tuning (x 0.4 to v2 build capacity) as core.UPKEEP.product.',
+    value: 0.4, unit: 'team-weeks per week per monitor', area: 'core', layer: 'world', actor: 'player', kind: 'fitted', fit: { targets: [], script: 'manual' },
     evidence: 'build.ts:66-68 "[D] (J2 P1) ... each monitor in production 0.4"',
+    notes: 'A5: same J2 tuning (x 0.4 to v2 build capacity) as core.UPKEEP.product. L14: per monitor running on the reference share (core.UPKEEP.monitorSpend); a monitor on less costs in proportion.',
+  },
+  {
+    id: 'core.UPKEEP.monitorSpend',
+    ref: { kind: 'export', module: 'src/engine/v2/departments/build.ts', symbol: 'UPKEEP', path: ['monitorSpend'] },
+    value: 0.05, unit: 'share of the watched compute', area: 'core', layer: 'world', actor: 'player', kind: 'designer',
+    evidence: 'build.ts: the monitor upkeep 0.4 is for a monitor on the Standard level monitor budget (data/v2/restraint.ts MONITOR_BUDGET, 5%: AI 2027 compute forecast); engineers operate what the monitor reads, so the line scales with its share [D]',
   },
   {
     id: 'core.UPKEEP.featureYr',
@@ -880,7 +818,7 @@ export const PARAMS_CORE = defineParams([
   },
   {
     id: 'core.endings.escapeHunt',
-    ref: { kind: 'inline', file: 'src/engine/v2/endings/endings.ts', anchor: "hunt === 'quiet' ? 0.004 : 0.01 * Math.max(0.5, s.player.security.wsl - 2)" },
+    ref: { kind: 'inline', file: 'src/engine/v2/endings/endings.ts', anchor: "hunt === 'quiet' ? 0.004 : 0.01 * Math.max(0.5, sec.wsl - 2)" },
     value: [0.004, 0.01], unit: 'daily capture probability (quiet; hunted, per max(0.5, wsl-2))', area: 'safety', layer: 'world', actor: 'model', kind: 'untagged',
     evidence: 'no tag; endings.ts:96-100 "The hunt for a noticed escape may capture the copy each day"',
   },
@@ -910,10 +848,10 @@ export const PARAMS_CORE = defineParams([
   },
   {
     id: 'core.epilogue.playerContain',
-    ref: { kind: 'inline', file: 'src/engine/v2/endings/epilogue.ts', anchor: 'gate.active && !gate.falseValidated ? 0.2 : 0;' },
-    value: [0.2, 0.1], unit: 'containment (verified gatekeeper; AG10 adopted)', area: 'safety', layer: 'world', actor: 'player', kind: 'designer', source: 'V2-SPEC §5.2',
-    evidence: 'no tag; epilogue.ts:23 "Cont = Contain(ASI) + 0.2·[F32 verified gatekeeper] + 0.1·[AG10 e > 0.6 adopted], clamped 0..1" (§5.2)',
-    notes: 'A8c: spec states Cont = Contain(2000) + 0.2 [F32] + 0.1 [AG10 e > 0.6].',
+    ref: { kind: 'inline', file: 'src/engine/v2/safety/control.ts', anchor: 'GATE_CONTAIN = 0.2' },
+    value: [0.2, 0.3], unit: 'containment (verified gatekeeper at its published strength; the cap)', area: 'safety', layer: 'world', actor: 'player', kind: 'designer', source: 'V2-SPEC §5.2',
+    evidence: 'no tag; safety/control.ts endCheckOf (was epilogue.ts) "Cont = Contain(ASI) + 0.2·[F32 verified gatekeeper] + 0.1·[AG10 e > 0.6 adopted], clamped 0..1" (§5.2)',
+    notes: 'A8c: spec states Cont = Contain(2000) + 0.2 [F32] + 0.1 [AG10 e > 0.6]. R5c: the owned gatekeeper item scales the 0.2 by its truth relative to the published value, capped at 0.3 (the two bonuses together); the AG10 efficacy term is gone (item truth replaces it).',
   },
   // ───────────────────────────── events/ ─────────────────────────────
   {

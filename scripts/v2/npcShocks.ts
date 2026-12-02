@@ -12,7 +12,7 @@ import { refGAt } from '../../src/engine/v2/npc/reference';
 import { executeTheft } from '../../src/engine/v2/security/theft';
 import { playerRecipeG } from '../../src/engine/v2/models/stacks';
 import { bestG } from '../../src/engine/v2/models/labs';
-import { gV0 } from '../../src/engine/v2/models/capability';
+import { gV0 } from '../../src/engine/v2/core/capScale';
 import { installForced } from './forcedInputs';
 import * as sh from '../../src/engine/v2/npc/shocks';
 import { ACTION_BY_ID } from '../../src/engine/v2/core/registry';

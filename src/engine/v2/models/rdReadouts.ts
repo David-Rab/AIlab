@@ -10,7 +10,8 @@ import { sizeCertainty, type Certainty } from '../core/certainty';
 import { MILESTONE_NAMES, skillMarks, type SkillMarks } from './capability';
 import { daysFor } from './effective';
 import { internalVersion, measuredDomainOf, versionById } from './labs';
-import { believedAdoptedSince, capPriorityList, stackViews, type CapProjectView } from './researchView';
+import { believedAdoptedSince, stackViews } from './researchView';
+import { capPriorityList, type ProjectView } from './projectView';
 import { believedSciOn, capEta } from './research';
 import { believedKnowhow, runFlopPerShareDay, runForecast, RUN_POOL_DEFAULT, type LaunchRunParams } from './runs';
 import { publicKnowhow } from '../npc/shocks';
@@ -113,14 +114,14 @@ export interface ProgrammeRate {
   /** Results per year so far (line.gen ÷ days played × 365) and the × per year at that pace. */
   soFar: { perYear: number; xPerYear: number };
 }
-export function programmeRates(s: GameStateV2, list: CapProjectView[] = capPriorityList(s).list): ProgrammeRate[] {
+export function programmeRates(s: GameStateV2, list: ProjectView[] = capPriorityList(s).list): ProgrammeRate[] {
   const out: ProgrammeRate[] = [];
   for (const v of list) {
     if (v.kind !== 'line' || !v.line) continue;
     const ts = s.player.tree[v.id];
-    const st = ts?.cap;
+    const st = ts?.proj;
     // The same programme with no result under way (a view copy; the engine state is not touched).
-    const fresh = st ? { ...s, player: { ...s.player, tree: { ...s.player.tree, [v.id]: { ...ts, cap: { ...st, cands: [], idea: 0, test: undefined, stage: 'ideation' as const } } } } } as GameStateV2 : s;
+    const fresh = st ? { ...s, player: { ...s.player, tree: { ...s.player.tree, [v.id]: { ...ts, proj: { ...st, cands: [], idea: 0, test: undefined, stage: 'ideation' as const } } } } } as GameStateV2 : s;
     const e = capEta(fresh, v.id, believedSciOn(s, v.id));
     const cycle = e.ideation + e.experiments;
     const perYear = Number.isFinite(cycle) && cycle > 0 ? 365 / cycle : 0;
@@ -145,7 +146,7 @@ export interface ProgrammeGets {
   idea?: { x: number; range: [number, number]; certainty: Certainty; testedAtScale: boolean; atScale: 'grows' | 'holds' | 'shrinks' };
   waitingIdeas: number;
 }
-export function programmeGets(s: GameStateV2, list: CapProjectView[] = capPriorityList(s).list): ProgrammeGets[] {
+export function programmeGets(s: GameStateV2, list: ProjectView[] = capPriorityList(s).list): ProgrammeGets[] {
   const total = list.reduce((a, v) => a + v.flopDay, 0);
   return list.map((v) => {
     const b = v.belief;

@@ -5,9 +5,11 @@
 // Bug fixes from v1 (§3.10.3): labs with status !== 'active' are never chosen as subjects or named (activeRivals).
 import type { NpcKindId } from '../../../data/v2/npcLabs';
 import { clamp } from '../../rng';
-import { frontierGPerYear, gV0, lagDays, PACE_WINDOW_DAYS } from '../models/capability';
+import { frontierGPerYear, lagDays, PACE_WINDOW_DAYS } from '../models/capability';
+import { gV0 } from '../core/capScale';
 import { CHINA_ID, activeRivals } from '../models/labs';
-import { drawSeverity, type HazardRow } from '../safety/incidents';
+import type { HazardRow } from '../safety/incidents';
+import { drawSeverity } from '../../../data/v2/danger';
 import { placeLabOrder, RIVAL_GROWTH_Q } from '../compute/market';
 import { labMarketRevenue } from '../worldfx/revenue';
 import { worldMix, type WorldMix } from '../worldfx/mix';

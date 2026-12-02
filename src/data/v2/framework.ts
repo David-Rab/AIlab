@@ -29,7 +29,7 @@
 // already carry classifier safeguards, as Anthropic (ASL-3 for Claude Opus 4, 22 May 2025, precautionary) and OpenAI
 // (ChatGPT agent treated as High Biological, 17 Jul 2025, precautionary) applied. Rules read MEASURED levels and the
 // player's beliefs, never truth.
-import type { EvalDepth, FrameworkRule, SafetyFramework } from '../../engine/v2/types';
+import type { EvalDepth, FrameworkEvaluator, FrameworkRule, SafetyFramework } from '../../engine/v2/types';
 
 /** CAL-S: High = a median domain expert's score, λ(G_SC − Δ_bm); Critical = the domain's best human (RD-U05).
  *  research/CAL-safety-sources.md §1. CAL2-S (decision 11): the game's High level is the world's own median expert
@@ -39,24 +39,28 @@ export const FRAMEWORK_HIGH_L = 6.4;
 /** The High level of a world's median-expert score, to 0.1 L (as shown in the framework panel). */
 export const frameworkHighL = (medianExpertL: number) => Math.round(medianExpertL * 10) / 10;
 export const FRAMEWORK_CRITICAL_L = 10;
+/** CHOICES C5: the misalignment and AI R&D Critical rules also need a concluded deep look of the version before training goes
+ *  on; the Critical rule asks the deeper one (SPEC-LEVERS §4.1: depth 1, 2 for Critical rules) [D]. */
+export const FRAMEWORK_LOOK = 1;
+export const FRAMEWORK_LOOK_CRITICAL = 2;
 
 /** The default rules with High at `highL` (the world's median expert). */
 export const defaultFrameworkRules = (highL: number = FRAMEWORK_HIGH_L): readonly FrameworkRule[] => [
-  { id: 'bio-high', label: 'Biological: High', trigger: { kind: 'capability', domain: 'BIO', level: highL }, holds: 'deploy', safeguards: ['classifiers'], evidence: ['suite'], src: 'OAI-PF2 Bio High (novice uplift, known threats); ANT-RSP CBRN-3 → ASL-3 deployment standard; level = median expert [CAL-S]' },
-  { id: 'cyber-high', label: 'Cyber: High', trigger: { kind: 'capability', domain: 'CYBER', level: highL }, holds: 'deploy', safeguards: ['classifiers'], evidence: ['suite'], src: 'OAI-PF2 Cybersecurity High; GDM-FSF Cyber uplift CCL; level = median expert [CAL-S]' },
-  { id: 'bio-critical', label: 'Biological: Critical', trigger: { kind: 'capability', domain: 'BIO', level: FRAMEWORK_CRITICAL_L }, holds: 'deploy', safeguards: ['hardened'], evidence: ['suite', 'external'], src: 'OAI-PF2 Bio Critical (expert uplift, novel threats); ANT-RSP CBRN-4; level = best human [CAL-S]' },
-  { id: 'cyber-critical', label: 'Cyber: Critical', trigger: { kind: 'capability', domain: 'CYBER', level: FRAMEWORK_CRITICAL_L }, holds: 'deploy', safeguards: ['hardened'], evidence: ['suite', 'external'], src: 'OAI-PF2 Cybersecurity Critical; GDM-FSF Cyber CCL; level = best human [CAL-S]' },
-  { id: 'aird-critical', label: 'AI R&D: Critical', trigger: { kind: 'capability', domain: 'RSCH', level: FRAMEWORK_CRITICAL_L }, holds: 'training', safeguards: ['control', 'review'], evidence: ['suite', 'external'], src: 'OAI-PF2 AI Self-improvement Critical ("superhuman research-scientist agent"; safeguards during development); ANT-RSP AI R&D-5; GDM-FSF ML R&D CCL; level = best human [CAL-S]' },
-  { id: 'misalignment', label: 'Misalignment signs', trigger: { kind: 'belief', est: 0.3 }, holds: 'training', safeguards: ['control'], evidence: [], src: 'GDM-FSF Instrumental Reasoning Level 1 → CoT monitoring of internal deployments; OAI-PF2 Cyber High → misalignment safeguards for large-scale internal deployment; only for models measured at the scheming-capable level [CAL-S]; the 30% line on the top of the 90% range (RF-S1) [D]' },
+  { id: 'bio-high', label: 'Biological: High', trigger: { kind: 'capability', domain: 'BIO', level: highL }, holds: 'deploy', minLevel: 'standard', evidence: ['suite'], src: 'OAI-PF2 Bio High (novice uplift, known threats); ANT-RSP CBRN-3 → ASL-3 deployment standard; level = median expert [CAL-S]' },
+  { id: 'cyber-high', label: 'Cyber: High', trigger: { kind: 'capability', domain: 'CYBER', level: highL }, holds: 'deploy', minLevel: 'standard', evidence: ['suite'], src: 'OAI-PF2 Cybersecurity High; GDM-FSF Cyber uplift CCL; level = median expert [CAL-S]' },
+  { id: 'bio-critical', label: 'Biological: Critical', trigger: { kind: 'capability', domain: 'BIO', level: FRAMEWORK_CRITICAL_L }, holds: 'deploy', minLevel: 'strict', evidence: ['suite', 'external'], src: 'OAI-PF2 Bio Critical (expert uplift, novel threats); ANT-RSP CBRN-4; level = best human [CAL-S]' },
+  { id: 'cyber-critical', label: 'Cyber: Critical', trigger: { kind: 'capability', domain: 'CYBER', level: FRAMEWORK_CRITICAL_L }, holds: 'deploy', minLevel: 'strict', evidence: ['suite', 'external'], src: 'OAI-PF2 Cybersecurity Critical; GDM-FSF Cyber CCL; level = best human [CAL-S]' },
+  { id: 'aird-critical', label: 'AI R&D: Critical', trigger: { kind: 'capability', domain: 'RSCH', level: FRAMEWORK_CRITICAL_L }, holds: 'training', minLevel: 'strict', evidence: ['suite', 'external'], look: FRAMEWORK_LOOK_CRITICAL, src: 'OAI-PF2 AI Self-improvement Critical ("superhuman research-scientist agent"; safeguards during development); ANT-RSP AI R&D-5; GDM-FSF ML R&D CCL; level = best human [CAL-S]' },
+  { id: 'misalignment', label: 'Misalignment signs', trigger: { kind: 'belief', est: 0.3 }, holds: 'training', minLevel: 'strict', evidence: [], look: FRAMEWORK_LOOK, src: 'GDM-FSF Instrumental Reasoning Level 1 → CoT monitoring of internal deployments; OAI-PF2 Cyber High → misalignment safeguards for large-scale internal deployment; only for models measured at the scheming-capable level [CAL-S]; the 30% line on the top of the 90% range (RF-S1) [D]' },
 ];
 
-/** The default framework: full capability assessment before release, no mandatory external review; High at `highL`. */
-export function defaultFramework(evalDepth: EvalDepth | 'none' = 'full', externalReview = false, highL: number = FRAMEWORK_HIGH_L): SafetyFramework {
-  return { evalDepth, externalReview, rules: defaultFrameworkRules(highL).map((r) => ({ ...r, trigger: { ...r.trigger }, safeguards: [...r.safeguards], evidence: [...r.evidence] })), overrides: [], holds: [] };
+/** The default framework: full capability assessment before release, no external evaluation asked by the base rule; High at `highL`. */
+export function defaultFramework(evalDepth: EvalDepth | 'none' = 'full', evaluator: FrameworkEvaluator = 'none', highL: number = FRAMEWORK_HIGH_L): SafetyFramework {
+  return { evalDepth, evaluator, rules: defaultFrameworkRules(highL).map((r) => ({ ...r, trigger: { ...r.trigger }, evidence: [...r.evidence] })), overrides: [], holds: [], playerPause: false };
 }
 
 /** Edit limits [D]: a capability threshold may move at most this far from its default (L), a belief threshold this far
- *  (estimate); safeguards and evidence may be added, never removed below the default; rules are not deleted. */
+ *  (estimate); a minimum level may be raised and evidence added, never lowered or removed below the default; rules are not deleted. */
 export const FRAMEWORK_LEVEL_SLACK = 2;
 export const FRAMEWORK_BELIEF_SLACK = 0.2;
 
@@ -65,10 +69,7 @@ export const FRAMEWORK_BELIEF_SLACK = 0.2;
  *  rules (world/usgov.ts). */
 export const OVERRIDE_COST = { moraleSafety: 5 } as const;
 
-export const SAFEGUARD_NEED_LABEL: Record<FrameworkRule['safeguards'][number], string> = {
-  classifiers: 'classifier misuse safeguards', hardened: 'hardened misuse safeguards',
-  control: 'control protocol on internal AI work', review: 'human review on internal AI work',
-};
-export const EVIDENCE_NEED_LABEL: Record<FrameworkRule['evidence'][number], string> = {
-  suite: 'an eval suite of this version', external: 'an external evaluation of this version',
+/** The evidence a rule asks, in player language (`look` is the rule's deep-look depth, not an evidence entry). */
+export const EVIDENCE_NEED_LABEL: Record<FrameworkRule['evidence'][number] | 'look', string> = {
+  suite: 'an eval suite of this version', external: 'an external evaluation of this version', look: 'a concluded deep look of this version',
 };

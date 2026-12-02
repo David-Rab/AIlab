@@ -18,21 +18,17 @@ import {
   STREAM_PERIOD_DAYS, STREAM_SHARE_DEFAULT, STUDENT_DEFAULT, TPP_RANGE,
 } from '../../../data/v2/runDesign';
 import { buildEtas, buildWaitNew, engScale, queueBuild, runSetupTW, runWaiting } from '../departments/build';
-import { TRAIT_IDS } from '../../../data/v2/traits';
 import { clamp } from '../../rng';
 import { decimalYear } from '../core/time';
 import { playerDraw, usageRateAt, type DataDraw } from '../production/data';
 import { FTE_HOURS_PER_YEAR, INTERNAL_TOKENS_PER_WORK_HOUR } from '../../../data/v2/workTypes';
-import { workContext } from '../departments/workfit';
-import { safetyFleet } from '../safety/agents';
 import { tcoPerH100eYear } from '../production/production';
-import { consumeRunPenalty, pendingRunPenalty } from '../safety/responses';
-import { applyBaseToLineage, applyIdaCycle, applyRunToTraits, baseSignals, postSignals, runSignals } from '../safety/traits';
+import { baseSignals, postSignals, runSignals } from '../safety/traits';
 import { suiteExploitMap, suiteFidMap, suiteOf, suiteRlWeights } from './suites';
 import { RL_FAMILY_LABEL } from '../../../data/v2/suites';
 import type {
   BaseDesign, BaseModel, Day, DomainId, EngineSystem, GameStateV2, ModelVersion, PostDesign, RLFamily, RunKind, RunPrediction, SystemCtx,
-  RunRecipe, ToolFamily, TraitBelief, TraitId, TrainingRun, VersionBuild,
+  RunFacts, RunRecipe, TrainingRun, VersionBuild,
 } from '../types';
 import { adopted } from './paradigms';
 import { optionLocked } from './tree';
@@ -40,17 +36,15 @@ import type { DomainMap } from './effective';
 import { policyDepth, releaseEvals } from './evals';
 import { EVAL_DEPTHS } from '../../../data/v2/evals';
 import { ELICITATION } from '../../../data/v2/benchmarks';
-import { trainingHeld } from '../safety/framework';
 import { addSig, baseEffect, clampSignals, monitorabilityClass, postEffect, type Off } from './design';
-import { domainsOf, gOfBuild, gOfDomain, gOfLevel, levelOfG, refreshLevels } from './capability';
+import { domainsOf, gOfBuild, gOfDomain, refreshLevels } from './capability';
+import { gOfLevel, levelOfG } from '../core/capScale';
 import { distillLift } from '../production/diffusion';
 import { ePreAt, playerRecipeG, recipeG, rlCeilNow, rlMidNow, serveFlopOomOf, serveNow, trainNow } from './stacks';
 import { stackRate } from './research';
 import { DOMAIN_IDS } from '../../../data/v2/calibration';
-import {
-  continueFData, continueGPre, daysFor, distillFlop, distillGap, fDataEff, flopOfDesign, gPreOf, longTasksHorizonMult, rlGains, rlWeights, fptOfDesign,
-  servingFlop, type FamilyMap, type GPreParts, type RlGains,
-} from './effective';
+import { continueFData, continueGPre, daysFor, distillFlop, distillGap, fDataEff, flopOfDesign, gPreOf, longTasksHorizonMult, rlGains, fptOfDesign, servingFlop, type GPreParts, type RlGains } from './effective';
+import { rlWeights, type FamilyMap } from '../core/traitInputs';
 import { internalVersion, uniqueVersionName, versionById } from './labs';
 import { baseLabel, continuedName, nextMinor, reserveBaseName, studentName, versionLabel } from './naming';
 import { measuredSd } from './benchmarks';
@@ -103,7 +97,7 @@ export function serveTechMult(s: GameStateV2): number {
 
 /** Frontier (base/post) runs are paused while the Safety framework holds frontier training (SR-19, safety/framework.ts;
  *  refreshed daily before runs). RF-S2: the pause pledge's dated pause is gone (it is the framework's misalignment rule). */
-export const frontierPaused = (s: GameStateV2) => trainingHeld(s);
+export const frontierPaused = (s: GameStateV2) => s.player.safety.framework.playerPause === true || s.player.safety.framework.holds.some((h) => h.target === 'training'); // safety's stored holds and the player's standing pause
 
 /** RD-B09 (DD-11): share of the run-operations need the research engineers served today (models/research.ts
  *  opsServed, written by the research system before runs advance; 1 in older saves). Running runs and the
@@ -472,7 +466,7 @@ function believedPrediction(s: GameStateV2, p: LaunchRunParams): { mid: number; 
   // (a removal the player ordered). In OOM of effective compute on the planned build's G. A new or continued base is
   // forecast through the post-training it would get, so it takes the lift too; a distilled student does not.
   const params = p.kind === 'base' ? p.base?.params : p.kind === 'distill' ? undefined : s.player.models.bases.find((b) => b.id === p.baseId)?.params;
-  const extraOn = (G: number) => (params ? distillLift(s, 'player', G, params).dG - (p.kind === 'post' && p.grader !== 'teacher' ? pendingRunPenalty(s) : 0) : 0);
+  const extraOn = (G: number) => (params ? distillLift(s, 'player', G, params).dG - (p.kind === 'post' && p.grader !== 'teacher' ? s.player.safety.runPenalty : 0) : 0);
   const levelAt = (x: GameStateV2) => {
     const pl = planRun(x, p);
     const L = pl.prediction.Lg;
@@ -813,20 +807,6 @@ export function launchRun(s: GameStateV2, ctx: SystemCtx, p: LaunchRunParams): T
 
 // ───────────────────────────── completion ─────────────────────────────
 
-const blankBeliefs = (src?: ModelVersion): Record<TraitId, TraitBelief> => {
-  const out = {} as Record<TraitId, TraitBelief>;
-  for (const t of TRAIT_IDS) {
-    const b = src?.beliefs[t];
-    out[t] = b ? { est: b.est, sd: Math.min(0.35, b.sd + 0.05), clarity: Math.max(0, 1 - Math.min(0.35, b.sd + 0.05) / 0.35), evidence: [] } : { est: 0.2, sd: 0.3, clarity: 1 - 0.3 / 0.35, evidence: [] }; // placeholder: applyRunToTraits sets the beliefs
-  }
-  return out;
-};
-const copyMasks = (src?: ModelVersion) => {
-  const out = {} as Record<TraitId, Partial<Record<ToolFamily, number>>>;
-  for (const t of TRAIT_IDS) out[t] = { ...(src?.masks[t] ?? {}) };
-  return out;
-};
-
 /** Latest non-retired version on a base (the natural parent of a new post-train). */
 function latestOnBase(s: GameStateV2, baseId: string): ModelVersion | undefined {
   let v: ModelVersion | undefined;
@@ -842,8 +822,7 @@ function newVersion(s: GameStateV2, run: TrainingRun, base: BaseModel, build: Ve
     id: `V${s.player.models.nextName++}`, name: '', nm: { minor: nextMinor(s, base.id) }, baseId: base.id, day: s.time.day, recG: playerRecipeG(s),
     variant: 'full', design: run.post ? { ...run.post } : { ...(parent?.design ?? { pref: 'constitution', rlFocus: 'broad', rlBudget: 'standard', cot: 'visible', safety: 'standard', methods: [] }) },
     G, Lg: levelOfG(w, G), domains: domainsOf(w, G, build),
-    traitsTrue: { ...(parent?.traitsTrue ?? base.traitsTrue) }, masks: copyMasks(parent), uModes: [...base.uModes],
-    monitorability: 0.9, fpt: base.fpt, evals: { bench: {}, safety: {} }, beliefs: blankBeliefs(parent ?? versionById(s, s.player.agents.capRoutine.versionId)),
+    monitorability: 0.9, fpt: base.fpt, evals: { bench: {}, safety: {} },
     status: 'evaluating', flags: {}, build, ...extra,
   };
   if (parent) v.parentVersionId = parent.id;
@@ -851,7 +830,7 @@ function newVersion(s: GameStateV2, run: TrainingRun, base: BaseModel, build: Ve
   return v;
 }
 
-/** Complete a run: its act makes the base or version, calls the WS2 trait hook and starts the eval suite. */
+/** Complete a run: its act makes the base or version and logs it for safety's trait step. */
 function completeRun(s: GameStateV2, ctx: SystemCtx, run: TrainingRun) {
   run.status = 'done';
   run.endDay = s.time.day;
@@ -887,7 +866,7 @@ function completePretrain(s: GameStateV2, ctx: SystemCtx, run: TrainingRun, rec:
       id: `B${nb}`, name: `${PLAYER_MODEL_FAMILY}-${nb}`, day: s.time.day, startDay: run.startDay, flop: pre.flop, params: pre.params, tokens: pre.tokens,
       gPre: pre.gPre, ePre: pre.ePre, design: d, sD: pre.sD, epochs: pre.bg!.epochs,
       fpt: pre.fpt, monitorability: pre.monitorability, signals: clampSignals(pre.signals!),
-      lineage: `L-player-${nb}`, traitsTrue: { ...m.bases[0].traitsTrue }, uModes: [], // placeholder: applyBaseToLineage sets them from the draw's synthetic teachers
+      lineage: `L-player-${nb}`, traitsTrue: { ...m.bases[0].traitsTrue }, blindSpots: [], // placeholder: safety's step sets them the same day (traits.ts applyBaseToLineage, from the draw's synthetic teachers)
       nm: run.nm ?? reserveBaseName(s, run.forecast?.mid),
     };
   } else {
@@ -895,7 +874,7 @@ function completePretrain(s: GameStateV2, ctx: SystemCtx, run: TrainingRun, rec:
     b = {
       ...parent, id: `B${nb}`, name: `${parent.name}c`, day: s.time.day, startDay: run.startDay, flop: pre.flop, tokens: pre.tokens,
       gPre: pre.gPre, ePre: pre.ePre, parentBaseId: parent.id, ...(pre.epochs !== undefined ? { epochs: pre.epochs } : {}),
-      traitsTrue: { ...parent.traitsTrue }, uModes: [...parent.uModes], sD: { ...pre.sD }, signals: { ...(parent.signals ?? {}) },
+      traitsTrue: { ...parent.traitsTrue }, blindSpots: [...parent.blindSpots], sD: { ...pre.sD }, signals: { ...(parent.signals ?? {}) },
     };
     const cn = run.nm ?? (parent.nm ? continuedName(s, parent.nm) : undefined);
     if (cn) b.nm = cn;
@@ -904,7 +883,7 @@ function completePretrain(s: GameStateV2, ctx: SystemCtx, run: TrainingRun, rec:
   if (b.nm) b.name = baseLabel(s, b.nm);
   m.bases.push(b);
   run.resultId = b.id;
-  applyBaseToLineage(s, ctx, run, b); // WS2 hook: new lineage traits and U-modes (§3.4.4, §3.5.5); continued: step the lineage (ω 0.5)
+  logFinishedRun(s, run, b.id); // safety's step sets the lineage's traits and blind spots (§3.4.4, §3.5.5) or steps a continued one
   if (src.from === 'design') ctx.log('research', `Base model ${b.name} finished pretraining.`, 2, b.id, 'runDone');
   else ctx.log('research', `Continued pretraining: ${b.name}.`, 1, b.id, 'runDone');
 }
@@ -927,11 +906,12 @@ function completeRl(s: GameStateV2, ctx: SystemCtx, run: TrainingRun, pr: PostRe
     const v = newVersion(s, run, base, build, t, { fpt: t.fpt, monitorability: t.monitorability, design: { ...t.design }, appeal: t.appeal ?? 1, trained: { rlDay, post: false } });
     m.versions.push(v);
     run.resultId = v.id;
-    afterVersion(s, ctx, run, v, t);
+    afterVersion(s, ctx, run, v);
     return;
   }
   const pe = postEffect(run.post);
-  build.dg -= consumeRunPenalty(s);
+  build.dg -= s.player.safety.runPenalty;
+  s.player.safety.runPenalty = 0;
   const v = newVersion(s, run, base, build, latestOnBase(s, base.id) ?? teacher, {
     fpt: base.fpt * pe.serve * Math.pow(10, -pr.serveOom),
     monitorability: Math.min(base.monitorability ?? 1, pe.monitorability), appeal: pe.appeal, trained: { rlDay, post: true },
@@ -950,21 +930,37 @@ function fallbackBuild(v: ModelVersion): VersionBuild {
   return { gPre: v.G, flopPre: 1, rlFlop: 0, rlW: {}, eRL: 0, aRL: 0, dgRL: 0, dgRLd: {}, dg: 0, sD: {}, dgD: {}, h80Mult: 1, signals: {} };
 }
 
-/** WS2 trait hooks for a finished post/distill/IDA run (§3.5.4). An IDA cycle (P18) is WS2's applyIdaCycle on the
- *  teacher's traits (ω 0.4, misalignment × 1.1); applyRunToTraits still sets its masks, U-modes and beliefs. */
-function afterVersion(s: GameStateV2, ctx: SystemCtx, run: TrainingRun, v: ModelVersion, idaTeacher?: ModelVersion) {
-  applyRunToTraits(s, ctx, run, v);
-  if (idaTeacher) {
-    v.traitsTrue = { ...idaTeacher.traitsTrue };
-    applyIdaCycle(s, v, run);
-  }
+/** Append a finished run to the log safety reads (SPEC-HARM §2.11): what its trait step needs of the run (RunFacts);
+ *  ids count up from 1. Safety's daily step (order 75) turns it into the new model's traits the same day. */
+export function logFinishedRun(s: GameStateV2, run: TrainingRun, resultId: string): void {
+  const log = s.player.models.finishedRuns;
+  log.push({ id: log.length + 1, day: s.time.day, resultId, run: runFacts(run) });
+}
+
+/** The run as safety's trait step reads it (copies: the log outlives the run list). */
+function runFacts(run: TrainingRun): RunFacts {
+  const r = run.recipe;
+  const draw = r?.draw ? { tokens: r.draw.tokens, byKind: { ...r.draw.byKind }, ...(r.draw.bySynTeacher ? { bySynTeacher: { ...r.draw.bySynTeacher } } : {}) } : undefined;
+  const recipe = r ? { ...(draw ? { draw } : {}), ...(r.exploit ? { exploit: { ...r.exploit } } : {}), ...(r.p07 !== undefined ? { p07: r.p07 } : {}) } : undefined;
+  return {
+    id: run.id, kind: run.kind, flopNeeded: run.flopNeeded,
+    ...(run.baseId ? { baseId: run.baseId } : {}), ...(run.teacherVersionId ? { teacherVersionId: run.teacherVersionId } : {}), ...(run.grader ? { grader: run.grader } : {}),
+    ...(run.base ? { base: { ...run.base, curation: { ...run.base.curation } } } : {}), ...(run.post ? { post: { ...run.post, methods: [...run.post.methods] } } : {}),
+    ...(run.predicted ? { predicted: { Lg: [run.predicted.Lg[0], run.predicted.Lg[1]] as [number, number] } } : {}),
+    ...(recipe ? { recipe } : {}),
+  };
+}
+
+/** A finished post / distill / IDA run: its version joins the log (safety sets its traits on its step). */
+function afterVersion(s: GameStateV2, ctx: SystemCtx, run: TrainingRun, v: ModelVersion) {
+  logFinishedRun(s, run, v.id);
   ctx.log('research', `${v.name} finished training (evaluating).`, 2, v.id, 'runDone');
 }
 
 // ───────────────────────────── daily systems ─────────────────────────────
 
 
-/** runs (40, daily): add FLOP to running runs (× the run operations served, RD-B09); on completion create base/version, call WS2 applyRunToTraits,
+/** runs (40, daily): add FLOP to running runs (× the run operations served, RD-B09); on completion create base/version, log it for safety (traits land on its step, 75),
  *  queue the eval. (Paradigm projects moved to the research system, models/tree.ts, in R4.) */
 export const runsSystem: EngineSystem = {
   id: 'runs', owner: 'WS1', cadence: 'daily', order: 40, system: 'models',
@@ -1000,8 +996,8 @@ const streamPoolFlopPerDay = (s: GameStateV2) => trainingFlopPerDay(s) * goodput
 /** The lab's own AI staff work today, in work-hours per day (internal agents: capability slots and the safety fleet; an AI
  *  FTE is FTE_HOURS_PER_YEAR work-hours a year). */
 export function aiStaffWorkHoursPerDay(s: GameStateV2): number {
-  const w = workContext(s).slots;
-  return ((w.SWE.aiFte + w.EXP.aiFte + w.IDEAS.aiFte + safetyFleet(s).aiFte) * FTE_HOURS_PER_YEAR) / 365;
+  const l = s.player.staffLanes.lanes; // departments' published lanes (yesterday's inputs until the day's publication at 37)
+  return ((l.SWE.aiFte + l.EXP.aiFte + l.IDEAS.aiFte + l.SAF_EXP.aiFte + l.SAF_IDEAS.aiFte) * FTE_HOURS_PER_YEAR) / 365;
 }
 
 /** Fresh tokens per day the stream can learn from (D4): consumer conversations the data policy allows, both sides of

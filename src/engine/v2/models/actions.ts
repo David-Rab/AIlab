@@ -17,11 +17,11 @@ import { evalCost, evalDaysEstimate, evalDepthView, queueEval } from './evals';
 import { expectedFitSd } from './benchmarks';
 import { EVAL_DEPTH_IDS } from '../../../data/v2/evals';
 import type { EvalDepth } from '../types';
-import { externallyEvaluated, retireVersion } from './deployments';
+import { retireVersion } from './deployments';
 import { setNaming } from './naming';
 import { AGENT_ACTIONS } from '../departments/agentActions';
 import { PRODUCT_ACTIONS } from './productOps';
-import { internalVersion, versionById } from './labs';
+import { externallyEvaluated, internalVersion, versionById } from './labs';
 import { TREE_ACTIONS } from './treeActions';
 import { POOL_SHARE_RANGE, idleTrainingShare, launchRun, planRun, runForecast, startStream, streamAskShare, streamPeriodGain, streamSetShare, streamUsefulShare, type LaunchRunParams } from './runs';
 import { AUTO_SPLIT_USES, autoSplitPlan, idleShares, type AutoSplitUse } from '../departments/autoSplit';
@@ -340,7 +340,7 @@ function splitPreview(s: GameStateV2, next: ComputeSplit): Preview {
   const gains: CostLine[] = [];
   const cur2cur: Record<keyof ComputeSplit, CostLine['currency']> = {
     training: 'progress', experiments: 'progress', routine: 'progress', frontier: 'progress', serving: 'revenue',
-    safety: 'alignment', safetyAgents: 'alignment', monitors: 'alignment', engineering: 'progress', idle: 'compute',
+    safety: 'alignment', safetyRe: 'alignment', safetySci: 'alignment', engineering: 'progress', idle: 'compute',
   };
   const agg: Partial<Record<CostLine['currency'], number>> = {};
   for (const k of SPLIT_KEYS) agg[cur2cur[k]] = (agg[cur2cur[k]] ?? 0) + (next[k] - cur[k]);

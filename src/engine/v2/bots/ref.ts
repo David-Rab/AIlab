@@ -30,34 +30,34 @@ import { licenceTerms } from '../production/dataActions';
 import { LICENCE_SIZE_T } from '../../../data/v2/dataAssets';
 import { sectorFit, studentParamsFor } from '../worldfx/serving';
 import { flopPerToken, workFit } from '../departments/workfit';
-import { agentCompute, agentVersion, monitorBudget } from '../departments/agents';
-import { MONITOR_SAME } from '../../../data/v2/agents';
+import { SAFETY_JOB_SHARES, SAFETY_USES } from '../../../data/v2/agents';
 import { FREE_TIER, LINEUP } from '../../../data/v2/serving';
 import { positionOf } from '../../../data/v2/starts';
 import { PRODUCT_TOOLS, toolOffered } from '../../../data/v2/tools';
 import { deployGate } from '../models/deployments';
 import { EVENT_BY_ID } from '../core/registry';
 import { decimalYear } from '../core/time';
-import { playerShareRef, shareRefAt, SPLIT_KEYS, withFixed } from '../departments/split';
+import { playerShareRef, safetyAgents, shareRefAt, SPLIT_KEYS, withFixed } from '../departments/split';
 import { financeAutopilot } from '../finance/plan';
 import { runwayOf } from '../finance/runway';
 import { hRef } from '../production/ces';
 import { DEFAULT_LINES, DEFAULT_TEAMS_WANTED } from '../../../data/v2/research';
 import { REF_ROLE_SHARE, SAF_ROLE_SHARE, TEAM_SIZE } from '../../../data/v2/teams';
-import type { BotPolicy, ComputeSplit, EngineApi, GameStateV2, ModelVersion, PendingDecision, TeamKey, TeamRole, TrainingRun } from '../types';
+import type { BotPolicy, ComputeSplit, Deployment, EngineApi, GameStateV2, ModelVersion, PendingDecision, TeamKey, TeamRole, TrainingRun } from '../types';
 import { roleOfKey } from '../departments/teams';
 import { bestMeasuredL, internalVersion, versionById } from '../models/labs';
-import { believedInternalOversight } from '../safety/believedOversight';
-import { believedResultThreat, believedSabotage } from '../safety/covert';
+import { BELIEF } from '../safety/safetyView';
+import { believedResultThreat, believedSabotage, itemTerms } from '../safety/covert';
+import { WORK_TYPES } from '../../../data/v2/workTypes';
 import { safetyAgentVersion } from '../safety/agents';
-import { footholdView } from '../safety/footholdDetection';
-import { caseRoom } from '../safety/investigations';
-import { gOfLevel, gV0 } from '../models/capability';
+import { DEEP_LOOK } from '../../../data/v2/agendas';
+import { gOfLevel, gV0 } from '../core/capScale';
+import { productWatcher } from '../core/restraint';
 import { missingNeeds, nodeKnown, optionLocked } from '../models/tree';
 import { suiteRef, unbuiltSuiteFamilies } from '../models/suites';
 import { TREE_BY_ID } from '../../../data/v2/tree';
 import { COLUMN_DEPT } from '../../../data/v2/teams';
-import { answerFramework, sizedTarget, staffLines, type LinePlan } from './common';
+import { setRestraintLevels, sizedTarget, staffLines, type LinePlan } from './common';
 import { adopted } from '../models/paradigms';
 import { DEFAULT_REF, type AskShares, type GateKey, type RefBotSettings } from './settings';
 
@@ -107,7 +107,7 @@ const FOLLOWER_GROW_TEAMS: Record<TeamRole, number> = { eng: Math.round(150 / TE
 /** (settings.ideaTeams, 3 standard teams = 6 teams of 20 since L15) */
 /** The safe bot's extra research: faithful-CoT architecture, paced like its old gate (tier 3, an AG09 technique). */
 export const SAFE_TREE_EXTRA: TreeGoal[] = [
-  { id: 'P23', when: (s) => Lg(s, GATE_OOM.L85) && s.player.safety.findings.some((f) => f.agenda === 'AG09' && f.type === 'TECH') },
+  { id: 'P23', when: (s) => Lg(s, GATE_OOM.L85) && s.player.safety.results.some((r) => r.programme === 'AG09' && r.outcome === 'adopted') },
 ];
 /** (settings.baseEvery, 270: a base every 9 months) */
 /** RefBot's base run length at its requested share (60% of the pool): v2's reference run (1 × F(t) = 91 days of 80% of
@@ -128,9 +128,8 @@ export const SAFE_TREE_EXTRA: TreeGoal[] = [
 /** Passive/RefBot safety programme (§7.4): safety compute sized to AI 2027's alignment share (S5R: refSafetyShare, the
  *  safety agents mixed like the capabilities research pool: refSafetyAgents) and, since R8, one safety science team on each
  *  of AG18, AG02, AG08 and AG07 (≈ the pre-R8 Seed funding of those four: data/v2/agendas.ts SERIOUS_CAP). It starts
- *  with two teams and hires two more. Each line works the ideas RefBot uses in the pre-R8 catalog order (training-signal
- *  design: honesty, then anti-scheming; applied interp: deception probe, verbalizer; evals: honeypots, auditing agents;
- *  control: resampling, control evals, comms lockdown), then the line's follow-up. */
+ *  with two teams and hires two more. Each programme works its own current project (SPEC-RESEARCH §2.4: its next open idea in
+ *  tree order, then its version project). */
 export const REF_LINES: LinePlan[] = DEFAULT_REF.lines;
 /** (settings.safetySciTeams, 4 standard teams = 8 teams of 20 since L15) */
 
@@ -151,26 +150,26 @@ export function refAlignShare(year: number, c: RefBotSettings = DEFAULT_REF): nu
   return t[t.length - 1].share;
 }
 
-/** RD-A05a: the lab's safety compute = its three allocation lines (safety research, monitors, safety agents). */
-const safetyTotal = (sp: ComputeSplit) => sp.safety + sp.monitors + sp.safetyAgents;
+/** RD-A05a: the lab's safety compute = its safety allocation lines (safety research, safety agents). Monitors are paid
+ *  by the jobs they watch (SPEC-LEVERS §3.3): RefBot's come from its AI staff restraint level. */
+const safetyTotal = (sp: ComputeSplit) => sp.safety + safetyAgents(sp);
 
-/** Share of the safety compute that is not safety research: the monitors' used compute and open investigations. */
+/** Share of the safety compute that is not safety research: the open deep looks'. */
 function safetyReserved(s: GameStateV2): number {
   const sp = s.player.split;
   const tot = safetyTotal(sp);
   if (tot <= 0) return 0;
-  const inv = s.player.safety.investigations.filter((i) => !i.outcome).reduce((a, i) => a + i.computeShare, 0);
-  return (monitorBudget(s).used + Math.min(1, inv) * sp.safety) / tot;
+  const inv = s.player.safety.looks.reduce((a, l) => a + (l.end ? 0 : DEEP_LOOK.compute), 0);
+  return (Math.min(1, inv) * sp.safety) / tot;
 }
 
 /**
  * S5R: RefBot's safety compute share. Its safety research (line experiments + safety agents) takes the alignment share
  * of the research the reference lab runs, a/(1 − a) × (experiments + agents of shareRef), the table's experiments and
  * automation rows (alignment's share of the synthetic-data row is training data: the post-training design, not the
- * safety pool); the pool adds the monitors' and investigations' share on top. 2026: 0.03/0.97 × 10% ≈ 0.31% of compute
- * on safety research (before S5R: ≈ 1.7%, five times the source), Q4 2027 ≈ 1.3%. SAFMECH: the monitors take the
- * source's monitoring spend (refMonitors: 1/20 of the watched fleets' compute, AI 2027's compute forecast) out of
- * the pool, which grows by it.
+ * safety pool); the pool adds the deep looks' share on top. 2026: 0.03/0.97 × 10% ≈ 0.31% of compute
+ * on safety research (before S5R: ≈ 1.7%, five times the source), Q4 2027 ≈ 1.3%. Monitors are not in the pool: they
+ * are paid by the jobs they watch at the AI staff level's monitor budget (SPEC-LEVERS §3.3).
  */
 export function refSafetyShare(s: GameStateV2, c: RefBotSettings = DEFAULT_REF): number {
   const yr = decimalYear(s);
@@ -181,7 +180,7 @@ export function refSafetyShare(s: GameStateV2, c: RefBotSettings = DEFAULT_REF):
 }
 
 /**
- * S5R: RefBot's safety agents (the safety package's share of the safety pool): the safety research is mixed like the
+ * S5R: RefBot's safety agents (the two safety jobs' share of the safety pool, split 81 : 19 as capability's reference): the safety research is mixed like the
  * capabilities research pool (agents ÷ (experiments + agents) of the lab's split, RefBot's table mix since RD-A02), so the safety
  * agents' compute is the alignment share of the lab's research automation (the table's 3% of the automation row) and the
  * safety AI labour a/(1 − a) of the capabilities agents' on the same model. (Before S5R RefBot kept the package default, 20%
@@ -194,51 +193,8 @@ export function refSafetyAgents(s: GameStateV2, api: EngineApi, c: RefBotSetting
   const ag = sp.routine + sp.frontier;
   const res = sp.experiments + ag;
   const want = safetyTotal(sp) * Math.max(1e-3, res > 0 ? Math.max(0, 1 - safetyReserved(s)) * (ag / res) : 0);
-  const cur = sp.safetyAgents;
-  if (Math.abs(want - cur) > c.safetyAgentsTolerance * Math.max(want, cur) + 1e-6) tryAct(s, api, 'agents.set', { use: 'safety', compute: want });
-}
-
-/** SAFMECH: AI 2027's monitoring of the internal fleet [S]. The compute forecast derives its monitoring row from "a model
- *  with an average inference cost around 10x lower … checking roughly half of all input/output tokens" ("divide by 20 to
- *  get our estimate for the share of compute on monitoring"), and the main text monitors with weaker, cheaper models
- *  (Apr 2027: "monitoring Agent-3's outputs using a series of weaker AI systems including Agent-2"; fn 51: "a distilled
- *  system that has 10% of the cost as Agent-4"). RefBot spends REF_MONITOR_SPEND of the watched fleets' compute and picks
- *  as each monitor the live model whose cost (FLOP per token) is nearest REF_MONITOR_COST of the watched model's (a copy of
- *  it while it has nothing cheaper); the coverage follows (departments/agents.ts monitorBudget): ½ at the source's cost
- *  ratio, less with a dearer monitor. RF-S2 (review safety #14): restored after SR-20b had replaced it with the player's
- *  trusted-watcher picker without a source; RefBot's own choice (a bot override of monitorId 'auto'). */
-export const REF_MONITOR_SPEND = DEFAULT_REF.monitorSpend;
-export const REF_MONITOR_COST = DEFAULT_REF.monitorCost;
-// The agent uses it watches: settings.monitored (capRoutine, capFrontier).
-
-/** SAFMECH: RefBot's monitors (weekly; the budget when it moves by more than a tenth). Reads only what the lab knows
- *  (its models' sizes and its compute). */
-export function refMonitors(s: GameStateV2, api: EngineApi, c: RefBotSettings = DEFAULT_REF): void {
-  if (s.time.day % 7 !== 5) return;
-  const live = s.player.models.versions.filter((v) => v.status === 'ready' || v.status === 'deployed');
-  let watched = 0;
-  for (const use of c.monitored) {
-    const v = agentVersion(s, use);
-    if (!v) continue;
-    watched += agentCompute(s, use);
-    const fv = flopPerToken(s, v);
-    let best: ModelVersion = v;
-    let gap = Math.abs(Math.log(c.monitorCost));
-    for (const m of live) {
-      const r = flopPerToken(s, m) / Math.max(1e-9, fv);
-      if (!(r <= 1)) continue;
-      const g = Math.abs(Math.log(r / c.monitorCost));
-      if (g < gap - 1e-9) { gap = g; best = m; }
-    }
-    const want = best.id === v.id ? MONITOR_SAME : best.id;
-    if (s.player.agents[use].monitorId !== want) tryAct(s, api, 'agents.set', { use, monitorId: want });
-  }
-  const online = s.player.computeOnline;
-  const tot = safetyTotal(s.player.split);
-  if (online <= 0 || tot <= 0) return;
-  const share = Math.min(c.monitorShareCap * tot, (c.monitorSpend * watched) / online); // RD-A05a: share of total compute
-  const cur = s.player.split.monitors;
-  if (Math.abs(share - cur) > c.monitorTolerance * Math.max(share, cur) + 1e-6) tryAct(s, api, 'agents.monitorBudget', { share });
+  const cur = safetyAgents(sp);
+  if (Math.abs(want - cur) > c.safetyAgentsTolerance * Math.max(want, cur) + 1e-6) for (const use of SAFETY_USES) tryAct(s, api, 'agents.set', { use, compute: want * SAFETY_JOB_SHARES[use] });
 }
 
 /** Options of the reference play (all optional; RefBot's are REF_PLAY). */
@@ -316,6 +272,10 @@ function newestFull(s: GameStateV2): ModelVersion | undefined {
   return best;
 }
 
+/** A version `want` that a live product `d` can be updated to: another version, measured above its served one's `servedL`, and cleared to launch. */
+const isUpgrade = (s: GameStateV2, d: Deployment, want: ModelVersion | undefined, servedL: number): want is ModelVersion =>
+  !!want && want.id !== d.versionId && (want.evals.measuredL ?? 0) > servedL && deployGate(s, want, d.channel, { usagePolicy: d.usagePolicy }) === true;
+
 /** The reference model/department policy (§7.1), parameterised by `o` (see RefPlayOpts). */
 export function refPlay(s: GameStateV2, api: EngineApi, o: RefPlayOpts = {}): void {
   const p = s.player;
@@ -332,13 +292,13 @@ export function refPlay(s: GameStateV2, api: EngineApi, o: RefPlayOpts = {}): vo
     // RD-A02: the table's split set explicitly, the research mix included (AI 2027's experiments : automation rows; no
     // Auto mix re-splits it), with the reference lab's engineering share of its agent compute on the engineering line
     // (playerShareRef).
-    // RD-A05a: the safety share is the total of the three safety lines, split as the lab's lines are now.
+    // RD-A05a: the safety share is the total of the safety lines, split as the lab's lines are now.
     let ref: ComputeSplit = playerShareRef(yr);
     if (safShare !== undefined) {
       const tot = safetyTotal(p.split);
       const src = tot > 0 ? p.split : ref;
       const st = safetyTotal(src) || 1;
-      ref = withFixed(ref, { safety: (safShare * src.safety) / st, monitors: (safShare * src.monitors) / st, safetyAgents: (safShare * src.safetyAgents) / st });
+      ref = withFixed(ref, { safety: (safShare * src.safety) / st, safetyRe: (safShare * src.safetyRe) / st, safetySci: (safShare * src.safetySci) / st });
     }
     const diff = SPLIT_KEYS.some((k) => Math.abs(ref[k] - p.split[k]) > 1e-3);
     if (diff) tryAct(s, api, 'setSplit', { ...ref });
@@ -374,7 +334,7 @@ export function refPlay(s: GameStateV2, api: EngineApi, o: RefPlayOpts = {}): vo
       if (day - (st.day ?? day) >= c.retryDays && (!g.when || g.when(s))) tryAct(s, api, 'research.reopen', { id: g.id });
       continue;
     }
-    if (st?.cap && st.cap.stage !== 'ideation' && st.cap.stage !== 'small' && st.cap.stage !== 'scale' && st.cap.stage !== 'test') continue;
+    if (st?.proj && st.proj.stage !== 'ideation' && st.proj.stage !== 'small' && st.proj.stage !== 'scale') continue;
     if (g.when && !g.when(s)) continue;
     tryAct(s, api, 'research.start', { id: g.id });
   }
@@ -384,7 +344,7 @@ export function refPlay(s: GameStateV2, api: EngineApi, o: RefPlayOpts = {}): vo
   // one-off project (the player's reorder of the research list, no engine shortcut).
   if (c.linesFirst) lines.forEach((l, i) => { if (queue[i] !== l.id) tryAct(s, api, 'research.move', { id: l.id, to: i }); });
   const sci = p.teams.filter((x) => x.role === 'sci' && x.dept === 'cap').length;
-  const ideas = queue.filter((id) => !lines.some((l) => l.id === id) && TREE_BY_ID[id] && COLUMN_DEPT[TREE_BY_ID[id].column] === 'cap' && !nodeKnown(s, id) && takesTeams(p.tree[id]?.cap));
+  const ideas = queue.filter((id) => !lines.some((l) => l.id === id) && TREE_BY_ID[id] && COLUMN_DEPT[TREE_BY_ID[id].column] === 'cap' && !nodeKnown(s, id) && takesTeams(p.tree[id]?.proj));
   for (const id of ideas) if ((p.research.want[id] ?? DEFAULT_TEAMS_WANTED) !== c.ideaTeams) tryAct(s, api, 'research.want', { id, n: c.ideaTeams });
   const free = Math.max(lines.length, sci - c.ideaTeams * ideas.length);
   // A saturated direction is dropped to a minimum: once the reference RL run reaches 95% of its ceiling, more RL
@@ -445,8 +405,8 @@ export function refPlay(s: GameStateV2, api: EngineApi, o: RefPlayOpts = {}): vo
   }
 
   // Internal agents: the newest full version on routine research; engineering, frontier and safety research follow it
-  // (monitors: refMonitors' cheap-monitor picker on routine and frontier research), so the reference lab uses its newest model
-  // everywhere with a standard monitor (R7, calibration neutral). With continual learning (P08) the stream runs on it and moves to the
+  // (watchers: the AI staff level's, picked by the watcher rule), so the reference lab uses its newest model everywhere
+  // (R7, calibration neutral). With continual learning (P08) the stream runs on it and moves to the
   // first version on each newer base (carrying its know-how); other versions on the stream's base are ignored.
   const nv = newestFull(s);
   const sv = m.stream ? m.versions.find((v) => v.id === m.stream?.versionId) : undefined;
@@ -536,7 +496,7 @@ export function refPlay(s: GameStateV2, api: EngineApi, o: RefPlayOpts = {}): vo
     for (const d of p.deployments) {
       if (!c.productChannels.includes(d.channel) || d.status !== 'live') continue;
       const want = d.channel === 'enterprise' ? (o.release === 'frontier' ? pub : ent ?? pub) : pub;
-      if (want && want.id !== d.versionId && (want.evals.measuredL ?? 0) > mL(d.versionId)) tryAct(s, api, 'product.update', { id: d.id, versionId: want.id });
+      if (isUpgrade(s, d, want, mL(d.versionId))) tryAct(s, api, 'product.update', { id: d.id, versionId: want.id });
     }
   }
 
@@ -551,12 +511,15 @@ export function refPlay(s: GameStateV2, api: EngineApi, o: RefPlayOpts = {}): vo
 
   // Housekeeping: retire superseded versions (keep the newest 4 full + anything in use).
   if (day % 30 === 15) {
+    // A version a live product serves, lists or is watched by stays (retireVersion would refuse it).
+    const kept = new Set(p.deployments.filter((d) => d.status !== 'withdrawn').flatMap((d) => [d.versionId, ...(d.lineup ?? []), productWatcher(d)]));
+    const retire = (id: string) => { if (!kept.has(id)) tryAct(s, api, 'retireVersion', { versionId: id }); };
     const full = m.versions.filter((v) => v.status !== 'retired' && v.variant === 'full').sort((a, b) => b.day - a.day);
-    for (const v of full.slice(c.keepFull)) tryAct(s, api, 'retireVersion', { versionId: v.id });
+    for (const v of full.slice(c.keepFull)) retire(v.id);
     const minis = m.versions.filter((v) => v.status !== 'retired' && v.variant === 'mini' && !cheapIds.includes(v.id)).sort((a, b) => b.day - a.day);
-    for (const v of minis.slice(c.keepMinis)) tryAct(s, api, 'retireVersion', { versionId: v.id });
-    // A5: cheap tiers no product serves any more (retireVersion keeps the one in use).
-    for (const id of cheapIds) if (m.versions.find((v) => v.id === id)?.status === 'ready') tryAct(s, api, 'retireVersion', { versionId: id });
+    for (const v of minis.slice(c.keepMinis)) retire(v.id);
+    // A5: cheap tiers no product serves any more.
+    for (const id of cheapIds) if (m.versions.find((v) => v.id === id)?.status === 'ready') retire(id);
   }
 }
 
@@ -582,7 +545,7 @@ function curateLineups(s: GameStateV2, api: EngineApi, c: RefBotSettings = DEFAU
     const tiers = m.versions.filter((v) => v.variant === 'mini' && v.parentVersionId === main.id && isTier(v) && v.status !== 'retired' && v.status !== 'rolledBack');
     if (tiers.some((v) => (d.lineup ?? []).includes(v.id))) continue;
     const ready = tiers.find((v) => v.status === 'ready' || v.status === 'deployed');
-    if (ready) tryAct(s, api, 'product.update', { id: d.id, lineup: ready.id });
+    if (ready && deployGate(s, ready, d.channel, { usagePolicy: d.usagePolicy }) === true) tryAct(s, api, 'product.update', { id: d.id, lineup: ready.id });
     else if (!tiers.length && !m.runs.some((r) => r.kind === 'distill' && r.teacherVersionId === main.id && (r.status === 'running' || r.status === 'paused') && isTier({ params: r.studentParams }))) {
       tryAct(s, api, 'launchDistill', { teacherVersionId: main.id, studentParams: size });
     }
@@ -664,7 +627,7 @@ function competeRelease(s: GameStateV2, api: EngineApi, skip: string[], c: RefBo
     const cur = versionById(s, d.versionId);
     const curFit = cur ? (fitOf.get(cur.id) ?? sectorFit(s, cur, 'CHAT')) : -Infinity;
     const curFpt = cur ? (fptOf.get(cur.id) ?? flopPerToken(s, cur)) : Infinity;
-    const ok = pool.filter((v) => deployGate(s, v, d.channel, { safeguards: d.safeguards, usagePolicy: d.usagePolicy }) === true);
+    const ok = pool.filter((v) => deployGate(s, v, d.channel, { usagePolicy: d.usagePolicy }) === true);
     if (!ok.length) continue;
     const adequate = ok.filter((v) => fitOf.get(v.id)! >= target).sort((a, b) => fptOf.get(a.id)! - fptOf.get(b.id)!)[0];
     const best = [...ok].sort((a, b) => fitOf.get(b.id)! - fitOf.get(a.id)!)[0];
@@ -774,7 +737,7 @@ export function choiceByLabel(d: PendingDecision, label: string): number {
   return i >= 0 ? i : (def?.defaultChoice ?? 0);
 }
 
-/** RefBot's decisions (§7.4): every event takes its default (E17 Continue is now an override of the framework's training holds, answerFramework). (The
+/** RefBot's decisions (§7.4): every event takes its default (it never overrides a framework hold: it waits for the evidence). (The
  *  board is handled by the finance autopilot: FIN3b dropped E37 for the critics' seat action.) */
 export function refDecide(_s: GameStateV2, d: PendingDecision): number {
   return EVENT_BY_ID.get(d.id)?.defaultChoice ?? 0;
@@ -795,9 +758,9 @@ export const TRUST_SAB_MAX = DEFAULT_REF.trustSabMax;
  */
 export function refTrusted(s: GameStateV2, api: EngineApi, c: RefBotSettings = DEFAULT_REF): void {
   if (s.time.day % 30 !== 20) return;
-  const v = safetyAgentVersion(s) ?? internalVersion(s);
+  const v = safetyAgentVersion(s, 'safetyRe') ?? internalVersion(s);
   if (!v || v.evals.measuredL === undefined) return;
-  const o = believedInternalOversight(s, v).oversight;
+  const o = itemTerms(s, v, 'SAFSAB', 1, WORK_TYPES.SAF_EXP.H, { view: BELIEF }).oversight; // the believed stop on AI-done safety work
   const [lo, hi] = c.trustOversight;
   const k = Math.round(1 / c.trustStep); // steps per unit share (10 at the default step 0.1)
   let t = Math.round(k * Math.max(0, Math.min(1, (o - lo) / (hi - lo)))) / k;
@@ -806,49 +769,24 @@ export function refTrusted(s: GameStateV2, api: EngineApi, c: RefBotSettings = D
   if (Math.abs(t - s.player.policies.trustedToAI) > 1e-9) tryAct(s, api, 'agents.trusted', { share: t });
 }
 
-/** F5 footholds: safety research engineers RefBot puts on a case on a suspected foothold [D] (INV_FTE's 15-person
- *  default); it opens one only when that many are free, so a case never displaces patches or another case. */
-export const FOOTHOLD_CASE_FTE = DEFAULT_REF.footholdCaseFte;
-
-/**
- * F5: RefBot's foothold policy (E8 found it never investigated one). Weekly, on the lab's foothold view (suspected,
- * located; never hidden ones): a suspected foothold with a model to examine gets a case on that model and the act's main
- * trait when FOOTHOLD_CASE_FTE safety research engineers are free (the case costs only their time); a located one is
- * removed (Respond › Remove foothold: engineers for 2–4 weeks, internal agents off for ≤ 7 days).
- */
-export function refFootholds(s: GameStateV2, api: EngineApi, c: RefBotSettings = DEFAULT_REF): void {
-  if (s.time.day % 7 !== 4) return;
-  const fv = footholdView(s);
-  if (!fv.suspected && !fv.located) return;
-  for (const r of fv.rows) {
-    if (r.status === 'detected') tryAct(s, api, 'safety.respond', { kind: 'removeFoothold', footholdId: r.id });
-    if (r.status !== 'suspected' || !r.caseVersionId || !r.caseTrait) continue;
-    const open = s.player.safety.investigations.some((i) => !i.outcome && i.target.kind === 'trait' && i.target.versionId === r.caseVersionId && i.target.trait === r.caseTrait);
-    if (open || caseRoom(s, c.footholdCaseFte) < c.footholdCaseFte - 1e-9) continue; // only a fully staffed case
-    tryAct(s, api, 'safety.investigate', { versionId: r.caseVersionId, trait: r.caseTrait, fte: c.footholdCaseFte });
-  }
-}
-
 /** RefBot's reference-play options: only the safety compute share (S5R). */
 export const REF_PLAY: RefPlayOpts = { safetyShare: refSafetyShare };
 
 /** RefBot's whole turn: the safety programme (`sciTeams` safety science teams on `lines`, Trusted to AI, footholds,
- *  safety agents), the reference play with options `o` and the finance autopilot. S5's staffing check
+ *  safety agents), the reference play with options `o` and the finance autopilot (`finance` false: the fixtures' reference-compute stub pays instead). S5's staffing check
  *  (scripts/v2/safety-emu.ts REF_HALF_STAFF) plays it with half the line teams. */
 export function refAct(
   s: GameStateV2, api: EngineApi, o: RefPlayOpts = REF_PLAY,
-  lines: LinePlan[] = (o.settings ?? DEFAULT_REF).lines, sciTeams = (o.settings ?? DEFAULT_REF).safetySciTeams,
+  lines: LinePlan[] = (o.settings ?? DEFAULT_REF).lines, sciTeams = (o.settings ?? DEFAULT_REF).safetySciTeams, finance = true,
 ): void {
   const c = o.settings ?? DEFAULT_REF;
   if (s.time.day === 0) tryAct(s, api, 'teams.target', { key: 'sci.saf', n: sizedTarget(s, sciTeams) });
   staffLines(s, api, lines);
-  answerFramework(s, api);
+  setRestraintLevels(s, api, 'standard', 'standard'); // SPEC-LEVERS §8 L14: the AI 2027 monitoring reference
   refTrusted(s, api, c);
-  refFootholds(s, api, c);
   refPlay(s, api, o);
   refSafetyAgents(s, api, c);
-  refMonitors(s, api, c);
-  financeAutopilot(s, c.autopilot);
+  if (finance) financeAutopilot(s, c.autopilot);
 }
 
 /** RefBot with the choices `settings` (bots/settings.ts): the reference model play + WS3's finance autopilot. */

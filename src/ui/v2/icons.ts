@@ -8,7 +8,7 @@ import {
   Search, SearchCheck, Server, Settings2, Shield, ShieldAlert, Siren, Skull, SkipForward, SlidersHorizontal, Smile, Sparkles, Split, Star, Swords,
   Target, ThumbsUp, Timer, TrendingUp, TriangleAlert, Truck, Turtle, UserPlus, Users, UsersRound, UtilityPole, VenetianMask, Vote, Wallet, Warehouse, Workflow, Zap, ZapOff,
   Anchor, DoorOpen, Radiation, Wrench, TestTubeDiagonal, Telescope, Layers, WandSparkles, Cog, Compass, ScanSearch, ListChecks, ArrowLeftRight, UserMinus, Minus, Plus, CircuitBoard,
-  Waypoints, ShieldHalf, LogOut, HeartPulse, ThumbsDown, MapPin, RotateCcw, Download, ChevronsDown, ArrowDown, Briefcase, X, type LucideIcon,
+  Waypoints, ShieldHalf, LogOut, HeartPulse, MapPin, RotateCcw, Download, ChevronsDown, ArrowDown, Briefcase, X, type LucideIcon,
 } from 'lucide-react';
 
 export const ICON = {
@@ -38,8 +38,8 @@ export const ICON = {
   roleEng: Wrench, roleRE: TestTubeDiagonal, roleSci: Telescope, build: Cog, move: ArrowLeftRight, release: UserMinus, minus: Minus, plus: Plus,
   colPretraining: Layers, colPosttraining: WandSparkles, colSystems: CircuitBoard, colAlignment: Compass, colInterp: ScanSearch, colEvals: ListChecks,
   // end screen
-  newGame: RotateCcw, download: Download, scrollDown: ChevronsDown, jumpDown: ArrowDown, failureModes: EyeOff, factGood: ThumbsUp, factBad: ThumbsDown,
-  factMid: Minus, taiwan: MapPin, scoreSurvival: HeartPulse, scoreFreedom: Vote, scoreProsperity: TrendingUp, scoreCompany: Hexagon, scoreGeopolitics: Flag,
+  newGame: RotateCcw, download: Download, scrollDown: ChevronsDown, jumpDown: ArrowDown,
+  taiwan: MapPin, scoreSurvival: HeartPulse, scoreFreedom: Vote, scoreProsperity: TrendingUp, scoreCompany: Hexagon, scoreGeopolitics: Flag,
   economy: TrendingUp, inequality: Scale, ownership: Armchair
 } satisfies Record<string, LucideIcon>;
 export type IconId = keyof typeof ICON;

@@ -4,11 +4,10 @@
 // as other workstreams add actions and events. All bots share WS1's reference model cadence (`refPlay`) and WS3's
 // finance autopilot with their own options.
 import { ACTION_BY_ID, EVENT_BY_ID } from '../core/registry';
-import type { AgendaId, EngineApi, GameStateV2, PendingDecision, Team } from '../types';
-import { AGENDA_BY_ID } from '../../../data/v2/agendas';
+import type { AgendaId, EngineApi, GameStateV2, PendingDecision, RestraintLevel } from '../types';
+import { DEFAULT_TEAMS_WANTED } from '../../../data/v2/research';
 import { positionOf } from '../../../data/v2/starts';
-import { PROJECT_BY_ID, isLineNode, lineNodeId } from '../../../data/v2/tree';
-import { nextLineProject, nodeKnown, projectReady } from '../models/tree';
+import { lineNodeId } from '../../../data/v2/tree';
 import { acquireTerms, acquireVotes, type PayWith } from '../finance/acquire';
 
 type Params = Record<string, number | string | boolean>;
@@ -28,7 +27,7 @@ export function tryAct(s: GameStateV2, api: EngineApi, id: string, params: Param
 /** Intent → registered action ids in other spheres (first registered one is used). Model cadence, compute and money
  *  are shared policies instead: WS1's `refPlay` (bots/ref.ts) and WS3's `financeAutopilot` (finance/plan.ts). */
 export const BOT_INTENTS: Record<string, string[]> = {
-  frameworkEvals: ['safety.frameworkEvals'], // params { depth: none | basic | full | deep, external: boolean }
+  frameworkEvals: ['safety.frameworkEvals'], // params { depth: none | basic | full | deep, evaluator: none | independent | government }
   raise: ['fin.raise'],
   split: ['setSplit'], // params: ComputeSplit keys (must sum to 1)
   release: ['product.launch'], // params { versionId, channel }
@@ -77,71 +76,43 @@ export function mergerChoice(s: GameStateV2, d: PendingDecision, opts: { cushion
 /** Run an action at most every `every` days (uses the action's own cooldown/once rules too). */
 export const every = (s: GameStateV2, n: number, offset = 0) => (s.time.day + offset) % n === 0;
 
-/** A bot's safety research plan (R8): research lines in priority order, the teams each should have, and optionally the
- *  ideas it wants from the line in order (then the line's follow-up; default: the tree's next open idea). */
-export interface LinePlan { ag: AgendaId; teams: number; ideas?: string[] }
+/** A bot's safety research plan: safety programmes in priority order and the teams each should have (a programme listed
+ *  twice has the sum). The programme picks its own projects (its next open idea, then its version project: SPEC-RESEARCH §2.4). */
+export interface LinePlan { ag: AgendaId; teams: number }
 
-/** The ideas bots want first from a line, in order (then the tree's next open idea): the ones their recipes use. */
-export const BOT_IDEAS: Partial<Record<AgendaId, string[]>> = {
-  AG18: ['T-INOC', 'T-CONFESS', 'T-ANTISCHEME'], AG15: ['T-FILTER', 'safetyPretrain', 'T-UNDO'], AG02: ['T-DECEPT', 'T-NLA'],
-  AG08: ['T-HONEY', 'T-AUDIT'], AG07: ['T-RESAMPLE', 'T-CEVAL', 'T-LOCK'],
-};
-
-/** The project a line's teams should be on under a plan. */
-function wantedProject(s: GameStateV2, l: LinePlan): string | undefined {
-  const idea = (l.ideas ?? BOT_IDEAS[l.ag])?.find((id) => !nodeKnown(s, id) && projectReady(s, id) === true);
-  if (idea) return idea;
-  if (l.ideas) {
-    const f = lineNodeId(l.ag);
-    return projectReady(s, f) === true ? f : undefined;
-  }
-  return nextLineProject(s, l.ag);
-}
-
-const lineOf = (t: Team) => {
-  const n = t.projectId ? PROJECT_BY_ID[t.projectId] : undefined;
-  return n && isLineNode(n) ? n.agenda : undefined;
-};
-
-/** Staff research lines by a plan with the bot's safety science teams (through research.assign): each line in order gets
- *  up to its team count, from idle teams first (its column's specialty preferred), then from teams on lines outside the
- *  plan; teams on a planned line move to the project the plan wants. */
+/** Rank the plan's programmes in its order and set each one's teams wanted (through research.queue / research.want, as a
+ *  player does); the assignment places the teams. */
 export function staffLines(s: GameStateV2, api: EngineApi, plan: LinePlan[]) {
-  const sci = s.player.teams.filter((t) => t.role === 'sci' && t.dept === 'saf');
-  const planned = new Set(plan.map((l) => l.ag));
-  for (const l of plan) {
-    const want = wantedProject(s, l);
-    if (!want) continue;
-    const on = sci.filter((t) => lineOf(t) === l.ag);
-    for (const t of on) if (t.projectId !== want) tryAct(s, api, 'research.assign', { team: t.id, id: want });
-    let need = l.teams - on.length;
-    while (need > 0) {
-      const col = AGENDA_BY_ID[l.ag].column;
-      const free = sci.filter((t) => !t.projectId || !lineOf(t) || !planned.has(lineOf(t) as AgendaId));
-      const t = free.find((x) => !x.projectId && x.specialty === col) ?? free.find((x) => !x.projectId) ?? free.find((x) => x.specialty === col) ?? free[0];
-      if (!t || !tryAct(s, api, 'research.assign', { team: t.id, id: want })) break;
-      need--;
-    }
+  const teams = new Map<AgendaId, number>();
+  for (const l of plan) teams.set(l.ag, (teams.get(l.ag) ?? 0) + l.teams);
+  let at = 0;
+  for (const [ag, n] of teams) {
+    const id = lineNodeId(ag);
+    if (s.player.research.programmeOrder[at] !== ag) tryAct(s, api, 'research.queue', { id, at });
+    if ((s.player.research.want[id] ?? DEFAULT_TEAMS_WANTED) !== n) tryAct(s, api, 'research.want', { id, n });
+    at++;
   }
-  keepLockdown(s, api);
 }
 
-/** SR-13b: before SR-13 owning T-LOCK was the comms lockdown; now it unlocks a safeguard item. Bots that research it
- *  (BOT_IDEAS AG07) add it to every live internal agent package that lacks one, so their play keeps T-LOCK's effect. */
-export function keepLockdown(s: GameStateV2, api: EngineApi) {
-  if (!s.player.safety.techniques['T-LOCK']?.unlocked) return;
-  const ids = new Set(s.player.deployments.filter((d) => d.channel === 'internal' && d.status === 'live' && !d.guards?.some((g) => g.kind === 'lockdown')).map((d) => d.versionId));
-  for (const versionId of ids) tryAct(s, api, 'safety.respond', { kind: 'addLockdown', versionId });
-}
-
-/** SR-19 (replaces the E17 "Red flags" decision): RefBot, race and capex override each training hold in force (the old
- *  E17 Continue). RF-S13: the framework applies its own package (safety/packages.ts autoApplyPackages), so a hold here
- *  is one the package cannot meet (evidence: an eval suite, an external evaluation); the safe / mixed bots' 'control' answer
- *  (add control where a hold lacked it) is gone with it, and they leave such holds (the old Pause). */
+/** SR-19 (replaces the E17 "Red flags" decision): the race and capex bots override each training hold in force (the old
+ *  E17 Continue). L5: the framework raises levels and orders its evidence itself, so a hold here is one
+ *  still missing evidence (an eval suite, an external evaluation, a deep look); the safe / mixed bots leave such holds (the old Pause). */
 export function answerFramework(s: GameStateV2, api: EngineApi) {
   for (const h of s.player.safety.framework?.holds ?? []) {
     if (h.target === 'training') tryAct(s, api, 'safety.frameworkOverride', { ruleId: h.ruleId, versionId: h.versionId });
   }
+}
+
+/** A bot's restraint levels (SPEC-LEVERS §3): the AI staff at `staff`, every live product at `products`, through the player's
+ *  `safety.restraint` action. A deployment the framework holds above the bot's pick (a triggered rule's minimum) is left to the
+ *  framework, which restores the pick when no rule asks. Run on day 0 and every 15 days (new products start at Standard). */
+export function setRestraintLevels(s: GameStateV2, api: EngineApi, staff: RestraintLevel, products: RestraintLevel) {
+  if (!every(s, 15)) return;
+  const pick = (deploymentId: string, now: { level: RestraintLevel; chosen?: unknown } | undefined, level: RestraintLevel) => {
+    if (now?.chosen === undefined && (now?.level ?? 'standard') !== level) tryAct(s, api, 'safety.restraint', { deploymentId, level });
+  };
+  pick('staff', s.player.safety.staff, staff);
+  for (const d of s.player.deployments) if (d.status === 'live' && d.channel !== 'internal' && d.channel !== 'open') pick(d.id, d.restraint, products);
 }
 
 /** Leader-start capabilities staff (data/v2/starts.ts leader teams: 6·100 + 21·50 + 14·20 = 1,930; L15, was 2,020). */
