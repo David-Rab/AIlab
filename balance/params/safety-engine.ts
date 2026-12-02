@@ -26,7 +26,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   // ───────────────────────── alignmentEvals.ts ─────────────────────────
   {
     id: 'sfe.ALIGN_EVAL_N',
-    ref: { kind: 'export', module: AEV, symbol: 'ALIGN_EVAL_N' },
+    ref: { kind: 'inline', file: AEV, anchor: 'const ALIGN_EVAL_N = 40;' },
     value: 40, unit: 'scenarios per eval',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'alignmentEvals.ts:16-18 "Test scenarios per alignment eval in a full suite [D]: at a 20% rate the binomial sd ... ≈ 0.063, the old SAFETY_EVAL_SD (0.06)"',
@@ -34,14 +34,14 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.ALIGN_EVAL_MIN_N',
-    ref: { kind: 'export', module: AEV, symbol: 'ALIGN_EVAL_MIN_N' },
+    ref: { kind: 'inline', file: AEV, anchor: 'const ALIGN_EVAL_MIN_N = 10;' },
     value: 10, unit: 'scenarios per eval',
     area: 'safety', layer: 'world', kind: 'untagged',
     evidence: 'no tag; alignmentEvals.ts:20 (named in the [D] comment above ALIGN_EVAL_N as the floor of a lighter suite, but the tag sits on ALIGN_EVAL_N)',
   },
   {
     id: 'sfe.EVAL_SIGMA_FLOOR',
-    ref: { kind: 'export', module: AEV, symbol: 'EVAL_SIGMA_FLOOR' },
+    ref: { kind: 'inline', file: AEV, anchor: 'const EVAL_SIGMA_FLOOR = 0.02;' },
     value: 0.02, unit: 'rate (sd)',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'alignmentEvals.ts:23 "A reading\'s noise never goes below this (a belief cannot be pinned by one test set) [D]."',
@@ -291,7 +291,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   // ───────────────────────── sightLimit.ts, workPackage.ts ─────────────────────────
   {
     id: 'sfe.VAL_W',
-    ref: { kind: 'export', module: SIGHT, symbol: 'VAL_W' },
+    ref: { kind: 'inline', file: SIGHT, anchor: 'const VAL_W = 0.75;' },
     value: 0.75, unit: 'levels (display)',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'sightLimit.ts:30-31 "Projection beyond the model the instruments were checked on (M4) [D]. ... believed reliability falls above L₀ as 1/(1 + ((L − L₀)/VAL_W)²)"',
@@ -299,7 +299,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.EA_PROJ',
-    ref: { kind: 'export', module: SIGHT, symbol: 'EA_PROJ' },
+    ref: { kind: 'inline', file: SIGHT, anchor: 'const EA_PROJ = 0.25;' },
     value: 0.25, unit: 'per level',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'sightLimit.ts:30-35 "(M4) [D] ... Believed eval awareness is also projected upward with capability (R14: verbalized EA 11.7% → 41–51% across generations): EA(L) = 1 − (1 − EA₀)·exp(−EA_PROJ·(L − L₀))"',
@@ -665,7 +665,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.PREDICT_SD_FLOOR',
-    ref: { kind: 'export', module: TR, symbol: 'PREDICT_SD_FLOOR' },
+    ref: { kind: 'inline', file: TR, anchor: 'const PREDICT_SD_FLOOR = 0.04;' },
     value: 0.04, unit: 'rate (sd)',
     area: 'safety', layer: 'world', kind: 'untagged', notes: 'readout (A10).',
     evidence: 'no tag; traits.ts:911-917 "SR-06 widening rule: sd\' = min(SD_MAX, √(sd² + w²)), w = 0.3·|Δ| + floor ... floor = PREDICT_SD_FLOOR (0.04) for a run"',
@@ -687,7 +687,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.RETRAIN_OBF',
-    ref: { kind: 'export', module: TR, symbol: 'RETRAIN_OBF' },
+    ref: { kind: 'inline', file: TR, anchor: 'const RETRAIN_OBF = 0.1;' },
     value: 0.1, unit: 'OBF added per retraining',
     area: 'safety', layer: 'world', kind: 'untagged',
     evidence: 'no tag; traits.ts:983-986 "OBF +0.1 (E15/E24)"',
@@ -741,14 +741,14 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.detection.obsSigma',
-    ref: { kind: 'inline', file: DET, anchor: 'export const SIGMA0 = 0.12;' },
+    ref: { kind: 'inline', file: DET, anchor: 'const SIGMA0 = 0.12;' },
     value: [0.12, 0.1], unit: 'reading noise at base 1, depth 1; base floor',
     area: 'safety', layer: 'world', kind: 'designer', source: 'V2-SPEC §3.5.6',
     evidence: 'no tag; detection.ts readingSigma: σ = σ0 · m_occ / (max(0.1, base) · √depth) (SPEC-HARM §2.8; the occasion factor 2 for live monitors stays as before)',
   },
   {
     id: 'sfe.detection.externalElicitation',
-    ref: { kind: 'inline', file: DET, anchor: 'export const EXTERNAL_ELICITATION = 0.35;' },
+    ref: { kind: 'inline', file: DET, anchor: 'const EXTERNAL_ELICITATION = 0.35;' },
     value: 0.35, unit: 'base reliability (0..1)',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'detection.ts EXTERNAL_ELICITATION: outside evaluators run behavioural tests that read at least this reliably [D]',
@@ -968,8 +968,8 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.detection.RELEASE_DEPTH',
-    ref: { kind: 'export', module: 'src/engine/v2/safety/detection.ts', symbol: 'RELEASE_DEPTH', path: ['*'] },
-    unit: 'release-evaluation depth by suite depth (basic, full, deep)',
+    ref: { kind: 'inline', file: 'src/engine/v2/safety/detection.ts', anchor: "const RELEASE_DEPTH: Record<FinishedEval['depth'], number> = { basic: 0.5, full: 1, deep: 2 };" },
+    value: [0.5, 1, 2], unit: 'release-evaluation depth by suite depth (basic, full, deep)',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: "detection.ts \"Release-evaluation depth by the suite's depth (framework depth: standard 1, deep 2) [D]\"",
   },
@@ -982,7 +982,7 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.realism.REALISM_MIN_BATCH',
-    ref: { kind: 'export', module: 'src/engine/v2/safety/realism.ts', symbol: 'REALISM_MIN_BATCH' },
+    ref: { kind: 'inline', file: 'src/engine/v2/safety/realism.ts', anchor: 'const REALISM_MIN_BATCH = 3;' },
     value: 3, unit: 'new readings a group needs to be read',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'no tag; realism.ts "A group needs this many new readings to be read (a spread needs a few points)"',
@@ -996,21 +996,21 @@ export const PARAMS_SAFETY_ENGINE = defineParams([
   },
   {
     id: 'sfe.sightLimit.BELIEF_DRAWS',
-    ref: { kind: 'export', module: 'src/engine/v2/safety/sightLimit.ts', symbol: 'BELIEF_DRAWS' },
+    ref: { kind: 'inline', file: 'src/engine/v2/safety/sightLimit.ts', anchor: 'const BELIEF_DRAWS = 24;' },
     value: 24, unit: 'Latin-hypercube draws per world for the believed range',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'no tag; sightLimit.ts "Draws are a fixed Latin hypercube per world (hash of the seed), so the range does not jitter day to day"',
   },
   {
     id: 'sfe.sightLimit.SIGHT_RANGE_Q',
-    ref: { kind: 'export', module: 'src/engine/v2/safety/sightLimit.ts', symbol: 'SIGHT_RANGE_Q' },
+    ref: { kind: 'inline', file: 'src/engine/v2/safety/sightLimit.ts', anchor: 'const SIGHT_RANGE_Q: readonly [number, number] = [0.1, 0.9];' },
     value: [0.1, 0.9], unit: 'quantiles (the central 80%)',
     area: 'safety', layer: 'world', kind: 'designer',
     evidence: 'no tag; sightLimit.ts "the central 80%"',
   },
   {
     id: 'sfe.stop.BAKER_COT_RECALL',
-    ref: { kind: 'export', module: 'src/engine/v2/safety/stop.ts', symbol: 'BAKER_COT_RECALL' },
+    ref: { kind: 'inline', file: 'src/engine/v2/safety/stop.ts', anchor: 'const BAKER_COT_RECALL = 0.95;' },
     value: 0.95, unit: 'recall of a chain-of-thought monitor on systemic reward hacks (actions only: 0.60)',
     area: 'safety', layer: 'world', actor: 'model', kind: 'sourced', source: 'Baker et al. 2025, arXiv 2503.11926',
     evidence: 'stop.ts "[S] Baker et al. 2025 (arXiv 2503.11926): a monitor reading the chain of thought recalls 95% of systemic reward hacks, one reading the actions only 60%"',
