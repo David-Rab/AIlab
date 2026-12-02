@@ -48,13 +48,13 @@ export const TAG_TYPES: TagType[] = [
   T('moraleLow', 'need', 'lab', 'people', 'Morale low', 'Lab'),
   T('keyFinding', 'new', 'safety', 'instruments', 'Key finding', 'Safety'),
   T('unseenTraits', 'need', 'safety', 'instruments', 'Critical traits unseen', 'Safety'),
-  T('incident', 'need', 'safety', 'incidents', 'Incident going public', 'Safety', true),
+  T('incident', 'need', 'safety', 'disclosure', 'Incident going public', 'Safety', true),
   // The safety alerts (SafetyDept.alerts, safety/alerts.ts): a decision is due; one tag type per alert kind, each on the tab where it is decided.
-  T('holdTraining', 'need', 'safety', 'hold', 'Frontier training held', 'Safety', true),
-  T('holdProduct', 'need', 'safety', 'hold', 'Product held', 'Safety', true),
-  T('unreported', 'need', 'safety', 'tell', 'Report overdue soon', 'Safety', true),
-  T('hiddenGoal', 'need', 'safety', 'restrain', 'Hidden-goal evidence', 'Safety', true),
-  T('copyLoose', 'need', 'safety', 'incidents', 'Copy loose', 'Safety', true),
+  T('holdTraining', 'need', 'safety', 'framework', 'Frontier training held', 'Safety', true),
+  T('holdProduct', 'need', 'safety', 'framework', 'Product held', 'Safety', true),
+  T('unreported', 'need', 'safety', 'disclosure', 'Report overdue soon', 'Safety', true),
+  T('hiddenGoal', 'need', 'safety', 'safeguards', 'Hidden-goal evidence', 'Safety', true),
+  T('copyLoose', 'need', 'safety', 'disclosure', 'Copy loose', 'Safety', true),
   T('raiseClosed', 'new', 'finance', 'cash', 'Raise closed', 'Finance'),
   T('contractSigned', 'new', 'finance', 'contracts', 'Contract signed', 'Finance'),
   T('runway', 'need', 'finance', 'cash', 'Runway tight', 'Finance', true),
@@ -74,7 +74,7 @@ export const NEW_KEEP_DAYS = 60;
 
 // ───────── seen watermark ─────────
 /** First tab of each panel that has tabs (what is open before the player picks one). */
-export const DEFAULT_TAB: Record<string, string> = { models: 'versions', blueprint: 'next', research: 'projects', lab: 'board', safety: 'risks', finance: 'cash', compute: 'overview', world: 'work' };
+export const DEFAULT_TAB: Record<string, string> = { models: 'versions', blueprint: 'next', research: 'projects', lab: 'board', safety: 'overview', finance: 'cash', compute: 'overview', world: 'work' };
 /** The key of a sub-tab in GameStateV2.tagSeen and in tagsBySub: "panel.tab", or just the panel when it has no tabs. */
 export const subKey = (panel: string, tab?: string) => (tab ? `${panel}.${tab}` : panel);
 /** The one reader of the seen watermark: the last day the player looked at the sub-tab (0 = never). */
@@ -151,7 +151,7 @@ const NEEDS: Record<string, (s: GameStateV2) => NeedHit | NeedHit[] | undefined>
   },
   incident: (s) => {
     const inc = s.player.safety.incidents.find((i) => i.status === 'open' && i.publicTimerDays !== undefined && i.publicTimerDays <= 14);
-    return inc ? { sev: 'bad', text: `Incident S${inc.severity} goes public in ${inc.publicTimerDays} d`, go: { panel: 'safety', tab: 'incidents' }, goLabel: 'Incidents' } : undefined;
+    return inc ? { sev: 'bad', text: `Incident S${inc.severity} goes public in ${inc.publicTimerDays} d`, go: { panel: 'safety', tab: 'disclosure' }, goLabel: 'Disclosure' } : undefined;
   },
   holdTraining: (s) => safetyAlerts(s, 'holdTraining'),
   holdProduct: (s) => safetyAlerts(s, 'holdProduct'),
@@ -253,7 +253,7 @@ export function tagsByPanel(s: GameStateV2): Record<string, PanelTags> {
 const TAB_LABEL: Record<string, string> = {
   'models.versions': 'Your models', 'models.evals': 'Evals', 'blueprint.runs': 'Runs', 'research.projects': 'Portfolio',
   'compute.overview': 'Overview', 'lab.board': 'Allocation', 'lab.people': 'Hiring & teams', 'safety.instruments': 'Instruments',
-  'safety.incidents': 'Incidents', 'safety.hold': 'Hold or stop', 'safety.tell': 'Tell', 'safety.restrain': 'Restrain', 'finance.cash': 'Cash', 'finance.contracts': 'Contracts', 'finance.owe': 'What we owe',
+  'safety.overview': 'Overview', 'safety.alignment': 'Alignment', 'safety.safeguards': 'Safeguards', 'safety.framework': 'Framework', 'safety.disclosure': 'Disclosure', 'finance.cash': 'Cash', 'finance.contracts': 'Contracts', 'finance.owe': 'What we owe',
   'finance.owners': 'Board & owners',
 };
 /** The sub-tab's name as its tab shows it; a panel without tabs gives the panel's name. */

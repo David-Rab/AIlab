@@ -381,7 +381,7 @@ function RunDrawer({ s, r, alloc, close }: { s: GameStateV2; r: RunHistoryRow; a
         <div className="row-i rn-foot">
           {r.result && <button className="dv-chip" onClick={() => { if (r.result!.kind === 'version') store.select({ versionId: r.result!.id }); store.goto('models'); }}>{r.result.name} › Models</button>}
           <button className="dv-chip" onClick={() => store.goto('models', { tab: 'evals' })}>Evals <ChevronRight size={11} /></button>
-          {r.result?.kind === 'version' && <button className="dv-chip" onClick={() => store.goto('safety', { tab: 'model' })}>What it does to tendencies › Safety</button>}
+          {r.result?.kind === 'version' && <button className="dv-chip" onClick={() => store.goto('safety', { tab: 'alignment' })}>What it does to tendencies › Safety</button>}
         </div>
       </aside>
     </>

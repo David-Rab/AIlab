@@ -100,7 +100,7 @@ From design/safety/FOR-DESIGNER.md "For the calibration session"; tools: design/
 |---|---|---|
 | F6 persistence of SCHEME through a standard safety run: healing reads the owned Safety training item's per-world truth (R5b); seed-1 probe 0.78 to 0.68, still below the sourced ~0.8. Closing it is a design bet | Safety calibration | scripts/v2/safetyrates.ts; FOR-DESIGNER |
 | Framework (L5): a triggered misalignment or AI-R&D rule puts AI staff at Strict (about 7% slowdown) and training waits for a concluded deep look (C5); training pauses will appear | Safety calibration | FOR-DESIGNER |
-| Restrain costs: a product at Standard pays x0.91 capability for misuse classifiers; Locked down cuts 75% of usage. Check against the source | Safety calibration | FOR-DESIGNER (restrain.png) |
+| Safeguards costs: a product at Standard pays x0.91 capability for misuse classifiers; Locked down cuts 75% of usage. Check against the source | Safety calibration | FOR-DESIGNER (design/safety/shots/safeguards.png) |
 | Safety research pace (A1) and the version law (r = 0.25, first-version mean 0.15 logit: two design values) | Safety calibration | FOR-DESIGNER; R4 |
 | Beliefs (H9): ranges at day 400; RefBot's monitor coverage and what live monitoring tells you | Safety calibration | FOR-DESIGNER |
 | Sabotage (R6): rates and visibility changed; give-ups no longer lower believed programme odds | Safety calibration | FOR-DESIGNER |
@@ -120,7 +120,7 @@ From the R&D UI phase follow-ups (archive/RD-AUDIT/UI-BUILD.md) unless noted.
 
 | Item | Kind | Detail |
 |---|---|---|
-| Two registry limits have no readout where they bind: `research.rePerProject` (Research › Projects: still no readout), `response.hardenFloor` (Safety › Cases: the readout exists (SafetyIncidents.tsx) but the UI test's incidents carry no automatic fix, so it never renders there; give the test an incident with `fix.family`) | Bug (KNOWN in uitest R10) | UI-BUILD; test-audit/G7-report.md |
+| Two registry limits have no readout where they bind: `research.rePerProject` (Research › Projects: still no readout), `response.hardenFloor` (Safety › Disclosure: the readout exists (SafetyDisclosure.tsx) but the UI test's incidents carry no automatic fix, so it never renders there; give the test an incident with `fix.family`) | Bug (KNOWN in uitest R10) | UI-BUILD; test-audit/G7-report.md |
 | Retire version preview says ok for a version in a live lineup; the act then refuses it (models/actions.ts preview vs deployments.ts) | Small fix (bug; KNOWN in uitest F6c) | test-audit/G7-report.md |
 | Products tab: `FeatureTip` (src/ui/v2/panels/Products.tsx) grew to complexity 29 (baseline 24) around 2026-12-01, so `npm run metrics` fails on master. Split it into named pieces with no visible change when the Products tab is next worked on; don't raise the baseline | Bug (owner: next Products work; designer 2026-12-02) | `npm run metrics`; noted by the dataspec and safety task logs as "master's" |
 | Lab › People: each action click took ≈ 1.2 s in the app (13 clicks ≈ 16 s of uitest; measured before the safety and data merges): re-time one click | Check (performance) | test-audit/G7-report.md |
@@ -128,6 +128,7 @@ From the R&D UI phase follow-ups (archive/RD-AUDIT/UI-BUILD.md) unless noted.
 | Needs-you tags on > 20% of weeks in a RefBot game (owe 67%, trainingIdle 50%, runway 50%, boardLow 33%, newerModel 32%, chipsIdle 22%): kept as fixable; re-measure with a competent bot and raise thresholds that stay high | Check | archive/uifix/TASKS.md |
 | Skipped readouts: revenue history per product, rival price per sector, licence sellers, spy estimate | Later | UI-BUILD |
 | Dashboard: wire public/usgov/china into the History (concern vs Pew) and Reactions rows | Parked | design/world/WORLD-TASKS.md ~137 |
+| SAFETY Alignment and Overview read the run in training, not the TRAINING plan (the plan is local UI state, so the cards show the standard plan when no run is going) | Later | design/safety/ui/UI-TASKS.md |
 
 ## Finance and model
 

@@ -90,7 +90,7 @@ function Sources({ s }: { s: GameStateV2 }) {
           </div>
         );
       })}
-      <div className="dim small" style={{ marginTop: 8 }}>Built from intel estimates, your beliefs and exposure. The world's true thresholds are unknown. Your own models' risk: <Ref id="lossRisk" to={{ panel: 'safety', tab: 'risks' }}>SAFETY › Risks</Ref></div>
+      <div className="dim small" style={{ marginTop: 8 }}>Built from intel estimates, your beliefs and exposure. The world's true thresholds are unknown. Your own models' risk: <Ref id="lossRisk" to={{ panel: 'safety', tab: 'overview' }}>SAFETY › Risks</Ref></div>
     </Card>
   );
 }

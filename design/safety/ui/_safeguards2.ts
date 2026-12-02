@@ -1,0 +1,10 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { deserialize } from '../../../src/engine/v2/core/save';
+import { FIXTURE_DIR } from '../../../scripts/v2/lib';
+import { dangerView } from '../../../src/engine/v2/safety/dangerView';
+const s: any = deserialize(readFileSync(join(FIXTURE_DIR, 'day400.json'), 'utf8'));
+const dv = dangerView(s);
+console.log(s.player.deployments.map((d: any) => [d.id, d.channel, d.status, d.restraint?.level]));
+console.log(Object.entries(dv.products).map(([k, v]) => [k, v.harmful, v.attempts]));
+console.log(Object.entries(dv.lanes).map(([k, v]) => [k, v.harmful, v.attempts]), Object.values(dv.lanes).reduce((a, v) => a + v.harmful, 0));

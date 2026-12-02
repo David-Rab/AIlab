@@ -1,0 +1,326 @@
+[
+ {
+  "id": "staff",
+  "channel": "internal",
+  "version": "Agent-1-2.5",
+  "lineup": 0,
+  "met": "Standard",
+  "levels": [
+   {
+    "label": "Light",
+    "current": false,
+    "stop": {
+     "misbehaviour": [
+      0.029234613789530184,
+      0.32599618215964743
+     ],
+     "lab": [
+      0.0264502389051281,
+      0.32599618215964743
+     ]
+    },
+    "slowdown": 0,
+    "computeShare": 0.010000000000000002,
+    "h100e": 1720.906875400088,
+    "people": 0,
+    "oom": 0,
+    "risk": 0.0037462915517068466,
+    "below": ""
+   },
+   {
+    "label": "Standard",
+    "current": true,
+    "stop": {
+     "misbehaviour": [
+      0.14617316226593768,
+      0.3992440773548619
+     ],
+     "lab": [
+      0.1322512789560688,
+      0.3992440773548619
+     ]
+    },
+    "slowdown": 0,
+    "computeShare": 0.049999999999999996,
+    "h100e": 8604.534377000438,
+    "people": 0,
+    "oom": 0,
+    "risk": 0.002888783243975074,
+    "below": ""
+   },
+   {
+    "label": "Strict",
+    "current": false,
+    "stop": {
+     "misbehaviour": [
+      0.797703635808371,
+      0.8568129264727689
+     ],
+     "lab": [
+      0.7949627361191336,
+      0.8568129264727689
+     ]
+    },
+    "slowdown": 0.0630429986315264,
+    "computeShare": 0.10999999999999999,
+    "h100e": 18929.975629400964,
+    "people": 24,
+    "oom": 0,
+    "risk": 0,
+    "below": ""
+   },
+   {
+    "label": "Locked down",
+    "current": false,
+    "stop": {
+     "misbehaviour": [
+      0.9630275751580588,
+      0.9717960525161062
+     ],
+     "lab": [
+      0.9596132169474485,
+      0.9717960525161062
+     ]
+    },
+    "slowdown": 0.14565049521034268,
+    "computeShare": 0.19677669529663686,
+    "h100e": 33863.43678544905,
+    "people": 24,
+    "oom": 0,
+    "risk": 0,
+    "below": ""
+   }
+  ]
+ },
+ {
+  "id": "D1",
+  "channel": "consumer",
+  "version": "Agent-1-2.5",
+  "lineup": 1,
+  "met": "Standard",
+  "levels": [
+   {
+    "label": "Light",
+    "current": false,
+    "stop": {
+     "misuse": [
+      0.2809359821745807,
+      0.2809359821745807
+     ]
+    },
+    "slowdown": 0,
+    "computeShare": 0,
+    "people": 0,
+    "oom": 0,
+    "below": ""
+   },
+   {
+    "label": "Standard",
+    "current": true,
+    "stop": {
+     "misuse": [
+      0.5618719643491613,
+      0.5618719643491613
+     ]
+    },
+    "slowdown": 0,
+    "computeShare": 0,
+    "people": 0,
+    "oom": -0.0417,
+    "below": ""
+   },
+   {
+    "label": "Strict",
+    "current": false,
+    "stop": {
+     "misbehaviour": [
+      0.2645039428546677,
+      0.3480268633896102
+     ],
+     "misuse": [
+      0.7959852828279785,
+      0.7959852828279785
+     ]
+    },
+    "slowdown": 0,
+    "computeShare": 0.1,
+    "people": 0,
+    "oom": -0.1667,
+    "below": ""
+   },
+   {
+    "label": "Locked down",
+    "current": false,
+    "stop": {
+     "misbehaviour": [
+      0.9428520107996802,
+      0.9587001530145169
+     ],
+     "misuse": [
+      0.7959852828279785,
+      0.7959852828279785
+     ]
+    },
+    "slowdown": 0.751,
+    "computeShare": 0.19677669529663688,
+    "people": 0,
+    "oom": -0.1667,
+    "below": ""
+   }
+  ]
+ },
+ {
+  "id": "D2",
+  "channel": "api",
+  "version": "Agent-1-2.5",
+  "lineup": 1,
+  "met": "Standard",
+  "levels": [
+   {
+    "label": "Light",
+    "current": false,
+    "stop": {
+     "misuse": [
+      0.2809359821745807,
+      0.2809359821745807
+     ]
+    },
+    "slowdown": 0,
+    "computeShare": 0,
+    "people": 0,
+    "oom": 0,
+    "below": ""
+   },
+   {
+    "label": "Standard",
+    "current": true,
+    "stop": {
+     "misuse": [
+      0.5618719643491613,
+      0.5618719643491613
+     ]
+    },
+    "slowdown": 0,
+    "computeShare": 0,
+    "people": 0,
+    "oom": -0.0417,
+    "below": ""
+   },
+   {
+    "label": "Strict",
+    "current": false,
+    "stop": {
+     "misbehaviour": [
+      0.2645039428546677,
+      0.3480268633896102
+     ],
+     "misuse": [
+      0.7959852828279785,
+      0.7959852828279785
+     ]
+    },
+    "slowdown": 0,
+    "computeShare": 0.1,
+    "people": 0,
+    "oom": -0.1667,
+    "below": ""
+   },
+   {
+    "label": "Locked down",
+    "current": false,
+    "stop": {
+     "misbehaviour": [
+      0.9428520107996802,
+      0.9587001530145169
+     ],
+     "misuse": [
+      0.7959852828279785,
+      0.7959852828279785
+     ]
+    },
+    "slowdown": 0.751,
+    "computeShare": 0.19677669529663688,
+    "people": 0,
+    "oom": -0.1667,
+    "below": ""
+   }
+  ]
+ },
+ {
+  "id": "D3",
+  "channel": "enterprise",
+  "version": "Agent-1-2.5",
+  "lineup": 1,
+  "met": "Standard",
+  "levels": [
+   {
+    "label": "Light",
+    "current": false,
+    "stop": {
+     "misuse": [
+      0.2809359821745807,
+      0.2809359821745807
+     ]
+    },
+    "slowdown": 0,
+    "computeShare": 0,
+    "people": 0,
+    "oom": 0,
+    "below": ""
+   },
+   {
+    "label": "Standard",
+    "current": true,
+    "stop": {
+     "misuse": [
+      0.5618719643491613,
+      0.5618719643491613
+     ]
+    },
+    "slowdown": 0,
+    "computeShare": 0,
+    "people": 0,
+    "oom": -0.0417,
+    "below": ""
+   },
+   {
+    "label": "Strict",
+    "current": false,
+    "stop": {
+     "misbehaviour": [
+      0.2645039428546677,
+      0.3480268633896102
+     ],
+     "misuse": [
+      0.7959852828279785,
+      0.7959852828279785
+     ]
+    },
+    "slowdown": 0,
+    "computeShare": 0.1,
+    "people": 0,
+    "oom": -0.1667,
+    "below": ""
+   },
+   {
+    "label": "Locked down",
+    "current": false,
+    "stop": {
+     "misbehaviour": [
+      0.9428520107996802,
+      0.9587001530145169
+     ],
+     "misuse": [
+      0.7959852828279785,
+      0.7959852828279785
+     ]
+    },
+    "slowdown": 0.751,
+    "computeShare": 0.19677669529663688,
+    "people": 0,
+    "oom": -0.1667,
+    "below": ""
+   }
+  ]
+ }
+]

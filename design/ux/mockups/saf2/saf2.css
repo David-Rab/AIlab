@@ -1,0 +1,69 @@
+/* SAFETY rework mockups (design/safety/ui/). Decisions are told apart by icon and name; colour is kept for state
+   (good / warn / bad) and the safety sphere. */
+.main { gap: 14px; }
+.ph .mpick { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line-2); background: var(--panel); font-size: 14px; color: #fff; font-weight: 600; }
+.ph .mpick .t3 { font-weight: 500; }
+.tabs .t svg { margin-right: 6px; color: var(--text-3); }
+.tabs .t.on svg { color: #7fe0cf; }
+.card .hd .ttl svg { color: var(--text-2); }
+.big { font: 700 34px var(--mono); color: #fff; letter-spacing: -.02em; }
+.big .u { font: 500 14px var(--sans); color: var(--text-2); margin-left: 8px; letter-spacing: 0; }
+.dchip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 6px; font-size: 12px; font-weight: 600; border: 1px solid #36507a; background: #142033; color: #cfe3ff; white-space: nowrap; }
+.unk-mark { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 650; color: var(--warn); }
+
+/* overview grid */
+.ov { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) 262px; gap: 14px; }
+.chain { grid-row: 1; grid-column: 1; display: flex; flex-direction: column; }
+.right { grid-row: 1; grid-column: 2; display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+.decs { grid-row: 2; grid-column: 1 / 3; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
+
+/* chain */
+.chain .top { display: flex; align-items: baseline; gap: 18px; padding: 8px 20px 0; background: none; border: 0; }
+.factors { display: grid; grid-template-columns: 1fr 34px 1fr 34px 1fr 34px 1fr; align-items: stretch; padding: 14px 20px 6px; }
+.op { display: grid; place-items: center; font: 600 22px var(--mono); color: var(--text-3); }
+.fac { border: 1px solid var(--line-2); border-radius: 10px; padding: 11px 14px 10px; background: var(--panel-2); display: flex; flex-direction: column; gap: 7px; position: relative; }
+.fac .q { font-size: 13px; font-weight: 650; color: var(--text-2); }
+.fac .v { font: 700 26px var(--mono); color: #fff; }
+.fac .v .r { font: 500 12.5px var(--mono); color: var(--text-2); margin-left: 6px; }
+.fac .bar { position: relative; height: 10px; border-radius: 4px; background: var(--bg-2); box-shadow: inset 0 0 0 1px var(--line); }
+.fac .bar i { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 4px; }
+.fac .bar .rg { position: absolute; top: 4px; height: 2px; background: #fff; opacity: .85; }
+.fac .by { margin-top: auto; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-3); }
+.fac.res { background: #2a2113; border-color: rgba(233,180,76,.5); }
+.fac.res .q { color: #f4d79a; }
+.world { padding: 4px 20px 12px; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.world .lbl { font-size: 13px; font-weight: 650; color: var(--text-2); display: flex; gap: 14px; align-items: center; }
+.box { flex: 1; min-height: 0; }
+.box svg.chart { display: block; }
+.lg { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-3); font-weight: 500; }
+.lg i { display: inline-block; width: 14px; height: 8px; border-radius: 2px; }
+
+/* sight */
+.sight { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.harm .sev { display: grid; grid-template-columns: 96px 1fr 56px; gap: 8px 10px; align-items: center; font-size: 13px; color: var(--text-2); padding: 6px 16px 12px; }
+.harm .sev i { display: block; height: 9px; border-radius: 3px; background: var(--warn); }
+.harm .sev b { font: 600 12.5px var(--mono); color: #fff; text-align: right; }
+
+/* decision cards */
+.dec { display: flex; flex-direction: column; overflow: hidden; }
+.dec .hd .ic { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; background: rgba(34,163,148,.14); color: #7fe0cf; }
+.dec .hd { padding-top: 11px; }
+.dec .n { font: 700 11px var(--mono); color: var(--text-3); }
+.dec .set { padding: 8px 16px 0; font-size: 19px; font-weight: 700; color: #fff; }
+.dec .sub { padding: 2px 16px 0; font-size: 13px; color: var(--text-2); }
+.dec .body { padding: 10px 16px 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--text-2); }
+.dec .kv { display: flex; justify-content: space-between; gap: 8px; }
+.dec .kv b { color: #fff; font-weight: 600; }
+.dec .ft { margin-top: auto; display: flex; align-items: center; gap: 8px; padding: 10px 16px 12px; border-top: 1px solid var(--line); font-size: 12px; color: var(--text-3); }
+.dec .ft .sp { flex: 1; }
+.lvl { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; }
+.lvl span { height: 6px; border-radius: 2px; background: var(--panel-3); }
+.lvl span.on { background: var(--saf); }
+.mini { position: relative; height: 10px; border-radius: 4px; background: var(--bg-2); box-shadow: inset 0 0 0 1px var(--line); }
+.mini i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; }
+.mini .tk { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--warn); }
+.dots { display: flex; gap: 4px; }
+.dots span { width: 12px; height: 12px; border-radius: 3px; background: var(--panel-3); }
+.dots span.on { background: var(--saf); }
+.dots span.part { background: repeating-linear-gradient(135deg, var(--saf) 0 3px, transparent 3px 6px); box-shadow: inset 0 0 0 1px var(--saf); }
+.push { display: inline-flex; align-items: center; gap: 3px; font-weight: 650; }

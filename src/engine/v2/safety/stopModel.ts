@@ -1,4 +1,4 @@
-// The "stop using a model" control of Hold or stop (SPEC-LEVERS §6.2, L9): today's rollback, moved here from the response
+// The "stop using a model" control of the Framework tab (SPEC-LEVERS §6.2, L9): today's rollback, moved here from the response
 // menu. Every deployment and AI staff job on the model moves to its checkpoint (its parent) and the model is shelved. The
 // preview is the apply run on a copy of the state, so what it shows is the next day's applied state. (Pausing frontier
 // training is a state switch: framework.ts setTrainingPause.)

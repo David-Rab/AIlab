@@ -34,29 +34,29 @@ const ruleLabel = (s: GameStateV2, id: string) => frameworkOf(s).rules.find((r) 
 /** The rule table. */
 const ALERT_RULES: readonly AlertRule[] = [
   // Frontier training held by a framework rule (your own pause is no alert: you chose it): override, wait for the evidence, or change restraint.
-  { kind: 'holdTraining', tab: 'hold', due: (s) => heldBy(s, 'training').map((h) => ({
+  { kind: 'holdTraining', tab: 'framework', due: (s) => heldBy(s, 'training').map((h) => ({
     subject: `${h.ruleId}|${h.versionId}`, text: `Frontier training is held by "${ruleLabel(s, h.ruleId)}" (${nameOf(s, h.versionId)}): needs ${h.missing.join(', ')}. Override, wait for the evidence, or change restraint.` })) },
   // A live product held: override or wait.
-  { kind: 'holdProduct', tab: 'hold', due: (s) => {
+  { kind: 'holdProduct', tab: 'framework', due: (s) => {
     const seen = new Set<string>();
     return heldBy(s, 'deploy').filter((h) => h.depId && !seen.has(h.depId) && seen.add(h.depId)).map((h) => ({
       subject: h.depId as string, text: `${depName(s, h.depId)} is held by "${ruleLabel(s, h.ruleId)}" (${nameOf(s, h.versionId)}): needs ${h.missing.join(', ')}. Override or wait.` }));
   } },
   // A must-report incident will go unreported (policy none or withheld): disclose or accept the cover-up. Ends when reported or the deadline passes.
-  { kind: 'unreported', tab: 'tell', due: (s) => s.player.safety.incidents
+  { kind: 'unreported', tab: 'disclosure', due: (s) => s.player.safety.incidents
     .filter((i) => i.status === 'open' && mustReport(i) && !willDisclose(s, i))
     .map((i) => {
       const left = Math.max(0, (i.reportBy as number) - s.time.day);
       return { subject: i.id, sev: left <= 3 ? 'bad' as const : undefined, text: `The incident on ${nameOf(s, i.versionId)} must be reported by law and will not be (${i.disclose === 'no' ? 'you withheld it' : 'disclosure policy: none'}): ${left} d left. Disclose it or accept the cover-up.` };
     }) },
   // A deep look found hidden-goal evidence on a model you run: restrain, stop using it, pause training, or carry on. Ends when the player opens it or the evidence is cleared.
-  { kind: 'hiddenGoal', tab: 'restrain', due: (s) => s.player.safety.disclosable.flatMap((i) => {
+  { kind: 'hiddenGoal', tab: 'safeguards', due: (s) => s.player.safety.disclosable.flatMap((i) => {
     const runs = i.kind === 'hiddenGoal' && s.player.deployments.some((d) => d.versionId === i.versionId && d.status === 'live');
-    if (i.kind !== 'hiddenGoal' || !runs || beliefLo(alignOf(s, i.versionId).beliefs[i.trait]) <= RED_FLAG.est || (s.tagSeen?.['safety.restrain'] ?? 0) >= i.day) return [];
+    if (i.kind !== 'hiddenGoal' || !runs || beliefLo(alignOf(s, i.versionId).beliefs[i.trait]) <= RED_FLAG.est || (s.tagSeen?.['safety.safeguards'] ?? 0) >= i.day) return [];
     return [{ subject: i.id, text: `Evidence of hidden goals (${TRAIT_BY_ID[i.trait]?.name ?? i.trait}) in ${nameOf(s, i.versionId)}, a model you run. Restrain it, stop using it, pause training, or carry on.` }];
   }) },
   // A copy is loose and no hunt is chosen yet (E25).
-  { kind: 'copyLoose', tab: 'incidents', due: (s) => {
+  { kind: 'copyLoose', tab: 'disclosure', due: (s) => {
     const l = s.player.security.loose;
     return l && !s.player.security.hunt ? [{ subject: l.versionId, sev: 'bad' as const, text: `A copy of ${nameOf(s, l.versionId)} is running outside your control. Choose how to hunt it.` }] : [];
   } },

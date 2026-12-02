@@ -1,0 +1,53 @@
+/* SAFETY > Disclosure (SafetyDisclosure.tsx). Classes prefixed sdc-. */
+.sdc { display: grid; grid-template-columns: minmax(0, 1.63fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.sdc-right { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.sdc .card2 { padding: 12px 0; }
+.sdc-hd { display: flex; align-items: center; gap: 8px; padding: 0 16px; font-size: 15px; color: #fff; }
+.sdc-hd b { font-weight: 650; }
+.sdc-hd .q { font-size: 13px; color: var(--text-3); }
+.sdc .sp { flex: 1; }
+.sdc .t2 { color: var(--text-2); }
+.sdc .t3 { color: var(--text-3); }
+.sdc-lg { display: flex; gap: 14px; margin-left: auto; font-size: 12.5px; color: var(--text-3); align-items: center; }
+.sdc-lg span, .sdc-sv { display: inline-flex; align-items: center; gap: 6px; }
+.sdc-lg i, .sdc-sv i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex: 0 0 auto; }
+.sdc-sv { font-weight: 650; color: #fff; }
+.sdc-empty { padding: 12px 16px 4px; color: var(--text-3); font-size: 14px; }
+
+.sdc-strip { position: relative; margin: 14px 20px 4px; height: 56px; }
+.sdc-strip .ln { position: absolute; left: 0; right: 0; top: 24px; border-top: 1px solid var(--line-2); }
+.sdc-strip .dt { position: absolute; top: 24px; transform: translate(-50%, -50%); border-radius: 50%; display: block; }
+.sdc-strip .dt.dim { opacity: .55; }
+.sdc-strip .dt.leak { outline: 2px dashed #fff; outline-offset: 2px; }
+.sdc-strip .today { position: absolute; right: 0; top: 6px; height: 36px; border-left: 2px dashed var(--text-3); }
+.sdc-strip .ax { position: absolute; top: 40px; font: 11.5px var(--mono); color: var(--text-3); transform: translateX(-50%); white-space: nowrap; }
+
+.sdc-lh, .sdc-ir { display: grid; grid-template-columns: 56px 110px 136px minmax(0, 1fr) 104px minmax(180px, 270px); gap: 12px; align-items: center; padding: 0 20px; }
+.sdc-lh { padding-top: 10px; padding-bottom: 8px; font-size: 12px; color: var(--text-3); border-top: 1px solid var(--line); margin-top: 4px; }
+.sdc-lh .r { text-align: right; }
+.sdc-ir { padding-top: 10px; padding-bottom: 10px; border-top: 1px solid var(--line); font-size: 14px; color: var(--text); min-height: 52px; }
+.sdc-st { display: flex; align-items: center; gap: 8px; justify-content: flex-end; flex-wrap: wrap; row-gap: 6px; }
+.sdc-more { display: flex; align-items: center; padding: 8px 20px 0; border-top: 1px solid var(--line); font-size: 13px; }
+
+.sdc-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text-2); border: 1px solid #3a4c66; border-radius: 999px; padding: 1px 9px; white-space: nowrap; }
+.sdc-chip.good { color: var(--good, #4fc28b); border-color: rgba(79, 194, 139, .5); }
+.sdc-chip.bad { color: var(--bad, #ef6b6b); border-color: rgba(239, 107, 107, .5); }
+.sdc-chip.warn { color: #e9b44c; border-color: rgba(233, 180, 76, .5); }
+.sdc-two { display: inline-flex; border: 1px solid var(--line-2); border-radius: 7px; overflow: hidden; }
+.sdc-two > span + span { border-left: 1px solid var(--line-2); }
+.sdc-two .act-btn, .sdc-seg .act-btn { border: 0; border-radius: 0; background: var(--panel-2); font-size: 12px; font-weight: 600; color: var(--text-2); }
+.sdc-two .on .act-btn { background: #1f3a5c; color: #fff; }
+.sdc-seg { display: inline-flex; border: 1px solid var(--line-2); border-radius: 8px; overflow: hidden; margin: 14px 16px 4px; }
+.sdc-seg > span + span { border-left: 1px solid var(--line-2); }
+.sdc-seg .act-btn { padding: 7px 16px; font-size: 14px; }
+.sdc-seg .on .act-btn { background: #1f5fae; color: #fff; }
+.sdc-rw { display: flex; align-items: center; gap: 10px; padding: 11px 16px; border-top: 1px solid var(--line); font-size: 14px; color: var(--text); }
+.sdc-rw svg { color: var(--text-3); flex: 0 0 auto; }
+.sdc-rw.f { border-top: 0; margin-top: 6px; }
+.sdc-pub { padding: 12px 16px 4px; font-size: 14px; color: #fff; display: flex; }
+.sdc-pub { align-items: center; gap: 12px; }
+.sdc-find { grid-template-columns: 92px minmax(0, 1fr) auto auto; }
+.sdc-res { padding: 8px 16px; }
+/* The limit wrapper around the "goes public" chip adds its own marker; the chip carries its own icon. */
+.sdc .limit > svg:first-child { display: none; }
+.sdc-acts { grid-column: 1 / -1; display: flex; gap: 8px; justify-content: flex-end; margin-top: -4px; }

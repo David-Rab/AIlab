@@ -172,7 +172,7 @@ const fwEvaluatorParam = (p: P, s: GameStateV2): FrameworkEvaluator => {
 };
 const EVALUATOR_WORD: Record<FrameworkEvaluator, string> = { none: 'no external evaluator', independent: 'independent evaluators', government: 'the US government' };
 
-/** L9: the standing pause of frontier training (Hold or stop). A switch: base and post runs pause, research and small runs go on. */
+/** L9: the standing pause of frontier training (Framework). A switch: base and post runs pause, research and small runs go on. */
 const PAUSE_TRAINING: ActionDef = {
   id: 'safety.pauseTraining', verb: 'policy', system: 'safety', sphere: 'safety', owner: 'WS2', title: 'Pause frontier training',
   available: () => true,
@@ -193,7 +193,7 @@ const PAUSE_TRAINING: ActionDef = {
   },
 };
 
-/** L9: stop using a model (Hold or stop): rollback moved from the response menu. */
+/** L9: stop using a model (Framework): rollback moved from the response menu. */
 const STOP_MODEL: ActionDef = {
   id: 'safety.stopModel', verb: 'policy', system: 'safety', sphere: 'safety', owner: 'WS2', title: 'Stop using a model',
   available: (s) => s.player.models.versions.length > 0 || 'No models',
