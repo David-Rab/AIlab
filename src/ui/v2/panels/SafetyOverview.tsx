@@ -423,31 +423,42 @@ function SafeguardsCard({ s }: { s: GameStateV2 }) {
   );
 }
 
+/** The capability rule closest to holding this model: the smallest gap above its measured skill. */
+function closestRule(s: GameStateV2, fw: ReturnType<typeof safetyView>['framework'], v: ReturnType<typeof versionById>) {
+  if (!v) return undefined;
+  return fw.rules.filter((r) => r.trigger.kind === 'capability').map((r) => {
+    const t = r.trigger as { domain: string; level: number };
+    const at = measuredDomainOf(s, v, t.domain as never);
+    return { r, t, at, gap: t.level - at };
+  }).filter((x) => x.gap > 0).sort((a, b) => a.gap - b.gap)[0];
+}
+
+function NextRule({ next, name }: { next: NonNullable<ReturnType<typeof closestRule>>; name: string }) {
+  const max = Math.max(next.t.level, next.at) * 1.14;
+  return (
+    <>
+          <KV k="Next rule" v={next.r.label} />
+          <Tip as="div" className="mini" content={() => <TipCard title={next.r.label} value={`at ${F.level(next.t.level)}`} rows={[{ label: `${name}: ${DOMAIN_WORD[next.t.domain] ?? next.t.domain} (measured)`, value: F.level(next.at) }, { label: 'Levels to go', value: F.level(next.gap) }]}>When its measured skill reaches the level, the rule {next.r.holds === 'training' ? 'holds frontier training' : 'holds launches'} until its safeguards and evidence are in place.</TipCard>}>
+            <i style={{ width: `${Math.min(100, (next.at / max) * 100)}%`, background: CAP }} /><span className="tk" style={{ left: `${(next.t.level / max) * 100}%` }} />
+          </Tip>
+          <div className="kv"><span className="num t3"><Hov title={`${name}: ${DOMAIN_WORD[next.t.domain] ?? next.t.domain}`} value={F.level(next.at)} rows={[{ label: 'Rule line', value: F.level(next.t.level) }, { label: 'Levels to go', value: F.level(next.gap) }]} text="The model's measured skill in the domain the next rule watches.">{DOMAIN_WORD[next.t.domain] ?? next.t.domain} {F.level(next.at)}</Hov></span><span className="num t3"><Hov title={next.r.label} value={`at ${F.level(next.t.level)}`} rows={[{ label: 'Measured now', value: F.level(next.at) }, { label: 'Levels to go', value: F.level(next.gap) }]} text={`When measured skill reaches the line, the rule holds ${next.r.holds === 'training' ? 'frontier training' : 'launches'} until its safeguards and evidence are in place.`}>holds {next.r.holds === 'training' ? 'training' : 'launches'} at {F.level(next.t.level)}</Hov></span></div>
+    </>
+  );
+}
+
 function FrameworkCard({ s, id }: { s: GameStateV2; id?: string }) {
   const fw = safetyView(s).framework;
   const v = versionById(s, id);
   const hold = fw.holds[0];
   const holdRule = hold ? fw.rules.find((r) => r.id === hold.ruleId) : undefined;
-  // The rule closest to holding this model: the capability rule with the smallest gap above its measured skill.
-  const next = v ? fw.rules.filter((r) => r.trigger.kind === 'capability').map((r) => {
-    const t = r.trigger as { domain: string; level: number };
-    const at = measuredDomainOf(s, v, t.domain as never);
-    return { r, t, at, gap: t.level - at };
-  }).filter((x) => x.gap > 0).sort((a, b) => a.gap - b.gap)[0] : undefined;
-  const max = next ? Math.max(next.t.level, next.at) * 1.14 : 1;
+  const next = closestRule(s, fw, v);
   return (
     <Dec icon={ScrollText} name="Framework" test="ov-dec-framework"
       set={hold ? <span className="bad" data-test="sf-hold">Hold</span> : <span className="good" data-test="sf-hold">No hold</span>}
       sub={hold ? `${holdRule?.label ?? hold.ruleId} holds ${hold.target === 'training' ? 'frontier training' : 'a launch'}${fw.holds.length > 1 ? ` (+${fw.holds.length - 1})` : ''}` : 'nothing held'}
       moves="gates what runs" links={<Link to={SAF('framework')} label="Framework" test="ov-link-framework" />}>
       {hold ? <KV k="Needs" v={hold.missing.join(', ') || '—'} />
-        : next ? <>
-          <KV k="Next rule" v={next.r.label} />
-          <Tip as="div" className="mini" content={() => <TipCard title={next.r.label} value={`at ${F.level(next.t.level)}`} rows={[{ label: `${v?.name ?? 'Model'}: ${DOMAIN_WORD[next.t.domain] ?? next.t.domain} (measured)`, value: F.level(next.at) }, { label: 'Levels to go', value: F.level(next.gap) }]}>When its measured skill reaches the level, the rule {next.r.holds === 'training' ? 'holds frontier training' : 'holds launches'} until its safeguards and evidence are in place.</TipCard>}>
-            <i style={{ width: `${Math.min(100, (next.at / max) * 100)}%`, background: CAP }} /><span className="tk" style={{ left: `${(next.t.level / max) * 100}%` }} />
-          </Tip>
-          <div className="kv"><span className="num t3"><Hov title={`${v?.name ?? 'Model'}: ${DOMAIN_WORD[next.t.domain] ?? next.t.domain}`} value={F.level(next.at)} rows={[{ label: 'Rule line', value: F.level(next.t.level) }, { label: 'Levels to go', value: F.level(next.gap) }]} text="The model's measured skill in the domain the next rule watches.">{DOMAIN_WORD[next.t.domain] ?? next.t.domain} {F.level(next.at)}</Hov></span><span className="num t3"><Hov title={next.r.label} value={`at ${F.level(next.t.level)}`} rows={[{ label: 'Measured now', value: F.level(next.at) }, { label: 'Levels to go', value: F.level(next.gap) }]} text={`When measured skill reaches the line, the rule holds ${next.r.holds === 'training' ? 'frontier training' : 'launches'} until its safeguards and evidence are in place.`}>holds {next.r.holds === 'training' ? 'training' : 'launches'} at {F.level(next.t.level)}</Hov></span></div>
-        </> : <KV k="Next rule" v="none" />}
+        : next ? <NextRule next={next} name={v?.name ?? 'Model'} /> : <KV k="Next rule" v="none" />}
       <KV k={<Term id="releaseChecks">Release checks</Term>} v={cap1(fw.evalDepth)} />
     </Dec>
   );
