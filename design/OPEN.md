@@ -154,7 +154,7 @@ From the R&D UI phase follow-ups (archive/RD-AUDIT/UI-BUILD.md) unless noted.
 
 | Item | Kind | Detail |
 |---|---|---|
-| SAFETY's model picker starts on the riskiest model, which can be the best measured one while it runs nowhere yet (in testing: no AI staff work, no product): Risks then shows only 'runs nowhere yet', with no act table and no footholds line (found at CP3 in the UI test; picker order in safetyReadouts.ts safetyModels) | Check (UI) | design/safety/SAFETY-TASKS.md CP3 |
+| ~~SAFETY's model picker could start on a model that runs nowhere~~ fixed at CP3: running models first, then by risk (spec: 'your riskiest running model') | Done | design/safety/SAFETY-TASKS.md CP3 |
 | Evals tab still shows raw levels (OQ-6) | Check | UI-BUILD |
 | Two registry limits have no readout where they bind: `research.rePerProject` (Research › Projects), `response.hardenFloor` (Safety › Cases: the readout now exists (L8) but the UI test's incidents carry no automatic fix, so it never renders there; give the test an incident with `fix.family`) | Bug (KNOWN in uitest R10) | UI-BUILD; test-audit/G7-report.md |
 | Retire version preview says ok for a version in a live lineup; the act then refuses it | Bug (small; KNOWN in uitest F6c) | test-audit/G7-report.md |

@@ -108,8 +108,9 @@ export function safetyModels(s: GameStateV2): SafetyModelOption[] {
     id: v.id, name: v.name, jobs: usesOf(s, v.id).model.map((u) => USE_NAME[u]),
     products: s.player.deployments.filter((d) => d.channel !== 'internal' && d.status !== 'withdrawn' && d.versionId === v.id).length,
     evaluating: measuredLOf(s, v).evaluating, risk: modelLossRisk(s, v),
-  })).sort((a, b) => b.risk.p - a.risk.p);
+  })).sort((a, b) => runsSomewhere(b) - runsSomewhere(a) || b.risk.p - a.risk.p); // spec: default = your riskiest RUNNING model
 }
+const runsSomewhere = (o: { jobs: unknown[]; products: number }) => (o.jobs.length > 0 || o.products > 0 ? 1 : 0);
 
 /** The act table SAFETY › Risks shows for a model: its internal fleet (AI staff work) when it has one, else its first live
  *  product. Home: SAFETY › Risks · L1. Basis: B · M · F (actTable believed). */
