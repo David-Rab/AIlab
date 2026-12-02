@@ -12,8 +12,7 @@ When an item is done or dropped, delete its line here. New "for later" items go 
 
 | Item | Kind | Detail |
 |---|---|---|
-| Architecture S1: data-flow check + generated input map (tooling) | Later (next after S0) | ARCHITECTURE.md "Plan in stages" |
-| Architecture S2: input map review with the designer (intended vs accidental links, owners, layer order) | Decide (designer, after S1) | ARCHITECTURE.md "Plan in stages" |
+| Architecture S2: input review. Open for the designer: Q2 (owner principle, theft), D1–D11 (links that may be accidental), and how to split the lab (Mechanisms tab, groupings A/B/C) | Decide (designer) | `npm run arch:dash`; design/arch/INPUT-REVIEW.md; scripts/v2/arch-review.ts |
 | Architecture S3a–d: one owner each for cash, the build pipeline, rival labs' compute/money, deployments | Later (after S2, per area) | ARCHITECTURE.md "Plan in stages" |
 | Architecture S4: re-filing (`core/` split, action files, shared basics, misplaced pieces) | Later (quiet window) | ARCHITECTURE.md "Plan in stages" |
 | Architecture S5: declared inputs + stand-in, one group at a time (enables calibrating that group alone) | Later (designer picks the order) | ARCHITECTURE.md "Plan in stages" |
@@ -154,6 +153,7 @@ From the R&D UI phase follow-ups (archive/RD-AUDIT/UI-BUILD.md) unless noted.
 
 | Item | Kind | Detail |
 |---|---|---|
+| Products tab: `FeatureTip` (src/ui/v2/panels/Products.tsx) grew to complexity 29 (baseline 24) around 2026-12-01, so `npm run metrics` fails on master. Split it into named pieces with no visible change when the Products tab is next worked on; don't raise the baseline | Bug (owner: next Products work; designer 2026-12-02) | `npm run metrics`; noted by the dataspec and safety task logs as "master's" |
 | ~~SAFETY's model picker could start on a model that runs nowhere~~ fixed at CP3: running models first, then by risk (spec: 'your riskiest running model') | Done | design/safety/SAFETY-TASKS.md CP3 |
 | Evals tab still shows raw levels (OQ-6) | Check | UI-BUILD |
 | Two registry limits have no readout where they bind: `research.rePerProject` (Research › Projects), `response.hardenFloor` (Safety › Cases: the readout now exists (L8) but the UI test's incidents carry no automatic fix, so it never renders there; give the test an incident with `fix.family`) | Bug (KNOWN in uitest R10) | UI-BUILD; test-audit/G7-report.md |
