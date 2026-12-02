@@ -76,3 +76,5 @@ day400 and day900, compared by eye with the mockup. No uitest runs in task agent
 - Not seen rendered (no fixture state): Framework active hold + Override/Resume, framework-minimum marker on Safeguards. T8 constructs these states for shots.
 - Items editor ids changed: `rst-items.<id>` → `sg-items.<id>`; uitest to follow.
 - Old files now unreferenced or soon: SafetyRisks, SafetyModel, SafetyRestrain, SafetyRestrainItems, SafetySteps, SafetyControl, SafetyHold, SafetyIncidents, SafetyTell + their css; `.sf-tabs` rule.
+- 2026-12-02 lead: merged T3 (saf-al).
+- T8: Alignment's "Next run" card reads the run in training (the Training plan is local UI state); title it "Run in training · ready <date>" when a run is going, "Next run (standard plan)" otherwise. Footer counts all 17 traits (incl. Other traits); fine. safetyKit RangeVal still prints "Unknown" in the evidence drawer → "can't see".
