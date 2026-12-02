@@ -69,6 +69,10 @@ const softplus = (x: number) => (x > 30 ? x : Math.log1p(Math.exp(x)));
 function thetaCdf(sampled: boolean, x: number): number {
   if (x <= 0.05) return 0;
   if (x > 0.95) return 1;
+  return thetaCdfRaw(sampled, x);
+}
+/** The same curve without the 5%..95% clip (the density is its slope; clipping it would draw a spike at the clip edge). */
+function thetaCdfRaw(sampled: boolean, x: number): number {
   const w = CONTROL.toleranceSd;
   if (!sampled) return 1 / (1 + Math.exp(-(x - THETA_PRIOR.centre) / w));
   return Math.max(0, Math.min(1, (w / (THETA_PRIOR.hi - THETA_PRIOR.lo)) * (softplus((x - THETA_PRIOR.lo) / w) - softplus((x - THETA_PRIOR.hi) / w))));
@@ -79,7 +83,7 @@ function WorldChart({ w, h, sampled, r, lo, hi }: { w: number; h: number; sample
   const px = (x: number) => (x / X1) * w;
   const base = h - 26;
   const xs = Array.from({ length: 141 }, (_, i) => (i / 140) * X1);
-  const dens = xs.map((x) => (thetaCdf(sampled, x + 0.0025) - thetaCdf(sampled, x - 0.0025)) / 0.005);
+  const dens = xs.map((x) => (x < 0.05 || x > 0.95 ? 0 : (thetaCdfRaw(sampled, x + 0.0025) - thetaCdfRaw(sampled, x - 0.0025)) / 0.005));
   const dmax = Math.max(1e-9, ...dens);
   const py = (d: number) => base - (d / dmax) * (h - 50);
   const curve = xs.map((x, i) => `${px(x).toFixed(1)},${py(dens[i]).toFixed(1)}`).join(' ');
@@ -354,7 +358,7 @@ function InstrumentsCard({ s, id }: { s: GameStateV2; id?: string }) {
   const lim = engine.production(s, 'player').label;
   const nRE = teamsOfKey(s.player, 're.cap').length;
   const reShort = re.needs.some((n) => n.short > 1e-6 && Number.isFinite(n.demand));
-  const warn = nRE === 0 ? 'no research engineers' : lim === 'labor-bound' || lim === 'human-bound' ? 'limited by research engineers' : reShort ? 'short of research engineers' : undefined;
+  const warn = nRE === 0 ? 'no research engineers' : lim === 'labor-bound' || lim === 'human-bound' || list.some((v) => v.limited) ? 'limited by research engineers' : reShort ? 'short of research engineers' : undefined;
   return (
     <Dec icon={ScanEye} name="Instruments" test="ov-dec-instruments" set={`${teams} safety ${teams === 1 ? 'team' : 'teams'}`} sub={`${staffed} of ${list.length} programmes staffed`}
       moves={<>moves <Term id="sightLimit">Sight</Term></>}

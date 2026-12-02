@@ -148,8 +148,8 @@ export function SafeguardSteps({ s }: { s: GameStateV2 }) {
   const sightTxt = F.pct(st.instrumentSight);
   const watchedTxt = F.pct(st.watched, st.watched < 0.1 ? 1 : 0);
   const binds = !st.monitored
-    ? <>no monitor watches {name}&apos;s AI staff work, so nothing flags what the control protocol lets through</>
-    : <>the monitor reads with your reasoning and internals instruments, which see about <b className="w">{sightTxt}</b> of it; it also watches only <b className="w">{watchedTxt}</b> of actions</>;
+    ? `no monitor watches ${name}'s AI staff work, so nothing flags what the control protocol lets through`
+    : `the monitor reads with your reasoning and internals instruments, which see about ${sightTxt} of it; it also watches only ${watchedTxt} of actions`;
   return (
     <div className="sg-steps" data-home="stopSteps">
       <div className="sg-hd">
@@ -168,10 +168,10 @@ export function SafeguardSteps({ s }: { s: GameStateV2 }) {
         {parts.map((p) => <Tip key={p.k} content={() => <TipCard title={<Term id={p.term}>{p.label}</Term>} value={`${F.num(p.n * 100, 1)} of 100`}>{p.why}</TipCard>}><span data-step={p.k}><i style={{ background: STEP_COL[p.k] }} /><b>{Math.round(p.n * 100)}</b> {p.label}</span></Tip>)}
       </div>
       <div className="sg-binds">
-        <Tip content={() => <TipCard title={<Term id="actOversight">Stop rate</Term>} value={F.pct(st.stopRate)} footer="The same number as this act's row in Risks.">1 − (1 − blocked)(1 − caught) on this act.</TipCard>}><span>Stop rate <b className="w" data-test="steps-stop">{F.pct(st.stopRate)}</b> on this act</span></Tip>
+        <Tip content={() => <TipCard title={<Term id="actOversight">Stop rate</Term>} value={F.pct(st.stopRate)} footer="The same number as this act's row in the by-act table.">1 − (1 − blocked)(1 − caught) on this act.</TipCard>}><span>Stop rate <b className="w" data-test="steps-stop">{F.pct(st.stopRate)}</b> on this act</span></Tip>
         <span className="t3">·</span>
-        <Tip content={() => <TipCard title="What binds" rows={[{ label: 'Instruments see of this act', value: F.pct(st.instrumentSight) }, { label: <Term id="monitorCoverage">Watched share</Term>, value: F.pct(st.watched, 1) }]}>The monitor&apos;s part is what its reasoning and internals instruments read, raised by how much of the work it watches. From your beliefs.</TipCard>}>
-          <span className="t2"><u>What binds</u>: {binds}</span>
+        <Tip content={() => <TipCard title="What binds" rows={[{ label: 'Instruments see of this act', value: F.pct(st.instrumentSight) }, { label: <Term id="monitorCoverage">Watched share</Term>, value: F.pct(st.watched, 1) }]}>{binds[0].toUpperCase() + binds.slice(1)}.</TipCard>}>
+          <span className="t2"><u>What binds</u></span>
         </Tip>
       </div>
     </div>

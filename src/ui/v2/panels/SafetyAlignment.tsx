@@ -154,7 +154,7 @@ function Beliefs({ s, v, ev, onOpen }: { s: GameStateV2; v: ModelVersion; ev: Re
   );
 }
 
-// ───────── the next run (read-only mirror of TRAINING's plan) ─────────
+// ───────── the run in training, or the standard plan when none runs (read-only; TRAINING owns the controls) ─────────
 
 const TECH_NAME: Record<string, string> = Object.fromEntries(SAFETY_ITEMS.map((d) => [d.id, d.name]));
 
@@ -187,7 +187,7 @@ function NextRun({ s }: { s: GameStateV2 }) {
   const ready = plan.run ? fmtDate(dateOf(s, s.time.day + runEtaDays(s, plan.run))) : undefined;
   return (
     <section className="card2 sal-card" data-home="runPushes">
-      <div className="sal-hd"><span className="sal-ttl"><Rocket size={16} /><Term id="trainingPressure">Next run</Term></span>{ready && <span className="sal-q">ready {ready}</span>}</div>
+      <div className="sal-hd"><span className="sal-ttl"><Rocket size={16} /><Term id="trainingPressure">{plan.run ? 'Run in training' : 'Next run'}</Term></span>{ready ? <span className="sal-q">ready {ready}</span> : <span className="sal-q">standard plan</span>}</div>
       {plan.lp ? (
         <div className="sal-push" data-test="bp-risk">
           {up.map(({ f, d }) => <Tip key={f.id} as="div" className="pp" content={famTip(f, d)}><span className="a tone-neg" data-family={f.id}>▲ {f.label}</span><span className="s">pushed up</span></Tip>)}

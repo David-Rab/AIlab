@@ -55,7 +55,7 @@ export function SafetyDisclosure({ s }: { s: GameStateV2 }) {
         <div className="card2" data-home="publishResults">
           <div className="sdc-hd"><BookOpenCheck size={16} /><b>Published results</b><span className="sp" /><button className="ref-chip" id="ctl-findings" data-test="results-open" onClick={() => setDrawer(true)}>Results <span className="num">{safetyView(s).results.length}</span> <ChevronRight size={12} /></button></div>
           <div className="sdc-pub">
-            <span className="seg-acts">{(['none', 'selective', 'all'] as const).map((p) => <span key={p} className={t.publishResults.policy === p ? 'on' : ''}><ActBtn id="safety.publishPolicy" testId={`safety.publishPolicy.${p}`} params={{ policy: p }} label={p} /></span>)}</span>
+            <span className="seg-acts">{(['none', 'selective', 'all'] as const).map((p) => <span key={p} className={t.publishResults.policy === p ? 'on' : ''}><ActBtn id="safety.publishPolicy" testId={`safety.publishPolicy.${p}`} params={{ policy: p }} label={p[0].toUpperCase() + p.slice(1)} /></span>)}</span>
             <Tip content={() => <TipCard title={<Term id="publishPolicy">Publish policy</Term>} value={F.count(t.publishResults.unpublished)} rows={[{ label: 'Unpublished', value: F.count(t.publishResults.unpublished) }]}>Safety research results not yet public. The policy decides which go out by themselves.</TipCard>}><span className="t3">{t.publishResults.unpublished ? `${F.count(t.publishResults.unpublished)} waiting` : 'none waiting'}</span></Tip>
           </div>
         </div>

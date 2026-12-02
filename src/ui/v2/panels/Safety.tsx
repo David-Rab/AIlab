@@ -23,7 +23,8 @@ const TABS = [
   { id: 'framework', label: 'Framework', icon: ScrollText }, { id: 'disclosure', label: 'Disclosure', icon: Megaphone },
 ];
 
-const what = (m: SafetyModelOption) => [m.jobs.length ? `AI staff: ${m.jobs.join(', ')}` : '', m.products ? `${m.jobs.length ? 'also in ' : 'in '}${m.products} product${m.products > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · ');
+/** Short picker label: "AI staff + 2 products"; the jobs themselves are in the picker's tooltip. */
+const what = (m: SafetyModelOption) => [m.jobs.length ? 'AI staff' : '', m.products ? `${m.products} product${m.products > 1 ? 's' : ''}` : ''].filter(Boolean).join(' + ');
 
 function SafetyHeader({ s }: { s: GameStateV2 }) {
   const { models, pick, id } = useSafetyPick(s);
@@ -33,7 +34,7 @@ function SafetyHeader({ s }: { s: GameStateV2 }) {
       <div className="phead sfh-pick">
         <ICON.safety size={20} className="phead-ic" />
         <h1>Safety</h1>
-        <Tip content={() => <TipCard title="Model" value={pick?.name ?? '—'}>The model every Safety tab reads. It starts on your riskiest running model (the highest Loss-of-control risk), the one the top bar names.</TipCard>}>
+        <Tip content={() => <TipCard title="Model" value={pick?.name ?? '—'} rows={[...(pick?.jobs.length ? [{ label: 'AI staff jobs', value: pick.jobs.join(', ') }] : []), ...(pick?.products ? [{ label: 'Products', value: String(pick.products) }] : [])]}>The model every Safety tab reads. It starts on your riskiest running model (the highest Loss-of-control risk), the one the top bar names.</TipCard>}>
           <label className="sfh-mpick"><ICON.models size={15} />
             <select data-test="sf-model" value={id ?? ''} onChange={(e) => store.select({ versionId: e.target.value })}>
               {models.map((m) => <option key={m.id} value={m.id}>{m.name}{what(m) ? ` · ${what(m)}` : ''}</option>)}
