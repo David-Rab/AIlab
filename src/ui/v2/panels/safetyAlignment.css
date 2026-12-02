@@ -1,0 +1,77 @@
+/* SAFETY > Alignment (classes prefixed sal-; mockup design/ux/mockups/saf2/alignment.png). */
+.sal { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.sal-side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.sal-empty { padding: 18px; }
+.sal-card { padding: 0; display: flex; flex-direction: column; }
+.sal-hd { display: flex; align-items: center; gap: 10px; padding: 12px 18px 8px; flex-wrap: wrap; }
+.sal-hd .sp { flex: 1; }
+.sal-ttl { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 650; color: #fff; }
+.sal-q { font-size: 12.5px; color: var(--text-3); }
+.sal-none { padding: 6px 18px 12px; font-size: 12.5px; color: var(--text-3); }
+.sal-lgd { display: flex; gap: 18px; padding: 4px 20px; font-size: 12.5px; color: var(--text-3); align-items: center; flex-wrap: wrap; }
+.sal-lgd > span { display: inline-flex; align-items: center; gap: 6px; }
+.sal-lgd i { display: inline-block; }
+.sal-lgd .tick { width: 3px; height: 12px; background: #fff; }
+.sal-lgd .band { width: 18px; height: 9px; border-radius: 2px; background: rgba(155,107,224,.55); }
+.sal-lgd .hatch { width: 18px; height: 9px; border-radius: 2px; background: repeating-linear-gradient(135deg, rgba(233,180,76,.45) 0 5px, rgba(233,180,76,.1) 5px 10px); box-shadow: inset 0 0 0 1px rgba(233,180,76,.6); }
+.sal-lgd .fwl { width: 0; height: 12px; border-left: 2px dashed rgba(239,107,107,.75); }
+
+.sal-ax, .sal-fr, .sal-tr { display: grid; grid-template-columns: 290px minmax(0, 1fr) 140px; gap: 18px; align-items: center; padding: 0 20px; }
+.sal-ax { padding-top: 10px; padding-bottom: 4px; font: 11.5px var(--mono); color: var(--text-3); }
+.sal-ax .ax { position: relative; height: 14px; }
+.sal-ax .ax span { position: absolute; transform: translateX(-50%); }
+.sal-fr { width: 100%; padding-top: 13px; padding-bottom: 13px; background: none; border: 0; border-top: 1px solid var(--line); text-align: left; cursor: pointer; color: inherit; font: inherit; }
+.sal-fr:hover { background: rgba(58,138,224,.05); }
+.sal-fr .fn { font-size: 15px; font-weight: 650; color: #fff; }
+.sal-tr { padding-top: 6px; padding-bottom: 6px; cursor: pointer; }
+.sal-tr:hover { background: rgba(58,138,224,.06); }
+.sal-tr .fn { padding-left: 46px; font-size: 13.5px; color: var(--text); }
+.sal .fn { display: flex; align-items: center; gap: 8px; white-space: nowrap; min-width: 0; }
+.sal .fn svg { color: var(--text-3); flex: none; }
+.hgm { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 500; color: var(--text-3); }
+.sal-grp { padding-bottom: 4px; }
+.sal-bar { position: relative; }
+.sal-bar .fl { position: absolute; top: -6px; bottom: -6px; border-left: 2px dashed rgba(239,107,107,.75); z-index: 1; pointer-events: none; }
+.sal-v { font: 600 13px var(--mono); color: #fff; white-space: nowrap; }
+.sal-v b { font-size: 14px; }
+.sal-v.unk { color: var(--warn); display: inline-flex; gap: 6px; align-items: center; }
+.sal-see { display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-top: 1px solid var(--line); margin-top: auto; font-size: 13px; color: var(--text-2); }
+.sal-see .sp { flex: 1; }
+
+.sal-push { display: flex; gap: 10px; flex-wrap: wrap; padding: 4px 18px; }
+.sal-push .pp { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line-2); background: var(--panel-2); min-width: 128px; }
+.sal-push .a { font-weight: 700; font-size: 14px; }
+.sal-push .s { font-size: 12px; color: var(--text-3); }
+.sal-kvs { padding: 4px 18px 14px; display: flex; flex-direction: column; gap: 9px; }
+.sal-kv { display: flex; justify-content: space-between; gap: 10px; padding: 10px 18px 14px; font-size: 13.5px; color: var(--text-2); }
+.sal-kvs .sal-kv { padding: 0; }
+.sal-kv b { color: #fff; font-weight: 600; text-align: right; }
+
+/* evidence drawer */
+.sal-desc { font-size: 13px; color: var(--text-2); margin-top: -6px; }
+.sal-dc { padding: 12px 16px 10px; }
+.sal-cap { font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); font-weight: 650; }
+.sal-eg { display: grid; grid-template-columns: 230px minmax(0, 1fr) 96px 84px; gap: 14px; align-items: center; }
+.sal-eax { padding: 0 0 4px; border-bottom: 1px solid var(--line); }
+.sal-eax .th { font-size: 11px; font-weight: 650; letter-spacing: .07em; text-transform: uppercase; color: var(--text-3); }
+.sal-eax .axs { position: relative; height: 13px; }
+.sal-eax .axs i { position: absolute; transform: translateX(-50%); font: normal 10.5px var(--mono); color: var(--text-3); white-space: nowrap; }
+.sal-eax .axs i:first-child { transform: none; }
+.sal-eax .axs i:last-of-type { transform: translateX(-100%); }
+.sal-er { padding: 7px 0; border-bottom: 1px solid rgba(36,48,65,.6); }
+.sal-er .en { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; }
+.sal-er .en .w { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; }
+.sal-er .en small { font-size: 11.5px; color: var(--text-3); padding-left: 20px; }
+.sal-er .pt { position: relative; height: 14px; background: var(--bg); border-radius: 3px; box-shadow: inset 0 0 0 1px var(--line); }
+.sal-er .pt .rg { position: absolute; top: 6px; height: 2px; background: #8da2bd; }
+.sal-er .pt .dot { position: absolute; top: 2px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: #cfe3ff; }
+.sal-er .wt { display: inline-flex; align-items: center; gap: 6px; }
+.sal-er .wt i { display: inline-block; height: 8px; background: #22a394; border-radius: 2px; }
+.sal-eb { padding: 9px 0 2px; }
+.sal-note { font-size: 12px; color: var(--text-3); margin-top: 6px; }
+.sal-ir { display: grid; grid-template-columns: 200px minmax(0, 1fr) 120px; gap: 6px 14px; align-items: center; font-size: 13px; margin-top: 8px; }
+.sal-ir .irr { display: contents; }
+.sal-ir .rb { position: relative; display: block; height: 12px; background: var(--bg-2); border-radius: 3px; box-shadow: inset 0 0 0 1px var(--line); }
+.sal-ir .rb .rg { position: absolute; top: 2px; bottom: 2px; border-radius: 3px; background: rgba(34,163,148,.3); box-shadow: inset 0 0 0 1px #22a394; }
+.sal-ir .rb .bg { position: absolute; top: -2px; bottom: -2px; width: 3px; margin-left: -1px; background: #fff; border-radius: 2px; }
+.sal-lm { margin-top: 8px; font-size: 13px; }
