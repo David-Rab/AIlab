@@ -239,7 +239,7 @@ function SafResults({ s, v }: { s: GameStateV2; v: ProjectView }) {
       })}
       <div className="row-i small">
         {rows.length > SHOWN_RESULTS && <span className="dim">+{rows.length - SHOWN_RESULTS} older</span>}
-        <Ref id="safetyResults" to={{ panel: 'safety', tab: 'instruments', anchor: 'findings' }}>All results, publish</Ref>
+        <Ref id="safetyResults" to={{ panel: 'safety', tab: 'disclosure', anchor: 'findings' }}>All results, publish</Ref>
       </div>
     </div>
   );

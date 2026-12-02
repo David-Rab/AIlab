@@ -3,7 +3,7 @@
 // LAB board's one line), copies, compute, cost per hour of work, the teams it works with, its watcher (a readout); and
 // for safety work the AI share allowed (one policy for both safety jobs, in the section header) and, on the safety
 // engineers' card, the spot-check share (a readout). Safeguards on AI staff (watchers, control protocol, spot-checks, stop
-// rates) are picked on SAFETY › Restrain; how close AI is to each job on MODELS; Lab tools on RESEARCH › Know-how.
+// rates) are picked on SAFETY › Safeguards; how close AI is to each job on MODELS; Lab tools on RESEARCH › Know-how.
 import { useMemo, useState, type ReactNode } from 'react';
 import { Pencil, X } from 'lucide-react';
 import { believedSpotCatch, spotCheckChosen, spotCheckFte, spotShare } from '../../../engine/v2/safety/workPackage';
@@ -106,7 +106,7 @@ function Trusted({ s, v }: { s: GameStateV2; v: AgentsView }) {
   );
 }
 
-/** Spot-checks: the share of AI-done safety work a person re-checks (a readout; picked on SAFETY › Restrain). */
+/** Spot-checks: the share of AI-done safety work a person re-checks (a readout; picked on SAFETY › Safeguards). */
 function SpotCheck({ s, allowed }: { s: GameStateV2; allowed: number }) {
   const q = spotCheckChosen(s);
   const inEffect = spotShare(s);
@@ -116,13 +116,13 @@ function SpotCheck({ s, allowed }: { s: GameStateV2; allowed: number }) {
       { label: 'In effect (staffed)', value: F.pct(inEffect) },
       { label: 'Safety research engineers it takes', value: F.count(spotCheckFte(s)) },
       { label: 'Sabotaged AI work caught by re-checks', value: sv ? `${F.pct(believedSpotCatch(s, sv, inEffect))} (believed)` : 'no AI staff on safety work' },
-    ]}>Share of the safety work AI staff do that a person re-checks by hand. It takes safety research engineers from the safety needs list below; set on Restrain.</TipCard>
+    ]}>Share of the safety work AI staff do that a person re-checks by hand. It takes safety research engineers from the safety needs list below; set on Safeguards.</TipCard>
   );
   if (allowed <= 0) return <Tip content={tip}><span className="small" data-home="spotCheck">none needed at 0%</span></Tip>;
   return (
     <span className="row-i" data-home="spotCheck">
       <Tip content={tip}><b className="num" data-test="spot-share">{q > 0 ? F.pct(q) : 'none'}</b></Tip>
-      <Ref id="spotCheckEdit" to={{ panel: 'safety', tab: 'restrain' }}>Restrain</Ref>
+      <Ref id="spotCheckEdit" to={{ panel: 'safety', tab: 'safeguards' }}>Safeguards</Ref>
     </span>
   );
 }
@@ -142,7 +142,7 @@ function WatchNote({ l }: { l: AgentLane }) {
   );
 }
 
-/** The job's watcher, a readout (picked on SAFETY › Restrain). */
+/** The job's watcher, a readout (picked on SAFETY › Safeguards). */
 function WatcherName({ l, testId }: { l: AgentLane; testId: string }) {
   const name = l.monitor ? (l.monitorSame ? `copy of ${l.version?.name ?? 'it'}` : l.monitor.name) : 'none';
   return <Tip content={() => <TipCard title={<Term id="agentMonitor">Watcher</Term>} value={name}>{l.monitorAuto ? 'Chosen by the watcher rule: the model you trust that leaves the least harm.' : 'Your pick.'} Change it on Restrain.</TipCard>}><b data-test={testId}>{name}</b></Tip>;
@@ -210,12 +210,12 @@ function JobCard({ s, v, w, ws, use, danger, draft, setDraft }: { s: GameStateV2
         )}
         <KV k="Works with"><Tip content={() => <TipCard title="Works with" rows={USE_TEAMS[use].keys.map((k) => ({ label: TEAM_WORD[k], value: `${teamsOfKey(s.player, k).length} teams` }))}>The teams whose work this job shares.</TipCard>}><span>{USE_TEAMS[use].label} · <span className="num">{teams}</span> teams</span></Tip></KV>
         {isSaf ? (
-          <KV k="Safeguards on AI staff"><Ref id="safeguards" to={{ panel: 'safety', tab: 'restrain' }}>Safety</Ref></KV>
+          <KV k="Safeguards on AI staff"><Ref id="safeguards" to={{ panel: 'safety', tab: 'safeguards' }}>Safety</Ref></KV>
         ) : (
           <KV k={<Term id="agentMonitor">Watched by</Term>} test={`watch.${use}`}>
             <WatcherName l={l} testId={`agent-monitor.${use}`} />
             <WatchNote l={l} />
-            <Ref id={`watcher-edit.${use}`} to={{ panel: 'safety', tab: 'restrain' }}>Restrain</Ref>
+            <Ref id={`watcher-edit.${use}`} to={{ panel: 'safety', tab: 'safeguards' }}>Safeguards</Ref>
           </KV>
         )}
         {l.compute > 0 && danger && <KV k={<Term id="danger">Harmful acts</Term>}><DangerChip r={danger} where={def.name} compact testId={`agent-danger.${use}`} /></KV>}

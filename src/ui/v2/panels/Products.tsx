@@ -6,7 +6,7 @@
 // Work sold and Price tiles, serving compute with its rationing consequence, the price-stance switch, the lineup (click a
 // model to swap or remove it, "+ Add a model"), tools with certification marks, footer links; a launch card in the place
 // of a product not launched. L2: the lineup popover (M13), the tools editor, the customers drawer. L3: tooltips.
-// One home per datum: the business-buyer share lives on the strip only; safeguards on SAFETY › Restrain; the serving
+// One home per datum: the business-buyer share lives on the strip only; safeguards on SAFETY › Safeguards; the serving
 // split on LAB (the strip's Compute link).
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import {
@@ -321,7 +321,7 @@ function PCard({ s, d, c, base, scale, pop, toggle }: { s: GameStateV2; d: Deplo
 
       <div className="pfoot">
         <button className="ref-chip" data-test={`prod-open.${d.id}`} onClick={() => store.setTab(DRAWER, drawerOpen ? '' : d.id)}><Users size={12} /> {chat ? 'Users' : 'Customers by sector'} <ChevronRight size={12} /></button>
-        <Ref id="productSafeguards" to={{ panel: 'safety', tab: 'restrain' }}><Shield size={12} /> Safeguards</Ref>
+        <Ref id="productSafeguards" to={{ panel: 'safety', tab: 'safeguards' }}><Shield size={12} /> Safeguards</Ref>
       </div>
     </section>
   );
@@ -764,7 +764,7 @@ function WinBackSec({ s, d, close, openSwap }: { s: GameStateV2; d: Deployment; 
 
 
 /** The product's buyer checks (KYC, API only: a lever on who may buy, so it sits with the product) and Retire. The restraint
- *  level, monitor and misuse filter live on SAFETY › Restrain (the card's "Safeguards" chip links there). */
+ *  level, monitor and misuse filter live on SAFETY › Safeguards (the card's "Safeguards" chip links there). */
 function GuardsSec({ d }: { d: Deployment }) {
   return (
     <div className="sec" data-test={`prod-guards.${d.id}`}>

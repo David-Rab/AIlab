@@ -312,8 +312,8 @@ export function ModelCard({ s, v }: { s: GameStateV2; v: ModelVersion }) {
         <span className={`md-st ${STATE_CLS[v.status] ?? ''}`}>{STATUS_WORD[v.status] ?? v.status}</span>
         {v.status === 'evaluating' && <button className="tr-link" data-test="card-evaluating" onClick={() => openEvalQueue(v.id)}><Term id="evaluating">evals</Term> <ChevronRight size={11} /></button>}
         <span className="sp" />
-        <button className="tr-link" data-test="card-beliefs" onClick={() => { store.select({ versionId: v.id }); store.goto('safety', { tab: 'model' }); }}><ICON.investigate size={12} /> beliefs <ChevronRight size={11} /></button>
-        <button className="tr-link" data-test="card-risks" onClick={() => { store.select({ versionId: v.id }); store.goto('safety', { tab: 'risks' }); }}><ICON.risk size={12} /> risks <ChevronRight size={11} /></button>
+        <button className="tr-link" data-test="card-beliefs" onClick={() => { store.select({ versionId: v.id }); store.goto('safety', { tab: 'alignment' }); }}><ICON.investigate size={12} /> beliefs <ChevronRight size={11} /></button>
+        <button className="tr-link" data-test="card-risks" onClick={() => { store.select({ versionId: v.id }); store.goto('safety', { tab: 'overview' }); }}><ICON.risk size={12} /> risks <ChevronRight size={11} /></button>
       </div>
       <div className="md-facts">
         <span><b>{fmtParams(paramsOf(s, v))}</b> parameters{base ? ` · ${SHAPE_WORD[base.design.shape] ?? base.design.shape}` : ''}</span>

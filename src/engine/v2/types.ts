@@ -1144,7 +1144,7 @@ export interface FrameworkOverride { ruleId: string; versionId: string; day: Day
 export interface FrameworkHold { ruleId: string; versionId: string; target: 'deploy' | 'training'; depId?: string; missing: string[]; since: Day }
 /** L11: one alert, a decision due (SPEC-LEVERS §5.4). One per (kind, subject) while its condition holds. `tab` is the SAFETY tab where the decision is made. */
 export type SafetyAlertKind = 'holdTraining' | 'holdProduct' | 'unreported' | 'hiddenGoal' | 'copyLoose';
-export interface SafetyAlert { id: string; kind: SafetyAlertKind; subject: string; text: string; tab: 'hold' | 'tell' | 'restrain' | 'incidents'; sev: 'warn' | 'bad'; since: Day }
+export interface SafetyAlert { id: string; kind: SafetyAlertKind; subject: string; text: string; tab: 'framework' | 'disclosure' | 'safeguards'; sev: 'warn' | 'bad'; since: Day }
 export interface SafetyFramework {
   /** Capability assessment every version needs before an external release: the suite depth ('none' = no release suite)
    *  and who reads it externally. */

@@ -150,7 +150,7 @@ export function ActsDrawer({ s, onClose }: { s: GameStateV2; onClose: () => void
           </Tip>
         )) : <b>none</b>}</span>
         <span className="sp" />
-        <Ref id="safeguardsTab" to={TAB('restrain')}>Safeguards</Ref>
+        <Ref id="safeguardsTab" to={TAB('safeguards')}>Safeguards</Ref>
       </div>
     </SfDrawer>
   );

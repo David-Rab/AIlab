@@ -3,7 +3,7 @@
 // step runs, keeps its day while it lasts and ends when its condition ends: a framework training hold (ends with the concluded look; the
 // player's own pause is no alert), a product hold (one per product; none while its external evaluations are already running; none once
 // they are in), a must-report incident that will go unreported (N days left; ends reported or covered), hidden-goal evidence on a model
-// that runs (ends when the player opens Restrain or the evidence clears), a loose copy (ends with the hunt chosen); (2) a framework level
+// that runs (ends when the player opens Safeguards or the evidence clears), a loose copy (ends with the hunt chosen); (2) a framework level
 // raise, a look ending with no hidden-goal evidence and an automatic environment fix raise no alert and write no alert-level log line.
 // Cost: a few calls on the day-400 fixture (about 2 CPU-seconds). Tier: quick and full.
 import { readFileSync } from 'node:fs';
@@ -45,7 +45,7 @@ const alerts = (s: GameStateV2, kind: SafetyAlertKind) => { alertsStep(s); alert
   s.player.safety.looks = []; s.player.safety.lookAsks = [];
   refreshFramework(s);
   const a = alerts(s, 'holdTraining');
-  check(a.length === 1 && a[0].tab === 'hold' && /deep look/.test(a[0].text), '(1) a training hold for a missing look is one alert, linked to Hold or stop', JSON.stringify(a));
+  check(a.length === 1 && a[0].tab === 'framework' && /deep look/.test(a[0].text), '(1) a training hold for a missing look is one alert, linked to Framework', JSON.stringify(a));
   s.time.day += 5;
   const a2 = alerts(s, 'holdTraining');
   check(a2.length === 1 && a2[0].since === a[0].since, '(1) it keeps its day while it lasts (one alert per kind and subject)');
@@ -64,7 +64,7 @@ const alerts = (s: GameStateV2, kind: SafetyAlertKind) => { alertsStep(s); alert
   refreshFramework(s);
   const held = frameworkOf(s).holds.filter((h) => h.target === 'deploy' && h.depId === d.id);
   const a = alerts(s, 'holdProduct').filter((x) => x.subject === d.id);
-  check(held.length >= 1 && a.length === 1 && a[0].tab === 'hold', '(1) a product held for an evaluation it lacks is ONE alert however many models it sells', `${held.length} holds, ${a.length} alerts`);
+  check(held.length >= 1 && a.length === 1 && a[0].tab === 'framework', '(1) a product held for an evaluation it lacks is ONE alert however many models it sells', `${held.length} holds, ${a.length} alerts`);
   for (const h of held) queueEval(s, s.player.models.versions.find((v) => v.id === h.versionId)!, 'full', externalEvaluator(s), 'order');
   check(alerts(s, 'holdProduct').filter((x) => x.subject === d.id).length === 0, '(1) a hold waiting only on evaluations already running is no alert');
   for (const v of s.player.models.versions) external(v);
@@ -83,7 +83,7 @@ const alerts = (s: GameStateV2, kind: SafetyAlertKind) => { alertsStep(s); alert
   check(must && alerts(s, 'unreported').length === 0, '(1) under the legal policy a must-report incident is reported at once: no alert');
   s.player.safety.disclosure = 'none';
   const a = alerts(s, 'unreported');
-  check(must && a.length === 1 && a[0].tab === 'tell' && new RegExp(`${inc.reportBy! - s.time.day} d left`).test(a[0].text), '(1) under policy none it is one alert with the days left, linked to Tell', JSON.stringify(a));
+  check(must && a.length === 1 && a[0].tab === 'disclosure' && new RegExp(`${inc.reportBy! - s.time.day} d left`).test(a[0].text), '(1) under policy none it is one alert with the days left, linked to Tell', JSON.stringify(a));
   s.time.day = inc.reportBy! - 1;
   disclosureStep(s, ctx);
   const a2 = alerts(s, 'unreported');
@@ -101,7 +101,7 @@ const alerts = (s: GameStateV2, kind: SafetyAlertKind) => { alertsStep(s); alert
   check(alerts(t, 'unreported').length === 0, '(1) it ends when you disclose');
 }
 
-// (1d) hidden-goal evidence on a model you run: ends when the player opens Restrain, or when the evidence is cleared.
+// (1d) hidden-goal evidence on a model you run: ends when the player opens Safeguards, or when the evidence is cleared.
 {
   const s = played();
   const ctx = makeCtx(s);
@@ -112,11 +112,11 @@ const alerts = (s: GameStateV2, kind: SafetyAlertKind) => { alertsStep(s); alert
   alignOf(s, v.id).beliefs.SCHEME = { ...alignOf(s, v.id).beliefs.SCHEME!, est: 0.6, sd: 0.05 };
   noteHiddenGoal(s, ctx, v.id);
   const a = alerts(s, 'hiddenGoal');
-  check(a.length === 1 && a[0].tab === 'restrain', '(1) hidden-goal evidence on a model you run is one alert, linked to Restrain', JSON.stringify(a));
+  check(a.length === 1 && a[0].tab === 'safeguards', '(1) hidden-goal evidence on a model you run is one alert, linked to Safeguards', JSON.stringify(a));
   const c = structuredClone(s);
   alignOf(c, v.id).beliefs.SCHEME = { ...alignOf(c, v.id).beliefs.SCHEME!, est: 0.2 };
   check(alerts(c, 'hiddenGoal').length === 0, '(1) it ends when the evidence is cleared');
-  s.tagSeen = { 'safety.restrain': s.time.day };
+  s.tagSeen = { 'safety.safeguards': s.time.day };
   check(alerts(s, 'hiddenGoal').length === 0, '(1) it ends when the player opens it');
 }
 

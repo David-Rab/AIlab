@@ -17,12 +17,6 @@ import { SafetyFramework } from './SafetyFramework';
 import { SafetyDisclosure } from './SafetyDisclosure';
 import './safety.css';
 
-/** Old tab ids other screens still link to (re-pointed and removed in the cleanup task). */
-const TAB_ALIAS: Record<string, string> = {
-  risks: 'overview', lines: 'overview', model: 'alignment', graph: 'alignment', restrain: 'safeguards', footholds: 'safeguards',
-  hold: 'framework', tell: 'disclosure', incidents: 'disclosure',
-};
-
 const TABS = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard }, { id: 'alignment', label: 'Alignment', icon: Compass },
   { id: 'instruments', label: 'Instruments', icon: ScanEye }, { id: 'safeguards', label: 'Safeguards', icon: Shield },
@@ -57,8 +51,7 @@ function SafetyHeader({ s }: { s: GameStateV2 }) {
 }
 
 export function Safety({ s }: { s: GameStateV2 }) {
-  const raw = tabOf('safety', 'overview');
-  const tab = TAB_ALIAS[raw] ?? raw;
+  const tab = tabOf('safety', 'overview');
   return (
     <div className="panel-v2 safety" data-panel="safety">
       <SafetyHeader s={s} />
