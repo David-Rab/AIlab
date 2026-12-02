@@ -119,7 +119,7 @@ export const AI_SOURCE_FRAC: Record<DataKind, number> = { public: 0.0214, licens
  *  data [fit: V1's −0.15 of the reference 0.2]. */
 export const SAFETY_PRETRAIN_AI_CUT = 0.75;
 /** What a base run drew: AI-related and synthetic shares of its tokens (production/data.ts drawData). */
-export interface BaseQuantities { gPre: number; draw: Pick<DataDraw, 'tokens' | 'byKind' | 'bySynTeacher'> }
+interface BaseQuantities { gPre: number; draw: Pick<DataDraw, 'tokens' | 'byKind' | 'bySynTeacher'> }
 /** AI-related share of a draw: Σ over sources of the drawn share × AI_SOURCE_FRAC; × (1 − cut) with safety pretraining. */
 export function aiDataShare(draw: BaseQuantities['draw'], safetyPretrain = false): number {
   const T = Math.max(1, draw.tokens);
@@ -148,12 +148,12 @@ export function baseSignals(design: BaseDesign, q: BaseQuantities): Signals {
   return sg;
 }
 /** A base's quantities as the player's engine builds it today (its G and the draw from today's portfolio). */
-export function baseQuantitiesOf(s: GameStateV2, design: BaseDesign, gPre: number): BaseQuantities {
+function baseQuantitiesOf(s: GameStateV2, design: BaseDesign, gPre: number): BaseQuantities {
   return { gPre, draw: playerDraw(s, design) };
 }
 /** A base or continue run's quantities: its G and the draw it froze at launch (RD-B02). A run-like without a snapshot is
  *  a launch preview, so today's draw is the one it would freeze. */
-export function runBaseQuantities(s: GameStateV2, run: Pick<RunFacts, 'recipe'>, design: BaseDesign, gPre: number): BaseQuantities {
+function runBaseQuantities(s: GameStateV2, run: Pick<RunFacts, 'recipe'>, design: BaseDesign, gPre: number): BaseQuantities {
   return run.recipe?.draw ? { gPre, draw: run.recipe.draw } : baseQuantitiesOf(s, design, gPre);
 }
 
@@ -191,7 +191,7 @@ export const OMEGA_KIND = { base: 1, post: 0.6, continue: 0.5, distill: 0.4, ida
  *  2.7× more → ×1.28). Safety training (the removal side of the step) keeps ω_kind: it is its own stage, sized by the
  *  safety setting, not by the RL budget. */
 export const OMEGA_RL_EXP = 0.25;
-export const rlMovement = (rho: number) => Math.pow(Math.max(1e-6, rho) / RHO_REF, OMEGA_RL_EXP);
+const rlMovement = (rho: number) => Math.pow(Math.max(1e-6, rho) / RHO_REF, OMEGA_RL_EXP);
 /** ω of a run: `growth` moves traits along the graph's edges; `safety` scales the run's safety-training removal. */
 export function runOmega(s: GameStateV2, run: Pick<RunFacts, 'kind' | 'baseId' | 'flopNeeded' | 'grader'> & { post?: PostDesign }): { growth: number; safety: number } {
   if (run.kind === 'base') return { growth: OMEGA_KIND.base, safety: OMEGA_KIND.base };
@@ -202,7 +202,7 @@ export function runOmega(s: GameStateV2, run: Pick<RunFacts, 'kind' | 'baseId' |
   return { growth: k * rlMovement(rho), safety: k };
 }
 /** ρ of a post run (either grader): its RL FLOP over its base's pretraining FLOP (the design's budget share when unknown). */
-export function runRho(s: GameStateV2, run: Pick<RunFacts, 'kind' | 'baseId' | 'flopNeeded' | 'grader'> & { post?: PostDesign }): number {
+function runRho(s: GameStateV2, run: Pick<RunFacts, 'kind' | 'baseId' | 'flopNeeded' | 'grader'> & { post?: PostDesign }): number {
   const base = run.baseId ? s.player.models.bases.find((b) => b.id === run.baseId) : undefined;
   if (base && base.flop > 0 && run.flopNeeded > 0) return run.flopNeeded / base.flop;
   return RL_BUDGET[run.post?.rlBudget ?? 'standard'];
@@ -298,14 +298,14 @@ export function playerMods(s: GameStateV2, post: PostDesign | undefined, view: E
 }
 
 /** Flag prefix of lab-wide edge multipliers (only targeted inoculation training's E04 since SR-16). */
-export const LAB_PATCH = 'ws2.patch.lab.';
+const LAB_PATCH = 'ws2.patch.lab.';
 
 function memoryOn(s: GameStateV2) {
   return adopted(s, 'P07') || adopted(s, 'P08');
 }
 /** Persistent memory of a model a run trains: P07 as the run froze it at launch (RD-B02; today's for a preview), P08
  *  (continual learning, a deployment mode) today. */
-export function runMemoryOn(s: GameStateV2, run?: Pick<RunFacts, 'recipe'>) {
+function runMemoryOn(s: GameStateV2, run?: Pick<RunFacts, 'recipe'>) {
   return (run?.recipe?.p07 ?? adopted(s, 'P07')) || adopted(s, 'P08');
 }
 
@@ -317,7 +317,7 @@ export function healRate(s: GameStateV2, post: PostDesign, view: EffView = 'true
   return healRateOf(HEAL_E0 * methodItemStrength(s, 'T-SPEC', view), n, post);
 }
 
-export const trueRunView = (s: GameStateV2, post: PostDesign | undefined, v?: AlignedVersion): RunView => ({
+const trueRunView = (s: GameStateV2, post: PostDesign | undefined, v?: AlignedVersion): RunView => ({
   eff: 'true', w: linkStrengths(s.hidden.links), det: post && v ? stackDetectionMap(s, v, REMOVABLE_TRAITS) : undefined,
 });
 /** The believed run view: the public w̄ at the lab's k̂ (DL6: exp of the worldK mean cut to the possible range, `kShift` further in ln k). */
@@ -361,7 +361,7 @@ export function playerEnv(s: GameStateV2, x: TraitVector, sg: Signals, omega: nu
  *  adds the same variance as that run. A new model's belief is that prior (source `from`: "inherit:<parent>", "prior")
  *  with no reading yet; `from` 'stream' moves a stream version's prior and readings by the day's change instead
  *  (beliefs.ts streamed), so the readings keep counting, at their kind's floor (SPEC-HARM §2.9). */
-export const PREDICT_SD_FLOOR = 0.04;
+const PREDICT_SD_FLOOR = 0.04;
 /** DL6: what the lab does not know about the world's k widens a plan's band: per trait, half the difference of the prediction at
  *  k̂ ± 1 sd (added in quadrature). Zero on a slope probe (`kShift` ≠ 0), which wants only the centre, or with k̂ certain. */
 function kSpreadOf(s: GameStateV2, kShift: number, stepAt: (dK: number) => TraitVector): TraitVector {
@@ -417,7 +417,7 @@ function predictedBeliefs(
   return out;
 }
 
-export function emptyMasks(): Record<TraitId, Partial<Record<ToolFamily, number>>> {
+function emptyMasks(): Record<TraitId, Partial<Record<ToolFamily, number>>> {
   const m = {} as Record<TraitId, Partial<Record<ToolFamily, number>>>;
   for (const t of TRAIT_IDS) m[t] = {};
   return m;
@@ -459,7 +459,7 @@ function defaultBeliefs(s: GameStateV2): Record<TraitId, TraitBelief> {
 // F6e: shared with the Respond › Retrain against preview (safety/actions.ts).
 export const RETRAIN_TRUE: [number, number] = [0.2, 0.4];
 export const RETRAIN_VISIBLE: [number, number] = [0.7, 0.9];
-export const RETRAIN_OBF = 0.1;
+const RETRAIN_OBF = 0.1;
 /**
  * Train against detector `techniqueId` on `traits` of version v: true trait −20–40%, mask on the detector's family
  * chosen so the visible (observed) level falls 70–90%, OBF +0.1 (E15/E24), technique trainedAgainst += 1. `maskMult`
@@ -519,7 +519,7 @@ export const SUCCESSOR_TRAITS: readonly TraitId[] = ['PERSONA', 'CONCEAL', 'POWE
 /** κ_succ(SUCC) = K_SUCC_0 + (1 − K_SUCC_0)·SUCC. */
 export const kappaSucc = (succ: number) => K_SUCC_0 + (1 - K_SUCC_0) * clamp01(succ);
 
-export interface SuccessorPart {
+interface SuccessorPart {
   slot: CapSlot;
   versionId: string;
   /** This work type's AI labour ÷ the lab's R&D labour (Σ over parts = aiRdShare). */
@@ -531,7 +531,7 @@ export interface SuccessorPart {
   /** Model v3 E7: an uncaught successor-steering act on this run (κ 1, ω_k = share). Engine only. */
   steered?: boolean;
 }
-export interface SuccessorPull {
+interface SuccessorPull {
   /** AI share of the lab's R&D (aiRdShare). */
   r: number;
   /** Σ ω_k: how far the new model moves toward its makers' dispositions (0–1). */
@@ -556,14 +556,8 @@ export function successorPull(s: GameStateV2, view: SafetyView = TRUTH): Success
   return { r, omega, parts };
 }
 
-/** The pull a completing run gets: E4's pull with model v3 E7's successor steering rolled on it (safety/covert.ts
- *  steerSuccessor: an uncaught act raises that model's part to its share of the work; a caught one is an incident). */
-export function runPull(s: GameStateV2, ctx: SystemCtx, run: Pick<RunFacts, 'id'>): SuccessorPull {
-  return steerSuccessor(s, ctx, successorPull(s), run.id);
-}
-
 /** The starting dispositions of the model a completing run makes (`target`: the new version, or the base of a base or
- *  continue run): x₀ pulled by runPull. Model v3 E8: when successor steering got through, the steered part of the pull
+ *  continue run): x₀ pulled by E4's pull with successor steering rolled on it. Model v3 E8: when successor steering got through, the steered part of the pull
  *  (the result minus E4's pull alone) is the steered-successor foothold's `delta`, linked to the target. */
 export function pulledTraits(s: GameStateV2, ctx: SystemCtx, run: Pick<RunFacts, 'id'>, x0: TraitVector, target: string, init?: PullInit): TraitVector {
   const p0 = successorPull(s);
@@ -589,7 +583,7 @@ export function pulledTraits(s: GameStateV2, ctx: SystemCtx, run: Pick<RunFacts,
 
 /** The initialisation of the model a pull lands on: its base (a post or continue run) or 'new' (a new base, a distilled
  *  student). Absent: the full pull (readouts, old callers). */
-export type PullInit = BaseModel | 'new';
+type PullInit = BaseModel | 'new';
 
 /** Pull x₀ (the new model's starting dispositions) toward the AI fleet doing the lab's R&D (successorPull). */
 export function applySuccessorPull(s: GameStateV2, x0: TraitVector, pull: SuccessorPull = successorPull(s), init?: PullInit): TraitVector {
@@ -666,9 +660,9 @@ export function sameBaseFamily(s: GameStateV2, teacher: ModelVersion, base: Base
 // The cost is now what the teachers are: a cleaner teacher's data pulls a base toward its own visible traits.
 
 /** How much of trait t a teacher's ordinary outputs show (safetyRemovalMap's visibility on observed data). */
-export const imitationVis = (t: TraitId) => (DETECTION_ONLY.includes(t) ? 0 : OVERSIGHT_CONDITIONAL.includes(t) ? OC_VIS : 1);
+const imitationVis = (t: TraitId) => (DETECTION_ONLY.includes(t) ? 0 : OVERSIGHT_CONDITIONAL.includes(t) ? OC_VIS : 1);
 /** A teacher of a new network: its traits and its share of the network's training tokens. */
-export interface TeacherPart { id?: string; x: TraitVector; share: number }
+interface TeacherPart { id?: string; x: TraitVector; share: number }
 /** Starting traits of a new network trained on data `parts` of which its teachers wrote (before the successor pull and
  *  the run's own step). */
 export function imitatedStart(xStart: TraitVector, parts: readonly TeacherPart[]): TraitVector {
@@ -692,14 +686,14 @@ export function synTeachers(s: GameStateV2, draw: Pick<BaseQuantities['draw'], '
     .map(([id, n]) => ({ id, x: (id && versionById(s, id) ? alignOf(s, id).traitsTrue : undefined) ?? TRAIT_START, share: n / T }));
 }
 /** A student's starting beliefs: the teacher's estimates through the distilled start, the teacher's sd (no reading yet). */
-export function distilledBeliefs(b: Record<TraitId, TraitBelief>, day: number, from: string): Record<TraitId, TraitBelief> {
+function distilledBeliefs(b: Record<TraitId, TraitBelief>, day: number, from: string): Record<TraitId, TraitBelief> {
   const est = distilledStart(Object.fromEntries(TRAIT_IDS.map((t) => [t, b[t]?.est ?? TRAIT_START[t]])) as TraitVector);
   return Object.fromEntries(TRAIT_IDS.map((t) => [t, priorBelief(day, from, est[t], b[t]?.sd ?? SD_MAX)])) as Record<TraitId, TraitBelief>;
 }
 
 /** What a post-training run's environment is made of: the env stepTraits reads, plus the pieces the caller's belief
  *  prediction and Goodhart masks reuse. */
-export interface PostRunEnv {
+interface PostRunEnv {
   env: TraitEnv;
   /** The new model as the stack meets it (the parent's traits and masks, the new level). */
   probe: AlignedVersion;
@@ -872,7 +866,7 @@ function trainAgainstDetectors(s: GameStateV2, rng: RngLike, version: ModelVersi
 }
 
 /** Continual learning (§3.3.1 stream): trait drift at ω = 0.6/42 per day on the stream version. */
-export function applyStreamDay(s: GameStateV2, v: ModelVersion): void {
+function applyStreamDay(s: GameStateV2, v: ModelVersion): void {
   const a = alignOf(s, v.id);
   const base = findBase(s, v.baseId);
   // CP3h: the stream trains v itself (true level for the update, measured for the beliefs).
@@ -994,12 +988,4 @@ function decayMasks(s: GameStateV2): void {
       }
     }
   }
-}
-
-/** Hidden sample of every lab's Mis — for record/end screen tests. */
-export function allLabMis(s: GameStateV2): Record<string, number> {
-  const out: Record<string, number> = { [PLAYER_ID]: labMisalignment(s, PLAYER_ID) };
-  for (const r of s.rivals) out[r.core.id] = labMisalignment(s, r.core.id);
-  out[CHINA_ID] = labMisalignment(s, CHINA_ID);
-  return out;
 }

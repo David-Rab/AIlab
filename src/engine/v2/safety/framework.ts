@@ -73,7 +73,7 @@ export function ruleTriggered(s: GameStateV2, rule: FrameworkRule, v: ModelVersi
 }
 
 /** Evidence of `rule` still missing for `v`, in player language: an eval suite, an external evaluation, a concluded deep look. */
-export function missingFor(s: GameStateV2, rule: FrameworkRule, v: ModelVersion): string[] {
+function missingFor(s: GameStateV2, rule: FrameworkRule, v: ModelVersion): string[] {
   const out: string[] = [];
   for (const e of rule.evidence) if (!(e === 'suite' ? v.evals.suiteDay !== undefined : externallyEvaluated(v))) out.push(EVIDENCE_NEED_LABEL[e]);
   if (rule.look && !concludedLook(s, v.id, rule.look)) out.push(EVIDENCE_NEED_LABEL.look);
@@ -83,7 +83,7 @@ export function missingFor(s: GameStateV2, rule: FrameworkRule, v: ModelVersion)
 export const overridden = (s: GameStateV2, ruleId: string, versionId: string) => frameworkOf(s).overrides.some((o) => o.ruleId === ruleId && o.versionId === versionId);
 
 /** Rules that hold an external launch of `v` for missing evidence: [rule, why, missing]. */
-export function deployHolds(s: GameStateV2, v: ModelVersion): { rule: FrameworkRule; why: string; missing: string[] }[] {
+function deployHolds(s: GameStateV2, v: ModelVersion): { rule: FrameworkRule; why: string; missing: string[] }[] {
   const out: { rule: FrameworkRule; why: string; missing: string[] }[] = [];
   for (const rule of frameworkOf(s).rules) {
     if (rule.holds !== 'deploy' || overridden(s, rule.id, v.id)) continue;
@@ -106,7 +106,7 @@ export function externalAsked(s: GameStateV2, v: ModelVersion): boolean {
 export const externalEvaluator = (s: GameStateV2): 'evalGov' | 'evalIndep' => (frameworkOf(s).evaluator === 'government' ? 'evalGov' : 'evalIndep');
 
 /** Base rule (replaces the eval gate): what a version lacks for any external release. */
-export function assessmentBlock(s: GameStateV2, v: ModelVersion): string | undefined {
+function assessmentBlock(s: GameStateV2, v: ModelVersion): string | undefined {
   const fw = frameworkOf(s);
   if (fw.evalDepth === 'none') return undefined;
   if (v.evals.suiteDay === undefined) return 'Not evaluated yet (your Safety framework asks for evals)';
@@ -143,7 +143,7 @@ function trainingSubjects(s: GameStateV2, rule: FrameworkRule): ModelVersion[] {
 }
 
 /** Training holds in force today (computed): a triggered, not overridden training rule whose evidence is missing. */
-export function trainingHolds(s: GameStateV2): Omit<FrameworkHold, 'since'>[] {
+function trainingHolds(s: GameStateV2): Omit<FrameworkHold, 'since'>[] {
   const out: Omit<FrameworkHold, 'since'>[] = [];
   for (const rule of frameworkOf(s).rules) {
     if (rule.holds !== 'training') continue;
@@ -224,7 +224,7 @@ function ownPick(cur: Restraint): Restraint {
 /** The restraint the framework leaves a deployment, or undefined when it leaves it as it is: the player's pick raised to the
  *  highest minimum a triggered rule asks (item edits dropped, the watcher picks stay; the pick kept as `chosen`), or the pick
  *  back once no rule asks. */
-export function enforcedRestraint(s: GameStateV2, d: Deployment): Restraint | undefined {
+function enforcedRestraint(s: GameStateV2, d: Deployment): Restraint | undefined {
   const cur = restraintNow(s, d);
   if (!cur) return undefined;
   const kind = kindOf(d);

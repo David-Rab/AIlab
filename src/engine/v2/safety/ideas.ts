@@ -71,7 +71,7 @@ export function probeGoodhart(v: Pick<ModelAlign, 'masks'>, d: Partial<Record<Tr
 
 // ───────────────────────────── P15 AI-assisted oversight ─────────────────────────────
 
-export interface AiOversight {
+interface AiOversight {
   /** AI share of the safety engineering work (E2: Trusted to AI × the safety model's SAF_EXP coverage). */
   A: number;
   /** The critic shares the lineage of the model the suites train (the internal model): same-lineage collusion. */
@@ -82,7 +82,7 @@ export interface AiOversight {
   cashMult: number;
   cutMult: number;
 }
-export const NO_AI_OVERSIGHT: AiOversight = { A: 0, collusion: false, Aeff: 0, cashMult: 1, cutMult: 1 };
+const NO_AI_OVERSIGHT: AiOversight = { A: 0, collusion: false, Aeff: 0, cashMult: 1, cutMult: 1 };
 
 /** P15 on a suite hardening pass today (1, 1 without P15 or without safety work handed to AI). */
 export function aiOversight(s: GameStateV2): AiOversight {

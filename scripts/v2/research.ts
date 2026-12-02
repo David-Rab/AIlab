@@ -62,7 +62,7 @@ const act = (s: GameStateV2, id: string, p: Record<string, string | number | boo
   const c = newCandidate(s, n, freshCap(), 1, 1);
   const fTest = stagesOf(n).testFrac * latestBaseFlop(s);
   const r = { c, xTest: 0.05, sHat: 0, fTest, est: 0.05, estSd: 0.01, day: s.time.day, buildId: 'rde03' };
-  s.player.tree[n.id] = { status: 'researching', progress: 1, cap: { ...freshCap(), pending: [r] } };
+  s.player.tree[n.id] = { status: 'researching', progress: 1, proj: { ...freshCap(), pending: [r] } };
   const v0 = stackAt(s.player.research.stacks.rlMid, latestBaseFlop(s));
   completeAdoption(s, ctx, n.id, 'rde03', () => {});
   const ad = s.player.research.adopted[s.player.research.adopted.length - 1];
@@ -156,7 +156,7 @@ function runUnlock(s: GameStateV2, n: TreeNodeDef, maxDays: number): { days: num
   const rb = runUnlock(sb, n0, 20000);
   const tsb = sb.player.tree[base.id];
   check(!rb.built && rb.st.stage === 'failed' && rb.st.drops === MAX_DROPS && tsb.status === 'failed', 'R2 (b) a direction that cannot work gives up after MAX_DROPS dropped approaches', `${rb.st.stage} after ${rb.days} d, drops ${rb.st.drops} of ${MAX_DROPS}`);
-  check(reopenProject(sb, base.id) === undefined && sb.player.tree[base.id].status === 'researching' && sb.player.tree[base.id].cap?.spec === 1 && sb.player.tree[base.id].cap?.drops === 0, 'R2 (b) a given-up unlock is reopenable as speculative (a new attempt, drops back at 0)', `spec ${sb.player.tree[base.id].cap?.spec}`);
+  check(reopenProject(sb, base.id) === undefined && sb.player.tree[base.id].status === 'researching' && sb.player.tree[base.id].proj?.spec === 1 && sb.player.tree[base.id].proj?.drops === 0, 'R2 (b) a given-up unlock is reopenable as speculative (a new attempt, drops back at 0)', `spec ${sb.player.tree[base.id].proj?.spec}`);
 
   // (c) taste: with forced readings (the test shows the truth), the expected drops of the first test fall as taste rises. The pool
   // holds a good approach (x = 1.1) and a poor one (x = 0.1); the beliefs are truth + the noise taste sets (beliefSd); the pick is
@@ -210,10 +210,10 @@ function runUnlock(s: GameStateV2, n: TreeNodeDef, maxDays: number): { days: num
   for (const id of projs) s.player.research.want[id] = 1;
   const on = (plan: ReturnType<typeof planAssignment>, id: string) => teams.filter((x) => plan.get(x.id)?.p === id).length;
   // (a) A one-off idea in its small (or big) test releases its scientists; a line in its test keeps them.
-  s.player.tree.elastic = { status: 'researching', progress: 0.4, attempts: 1, cap: { ...freshCap(), stage: 'small' } };
-  s.player.tree['L.scale'] = { status: 'researching', progress: 0.4, attempts: 1, cap: { ...freshCap(), stage: 'scale' } };
+  s.player.tree.elastic = { status: 'researching', progress: 0.4, attempts: 1, proj: { ...freshCap(), stage: 'small' } };
+  s.player.tree['L.scale'] = { status: 'researching', progress: 0.4, attempts: 1, proj: { ...freshCap(), stage: 'scale' } };
   const testing = planAssignment(s, projs);
-  s.player.tree.elastic = { status: 'researching', progress: 0, attempts: 1, cap: freshCap() };
+  s.player.tree.elastic = { status: 'researching', progress: 0, attempts: 1, proj: freshCap() };
   const ideating = planAssignment(s, projs);
   check(on(testing, 'elastic') === 0 && on(testing, 'L.scale') >= 1 && on(ideating, 'elastic') >= 1,
     'RD-A03 a one-off idea in its test releases its scientists (a line in its test keeps them; back in ideation it gets them)',
@@ -245,9 +245,9 @@ function runUnlock(s: GameStateV2, n: TreeNodeDef, maxDays: number): { days: num
   check(/gave up/.test(txt) && /40%/.test(txt) && /20%/.test(txt) && !/does not (seem to )?work/.test(txt), 'RD-R06 give-up text shows the odds still standing (not "does not work")', txt);
   // A reopen starts a new attempt at 0 drops.
   const s = mk();
-  s.player.tree.P09 = { status: 'failed', progress: 0, attempts: 1, cap: { ...freshCap(), drops: MAX_DROPS, stage: 'failed' } };
+  s.player.tree.P09 = { status: 'failed', progress: 0, attempts: 1, proj: { ...freshCap(), drops: MAX_DROPS, stage: 'failed' } };
   reopenProject(s, 'P09');
-  check(s.player.tree.P09.cap?.drops === 0, 'RD-R06 the drop count resets on reopen', String(s.player.tree.P09.cap?.drops));
+  check(s.player.tree.P09.proj?.drops === 0, 'RD-R06 the drop count resets on reopen', String(s.player.tree.P09.proj?.drops));
 }
 
 // ---------- lifecycle order ----------
@@ -265,7 +265,7 @@ function runUnlock(s: GameStateV2, n: TreeNodeDef, maxDays: number): { days: num
   const seenView: string[] = [];
   for (let d = 0; d < 400 && s.player.tree.elastic?.status !== 'known'; d++) {
     tick(s, { skip: ['endings'] });
-    const st = s.player.tree.elastic?.cap?.stage;
+    const st = s.player.tree.elastic?.proj?.stage;
     if (st && seen[seen.length - 1] !== st) seen.push(st);
     const vs = projectView(s, 'elastic')?.stage;
     if (vs && seenView[seenView.length - 1] !== vs) seenView.push(vs);
@@ -297,7 +297,7 @@ function runUnlock(s: GameStateV2, n: TreeNodeDef, maxDays: number): { days: num
     for (let d = 0; d < 40; d++) {
       tick(s, { skip: ['endings'] });
       for (const id of ['L.scale', 'L.data', 'L.opt', 'L.rlalg', 'L.env']) {
-        const t = s.player.tree[id]?.cap?.test;
+        const t = s.player.tree[id]?.proj?.test;
         if (t && !picks.some((x) => x.startsWith(id + ':' + t.c.gen + ':'))) picks.push(`${id}:${t.c.gen}:${t.c.k}`);
       }
     }
@@ -345,8 +345,8 @@ function runUnlock(s: GameStateV2, n: TreeNodeDef, maxDays: number): { days: num
   check(reopenProject(s, 'L.scale') !== undefined, 'reopen: lines cannot be reopened (they never fail)');
   act(s, 'research.reopen', { id: 'P05' });
   const st2 = s.player.tree.P05;
-  check(st2?.status === 'researching' && st2.cap?.spec === 1 && s.player.research.queue.includes('P05') && Math.abs(attemptOdds(TREE_BY_ID.P05, 1) - odds0 / 2) < 1e-12,
-    'reopen: a failed project restarts as speculative (half the odds, lower and wider prior)', `spec ${st2?.cap?.spec}, odds ${odds0} → ${attemptOdds(TREE_BY_ID.P05, 1)}, prior ×${(priorMean(s, TREE_BY_ID.P05, {}, 1) / priorMean(s, TREE_BY_ID.P05, {}, 0)).toFixed(2)}`);
+  check(st2?.status === 'researching' && st2.proj?.spec === 1 && s.player.research.queue.includes('P05') && Math.abs(attemptOdds(TREE_BY_ID.P05, 1) - odds0 / 2) < 1e-12,
+    'reopen: a failed project restarts as speculative (half the odds, lower and wider prior)', `spec ${st2?.proj?.spec}, odds ${odds0} → ${attemptOdds(TREE_BY_ID.P05, 1)}, prior ×${(priorMean(s, TREE_BY_ID.P05, {}, 1) / priorMean(s, TREE_BY_ID.P05, {}, 0)).toFixed(2)}`);
 }
 
 // ---------- diminishing returns per line (model v3 V3: a pool with returns r) ----------
@@ -655,17 +655,17 @@ function runUnlock(s: GameStateV2, n: TreeNodeDef, maxDays: number): { days: num
   act(s, 'research.queue', { id: 'L.scale' });
   act(s, 'research.want', { id: 'L.scale', n: 3 });
   let tested = false;
-  for (let d = 0; d < 120 && !tested; d++) { tick(s, { skip: ['endings'] }); tested = !!s.player.tree['L.scale']?.cap?.test; }
+  for (let d = 0; d < 120 && !tested; d++) { tick(s, { skip: ['endings'] }); tested = !!s.player.tree['L.scale']?.proj?.test; }
   // Model v3 V3: experiments run at the CES X(c, ℓ) of the project's FLOP and labour; with no experiment compute X = 0
   // (ρ < 0), so the stage waits however many research engineers it has.
-  const t0 = s.player.tree['L.scale']?.cap?.test;
+  const t0 = s.player.tree['L.scale']?.proj?.test;
   const w0 = t0?.work ?? 0;
-  const stage0 = s.player.tree['L.scale']?.cap?.stage;
+  const stage0 = s.player.tree['L.scale']?.proj?.stage;
   s.player.split.routine += s.player.split.experiments;
   s.player.split.experiments = 0;
   for (let d = 0; d < 30; d++) tick(s, { skip: ['endings'] }); // waiting shows within a month
-  const t1 = s.player.tree['L.scale']?.cap?.test;
-  check(tested && !!t1 && t1.c.k === t0?.c.k && s.player.tree['L.scale']?.cap?.stage === stage0 && t1.work <= w0 + 1e-9,
+  const t1 = s.player.tree['L.scale']?.proj?.test;
+  check(tested && !!t1 && t1.c.k === t0?.c.k && s.player.tree['L.scale']?.proj?.stage === stage0 && t1.work <= w0 + 1e-9,
     'a stage without experiment FLOP waits', `${stage0}: work ${w0.toFixed(2)} → ${t1?.work.toFixed(2)} of ${t1?.workNeed.toFixed(2)}`);
 }
 
@@ -750,7 +750,7 @@ function runUnlock(s: GameStateV2, n: TreeNodeDef, maxDays: number): { days: num
     const fTest = stagesOf(n).testFrac * latestBaseFlop(s);
     const buildId = `rdb17-${k++}`;
     const r = { c, xTest: 0.05, sHat: 0, fTest, est: 0.05, estSd: 0.01, day: s.time.day, buildId };
-    s.player.tree[id] = { status: 'researching', progress: 1, cap: { ...freshCap(), ...(n.kind === 'line' ? { pending: [r] } : { stage: 'adopting' as const, result: r }) } };
+    s.player.tree[id] = { status: 'researching', progress: 1, proj: { ...freshCap(), ...(n.kind === 'line' ? { pending: [r] } : { stage: 'adopting' as const, result: r }) } };
     completeAdoption(s, ctx, id, buildId, () => {});
   };
   const total = () => STACK_KEYS.reduce((a, x) => a + s.player.research.stacks[x].n, 0);
@@ -824,8 +824,8 @@ function runUnlock(s: GameStateV2, n: TreeNodeDef, maxDays: number): { days: num
   for (const id of ids) {
     const a = capEta(h, id);
     const b = capEta(t1, id);
-    const sa = s.player.tree[id]?.cap;
-    const sb = t1.player.tree[id]?.cap;
+    const sa = s.player.tree[id]?.proj;
+    const sb = t1.player.tree[id]?.proj;
     if (!Number.isFinite(a.eta) || !Number.isFinite(b.eta) || a.eta < 3 || !sa || !sb || sa.stage !== sb.stage || !!sa.test !== !!sb.test || sa.cands.length !== sb.cands.length || (sa.test && sb.test && sa.test.c.k !== sb.test.c.k)) continue;
     n++;
     const err = Math.abs(a.eta - 1 - b.eta);
@@ -841,7 +841,7 @@ function runUnlock(s: GameStateV2, n: TreeNodeDef, maxDays: number): { days: num
     const team = sciT[0];
     const to = sciT.find((t) => t.projectId !== team?.projectId)?.projectId;
     if (team && to) {
-      base.player.tree[to].cap = freshCap();
+      base.player.tree[to].proj = freshCap();
       const from = team.projectId!;
       const r = (x: number) => (Number.isFinite(x) ? Math.round(x) : NaN);
       const g = pv(base, 'research.assign', { id: to, team: team.id });
@@ -879,7 +879,7 @@ function runUnlock(s: GameStateV2, n: TreeNodeDef, maxDays: number): { days: num
   {
     const c = cl(s);
     const id = 'P09';
-    c.player.tree[id] = { status: 'failed', progress: 0, attempts: 1, cap: { ...freshCap(), stage: 'failed' } };
+    c.player.tree[id] = { status: 'failed', progress: 0, attempts: 1, proj: { ...freshCap(), stage: 'failed' } };
     const r = pv(c, 'research.reopen', { id });
     const d = cl(c);
     apply(d, 'research.reopen', { id });

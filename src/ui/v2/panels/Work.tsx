@@ -17,7 +17,7 @@ import './work.css';
 type NeedKey = ReNeed | SafReNeed | EngNeed;
 const NEED_TERM: Record<NeedKey, string> = {
   ops: 'runOps', exp: 'reNeeds', runs: 'engNeeds', upkeep: 'productUpkeep', builds: 'buildQueue',
-  review: 'safeguards', spotCheck: 'spotCheck', holdLooks: 'investigation', looks: 'investigation', validation: 'validation', evals: 'evals', removal: 'footholdRemove', safExp: 'safReNeeds',
+  review: 'safeguards', spotCheck: 'spotCheck', holdLooks: 'deepLook', looks: 'deepLook', validation: 'validation', evals: 'evals', removal: 'footholdRemove', safExp: 'safReNeeds',
 };
 const NEED_SHORT: Record<NeedKey, string> = {
   ops: 'Run operations', exp: 'Research experiments', runs: 'Run setups', upkeep: 'Upkeep', builds: 'Build queue',

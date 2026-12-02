@@ -83,7 +83,7 @@ function EditPop({ s, use, c, close }: { s: GameStateV2; use: AgentUse; c: Agent
   );
 }
 
-/** AI share allowed (safety work): the share of every safety programme's and case's work handed to AI staff; one policy for both safety jobs. */
+/** AI share allowed (safety work): the share of every safety programme's and deep look's work handed to AI staff; one policy for both safety jobs. */
 function Trusted({ s, v }: { s: GameStateV2; v: AgentsView }) {
   const t = v.trusted;
   const at = (x: number) => Math.max(0, Math.min(1, Math.round(x * 100) / 100));
@@ -94,7 +94,7 @@ function Trusted({ s, v }: { s: GameStateV2; v: AgentsView }) {
         { label: 'In effect', value: t.effective > 0 || t.policy <= 0 ? F.pct(t.effective) : 'off (no AI staff on safety)' },
         { label: 'Safety results / yr', value: `${pv.findingsBefore.toFixed(1)} now · ${pv.findingsAfter.toFixed(1)} at +10%` },
         { label: <Term id="aiFte">AI staff, in people</Term>, value: F.count(v.safetyAiFte) },
-      ]} footer="A sabotaging model returns false results and corrupts cases in proportion to the work it does.">The most of every safety programme&apos;s and open case&apos;s work you hand to AI staff. They do the part their model can do alone.</TipCard>
+      ]} footer="A sabotaging model returns false results and corrupts deep looks in proportion to the work it does.">The most of every safety programme&apos;s and open deep look&apos;s work you hand to AI staff. They do the part their model can do alone.</TipCard>
     );
   };
   return (

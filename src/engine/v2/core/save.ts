@@ -27,7 +27,7 @@ import type { GameStateV2 } from '../types';
 // 133: safety rework DL2: edge grades and reveals removed from the safety department.
 // 134: safety rework DL1: the folded unknown failure modes are gone (the per-world mode odds and the revealed-to-world list are removed).
 // 135: safety rework R7, two safety AI staff jobs: agents.safety becomes agents.safetyRe + agents.safetySci; split.safetyAgents becomes split.safetyRe + split.safetySci.
-// 136: safety rework R2, capability unlock projects run the candidate lifecycle: CapProjectState.trial and the 'test' stage are gone.
+// 136: safety rework R2, capability unlock projects run the candidate lifecycle: ProjectState.trial and the 'test' stage are gone.
 // 137: safety rework H1: per-version alignment state (true traits, masks, U-modes, beliefs) moves from ModelVersion to player.safety.models[versionId].
 // 141: safety rework R5a: instruments are owned items (SafetyDept.items); TechniqueState keeps methods and safeguards only (R5b moves methods too).
 // 142: master (DATA-TRAINING rebuild, playtest fixes) merged into the safety rework.
@@ -57,7 +57,8 @@ import type { GameStateV2 } from '../types';
 // 164: safety rework L3: SafetyDept.restraintOut (the restraint output slot safety's step writes: per AI staff job and product, usage and work kept, compute, coverage; review and spot-check staff).
 // 165: safety rework L5: FrameworkRule.safeguards becomes minLevel (and look); SafetyFramework.externalReview becomes evaluator; Restraint gains chosen (the player's pick under a framework raise); Deployment.frameworkApplied is gone; the safety needs list's cases need splits into holdLooks and looks.
 // 166: safety rework L11: SafetyDept.alerts (the decisions due, raised and cleared by safety's step).
-export const SCHEMA_REV = 166;
+// 167: safety rework W13 cleanup A: TreeNodeState.cap becomes proj (ProjectState); HiddenWorld.agendaEfficacy is gone.
+export const SCHEMA_REV = 167;
 /** The oldest save that loads: a save below it is refused. */
 export const MIN_SCHEMA_REV = SCHEMA_REV;
 /** What the player is told when a save is older than MIN_SCHEMA_REV. */

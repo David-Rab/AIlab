@@ -9,7 +9,7 @@ import { PRODUCT_TOOL_BY_ID, toolOffered, type ProductToolId } from '../../../da
 import { buildWaitNew, LAUNCH_TW, pendingLaunch, queueBuild } from '../departments/build';
 import { bookCash } from '../finance/ledger';
 import type { ActionDef, Channel, CostLine, Deployment, EngineSystem, GameStateV2, ModelVersion, PriceStance, SystemCtx } from '../types';
-import { newProductRestraint, productWatcher, setProductWatcher } from '../core/restraint';
+import { newProductRestraint, productWatcher } from '../core/restraint';
 import { hypothetical, previewDeployments, type EditPreview, type MarketBase } from '../worldfx/productView';
 import { inheritGoing } from '../worldfx/mix';
 import { RECIPE_LEAK_SHARE } from '../production/diffusion';
@@ -31,24 +31,22 @@ const fail = (why: string | undefined) => {
 const usable = (v: ModelVersion | undefined) => !!v && (v.status === 'ready' || v.status === 'deployed');
 const round2 = (x: number) => Math.round(x * 100) / 100;
 
-/** A live edit: unset fields stay; `monitorId` null clears the player's watcher pick (back to the watcher rule). */
+/** A live edit: unset fields stay. */
 export interface ProductChanges {
   versionId?: string;
   /** RD-P01a: the lineup after the main model (version ids, in order; [] empties it). */
   lineup?: string[];
-  monitorId?: string | null;
   /** MK-6 (M6): the price stance. */
   stance?: PriceStance;
   kyc?: Deployment['kyc'];
   features?: string[];
 }
 
-/** Changes from action params (monitorId '' or 'none' = the watcher rule; features and lineup as comma lists). */
+/** Changes from action params (features and lineup as comma lists). */
 export function changesFromParams(p: Params): ProductChanges {
   const c: ProductChanges = {};
   if (typeof p.versionId === 'string' && p.versionId) c.versionId = p.versionId;
   if (typeof p.lineup === 'string') c.lineup = p.lineup.split(',').map((x) => x.trim()).filter((x) => x && x !== 'none');
-  if (typeof p.monitorId === 'string') c.monitorId = p.monitorId && p.monitorId !== 'none' ? p.monitorId : null;
   if (p.stance === 'profit' || p.stance === 'share') c.stance = p.stance;
   if (typeof p.kyc === 'number') c.kyc = Math.max(0, Math.min(3, Math.round(p.kyc))) as Deployment['kyc'];
   if (typeof p.features === 'string') c.features = p.features.split(',').map((x) => x.trim()).filter(Boolean);
@@ -63,7 +61,6 @@ export function editedProduct(d: Deployment, c: ProductChanges): Deployment {
     if (c.lineup.length) n.lineup = [...c.lineup];
     else delete n.lineup;
   }
-  if (c.monitorId !== undefined) setProductWatcher(n, c.monitorId ?? undefined);
   if (c.stance) n.stance = c.stance;
   if (c.kyc !== undefined) n.kyc = c.kyc;
   return n;
@@ -259,7 +256,6 @@ export const PRODUCT_ACTIONS: ActionDef[] = [
           launch: {
             channel: ch, versionId: v.id, stance,
             ...(typeof p.kyc === 'number' ? { kyc: Math.max(0, Math.min(3, Math.round(p.kyc))) as Deployment['kyc'] } : {}),
-            ...(typeof p.monitorId === 'string' && p.monitorId ? { restraint: newProductRestraint('standard', { watcher: p.monitorId }) } : {}),
           },
         });
         ctx.log('company', `Engineers start building the ${PRODUCT_DEFS[ch]?.name ?? ch} launch (live in ${wait}).`, 1);

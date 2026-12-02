@@ -60,12 +60,12 @@ export const ownedInstrument = (s: GameStateV2, id: ItemId): OwnedItem | undefin
 };
 
 /** SR-08: capability gap of a model at x OOM above V0 from the model the instrument was built / last validated on (≥ 0). */
-export function validationGap(t: Pick<OwnedItem, 'built'>, x: number): number {
+function validationGap(t: Pick<OwnedItem, 'built'>, x: number): number {
   return Math.max(0, x - t.built.oom);
 }
 
 /** Goodhart factor (1 − G·trainedAgainst) ≥ 0. */
-export function goodhartFactor(t: Pick<OwnedItem, 'id' | 'trainedAgainst'>): number {
+function goodhartFactor(t: Pick<OwnedItem, 'id' | 'trainedAgainst'>): number {
   return Math.max(0, 1 - (itemDef(t).goodhart ?? 0) * (t.trainedAgainst ?? 0));
 }
 
@@ -97,7 +97,7 @@ export function decayAt(s: GameStateV2, t: Pick<OwnedItem, 'id' | 'built'>, x: n
 /** SR-08 model-free part of an instrument's reliability: strength · D(gap) · (1 − G·trainedAgainst). TRUE: the item's
  *  truth (engine only); BELIEVED: its estimate (or `est`, a hypothetical estimate) × the trust factor on `model`,
  *  capped at 1. The per-model penalties are added by reliability(). */
-export function reliabilityBase(s: GameStateV2, t: OwnedItem, x: number, believed: boolean, est?: number, model?: string): { base: number; strength: number; decay: number; goodhart: number } {
+function reliabilityBase(s: GameStateV2, t: OwnedItem, x: number, believed: boolean, est?: number, model?: string): { base: number; strength: number; decay: number; goodhart: number } {
   const strength = believed ? est ?? t.est : t.truth;
   const decay = decayAt(s, t, x, latentReasoningLive(s));
   const goodhart = goodhartFactor(t);
@@ -107,7 +107,7 @@ export function reliabilityBase(s: GameStateV2, t: OwnedItem, x: number, believe
 
 /** What is read: a model at x OOM above V0; with `v` and `trait` the per-model penalties apply. Believed overrides for
  *  hypothetical readings: `est` the item's estimate, `ea` suppressed eval awareness, `obf` CoT obfuscation factor. */
-export interface ReadTarget { x: number; v?: ModelVersion; trait?: TraitId; est?: number; ea?: number; obf?: number }
+interface ReadTarget { x: number; v?: ModelVersion; trait?: TraitId; est?: number; ea?: number; obf?: number }
 
 export interface Reliability {
   /** The chance the instrument shows a present trait on this model (base · penalty). */

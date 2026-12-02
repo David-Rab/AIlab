@@ -142,7 +142,6 @@ const label = (s: GameStateV2) => deploymentLevel(dep(s, 'internal'), s)!.label;
   const err = act(s, 'safety.restraint', { deploymentId: api.id, level: 'strict', watcher: s.player.models.versions[0].id });
   check(!err && api.restraint?.level === 'strict' && api.restraint.edits.watcher === s.player.models.versions[0].id && productItems(s, api.restraint).misuse === 'hardened',
     '(5) safety.restraint writes the product restraint (Strict: hardened filter; the monitor is its watcher edit)', err ?? '');
-  check(!act(s, 'agents.set', { use: 'eng', monitorId: s.player.models.versions[0].id }) && staffItems(s).watchers.eng === s.player.models.versions[0].id, '(5) agents.set monitorId writes the AI staff watcher edit');
 }
 
 // (6) Strict on the AI staff: the stated slowdown in workfit.

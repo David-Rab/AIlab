@@ -52,7 +52,7 @@ import { alignOf } from './align';
 import { FAMILY_OF_KIND } from './instruments';
 
 /** One covert act's terms (acts.ts actRow): the act is one of the covert ones. */
-export type CovertTerms = ActTerms & { act: CovertActId };
+type CovertTerms = ActTerms & { act: CovertActId };
 
 /** The models doing R&D work type k run on these AI staff jobs (their restraint watches the work). */
 export const SLOT_USE: Record<CapSlot, AgentUse> = { SWE: 'eng', EXP: 'capRoutine', IDEAS: 'capFrontier' };
@@ -61,7 +61,7 @@ const slotHours = (k: CapSlot) => WORK_TYPES[k].H;
 /** Options of a per-item act: the AI staff job doing the work (its restraint watches it; default: safety engineers for
  *  SAFSAB, else the R&D job running the model), the view, `withCatch` false to skip the watchers (rolls need them only
  *  for an attempt), the instrument kind of AI-done safety work (spot-checks watch it). */
-export interface ItemOpts { use?: AgentUse; view?: SafetyView; withCatch?: boolean; work?: ToolFamily }
+interface ItemOpts { use?: AgentUse; view?: SafetyView; withCatch?: boolean; work?: ToolFamily }
 /** The R&D job running model v (routine research when none does). */
 const rdUseOf = (s: GameStateV2, v: ModelVersion): AgentUse => (['eng', 'capRoutine', 'capFrontier'] as const).find((u) => agentVersion(s, u)?.id === v.id) ?? 'capRoutine';
 
@@ -323,7 +323,7 @@ export function steeredShare(s: GameStateV2): number {
 export const steerS4 = (s: GameStateV2) => Math.min(1, STEER_S4 * flagNum(s, covertFlag('STEER', 'steered')));
 
 /** Minimal shape of E4's successor pull (safety/traits.ts) this module reads and returns. */
-export interface PullLike {
+interface PullLike {
   r: number;
   omega: number;
   parts: { slot: CapSlot; versionId: string; share: number; oversight: number; kappa: number; omega: number; steered?: boolean }[];

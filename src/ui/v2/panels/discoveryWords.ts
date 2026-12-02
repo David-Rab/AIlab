@@ -2,7 +2,7 @@
 // per discovery in player units, its known downside, and the drawer's description. Multipliers come from the node's own
 // effect data (OOM shown as ×); the rest is the node's text in VOCAB words.
 import { PROJECT_BY_ID, type TreeNodeDef } from '../../../data/v2/tree';
-import { TECHNIQUE_BY_ID } from '../../../data/v2/techniques';
+import { itemView } from '../../../data/v2/safetyItems';
 import { SHAPE } from '../../../data/v2/runDesign';
 import { FAITHFUL_COT } from '../../../data/v2/safetyIdeas';
 import type { StackKey } from '../../../engine/v2';
@@ -120,9 +120,9 @@ function computed(n: TreeNodeDef): Partial<NodeWords> {
 
 /** "reads a, b, c": the three traits an instrument targets most. */
 function readsLine(n: TreeNodeDef): string | undefined {
-  const t = n.technique ? TECHNIQUE_BY_ID[n.technique] : undefined;
+  const t = n.technique ? itemView(n.technique) : undefined;
   if (!t || t.role !== 'detect') return undefined;
-  const top = Object.entries(t.coverage).sort((a, b) => (b[1] ?? 0) - (a[1] ?? 0)).slice(0, 3).map(([k]) => TRAIT_WORD[k] ?? k.toLowerCase());
+  const top = Object.entries(t.reads).sort((a, b) => (b[1] ?? 0) - (a[1] ?? 0)).slice(0, 3).map(([k]) => TRAIT_WORD[k] ?? k.toLowerCase());
   return top.length ? `reads ${top.join(', ')}` : undefined;
 }
 

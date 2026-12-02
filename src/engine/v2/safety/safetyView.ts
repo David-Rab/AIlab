@@ -37,7 +37,7 @@ export function range(x: number, sd: number, f: (x: number) => number): [number,
   return [f(clamp01(x - Z90 * sd)), f(clamp01(x + Z90 * sd))];
 }
 
-export type RdPart = { slot: CapSlot; v: ModelVersion; share: number };
+type RdPart = { slot: CapSlot; v: ModelVersion; share: number };
 
 export interface SafetyView {
   readonly believed: boolean;
@@ -82,7 +82,7 @@ function weight(f: Foothold): number {
 }
 
 /** An escaped copy's capacity in F: copyBase · (1 + log₂ copies). */
-export const copyF = (size: number) => CONTROL.copyBase * (1 + Math.log2(Math.max(1, size)));
+const copyF = (size: number) => CONTROL.copyBase * (1 + Math.log2(Math.max(1, size)));
 
 const deltaSum = (f: Foothold) => Object.values(f.delta ?? {}).reduce((a, d) => a + Math.abs(d ?? 0), 0);
 const touchesV = (f: Foothold, v: ModelVersion, lin: string) => f.lineage === lin || f.ref === v.id || f.ref === v.baseId;
@@ -90,7 +90,7 @@ const NONE = { unfoundF: 0, unfoundReach: 0 };
 
 /** Every active foothold (TRUTH): hidden compute (Σ weight·H100e ÷ installed fleet ÷ hidCompFull, lab-wide), escaped
  *  copies (lab-wide), steered successors in v's lineage (made by it, or steering v itself or its base), backdoor reach. */
-export function truthFootholds(s: GameStateV2, v: ModelVersion): FootholdTerms {
+function truthFootholds(s: GameStateV2, v: ModelVersion): FootholdTerms {
   const lin = lineageOf(s, v);
   const installed = computeOnlineOf(s);
   let h = 0;
@@ -121,7 +121,7 @@ function poolShare(s: GameStateV2): number {
  *  full weight and the TYPICAL size of their kind (kind and lineage are visible; size is not): a backdoor reachPerSev ·
  *  (floor + span/2), hidden compute hidCompPerSev · (floor + span/2) of the agent pool, other kinds suspectedF each;
  *  escaped copies copyF(size). Hidden ones are not seen. */
-export function knownFootholds(s: GameStateV2, v: ModelVersion): FootholdTerms {
+function knownFootholds(s: GameStateV2, v: ModelVersion): FootholdTerms {
   const lin = lineageOf(s, v);
   const t = { hiddenCompute: 0, copies: 0, steered: 0, suspected: 0 };
   let miss = 1;

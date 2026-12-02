@@ -227,7 +227,6 @@ const day900 = () => deserialize(readFileSync(join(FIXTURE_DIR, 'day900.json'), 
     'SAFMECH U range: wider instrument estimates (same means) widen believed U\'s 80% range and lower its bottom; narrower ones narrow it',
     `few ${few.lo}–${few.hi}, now ${now.lo}–${now.hi}, many ${many.lo}–${many.hi} (U ${now.U})`);
   const t = JSON.parse(JSON.stringify(base)) as GameStateV2;
-  for (const k of Object.keys(t.hidden.agendaEfficacy)) t.hidden.agendaEfficacy[k as keyof typeof t.hidden.agendaEfficacy] = 0.05;
   for (const it of Object.values(t.player.safety.items)) it.truth = 0.05;
   for (const v of t.player.models.versions) { alignOf(t, v.id).traitsTrue.EA = 0.95; alignOf(t, v.id).traitsTrue.OBF = 0.95; }
   const tb = understandingBand(t);

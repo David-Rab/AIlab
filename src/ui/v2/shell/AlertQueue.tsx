@@ -19,7 +19,7 @@ export const KIND_ICON: Record<string, typeof ICON.alert> = {
 const KIND_TAG: Record<string, string> = { incident: 'SAFETY', research: 'SAFETY', model: 'SAFETY', finance: 'FINANCE', company: 'COMPANY', gov: 'GOVERNMENT', china: 'CHINA', rival: 'RIVALS', public: 'PUBLIC', world: 'WORLD', milestone: 'MODELS', alert: 'RISK', security: 'SECURITY' };
 export const kindTag = (k: string) => KIND_TAG[k] ?? k.toUpperCase();
 
-/** B4: where a log entry opens. Entries of kind `research` go to Safety (lines, tools, findings, investigations) except
+/** B4: where a log entry opens. Entries of kind `research` go to Safety (lines, tools, findings, deep looks) except
  *  capability ones: a capability project's result opens its card on Research › Projects, a run, base or version opens
  *  Models (their home). Everything else by kind (KIND_PANEL). */
 export interface LogRoute { key: string; panel: string; tab?: string; projectId?: string; tag: string }

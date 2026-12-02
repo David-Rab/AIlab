@@ -11,13 +11,13 @@ import type { GameStateV2, ItemId, OwnedItem } from '../types';
 import { decayOom } from '../core/capScale';
 
 /** The owned safeguard `id`, if owned. */
-export const ownedSafeguard = (s: GameStateV2, id: ItemId): OwnedItem | undefined => {
+const ownedSafeguard = (s: GameStateV2, id: ItemId): OwnedItem | undefined => {
   const t = s.player.safety.items[id];
   return t && SAFETY_ITEM_BY_ID[id]?.kind === 'safeguard' ? t : undefined;
 };
 
 /** A safeguard's strength at x OOM above V0: its truth (or, believed, its estimate) · D(gap from the model it was built on). */
-export function safeguardStrength(t: OwnedItem, x: number, believed: boolean): number {
+function safeguardStrength(t: OwnedItem, x: number, believed: boolean): number {
   const strength = believed ? Math.min(1, t.est) : t.truth;
   const decay = SAFETY_ITEM_BY_ID[t.id].decay;
   return strength * (decay ? decayOom(Math.max(0, x - t.built.oom), decay.oHalf, decay.k) : 1);

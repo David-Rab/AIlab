@@ -12,7 +12,7 @@ import { CalendarDays, ChevronRight, Eye, Gauge, Lock, RotateCcw, Rocket, Slider
 import { PHI_FLOP_PER_H100E_DAY } from '../../../data/v2/calibration';
 import { Crown, Gamepad2, Ghost, ThumbsUp } from 'lucide-react';
 import { TRAIT_BY_ID } from '../../../data/v2/traits';
-import { TECHNIQUE_BY_ID } from '../../../data/v2/techniques';
+import { SAFETY_ITEMS } from '../../../data/v2/safetyItems';
 import { OPTION_NODE, TREE_BY_ID } from '../../../data/v2/tree';
 import {
   AGAINST, METHOD_BY_ID, PARAM_RANGE, PARAM_SNAPS, RUN_PARAM_DEFAULTS, RUN_POOL_DEFAULT, REF_TPP, STUDENT_DEFAULT, TPP_SNAPS,
@@ -45,7 +45,7 @@ const ACTION: Record<Kind, string> = { base: 'launchBase', post: 'launchPost', d
 const KIND_WORD: Record<Kind, string> = { base: 'new base model', post: 'post-training', distill: 'distil', continue: 'continued pretraining' };
 const DOMS: DomainId[] = ['CODE', 'RSCH', 'REASON', 'AGENCY', 'SOCIAL', 'MEDIA', 'CYBER', 'BIO', 'PHYS'];
 const SHAPE_WORD: Record<string, string> = { moe: 'Mixture of experts', dense: 'Dense', latent: 'Latent reasoning' };
-const TECH_NAME: Record<string, string> = Object.fromEntries(Object.values(TECHNIQUE_BY_ID).map((d) => [d.id, d.name]));
+const TECH_NAME: Record<string, string> = Object.fromEntries(SAFETY_ITEMS.map((d) => [d.id, d.name]));
 const STUDENT_WORDS = ({ 0.5: 'half', 0.25: 'a quarter', 0.125: 'an eighth' } as Record<number, string>)[STUDENT_DEFAULT] ?? `${F.pct(STUDENT_DEFAULT)} of`;
 /** The student sizes a distil offers, as fractions of the teacher's parameters. */
 const STUDENT_FRACTIONS = [1 / 2, 1 / 4, 1 / 8, 1 / 16, 1 / 32, 1 / 64];

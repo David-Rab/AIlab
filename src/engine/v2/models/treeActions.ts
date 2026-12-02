@@ -2,7 +2,7 @@
 // science team, and the auto-assign policy. Owner: WS1. Previews work with empty params (defaults: the first open idea,
 // the first capabilities science team) and show what apply() does (§2.7, lint-tradeoffs).
 import { PROJECT_BY_ID, TREE, optionsOf, isLineNode, type TreeNodeDef } from '../../../data/v2/tree';
-import { TECHNIQUE_BY_ID } from '../../../data/v2/techniques';
+import { itemView } from '../../../data/v2/safetyItems';
 import { TRAIT_BY_ID } from '../../../data/v2/traits';
 import { P25_DEFENCE } from '../security/theft';
 import type { ActionDef, CostLine, EngNeed, GameStateV2, ReNeed, RiskPolicy, SafReNeed, StackKey, TraitId } from '../types';
@@ -94,7 +94,7 @@ export function nodePreview(s: GameStateV2, id: string, reopen = false): Preview
   if (!n) return { costs: [{ currency: 'staffTime', amount: 0 }], gains: [], exposure: [] };
   const odds = nodeOdds(s, id);
   const costs = effortLines(n, reopen ? ', again' : '');
-  const spec = (s.player.tree[n.id]?.cap?.spec ?? 0) + (reopen ? 1 : 0);
+  const spec = (s.player.tree[n.id]?.proj?.spec ?? 0) + (reopen ? 1 : 0);
   const cap = capLines(s, n, odds, spec);
   const gains = cap.gains;
   costs.push(...cap.costs);
@@ -106,7 +106,7 @@ export function nodePreview(s: GameStateV2, id: string, reopen = false): Preview
 const traitList = (cov: Partial<Record<TraitId, number>>) =>
   (Object.entries(cov) as [TraitId, number][]).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([t, c]) => `${TRAIT_BY_ID[t]?.name ?? t} ${c}`).join(', ');
 /** Safety lines of a node's preview (F6d; was `0.05 × fx.saf` "alignment", a v2 meter scale): what the node really adds
- *  to the safety mechanisms. A technique node unlocks its technique (data/v2/techniques.ts), shown by its role: a
+ *  to the safety mechanisms. A technique node unlocks its technique (data/v2/safetyItems.ts), shown by its role: a
  *  detector or a control protocol with the traits it covers most (coverage, 1 = built for the trait: the weight the
  *  detection and containment code applies), or a training fix (a run option). A research-line node's odds are the
  *  line's estimated chance per result (nodeOdds). P25 gives its defence levels (theft.ts); any other node its stated
@@ -117,9 +117,9 @@ export function safLines(n: TreeNodeDef, odds: number): { gains: CostLine[]; exp
   const p = { probability: odds };
   const per = isLineNode(n) ? ' (odds per result)' : '';
   if (saf < 0) return { gains: [], exposure: [{ currency: 'alignment', amount: 1, unit: 'safety risk', ...p, target: `${optionsOf(n.id).length ? 'when used: ' : ''}${n.saf ?? 'safety side effect'}` }] };
-  const t = n.technique ? TECHNIQUE_BY_ID[n.technique] : undefined;
+  const t = n.technique ? itemView(n.technique) : undefined;
   const g = (unit: string, target: string, amount = 1): { gains: CostLine[]; exposure: CostLine[] } => ({ gains: [{ currency: 'alignment', amount, unit, ...p, target: target + per }], exposure: [] });
-  if (t && Object.keys(t.coverage).length) return g(t.role === 'contain' ? 'control protocol' : 'detector', `${t.role === 'contain' ? 'contains' : 'detects'} by coverage: ${traitList(t.coverage)}`);
+  if (t && Object.keys(t.reads).length) return g(t.role === 'contain' ? 'control protocol' : 'detector', `${t.role === 'contain' ? 'contains' : 'detects'} by coverage: ${traitList(t.reads)}`);
   if (t) return g(t.role === 'contain' ? 'control protocol' : 'training fix', `${t.role === 'fix' ? 'run option: ' : ''}${n.saf ?? t.name}`);
   if (n.id === 'P25') return g('defence levels', 'weight security against theft', P25_DEFENCE);
   return g('safety effect', n.saf ?? n.name);

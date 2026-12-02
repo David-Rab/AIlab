@@ -124,7 +124,7 @@ const cleanDays = (s: GameStateV2, id: string) => safetyEta(PROJECT_BY_ID[id], u
 function untilTest(s: GameStateV2, id: string, maxDays = 2000) {
   s.player.tree[id] ??= { status: 'researching', progress: 0, attempts: 1 };
   const ctx = makeCtx(s);
-  for (let d = 0; d < maxDays && !s.player.tree[id].cap?.test; d++) {
+  for (let d = 0; d < maxDays && !s.player.tree[id].proj?.test; d++) {
     resetSafAllocation(s);
     const a = safAllocation(s);
     safResearchDay(s, ctx, [id], (x) => safProjectInputs(s, x, a));
@@ -149,7 +149,7 @@ function refRun(s: GameStateV2, n: TreeNodeDef, maxDays = 3000): { days: number;
   let drops = 0;
   for (let d = 1; d <= maxDays; d++) {
     safResearchDay(s, ctx, [n.id], () => refInputs(n));
-    drops = Math.max(drops, s.player.tree[n.id].cap?.drops ?? 0);
+    drops = Math.max(drops, s.player.tree[n.id].proj?.drops ?? 0);
     const rec = s.player.research.finished[0];
     if (rec) return { days: d, rec, drops };
   }
@@ -480,7 +480,7 @@ function aiLab(ag: AgendaId, o: { t: number; pkg?: number; dg?: number; seed?: n
   untilTest(s, id);
   s.player.research.finished = [{ id: 1, node: id, programme: 'AG18', kind: 'version', outcome: 'result', est: 1, estSd: 0, truth: 1, odds: 1, teamMonths: 2, day: 1, tested: { ai: 0, human: 1 } }];
   const back = deserialize(serialize(s));
-  check(!!s.player.tree[id].cap?.test && JSON.stringify(back.player.tree[id].cap) === JSON.stringify(s.player.tree[id].cap) && JSON.stringify(back.player.research.finished) === JSON.stringify(s.player.research.finished), 'R3 a safety project in its test and the finished-results log round-trip through save');
+  check(!!s.player.tree[id].proj?.test && JSON.stringify(back.player.tree[id].proj) === JSON.stringify(s.player.tree[id].proj) && JSON.stringify(back.player.research.finished) === JSON.stringify(s.player.research.finished), 'R3 a safety project in its test and the finished-results log round-trip through save');
 }
 
 // ───────────────────────────── 7. R4: programmes and the planner (constructed cases) ─────────────────────────────
@@ -545,14 +545,14 @@ function nearlyDone(s: GameStateV2, ag: AgendaId): string {
   const t2 = programmeCurrent(s, 'AG08') === lineNodeId('AG08');
   for (const n of TREE) if (n.agenda === 'AG12' && !n.star) {
     for (const r of n.needs) s.player.tree[r] = { status: 'known', progress: 1, day: 0 };
-    s.player.tree[n.id] = { status: 'failed', progress: 0, day: 0, attempts: 1, cap: { ...freshCap(), stage: 'failed' } };
+    s.player.tree[n.id] = { status: 'failed', progress: 0, day: 0, attempts: 1, proj: { ...freshCap(), stage: 'failed' } };
   }
   const t3 = programmeCurrent(s, 'AG12') === TREE.find((n) => n.agenda === 'AG12' && !n.star)?.id;
   rankProgramme(s, 'AG12', 0);
   assignSafTeams(s);
   const retry = s.player.tree[programmeCurrent(s, 'AG12') as string];
-  const t4 = retry.status === 'researching' && retry.cap?.spec === 1;
-  check(t1 && t2 && t3 && t4, '(a2) R4 a programme takes its first open idea, else its version project (it owns an item), else a retry (reopened, speculative ×1)', `open first ${open[0]}; AG08 all known → ${programmeCurrent(s, 'AG08')}; AG12 all failed → ${programmeCurrent(s, 'AG12')} spec ${retry.cap?.spec}`);
+  const t4 = retry.status === 'researching' && retry.proj?.spec === 1;
+  check(t1 && t2 && t3 && t4, '(a2) R4 a programme takes its first open idea, else its version project (it owns an item), else a retry (reopened, speculative ×1)', `open first ${open[0]}; AG08 all known → ${programmeCurrent(s, 'AG08')}; AG12 all failed → ${programmeCurrent(s, 'AG12')} spec ${retry.proj?.spec}`);
 }
 {
   // (b) Version gains diminish by the line law: three results in a row of AG08's version project; the pool advances as a
@@ -566,7 +566,7 @@ function nearlyDone(s: GameStateV2, ag: AgendaId): string {
   const recs = s.player.research.finished.filter((r) => r.outcome === 'result');
   let M = pg.n0;
   for (const r of recs) M *= Math.pow(10, Math.max(0, r.truth) / pg.r);
-  const pool = s.player.tree[id].cap?.pool ?? 0;
+  const pool = s.player.tree[id].proj?.pool ?? 0;
   const lawOk = Math.abs(pg.n0 + pool - M) < 1e-9 * M && Math.abs(m0 - pg.r * Math.log10((pg.n0 + 1) / pg.n0)) < 1e-12;
   const m3 = mean();
   const law3 = pg.r * Math.log10((pg.n0 + pool + 1) / (pg.n0 + pool));
@@ -615,8 +615,8 @@ function nearlyDone(s: GameStateV2, ag: AgendaId): string {
   const onA0 = teamsOn(s, a).length;
   const onB0 = teamsOn(s, b).length;
   for (let i = 0; i < 20; i++) dayStep(s, ctx);
-  const test = s.player.tree[a].cap?.test;
-  const ideas = (s.player.tree[b].cap?.cands.length ?? 0) + (s.player.tree[b].cap?.idea ?? 0);
+  const test = s.player.tree[a].proj?.test;
+  const ideas = (s.player.tree[b].proj?.cands.length ?? 0) + (s.player.tree[b].proj?.idea ?? 0);
   resetSafAllocation(s);
   const eng = safAllocation(s).re.get(a) ?? 0;
   check(b !== a && onA0 === 0 && onB0 >= 1 && !!test && test.work > 0 && eng > 0 && ideas > 0, "(d) R4 a project in its tests releases its scientists (they ideate the programme's next project); its test goes on with engineers and compute", `${a} in tests: ${onA0} team(s), engineers ${eng.toFixed(1)}, test work ${test?.work.toFixed(2)}; ${b}: ${onB0} team(s), ${ideas.toFixed(2)} ideas after 20 days`);

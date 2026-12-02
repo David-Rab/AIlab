@@ -1,5 +1,5 @@
 // Model v3 E11 / UB-9 / UB-C: SAFETY › Restrain's footholds card (HOME of every foothold the lab knows of: symptoms of
-// suspected ones with where a case could look, located ones with the remove response, removed ones as history). The
+// suspected ones with where a deep look could look, located ones with the remove response, removed ones as history). The
 // restraint levels themselves live in SafetyRestrain.tsx (L12). Reads footholdView
 // only: never a hidden foothold.
 import { dateOf, fmtDate, footholdView, versionById } from '../../../engine/v2';
@@ -64,7 +64,7 @@ export function FootholdsTab({ s }: { s: GameStateV2 }) {
     <div className="sf-fh">
       <div className="sf-fh-list">
       <Card title={<span className="row-i"><ICON.foothold size={14} /><Term id="foothold">Footholds</Term></span>} home="footholds" id="ctl-footholds"
-        sub={<Tip content={() => <TipCard title={<Term id="foothold">Footholds you know of</Term>} rows={[{ label: <Term id="footholdSuspected">Suspected</Term>, value: String(fv.suspected) }, { label: <Term id="footholdLocated">Located</Term>, value: String(fv.located) }, { label: 'Removed', value: String(fv.removed) }]}>Only what your monitors, accounting, evals, cases and security have turned up. Others may exist.</TipCard>}><span>{fv.suspected} suspected · {fv.located} located · {fv.removed} removed</span></Tip>}
+        sub={<Tip content={() => <TipCard title={<Term id="foothold">Footholds you know of</Term>} rows={[{ label: <Term id="footholdSuspected">Suspected</Term>, value: String(fv.suspected) }, { label: <Term id="footholdLocated">Located</Term>, value: String(fv.located) }, { label: 'Removed', value: String(fv.removed) }]}>Only what your monitors, accounting, evals, deep looks and security have turned up. Others may exist.</TipCard>}><span>{fv.suspected} suspected · {fv.located} located · {fv.removed} removed</span></Tip>}
         right={<Ref id="lossRisk" to={{ panel: 'safety', tab: 'risks' }}>Loss-of-control risk</Ref>}>
         <div className="tip-cap"><Term id="symptom">Symptoms</Term> · suspected</div>
         {sus.map((r) => (
@@ -73,7 +73,7 @@ export function FootholdsTab({ s }: { s: GameStateV2 }) {
             <span className="sf-fh-main"><span className="sf-fh-sym">{r.symptom}</span><span className="small dim"><KindName r={r} /> · since {date(r.suspectedDay)}</span></span>
             {r.caseVersionId && r.caseTrait ? (
               <span className="sf-fh-act">
-                <Tip content={() => <TipCard title={<Term id="investigation">Where a deep look reads</Term>} rows={[{ label: 'Model', value: vname(r.caseVersionId) }, { label: 'Trait', value: TRAIT_BY_ID[r.caseTrait!]?.name ?? r.caseTrait! }]}>A deep look on this model starts by itself and may locate the foothold; the better your instruments, the likelier.</TipCard>}>
+                <Tip content={() => <TipCard title={<Term id="deepLook">Where a deep look reads</Term>} rows={[{ label: 'Model', value: vname(r.caseVersionId) }, { label: 'Trait', value: TRAIT_BY_ID[r.caseTrait!]?.name ?? r.caseTrait! }]}>A deep look on this model starts by itself and may locate the foothold; the better your instruments, the likelier.</TipCard>}>
                   <span className="small dim">{vname(r.caseVersionId)} · <Term id={`trait:${r.caseTrait}`}>{TRAIT_BY_ID[r.caseTrait]?.name ?? r.caseTrait}</Term></span>
                 </Tip>
               </span>

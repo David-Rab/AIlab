@@ -12,7 +12,7 @@
 // and severity; `trueSource` stays hidden.
 import { ACTS, type ActId } from '../../../data/v2/danger';
 import { internalVersion } from '../models/labs';
-import type { Deployment, GameStateV2, Incident, ModelVersion, RngLike, SystemCtx, TraitId } from '../types';
+import type { Deployment, GameStateV2, ModelVersion, RngLike, SystemCtx, TraitId } from '../types';
 import { versionById } from './common';
 import { internalFleets } from '../departments/agents';
 import { covertOutcome } from './covert';
@@ -20,11 +20,6 @@ import { covertDraw, landOutcome } from './outcomes';
 import { escapeTerms, misuseActs, productMonitor, siteOf, siteStop, stopActOf, traitActs, usageOf, type ActTerms } from './acts';
 import { TRUTH } from './safetyView';
 import { stopAt } from './stop';
-
-/** Open (unresolved) incidents of the player, for WS4 events and WS5 headlines. */
-export function openIncidents(s: GameStateV2): Incident[] {
-  return s.player.safety.incidents.filter((i) => i.status === 'open');
-}
 
 /**
  * One harmful act's row at one site. `h` = attempts per day that are not blocked (what the daily roll draws); `catch`
@@ -71,7 +66,7 @@ function fireIncident(s: GameStateV2, ctx: SystemCtx, rng: RngLike, v: ModelVers
 
 /** Discovery odds of a covered-up incident (§3.9.3): insiders only, 0.1 (0.05 with a whistleblower channel, which
  *  routes concerns inside). */
-export function coverUpDiscovery(s: GameStateV2): number {
+function coverUpDiscovery(s: GameStateV2): number {
   return s.player.policies.whistleblowerChannel ? 0.05 : 0.1;
 }
 

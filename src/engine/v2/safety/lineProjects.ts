@@ -13,7 +13,6 @@
 // its full share, one with none leaves its share unused (idle). AI labour enters as the effective-labour multipliers m_ideas and m_exp from
 // the SAF_IDEAS / SAF_EXP work types (lineLabour, model v3 E2). Taste (safSciOn: the capabilities' human/AI mixture,
 // models/research.ts sciTasteOf, on the safety model's SAF_IDEAS fit) is a readout here; no safety rate reads it.
-import { HUMAN_REVIEW } from '../../../data/v2/danger';
 import { DEEP_LOOK } from '../../../data/v2/agendas';
 import { AGENDA_BY_ID, SAF_RE_ASK, SAF_STAGES } from '../../../data/v2/agendas';
 import { RE_UNIT_HEADS } from '../../../data/v2/workTypes';
@@ -130,7 +129,7 @@ function experimenting(s: GameStateV2, extra?: string): string[] {
   const order = s.player.research.programmeOrder;
   const rank = (n: TreeNodeDef) => { const i = order.indexOf(n.agenda as AgendaId); return i < 0 ? Infinity : i; };
   return SAFETY_PROJECTS()
-    .filter((n) => n.id === extra || (s.player.tree[n.id]?.status === 'researching' && !!s.player.tree[n.id]?.cap?.test))
+    .filter((n) => n.id === extra || (s.player.tree[n.id]?.status === 'researching' && !!s.player.tree[n.id]?.proj?.test))
     .sort((a, b) => rank(a) - rank(b))
     .map((n) => n.id);
 }
@@ -139,9 +138,9 @@ function experimenting(s: GameStateV2, extra?: string): string[] {
 export const linePoolH100e = (s: GameStateV2): number => safAllocation(s).pool;
 
 /** SR-21: a safety need's compute (H100e): its ask and what the safety line gave it. */
-export interface SafCompute { ask: number; got: number }
+interface SafCompute { ask: number; got: number }
 /** The safety compute line (H100e): split.safety of the online compute (RD-A05a's flat allocation). */
-export const safetyLineH100e = (s: GameStateV2) => s.player.computeOnline * Math.max(0, s.player.split.safety);
+const safetyLineH100e = (s: GameStateV2) => s.player.computeOnline * Math.max(0, s.player.split.safety);
 
 /** Today's safety research-engineer and compute allocation (SR-21: LAB's one needs list). Heads are heads. */
 export interface SafAlloc {
@@ -174,9 +173,6 @@ export function needRoom(s: GameStateV2, k: SafReNeed, add: number): number {
   const d = a.demand;
   return Math.max(0, allocate(a.heads, order, { ...d, [k]: d[k] + Math.max(0, add) })[k] - allocate(a.heads, order, d)[k]);
 }
-/** RF-S11 (SR-21): human review's catch at the staffing it gets: HUMAN_REVIEW × the 'review' need's served share (an
- *  unstaffed review stops nothing). Staffing is the player's own quantity, so the believed readouts use it too. */
-export const reviewCatch = (s: GameStateV2): number => HUMAN_REVIEW * needServed(s, 'review');
 /** Today's allocation is memoised per state and day (understanding and the readouts ask for it many times a tick); the
  *  research system and every player action recompute it (resetSafAllocation). Previews (extra) are never memoised. */
 const allocMemo = new WeakMap<GameStateV2, { day: number; a: SafAlloc }>();
@@ -321,7 +317,7 @@ export function lineEtaDays(s: GameStateV2, id: string, cap?: number): number {
   const n = node(id);
   if (!n || !isLineNode(n)) return Infinity;
   const ts = s.player.tree[id];
-  return safetyEta(n, ts?.status === 'researching' ? ts.cap : undefined, safProjectRates(s, id, safAllocation(s, id), cap, false));
+  return safetyEta(n, ts?.status === 'researching' ? ts.proj : undefined, safProjectRates(s, id, safAllocation(s, id), cap, false));
 }
 
 /** Days of a clean pass of a project (its ideation, then its tests, no drops) at today's inputs: the days between results

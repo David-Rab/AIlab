@@ -272,7 +272,7 @@ const f3 = (x: number) => x.toFixed(3);
     const inputs = { sci: { cap: SERIOUS_CAP, q: 1 }, mIdeas: 1, kLine: 1, re: SAF_RE_ASK * HEADS_PER_LABOUR_UNIT, flop: prog.computeNeed * C_UNIT_FLOP_PER_DAY, aiRe: 1 };
     for (let d = 0; d < 4000 && !s.player.research.tamper.length; d++) safResearchDay(s, ctx, [honey.id], () => inputs);
     const logged = s.player.research.tamper.length;
-    const cap = s.player.tree[honey.id].cap;
+    const cap = s.player.tree[honey.id].proj;
     const seen = [cap?.test?.c, ...(cap?.cands ?? [])].filter((x) => x !== undefined);
     const inc0 = s.player.safety.incidents.length;
     const caught0 = covertRecord(s, 'SAFSAB').caught;
@@ -304,7 +304,7 @@ const f3 = (x: number) => x.toFixed(3);
     const st = freshCap();
     const c = newCandidate(s, n, st, 1, 1);
     const fTest = stagesOf(n).testFrac * latestBaseFlop(s);
-    s.player.tree[n.id] = { status: 'researching', progress: 1, cap: { ...st, stage: 'adopting', result: { c, xTest: 0.05, sHat: 0, fTest, est: 0.05, estSd: 0.01, day: s.time.day, buildId } } };
+    s.player.tree[n.id] = { status: 'researching', progress: 1, proj: { ...st, stage: 'adopting', result: { c, xTest: 0.05, sHat: 0, fTest, est: 0.05, estSd: 0.01, day: s.time.day, buildId } } };
     const before = steeredShare(s) * flagNum(s, 'covert.STEER.oom');
     completeAdoption(s, ctx, n.id, buildId, () => {});
     readAdoptedResults(s, ctx); // safety rolls the steering on the adopted-results log (the day's framework step)

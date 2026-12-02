@@ -5,7 +5,7 @@
 import type { AgentUse, TeamRole, TraitId } from '../../engine/v2/types';
 
 export const AGENT_USES: AgentUse[] = ['eng', 'capRoutine', 'capFrontier', 'safetyRe', 'safetySci'];
-/** The two safety AI staff jobs (M10), mirroring capability's two research jobs: safety engineers (tests, validations, cases,
+/** The two safety AI staff jobs (M10), mirroring capability's two research jobs: safety engineers (tests, validations, deep looks,
  *  evals: SAF_EXP) and safety scientists (ideas: SAF_IDEAS). Each has its own model and compute line. */
 export const SAFETY_USES = ['safetyRe', 'safetySci'] as const;
 export type SafetyUse = (typeof SAFETY_USES)[number];
@@ -36,7 +36,7 @@ export const AGENT_USE_DEF: Record<AgentUse, AgentUseDef> = {
   eng: { name: 'Engineering', work: "engineers' coding", role: 'eng', budget: 'cap', misuse: 'Ship subtly broken code, game its tests', order: 1 },
   capRoutine: { name: 'Experiments', work: 'research engineers', role: 're', budget: 'cap', misuse: 'Sandbag, shape its own successor, try to exfiltrate', order: 2 },
   capFrontier: { name: 'Ideas', work: "scientists' taste", role: 'sci', budget: 'cap', misuse: 'Steer research direction', order: 3 },
-  safetyRe: { name: 'Safety engineers', work: 'safety research engineers', role: 're', budget: 'saf', misuse: 'Rig test readings, corrupt cases', order: 2 },
+  safetyRe: { name: 'Safety engineers', work: 'safety research engineers', role: 're', budget: 'saf', misuse: 'Rig test readings, corrupt deep looks', order: 2 },
   safetySci: { name: 'Safety scientists', work: "safety scientists' ideas", role: 'sci', budget: 'saf', misuse: 'Sandbag ideas, steer research away from what would expose it', order: 3 },
 };
 

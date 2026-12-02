@@ -23,7 +23,7 @@ import { deBiased } from './beliefs';
 const FAMILIES: readonly ToolFamily[] = ['BB', 'COT', 'WB', 'OR'];
 
 /** The instrument kind and family of a belief-evidence source "<use>/<family>[/<eval id>]" (null when it has none). */
-export function readingOf(source: string): { kind: InstrumentKind; family: ToolFamily } | null {
+function readingOf(source: string): { kind: InstrumentKind; family: ToolFamily } | null {
   const [use, family] = source.split('/') as [string, ToolFamily | undefined];
   if (!family || !FAMILIES.includes(family)) return null;
   return { kind: readingKind(family, use), family };

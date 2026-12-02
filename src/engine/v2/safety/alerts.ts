@@ -32,7 +32,7 @@ const heldBy = (s: GameStateV2, target: 'training' | 'deploy') => frameworkOf(s)
 const ruleLabel = (s: GameStateV2, id: string) => frameworkOf(s).rules.find((r) => r.id === id)?.label ?? id;
 
 /** The rule table. */
-export const ALERT_RULES: readonly AlertRule[] = [
+const ALERT_RULES: readonly AlertRule[] = [
   // Frontier training held by a framework rule (your own pause is no alert: you chose it): override, wait for the evidence, or change restraint.
   { kind: 'holdTraining', tab: 'hold', due: (s) => heldBy(s, 'training').map((h) => ({
     subject: `${h.ruleId}|${h.versionId}`, text: `Frontier training is held by "${ruleLabel(s, h.ruleId)}" (${nameOf(s, h.versionId)}): needs ${h.missing.join(', ')}. Override, wait for the evidence, or change restraint.` })) },

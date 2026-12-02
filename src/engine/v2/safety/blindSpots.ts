@@ -34,11 +34,6 @@ export function isDiscovered(s: GameStateV2, id: BlindSpotId): boolean {
 
 const foundOnLine = (s: GameStateV2, line: string, id: BlindSpotId): boolean => !!s.player.safety.found[line]?.includes(id);
 
-/** Found on this version's line. */
-export function isFoundOn(s: GameStateV2, v: ModelVersion, id: BlindSpotId): boolean {
-  return foundOnLine(s, lineOf(s, v), id);
-}
-
 /** q: the lab's odds that this line has the spot (named, not found): the spot's odds until a look comes back empty. */
 export function checkedQ(s: GameStateV2, line: string, id: BlindSpotId): number {
   return s.player.safety.checked[line]?.[id] ?? BLIND_SPOT_BY_ID[id].odds;

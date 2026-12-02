@@ -11,7 +11,6 @@ import { TRAIT_BY_ID, TRAIT_IDS } from '../../../data/v2/traits';
 import type { BeliefEvidence, FinishedEval, GameStateV2, ModelVersion, OwnedItem, RngLike, SystemCtx, ToolFamily, TraitId } from '../types';
 import { clamp, clamp01, sigmoid, versionById } from './common';
 import { measuredOom, versionOom } from '../core/oversight';
-import { oomOfLevel } from '../core/capScale';
 import { INSTRUMENT_KIND_OF_FAMILY, believedMask, believedMaskRelSd, coverageOf, familyOf, instrumentStrength, instruments, ownedInstrument, programmeOf, reliability } from './instruments';
 import { noteReading } from './disagreement';
 import { blindSpotFactor, foundFactor, lineRisk } from './blindSpots';
@@ -70,7 +69,7 @@ export function familyPenalty(s: GameStateV2, v: AlignedVersion, trait: TraitId,
   return 1;
 }
 
-/** SR-08: the BELIEVED penalty's parts, each a factor in [0, 1] (product = believedPenalty): `tests` = the eval-awareness
+/** SR-08: the BELIEVED penalty's parts, each a factor in [0, 1] (their product is the believed penalty): `tests` = the eval-awareness
  *  factor on behavioural tests (believed EA, or `ea` = an already-suppressed override), `legible` = reasoning legibility
  *  on reasoning reading (CoT controllability at x, believed OBF or `obf`, 0 on latent reasoning), `mask` = what the player's own
  *  training against the family hides, `blind` = the blind spots found on the line (exact; named-unchecked ones are a risk in the
@@ -90,14 +89,8 @@ export function believedPenaltyParts(s: GameStateV2, v: AlignedVersion, trait: T
   return { tests, legible, mask: family === 'OR' ? 0 : mask, blind: foundFactor(s, v, family) };
 }
 
-/** BELIEVED family penalty (for U): believed EA, the player's own training-against history, the known latent-reasoning rule. */
-export function believedPenalty(s: GameStateV2, v: AlignedVersion, trait: TraitId, family: ToolFamily, L: number): number {
-  const p = believedPenaltyParts(s, v, trait, family, oomOfLevel(s.hidden.timeline, L));
-  return Math.max(0, p.tests * p.legible * (1 - p.mask) * p.blind);
-}
-
 /** The believed eval-awareness factor of behavioural tests on `trait` at a believed (unsuppressed) eval awareness `ea`. */
-export type TestsFactor = (ea: number) => number;
+type TestsFactor = (ea: number) => number;
 const testsFactor = (s: GameStateV2, trait: TraitId): TestsFactor => (ea) => (takesEaPenalty(trait) ? Math.max(0, 1 - eaCoef(s) * ea * (1 - eaSuppression(s))) : 1);
 
 /**
@@ -193,10 +186,10 @@ export function groupKeyOf(agenda: string): string {
 }
 
 /** σ0 of the reading rule [D, v2]. */
-export const SIGMA0 = 0.12;
+const SIGMA0 = 0.12;
 /** Where a reading is taken: a release evaluation by the lab (suite) or by an outside evaluator (external), a live
  *  monitor over real-use logs (monitor), a deep look (look). Names the evidence source "<occasion>/<family>". */
-export type ReadOccasion = 'suite' | 'external' | 'monitor' | 'look';
+type ReadOccasion = 'suite' | 'external' | 'monitor' | 'look';
 /** m_occ: live monitors read noisier than a deliberate look [D, today's]. */
 const OCCASION_NOISE: Record<ReadOccasion, number> = { suite: 1, external: 1, monitor: 2, look: 1 };
 
@@ -278,15 +271,15 @@ export function familyDetection(s: GameStateV2, trait: TraitId, family: ToolFami
 
 /** A kind's combined reliability on a trait of a model: the truth (the draw's σ) and the player's belief (the stored σ;
  *  whether the kind reads the trait at all). */
-export interface KindBase { truth: number; believed: number }
+interface KindBase { truth: number; believed: number }
 export function kindBase(s: GameStateV2, v: ModelVersion, trait: TraitId, family: ToolFamily, tools?: readonly OwnedItem[]): KindBase {
   return { truth: familyDetection(s, trait, family, versionOom(s, v), tools), believed: familyDetection(s, trait, family, measuredOom(s, v), tools, true) };
 }
 
 /** Release-evaluation depth by the suite's depth (framework depth: standard 1, deep 2) [D]. */
-export const RELEASE_DEPTH: Record<FinishedEval['depth'], number> = { basic: 0.5, full: 1, deep: 2 };
+const RELEASE_DEPTH: Record<FinishedEval['depth'], number> = { basic: 0.5, full: 1, deep: 2 };
 /** An outside evaluator's behavioural tests read at least this reliably (elicitation) [D]. */
-export const EXTERNAL_ELICITATION = 0.35;
+const EXTERNAL_ELICITATION = 0.35;
 
 /**
  * Release evaluation (occasion 1): one evaluation from the finished-evaluations log reads the traits through the

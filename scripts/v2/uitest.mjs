@@ -807,7 +807,7 @@ await check('SAFETY: the Safety programmes chip opens RESEARCH › Portfolio', '
 ok('SAFETY: the chip lands on the Portfolio safety column', !!(await page.$('[data-home=safetyProgrammes]')));
 await nav('safety');
 await tabTo('incidents');
-ok('Deep looks: the card lists the looks (they run by themselves)', !!(await page.$('[data-panel=safety] [data-home=investigations]')));
+ok('Deep looks: the card lists the looks (they run by themselves)', !!(await page.$('[data-panel=safety] [data-home=looks]')));
 ok('SAFETY › Incidents: the timeline', !!(await page.$('[data-home=incidentTimeline]')));
 await tabTo('hold');
 ok('SAFETY › Hold or stop: pause switch, release checks, rules and the stop entry', !!(await page.$('[data-home=holdNow] [data-test=pause-training]')) && !!(await page.$('[data-home=releaseChecks] [data-act^="fw-depth."]')) && !!(await page.$('[data-home=frameworkRules] [data-rule]')) && !!(await page.$('[data-home=stopModel] [data-act^="stop-model."]')));

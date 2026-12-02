@@ -119,9 +119,9 @@ export function programmeRates(s: GameStateV2, list: ProjectView[] = capPriority
   for (const v of list) {
     if (v.kind !== 'line' || !v.line) continue;
     const ts = s.player.tree[v.id];
-    const st = ts?.cap;
+    const st = ts?.proj;
     // The same programme with no result under way (a view copy; the engine state is not touched).
-    const fresh = st ? { ...s, player: { ...s.player, tree: { ...s.player.tree, [v.id]: { ...ts, cap: { ...st, cands: [], idea: 0, test: undefined, stage: 'ideation' as const } } } } } as GameStateV2 : s;
+    const fresh = st ? { ...s, player: { ...s.player, tree: { ...s.player.tree, [v.id]: { ...ts, proj: { ...st, cands: [], idea: 0, test: undefined, stage: 'ideation' as const } } } } } as GameStateV2 : s;
     const e = capEta(fresh, v.id, believedSciOn(s, v.id));
     const cycle = e.ideation + e.experiments;
     const perYear = Number.isFinite(cycle) && cycle > 0 ? 365 / cycle : 0;

@@ -67,9 +67,9 @@ export function restraintItems(d: Deployment, s: GameStateV2): ProductItems | St
 // reader outside safety reads it here and never resolves the items itself (scripts/v2/restraint.ts guards it).
 
 /** No restraint: everything kept, nothing spent, nothing watched. */
-export const NO_JOB_OUT: JobRestraintOut = { workKept: 1, monitorSpend: 0, controlSpend: 0, coverage: 0 };
+const NO_JOB_OUT: JobRestraintOut = { workKept: 1, monitorSpend: 0, controlSpend: 0, coverage: 0 };
 /** Open weights: no restraint. */
-export const NO_PRODUCT_OUT: ProductRestraintOut = { usageKept: 1, restrictKept: 1, monitorSpend: 0, controlSpend: 0, coverage: 0, dG: 0 };
+const NO_PRODUCT_OUT: ProductRestraintOut = { usageKept: 1, restrictKept: 1, monitorSpend: 0, controlSpend: 0, coverage: 0, dG: 0 };
 /** The output slot before safety's first write. */
 export function emptyRestraintOut(): RestraintOut {
   const jobs = {} as Record<AgentUse, JobRestraintOut>;
@@ -121,7 +121,7 @@ export function fallbackNotes(s: GameStateV2, kind: RestraintKind, level: Restra
   return out;
 }
 
-export interface LevelMet {
+interface LevelMet {
   /** The highest level whose every ordered item the deployment meets; undefined = below Light. */
   level?: RestraintLevel;
   /** The resolved items differ from that level's own. */
@@ -190,15 +190,6 @@ export function setStaffWatcher(s: GameStateV2, use: AgentUse, id: string | unde
   else delete w[use];
 }
 
-/** A product's restraint for editing (created at Standard when absent); undefined for the internal deployment and open weights. */
-export function productRestraintOf(d: Deployment): Restraint<ProductItems> | undefined {
-  if (d.channel === 'internal' || d.channel === 'open') return undefined;
-  return (d.restraint ??= newProductRestraint());
-}
-/** Replace the AI staff's restraint (the agents action applies a hypothetical-checked change of the watchers). */
-export function setStaffRestraint(s: GameStateV2, r: Restraint<StaffItems>) {
-  s.player.safety.staff = r;
-}
 /** Replace a deployment's restraint: the AI staff's for the internal deployment, a product's own (safety.restraint). */
 export function setRestraint(s: GameStateV2, d: Deployment, r: Restraint) {
   if (d.channel === 'internal') s.player.safety.staff = r as Restraint<StaffItems>;

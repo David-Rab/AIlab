@@ -157,10 +157,10 @@ export const PARAMS_FINANCE = defineParams([
     evidence: 'mood.ts:12-14 "[D] for strategic, like a financial holder that cares less about promises, and government, like a mission seat"',
     notes: 'One value per source (results, setbacks, behind, incidents).',
   })),
-  ...(['downRound', 'covenantBreach', 'distressQ', 'distressEnded', 'failedRaise', 'behindQ', 'pause'] as const).map((k, i) => ({
-    id: `fin.MOOD_BASE.${k}`, ref: E('mood', 'MOOD_BASE', [k]), value: [-15, -15, -4, 10, -5, -5, -5][i], unit: 'board confidence points', ...W, kind: 'designer' as const,
+  ...(['downRound', 'covenantBreach', 'distressQ', 'distressEnded', 'failedRaise', 'behindQ'] as const).map((k, i) => ({
+    id: `fin.MOOD_BASE.${k}`, ref: E('mood', 'MOOD_BASE', [k]), value: [-15, -15, -4, 10, -5, -5][i], unit: 'board confidence points', ...W, kind: 'designer' as const,
     evidence: 'mood.ts:34 "Base sizes of each named source before the board\'s multiplier [D, FIN3a rebalance]."',
-    notes: k === 'pause' ? 'No reader since E17 was deleted (mood.ts:43).' : 'Per-line notes "kept" / "was −20" at mood.ts:37-43.',
+    notes: 'Per-line notes "kept" / "was −20" at mood.ts:37-43.',
   })),
   { id: 'fin.INCIDENT_BC.base', ref: E('mood', 'INCIDENT_BC', ['base']), value: 4, unit: 'board confidence points', ...W, kind: 'designer',
     evidence: 'mood.ts:46 "Public incidents [D; FIN3a rebalance ...]: −(4 + 3 × (severity − 1)), at most −13 each and −8 a quarter"' },

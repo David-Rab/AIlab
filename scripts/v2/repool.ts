@@ -39,7 +39,7 @@ function state(heads: number, m: number, nExp: number, ops: boolean): GameStateV
   }
   p.research.queue = [...IDS];
   IDS.forEach((id, i) => {
-    p.tree[id] = { status: 'researching', progress: 0, attempts: 1, cap: { ...freshCap(), ...(i < nExp ? { stage: 'small' as const, test: { c: newCandidate(s, PROJECT_BY_ID[id], freshCap(), 1, 1), work: 0, workNeed: 1, flop: 0, flopNeed: 0, fTest: 0 } } : {}) } };
+    p.tree[id] = { status: 'researching', progress: 0, attempts: 1, proj: { ...freshCap(), ...(i < nExp ? { stage: 'small' as const, test: { c: newCandidate(s, PROJECT_BY_ID[id], freshCap(), 1, 1), work: 0, workNeed: 1, flop: 0, flopNeed: 0, fTest: 0 } } : {}) } };
   });
   workContext(s).slots.EXP.m = m;
   return s;

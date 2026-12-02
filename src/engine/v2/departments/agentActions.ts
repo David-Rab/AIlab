@@ -1,7 +1,7 @@
 // Internal agent packages: readouts, before → after preview and actions (STRUCTURE §4.9, BUILD-PLAN R7). Owner: WS1.
 //
 // Home of every internal package and of Trusted to AI: Lab › AI staff & needs (D4). Actions:
-//   agents.set      {use, versionId?, monitorId? ('' the watcher rule | a model id: the player's pick), compute?}  — next tick (D7), with preview
+//   agents.set      {use, versionId?, compute?}  — next tick (D7), with preview
 //   agents.trusted  {share}                                                          — Trusted to AI (0–100%)
 //   agents.set {use, control: true | false}                                          — RD-A06: the control layer per package
 //   tooling.build {id}                                                               — RD-A06: queue an internal tool (Coding harness …)
@@ -23,10 +23,10 @@ import { believedResultThreat, believedSabotage } from '../safety/covert';
 import { monitorRead } from '../safety/actTable';
 import { resultsPerYearAt } from '../safety/agendas';
 import type { ControlReadout } from '../core/oversight';
-import { jobOut, setStaffRestraint, staffWatcher } from '../core/restraint';
+import { jobOut, staffWatcher } from '../core/restraint';
 import { jobControl, withRestraintOut } from '../safety/restraintOut';
 import { locksOf, safetyAgents } from './split';
-import type { ComputeSplit, ActionDef, AgentPackage, AgentUse, CostLine, GameStateV2, SystemCtx, ModelVersion, ProductionReadout, Restraint, StaffItems } from '../types';
+import type { ComputeSplit, ActionDef, AgentPackage, AgentUse, CostLine, GameStateV2, SystemCtx, ModelVersion, ProductionReadout } from '../types';
 import {
   agentSplitShare, agentVersion, capShare, monitorH100e, monitorVersion, riskBadges, type RiskBadge,
 } from './agents';
@@ -45,24 +45,18 @@ const live = (v: ModelVersion | undefined): v is ModelVersion => !!v && v.status
  *  watcher rule, SPEC-LEVERS §3.3), compute (RD-A05a:
  *  written to the flat allocation, splitWithChange: routine / frontier = the routine share of the research agents'
  *  compute; safety = its line as a share of total compute, taken from / given back to the safety research line). */
-export interface AgentChange { versionId?: string | null; monitorId?: string | null; compute?: number }
+export interface AgentChange { versionId?: string | null; compute?: number }
 
-/** The packages and the AI staff restraint (its watchers) with one change applied (copies; the input is not mutated).
- *  Compute is not part of a package (RD-A05a): splitWithChange. */
-export function withAgentChange(s: GameStateV2, use: AgentUse, c: AgentChange): { agents: Record<AgentUse, AgentPackage>; staff: Restraint<StaffItems> } {
+/** The packages with one change applied (copies; the input is not mutated). Compute is not part of a package (RD-A05a):
+ *  splitWithChange. The watchers are the AI staff restraint's (safety.restraint). */
+export function withAgentChange(s: GameStateV2, use: AgentUse, c: AgentChange): Record<AgentUse, AgentPackage> {
   const a = Object.fromEntries(AGENT_USES.map((u) => [u, { ...s.player.agents[u] }])) as Record<AgentUse, AgentPackage>;
   const p = a[use];
   if (c.versionId !== undefined) {
     if (c.versionId) p.versionId = c.versionId;
     else if (use !== 'capRoutine') delete p.versionId;
   }
-  const watchers = { ...s.player.safety.staff.edits.watchers };
-  if (c.monitorId !== undefined) {
-    if (c.monitorId) watchers[use] = c.monitorId;
-    else delete watchers[use];
-  }
-  const staff: Restraint<StaffItems> = { level: s.player.safety.staff.level, edits: { ...s.player.safety.staff.edits, watchers } };
-  return { agents: a, staff };
+  return a;
 }
 
 /** A locked Lab line stops this compute change: the safety agents' change takes from / gives to the safety research line;
@@ -97,13 +91,12 @@ export function agentChangeBlock(s: GameStateV2, use: AgentUse, c: AgentChange):
     const v = versionById(s, c.versionId);
     if (!live(v)) return 'Pick a live model';
   }
-  if (c.monitorId && !live(versionById(s, c.monitorId))) return 'Pick a live watcher model';
   return undefined;
 }
 
 /** A copy of the state with a package change, its restraint outputs refreshed (what safety's next step writes). */
-const hypo = (s: GameStateV2, agents: Record<AgentUse, AgentPackage>, trusted?: number, split?: ComputeSplit, staff?: Restraint<StaffItems>): GameStateV2 => withRestraintOut({
-  ...s, player: { ...s.player, agents, ...(staff ? { safety: { ...s.player.safety, staff } } : {}), ...(split ? { split } : {}), ...(trusted !== undefined ? { policies: { ...s.player.policies, trustedToAI: trusted } } : {}) },
+const hypo = (s: GameStateV2, agents: Record<AgentUse, AgentPackage>, trusted?: number, split?: ComputeSplit): GameStateV2 => withRestraintOut({
+  ...s, player: { ...s.player, agents, ...(split ? { split } : {}), ...(trusted !== undefined ? { policies: { ...s.player.policies, trustedToAI: trusted } } : {}) },
 });
 
 /** Production readout at the lab's research mix, from state (no mutation). */
@@ -236,8 +229,7 @@ export interface AgentPreview { before: AgentsView; after: AgentsView; use: Agen
 
 /** Before → after of one package change (what the next tick computes; D7). */
 export function previewAgentChange(s: GameStateV2, use: AgentUse, c: AgentChange): AgentPreview {
-  const w = withAgentChange(s, use, c);
-  return { before: agentsView(s), after: agentsView(hypo(s, w.agents, undefined, splitWithChange(s, use, c), w.staff)), use, block: agentChangeBlock(s, use, c), fromDay: s.time.day + 1 };
+  return { before: agentsView(s), after: agentsView(hypo(s, withAgentChange(s, use, c), undefined, splitWithChange(s, use, c))), use, block: agentChangeBlock(s, use, c), fromDay: s.time.day + 1 };
 }
 
 /** Before → after of a Trusted-to-AI change (safety results per year across staffed research lines; the AI share of
@@ -260,14 +252,11 @@ function startAgents(s: GameStateV2, t: number): ComputeSplit {
   return out;
 }
 
-/** Change from action params (absent keys = no change; versionId '' = follow routine research; monitorId '' = the
- *  watcher rule). */
+/** Change from action params (absent keys = no change; versionId '' = follow routine research). */
 function changeOf(p: Params): AgentChange {
   const c: AgentChange = {};
   const v = str(p, 'versionId');
   if (v !== undefined) c.versionId = v || null;
-  const m = str(p, 'monitorId');
-  if (m !== undefined) c.monitorId = m || null;
   const x = num(p, 'compute');
   if (x !== undefined) c.compute = x;
   return c;
@@ -336,11 +325,10 @@ const AGENTS_SET: ActionDef = {
     const block = agentChangeBlock(s, use, c);
     if (block) throw new Error(block);
     const next = withAgentChange(s, use, c);
-    if (use === 'capRoutine' && c.versionId) next.agents.capRoutine.versionId = routineVersionAfterSet(s, c.versionId);
-    s.player.agents = next.agents;
-    setStaffRestraint(s, next.staff);
+    if (use === 'capRoutine' && c.versionId) next.capRoutine.versionId = routineVersionAfterSet(s, c.versionId);
+    s.player.agents = next;
     if (c.compute !== undefined) applyComputeChange(s, ctx, use, c);
-    if (c.versionId !== undefined || c.monitorId !== undefined) ctx.log('company', agentLineText(s, use), 1);
+    if (c.versionId !== undefined) ctx.log('company', agentLineText(s, use), 1);
   },
 };
 

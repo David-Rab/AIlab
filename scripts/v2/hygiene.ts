@@ -198,7 +198,7 @@ for (const setup of setups) {
   check(errs.length === 0, `${tag}: plain JSON`, errs.slice(0, 3).join('; '));
   check(STREAMS.every((k) => typeof s.rng[k] === 'number' && s.rng[k] > 0), `${tag}: all RNG streams seeded`);
   check(s.rivals.length === nRivals && s.rivals.every((r) => r.core.status === 'active'), `${tag}: ${nRivals} active rivals`);
-  check(AGENDA_IDS.every((a) => s.player.safety.agendas[a]) && AGENDA_IDS.every((a) => s.hidden.agendaEfficacy[a] >= 0 && s.hidden.agendaEfficacy[a] <= 1), `${tag}: agendas + efficacy`);
+  check(AGENDA_IDS.every((a) => s.player.safety.agendas[a]), `${tag}: agendas`);
   const v0 = s.player.models.versions[0];
   check(TRAIT_IDS.every((t) => alignOf(s, v0.id).traitsTrue[t] !== undefined && alignOf(s, v0.id).beliefs[t] && alignOf(s, v0.id).masks[t]), `${tag}: V0 traits/beliefs/masks`);
   const def = positionOf(s);

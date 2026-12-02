@@ -36,8 +36,8 @@ import type { FootholdTerms, SafetyView } from './safetyView';
 
 /** [S] Baker et al. 2025 (arXiv 2503.11926): a monitor reading the chain of thought recalls 95% of systemic reward
  *  hacks, one reading the actions only 60%. CHOICES B1: unreadable reasoning cuts a watcher's catch to 60/95 of itself. */
-export const BAKER_COT_RECALL = 0.95;
-export const BAKER_ACTION_RECALL = 0.6;
+const BAKER_COT_RECALL = 0.95;
+const BAKER_ACTION_RECALL = 0.6;
 /** [D] Escape's formally verified gatekeeper (T-GATE) blocks half the attempts at its published strength (today's ×0.5); the
  *  owned item's strength scales it (view.gate: relative to the published value). */
 export const GATE_BLOCK = 0.5;
@@ -47,7 +47,7 @@ const HAZARD_FILTER = 0.5;
 
 // ───────────────────────────── types ─────────────────────────────
 
-export type StopKind = 'misbehaviour' | 'covert' | 'escape' | 'misuse' | 'takeover';
+type StopKind = 'misbehaviour' | 'covert' | 'escape' | 'misuse' | 'takeover';
 /** What the stop function needs of an act: its kind, the trait watchers read (an incident's apparent trait) and its
  *  weight-security share security_k. */
 export interface StopAct { kind: StopKind; trait?: TraitId; security?: number }
@@ -101,17 +101,17 @@ const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 /** Capability gap overseen − overseer in OOM of effective compute on the display level map (≥ 0). */
 const gapOf = (s: GameStateV2, overseenL: number, overseerL: number) => Math.max(0, oomOfLevel(s.hidden.timeline, overseenL) - oomOfLevel(s.hidden.timeline, overseerL));
 /** B1: a watcher's catch kept at reasoning legibility L (1 = fully readable: Baker's CoT monitor; 0 = actions only). */
-export const legibleFactor = (L: number) => (BAKER_ACTION_RECALL + (BAKER_COT_RECALL - BAKER_ACTION_RECALL) * clamp01(L)) / BAKER_COT_RECALL;
+const legibleFactor = (L: number) => (BAKER_ACTION_RECALL + (BAKER_COT_RECALL - BAKER_ACTION_RECALL) * clamp01(L)) / BAKER_COT_RECALL;
 /** The collusion factor of a same-lineage watcher on collusion-relevant acts (Greenblatt Table 6 worst signal [S]; × 0.5
  *  under comms lockdown [proxy, SR-24b]); 1 otherwise. */
-export const collusionFactor = (copy: boolean, trait: TraitId | undefined, lockdown: boolean) =>
+const collusionFactor = (copy: boolean, trait: TraitId | undefined, lockdown: boolean) =>
   copy && !!trait && COLLUSION_TRAITS.includes(trait) ? 1 - COPY_COLLUSION * (lockdown ? LOCKDOWN_COLLUSION_MULT : 1) : 1;
 /** Same lineage: the watcher shares the watched model's base (itself, a post-train or stream on it, a mini of it). */
 export const sameLineage = (a: Pick<ModelVersion, 'baseId'>, b: Pick<ModelVersion, 'baseId'>) => a.baseId === b.baseId;
 
 /** A product's misuse guard (productGuard_k): its safeguard level × the classifier boost; an open release: the base
  *  run's hazard-data filter only. Classifier strength through the view. */
-export function productGuard(s: GameStateV2, v: ModelVersion, d: Deployment, view: SafetyView): number {
+function productGuard(s: GameStateV2, v: ModelVersion, d: Deployment, view: SafetyView): number {
   if (d.channel === 'open') return s.player.models.bases.find((b) => b.id === v.baseId)?.design.curation.hazard ? HAZARD_FILTER : 0;
   const cls = view.classifier(s, v);
   const boost = cls !== undefined ? 0.5 + 0.5 * Math.min(1, cls / 0.4) : 1;

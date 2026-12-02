@@ -7,7 +7,7 @@ import { CLOSER, OPENER, POWER_LINE, PROJECTED, PROJECTED_POWER, WORLD_LINE, typ
 import { AI2027_COMPUTE_TABLE } from '../../../data/v2/calibration';
 import { CONTROL, THETA_PRIOR } from '../../../data/v2/danger';
 import { BLIND_SPOTS } from '../../../data/v2/blindSpots';
-import { TECHNIQUE_BY_ID } from '../../../data/v2/techniques';
+import { itemView } from '../../../data/v2/safetyItems';
 import { MILESTONES } from '../../../data/world';
 import { clamp } from '../../rng';
 import { labOf } from '../actors/rivals';
@@ -283,7 +283,7 @@ function worldTruth(s: GameStateV2, best: ReturnType<typeof bestPlayerVersion>):
   const oom = best ? measuredOom(s, best) : undefined;
   const methods = ownedMethods(s).map((id) => {
     const q = methodQRange(s, id, oom);
-    return { id, name: TECHNIQUE_BY_ID[id]?.name ?? id, ...band(q.lo, q.hi, s.hidden.methodScale[id] ?? 1) };
+    return { id, name: itemView(id)?.name ?? id, ...band(q.lo, q.hi, s.hidden.methodScale[id] ?? 1) };
   });
   const sampled = s.setup.alignment === 'sampled';
   const named = new Set(s.player.safety.namedBlindSpots);

@@ -1,7 +1,7 @@
 // UB-C: SAFETY › Model readouts the approved mockup needs (design/ux/mockups/rd/DATA-c.md, items marked NEW). Pure view
 // functions on beliefs, measurements and facts only, never hidden truth. Each states its home, unit and basis
 // (UI-IA §2); units per VOCAB §1.
-import { TECHNIQUE_BY_ID } from '../../../data/v2/techniques';
+import { itemView } from '../../../data/v2/safetyItems';
 import { CRITICAL_TRAITS, TRAIT_BY_ID } from '../../../data/v2/traits';
 import { chanceCertainty, type Certainty } from '../core/certainty';
 import { alignmentEvalView } from './alignmentEvals';
@@ -18,21 +18,21 @@ const Z90 = 1.64;
 
 /** Player names of the alignment evals (data ids in data/v2/benchmarks.ts SAFETY_EVALS). Home: SAFETY › Model, In tests
  *  vs in real use · L1. Basis: F (names). */
-export const ALIGN_EVAL_NAME: Record<string, string> = {
+const ALIGN_EVAL_NAME: Record<string, string> = {
   schemeProbe: 'Scheming scenarios', agentStress: 'Agent stress tests', hackRate: 'Reward-hacking tasks', sabotage: 'Sabotage scenarios',
   honesty: 'Honesty scenarios', evalAware: 'Test-noticing scenarios',
 };
-export const alignEvalName = (id: string) => ALIGN_EVAL_NAME[id] ?? id;
+const alignEvalName = (id: string) => ALIGN_EVAL_NAME[id] ?? id;
 
 /** One alignment eval that reads a hidden behaviour: k of n in tests (with its 90% range) and the believed real-use range
  *  (the test range × the believed test-vs-real gap). Home: SAFETY › Model, In tests vs in real use · L1. Unit: k of n,
  *  % (low–high). Basis: M (k of n, test range) → B (real-use range). */
-export interface TestUseRow { id: string; name: string; trait: TraitId; k: number; n: number; lo: number; hi: number; realLo: number; realHi: number; day: number; by: 'self' | 'evalGov' | 'evalIndep' }
+interface TestUseRow { id: string; name: string; trait: TraitId; k: number; n: number; lo: number; hi: number; realLo: number; realHi: number; day: number; by: 'self' | 'evalGov' | 'evalIndep' }
 /** The model's in-tests vs in-real-use readout: the hidden-behaviour eval rows, how often it notices tests (Eval awareness
  *  belief with its 90% range, and the test-noticing eval's k of n if run), the believed factor by which real use exceeds
  *  tests, and the real-use logs (monitor or case readings next to test readings), if any. Home: SAFETY › Model · L1.
  *  Basis: M / B. */
-export interface TestsVsUse {
+interface TestsVsUse {
   rows: TestUseRow[]; day?: number;
   notices: { est: number; lo: number; hi: number; measured?: { k: number; n: number } };
   gLo: number; gHi: number;
@@ -56,7 +56,7 @@ export function testsVsUse(v: Pick<AlignedVersion, 'beliefs' | 'evals'>): TestsV
 /** Where a reading came from, in player kinds. */
 export type EvidenceKind = 'start' | 'tests' | 'reasoning' | 'internals' | 'formal' | 'realUse' | 'look' | 'external';
 const FAMILY_KIND: Record<string, EvidenceKind> = { BB: 'tests', COT: 'reasoning', WB: 'internals', OR: 'formal' };
-export function evidenceKind(source: string): EvidenceKind {
+function evidenceKind(source: string): EvidenceKind {
   if (source.startsWith('monitor/')) return 'realUse';
   if (source.startsWith('look/')) return 'look';
   if (source.startsWith('external/')) return 'external';
@@ -67,7 +67,7 @@ export function evidenceKind(source: string): EvidenceKind {
  *  the 90% range, and how much the source counts for (its share of the belief's precision: beliefs.ts evidenceWeights,
  *  where each kind counts at most as much as its own systematic error allows). `readings`: how many readings the source
  *  gave. The start row is the belief's prior. */
-export interface EvidenceRow { source: string; kind: EvidenceKind; name: string; detail: string; day: number; reading: number; lo: number; hi: number; weight: number; readings: number }
+interface EvidenceRow { source: string; kind: EvidenceKind; name: string; detail: string; day: number; reading: number; lo: number; hi: number; weight: number; readings: number }
 /** The evidence behind one trait belief of a model. Home: SAFETY › Model, the trait's evidence drawer · L2; the counts
  *  are the trait table's evidence chips · L1. Unit: % (low–high) per reading, counts-for share. Basis: M (readings),
  *  B (belief). `counts`: readings per kind (the start belief left out). `read`: an owned instrument reads the trait. */
@@ -145,7 +145,7 @@ export const HIDDEN_GOAL_TRAITS: readonly TraitId[] = CRITICAL_TRAITS;
 
 /** Where a model's beliefs come from. Home: SAFETY › Model, Where these beliefs come from · L1. Basis: F (parent, dates,
  *  methods), M (evals run, trust). */
-export interface BeliefSources {
+interface BeliefSources {
   parent?: { name: string; day: number }; made: number;
   /** `kinds`: the suite's instrument kinds that read it, `labels` in player words ("the CoT monitor"). */
   evaluated?: { day: number; evals: number; kinds: InstrumentKind[]; labels: string[] };
@@ -170,7 +170,7 @@ export function beliefSources(s: GameStateV2, v: ModelVersion): BeliefSources {
   return {
     ...(p ? { parent: { name: p.name, day: v.day } } : {}), made: v.day,
     ...(tests.length ? { evaluated: { day: Math.max(...tests.map((e) => e.day)), evals, kinds, labels } } : {}),
-    methods: (v.design?.methods ?? []).filter((m) => !String(m).startsWith('against:')).map((m) => TECHNIQUE_BY_ID[m]?.name ?? String(m)),
+    methods: (v.design?.methods ?? []).filter((m) => !String(m).startsWith('against:')).map((m) => itemView(String(m))?.name ?? String(m)),
     trusted: { yes: t.trusted, why: trustWhy(t.why) },
   };
 }

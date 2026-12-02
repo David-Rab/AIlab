@@ -38,7 +38,7 @@ export const P_HAT_MIN = 0.05;
 /** The kind a reading went through (its channel): the instrument family ('BB' behavioural tests, 'COT' reasoning
  *  reading, 'WB' internals, 'OR' formal), whatever the occasion, since a live monitor reading reasoning shares the
  *  reasoning reader's penalty and its error. */
-export type BeliefChannel = ToolFamily;
+type BeliefChannel = ToolFamily;
 export function channelOf(e: Pick<BeliefEvidence, 'source'>): BeliefChannel {
   return e.source.split('/')[1] as ToolFamily;
 }
@@ -61,7 +61,7 @@ export function deBiased(e: BeliefEvidence): { y: number; s: number; rel: number
 export type ChannelRisk = (c: BeliefChannel) => { f: number; relSd: number } | undefined;
 
 /** One kind's combined reading: ŷ, its random variance 1/Σ 1/s², its systematic variance (ŷ·rel)², the readings. */
-export interface ChannelSum { channel: BeliefChannel; y: number; varRandom: number; varSys: number; n: number }
+interface ChannelSum { channel: BeliefChannel; y: number; varRandom: number; varSys: number; n: number }
 
 /** A reading at exactly 0 or 1 is clamped (detection.ts read): it says "z ≤ 0" / "z ≥ 1", and on the trait's scale
  *  z = trait + noise (sd s) lies below / above a bound. Undefined for a reading inside (0, 1). */

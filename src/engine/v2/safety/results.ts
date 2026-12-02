@@ -116,7 +116,7 @@ function gaveUp(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, fin: FinishedSaf
  *  the frontier test's estimate, the candidate's truth (clamped at adoption), built on today's internal model, posterior
  *  a + 1, recorded once in the results log. R6: a result adopted on a rigged reading is owned `rigged` (its estimate above
  *  what its truth reads) and leaves a corrupted-tool foothold on the item. Then its side finds. */
-export function itemResult(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, fin: FinishedSafetyResult, r: Pick<FinishedSafetyResult, 'est' | 'estSd' | 'truth'> & { item: string }): ResultRecord {
+function itemResult(s: GameStateV2, ctx: SystemCtx, n: TreeNodeDef, fin: FinishedSafetyResult, r: Pick<FinishedSafetyResult, 'est' | 'estSd' | 'truth'> & { item: string }): ResultRecord {
   s.player.safety.agendas[n.agenda as AgendaId].posterior.a += 1;
   const base = projectRecord(s, ctx, n, fin, 'adopted');
   const t = adoptItem(s, r.item, r, { day: ctx.day, built: builtNow(s), tested: base.job as OwnedItem['tested'], ...(fin.rigged ? { rigged: true } : {}) });

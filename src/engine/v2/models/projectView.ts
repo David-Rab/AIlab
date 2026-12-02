@@ -17,7 +17,7 @@ import { HEADS_PER_LABOUR_UNIT, attemptOdds, believedSciOn, capEta, isBinaryProj
 import { lineLabour, safAllocation, safProjectRates, safSciOn } from '../safety/lineProjects';
 import { METHOD_MAX } from '../safety/items';
 import { nodeStatus, programmeCurrent, projectReady } from './tree';
-import type { AgendaId, Candidate, CapProjectState, GameStateV2, ItemId, StackKey } from '../types';
+import type { AgendaId, Candidate, ProjectState, GameStateV2, ItemId, StackKey } from '../types';
 
 export { PROJECT_MAX_TEAMS };
 
@@ -148,7 +148,7 @@ const isProject = (n: TreeNodeDef | undefined): n is TreeNodeDef => !!n && (isCa
 // ───────────────────────────── parts ─────────────────────────────
 
 /** The stage the lifecycle is in and its share done. */
-function lifecycleOf(n: TreeNodeDef, st: CapProjectState | undefined): { stage: StageId; stageFrac: number } {
+function lifecycleOf(n: TreeNodeDef, st: ProjectState | undefined): { stage: StageId; stageFrac: number } {
   let stage: StageId = 'ideation';
   let stageFrac = 0;
   if (st) {
@@ -185,13 +185,13 @@ function capInputs(s: GameStateV2, id: string, running: boolean): Inputs {
   const exp = measuredLabour(s, workContext(s).slots.EXP);
   return {
     re: reEff / reAlloc.m, reEff, c: cc, l, X, flopDay: flopOfProject(s, id), eta: { ideation: e.ideation, experiments: e.experiments }, sci,
-    aiShare: exp.A, limited: !!s.player.tree[id]?.cap?.test && reEff < RE_FULL_PROJECT - 1e-9,
+    aiShare: exp.A, limited: !!s.player.tree[id]?.proj?.test && reEff < RE_FULL_PROJECT - 1e-9,
   };
 }
 
 /** Safety: the needs list's engineers and compute for the project (safAllocation, previewed when it is not in tests yet), the
  *  science teams' believed capacity and taste, and the safety ETA at the believed rates. */
-function safInputs(s: GameStateV2, id: string, n: TreeNodeDef, st: CapProjectState | undefined, running: boolean): Inputs {
+function safInputs(s: GameStateV2, id: string, n: TreeNodeDef, st: ProjectState | undefined, running: boolean): Inputs {
   const al = safAllocation(s, st?.test ? undefined : id);
   const rates = safProjectRates(s, id, al, undefined, false);
   const reEff = al.re.get(id) ?? 0;
@@ -258,7 +258,7 @@ function effectOf(n: TreeNodeDef, mu: number, sd: number, at?: number): ProjectE
 
 /** The expected effect of the next result: the candidate in test, else (safety) the published prior with its stated range,
  *  else (capability line) the pool's prior; none for a binary project and for a capability idea before its first test. */
-function expectedEffect(s: GameStateV2, n: TreeNodeDef, st: CapProjectState | undefined, sci: { q: number }, line: ProjectView['line'], at?: number): ProjectEffect | undefined {
+function expectedEffect(s: GameStateV2, n: TreeNodeDef, st: ProjectState | undefined, sci: { q: number }, line: ProjectView['line'], at?: number): ProjectEffect | undefined {
   if (isBinaryProject(n)) return undefined;
   const tc = st?.test?.c;
   if (tc) return effectOf(n, tc.mu, tc.sd, at);
@@ -273,14 +273,14 @@ function expectedEffect(s: GameStateV2, n: TreeNodeDef, st: CapProjectState | un
 }
 
 /** The candidates the project holds: the one in test, then the waiting ones. */
-function candidatesOf(n: TreeNodeDef, st: CapProjectState | undefined, at?: number): CandidateView[] {
+function candidatesOf(n: TreeNodeDef, st: ProjectState | undefined, at?: number): CandidateView[] {
   const one = (c: Candidate, status: CandidateView['status']): CandidateView => ({ ...(c.src ? { src: c.src } : {}), status, effect: effectOf(n, c.mu, c.sd, at) });
   return [...(st?.test ? [one(st.test.c, 'testing' as const)] : []), ...(st?.cands ?? []).map((c) => one(c, 'waiting'))];
 }
 
 /** A line's pool: the returns law with the next idea's prior (a capability line; a safety version project reads its
  *  programme's pool in the engine, here it only has the results counted). */
-function linePoolView(s: GameStateV2, n: TreeNodeDef, st: CapProjectState | undefined, q: number, capSci: number): ProjectView['line'] {
+function linePoolView(s: GameStateV2, n: TreeNodeDef, st: ProjectState | undefined, q: number, capSci: number): ProjectView['line'] {
   if (n.kind !== 'line') return undefined;
   const pl = linePool(s, n);
   const R = pl.n0 + (st?.pool ?? 0);
@@ -291,14 +291,14 @@ function linePoolView(s: GameStateV2, n: TreeNodeDef, st: CapProjectState | unde
 }
 
 /** Capability build-in: the engineers' team-weeks and days left for the result's build item. */
-function adoptionOf(s: GameStateV2, st: CapProjectState | undefined): ProjectView['adoption'] {
+function adoptionOf(s: GameStateV2, st: ProjectState | undefined): ProjectView['adoption'] {
   const bid = st?.result?.buildId ?? st?.pending?.find((r) => r.buildId)?.buildId;
   const it = bid ? s.player.build.queue.find((q) => q.id === bid) : undefined;
   return bid && it ? { tw: Math.max(0, it.needTW - it.doneTW), eta: buildEtas(s).etas.get(bid) ?? Infinity } : undefined;
 }
 
 /** Where the project is in its life. */
-function stateOf(s: GameStateV2, id: string, st: CapProjectState | undefined, teams: number): { state: ProjectView['state']; ready: true | string } {
+function stateOf(s: GameStateV2, id: string, st: ProjectState | undefined, teams: number): { state: ProjectView['state']; ready: true | string } {
   const ts = s.player.tree[id];
   const ready = projectReady(s, id);
   const state: ProjectView['state'] = nodeStatus(s, id) === 'known' ? 'known' : ts?.status === 'failed' ? 'failed' : st?.stage === 'adopting' ? 'adopting'
@@ -309,7 +309,7 @@ function stateOf(s: GameStateV2, id: string, st: CapProjectState | undefined, te
 // ───────────────────────────── the view ─────────────────────────────
 
 /** Everything the lifecycle parts share, gathered once. */
-interface Ctx { s: GameStateV2; id: string; n: TreeNodeDef; cap: boolean; st: CapProjectState | undefined; teams: ProjectTeamView[]; inp: Inputs; state: ProjectView['state']; ready: true | string; improves: ProjectView['improves'] }
+interface Ctx { s: GameStateV2; id: string; n: TreeNodeDef; cap: boolean; st: ProjectState | undefined; teams: ProjectTeamView[]; inp: Inputs; state: ProjectView['state']; ready: true | string; improves: ProjectView['improves'] }
 
 /** What the project is: its names, tag, kind, what it makes. */
 function identityOf(c: Ctx): Pick<ProjectView, 'id' | 'rowId' | 'dept' | 'programme' | 'name' | 'projectName' | 'tag' | 'kind' | 'column' | 'area' | 'stack' | 'binary' | 'unlock' | 'makes' | 'improves'> {
@@ -335,7 +335,7 @@ function standingOf(c: Ctx): Pick<ProjectView, 'state' | 'stage' | 'stageFrac' |
 }
 
 /** The belief about the candidate in test, and a finished capability result's estimate. */
-function testReading(n: TreeNodeDef, st: CapProjectState | undefined, cap: boolean): Pick<ProjectView, 'belief' | 'result'> {
+function testReading(n: TreeNodeDef, st: ProjectState | undefined, cap: boolean): Pick<ProjectView, 'belief' | 'result'> {
   if (isBinaryProject(n)) return {};
   const tc = st?.test?.c;
   const res = cap ? st?.result ?? st?.pending?.[st.pending.length - 1] : undefined;
@@ -372,7 +372,7 @@ export function projectView(s: GameStateV2, id: string): ProjectView | undefined
   const n = node(id);
   if (!isProject(n)) return undefined;
   const cap = isCapProject(n);
-  const st = s.player.tree[id]?.cap;
+  const st = s.player.tree[id]?.proj;
   const teams = teamsOnProject(s, id, n);
   const { state, ready } = stateOf(s, id, st, teams.length);
   const running = state === 'running' || state === 'waiting';
