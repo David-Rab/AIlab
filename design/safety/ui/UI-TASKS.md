@@ -66,3 +66,13 @@ day400 and day900, compared by eye with the mockup. No uitest runs in task agent
 
 ## Log
 - T0 done: new Safety.tsx shell (icon tabs, no tiles), TAB_ALIAS + DEFAULT_TAB, five stubs + ActsDrawer stub, tiles exported from SafetyRisks (shown above the old Risks tab in SafetyOverview for now), useSafetyPick/chance/rate + CantSeeRange (css .sf-tb) in safetyKit; tsc + vite build clean, six day400 shots checked.
+- 2026-12-02 lead: merged T4 (saf-in), T2 (saf-acts), T6 (saf-fw, + lead fix: wider rule-name column), T5 (saf-sg). tsc clean.
+
+### For T8 (collected from task reports)
+- Header model picker label is too long and truncates ("…safety scien"): show name + "AI staff + N products", jobs in its tooltip.
+- Safeguards › expanded AI staff › "Stop rate, step by step": the "What binds: …" sentence is prose in permanent UI → tooltip.
+- Dropped, need the designer's yes/no: old "Detection grid" drawer (Instruments; the Overview sight curve covers it), old "What to watch for" card (Safeguards), "Restraint levels" cross-link (Framework).
+- Results drawer (publish policy + per-result Publish) moves to Disclosure (T7 told).
+- Not seen rendered (no fixture state): Framework active hold + Override/Resume, framework-minimum marker on Safeguards. T8 constructs these states for shots.
+- Items editor ids changed: `rst-items.<id>` → `sg-items.<id>`; uitest to follow.
+- Old files now unreferenced or soon: SafetyRisks, SafetyModel, SafetyRestrain, SafetyRestrainItems, SafetySteps, SafetyControl, SafetyHold, SafetyIncidents, SafetyTell + their css; `.sf-tabs` rule.
