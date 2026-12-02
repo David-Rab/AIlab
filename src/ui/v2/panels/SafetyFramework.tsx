@@ -122,8 +122,8 @@ function BeliefBar({ r, name }: { r: FrameworkRuleRow; name: string }) {
 function Needs({ r, name }: { r: FrameworkRuleRow; name: string }) {
   return (
     <span className="sfw-reqs">
-      <Tip content={() => <TipCard title={`${LEVEL_LABEL[r.minLevel]} or higher`}>The lowest restraint level the rule asks of what it covers while it holds.</TipCard>}>
-        <span className="sfw-rq"><Shield size={14} /><u>{LEVEL_LABEL[r.minLevel]}</u></span>
+      <Tip content={() => <TipCard title={`${LEVEL_LABEL[r.minLevel]} or higher`}>The lowest restraint level the rule asks of what it covers while it holds. Click to set levels on Safeguards.</TipCard>}>
+        <button className="sfw-rq sfw-lk" data-ref="restraint" onClick={() => store.goto('safety', { tab: 'safeguards' })}><Shield size={14} /><u>{LEVEL_LABEL[r.minLevel]}</u></button>
       </Tip>
       {r.evidence.map((e) => {
         const w = EVIDENCE_WORD[e];

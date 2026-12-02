@@ -11,6 +11,7 @@ import type { GameStateV2, InstrumentRange, InstrumentRow, LookRow, ModelVersion
 import { DEEP_LOOK } from '../../../data/v2/agendas';
 import { TRAIT_BY_ID } from '../../../data/v2/traits';
 import { aligned } from '../../../engine/v2/safety/align';
+import { realismMean, realismRange } from '../../../engine/v2/safety/realism';
 import { lookNowRefusal } from '../../../engine/v2/safety/lookNow';
 import { ActBtn, Term, Tip, TipCard } from '../ui';
 import { store } from '../store';
@@ -40,12 +41,17 @@ function relRows(r: InstrumentRange, model: string) {
 
 // ───────── instruments ─────────
 
-function InstrumentRowView({ s, row, model }: { s: GameStateV2; row: InstrumentRow; model: string }) {
+function InstrumentRowView({ s, row, model, next, queued }: { s: GameStateV2; row: InstrumentRow; model: string; next?: string; queued: Set<string> }) {
   const I = KIND_ICON[row.kind] ?? Wrench;
   const r = row.range;
   const last = row.history.at(-1);
   const limits = row.reasons.map((x) => ({ label: x.text, value: x.key === 'notPorted' ? 'read by extrapolation' : `keeps ${F.pct(x.factor)}`, tone: x.warn ? 'neg' as const : 'neutral' as const }));
   const hist = row.history.slice(-3).reverse().map((x) => ({ label: `${x.model} · ${date(s, x.day)} · ${x.human ? 'by people' : 'AI-assisted'}`, value: `${x.k} of ${x.n} found` }));
+  const rm = realismMean(s);
+  const rr = realismRange(s);
+  const onNext = row.next && next ? [{ label: `On the next run (${next})`, value: row.next.certainty.unknown ? 'Unknown' : `~${F.pct(row.next.pct)}`, tone: 'neutral' as const }] : [];
+  const planted = last ? [{ label: 'Real use vs planted', value: `×${F.num(rm, 2)} (${F.num(rr.lo, 2)}–${F.num(rr.hi, 2)})`, tone: 'neutral' as const }] : [];
+  const waiting = row.reasons.some((x) => x.key === 'notPorted') && !queued.has(row.name);
   const verdict = r.basis === 'validated'
     ? <><Check size={12} /> <Term id="validation">validated</Term>{last ? ` ${date(s, last.day)}` : ''}</>
     : <span className="warn">{r.basis === 'extrapolated' ? 'extrapolated' : 'not validated'}</span>;
@@ -57,21 +63,27 @@ function InstrumentRowView({ s, row, model }: { s: GameStateV2; row: InstrumentR
           { label: 'Hidden-goal traits', value: `${row.hiddenGoal} of ${row.reads.length}` },
           ...(row.trainedAgainst ? [{ label: <Term id="goodhart">Trained against</Term>, value: 'yes', tone: 'neg' as const }] : []),
           ...relRows(r, model),
+          ...planted,
+          ...onNext,
           ...limits,
           ...hist,
         ]}
-        footer="Your belief, not the truth. Rows after Basis: what limits it, then planted cases found on the last three models. A drop when people run the validation is how a broken or sabotaged instrument shows.">
+        footer="Your belief, not the truth. Planted cases are easier to read than real traits, so real reliability is the planted share found times the realism you have learned. Rows after Basis: what limits it, then planted cases found on the last three models. A drop when people run the validation is how a broken or sabotaged instrument shows.">
         How often it shows a trait that is there, averaged over the traits it reads.
       </TipCard>
     )}>
       <div data-instrument={row.id} className="sfi-row">
-        <span className="sfi-in"><I size={18} /><span className="nm"><span className="u">{row.name}</span><span className="kd">{KIND_SHORT[row.kind]}</span></span></span>
+        <span className="sfi-in"><I size={18} /><span className="nm"><span className="u">{row.name}</span><span className="kd">{KIND_SHORT[row.kind]}{row.trainedAgainst && <ChipTip text="trained against" tip="It reads less: its traits were trained against." />}{waiting && <ChipTip text="to port" tip="Not validated on this model and not queued: it reads by extrapolation until it is validated here." />}</span></span></span>
         <CantSeeRange est={r.pct} lo={r.lo} hi={r.hi} big />
         <span className={`sfi-rv ${r.certainty.unknown ? 'unk' : ''}`}>{r.certainty.unknown ? <EyeOff size={12} /> : <b>{F.pct(r.pct)}</b>}<span className={r.certainty.unknown ? '' : 't3'}>{spanLo(r.lo, r.hi)}</span></span>
         <span className="sfi-vl">{verdict}</span>
       </div>
     </Tip>
   );
+}
+
+function ChipTip({ text, tip }: { text: string; tip: string }) {
+  return <Tip content={() => <TipCard title={text}>{tip}</TipCard>}><span className="sfi-chip warn">{text}</span></Tip>;
 }
 
 function LogsRow({ s, id, name }: { s: GameStateV2; id?: string; name: string }) {
@@ -131,13 +143,15 @@ function Settings({ s, id }: { s: GameStateV2; id?: string }) {
   );
 }
 
-function InstrumentsCard({ s, id, name }: { s: GameStateV2; id?: string; name: string }) {
-  const g = useMemo(() => instrumentsGrid(s, id), [s, store.version, id]);
+function InstrumentsCard({ s, id, name, nextId }: { s: GameStateV2; id?: string; name: string; nextId?: string }) {
+  const g = useMemo(() => instrumentsGrid(s, id, nextId), [s, store.version, id, nextId]);
+  const vb = useMemo(() => validationBatches(s, id), [s, store.version, id]);
+  const queued = new Set(vb.batches.filter((b) => b.modelId === id).flatMap((b) => b.names));
   return (
     <section className="card2 sfi-card" data-home="reliabilityGrid">
       <div className="sfi-hd"><span className="ttl"><ScanEye size={16} /> Instruments on {name}</span></div>
       <div className="sfi-axs"><span /><span className="ax">{[0, 25, 50, 75, 100].map((p) => <i key={p} style={{ left: `${p}%` }}>{p}%</i>)}</span></div>
-      {g.rows.map((r) => <InstrumentRowView key={r.id} s={s} row={r} model={name} />)}
+      {g.rows.map((r) => <InstrumentRowView key={r.id} s={s} row={r} model={name} queued={queued} {...(g.next ? { next: g.next } : {})} />)}
       {!g.rows.length && <div className="sfi-empty t3">No instruments yet: they come from safety research.</div>}
       <LogsRow s={s} id={id} name={name} />
       <Settings s={s} id={id} />
@@ -181,7 +195,7 @@ function TestsVsUse({ s, v }: { s: GameStateV2; v: ModelVersion }) {
             { label: <Term id="trait:EA">Notices tests</Term>, value: nUnk ? `Unknown (${span(g.notices.lo, g.notices.hi)})` : `${F.pct(g.notices.est)} (${span(g.notices.lo, g.notices.hi)})` },
             ...(g.notices.measured ? [{ label: 'Test-noticing scenarios', value: `${g.notices.measured.k} of ${g.notices.measured.n}` }] : []),
             { label: 'Real use vs tests', value: `×${F.num(g.gLo, 2)}–${F.num(g.gHi, 2)}` },
-            ...(g.logs ? g.logs.map((l) => ({ label: <>{tname(l.trait)}, <Term id="realUseLogs">real-use logs</Term></>, value: `tests ${F.pct(l.test)} · in use ${F.pct(l.real)}` })) : []),
+            ...(g.logs ? g.logs.map((l) => ({ label: <>{tname(l.trait)}, <Term id="realUseLogs">real-use logs</Term></>, value: `tests ${F.pct(l.test)} · in use ${F.pct(l.real)}` })) : [{ label: <Term id="realUseLogs">Real-use logs</Term>, value: 'none yet: monitors on its work give them' }]),
           ]} footer="Your estimate from its eval-awareness belief; real-use logs widen it when they read higher than tests.">
             A model that notices it is being tested behaves better in tests, so real use may be worse by this factor.
           </TipCard>
@@ -281,13 +295,14 @@ function DeepLooks({ s, id, name }: { s: GameStateV2; id?: string; name: string 
 // ───────── the tab ─────────
 
 export function InstrumentsTab({ s }: { s: GameStateV2 }) {
-  const { pick, id } = useSafetyPick(s);
+  const { models, pick, id } = useSafetyPick(s);
+  const nextId = models.find((m) => m.evaluating && m.id !== id)?.id;
   const v = versionById(s, id);
   const name = pick?.name ?? v?.name ?? 'your model';
   return (
     <div className="sfi-body">
       <div className="sfi-col">
-        <InstrumentsCard s={s} id={id} name={name} />
+        <InstrumentsCard s={s} id={id} name={name} {...(nextId ? { nextId } : {})} />
         <HiddenGoals s={s} id={id} name={name} />
       </div>
       <div className="sfi-col">

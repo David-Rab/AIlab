@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChevronRight, Compass, Eye, EyeOff, Megaphone, ScanEye, ScrollText, Shield, TriangleAlert, type LucideIcon } from 'lucide-react';
 import {
   engine, incidentView, instrumentsGrid, isUnknown, measuredDomainOf, measuredLOf, MILESTONE_NAMES, ownedMethods, reAllocView, riskTableOf, runBand,
-  runTraitPressure, safetyView, safPriorityList, sightCurve, tellControls, teamsOfKey, unstoppedBySeverity, versionById,
+  runTraitPressure, safetyView, safPriorityList, sightCurve, sightGaps, tellControls, teamsOfKey, unstoppedBySeverity, versionById,
 } from '../../../engine/v2';
 import type { GameStateV2, LossRisk } from '../../../engine/v2';
 import { LEVEL_KNOTS } from '../../../data/v2/calibration';
@@ -19,6 +19,7 @@ import { SAFETY_ITEMS } from '../../../data/v2/safetyItems';
 import { AGAINST } from '../../../engine/v2/core/traitInputs';
 import { deploymentLevel } from '../../../engine/v2/core/restraint';
 import { restrainDeployment } from '../../../engine/v2/safety/restrain';
+import { chanceCertainty } from '../../../engine/v2/core/certainty';
 import { store } from '../store';
 import { Term, Tip, TipCard } from '../ui';
 import * as F from '../fmt';
@@ -26,6 +27,7 @@ import { ICON } from '../icons';
 import { arrows } from './runEffects';
 import { CantSeeRange, chance, rate, useSafetyPick } from './safetyKit';
 import { ActsDrawer } from './SafetyActs';
+import { DetectionDrawer } from './SafetyDetection';
 import './safetyOverview.css';
 
 const Z90 = 1.64;
@@ -150,6 +152,8 @@ function Chain({ s, risk, name, onActs }: { s: GameStateV2; risk?: LossRisk; nam
       <div className="sov-top">
         <Tip as="div" className="sov-topv" content={() => <TipCard title={<Term id="lossRisk">Loss-of-control risk</Term>} value={unk ? "can't see" : chance(r.p)} rows={[
           ...(unk ? [] : [{ label: 'Best guess', value: chance(r.p) }]), { label: '90% range', value: `${chance(r.lo)} – ${chance(r.hi)}` },
+          { label: 'Certainty', value: unk ? 'Unknown (range wider than 30 points)' : chanceCertainty(r.lo, r.hi).word },
+          { label: <Term id="effOversight">Stop rate</Term>, value: F.pct(r.stopRate) },
         ]} footer="If it could act now. Your estimate only.">Your believed chance that {name} could act against you with nothing able to stop it.</TipCard>}>
           {unk ? <span className="big cant" data-test="sf-risk" data-risk={r.p.toFixed(5)}><EyeOff size={22} /> {chance(r.lo)} – {chance(r.hi)}</span>
             : <><span className="big" data-test="sf-risk" data-risk={r.p.toFixed(5)}>{chance(r.p)}</span><span className="t2 num rng">range {chance(r.lo)} – {chance(r.hi)}</span></>}
@@ -256,16 +260,21 @@ function SightWarn({ pts, nextL }: { pts: { level: number; mean: number }[]; nex
   );
 }
 
-function SightTip({ pts, L, name, nextL, edge }: { pts: { level: number; mean: number }[]; L: number; name: string; nextL?: number; edge?: number }) {
+function SightTip({ s, pts, L, name, nextL, edge }: { s: GameStateV2; pts: { level: number; mean: number }[]; L: number; name: string; nextL?: number; edge?: number }) {
+  const gaps = sightGaps(s, nextL);
+  const jobs = safetyView(s).validation.jobs;
   return (
     <TipCard title={<Term id="sightLimit">Sight</Term>} value={edge !== undefined ? `50% up to level ${F.level(edge)}` : 'below 50% everywhere'} rows={[
       { label: `${name} (level ${F.level(L)})`, value: `~${F.pct(readAt(pts, L))} read` },
       ...(nextL !== undefined ? [{ label: `Next run (level ${F.level(nextL)})`, value: `~${F.pct(readAt(pts, nextL))} read` }] : []),
+      { label: 'Against your internal model', value: gaps.current.text },
+      ...(gaps.planned && nextL !== undefined ? [{ label: 'Against the next run', value: gaps.planned.text }] : []),
+      { label: 'Validations under way', value: jobs.length ? `${jobs.length} on ${jobs[0].model}` : 'none' },
     ]} footer="From what you believe of your instruments, not the truth.">How often your instruments together would read a hidden goal in a model of each capability level. Below the 50% line they miss more than they find.</TipCard>
   );
 }
 
-function Sight({ s, id, name }: { s: GameStateV2; id?: string; name: string }) {
+function Sight({ s, id, name, onGoals }: { s: GameStateV2; id?: string; name: string; onGoals: () => void }) {
   const [box, sz] = useBox();
   const v = versionById(s, id);
   const L = v ? measuredLOf(s, v).L : sightCurve(s).L;
@@ -277,8 +286,9 @@ function Sight({ s, id, name }: { s: GameStateV2; id?: string; name: string }) {
         <span className="ttl"><Eye size={16} /><Term id="sightLimit">Sight</Term></span>
         <span className="q">chance your instruments read a hidden goal</span><span className="sp" />
         {past && <SightWarn pts={pts} nextL={nextL} />}
+        <button className="sov-chip" data-test="ov-by-goal" onClick={onGoals}>by goal <ChevronRight size={12} /></button>
       </div>
-      <Tip as="div" className="sov-sightbox" content={() => <SightTip pts={pts} L={L} name={name} {...(nextL !== undefined ? { nextL } : {})} {...(edge !== undefined ? { edge } : {})} />}>
+      <Tip as="div" className="sov-sightbox" content={() => <SightTip s={s} pts={pts} L={L} name={name} {...(nextL !== undefined ? { nextL } : {})} {...(edge !== undefined ? { edge } : {})} />}>
         <div className="sov-box" ref={box}>{sz.w > 0 && sz.h > 0 && pts.length > 1 && <SightChart w={sz.w} h={sz.h} pts={pts} L={L} name={name} lo={lo} hi={hi} {...(nextL !== undefined ? { nextL } : {})} {...(nextL !== undefined && band ? { nextBand: band } : {})} {...(edge !== undefined ? { edge } : {})} />}</div>
       </Tip>
     </section>
@@ -462,12 +472,13 @@ function DisclosureCard({ s, id }: { s: GameStateV2; id?: string }) {
 export function SafetyOverview({ s }: { s: GameStateV2 }) {
   const { pick, id } = useSafetyPick(s);
   const [acts, setActs] = useState(false);
+  const [goals, setGoals] = useState(false);
   const name = pick?.name ?? versionById(s, id)?.name ?? 'your model';
   return (
     <div className="sov">
       <Chain s={s} {...(pick?.risk ? { risk: pick.risk } : {})} name={name} onActs={() => setActs(true)} />
       <div className="sov-right">
-        <Sight s={s} {...(id ? { id } : {})} name={name} />
+        <Sight s={s} {...(id ? { id } : {})} name={name} onGoals={() => setGoals(true)} />
         <Harm s={s} {...(id ? { id } : {})} />
       </div>
       <div className="sov-decs" data-home="decisionStates">
@@ -477,6 +488,7 @@ export function SafetyOverview({ s }: { s: GameStateV2 }) {
         <FrameworkCard s={s} {...(id ? { id } : {})} />
         <DisclosureCard s={s} {...(id ? { id } : {})} />
       </div>
+      {goals && <DetectionDrawer s={s} onClose={() => setGoals(false)} />}
       {acts && <ActsDrawer s={s} onClose={() => setActs(false)} />}
     </div>
   );
