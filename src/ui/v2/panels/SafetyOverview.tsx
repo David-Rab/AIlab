@@ -365,7 +365,7 @@ function AlignmentCard({ s }: { s: GameStateV2 }) {
       moves={<>moves <Term id="wouldAct">Would it act against you?</Term></>} links={<Link to={{ panel: 'blueprint' }} label="Training" test="ov-link-training" />}>
       <KV k={<Term id="safetyMethod">Methods</Term>} v={post ? methods : '—'} />
       <KV k={<Term id="cot">Reasoning</Term>} v={post ? post.cot : '—'} />
-      <div className="kv col"><span>Next run <Term id="trainingPressure">pushes</Term></span>
+      <div className="kv col"><span>Run in training <Term id="trainingPressure">pushes</Term></span>
         <span className="pushes" data-test="ov-pushes">{pushes === undefined ? <b>—</b> : pushes.length === 0 ? <b className="t2">little</b> : <>
           {pushes.filter((x) => x.d > 0).map(({ f }) => <span key={f.id} className="tone-neg">▲ {f.label}</span>)}
           {pushes.some((x) => x.d < 0) && <Tip content={() => <TipCard title="Pushed down" value={F.count(pushes.filter((x) => x.d < 0).length)}>{pushes.filter((x) => x.d < 0).map((x) => x.f.label).join(', ')}.</TipCard>}><span className="tone-pos">▼ {pushes.filter((x) => x.d < 0).length} lower</span></Tip>}
