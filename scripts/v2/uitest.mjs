@@ -289,6 +289,11 @@ for (let a = 0; a < 6 && JSON.parse(await get('s.events.pending.length')) === 0;
   for (const sel of ['[data-test=recap-ok]', '[data-test=notice-ok]']) { const b = await page.$(sel); if (b) await b.click(); }
 }
 ok('FF stops with a reason', JSON.parse(await get('store.speed')) === 0, JSON.parse(await get('store.flash ? store.flash.text : ""')));
+// Decisions are rare and their timing moves with every change to the world's draws: when none came up, open one (as FIN3c does for E32).
+if (JSON.parse(await get('s.events.pending.length')) === 0) {
+  await page.evaluate(() => { const s = window.ai27v2.state; s.events.pending.push({ id: 'E12', instance: 'E12@ui', day: s.time.day, deadline: s.time.day + 30, data: {}, crisis: false }); window.ai27v2.notify(); });
+  await wait(100);
+}
 const pend = JSON.parse(await get('s.events.pending.map(p => p.instance)'));
 ok('A decision is pending', pend.length > 0, pend.join(','));
 if (pend.length) {
@@ -411,6 +416,8 @@ for (const p of PANELS) {
   }
 }
 ok(`Action buttons: ${tally.changed} changed state`, tally.changed >= 40, `${tally.same} no-op, ${tally.rejected} rejected`);
+// The sweep pressed 'Pause frontier training' (SAFETY › Hold or stop): release it, so the runs after it are not held.
+await page.evaluate(() => window.ai27v2.act('safety.pauseTraining', { on: false }));
 for (const r of rejected) console.log(`     rejected ${r}`);
 
 // Controls that are not action buttons: segs, sliders, selects, toggles
@@ -462,8 +469,8 @@ await shot('20-lab-people');
 await tabTo('work');
 // R7 / UB-B AI staff & needs: four job cards (model chip, AI share, work done; watcher chip on the three capability
 // jobs; AI share allowed and spot-checks on Safety), then the three needs lists.
-ok('AI staff: four job cards with a model chip, the watcher as a readout on the capability jobs (no watcher chip)', JSON.parse(await get(`['eng', 'capRoutine', 'capFrontier', 'safety'].every((u) => !!document.querySelector('[data-home=agents] [data-lane=' + u + '] [data-chip=model]')) && ['eng', 'capRoutine', 'capFrontier'].every((u) => !!document.querySelector('[data-home=agents] [data-lane=' + u + '] b[data-test="agent-monitor.' + u + '"]') && !document.querySelector('[data-home=agents] [data-lane=' + u + '] [data-chip=monitor]'))`)));
-ok('AI staff: AI share on every job', JSON.parse(await get(`['eng', 'capRoutine', 'capFrontier', 'safety'].every((u) => !!document.querySelector('[data-test="ai-share.' + u + '"]'))`)));
+ok('AI staff: five job cards with a model chip, the watcher as a readout on the capability jobs (no watcher chip)', JSON.parse(await get(`['eng', 'capRoutine', 'capFrontier', 'safetyRe', 'safetySci'].every((u) => !!document.querySelector('[data-home=agents] [data-lane=' + u + '] [data-chip=model]')) && ['eng', 'capRoutine', 'capFrontier'].every((u) => !!document.querySelector('[data-home=agents] [data-lane=' + u + '] b[data-test="agent-monitor.' + u + '"]') && !document.querySelector('[data-home=agents] [data-lane=' + u + '] [data-chip=monitor]'))`)));
+ok('AI staff: AI share on every job', JSON.parse(await get(`['eng', 'capRoutine', 'capFrontier', 'safetyRe', 'safetySci'].every((u) => !!document.querySelector('[data-test="ai-share.' + u + '"]'))`)));
 ok('AI staff: three needs lists', (await page.$$('[data-panel=lab] .la-ncard')).length === 3);
 await page.selectOption('[data-test="agent-model.eng"]', { index: 1 });
 await wait(80);
@@ -472,7 +479,7 @@ await page.click('[data-test="agent-cancel.eng"]');
 await wait(60);
 ok('Agents: Cancel closes the preview', !(await page.$('[data-test="agent-edit.eng"]')));
 await check('AI share allowed: + raises it', 's.player.policies.trustedToAI', () => page.click('[data-act="agents.trusted.up"]'));
-ok('AI share allowed: home on the Safety job card', !!(await page.$('[data-lane=safety] [data-home=trustedToAI]')));
+ok('AI share allowed: its home is the AI staff header (it limits the safety jobs)', !!(await page.$('[data-home=agents] [data-home=trustedToAI]')));
 await check('Needs: Change order opens the editor', '!!document.querySelector(".la-needs.editing")', () => page.click('[data-test="order.research.reAlloc"]'));
 await shot('21-lab-agents');
 // UB-B Security: a Set per level in What a higher level costs (range 2–5 as in the engine).
@@ -602,7 +609,12 @@ await page.click('[data-panel=lab] [data-act=setSplit]');
 await closeModals();
 await nav('models');
 const vids = JSON.parse(await get('s.player.models.versions.map(v => v.id)'));
-if (vids.length > 1) await check('Select version in the family tree', 'store.sel.versionId', () => page.click(`[data-version="${vids[0]}"]`));
+if (vids.length > 1) {
+  // Click a version that is not the one already picked (the SAFETY picker or the sweep may have picked the first).
+  const picked = JSON.parse(await get('store.sel.versionId ?? ""'));
+  const other = vids.find((v) => v !== picked) ?? vids[0];
+  await check('Select version in the family tree', 'store.sel.versionId', () => page.click(`[data-version="${other}"]`));
+}
 // ── Products (MK-13; design/archive/MARKET.md M12, M13): totals strip (profit, serving compute, business share), four cards in
 // screen order (live or the launch card in its place), the price-stance switch (tooltip: next-day cost and the gradual
 // move of buyers), the lineup popover (swap / remove / add through product.update), tools, the drawer (customers by
@@ -1270,13 +1282,16 @@ async function e11Check(where, plant = false) {
   await tabTo('work');
   const lanes = await page.$$eval('[data-test^="agent-danger."]', (els) => els.map((e) => [e.getAttribute('data-test').slice(13), Number(e.getAttribute('data-harm'))]));
   const lv = await sel('Object.fromEntries(Object.entries(r.dangerView(s).lanes).map(([k, x]) => [k, x.harmful]))');
-  const running = await page.evaluate(() => ['eng', 'capRoutine', 'capFrontier', 'safety'].filter((u) => !!document.querySelector(`[data-lane="${u}"]`) && !document.querySelector(`[data-test="lane-off.${u}"]`)));
+  const running = await page.evaluate(() => ['eng', 'capRoutine', 'capFrontier', 'safetyRe', 'safetySci'].filter((u) => !!document.querySelector(`[data-lane="${u}"]`) && !document.querySelector(`[data-test="lane-off.${u}"]`)));
   ok(`E11 ${where}: a danger readout on every running agent lane, equal to the belief selector`, lanes.length >= 1 && lanes.length === running.filter((u) => lv[u] !== undefined).length && lanes.every(([u, h]) => Math.abs(h - lv[u]) < 1e-4), JSON.stringify(lanes));
   if (lanes.length) { await page.hover(`[data-test="agent-danger.${lanes[0][0]}"]`); await tipUp(); await shot(`e11-${tag}-lane-danger`); await clearTips(); }
   // UB-9: SAFETY's Loss-of-control risk tile equals the believed selector for the picked model; the true level never
   // shows; the AI staff safeguards card (SAFETY › Safeguards) holds the control layer; footholds count known ones only.
   await nav('safety');
   await tabTo('risks');
+  // The model pick carries over from the Models panel (a version that may run nowhere yet): take one doing AI staff work, as a player's first visit does.
+  await page.selectOption('[data-test=sf-model]', await page.$$eval('[data-test=sf-model] option', (os) => os.find((o) => /AI staff/.test(o.textContent))?.value ?? os[0].value));
+  await wait(80);
   const pickId = await page.$eval('[data-test=sf-model]', (e) => e.value).catch(() => '');
   const shown = await page.$eval('[data-test=sf-risk]', (e) => Number(e.getAttribute('data-risk'))).catch(() => NaN);
   const lr = JSON.parse(await get(`(() => { const r = store.readouts.lossOfControlRisk(s, ${JSON.stringify(pickId)}); return r ? r.p : -1; })()`));
@@ -1356,7 +1371,17 @@ async function d6Check(where, complete) {
     const after = (await page.$eval(`[data-suite="${fam}"] [data-test="suite-after.build"]`, (e) => e.textContent ?? '')).match(/→ (\d+%)/)?.[1];
     // The finished build equals the preview only while the upkeep is served every day: a day that run work (evals, adoptions) takes first
     // leaves the upkeep short and the suites' tasks decay (RD-T07), which the preview does not forecast. So the engineers serve upkeep first.
-    if (complete) await page.evaluate(() => window.ai27v2.act('build.engAlloc', { order: 'upkeep,runs,builds' }));
+    if (complete) {
+      await page.evaluate(() => window.ai27v2.act('build.engAlloc', { order: 'upkeep,runs,builds' }));
+      // The fixture's upkeep (products, monitors, suites) is a little over its engineers' capacity even when served first (OPEN.md
+      // § Balance: upkeep exceeds the engineers' build capacity), so every suite goes stale: the case adds engineer teams until it is covered.
+      await page.evaluate(() => {
+        const st = window.ai27v2.state;
+        const t = st.player.teams.find((x) => x.role === 'eng');
+        for (let i = 0; i < 2 && t; i++) st.player.teams.push({ ...structuredClone(t), id: `${t.id}-ui${i}` });
+        window.ai27v2.notify();
+      });
+    }
     const cash0 = Number(await get('s.player.finance.cash'));
     await page.click(`[data-act="suite.build"][data-family="${fam}"]`);
     await wait(120);
@@ -1519,6 +1544,9 @@ async function e12Check(where) {
   if (where === 'day 400') {
     await page.click('[data-test=bp-succ] [data-ref=successorPull]');
     await wait(150);
+    // The picker starts on the best measured model, which may run nowhere yet (no act table): take one doing AI staff work.
+    await page.selectOption('[data-test=sf-model]', await page.$$eval('[data-test=sf-model] option', (os) => os.find((o) => /AI staff/.test(o.textContent))?.value ?? os[0].value));
+    await wait(80);
     ok('F6b: the Training successor link opens SAFETY › Risks (successor steering is an act row there)', !!(await page.$('[data-home=actTable]')));
   }
   await collectTerms();

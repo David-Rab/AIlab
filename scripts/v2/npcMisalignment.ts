@@ -16,7 +16,7 @@ import { gOfLevel, gV0, h50Growth, levelOfG } from '../../src/engine/v2/core/cap
 import { mWorld, mWorldGrid, referenceLineage } from '../../src/engine/v2/npc/misalignment';
 import { tierOfLevel } from '../../src/engine/v2/core/capScale';
 import { playerEnv, postHack, postSignals } from '../../src/engine/v2/safety/traits';
-import { basePrior, misalignment, stepTraits, zeroSignals, S5_AI, K_S5G, G_S5_0, RHO_REF } from '../../src/engine/v2/core/traitGraph';
+import { basePrior, misalignment, stepTraits, zeroSignals, S5_AI, K_S5G, G_S5_0, RHO_REF, S8_REFERENCE_FTE } from '../../src/engine/v2/core/traitGraph';
 import type { GameStateV2, TraitVector } from '../../src/engine/v2/types';
 import { alignOf } from '../../src/engine/v2/safety/align';
 import { DIFFICULTY_RANGE } from '../../src/data/v2/edges';
@@ -39,6 +39,9 @@ function probeLineage(s: GameStateV2, G: number): number[] {
   // The reference lab heals at the published Safety training strength (SPEC-DIALS R-4): the probe's item at truth = estimate.
   const spec = s.player.safety.items['T-SPEC'];
   spec.truth = spec.est;
+  // The player's day-0 research agents' FTE is 1.2% under the leader start's (the default Standard staff level taxes them
+  // with monitoring), which the state-free reference does not carry: set the reference's labour so the identity tests the rest.
+  s.player.prodCache!.labor.agentFte = S8_REFERENCE_FTE;
   const w = s.hidden.timeline;
   const oom = G - gV0(w);
   const tier = tierOfLevel(levelOfG(w, G));
@@ -61,8 +64,9 @@ function probeLineage(s: GameStateV2, G: number): number[] {
   return out;
 }
 
-// The player day-0 start tools the probe carried (T-PROP E01, T-NOISE E18, T-TMON E22); the spec reference carries none.
-const START_TOOL_MODS = { E01: 0.7, E18: 0.6, E22: 0.5 };
+// The player day-0 start tools the probe carried (T-PROP E01, T-NOISE E18, T-TMON E22, and E14 ×0.5: the AI staff's default
+// Standard level watches at ≥ half the default monitor strength with T-TMON owned, playerMods); the spec reference carries none.
+const START_TOOL_MODS = { E01: 0.7, E14: 0.5, E18: 0.6, E22: 0.5 };
 const cases: [string, 'easy' | 'medium' | 'hard', number, number][] = [
   ['easy', 'easy', 0, 0.31], ['medium', 'medium', 0, 0.42], ['central-hard (-0.4)', 'medium', 0.4, 0.492], ['hard', 'hard', 0, 0.59],
 ];

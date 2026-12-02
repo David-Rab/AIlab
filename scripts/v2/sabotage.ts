@@ -146,9 +146,10 @@ const f3 = (x: number) => x.toFixed(3);
   // Oversight: the AG07 control layer on the internal deployment (containment blocks, deferral cuts misses).
   // CAL-S2: both arms set the layer explicitly. The regenerated day-400 fixture already runs the framework's control on
   // its internal deployments (RF-S13 auto-apply once a version measures CYBER ≥ θ_SCHEME), so the fixture itself is "on".
-  const arm = (ctlOn: boolean, share = 1) => {
+  const arm = (ctlOn: boolean, share = 1, review = false) => {
     const c = clone(s);
     c.player.safety.staff.edits.control = ctlOn ? 'defer10' : 'off';
+    c.player.safety.staff.edits.review = review;
     publishLanes(c);
     return itemTerms(c, c.player.models.versions.find((x) => x.id === v.id)!, 'STEER', share, 8);
   };
@@ -156,8 +157,10 @@ const f3 = (x: number) => x.toFixed(3);
   const on = arm(true);
   check(on.oversight > off.oversight && on.rate < off.rate && Math.abs(on.attempts - off.attempts) < 1e-12, 'oversight: the control layer raises oversight and cuts the acts that get through (attempts unchanged)', `oversight ${f3(off.oversight)} → ${f3(on.oversight)}; uncaught ${pct(off.rate)} → ${pct(on.rate)}`);
   // Human review covers the work humans still do: a larger AI share leaves less of it.
-  const lo = arm(false, 0.1);
-  check(lo.catch > off.catch, 'oversight: human review covers the human share of the work (AI share 0.1 vs 1)', `catch ${f3(lo.catch)} vs ${f3(off.catch)}`);
+  // The AI staff's default level has no review: both arms switch it on.
+  const lo = arm(false, 0.1, true);
+  const full = arm(false, 1, true);
+  check(lo.catch > full.catch, 'oversight: human review covers the human share of the work (AI share 0.1 vs 1)', `catch ${f3(lo.catch)} vs ${f3(full.catch)}`);
 }
 
 // ───────────── sabotage of safety research (R6, SPEC-RESEARCH §2.7): odds as state, research applies them in its tests ─────────────

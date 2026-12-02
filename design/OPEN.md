@@ -56,7 +56,7 @@ Owner: the balance session. Its live list is [bal/RECAP-2026-11-27.md](bal/RECAP
 | World: the lead NPC lab shows a research agent (milestone 2) by mid-2026 in ~half the seeds on every timeline, so US stage 1 / concern / China's collective fire before Nov 2026. Cause: the per-draw coverage curve (covS, covTop; workfit.ts:85-91, :568) puts coverage near 0.5 at the start. Place the curve so start coverage = the AIFM's 2025 automation fraction | Stage 1 follow-up (world) | AI27-bal/.scratch/w1a/W1A.md |
 | World: the NPC lead lab reaches ASI ~10 y before the AIFM in long (slow-tail) draws (observer seed 2027: 2035.6 vs 2045.4) | Stage 1 follow-up (world) | NPC-FIX follow-up; refG/refS tails |
 | Re-measure Stage 1 after the market's shared agent tokens table (D19, K2: internal AI FTE per H100e ~19.5 → ~5) lands on master | Stage 1 follow-up | market session ai27-d8; design/market/DECISIONS.md D19 |
-| Default start: product upkeep (6.07 team-wk/wk) exceeds the engineers' build capacity (6.05) by ~day 60, so builds stop under the default order (found by fix-cp3, research.ts) | Check (balance/market) | AI27-l8 fix-cp3 report; departments/build.ts |
+| Default start: product upkeep (6.07 team-wk/wk) exceeds the engineers' build capacity (6.05) by ~day 60, so builds stop under the default order (found by fix-cp3, research.ts). The saf day-400 fixture too: upkeep 6.33 (monitors 2.0 of it) vs capacity 6.16, so every RL suite decays 3% a day-share and a finished suite build/hardening misses its preview (CP3: the UI D6 case adds engineer teams) | Check (balance/market) | AI27-l8 fix-cp3 report; departments/build.ts |
 | Per-timeline horizon law (built, unused) | Parked (raise only if M4 shows it blocks calibration) | bal/FIXC-TRANSLATION.md §6 |
 | Idea diminishing returns within a project (R2.4 option D) | Parked (raise only if M4 shows it blocks calibration) | BAL-TASKS.md; bal/STAGE1-DESIGN.md |
 | Registry housekeeping: 9 comment/code mismatches (§B), 12 duplicated constants (§C), closure-held effects (§D), target re-triage (§E), one-offs (§F); the B6 target discussion | Parked | bal/B5-QUESTIONS.md; bal/B6-PREP.md |
@@ -154,6 +154,7 @@ From the R&D UI phase follow-ups (archive/RD-AUDIT/UI-BUILD.md) unless noted.
 
 | Item | Kind | Detail |
 |---|---|---|
+| SAFETY's model picker starts on the riskiest model, which can be the best measured one while it runs nowhere yet (in testing: no AI staff work, no product): Risks then shows only 'runs nowhere yet', with no act table and no footholds line (found at CP3 in the UI test; picker order in safetyReadouts.ts safetyModels) | Check (UI) | design/safety/SAFETY-TASKS.md CP3 |
 | Evals tab still shows raw levels (OQ-6) | Check | UI-BUILD |
 | Two registry limits have no readout where they bind: `research.rePerProject` (Research › Projects), `response.hardenFloor` (Safety › Cases: the readout now exists (L8) but the UI test's incidents carry no automatic fix, so it never renders there; give the test an incident with `fix.family`) | Bug (KNOWN in uitest R10) | UI-BUILD; test-audit/G7-report.md |
 | Retire version preview says ok for a version in a live lineup; the act then refuses it | Bug (small; KNOWN in uitest F6c) | test-audit/G7-report.md |
