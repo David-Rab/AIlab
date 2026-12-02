@@ -25,7 +25,7 @@
 .sfw-leg i.med { height: 12px; border-left: 1.5px dashed rgba(255,255,255,.5); }
 .sfw-leg i.best { height: 12px; border-left: 1.5px solid rgba(255,255,255,.8); }
 .sfw-leg i.ln { width: 3px; height: 12px; background: var(--watch); }
-.sfw-rr { display: grid; grid-template-columns: 152px 78px minmax(80px, 1fr) 36px 296px 88px 88px; gap: 8px; align-items: center; padding: 9px 22px; border-top: 1px solid var(--line); }
+.sfw-rr { display: grid; grid-template-columns: 178px 84px minmax(80px, 1fr) 40px 290px 88px 96px; gap: 10px; align-items: center; padding: 9px 22px; border-top: 1px solid var(--line); }
 .sfw-rn { font-size: 15px; font-weight: 650; color: #fff; white-space: nowrap; }
 .sfw-hi { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-2); }
 .sfw-hi svg, .sfw-rq svg { color: var(--text-3); }
