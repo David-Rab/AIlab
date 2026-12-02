@@ -6,6 +6,8 @@ import type { ReactNode } from 'react';
 import { Ban, BookOpenCheck, Check, ChevronDown, ChevronRight, ChevronUp, Clock, Eye, EyeOff, FileSearch, Handshake, Megaphone, ScanSearch, ScrollText, Siren, Timer } from 'lucide-react';
 import { apparentAct, dateOf, fmtDate, incidentView, lookRows, mustReport, safetyView, tellControls, versionById, willDisclose } from '../../../engine/v2';
 import type { GameStateV2, Incident, IncidentView } from '../../../engine/v2';
+import { lookNowRefusal } from '../../../engine/v2/safety/lookNow';
+import { stopPlan } from '../../../engine/v2/safety/stopModel';
 import { ActBtn, Limit, Term, Tip, TipCard } from '../ui';
 import { FTYPE, recordRows } from './resultRecord';
 import { SfDrawer } from './safetyKit';
@@ -191,6 +193,7 @@ function Incidents({ s, dots }: { s: GameStateV2; dots: IncidentDot[] }) {
 function Row({ s, inc, dot }: { s: GameStateV2; inc: Incident; dot?: IncidentDot }) {
   const a = apparentAct(inc.apparent);
   const model = dot?.model ?? versionById(s, inc.versionId)?.name ?? 'a model';
+  const stop = stopPlan(s, inc.versionId);
   return (
     <div className="sdc-ir" data-incident={inc.id}>
       <span className="t2">{short(s, inc.day)}</span>
@@ -199,6 +202,10 @@ function Row({ s, inc, dot }: { s: GameStateV2; inc: Incident; dot?: IncidentDot
       <span><Fixes s={s} inc={inc}>{a.act}</Fixes> <span className="t3">· {dot?.where}</span></span>
       <span className="t2">{a.trait}</span>
       <span className="sdc-st"><Status s={s} inc={inc} /></span>
+      <span className="sdc-acts">
+        <ActBtn id="safety.lookNow" params={{ incidentId: inc.id }} label="Look into this now" testId={`inc-look.${inc.id}`} block={lookNowRefusal(s, { incidentId: inc.id })} />
+        <ActBtn id="safety.stopModel" params={{ versionId: inc.versionId }} label="Stop using this model" testId={`inc-stop.${inc.id}`} block={typeof stop === 'string' ? stop : undefined} />
+      </span>
     </div>
   );
 }

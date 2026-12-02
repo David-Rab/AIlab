@@ -6,7 +6,7 @@ Columns: old readout, old file, new home. RESTORED-HERE = put back by this pass.
 | Old readout | Old file | New home |
 |---|---|---|
 | Detection grid (read chance per hidden goal by capability level) | Instruments | RESTORED-HERE: "by goal" chip on Overview Sight card opens SafetyDetection drawer |
-| Capability vs sight-limit history chart (race chart, series Lmeasured/U, "sight limit if idea works") | Instruments drawer | ask: not restored (series still recorded; Overview Sight curve shows today and next run only) |
+| Capability vs sight-limit history chart (race chart, series Lmeasured/U, "sight limit if idea works") | Instruments drawer | RESTORED-HERE: second section of the detection drawer (data-test race-chart, u-point), same series and projection |
 | What to watch for (symptom, catching channel, lever) | Control | RESTORED-HERE: collapsed section on Safeguards |
 | Restraint levels cross-link from Framework | Hold | RESTORED-HERE: the rule's restraint term links to Safeguards |
 | Foothold "removed automatically when its engineers are free", exfiltrated copy "only the hunt" | Control | RESTORED-HERE: "removing" / "hunt only" chips on Safeguards footholds (tooltip: engineers, days, AI staff off, OOM lost) |
@@ -41,11 +41,11 @@ Columns: old readout, old file, new home. RESTORED-HERE = put back by this pass.
 | Incident counts (open, looked into, went public) | Incidents | incident-count tooltip (open, waiting, public, disclosed, looked into) |
 | Incident exposure (covered up / inside the lab / customers saw it), apparent-cause explanation, automatic environment fix | Incidents | RESTORED-HERE: "What happened" tooltip rows (fix was there) |
 | Per-incident deep-look state | Incidents | RESTORED-HERE: same tooltip row |
-| Per-incident "Look into this now" and "Stop using this model" buttons | Incidents | ask: controls not restored; Instruments has "Look into this model", Framework has "Stop using a model" |
+| Per-incident "Look into this now" and "Stop using this model" buttons | Incidents | RESTORED-HERE: small actions on each Disclosure incident row (inc-look.<id>, inc-stop.<id>), same actions and refusal reasons |
 | Deep looks list, running/waiting counts, before/after beliefs | Incidents | Instruments > Deep looks |
 | Disagreements (two instruments far apart) | Instruments | Instruments > Deep looks header chip and tooltip |
 | Instrument reliability (best guess, range, certainty, basis), main limits, validation history | Instruments | Instruments row and tooltip |
-| Hidden goals you can read (per trait read chance, count at 50%+) | Instruments | Instruments > Hidden goals (the "N of M at 50% or better" sentence is derivable from the bars: LINK-ONLY) |
+| Hidden goals you can read (per trait read chance, count at 50%+) | Instruments | Instruments > Hidden goals ("N of M at 50%+" count in the card header, tooltip has the old sentence: RESTORED-HERE) |
 | Validation queue, methods at scale, policy toggles, validate buttons | Instruments | Instruments settings strip |
 | Real-use logs row, watched share | Instruments | Instruments logs row |
 | Results list and Publish buttons, publish policy | Instruments | Disclosure > Published results |
