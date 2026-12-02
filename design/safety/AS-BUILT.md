@@ -17,11 +17,11 @@ You make **five decisions**. Everything else runs by itself.
 |---|---|---|
 | 1 Train safely | How much safety a run gets, which safety methods it uses (all you own by default), training against an instrument, how the model reasons (visible or hidden), hardening environments | TRAINING (the run plan) |
 | 2 Invest in seeing | Safety people to hire, safety compute, which safety programmes come first, how much safety work AI staff may do and which models do it; the "look into this now" button on an incident, model or suspicion | LAB, RESEARCH; the button on SAFETY |
-| 3 Restrain | One **restraint level** per deployment (each product, and your AI staff as a whole): Light, Standard, Strict, Locked down. Each shows what it stops, its slowdown and its cost before you pick. Single items can be edited underneath | SAFETY > Restrain ([shot](shots/restrain.png), [framework minimum](shots/restrain-framework-minimum.png)) |
-| 4 Hold or stop | Your framework: release checks, rules and thresholds, override of a rule for one model; **pause frontier training**; **stop using a model** (roll back) | SAFETY > Hold or stop ([shot](shots/hold-or-stop.png)) |
-| 5 Tell the world | Disclosure policy, disclose or withhold one incident, publish safety results, public commitments | SAFETY > Tell ([shot](shots/tell.png)); incidents on SAFETY > Incidents ([shot](shots/incidents.png)) |
+| 3 Safeguards | One **restraint level** per deployment (each product, and your AI staff as a whole): Light, Standard, Strict, Locked down. Each shows what it stops, its slowdown and its cost before you pick. Single items can be edited underneath | SAFETY > Safeguards ([shot](shots/safeguards.png), [framework minimum](shots/safeguards-framework-minimum.png)) |
+| 4 Framework | Your framework: release checks, rules and thresholds, override of a rule for one model; **pause frontier training**; **stop using a model** (roll back) | SAFETY > Framework ([shot](shots/framework.png), [a hold](shots/framework-hold.png)) |
+| 5 Disclosure | Disclosure policy, disclose or withhold one incident, publish safety results, public commitments | SAFETY > Disclosure ([shot](shots/disclosure.png)): policy, results and commitments on the right, incidents on the left |
 
-The other SAFETY tabs are read-only pictures: Risks, Model, Instruments. The research rows are on RESEARCH
+The other SAFETY tabs are read-only pictures: Overview (risk, sight, unstopped harm, the five decisions), Alignment (what the model would try; the run in training) and Instruments (what you can see). Alignment and Instruments link to TRAINING, RESEARCH and LAB, where their controls live. The research rows are on RESEARCH
 ([shot](shots/research-day900.png), [drawer](shots/research-drawer-safety.png)). A red alert appears only when a
 decision is due ([shot](shots/alert-hover.png)). The end screen has a "This world" card ([shot](shots/end-this-world.png)).
 

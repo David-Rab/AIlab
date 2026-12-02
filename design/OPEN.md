@@ -131,7 +131,7 @@ From design/safety/FOR-DESIGNER.md "For the calibration session"; tools: design/
 | Item | Kind | Detail |
 |---|---|---|
 | Framework (L5): a triggered misalignment or AI-R&D rule puts AI staff at Strict (about 7% slowdown) and training waits for a concluded deep look (C5); training pauses will appear | Safety calibration | FOR-DESIGNER |
-| Restrain costs: a product at Standard pays x0.91 capability for misuse classifiers; Locked down cuts 75% of usage. Check against the source | Safety calibration | FOR-DESIGNER (restrain.png) |
+| Safeguards costs: a product at Standard pays x0.91 capability for misuse classifiers; Locked down cuts 75% of usage. Check against the source | Safety calibration | FOR-DESIGNER (safeguards.png) |
 | ~~Monitor upkeep leaves the breakaway start short of engineers~~ fixed in L14 (upkeep scales with the monitor's spend) | Done | design/safety/SAFETY-TASKS.md |
 | Residual leak: an instrument's `built.oom` is set from the true capability at validation and feeds the believed reliability of unmeasured models (small) | Bug (safety, small) | design/safety/SAFETY-TASKS.md (cleanup B) |
 | Safety research pace (A1) and the version law (r = 0.25, first-version mean 0.15 logit: two design values) | Safety calibration | FOR-DESIGNER; R4 |
@@ -156,10 +156,10 @@ From the R&D UI phase follow-ups (archive/RD-AUDIT/UI-BUILD.md) unless noted.
 |---|---|---|
 | ~~SAFETY's model picker could start on a model that runs nowhere~~ fixed at CP3: running models first, then by risk (spec: 'your riskiest running model') | Done | design/safety/SAFETY-TASKS.md CP3 |
 | Evals tab still shows raw levels (OQ-6) | Check | UI-BUILD |
-| Two registry limits have no readout where they bind: `research.rePerProject` (Research › Projects), `response.hardenFloor` (Safety › Cases: the readout now exists (L8) but the UI test's incidents carry no automatic fix, so it never renders there; give the test an incident with `fix.family`) | Bug (KNOWN in uitest R10) | UI-BUILD; test-audit/G7-report.md |
+| Two registry limits have no readout where they bind: `research.rePerProject` (Research › Projects), `response.hardenFloor` (Safety › Disclosure: the readout now exists (L8) but the UI test's incidents carry no automatic fix, so it never renders there; give the test an incident with `fix.family`) | Bug (KNOWN in uitest R10) | UI-BUILD; test-audit/G7-report.md |
 | Retire version preview says ok for a version in a live lineup; the act then refuses it | Bug (small; KNOWN in uitest F6c) | test-audit/G7-report.md |
 | Lab › People: each action click takes ≈ 1.2 s in the app (13 clicks ≈ 16 s of uitest) | Check (performance) | test-audit/G7-report.md |
-| ~~SAFETY › Safeguards as the one home for monitors, safeguard level, KYC~~ done by L12 (Restrain tab, KYC on PRODUCTS) | Done | design/safety/SAFETY-TASKS.md |
+| ~~SAFETY › Safeguards as the one home for monitors, safeguard level, KYC~~ done by L12 (Safeguards tab, KYC on PRODUCTS) | Done | design/safety/SAFETY-TASKS.md |
 | Race (now on Powers) "YOU · Atlas-2.10": which model the lead is measured on (the NPC merge rebuilt lead measurement) | Check | UI-BUILD |
 | Race full fix: one continuous-clock lead measure for every lab (lagDays on the stepped line is not additive: US lead over China ≠ sum of the lanes), stored report errors (removes the leadDays leak of China's true lag), a stored player-estimate history so the Powers China spark returns, explicit truth twin for tension/talks/end screen, one rule for theft odds (estimate vs truth), re-base the attention lag | Later | archive/uifix/RACE-DIAG.md |
 | Overview is the Hub only since the race moved to Powers (2026-11-29): anything else belongs there? | Decide | archive/uifix/TASKS.md |
@@ -169,6 +169,7 @@ From the R&D UI phase follow-ups (archive/RD-AUDIT/UI-BUILD.md) unless noted.
 | SL1–SL5 labels dropped (mapping not sourced) | Parked | UI-BUILD |
 | Codex says "rivals are simplified" (decided 2026-11-16) | Check | archive/LIMITS.md |
 | Regenerate GLOSSARY.md (`lint-ux --doc`) after the data-centre and NPC merges | Parked | ux/GLOSSARY.md |
+| SAFETY Alignment and Overview read the run in training, not the TRAINING plan (the plan is local UI state, so the cards show the standard plan when no run is going) | Later | design/safety/ui/UI-TASKS.md |
 
 ## Finance and model
 
