@@ -104,7 +104,7 @@ function strongOversight(s: GameStateV2) {
   const g = lab(12);
   const gv = routine(g);
   const lo = controlTerms(g, gv);
-  for (const x of g.player.models.versions) setLevel(x, 15);
+  setLevel(gv, 15); // only the model under watch widens its gap; the watcher (picked by the Standard rule from the other models) stays at L12
   const hi = controlTerms(g, gv);
   check(hi.oversight < lo.oversight && hi.control < lo.control && Math.abs(hi.mis - lo.mis) < 1e-12, 'control: a wider capability gap over its overseers (L12 → L15, same Mis) lowers oversight and control',
     `O ${f3(lo.oversight)} → ${f3(hi.oversight)}, C ${f3(lo.control)} → ${f3(hi.control)}`);
