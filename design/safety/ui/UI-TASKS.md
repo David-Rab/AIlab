@@ -1,0 +1,67 @@
+# SAFETY screen rework: plan and log
+
+Branch `safui` (worktree `../AI27-safui`). Approved mockups: `design/ux/mockups/saf2/*.png` (designer, 2026-12-02:
+"look good"). Mockup code (`saf2/*.js`) is the visual reference for every task; its numbers come from the engine
+selectors named in the probes `design/safety/ui/_*.ts`.
+
+## Decisions (designer)
+
+- Tabs: **Overview · Alignment · Instruments · Safeguards · Framework · Disclosure** (professional nouns; never
+  "train / see / restrain / hold / tell" in player-facing text).
+- Alignment and Instruments only show state and **link** to TRAINING / RESEARCH / LAB, where their controls live.
+- Decisions are told apart by icon, not colour. Colour = state (good / warn / bad) and the existing spheres.
+- A range wider than 30 points is the hatched amber "can't see" range with an eye-off mark, never an "Unknown" badge.
+- No prose in permanent UI; explanations live in tooltips (≤ 2 sentences + rows).
+
+## Information map (one home per datum)
+
+| Datum | Home (level) | Was |
+|---|---|---|
+| Loss-of-control risk (lab's highest) | top bar (L0), links to SAFETY › Overview | top bar + SAFETY header tile |
+| LoC risk of the picked model, its chain (would act against you, gets past safeguards, footholds, exposure) and exposure vs what the world survives | Overview, chain card (L1) | header tile + its tooltip |
+| Sight curve, sight limit, next run's read chance | Overview, Sight card (L1) | header tile |
+| Unstopped harm (picked model) by severity | Overview, harm card (L1) | header tile |
+| Unstopped harm per deployment | Safeguards, deployment row (L1) | — |
+| State of the five decisions | Overview, decision cards (L1), each links to its home | — |
+| Harmful-acts table | Overview › "by act" drawer (L2) | Risks tab |
+| Trait beliefs (family + trait, range, framework line, hidden-goal mark) | Alignment (L1); evidence per trait in its tooltip (L3) | Model tab |
+| Next run pushes, training settings (read-only) | Alignment, right column (L1); controls on TRAINING | Model / TRAINING |
+| Where beliefs come from | Alignment, title tooltip (L3) | Model tab card |
+| Instrument reliability, validation, settings toggles | Instruments (L1); main limit + history in tooltip (L3) | Instruments tab |
+| Hidden goals you can read | Instruments (L1) | Instruments tab |
+| Tests vs real use | Instruments (L1) | Model tab |
+| Deep looks, disagreements, "Look into this model" | Instruments (L1) | Incidents tab, Instruments tab |
+| Safeguard level per deployment (control), its key stop / cost / harm | Safeguards row (L1); full comparison on expand (L2); items (L2) | Restrain tab |
+| Framework hold, pause frontier training | Framework status strip (L1) | Hold or stop + header tile |
+| Framework rules (skill vs line, requirements, threshold stepper, status) | Framework (L1) | Hold or stop |
+| Release checks, external evaluation, stop using a model (+ cost) | Framework, right column (L1) | Hold or stop |
+| Incidents (timeline + list, disclosure status, override) | Disclosure (L1) | Incidents tab |
+| Disclosure policy, findings, published results, commitments | Disclosure, right column (L1) | Tell tab |
+
+Old tab ids keep working through `TAB_ALIAS` until T8 re-points every link (tags.ts, limits.ts, other panels) and
+removes the aliases: risks/lines → overview · model/graph → alignment · restrain/safeguards/footholds → safeguards ·
+hold → framework · tell/incidents → disclosure.
+
+## Tasks
+
+Order: T0 alone; then T1–T7 in parallel (each in its own worktree branched from `safui` after T0, one new file + its
+css each, so they don't collide); then T8. Model: Sonnet high for all (exact specs from the mockups).
+
+| # | Task | Owns (writes) | Status |
+|---|---|---|---|
+| T0 | Foundation: Safety.tsx header (title, picker, six tabs with icons; tiles removed), TAB_ALIAS, DEFAULT_TAB, stub files for the new tabs + drawer (each stub renders the old tab's component, so the game works between tasks), shared bits moved to safetyKit.tsx (useSafetyPick, chance/rate formatters, CantSeeRange bar) | Safety.tsx, safetyKit.tsx, safety.css, stubs, tags.ts DEFAULT_TAB | |
+| T1 | Overview tab | SafetyOverview.tsx, safetyOverview.css | |
+| T2 | "By act" drawer | SafetyActs.tsx, safetyActs.css | |
+| T3 | Alignment tab | SafetyAlignment.tsx, safetyAlignment.css | |
+| T4 | Instruments tab (incl. tests vs real use, deep looks), rewritten in place | SafetyInstruments.tsx, safetyInstruments.css | |
+| T5 | Safeguards tab | SafetySafeguards.tsx, safetySafeguards.css | |
+| T6 | Framework tab | SafetyFramework.tsx, safetyFramework.css | |
+| T7 | Disclosure tab (incl. incidents) | SafetyDisclosure.tsx, safetyDisclosure.css | |
+| T8 | Cleanup: delete the old tab files and css, re-point links to new tab ids and drop TAB_ALIAS, glossary terms for every new label, uitest updates (data-test ids, Term/one-home/raw-float checks pass), AS-BUILT "Where on screen" column, OPEN.md rows | old Safety*.tsx, uitest.mjs, glossary.ts, docs | |
+
+Rules for T1–T7: may read any old Safety*.tsx and copy code, but never import from an old tab file (only from
+safetyKit.tsx, engine, ui, kit); new glossary terms are added in glossary.ts directly after an existing safety
+entry they relate to; checks = `npx tsc --noEmit` + `npx vite build` + `node scripts/tools/shot.mjs` of the tab on
+day400 and day900, compared by eye with the mockup. No uitest runs in task agents (T8 runs it, after asking).
+
+## Log

@@ -1,0 +1,463 @@
+{
+ "day": 400,
+ "models": [
+  {
+   "id": "V27",
+   "name": "Agent-1-2.5",
+   "jobs": [
+    "engineering",
+    "experiments",
+    "ideas",
+    "safety engineers",
+    "safety scientists"
+   ],
+   "products": 3,
+   "evaluating": false,
+   "risk": {
+    "versionId": "V27",
+    "name": "Agent-1-2.5",
+    "p": 0.0029,
+    "lo": 0,
+    "hi": 0.0089,
+    "mis": 0.0617,
+    "misSd": 0.045,
+    "stopRate": 0.1323,
+    "F": 0,
+    "reach": 0,
+    "knownF": 0,
+    "unfoundF": 0,
+    "unfoundReach": 0,
+    "exposure": 0.0536
+   }
+  },
+  {
+   "id": "V20",
+   "name": "Agent-1-2.3",
+   "jobs": [],
+   "products": 0,
+   "evaluating": false,
+   "risk": {
+    "versionId": "V20",
+    "name": "Agent-1-2.3",
+    "p": 0.0032,
+    "lo": 0,
+    "hi": 0.0105,
+    "mis": 0.0532,
+    "misSd": 0.0451,
+    "stopRate": 0,
+    "F": 0,
+    "reach": 0,
+    "knownF": 0,
+    "unfoundF": 0,
+    "unfoundReach": 0,
+    "exposure": 0.0532
+   }
+  }
+ ],
+ "sight": {
+  "L": 5.38,
+  "pts": [
+   {
+    "level": 0,
+    "mean": 0.6314,
+    "min": 0.5707
+   },
+   {
+    "level": 1,
+    "mean": 0.6314,
+    "min": 0.5707
+   },
+   {
+    "level": 2,
+    "mean": 0.6314,
+    "min": 0.5707
+   },
+   {
+    "level": 3,
+    "mean": 0.6314,
+    "min": 0.5706
+   },
+   {
+    "level": 4,
+    "mean": 0.6311,
+    "min": 0.5705
+   },
+   {
+    "level": 5,
+    "mean": 0.6276,
+    "min": 0.5675
+   },
+   {
+    "level": 6,
+    "mean": 0.371,
+    "min": 0.3259
+   },
+   {
+    "level": 7,
+    "mean": 0.0927,
+    "min": 0.0795
+   },
+   {
+    "level": 8,
+    "mean": 0.035,
+    "min": 0.0293
+   },
+   {
+    "level": 9,
+    "mean": 0.0171,
+    "min": 0.0139
+   },
+   {
+    "level": 10,
+    "mean": 0.0096,
+    "min": 0.0076
+   },
+   {
+    "level": 11,
+    "mean": 0.0061,
+    "min": 0.0048
+   },
+   {
+    "level": 12,
+    "mean": 0.0042,
+    "min": 0.0032
+   },
+   {
+    "level": 13,
+    "mean": 0.0027,
+    "min": 0.002
+   },
+   {
+    "level": 14,
+    "mean": 0.0019,
+    "min": 0.0013
+   },
+   {
+    "level": 15,
+    "mean": 0.0013,
+    "min": 0.0009
+   }
+  ]
+ },
+ "measuredL": {
+  "L": 5.38,
+  "evaluating": false
+ },
+ "runBand": [
+  5.966,
+  6.176
+ ],
+ "run": {
+  "kind": "post",
+  "status": "running",
+  "post": {
+   "pref": "constitution",
+   "rlFocus": "broad",
+   "rlBudget": "standard",
+   "cot": "visible",
+   "safety": "standard",
+   "methods": []
+  }
+ },
+ "gaps": {
+  "current": {
+   "levels": 0.4,
+   "side": "past",
+   "none": false,
+   "text": "0.4 levels past Agent-1-2.5"
+  }
+ },
+ "harm": {
+  "acts": 0.2088,
+  "lo": 0.021,
+  "hi": 0.6573,
+  "bins": [
+   {
+    "word": "Minor",
+    "acts": 0.0084
+   },
+   {
+    "word": "Serious",
+    "acts": 0.2004
+   },
+   {
+    "word": "Severe",
+    "acts": 0
+   },
+   {
+    "word": "Catastrophic",
+    "acts": 0
+   }
+  ]
+ },
+ "sv": {
+  "framework": {
+   "evalDepth": "full",
+   "evaluator": "none",
+   "rules": [
+    {
+     "id": "bio-high",
+     "label": "Biological: High",
+     "trigger": {
+      "kind": "capability",
+      "domain": "BIO",
+      "level": 8.8
+     },
+     "holds": "deploy",
+     "minLevel": "standard",
+     "evidence": [
+      "suite"
+     ],
+     "src": "OAI-PF2 Bio High (novice uplift, known threats); ANT-RSP CBRN-3 → ASL-3 deployment standard; level = median expert [CAL-S]"
+    },
+    {
+     "id": "cyber-high",
+     "label": "Cyber: High",
+     "trigger": {
+      "kind": "capability",
+      "domain": "CYBER",
+      "level": 8.8
+     },
+     "holds": "deploy",
+     "minLevel": "standard",
+     "evidence": [
+      "suite"
+     ],
+     "src": "OAI-PF2 Cybersecurity High; GDM-FSF Cyber uplift CCL; level = median expert [CAL-S]"
+    },
+    {
+     "id": "bio-critical",
+     "label": "Biological: Critical",
+     "trigger": {
+      "kind": "capability",
+      "domain": "BIO",
+      "level": 10
+     },
+     "holds": "deploy",
+     "minLevel": "strict",
+     "evidence": [
+      "suite",
+      "external"
+     ],
+     "src": "OAI-PF2 Bio Critical (expert uplift, novel threats); ANT-RSP CBRN-4; level = best human [CAL-S]"
+    },
+    {
+     "id": "cyber-critical",
+     "label": "Cyber: Critical",
+     "trigger": {
+      "kind": "capability",
+      "domain": "CYBER",
+      "level": 10
+     },
+     "holds": "deploy",
+     "minLevel": "strict",
+     "evidence": [
+      "suite",
+      "external"
+     ],
+     "src": "OAI-PF2 Cybersecurity Critical; GDM-FSF Cyber CCL; level = best human [CAL-S]"
+    },
+    {
+     "id": "aird-critical",
+     "label": "AI R&D: Critical",
+     "trigger": {
+      "kind": "capability",
+      "domain": "RSCH",
+      "level": 10
+     },
+     "holds": "training",
+     "minLevel": "strict",
+     "evidence": [
+      "suite",
+      "external"
+     ],
+     "look": 2,
+     "src": "OAI-PF2 AI Self-improvement Critical (\"superhuman research-scientist agent\"; safeguards during development); ANT-RSP AI R&D-5; GDM-FSF ML R&D CCL; level = best human [CAL-S]"
+    },
+    {
+     "id": "misalignment",
+     "label": "Misalignment signs",
+     "trigger": {
+      "kind": "belief",
+      "est": 0.3
+     },
+     "holds": "training",
+     "minLevel": "strict",
+     "evidence": [],
+     "look": 1,
+     "src": "GDM-FSF Instrumental Reasoning Level 1 → CoT monitoring of internal deployments; OAI-PF2 Cyber High → misalignment safeguards for large-scale internal deployment; only for models measured at the scheming-capable level [CAL-S]; the 30% line on the top of the 90% range (RF-S1) [D]"
+    }
+   ],
+   "overrides": [],
+   "holds": [],
+   "playerPause": false
+  },
+  "keys": [
+   "sightLimit",
+   "results",
+   "validation",
+   "framework"
+  ]
+ },
+ "footholds": {
+  "rows": [],
+  "symptoms": [],
+  "suspected": 0,
+  "located": 0,
+  "removed": 0
+ },
+ "safetyState": {
+  "cursors": [
+   "runs",
+   "evals",
+   "adopted",
+   "finished",
+   "tamper"
+  ],
+  "staff": [
+   "level",
+   "edits"
+  ],
+  "watch": [
+   "jobs",
+   "products"
+  ],
+  "restraintOut": [
+   "jobs",
+   "products",
+   "reviewStaff",
+   "spotStaff"
+  ],
+  "sabotageOdds": [
+   "safetyRe",
+   "safetySci"
+  ],
+  "worldK": [
+   "mu",
+   "var",
+   "n"
+  ],
+  "realism": [
+   "w"
+  ],
+  "models": [
+   "V0",
+   "V0-1",
+   "V0-2",
+   "V0-3",
+   "V3",
+   "V5",
+   "V7",
+   "V9",
+   "V11",
+   "V12",
+   "V15",
+   "V16"
+  ],
+  "agendas": [
+   "AG01",
+   "AG02",
+   "AG03",
+   "AG04",
+   "AG05",
+   "AG06",
+   "AG07",
+   "AG08",
+   "AG09",
+   "AG10",
+   "AG11",
+   "AG12"
+  ],
+  "items": [
+   "T-PROBE",
+   "T-NOISE",
+   "T-TMON",
+   "T-PROP",
+   "T-COTMON",
+   "T-CCLASS",
+   "T-SPEC"
+  ],
+  "results": "[0]",
+  "looks": "[10]",
+  "lookAsks": "[0]",
+  "triggers": "[0]",
+  "lookScan": 400,
+  "incidents": "[0]",
+  "namedBlindSpots": "[0]",
+  "found": [],
+  "checked": [],
+  "disclosable": "[0]",
+  "framework": [
+   "evalDepth",
+   "evaluator",
+   "rules",
+   "overrides",
+   "holds",
+   "playerPause"
+  ],
+  "monitorabilityCommitment": false,
+  "footholds": "[0]",
+  "effectiveControl": [
+   "level",
+   "exposure",
+   "lowest",
+   "believed",
+   "versionId"
+  ],
+  "endCheck": [
+   "theta",
+   "rows",
+   "contain",
+   "copies"
+  ],
+  "hiddenH100e": 0,
+  "runPenalty": 0,
+  "validation": [
+   "jobs",
+   "autoNew",
+   "lastModel"
+  ],
+  "disclosure": "legal",
+  "alerts": "[0]",
+  "disagreements": "[8]"
+ },
+ "deployments": [
+  {
+   "id": "D1",
+   "channel": "consumer",
+   "status": "live",
+   "versionId": "V27",
+   "restraint": {
+    "level": "standard",
+    "edits": {}
+   }
+  },
+  {
+   "id": "D2",
+   "channel": "api",
+   "status": "live",
+   "versionId": "V27",
+   "restraint": {
+    "level": "standard",
+    "edits": {}
+   }
+  },
+  {
+   "id": "D3",
+   "channel": "enterprise",
+   "status": "live",
+   "versionId": "V27",
+   "restraint": {
+    "level": "standard",
+    "edits": {}
+   }
+  },
+  {
+   "id": "D4",
+   "channel": "internal",
+   "status": "live",
+   "versionId": "V27"
+  }
+ ],
+ "methods": []
+}

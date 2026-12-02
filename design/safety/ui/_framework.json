@@ -1,0 +1,140 @@
+{
+ "rows": [
+  {
+   "id": "bio-high",
+   "label": "Biological: High",
+   "holds": "deploy",
+   "kind": "capability",
+   "medianExpert": 8.8,
+   "bestHuman": 10,
+   "minLevel": "standard",
+   "evidence": [
+    "suite"
+   ],
+   "held": false,
+   "overridden": false,
+   "domain": "BIO",
+   "level": 8.8,
+   "skill": 4.91
+  },
+  {
+   "id": "cyber-high",
+   "label": "Cyber: High",
+   "holds": "deploy",
+   "kind": "capability",
+   "medianExpert": 8.8,
+   "bestHuman": 10,
+   "minLevel": "standard",
+   "evidence": [
+    "suite"
+   ],
+   "held": false,
+   "overridden": false,
+   "domain": "CYBER",
+   "level": 8.8,
+   "skill": 4.73
+  },
+  {
+   "id": "bio-critical",
+   "label": "Biological: Critical",
+   "holds": "deploy",
+   "kind": "capability",
+   "medianExpert": 8.8,
+   "bestHuman": 10,
+   "minLevel": "strict",
+   "evidence": [
+    "suite",
+    "external"
+   ],
+   "held": false,
+   "overridden": false,
+   "domain": "BIO",
+   "level": 10,
+   "skill": 4.91
+  },
+  {
+   "id": "cyber-critical",
+   "label": "Cyber: Critical",
+   "holds": "deploy",
+   "kind": "capability",
+   "medianExpert": 8.8,
+   "bestHuman": 10,
+   "minLevel": "strict",
+   "evidence": [
+    "suite",
+    "external"
+   ],
+   "held": false,
+   "overridden": false,
+   "domain": "CYBER",
+   "level": 10,
+   "skill": 4.73
+  },
+  {
+   "id": "aird-critical",
+   "label": "AI R&D: Critical",
+   "holds": "training",
+   "kind": "capability",
+   "medianExpert": 8.8,
+   "bestHuman": 10,
+   "minLevel": "strict",
+   "evidence": [
+    "suite",
+    "external",
+    "look"
+   ],
+   "held": false,
+   "overridden": false,
+   "domain": "RSCH",
+   "level": 10,
+   "skill": 4.37
+  },
+  {
+   "id": "misalignment",
+   "label": "Misalignment signs",
+   "holds": "training",
+   "kind": "belief",
+   "medianExpert": 8.8,
+   "bestHuman": 10,
+   "minLevel": "strict",
+   "evidence": [
+    "look"
+   ],
+   "held": false,
+   "overridden": false,
+   "level": 0.3,
+   "topTrait": "AF",
+   "top": 0.216,
+   "able": false
+  }
+ ],
+ "stop27": {
+  "costs": [
+   {
+    "currency": "revenue",
+    "amount": -0.24,
+    "target": "over the coming year, as buyers move to the checkpoint"
+   },
+   {
+    "currency": "progress",
+    "amount": -0.03,
+    "unit": "levels",
+    "target": "measured level 5.4 → 5.3: 4 deployments and 1 AI staff job move to Agent-1-2.4; Agent-1-2.5 is shelved"
+   }
+  ],
+  "gains": [],
+  "exposure": []
+ },
+ "stop20": {
+  "costs": [
+   {
+    "currency": "progress",
+    "amount": -0.02,
+    "unit": "levels",
+    "target": "measured level 5.4 → 5.4: 0 deployments and 0 AI staff jobs move to Agent-1-2.2; Agent-1-2.3 is shelved"
+   }
+  ],
+  "gains": [],
+  "exposure": []
+ }
+}

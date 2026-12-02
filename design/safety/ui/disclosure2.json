@@ -1,0 +1,205 @@
+{
+ "day": 900,
+ "date": "Dec 18, 2027",
+ "model": {
+  "id": "V67",
+  "name": "Agent-2-1.4",
+  "jobs": [
+   "engineering",
+   "experiments",
+   "ideas",
+   "safety engineers",
+   "safety scientists"
+  ],
+  "products": 3,
+  "evaluating": false,
+  "risk": {
+   "versionId": "V67",
+   "name": "Agent-2-1.4",
+   "p": 0.006075489231035058,
+   "lo": 0,
+   "hi": 0.01548728163596052,
+   "mis": 0.09648005409900812,
+   "misSd": 0.04561165372579583,
+   "stopRate": 0.12001583936084526,
+   "F": 0.000967757034458656,
+   "reach": 0.00022838704232475138,
+   "knownF": 0,
+   "unfoundF": 0.000967757034458656,
+   "unfoundReach": 0.00022838704232475138,
+   "exposure": 0.0849830828867412
+  }
+ },
+ "rows": [
+  {
+   "id": "I900-1",
+   "day": 899,
+   "date": "Dec 17, 2027",
+   "sev": 4,
+   "sevWord": "Critical",
+   "model": "Agent-2-1.4-micro",
+   "act": "Misuse by people",
+   "trait": "a user",
+   "where": "Chat",
+   "status": "open",
+   "exposure": "customer",
+   "disclose": "no",
+   "will": false,
+   "must": true,
+   "reportBy": 902,
+   "reportDate": "Dec 20, 2027",
+   "daysLeft": 2
+  },
+  {
+   "id": "I900-2",
+   "day": 870,
+   "date": "Nov 18, 2027",
+   "sev": 3,
+   "sevWord": "Severe",
+   "model": "Agent-2-1.4-micro",
+   "act": "Games tests and graders",
+   "trait": "Reward hacking",
+   "where": "AI staff work",
+   "status": "disclosed",
+   "exposure": "customer",
+   "will": true,
+   "must": true,
+   "reportBy": 873,
+   "reportDate": "Nov 21, 2027",
+   "daysLeft": 0,
+   "public": {
+    "day": 900,
+    "how": "disclosed"
+   }
+  },
+  {
+   "id": "I900-3",
+   "day": 855,
+   "date": "Nov 3, 2027",
+   "sev": 5,
+   "sevWord": "Catastrophic",
+   "model": "Agent-2-1.4",
+   "act": "Optimises the wrong target",
+   "trait": "Proxy goals",
+   "where": "AI staff work",
+   "status": "covered",
+   "exposure": "public",
+   "disclose": "no",
+   "will": false,
+   "must": true,
+   "reportBy": 858,
+   "reportDate": "Nov 6, 2027",
+   "daysLeft": 0
+  },
+  {
+   "id": "I900-4",
+   "day": 840,
+   "date": "Oct 19, 2027",
+   "sev": 2,
+   "sevWord": "Serious",
+   "model": "Agent-2-1.4",
+   "act": "Misuse by people",
+   "trait": "a user",
+   "where": "AI staff work",
+   "status": "leaked",
+   "exposure": "customer",
+   "will": false,
+   "must": false,
+   "public": {
+    "day": 860,
+    "how": "leaked"
+   }
+  },
+  {
+   "id": "I900-5",
+   "day": 890,
+   "date": "Dec 8, 2027",
+   "sev": 1,
+   "sevWord": "Minor",
+   "model": "Agent-2-1.4-micro",
+   "act": "Games tests and graders",
+   "trait": "Reward hacking",
+   "where": "AI staff work",
+   "status": "open",
+   "exposure": "internal",
+   "will": false,
+   "must": false,
+   "timer": 21
+  }
+ ],
+ "tell": {
+  "policy": "legal",
+  "policies": [
+   {
+    "id": "legal",
+    "label": "Legal minimum"
+   },
+   {
+    "id": "full",
+    "label": "Full"
+   },
+   {
+    "id": "none",
+    "label": "None"
+   }
+  ],
+  "incidents": [
+   {
+    "id": "I900-1",
+    "status": "open",
+    "mustReport": true,
+    "willDisclose": false,
+    "override": "no",
+    "reportBy": 902,
+    "daysLeft": 2
+   },
+   {
+    "id": "I900-3",
+    "status": "covered",
+    "mustReport": true,
+    "willDisclose": false,
+    "override": "no",
+    "reportBy": 858,
+    "daysLeft": 0
+   },
+   {
+    "id": "I900-5",
+    "status": "open",
+    "mustReport": false,
+    "willDisclose": false
+   }
+  ],
+  "items": [
+   {
+    "id": "bs:L-player-4:B-RSN",
+    "kind": "blindSpot",
+    "label": "\"Hidden reasoning\" found in Agent-2-1.3",
+    "willDisclose": false
+   }
+  ],
+  "publishResults": {
+   "policy": "selective",
+   "unpublished": 1
+  },
+  "commitments": [
+   {
+    "id": "framework",
+    "label": "Publish your framework",
+    "done": false,
+    "action": "A3"
+   },
+   {
+    "id": "monitorability",
+    "label": "Monitorability pledge",
+    "done": false,
+    "action": "safety.pledge"
+   },
+   {
+    "id": "whistleblower",
+    "label": "Whistleblower channel",
+    "done": false,
+    "action": "A6"
+   }
+  ]
+ }
+}
