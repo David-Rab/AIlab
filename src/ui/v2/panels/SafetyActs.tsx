@@ -49,7 +49,7 @@ function ActRow({ r, maxU, maxC, top }: { r: ActReadout; maxU: number; maxC: num
   if (r.per === 'exposure') {
     return (
       <div className="sfa-r hero" data-act={r.id}>
-        <span className="nm"><Term id="misalign">{r.name}</Term></span>
+        <span className="nm"><Term id="danger">{r.name}</Term></span>
         {wt}
         <span className="sfa-c"><span className="t3">any capability</span></span>
         <span className="sfa-c"><span className="t3">—</span></span>
